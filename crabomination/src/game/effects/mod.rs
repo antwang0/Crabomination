@@ -6,16 +6,27 @@
 //! `ChooseMode`) recurse; leaf mutations perform game-state changes and emit
 //! [`GameEvent`]s.
 
+mod delayed;
+mod eval;
+mod events;
+mod movement;
+mod targeting;
+mod tokens;
+
+pub use tokens::{blood_token, clue_token, food_token, token_to_card_definition, treasure_token};
+pub(crate) use delayed::delayed_kind_from_effect;
+pub(crate) use events::{event_matches_spec, event_subject};
+
 use super::*;
 use crate::card::{
-    ArtifactSubtype, CardDefinition, CardId, CardInstance, CardType, CounterType,
-    Keyword, SelectionRequirement, Subtypes, Supertype, TokenDefinition, Zone,
+    CardId, CardInstance, CounterType,
+    Keyword, SelectionRequirement, Zone,
 };
 use crate::effect::{
-    Effect, EventKind, EventScope, EventSpec, LibraryPosition, ManaPayload, PlayerRef, Predicate,
-    Selector, Value, ZoneDest, ZoneRef,
+    Effect, ManaPayload, PlayerRef,
+    Selector, ZoneDest, ZoneRef,
 };
-use crate::mana::{Color, ManaCost, ManaSymbol};
+use crate::mana::Color;
 
 /// Runtime context threaded through effect resolution.
 #[derive(Debug, Clone)]
@@ -119,11 +130,11 @@ pub enum EntityRef {
 }
 
 impl EntityRef {
-    #[allow(dead_code)]
-    pub fn as_target(&self) -> Target {
+    /// Extract the `CardId` if this entity is a battlefield permanent.
+    pub fn as_permanent_id(&self) -> Option<CardId> {
         match *self {
-            EntityRef::Player(p) => Target::Player(p),
-            EntityRef::Permanent(c) | EntityRef::Card(c) => Target::Permanent(c),
+            EntityRef::Permanent(c) => Some(c),
+            _ => None,
         }
     }
 }
@@ -602,7 +613,7 @@ impl GameState {
             Effect::Destroy { what } => {
                 let entities = self.resolve_selector(what, ctx);
                 for ent in entities {
-                    if let EntityRef::Permanent(cid) = ent {
+                    if let Some(cid) = ent.as_permanent_id() {
                         let indestructible = self.battlefield_find(cid)
                             .map(|c| c.has_keyword(&Keyword::Indestructible))
                             .unwrap_or(true);
@@ -654,7 +665,7 @@ impl GameState {
 
             Effect::Tap { what } => {
                 for ent in self.resolve_selector(what, ctx) {
-                    if let EntityRef::Permanent(cid) = ent
+                    if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid)
                         && !c.tapped {
                             c.tapped = true;
@@ -675,7 +686,7 @@ impl GameState {
                     {
                         break;
                     }
-                    if let EntityRef::Permanent(cid) = ent
+                    if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid)
                         && c.tapped {
                             c.tapped = false;
@@ -690,7 +701,7 @@ impl GameState {
                 let p = self.evaluate_value(power, ctx);
                 let t = self.evaluate_value(toughness, ctx);
                 for ent in self.resolve_selector(what, ctx) {
-                    if let EntityRef::Permanent(cid) = ent
+                    if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid) {
                             c.power_bonus += p;
                             c.toughness_bonus += t;
@@ -726,7 +737,7 @@ impl GameState {
                 };
                 let source = ctx.source.unwrap_or(CardId(0));
                 for ent in self.resolve_selector(what, ctx) {
-                    if let EntityRef::Permanent(cid) = ent {
+                    if let Some(cid) = ent.as_permanent_id() {
                         let ts = self.next_timestamp();
                         self.add_continuous_effect(ContinuousEffect {
                             timestamp: ts,
@@ -749,7 +760,7 @@ impl GameState {
 
             Effect::GrantKeyword { what, keyword, duration: _ } => {
                 for ent in self.resolve_selector(what, ctx) {
-                    if let EntityRef::Permanent(cid) = ent
+                    if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid)
                         && !c.definition.keywords.contains(keyword) {
                             c.definition.keywords.push(keyword.clone());
@@ -785,7 +796,7 @@ impl GameState {
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 if n == 0 { return Ok(()); }
                 for ent in self.resolve_selector(what, ctx) {
-                    if let EntityRef::Permanent(cid) = ent
+                    if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid) {
                             let removed = c.remove_counters(*kind, n);
                             if removed > 0 {
@@ -831,7 +842,7 @@ impl GameState {
             Effect::GainControl { what, duration: _ } => {
                 let new_ctrl = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
-                    if let EntityRef::Permanent(cid) = ent
+                    if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid) {
                             c.controller = new_ctrl;
                         }
@@ -873,11 +884,11 @@ impl GameState {
                 let targets = self.resolve_selector(what, ctx);
                 let mut to_remove: Vec<usize> = Vec::new();
                 for t in &targets {
-                    if let EntityRef::Permanent(cid) = t
+                    if let Some(cid) = t.as_permanent_id()
                         && let Some(pos) = self.stack.iter().position(|si| matches!(
                             si,
                             StackItem::Spell { card, uncounterable: false, .. }
-                                if card.id == *cid
+                                if card.id == cid
                         ))
                     {
                         to_remove.push(pos);
@@ -937,7 +948,7 @@ impl GameState {
                 let targets = self.resolve_selector(what, ctx);
                 let mut to_remove: Vec<usize> = Vec::new();
                 for t in &targets {
-                    if let EntityRef::Permanent(cid) = t {
+                    if let Some(cid) = t.as_permanent_id() {
                         // Walk top-down so we counter the most recent
                         // matching trigger (the one the player most likely
                         // intends to cancel).
@@ -947,7 +958,7 @@ impl GameState {
                             .enumerate()
                             .rev()
                             .find_map(|(i, si)| match si {
-                                StackItem::Trigger { source, .. } if source == cid => Some(i),
+                                StackItem::Trigger { source, .. } if *source == cid => Some(i),
                                 _ => None,
                             })
                         {
@@ -1070,11 +1081,11 @@ impl GameState {
             }
 
             Effect::Attach { what, to } => {
-                let anchor = self.resolve_selector(to, ctx).into_iter().find_map(|e| {
-                    if let EntityRef::Permanent(cid) = e { Some(cid) } else { None }
-                });
+                let anchor = self.resolve_selector(to, ctx)
+                    .into_iter()
+                    .find_map(|e| e.as_permanent_id());
                 for ent in self.resolve_selector(what, ctx) {
-                    if let EntityRef::Permanent(cid) = ent
+                    if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid) {
                             c.attached_to = anchor;
                             events.push(GameEvent::AttachmentMoved { attachment: cid, attached_to: anchor });
@@ -1587,7 +1598,7 @@ impl GameState {
                 let anchors: Vec<CardId> = self
                     .resolve_selector(inner, ctx)
                     .into_iter()
-                    .filter_map(|e| if let EntityRef::Permanent(c) = e { Some(c) } else { None })
+                    .filter_map(|e| e.as_permanent_id())
                     .collect();
                 self.battlefield
                     .iter()
@@ -1807,866 +1818,6 @@ impl GameState {
         }
     }
 
-    pub(crate) fn evaluate_value(&self, v: &Value, ctx: &EffectContext) -> i32 {
-        match v {
-            Value::Const(n) => *n,
-            Value::CountOf(s) => self.resolve_selector(s, ctx).len() as i32,
-            Value::PowerOf(s) => self.resolve_selector(s, ctx).iter().find_map(|e| {
-                if let EntityRef::Permanent(cid) = e { self.battlefield_find(*cid).map(|c| c.power()) } else { None }
-            }).unwrap_or(0),
-            Value::ToughnessOf(s) => self.resolve_selector(s, ctx).iter().find_map(|e| {
-                if let EntityRef::Permanent(cid) = e { self.battlefield_find(*cid).map(|c| c.toughness()) } else { None }
-            }).unwrap_or(0),
-            Value::LifeOf(p) => self.resolve_player(p, ctx).map(|p| self.players[p].life).unwrap_or(0),
-            Value::HandSizeOf(p) => self.resolve_player(p, ctx).map(|p| self.players[p].hand.len() as i32).unwrap_or(0),
-            Value::GraveyardSizeOf(p) => self.resolve_player(p, ctx).map(|p| self.players[p].graveyard.len() as i32).unwrap_or(0),
-            Value::LibrarySizeOf(p) => self.resolve_player(p, ctx).map(|p| self.players[p].library.len() as i32).unwrap_or(0),
-            Value::XFromCost => ctx.x_value as i32,
-            Value::StormCount => self.spells_cast_this_turn.saturating_sub(1) as i32,
-            Value::CountersOn { what, kind } => self
-                .resolve_selector(what, ctx)
-                .into_iter()
-                .find_map(|e| {
-                    let cid = match e {
-                        EntityRef::Permanent(c) | EntityRef::Card(c) => c,
-                        _ => return None,
-                    };
-                    // CR 122 — counters persist on a card when it moves
-                    // between zones. So a die-trigger that reads "its
-                    // +1/+1 counters" needs to be able to find the
-                    // freshly-died card in its new graveyard zone. The
-                    // battlefield lookup stays first (the common case),
-                    // then we fall through to graveyards and exile —
-                    // matching the cross-zone search shape of
-                    // `evaluate_requirement_static` for WithCounter.
-                    self.battlefield_find(cid)
-                        .or_else(|| self.players.iter().find_map(
-                            |p| p.graveyard.iter().find(|c| c.id == cid)))
-                        .or_else(|| self.exile.iter().find(|c| c.id == cid))
-                        .map(|c| c.counter_count(*kind) as i32)
-                })
-                .unwrap_or(0),
-            Value::Sum(vs) => vs.iter().map(|v| self.evaluate_value(v, ctx)).sum(),
-            Value::Diff(a, b) => self.evaluate_value(a, ctx) - self.evaluate_value(b, ctx),
-            Value::Times(a, b) => self.evaluate_value(a, ctx) * self.evaluate_value(b, ctx),
-            Value::Min(a, b) => self.evaluate_value(a, ctx).min(self.evaluate_value(b, ctx)),
-            Value::Max(a, b) => self.evaluate_value(a, ctx).max(self.evaluate_value(b, ctx)),
-            Value::NonNeg(v) => self.evaluate_value(v, ctx).max(0),
-            Value::SacrificedPower => self.sacrificed_power.unwrap_or(0),
-            Value::ConvergedValue => ctx.converged_value as i32,
-            Value::CastSpellManaSpent => {
-                // Prefer the spell stack item's stored `mana_spent` when
-                // the just-cast spell is still on the stack (trigger
-                // evaluation at cast-time). Falls back to the trigger
-                // context's `mana_spent` (set when
-                // `fire_spell_cast_triggers` pushes the trigger, or when
-                // the spell itself is resolving and reading from its own
-                // resolution context).
-                if let Some(EntityRef::Card(cid)) = ctx.trigger_source
-                    && let Some(ms) = self.stack.iter().find_map(|si| match si {
-                        StackItem::Spell { card, mana_spent, .. } if card.id == cid => {
-                            Some(*mana_spent as i32)
-                        }
-                        _ => None,
-                    })
-                {
-                    return ms;
-                }
-                ctx.mana_spent as i32
-            }
-            Value::LoyaltyOf(s) => self
-                .resolve_selector(s, ctx)
-                .into_iter()
-                .find_map(|e| match e {
-                    EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
-                        .battlefield_find(cid)
-                        .or_else(|| {
-                            self.players.iter().find_map(|p| {
-                                p.graveyard.iter().find(|c| c.id == cid)
-                            })
-                        })
-                        .or_else(|| self.exile.iter().find(|c| c.id == cid))
-                        .map(|c| {
-                            c.counter_count(crate::card::CounterType::Loyalty) as i32
-                        }),
-                    EntityRef::Player(_) => None,
-                })
-                .unwrap_or(0),
-            Value::ManaValueOf(s) => self
-                .resolve_selector(s, ctx)
-                .into_iter()
-                .find_map(|e| match e {
-                    EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
-                        .battlefield_find(cid)
-                        .or_else(|| {
-                            self.players.iter().find_map(|p| {
-                                p.graveyard
-                                    .iter()
-                                    .find(|c| c.id == cid)
-                                    .or_else(|| p.hand.iter().find(|c| c.id == cid))
-                                    .or_else(|| p.library.iter().find(|c| c.id == cid))
-                            })
-                        })
-                        .or_else(|| self.exile.iter().find(|c| c.id == cid))
-                        // Walk the stack last so a SpellCast trigger's
-                        // filter predicate can read the mana value of the
-                        // spell that just went on the stack but hasn't
-                        // resolved yet (Up the Beanstalk, Mind's Desire,
-                        // etc.).
-                        .or_else(|| self.stack.iter().find_map(|si| match si {
-                            StackItem::Spell { card, .. } if card.id == cid => Some(&**card),
-                            _ => None,
-                        }))
-                        .map(|c| c.definition.cost.cmc() as i32),
-                    EntityRef::Player(_) => None,
-                })
-                .unwrap_or(0),
-            Value::DistinctTypesInTopOfLibrary { who, count } => {
-                let Some(p) = self.resolve_player(who, ctx) else { return 0; };
-                let n = self.evaluate_value(count, ctx).max(0) as usize;
-                let mut seen: std::collections::HashSet<CardType> =
-                    std::collections::HashSet::new();
-                for card in self.players[p].library.iter().take(n) {
-                    for t in &card.definition.card_types {
-                        seen.insert(t.clone());
-                    }
-                }
-                seen.len() as i32
-            }
-            Value::CardsDrawnThisTurn(p) => self
-                .resolve_player(p, ctx)
-                .map(|p| self.players[p].cards_drawn_this_turn as i32)
-                .unwrap_or(0),
-            Value::Pow2(inner) => {
-                let exp = self.evaluate_value(inner, ctx).clamp(0, 30);
-                1i32.checked_shl(exp as u32).unwrap_or(i32::MAX)
-            }
-            Value::HalfDown(inner) => self.evaluate_value(inner, ctx) / 2,
-            Value::PermanentCountControlledBy(p) => self
-                .resolve_player(p, ctx)
-                .map(|seat| {
-                    self.battlefield
-                        .iter()
-                        .filter(|c| c.controller == seat)
-                        .count() as i32
-                })
-                .unwrap_or(0),
-        }
-    }
-
-    pub(crate) fn evaluate_predicate(&self, p: &Predicate, ctx: &EffectContext) -> bool {
-        match p {
-            Predicate::True => true,
-            Predicate::False => false,
-            Predicate::Not(q) => !self.evaluate_predicate(q, ctx),
-            Predicate::All(qs) => qs.iter().all(|q| self.evaluate_predicate(q, ctx)),
-            Predicate::Any(qs) => qs.iter().any(|q| self.evaluate_predicate(q, ctx)),
-            Predicate::SelectorExists(s) => !self.resolve_selector(s, ctx).is_empty(),
-            Predicate::SelectorCountAtLeast { sel, n } => {
-                self.resolve_selector(sel, ctx).len() as i32 >= self.evaluate_value(n, ctx)
-            }
-            Predicate::ValueAtLeast(a, b) => self.evaluate_value(a, ctx) >= self.evaluate_value(b, ctx),
-            Predicate::ValueAtMost(a, b) => self.evaluate_value(a, ctx) <= self.evaluate_value(b, ctx),
-            Predicate::IsTurnOf(pref) => self.resolve_player(pref, ctx) == Some(self.active_player_idx),
-            Predicate::EntityMatches { what, filter } => self
-                .resolve_selector(what, ctx)
-                .into_iter()
-                .all(|e| match e {
-                    EntityRef::Permanent(cid) | EntityRef::Card(cid) => {
-                        self.evaluate_requirement_static(filter, &Target::Permanent(cid), ctx.controller)
-                    }
-                    EntityRef::Player(_) => matches!(filter, SelectionRequirement::Player),
-                }),
-            Predicate::LifeGainedThisTurnAtLeast { who, at_least } => {
-                let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].life_gained_this_turn >= n)
-                    .unwrap_or(false)
-            }
-            Predicate::CardsLeftGraveyardThisTurnAtLeast { who, at_least } => {
-                let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].cards_left_graveyard_this_turn >= n)
-                    .unwrap_or(false)
-            }
-            Predicate::SpellsCastThisTurnAtLeast { who, at_least } => {
-                let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].spells_cast_this_turn >= n)
-                    .unwrap_or(false)
-            }
-            Predicate::CreaturesDiedThisTurnAtLeast { who, at_least } => {
-                let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].creatures_died_this_turn >= n)
-                    .unwrap_or(false)
-            }
-            Predicate::CardsExiledThisTurnAtLeast { who, at_least } => {
-                let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].cards_exiled_this_turn >= n)
-                    .unwrap_or(false)
-            }
-            Predicate::InstantsOrSorceriesCastThisTurnAtLeast { who, at_least } => {
-                let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].instants_or_sorceries_cast_this_turn >= n)
-                    .unwrap_or(false)
-            }
-            Predicate::CreaturesCastThisTurnAtLeast { who, at_least } => {
-                let n = self.evaluate_value(at_least, ctx).max(0) as u32;
-                self.resolve_player(who, ctx)
-                    .map(|p| self.players[p].creatures_cast_this_turn >= n)
-                    .unwrap_or(false)
-            }
-            Predicate::CastSpellTargetsMatch(filter) => {
-                // Find the cast spell on the stack via the trigger source.
-                // `fire_spell_cast_triggers` sets `ctx.trigger_source` to
-                // `EntityRef::Card(cast_card_id)` so we can locate the
-                // `StackItem::Spell` that just got pushed.
-                let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
-                    return false;
-                };
-                let target = self.stack.iter().find_map(|si| match si {
-                    StackItem::Spell { card, target, .. } if card.id == cid => Some(target.clone()),
-                    _ => None,
-                });
-                match target {
-                    Some(Some(t)) => self.evaluate_requirement_static(filter, &t, ctx.controller),
-                    _ => false,
-                }
-            }
-            Predicate::CastSpellHasX => {
-                // Locate the just-cast spell via the trigger source and
-                // peek at its printed mana cost. Used by "whenever you
-                // cast a spell with {X} in its cost" Quandrix triggers.
-                let Some(EntityRef::Card(cid)) = ctx.trigger_source else {
-                    return false;
-                };
-                self.stack.iter().any(|si| match si {
-                    StackItem::Spell { card, .. } if card.id == cid => {
-                        card.definition.cost.has_x()
-                    }
-                    _ => false,
-                })
-            }
-            Predicate::CastSpellManaSpentAtLeast(min) => {
-                // First try the most precise read: the just-cast spell's
-                // `StackItem::Spell.mana_spent`. Falls back to
-                // `ctx.mana_spent` (set when this filter runs at
-                // cast-trigger-push time, when the spell hasn't been
-                // popped from the stack yet) so Opus filters at
-                // `fire_spell_cast_triggers` time also see the right
-                // value.
-                if let Some(EntityRef::Card(cid)) = ctx.trigger_source
-                    && let Some(ms) = self.stack.iter().find_map(|si| match si {
-                        StackItem::Spell { card, mana_spent, .. } if card.id == cid => {
-                            Some(*mana_spent)
-                        }
-                        _ => None,
-                    })
-                {
-                    return ms >= *min;
-                }
-                ctx.mana_spent >= *min
-            }
-            Predicate::IncrementSatisfied => {
-                // SOS Increment: "Whenever you cast a spell, if the
-                // amount of mana you spent is greater than this
-                // creature's power or toughness, put a +1/+1 counter on
-                // this creature." Both clauses (P and T) are OR'd —
-                // pumps fire whenever mana_spent strictly exceeds
-                // *either* stat. We evaluate against the listening
-                // permanent (the source whose triggered ability we're
-                // gating).
-                let Some(source_id) = ctx.source else {
-                    return false;
-                };
-                let Some(source_card) = self.battlefield_find(source_id) else {
-                    // If the Increment-bearing creature already left
-                    // the battlefield (e.g. countered cast that resolved
-                    // a removal spell first), the trigger no-ops.
-                    return false;
-                };
-                // Resolve mana_spent the same way as
-                // `CastSpellManaSpentAtLeast` — prefer the stack item
-                // if the spell hasn't resolved yet, otherwise fall back
-                // to `ctx.mana_spent`.
-                let mana_spent = if let Some(EntityRef::Card(cid)) = ctx.trigger_source {
-                    self.stack
-                        .iter()
-                        .find_map(|si| match si {
-                            StackItem::Spell { card, mana_spent, .. } if card.id == cid => {
-                                Some(*mana_spent)
-                            }
-                            _ => None,
-                        })
-                        .unwrap_or(ctx.mana_spent)
-                } else {
-                    ctx.mana_spent
-                };
-                let p = source_card.power();
-                let t = source_card.toughness();
-                (mana_spent as i32 > p) || (mana_spent as i32 > t)
-            }
-        }
-    }
-
-    // ── Requirement evaluation (unchanged API) ──────────────────────────────
-
-    pub(crate) fn evaluate_requirement_static(
-        &self,
-        req: &SelectionRequirement,
-        target: &Target,
-        controller: usize,
-    ) -> bool {
-        use SelectionRequirement as R;
-        match req {
-            R::Any => true,
-            R::Player => matches!(target, Target::Player(_)),
-            R::And(a, b) => self.evaluate_requirement_static(a, target, controller)
-                && self.evaluate_requirement_static(b, target, controller),
-            R::Or(a, b) => self.evaluate_requirement_static(a, target, controller)
-                || self.evaluate_requirement_static(b, target, controller),
-            R::Not(inner) => !self.evaluate_requirement_static(inner, target, controller),
-            R::ControlledByYou => match target {
-                Target::Permanent(cid) => self.battlefield_find(*cid).map(|c| c.controller == controller).unwrap_or(false),
-                Target::Player(p) => *p == controller,
-            },
-            R::ControlledByOpponent => match target {
-                Target::Permanent(cid) => self.battlefield_find(*cid).map(|c| c.controller != controller).unwrap_or(false),
-                Target::Player(p) => *p != controller,
-            },
-            _ => {
-                let Target::Permanent(cid) = target else { return false; };
-                // Look on the battlefield first; fall through to graveyards,
-                // exile, and the stack so reanimate-style spells (Goryo's
-                // Vengeance, Reanimate, Animate Dead) can validate their
-                // targets, and so counter-style spells (Mystical Dispute,
-                // Force of Negation) can read the colors of a target stack
-                // spell.
-                let stack_card = self.stack.iter().find_map(|si| match si {
-                    StackItem::Spell { card, .. } if card.id == *cid => Some(&**card),
-                    _ => None,
-                });
-                let card = self
-                    .battlefield_find(*cid)
-                    .or_else(|| self.players.iter().find_map(|p| p.graveyard.iter().find(|c| c.id == *cid)))
-                    .or_else(|| self.exile.iter().find(|c| c.id == *cid))
-                    .or(stack_card);
-                let Some(card) = card else { return false; };
-                match req {
-                    R::Creature => card.definition.is_creature(),
-                    R::Artifact => card.definition.is_artifact(),
-                    R::Enchantment => card.definition.is_enchantment(),
-                    R::Planeswalker => card.definition.is_planeswalker(),
-                    R::Permanent => card.definition.is_permanent(),
-                    R::Land => card.definition.is_land(),
-                    R::Nonland => !card.definition.is_land(),
-                    R::Noncreature => !card.definition.is_creature(),
-                    R::Tapped => card.tapped,
-                    R::Untapped => !card.tapped,
-                    R::HasColor(c) => card
-                        .definition
-                        .cost
-                        .symbols
-                        .iter()
-                        .any(|s| matches!(s, ManaSymbol::Colored(cc) if cc == c)),
-                    R::HasKeyword(kw) => card.has_keyword(kw),
-                    R::PowerAtMost(n) => card.definition.is_creature() && card.power() <= *n,
-                    R::ToughnessAtMost(n) => card.definition.is_creature() && card.toughness() <= *n,
-                    R::PowerAtLeast(n) => card.definition.is_creature() && card.power() >= *n,
-                    R::ToughnessAtLeast(n) => card.definition.is_creature() && card.toughness() >= *n,
-                    R::WithCounter(k) => card.counter_count(*k) > 0,
-                    R::HasSupertype(st) => card.definition.supertypes.contains(st),
-                    R::HasCreatureType(ct) => card.definition.subtypes.creature_types.contains(ct),
-                    R::HasLandType(lt) => card.definition.subtypes.land_types.contains(lt),
-                    R::HasArtifactSubtype(a) => card.definition.subtypes.artifact_subtypes.contains(a),
-                    R::HasEnchantmentSubtype(e) => card.definition.subtypes.enchantment_subtypes.contains(e),
-                    R::IsToken => card.is_token,
-                    R::NotToken => !card.is_token,
-                    R::IsBasicLand => card.definition.is_land() && card.definition.supertypes.contains(&Supertype::Basic),
-                    R::IsAttacking => self.attacking.iter().any(|a| a.attacker == card.id),
-                    R::IsBlocking => self.block_map.contains_key(&card.id),
-                    R::IsSpellOnStack => self.stack.iter().any(|si| matches!(si, StackItem::Spell { card: c, .. } if c.id == card.id)),
-                    R::ManaValueAtMost(n) => card.definition.cost.cmc() <= *n,
-                    R::ManaValueAtLeast(n) => card.definition.cost.cmc() >= *n,
-                    R::HasCardType(ct) => card.definition.card_types.contains(ct),
-                    R::Multicolored => card.definition.cost.distinct_colors() >= 2,
-                    R::Colorless => card.definition.cost.distinct_colors() == 0,
-                    R::Monocolored => card.definition.cost.distinct_colors() == 1,
-                    R::HasXInCost => card.definition.cost.has_x(),
-                    _ => unreachable!("handled above"),
-                }
-            }
-        }
-    }
-
-    /// Evaluate a `SelectionRequirement` directly against a `CardInstance`
-    /// without requiring it to be on the battlefield. Used for library searches.
-    /// Battlefield-only predicates (Tapped, IsAttacking, etc.) return false.
-    pub(crate) fn evaluate_requirement_on_card(
-        &self,
-        req: &SelectionRequirement,
-        card: &CardInstance,
-        controller: usize,
-    ) -> bool {
-        use SelectionRequirement as R;
-        match req {
-            R::Any => true,
-            R::Player => false,
-            R::And(a, b) => {
-                self.evaluate_requirement_on_card(a, card, controller)
-                    && self.evaluate_requirement_on_card(b, card, controller)
-            }
-            R::Or(a, b) => {
-                self.evaluate_requirement_on_card(a, card, controller)
-                    || self.evaluate_requirement_on_card(b, card, controller)
-            }
-            R::Not(inner) => !self.evaluate_requirement_on_card(inner, card, controller),
-            R::ControlledByYou => card.controller == controller,
-            R::ControlledByOpponent => card.controller != controller,
-            R::Creature => card.definition.is_creature(),
-            R::Artifact => card.definition.is_artifact(),
-            R::Enchantment => card.definition.is_enchantment(),
-            R::Planeswalker => card.definition.is_planeswalker(),
-            R::Permanent => card.definition.is_permanent(),
-            R::Land => card.definition.is_land(),
-            R::Nonland => !card.definition.is_land(),
-            R::Noncreature => !card.definition.is_creature(),
-            R::HasColor(c) => card.definition.cost.symbols.iter().any(|s| {
-                matches!(s, crate::mana::ManaSymbol::Colored(cc) if cc == c)
-            }),
-            R::HasKeyword(kw) => card.has_keyword(kw),
-            R::PowerAtMost(n) => card.definition.is_creature() && card.power() <= *n,
-            R::PowerAtLeast(n) => card.definition.is_creature() && card.power() >= *n,
-            R::ToughnessAtMost(n) => card.definition.is_creature() && card.toughness() <= *n,
-            R::ToughnessAtLeast(n) => card.definition.is_creature() && card.toughness() >= *n,
-            R::HasSupertype(st) => card.definition.supertypes.contains(st),
-            R::HasCreatureType(ct) => card.definition.subtypes.creature_types.contains(ct),
-            R::HasLandType(lt) => card.definition.subtypes.land_types.contains(lt),
-            R::HasArtifactSubtype(a) => card.definition.subtypes.artifact_subtypes.contains(a),
-            R::HasEnchantmentSubtype(e) => card.definition.subtypes.enchantment_subtypes.contains(e),
-            R::IsToken => card.is_token,
-            R::NotToken => !card.is_token,
-            R::IsBasicLand => card.definition.is_land() && card.definition.supertypes.contains(&Supertype::Basic),
-            R::ManaValueAtMost(n) => card.definition.cost.cmc() <= *n,
-            R::ManaValueAtLeast(n) => card.definition.cost.cmc() >= *n,
-            R::HasCardType(ct) => card.definition.card_types.contains(ct),
-            R::Multicolored => card.definition.cost.distinct_colors() >= 2,
-            R::Colorless => card.definition.cost.distinct_colors() == 0,
-            R::Monocolored => card.definition.cost.distinct_colors() == 1,
-            R::HasXInCost => card.definition.cost.has_x(),
-            // Battlefield-state predicates can't be evaluated for library cards.
-            R::Tapped | R::Untapped | R::WithCounter(_)
-            | R::IsAttacking | R::IsBlocking | R::IsSpellOnStack => false,
-        }
-    }
-
-    // ── Auto-target heuristic for simple triggers ────────────────────────────
-
-    /// Pick a legal target for an effect that requires one, used when the
-    /// engine fires a trigger without explicit user input (ETB, attack trigger,
-    /// etc.). Returns `None` if the effect requires no target or no legal
-    /// target exists.
-    ///
-    /// Targets must satisfy *both* the effect's selector requirement AND
-    /// targeting legality (Hexproof / Shroud / Protection / player-side
-    /// Leyline of Sanctity). Without the legality gate the random bot
-    /// happily picks an opponent's Hexproof creature, the cast is
-    /// rejected by `cast_spell`, and (in spectate mode) the match
-    /// deadlocks — see `debug/deadlock-t10-1777412787-934831200.json`,
-    /// where the bot kept aiming Bone Shards at Sylvan Caryatid.
-    pub fn auto_target_for_effect(&self, eff: &Effect, controller: usize) -> Option<Target> {
-        self.auto_target_for_effect_avoiding(eff, controller, None)
-    }
-
-    /// Source-aware auto-target picker. When `avoid_source` is set, the
-    /// returned target prefers any *other* legal candidate to the avoided
-    /// permanent — falling back to the source only if no other legal pick
-    /// exists. Powers Strixhaven's Magecraft/Repartee triggers where the
-    /// trigger source is rarely the right pick (a 1/1 utility creature
-    /// shouldn't pump itself when a 5/5 attacker is on the board).
-    pub fn auto_target_for_effect_avoiding(
-        &self,
-        eff: &Effect,
-        controller: usize,
-        avoid_source: Option<crate::card::CardId>,
-    ) -> Option<Target> {
-        let req = eff.primary_target_filter()?;
-        let opp = (controller + 1) % self.players.len();
-        let prefer_friendly = eff.prefers_friendly_target();
-        // `prefers_graveyard_target` is the broader classifier — it covers
-        // both reanimate (friendly graveyard) and graveyard hate (Ghost
-        // Vacuum exiling target card from a graveyard). We walk graveyards
-        // BEFORE the battlefield when this is set, so an `Any`-filtered
-        // Move-to-Exile doesn't grab a battlefield permanent.
-        let prefer_graveyard = eff.prefers_graveyard_target();
-        // Skip Player candidates entirely when the effect operates on
-        // permanents/stack — without this, an `Any`-filtered Move (Regrowth)
-        // auto-targets the caster as a player and silently fizzles since
-        // `Effect::Move` only consumes Permanent / Card entity refs.
-        let accepts_player = eff.accepts_player_target();
-        let primary_player = if prefer_friendly { controller } else { opp };
-        let secondary_player = if prefer_friendly { opp } else { controller };
-
-        // Combined check: requirement match + targetable by `controller`.
-        let is_legal = |t: &Target| -> bool {
-            self.evaluate_requirement_static(req, t, controller)
-                && self.check_target_legality(t, controller).is_ok()
-        };
-
-        if accepts_player {
-            let player_primary = Target::Player(primary_player);
-            if is_legal(&player_primary) { return Some(player_primary); }
-            let player_secondary = Target::Player(secondary_player);
-            if is_legal(&player_secondary) { return Some(player_secondary); }
-        }
-
-        // Graveyard-target effects: walk primary player's graveyard first,
-        // then secondary's. Reanimate/Disentomb (friendly) hits the caster's
-        // graveyard; Ghost Vacuum (hostile) hits the opp's. Falls through
-        // to the battlefield walk below if no graveyard match.
-        if prefer_graveyard {
-            for &p in &[primary_player, secondary_player] {
-                if let Some(c) = self.players[p]
-                    .graveyard
-                    .iter()
-                    .map(|c| Target::Permanent(c.id))
-                    .find(|t| is_legal(t))
-                {
-                    return Some(c);
-                }
-            }
-        }
-
-        // Battlefield: walk preferred-controller permanents first, then
-        // any matching permanent. Without the preference, the bot would
-        // happily Vines its opponent's bear instead of its own.
-        //
-        // Source-avoidance pass (see `auto_target_for_effect_avoiding`'s
-        // doc comment): when caller asked us to avoid the trigger source,
-        // skip the source on the first pass and only fall back to it if
-        // no other legal candidate exists.
-        let is_avoided = |cid: crate::card::CardId| -> bool {
-            avoid_source.map(|s| s == cid).unwrap_or(false)
-        };
-        // For friendly pumps (Magecraft / Repartee +1/+1 fan-out, transient
-        // PumpPT spells), prefer the highest-power friendly creature so the
-        // buff lands on the bot's biggest threat — improves expected value
-        // versus the prior "first-in-Vec" pick (which was deterministic but
-        // typically picked a 1-drop utility creature). For hostile picks the
-        // current first-match heuristic still applies.
-        let collect_legal_on_player = |p: usize| -> Vec<(crate::card::CardId, i32)> {
-            self.battlefield
-                .iter()
-                .filter(|c| c.controller == p)
-                .filter(|c| !is_avoided(c.id))
-                .filter(|c| is_legal(&Target::Permanent(c.id)))
-                .map(|c| {
-                    let power = self
-                        .computed_permanent(c.id)
-                        .map(|cp| cp.power)
-                        .unwrap_or(c.definition.power);
-                    (c.id, power)
-                })
-                .collect()
-        };
-        let mut primary_candidates = collect_legal_on_player(primary_player);
-        if prefer_friendly && !primary_candidates.is_empty() {
-            // Sort by descending power so the strongest creature wins.
-            primary_candidates.sort_by(|a, b| b.1.cmp(&a.1));
-        }
-        if let Some(&(cid, _)) = primary_candidates.first() {
-            return Some(Target::Permanent(cid));
-        }
-        if let Some(t) = self
-            .battlefield
-            .iter()
-            .filter(|c| !is_avoided(c.id))
-            .map(|c| Target::Permanent(c.id))
-            .find(|t| is_legal(t))
-        {
-            return Some(t);
-        }
-        // Source-fallback: only the avoided source is a legal candidate.
-        // Pick it as a last resort so the trigger doesn't fizzle entirely.
-        if let Some(t) = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == primary_player)
-            .map(|c| Target::Permanent(c.id))
-            .find(|t| is_legal(t))
-        {
-            return Some(t);
-        }
-        if let Some(t) = self
-            .battlefield
-            .iter()
-            .map(|c| Target::Permanent(c.id))
-            .find(|t| is_legal(t))
-        {
-            return Some(t);
-        }
-        // Final fallback: any graveyard, then exile. Reanimate-style spells
-        // (Goryo's Vengeance, Animate Dead) hit this path when their target
-        // was just lifted off the prefer-graveyard branch (e.g. their
-        // controller's graveyard is empty). Hexproof and friends don't
-        // apply to graveyard/exile targets, but we still funnel through
-        // `is_legal` so any future zone-aware legality rules pick up
-        // these zones too.
-        for player in &self.players {
-            if let Some(c) = player
-                .graveyard
-                .iter()
-                .map(|c| Target::Permanent(c.id))
-                .find(|t| is_legal(t))
-            {
-                return Some(c);
-            }
-        }
-        if let Some(c) = self
-            .exile
-            .iter()
-            .map(|c| Target::Permanent(c.id))
-            .find(|t| is_legal(t))
-        {
-            return Some(c);
-        }
-        None
-    }
-
-    // ── Zone move helpers ────────────────────────────────────────────────────
-
-    fn deal_damage_to(&mut self, ent: EntityRef, amount: u32, events: &mut Vec<GameEvent>) {
-        match ent {
-            EntityRef::Player(p) => {
-                self.players[p].life -= amount as i32;
-                events.push(GameEvent::DamageDealt { amount, to_player: Some(p), to_card: None });
-                events.push(GameEvent::LifeLost { player: p, amount });
-            }
-            EntityRef::Permanent(cid) => {
-                // CR 120.3c — damage dealt to a planeswalker causes that
-                // many loyalty counters to be removed from that
-                // planeswalker. Before this branch, non-combat
-                // `Effect::DealDamage` was marking the damage on `c.damage`
-                // regardless of card type, so a Lightning Bolt at a 3-loyalty
-                // PW correctly removed 3 damage to be applied to toughness
-                // (toughness = 0 → die!) but skipped the printed
-                // loyalty-loss path. Combat damage already routes through
-                // `combat.rs::AttackTarget::Planeswalker` which decrements
-                // loyalty — this aligns spell damage with the same rule.
-                let is_pw = self
-                    .battlefield_find(cid)
-                    .map(|c| c.definition.is_planeswalker())
-                    .unwrap_or(false);
-                if is_pw {
-                    if let Some(c) = self.battlefield_find_mut(cid) {
-                        let current = c.counter_count(crate::card::CounterType::Loyalty);
-                        let new_loyalty = current.saturating_sub(amount);
-                        c.counters
-                            .insert(crate::card::CounterType::Loyalty, new_loyalty);
-                        events.push(GameEvent::DamageDealt {
-                            amount,
-                            to_player: None,
-                            to_card: Some(cid),
-                        });
-                        events.push(GameEvent::LoyaltyChanged {
-                            card_id: cid,
-                            new_loyalty: new_loyalty as i32,
-                        });
-                    }
-                } else if let Some(c) = self.battlefield_find_mut(cid) {
-                    c.damage += amount;
-                    events.push(GameEvent::DamageDealt {
-                        amount,
-                        to_player: None,
-                        to_card: Some(cid),
-                    });
-                }
-            }
-            EntityRef::Card(_) => {}
-        }
-    }
-
-    fn move_card_to(
-        &mut self,
-        cid: CardId,
-        dest: &ZoneDest,
-        ctx: &EffectContext,
-        events: &mut Vec<GameEvent>,
-    ) {
-        // Resolve any selector-based player refs in the destination *now*,
-        // while the card is still findable in its source zone — otherwise
-        // `PlayerRef::OwnerOf(Target(0))` can't see the card after we remove
-        // it. The resolved dest uses concrete `PlayerRef::You`-anchored refs.
-        let resolved_dest = self.resolve_zonedest_player(dest, ctx);
-
-        // Try battlefield first.
-        if let Some(pos) = self.battlefield.iter().position(|c| c.id == cid) {
-            let mut card = self.battlefield.remove(pos);
-            self.remove_effects_from_source(cid);
-            card.damage = 0;
-            card.tapped = false;
-            card.attached_to = None;
-            // CR 506.4 — A permanent leaving the battlefield is removed
-            // from combat. The helper prunes `self.attacking` and
-            // `self.block_map` so the post-move combat state stays
-            // consistent for downstream selectors and trigger dispatchers.
-            self.remove_from_combat(cid);
-            self.place_card_in_dest(card, ctx.controller, &resolved_dest, events);
-            return;
-        }
-        // Then graveyards. Emit `CardLeftGraveyard` so Strixhaven
-        // "cards leave your graveyard" payoffs (Garrison Excavator,
-        // Living History, Spirit Mascot, Hardened Academic) trigger.
-        for p in 0..self.players.len() {
-            if let Some(pos) = self.players[p].graveyard.iter().position(|c| c.id == cid) {
-                let card = self.players[p].graveyard.remove(pos);
-                self.players[p].cards_left_graveyard_this_turn =
-                    self.players[p].cards_left_graveyard_this_turn.saturating_add(1);
-                events.push(GameEvent::CardLeftGraveyard { player: p, card_id: cid });
-                self.place_card_in_dest(card, p, &resolved_dest, events);
-                return;
-            }
-        }
-        // Then exile.
-        if let Some(pos) = self.exile.iter().position(|c| c.id == cid) {
-            let card = self.exile.remove(pos);
-            let owner = card.owner;
-            self.place_card_in_dest(card, owner, &resolved_dest, events);
-            return;
-        }
-        // Hands. Used by start-of-game opening-hand effects
-        // (Leyline of Sanctity, Gemstone Caverns) that move a hand card
-        // to the battlefield.
-        for p in 0..self.players.len() {
-            if let Some(pos) = self.players[p].hand.iter().position(|c| c.id == cid) {
-                let card = self.players[p].hand.remove(pos);
-                self.place_card_in_dest(card, p, &resolved_dest, events);
-                return;
-            }
-        }
-        // Libraries. Used by `Selector::TopOfLibrary` → `ZoneDest::Exile`
-        // / `Hand` / etc. (Suspend Aggression's exile-top-of-library half,
-        // Daydream's exile-then-return flicker pattern in passing).
-        for p in 0..self.players.len() {
-            if let Some(pos) = self.players[p].library.iter().position(|c| c.id == cid) {
-                let card = self.players[p].library.remove(pos);
-                self.place_card_in_dest(card, p, &resolved_dest, events);
-                return;
-            }
-        }
-    }
-
-    /// Pre-resolve any selector-based player refs in a `ZoneDest` against
-    /// the active ctx. `place_card_in_dest` constructs its own bare ctx and
-    /// can't see the caster's targets, so any `PlayerRef::OwnerOf(Selector)`
-    /// / `ControllerOf(Selector)` need to be flattened to a concrete
-    /// `PlayerRef::Seat(n)` while the source card is still in its origin
-    /// zone. Other ref kinds (You / ActivePlayer / etc.) pass through.
-    fn resolve_zonedest_player(&self, dest: &ZoneDest, ctx: &EffectContext) -> ZoneDest {
-        let flatten = |who: &PlayerRef| -> PlayerRef {
-            match who {
-                PlayerRef::OwnerOf(_) | PlayerRef::ControllerOf(_) => {
-                    if let Some(p) = self.resolve_player(who, ctx) {
-                        PlayerRef::Seat(p)
-                    } else {
-                        who.clone()
-                    }
-                }
-                _ => who.clone(),
-            }
-        };
-        match dest {
-            ZoneDest::Hand(who) => ZoneDest::Hand(flatten(who)),
-            ZoneDest::Library { who, pos } => ZoneDest::Library {
-                who: flatten(who),
-                pos: *pos,
-            },
-            ZoneDest::Battlefield { controller, tapped } => ZoneDest::Battlefield {
-                controller: flatten(controller),
-                tapped: *tapped,
-            },
-            ZoneDest::Graveyard | ZoneDest::Exile => dest.clone(),
-        }
-    }
-
-    pub(crate) fn place_card_in_dest(
-        &mut self,
-        mut card: CardInstance,
-        default_player: usize,
-        dest: &ZoneDest,
-        events: &mut Vec<GameEvent>,
-    ) {
-        match dest {
-            ZoneDest::Hand(who) => {
-                let ctx = EffectContext::for_spell(default_player, None, 0, 0);
-                let p = self.resolve_player(who, &ctx).unwrap_or(default_player);
-                card.controller = p;
-                self.players[p].hand.push(card);
-            }
-            ZoneDest::Library { who, pos } => {
-                let ctx = EffectContext::for_spell(default_player, None, 0, 0);
-                let p = self.resolve_player(who, &ctx).unwrap_or(default_player);
-                match pos {
-                    LibraryPosition::Top => self.players[p].library.insert(0, card),
-                    LibraryPosition::Bottom => self.players[p].library.push(card),
-                    LibraryPosition::Shuffled => {
-                        // Push the card in, then shuffle the entire library
-                        // so the card lands at a random position (Chaos Warp,
-                        // bottom-of-library reanimate-prevention effects, etc.).
-                        // Pre-fix this fell through to `push` (effectively
-                        // sending to bottom), which exposed deterministic
-                        // ordering across cards that semantically should
-                        // randomize.
-                        use rand::seq::SliceRandom;
-                        let mut rng = rand::rng();
-                        self.players[p].library.push(card);
-                        self.players[p].library.shuffle(&mut rng);
-                    }
-                }
-            }
-            ZoneDest::Graveyard => {
-                let owner = card.owner;
-                self.players[owner].send_to_graveyard(card);
-            }
-            ZoneDest::Exile => {
-                let cid = card.id;
-                self.exile.push(card);
-                // Bump the controller-of-the-exile-effect's per-turn
-                // exile tally for Strixhaven "if one or more cards were
-                // put into exile this turn" payoffs (Ennis the Debate
-                // Moderator). Reset on `do_untap`.
-                if default_player < self.players.len() {
-                    self.players[default_player].cards_exiled_this_turn =
-                        self.players[default_player].cards_exiled_this_turn.saturating_add(1);
-                }
-                events.push(GameEvent::PermanentExiled { card_id: cid });
-            }
-            ZoneDest::Battlefield { controller, tapped } => {
-                let ctx = EffectContext::for_spell(default_player, None, 0, 0);
-                let p = self.resolve_player(controller, &ctx).unwrap_or(default_player);
-                card.controller = p;
-                card.tapped = *tapped;
-                card.summoning_sick = card.definition.is_creature();
-                // A permanent entering the battlefield from another zone is
-                // a brand-new object (rule 400.7) — clear residual damage,
-                // pump bonuses, and attachment.
-                card.damage = 0;
-                card.power_bonus = 0;
-                card.toughness_bonus = 0;
-                card.attached_to = None;
-                let cid = card.id;
-                self.battlefield.push(card);
-                events.push(GameEvent::PermanentEntered { card_id: cid });
-                // Fire self-source ETB triggers so reanimate / flicker /
-                // search-to-battlefield paths trigger creature ETBs the same
-                // way casting does.
-                self.fire_self_etb_triggers(cid, p);
-            }
-        }
-    }
 }
 
 fn target_to_entity(t: &Target) -> EntityRef {
@@ -2676,390 +1827,3 @@ fn target_to_entity(t: &Target) -> EntityRef {
     }
 }
 
-// ── Token → CardDefinition ──────────────────────────────────────────────────
-
-pub fn token_to_card_definition(token: &TokenDefinition) -> CardDefinition {
-    CardDefinition {
-        // CardDefinition.name is &'static str; tokens carry an owned
-        // String (so they round-trip through serde), so we leak a copy
-        // here to extend its lifetime. The leak is bounded by the
-        // number of unique token names produced over a session.
-        name: crate::static_str_serde::intern(token.name.clone()),
-        cost: ManaCost::default(),
-        supertypes: token.supertypes.clone(),
-        card_types: token.card_types.clone(),
-        subtypes: token.subtypes.clone(),
-        power: token.power,
-        toughness: token.toughness,
-        base_loyalty: 0,
-        keywords: token.keywords.clone(),
-        static_abilities: vec![],
-        effect: Effect::Noop,
-        activated_abilities: token.activated_abilities.clone(),
-        triggered_abilities: token.triggered_abilities.clone(),
-        loyalty_abilities: vec![],
-        alternative_cost: None,
-        back_face: None,
-        opening_hand: None,
-    }
-}
-
-// ── Event matching for triggers ─────────────────────────────────────────────
-
-/// Returns true if `event` matches the `EventSpec` on `source` (a permanent
-/// on the battlefield). Used by `fire_triggers_for_event` to decide whether a
-/// triggered ability should be pushed onto the stack.
-pub(crate) fn event_matches_spec(
-    state: &GameState,
-    event: &GameEvent,
-    spec: &EventSpec,
-    source: &CardInstance,
-) -> bool {
-    let kind_ok = match (&spec.kind, event) {
-        (EventKind::EntersBattlefield, GameEvent::PermanentEntered { .. }) => true,
-        (EventKind::CreatureDied, GameEvent::CreatureDied { .. }) => true,
-        (EventKind::PermanentLeavesBattlefield, GameEvent::CreatureDied { .. }) => true,
-        (EventKind::CardDrawn, GameEvent::CardDrawn { .. }) => true,
-        (EventKind::CardDiscarded, GameEvent::CardDiscarded { .. }) => true,
-        (EventKind::LandPlayed, GameEvent::LandPlayed { .. }) => true,
-        (EventKind::SpellCast, GameEvent::SpellCast { .. }) => true,
-        (EventKind::Attacks, GameEvent::AttackerDeclared(_)) => true,
-        // `Blocks` fires from the blocker's side ("whenever this creature
-        // blocks"). `BecomesBlocked` fires from the attacker's side
-        // ("whenever this creature becomes blocked"). Both come off the
-        // same BlockerDeclared event but are filtered by `event_card`
-        // below — see `event_card` matching on `Blocks` vs
-        // `BecomesBlocked`.
-        (EventKind::Blocks, GameEvent::BlockerDeclared { .. }) => true,
-        (EventKind::BecomesBlocked, GameEvent::BlockerDeclared { .. }) => true,
-        (EventKind::LifeGained, GameEvent::LifeGained { .. }) => true,
-        (EventKind::LifeLost, GameEvent::LifeLost { .. }) => true,
-        (EventKind::StepBegins(s), GameEvent::StepChanged(got)) => s == got,
-        (EventKind::TurnBegins, GameEvent::TurnStarted { .. }) => true,
-        (EventKind::CounterAdded(k), GameEvent::CounterAdded { counter_type, .. }) => counter_type == k,
-        (EventKind::AbilityActivated, GameEvent::AbilityActivated { .. }) => true,
-        (EventKind::CardLeftGraveyard, GameEvent::CardLeftGraveyard { .. }) => true,
-        _ => false,
-    };
-    if !kind_ok {
-        return false;
-    }
-
-    let scope_ok = match spec.scope {
-        EventScope::SelfSource => matches!(
-            event,
-            GameEvent::PermanentEntered { card_id } if *card_id == source.id
-        ) || matches!(
-            event,
-            GameEvent::AttackerDeclared(id) if *id == source.id
-        ) || matches!(
-            event,
-            GameEvent::CreatureDied { card_id } if *card_id == source.id
-        ) || (
-            // `Blocks` vs `BecomesBlocked` look at different sides of
-            // the same BlockerDeclared event:
-            //   - `EventKind::Blocks` → the blocker side ("when this
-            //     creature blocks"). Source must equal `blocker`.
-            //   - `EventKind::BecomesBlocked` → the attacker side
-            //     ("when this becomes blocked"). Source must equal
-            //     `attacker`.
-            matches!(event, GameEvent::BlockerDeclared { blocker, .. }
-                if matches!(spec.kind, EventKind::Blocks) && *blocker == source.id)
-            || matches!(event, GameEvent::BlockerDeclared { attacker, .. }
-                if matches!(spec.kind, EventKind::BecomesBlocked) && *attacker == source.id)
-        ) || matches!(
-            event,
-            GameEvent::CounterAdded { card_id, .. } if *card_id == source.id
-        ),
-        EventScope::YourControl => event_actor(state, event)
-            .is_some_and(|p| p == source.controller),
-        EventScope::OpponentControl => event_actor(state, event)
-            .is_some_and(|p| p != source.controller),
-        EventScope::AnyPlayer | EventScope::ActivePlayer => true,
-        EventScope::AnotherOfYours => {
-            // ETB / die / attack triggers for "another creature/permanent
-            // you control". Two checks:
-            // (1) the subject card isn't the trigger source itself; and
-            // (2) the subject card's controller (or graveyard-owner for
-            //     a CreatureDied subject) matches the trigger source's
-            //     controller. Without (2) the scope would silently fire
-            //     for opponent-side subjects too — Felisa would mint an
-            //     Inkling on an opp's counter-bearing creature dying,
-            //     Sparring Regimen would pump an opp attacker, etc.
-            let Some(target) = event_card(event) else { return false; };
-            if target == source.id { return false; }
-            let subject_controller = state
-                .battlefield_find(target)
-                .map(|c| c.controller)
-                .or_else(|| {
-                    state.players.iter().position(|p|
-                        p.graveyard.iter().any(|c| c.id == target))
-                });
-            subject_controller == Some(source.controller)
-        }
-        EventScope::FromYourGraveyard => event_actor(state, event)
-            .is_some_and(|p| p == source.owner),
-    };
-
-    if !scope_ok {
-        return false;
-    }
-
-    // Filter predicate evaluation is deferred to when the trigger actually
-    // resolves; at this stage we just ensure the shape matches.
-    true
-}
-
-/// The "actor" of an event for `EventScope::YourControl` /
-/// `OpponentControl` checks: the player whose action / permanent the
-/// event hangs off. For player-keyed events (CardDrawn, LifeGained, etc.)
-/// this is the event's `player` field; for permanent-keyed events
-/// (PermanentEntered, AttackerDeclared, CreatureDied) this is the
-/// permanent's controller, looked up on the battlefield. CreatureDied
-/// fires after the card has left the battlefield, so we fall back to the
-/// graveyard owner — close enough for "your creature died" triggers.
-pub(crate) fn event_actor(state: &GameState, event: &GameEvent) -> Option<usize> {
-    if let Some(p) = event_player(event) {
-        return Some(p);
-    }
-    let cid = event_card(event)?;
-    if let Some(c) = state.battlefield_find(cid) {
-        return Some(c.controller);
-    }
-    state
-        .players
-        .iter()
-        .position(|p| p.graveyard.iter().any(|c| c.id == cid))
-}
-
-fn event_player(event: &GameEvent) -> Option<usize> {
-    match event {
-        GameEvent::CardDrawn { player, .. }
-        | GameEvent::CardDiscarded { player, .. }
-        | GameEvent::LandPlayed { player, .. }
-        | GameEvent::SpellCast { player, .. }
-        | GameEvent::LifeGained { player, .. }
-        | GameEvent::LifeLost { player, .. }
-        | GameEvent::PoisonAdded { player, .. }
-        | GameEvent::CardMilled { player, .. }
-        | GameEvent::ManaAdded { player, .. }
-        | GameEvent::ColorlessManaAdded { player }
-        | GameEvent::CardLeftGraveyard { player, .. }
-        | GameEvent::TurnStarted { player, .. } => Some(*player),
-        _ => None,
-    }
-}
-
-/// Extract the "subject" of an event as an `EntityRef` — the entity the
-/// trigger's filter predicate should treat as `Selector::TriggerSource`.
-/// For card-subject events (cast spell, ETB permanent, attacker, etc.)
-/// this is the card; for player-subject events (life gain/loss, draw,
-/// discard) it's the player. Used by `dispatch_triggers_for_events` so
-/// filters like `Predicate::ValueAtLeast(ManaValueOf(TriggerSource), 5)`
-/// can pin-point the cast spell on the stack.
-pub(crate) fn event_subject(event: &GameEvent) -> Option<EntityRef> {
-    match event {
-        GameEvent::SpellCast { card_id, .. } => Some(EntityRef::Card(*card_id)),
-        GameEvent::PermanentEntered { card_id } => Some(EntityRef::Permanent(*card_id)),
-        GameEvent::CreatureDied { card_id } => Some(EntityRef::Card(*card_id)),
-        GameEvent::AttackerDeclared(card_id) => Some(EntityRef::Permanent(*card_id)),
-        GameEvent::BlockerDeclared { blocker, .. } => Some(EntityRef::Permanent(*blocker)),
-        GameEvent::LandPlayed { card_id, .. } => Some(EntityRef::Permanent(*card_id)),
-        GameEvent::PermanentTapped { card_id } => Some(EntityRef::Permanent(*card_id)),
-        GameEvent::PermanentUntapped { card_id } => Some(EntityRef::Permanent(*card_id)),
-        GameEvent::TokenCreated { card_id } => Some(EntityRef::Permanent(*card_id)),
-        GameEvent::CardDrawn { player, .. }
-        | GameEvent::CardDiscarded { player, .. }
-        | GameEvent::CardMilled { player, .. }
-        | GameEvent::LifeGained { player, .. }
-        | GameEvent::LifeLost { player, .. }
-        | GameEvent::ManaAdded { player, .. }
-        | GameEvent::ColorlessManaAdded { player } => Some(EntityRef::Player(*player)),
-        GameEvent::CardLeftGraveyard { card_id, .. } => Some(EntityRef::Card(*card_id)),
-        _ => None,
-    }
-}
-
-fn event_card(event: &GameEvent) -> Option<CardId> {
-    match event {
-        GameEvent::PermanentEntered { card_id }
-        | GameEvent::PermanentExiled { card_id }
-        | GameEvent::CreatureDied { card_id }
-        | GameEvent::PermanentTapped { card_id }
-        | GameEvent::PermanentUntapped { card_id }
-        | GameEvent::TokenCreated { card_id }
-        | GameEvent::CounterAdded { card_id, .. }
-        | GameEvent::AttackerDeclared(card_id) => Some(*card_id),
-        GameEvent::BlockerDeclared { blocker, .. } => Some(*blocker),
-        _ => None,
-    }
-}
-
-// ── Built-in token definitions ───────────────────────────────────────────────
-
-#[allow(dead_code)]
-pub fn food_token() -> TokenDefinition {
-    TokenDefinition {
-        name: "Food".into(),
-        power: 0,
-        toughness: 0,
-        keywords: vec![],
-        card_types: vec![CardType::Artifact],
-        colors: vec![],
-        supertypes: vec![],
-        subtypes: Subtypes {
-            artifact_subtypes: vec![ArtifactSubtype::Food],
-            ..Default::default()
-        },
-        // {2}, {T}, Sacrifice this artifact: Gain 3 life.
-        activated_abilities: vec![crate::card::ActivatedAbility {
-            tap_cost: true,
-            mana_cost: ManaCost {
-                symbols: vec![ManaSymbol::Generic(2)],
-            },
-            effect: Effect::GainLife {
-                who: crate::card::Selector::You,
-                amount: crate::card::Value::Const(3),
-            },
-            once_per_turn: false,
-            sorcery_speed: false,
-            sac_cost: true,
-            condition: None,
-            life_cost: 0,
-            from_graveyard: false,
-            exile_self_cost: false, exile_other_filter: None,
-        }],
-        triggered_abilities: vec![],
-    }
-}
-
-#[allow(dead_code)]
-pub fn treasure_token() -> TokenDefinition {
-    TokenDefinition {
-        name: "Treasure".into(),
-        power: 0,
-        toughness: 0,
-        keywords: vec![],
-        card_types: vec![CardType::Artifact],
-        colors: vec![],
-        supertypes: vec![],
-        subtypes: Subtypes {
-            artifact_subtypes: vec![ArtifactSubtype::Treasure],
-            ..Default::default()
-        },
-        // {T}, Sacrifice this artifact: Add one mana of any color.
-        activated_abilities: vec![crate::card::ActivatedAbility {
-            tap_cost: true,
-            mana_cost: ManaCost::default(),
-            effect: Effect::AddMana {
-                who: crate::effect::PlayerRef::You,
-                pool: crate::effect::ManaPayload::AnyOneColor(crate::card::Value::Const(1)),
-            },
-            once_per_turn: false,
-            sorcery_speed: false,
-            sac_cost: true,
-            condition: None,
-            life_cost: 0,
-            from_graveyard: false,
-            exile_self_cost: false, exile_other_filter: None,
-        }],
-        triggered_abilities: vec![],
-    }
-}
-
-#[allow(dead_code)]
-pub fn blood_token() -> TokenDefinition {
-    TokenDefinition {
-        name: "Blood".into(),
-        power: 0,
-        toughness: 0,
-        keywords: vec![],
-        card_types: vec![CardType::Artifact],
-        colors: vec![],
-        supertypes: vec![],
-        subtypes: Subtypes {
-            artifact_subtypes: vec![ArtifactSubtype::Blood],
-            ..Default::default()
-        },
-        // {1}, {T}, Discard a card, Sacrifice this artifact: Draw a card.
-        // The discard piece isn't a discard-as-cost (no primitive yet) so we
-        // fold it into the resolution sequence. AutoDecider picks the first
-        // hand card to discard.
-        activated_abilities: vec![crate::card::ActivatedAbility {
-            tap_cost: true,
-            mana_cost: ManaCost {
-                symbols: vec![ManaSymbol::Generic(1)],
-            },
-            effect: Effect::Seq(vec![
-                Effect::Discard {
-                    who: crate::card::Selector::You,
-                    amount: crate::card::Value::Const(1),
-                    random: false,
-                },
-                Effect::Draw {
-                    who: crate::card::Selector::You,
-                    amount: crate::card::Value::Const(1),
-                },
-            ]),
-            once_per_turn: false,
-            sorcery_speed: false,
-            sac_cost: true,
-            condition: None,
-            life_cost: 0,
-            from_graveyard: false,
-            exile_self_cost: false, exile_other_filter: None,
-        }],
-        triggered_abilities: vec![],
-    }
-}
-
-#[allow(dead_code)]
-pub fn clue_token() -> TokenDefinition {
-    TokenDefinition {
-        name: "Clue".into(),
-        power: 0,
-        toughness: 0,
-        keywords: vec![],
-        card_types: vec![CardType::Artifact],
-        colors: vec![],
-        supertypes: vec![],
-        subtypes: Subtypes {
-            artifact_subtypes: vec![ArtifactSubtype::Clue],
-            ..Default::default()
-        },
-        // {2}, Sacrifice this artifact: Draw a card.
-        activated_abilities: vec![crate::card::ActivatedAbility {
-            tap_cost: false,
-            mana_cost: ManaCost {
-                symbols: vec![ManaSymbol::Generic(2)],
-            },
-            effect: Effect::Draw {
-                who: crate::card::Selector::You,
-                amount: crate::card::Value::Const(1),
-            },
-            once_per_turn: false,
-            sorcery_speed: false,
-            sac_cost: true,
-            condition: None,
-            life_cost: 0,
-            from_graveyard: false,
-            exile_self_cost: false, exile_other_filter: None,
-        }],
-        triggered_abilities: vec![],
-    }
-}
-
-/// Translate an `Effect`-side `DelayedTriggerKind` to its game-state mirror
-/// `DelayedKind`. Centralized so adding a new delayed-trigger kind requires
-/// only this one pattern match update.
-pub(crate) fn delayed_kind_from_effect(
-    k: crate::effect::DelayedTriggerKind,
-) -> super::DelayedKind {
-    use crate::effect::DelayedTriggerKind;
-    use super::DelayedKind;
-    match k {
-        DelayedTriggerKind::YourNextUpkeep => DelayedKind::YourNextUpkeep,
-        DelayedTriggerKind::NextEndStep => DelayedKind::NextEndStep,
-        DelayedTriggerKind::YourNextMainPhase => DelayedKind::YourNextMainPhase,
-    }
-}
