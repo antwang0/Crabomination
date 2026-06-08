@@ -705566,5 +705566,304 @@
       "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=778517&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
       "cardhoarder": "https://www.cardhoarder.com/cards/129421?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
     }
-  }
+  },
+  "Sazacaps Brew": {
+    "object": "card",
+    "id": "6d963080-b3ec-467d-82f7-39db6ecd6bbc",
+    "oracle_id": "ac7d1986-8388-4e4c-973e-d90382b12acf",
+    "multiverse_ids": [
+      669065
+    ],
+    "mtgo_id": 129547,
+    "arena_id": 91687,
+    "tcgplayer_id": 559766,
+    "cardmarket_id": 778917,
+    "name": "Sazacap's Brew",
+    "lang": "en",
+    "released_at": "2024-08-02",
+    "uri": "https://api.scryfall.com/cards/6d963080-b3ec-467d-82f7-39db6ecd6bbc",
+    "scryfall_uri": "https://scryfall.com/card/blb/151/sazacaps-brew?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/6/d/6d963080-b3ec-467d-82f7-39db6ecd6bbc.jpg?1721426699",
+      "normal": "https://cards.scryfall.io/normal/front/6/d/6d963080-b3ec-467d-82f7-39db6ecd6bbc.jpg?1721426699",
+      "large": "https://cards.scryfall.io/large/front/6/d/6d963080-b3ec-467d-82f7-39db6ecd6bbc.jpg?1721426699",
+      "png": "https://cards.scryfall.io/png/front/6/d/6d963080-b3ec-467d-82f7-39db6ecd6bbc.png?1721426699",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/6/d/6d963080-b3ec-467d-82f7-39db6ecd6bbc.jpg?1721426699",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/6/d/6d963080-b3ec-467d-82f7-39db6ecd6bbc.jpg?1721426699"
+    },
+    "mana_cost": "{1}{R}",
+    "cmc": 2.0,
+    "type_line": "Instant",
+    "oracle_text": "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nAs an additional cost to cast this spell, discard a card.\nTarget player draws two cards. If the gift was promised, target creature you control gets +2/+0 until end of turn.",
+    "colors": [
+      "R"
+    ],
+    "color_identity": [
+      "R"
+    ],
+    "keywords": [
+      "Gift"
+    ],
+    "all_parts": [
+      {
+        "object": "related_card",
+        "id": "6d963080-b3ec-467d-82f7-39db6ecd6bbc",
+        "component": "combo_piece",
+        "name": "Sazacap's Brew",
+        "type_line": "Instant",
+        "uri": "https://api.scryfall.com/cards/6d963080-b3ec-467d-82f7-39db6ecd6bbc"
+      },
+      {
+        "object": "related_card",
+        "id": "de0d6700-49f0-4233-97ba-cef7821c30ed",
+        "component": "token",
+        "name": "Fish",
+        "type_line": "Token Creature — Fish",
+        "uri": "https://api.scryfall.com/cards/de0d6700-49f0-4233-97ba-cef7821c30ed"
+      }
+    ],
+    "legalities": {
+      "standard": "legal",
+      "future": "legal",
+      "historic": "legal",
+      "timeless": "legal",
+      "gladiator": "legal",
+      "pioneer": "legal",
+      "modern": "legal",
+      "legacy": "legal",
+      "pauper": "legal",
+      "vintage": "legal",
+      "penny": "not_legal",
+      "commander": "legal",
+      "oathbreaker": "legal",
+      "standardbrawl": "legal",
+      "brawl": "legal",
+      "alchemy": "legal",
+      "paupercommander": "legal",
+      "duel": "legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "legal"
+    },
+    "games": [
+      "paper",
+      "mtgo",
+      "arena"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "a2f58272-bba6-439d-871e-7a46686ac018",
+    "set": "blb",
+    "set_name": "Bloomburrow",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/a2f58272-bba6-439d-871e-7a46686ac018",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Ablb&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/blb?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/6d963080-b3ec-467d-82f7-39db6ecd6bbc/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Aac7d1986-8388-4e4c-973e-d90382b12acf&unique=prints",
+    "collector_number": "151",
+    "digital": false,
+    "rarity": "common",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Sam Guay",
+    "artist_ids": [
+      "2409a097-87a3-486f-9d16-c69217e264c6"
+    ],
+    "illustration_id": "ec2f718e-50cd-45dc-acdd-d90b9dd5d965",
+    "border_color": "black",
+    "frame": "2015",
+    "full_art": false,
+    "textless": false,
+    "booster": true,
+    "story_spotlight": false,
+    "edhrec_rank": 4020,
+    "penny_rank": 3267,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "",
+      "previewed_at": "2024-07-18"
+    },
+    "prices": {
+      "usd": "0.23",
+      "usd_foil": "0.35",
+      "usd_etched": null,
+      "eur": "0.07",
+      "eur_foil": "0.16",
+      "tix": "0.03"
+    },
+    "related_uris": {
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=669065&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DSazacap%2527s%2BBrew",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DSazacap%2527s%2BBrew",
+      "edhrec": "https://edhrec.com/route/?cc=Sazacap%27s+Brew"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F559766%3Fpage%3D1",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=778917&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards/129547?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Builders Talent": {
+    "object": "card",
+    "id": "15fa581a-724e-4196-a9a3-ff84c54bdb7d",
+    "oracle_id": "0b19082c-8f80-448b-9e1b-0f324a159409",
+    "multiverse_ids": [
+      668919
+    ],
+    "mtgo_id": 129255,
+    "arena_id": 91541,
+    "tcgplayer_id": 559637,
+    "cardmarket_id": 778523,
+    "name": "Builder's Talent",
+    "lang": "en",
+    "released_at": "2024-08-02",
+    "uri": "https://api.scryfall.com/cards/15fa581a-724e-4196-a9a3-ff84c54bdb7d",
+    "scryfall_uri": "https://scryfall.com/card/blb/5/builders-talent?utm_source=api",
+    "layout": "class",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/1/5/15fa581a-724e-4196-a9a3-ff84c54bdb7d.jpg?1739650809",
+      "normal": "https://cards.scryfall.io/normal/front/1/5/15fa581a-724e-4196-a9a3-ff84c54bdb7d.jpg?1739650809",
+      "large": "https://cards.scryfall.io/large/front/1/5/15fa581a-724e-4196-a9a3-ff84c54bdb7d.jpg?1739650809",
+      "png": "https://cards.scryfall.io/png/front/1/5/15fa581a-724e-4196-a9a3-ff84c54bdb7d.png?1739650809",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/1/5/15fa581a-724e-4196-a9a3-ff84c54bdb7d.jpg?1739650809",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/1/5/15fa581a-724e-4196-a9a3-ff84c54bdb7d.jpg?1739650809"
+    },
+    "mana_cost": "{1}{W}",
+    "cmc": 2.0,
+    "type_line": "Enchantment — Class",
+    "oracle_text": "(Gain the next level as a sorcery to add its ability.)\nWhen this Class enters, create a 0/4 white Wall creature token with defender.\n{W}: Level 2\nWhenever one or more noncreature, nonland permanents you control enter, put a +1/+1 counter on target creature you control.\n{4}{W}: Level 3\nWhen this Class becomes level 3, return target noncreature, nonland permanent card from your graveyard to the battlefield.",
+    "colors": [
+      "W"
+    ],
+    "color_identity": [
+      "W"
+    ],
+    "keywords": [],
+    "all_parts": [
+      {
+        "object": "related_card",
+        "id": "15fa581a-724e-4196-a9a3-ff84c54bdb7d",
+        "component": "combo_piece",
+        "name": "Builder's Talent",
+        "type_line": "Enchantment — Class",
+        "uri": "https://api.scryfall.com/cards/15fa581a-724e-4196-a9a3-ff84c54bdb7d"
+      },
+      {
+        "object": "related_card",
+        "id": "229a41de-91dd-4696-bfc1-10d702787c3e",
+        "component": "token",
+        "name": "Wall",
+        "type_line": "Token Creature — Wall",
+        "uri": "https://api.scryfall.com/cards/229a41de-91dd-4696-bfc1-10d702787c3e"
+      }
+    ],
+    "legalities": {
+      "standard": "legal",
+      "future": "legal",
+      "historic": "legal",
+      "timeless": "legal",
+      "gladiator": "legal",
+      "pioneer": "legal",
+      "modern": "legal",
+      "legacy": "legal",
+      "pauper": "not_legal",
+      "vintage": "legal",
+      "penny": "not_legal",
+      "commander": "legal",
+      "oathbreaker": "legal",
+      "standardbrawl": "legal",
+      "brawl": "legal",
+      "alchemy": "legal",
+      "paupercommander": "not_legal",
+      "duel": "legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "legal"
+    },
+    "games": [
+      "paper",
+      "mtgo",
+      "arena"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "a2f58272-bba6-439d-871e-7a46686ac018",
+    "set": "blb",
+    "set_name": "Bloomburrow",
+    "set_type": "expansion",
+    "set_uri": "https://api.scryfall.com/sets/a2f58272-bba6-439d-871e-7a46686ac018",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Ablb&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/blb?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/15fa581a-724e-4196-a9a3-ff84c54bdb7d/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A0b19082c-8f80-448b-9e1b-0f324a159409&unique=prints",
+    "collector_number": "5",
+    "digital": false,
+    "rarity": "uncommon",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Ovidio Cartagena",
+    "artist_ids": [
+      "7de94887-7f8b-4642-922c-1fa6b4568d07"
+    ],
+    "illustration_id": "5902a882-1e62-4015-92e2-e89978a5f6aa",
+    "border_color": "black",
+    "frame": "2015",
+    "full_art": false,
+    "textless": false,
+    "booster": true,
+    "story_spotlight": false,
+    "edhrec_rank": 10678,
+    "penny_rank": 4286,
+    "preview": {
+      "source": "Invictus Forge",
+      "source_uri": "https://www.facebook.com/invictusforgeMY/posts/pfbid086TaRez3sxUBhyy4DDBJQxXwNs1ZULKhwkcEsRnuVk7PR5CfmUw1aMcnHCgtnLc9l",
+      "previewed_at": "2024-07-16"
+    },
+    "prices": {
+      "usd": "0.18",
+      "usd_foil": "0.28",
+      "usd_etched": null,
+      "eur": "0.08",
+      "eur_foil": "0.08",
+      "tix": "0.03"
+    },
+    "related_uris": {
+      "gatherer": "https://gatherer.wizards.com/Pages/Card/Details.aspx?multiverseid=668919&printed=false",
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DBuilder%2527s%2BTalent",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DBuilder%2527s%2BTalent",
+      "edhrec": "https://edhrec.com/route/?cc=Builder%27s+Talent"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F559637%3Fpage%3D1",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=778523&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards/129255?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Hugs": "__not_found__"
 }
