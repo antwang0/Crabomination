@@ -717722,5 +717722,856 @@
   "\"Voyager": "__not_found__",
   "Staff\"": "__not_found__",
   "\"Warp": "__not_found__",
-  "Rniks": "__not_found__"
+  "Rniks": "__not_found__",
+  "Barbarian": "__not_found__",
+  "Outcast": "__not_found__",
+  "Wurm": {
+    "object": "card",
+    "id": "b68e816f-f9ac-435b-ad0b-ceedbe72447a",
+    "oracle_id": "5e3f41f7-9b42-437a-a9f9-f09250b083db",
+    "multiverse_ids": [],
+    "cardmarket_id": 487429,
+    "name": "Wurm",
+    "lang": "en",
+    "released_at": "2020-08-07",
+    "uri": "https://api.scryfall.com/cards/b68e816f-f9ac-435b-ad0b-ceedbe72447a",
+    "scryfall_uri": "https://scryfall.com/card/t2xm/29/wurm?utm_source=api",
+    "layout": "token",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T08:10:24Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.jpg?1783930224",
+      "normal": "https://cards.scryfall.io/normal/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.jpg?1783930224",
+      "large": "https://cards.scryfall.io/large/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.jpg?1783930224",
+      "png": "https://cards.scryfall.io/png/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.png?1783930224",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.jpg?1783930224",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.jpg?1783930224",
+      "thumb": "https://cards.scryfall.io/thumb/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.webp?1783930224",
+      "grid": "https://cards.scryfall.io/grid/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.webp?1783930224",
+      "display": "https://cards.scryfall.io/display/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.webp?1783930224",
+      "art": "https://cards.scryfall.io/art/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.webp?1783930224",
+      "crop": "https://cards.scryfall.io/crop/front/b/6/b68e816f-f9ac-435b-ad0b-ceedbe72447a.webp?1783930224"
+    },
+    "mana_cost": "",
+    "cmc": 0.0,
+    "type_line": "Token Artifact Creature — Wurm",
+    "oracle_text": "Deathtouch",
+    "power": "3",
+    "toughness": "3",
+    "colors": [],
+    "color_identity": [],
+    "keywords": [
+      "Deathtouch"
+    ],
+    "all_parts": [
+      {
+        "object": "related_card",
+        "id": "a6ee0db9-ac89-4ab6-ac2e-8a7527d9ecbd",
+        "component": "token",
+        "name": "Wurm",
+        "type_line": "Token Artifact Creature — Wurm",
+        "uri": "https://api.scryfall.com/cards/a6ee0db9-ac89-4ab6-ac2e-8a7527d9ecbd"
+      },
+      {
+        "object": "related_card",
+        "id": "b68e816f-f9ac-435b-ad0b-ceedbe72447a",
+        "component": "token",
+        "name": "Wurm",
+        "type_line": "Token Artifact Creature — Wurm",
+        "uri": "https://api.scryfall.com/cards/b68e816f-f9ac-435b-ad0b-ceedbe72447a"
+      },
+      {
+        "object": "related_card",
+        "id": "f097accb-28ad-4b22-b615-103c74e07708",
+        "component": "combo_piece",
+        "name": "Wurmcoil Engine",
+        "type_line": "Artifact Creature — Phyrexian Wurm",
+        "uri": "https://api.scryfall.com/cards/f097accb-28ad-4b22-b615-103c74e07708"
+      }
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": true,
+    "variation": false,
+    "set_id": "b4027d72-f717-4bfc-81f6-12a3fcc3866b",
+    "set": "t2xm",
+    "set_name": "Double Masters Tokens",
+    "set_type": "token",
+    "set_uri": "https://api.scryfall.com/sets/b4027d72-f717-4bfc-81f6-12a3fcc3866b",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3At2xm&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/t2xm?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/b68e816f-f9ac-435b-ad0b-ceedbe72447a/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A5e3f41f7-9b42-437a-a9f9-f09250b083db&unique=prints",
+    "collector_number": "29",
+    "digital": false,
+    "rarity": "common",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Raymond Swanland",
+    "artist_ids": [
+      "e956bacc-077d-4c12-b6bc-ba798b718af9"
+    ],
+    "illustration_id": "b99f46a0-659f-4e0c-aad1-091e5fed64a2",
+    "border_color": "black",
+    "frame": "2015",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": "4.72",
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DWurm",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DWurm",
+      "edhrec": "https://edhrec.com/route/?cc=Wurm"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DWurm%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=487429&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Wurm&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Devastating": "__not_found__",
+  "Dreams": "__not_found__",
+  "Equal": "__not_found__",
+  "Treatment": "__not_found__",
+  "False": "__not_found__",
+  "Memories": "__not_found__",
+  "Flaming": "__not_found__",
+  "Gambit": "__not_found__",
+  "Floating": "__not_found__",
+  "Shield": "__not_found__",
+  "Insidious": "__not_found__",
+  "Kamahl's": "__not_found__",
+  "Sledge": "__not_found__",
+  "Laquatus's": "__not_found__",
+  "Champion": "__not_found__",
+  "Last": "__not_found__",
+  "Laugh": "__not_found__",
+  "Longhorn": "__not_found__",
+  "Firebeast": "__not_found__",
+  "Nantuko": "__not_found__",
+  "Blightcutter": "__not_found__",
+  "Cultivator": "__not_found__",
+  "Nostalgic": "__not_found__",
+  "Parallel": "__not_found__",
+  "Evolution": "__not_found__",
+  "Pardic": "__not_found__",
+  "Arsonist": "__not_found__",
+  "Pitchstone": "__not_found__",
+  "Wall": {
+    "object": "card",
+    "id": "dbdd5d53-65e7-42c3-a325-791f11335e62",
+    "oracle_id": "a6108a42-15fd-4e24-80d0-eadd19bc9afc",
+    "multiverse_ids": [],
+    "tcgplayer_id": 207258,
+    "cardmarket_id": 431944,
+    "name": "Wall",
+    "lang": "en",
+    "released_at": "2020-01-24",
+    "uri": "https://api.scryfall.com/cards/dbdd5d53-65e7-42c3-a325-791f11335e62",
+    "scryfall_uri": "https://scryfall.com/card/tthb/14/wall?utm_source=api",
+    "layout": "token",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T08:30:50Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.jpg?1783931450",
+      "normal": "https://cards.scryfall.io/normal/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.jpg?1783931450",
+      "large": "https://cards.scryfall.io/large/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.jpg?1783931450",
+      "png": "https://cards.scryfall.io/png/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.png?1783931450",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.jpg?1783931450",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.jpg?1783931450",
+      "thumb": "https://cards.scryfall.io/thumb/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.webp?1783931450",
+      "grid": "https://cards.scryfall.io/grid/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.webp?1783931450",
+      "display": "https://cards.scryfall.io/display/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.webp?1783931450",
+      "art": "https://cards.scryfall.io/art/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.webp?1783931450",
+      "crop": "https://cards.scryfall.io/crop/front/d/b/dbdd5d53-65e7-42c3-a325-791f11335e62.webp?1783931450"
+    },
+    "mana_cost": "",
+    "cmc": 0.0,
+    "type_line": "Token Artifact Creature — Wall",
+    "oracle_text": "Defender",
+    "power": "0",
+    "toughness": "4",
+    "colors": [],
+    "color_identity": [],
+    "keywords": [
+      "Defender"
+    ],
+    "all_parts": [
+      {
+        "object": "related_card",
+        "id": "d824f8bd-58f8-4796-80b5-5cd3033d35e8",
+        "component": "combo_piece",
+        "name": "The Birth of Meletis",
+        "type_line": "Enchantment — Saga",
+        "uri": "https://api.scryfall.com/cards/d824f8bd-58f8-4796-80b5-5cd3033d35e8"
+      },
+      {
+        "object": "related_card",
+        "id": "dbdd5d53-65e7-42c3-a325-791f11335e62",
+        "component": "token",
+        "name": "Wall",
+        "type_line": "Token Artifact Creature — Wall",
+        "uri": "https://api.scryfall.com/cards/dbdd5d53-65e7-42c3-a325-791f11335e62"
+      }
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "200c397b-bf57-46a2-8ebf-592148fd49a4",
+    "set": "tthb",
+    "set_name": "Theros Beyond Death Tokens",
+    "set_type": "token",
+    "set_uri": "https://api.scryfall.com/sets/200c397b-bf57-46a2-8ebf-592148fd49a4",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Atthb&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/tthb?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/dbdd5d53-65e7-42c3-a325-791f11335e62/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Aa6108a42-15fd-4e24-80d0-eadd19bc9afc&unique=prints",
+    "collector_number": "14",
+    "digital": false,
+    "rarity": "common",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Adam Paquette",
+    "artist_ids": [
+      "89023dad-e6c0-41e0-83fb-eb2bfbbdc3f2"
+    ],
+    "illustration_id": "2e5fbf81-c886-4dc1-a672-4b9f9b57cd83",
+    "border_color": "black",
+    "frame": "2015",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "prices": {
+      "usd": "0.16",
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": "0.12",
+      "eur_foil": "0.33",
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DWall",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DWall",
+      "edhrec": "https://edhrec.com/route/?cc=Wall"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F207258%3Fpage%3D1",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=431944&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Wall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Possessed": "__not_found__",
+  "Aven": "__not_found__",
+  "Centaur": {
+    "object": "card",
+    "id": "985be507-6125-4db2-b99f-8b61149ffeeb",
+    "oracle_id": "d3988ada-5df2-4055-be63-30db40ad3992",
+    "multiverse_ids": [],
+    "tcgplayer_id": 79191,
+    "name": "Centaur",
+    "lang": "en",
+    "released_at": "2014-02-07",
+    "uri": "https://api.scryfall.com/cards/985be507-6125-4db2-b99f-8b61149ffeeb",
+    "scryfall_uri": "https://scryfall.com/card/tbng/8/centaur?utm_source=api",
+    "layout": "token",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T10:45:15Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.jpg?1783939515",
+      "normal": "https://cards.scryfall.io/normal/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.jpg?1783939515",
+      "large": "https://cards.scryfall.io/large/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.jpg?1783939515",
+      "png": "https://cards.scryfall.io/png/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.png?1783939515",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.jpg?1783939515",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.jpg?1783939515",
+      "thumb": "https://cards.scryfall.io/thumb/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.webp?1783939515",
+      "grid": "https://cards.scryfall.io/grid/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.webp?1783939515",
+      "display": "https://cards.scryfall.io/display/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.webp?1783939515",
+      "art": "https://cards.scryfall.io/art/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.webp?1783939515",
+      "crop": "https://cards.scryfall.io/crop/front/9/8/985be507-6125-4db2-b99f-8b61149ffeeb.webp?1783939515"
+    },
+    "mana_cost": "",
+    "cmc": 0.0,
+    "type_line": "Token Enchantment Creature — Centaur",
+    "oracle_text": "",
+    "power": "3",
+    "toughness": "3",
+    "colors": [
+      "G"
+    ],
+    "color_identity": [
+      "G"
+    ],
+    "keywords": [],
+    "all_parts": [
+      {
+        "object": "related_card",
+        "id": "80856020-f569-4d73-8c44-7b48535a69e8",
+        "component": "combo_piece",
+        "name": "Pheres-Band Raiders",
+        "type_line": "Creature — Centaur Warrior",
+        "uri": "https://api.scryfall.com/cards/80856020-f569-4d73-8c44-7b48535a69e8"
+      },
+      {
+        "object": "related_card",
+        "id": "622e1afc-0d06-4c01-abef-3b3e93bd21c3",
+        "component": "combo_piece",
+        "name": "Fated Intervention",
+        "type_line": "Instant",
+        "uri": "https://api.scryfall.com/cards/622e1afc-0d06-4c01-abef-3b3e93bd21c3"
+      },
+      {
+        "object": "related_card",
+        "id": "985be507-6125-4db2-b99f-8b61149ffeeb",
+        "component": "token",
+        "name": "Centaur",
+        "type_line": "Token Enchantment Creature — Centaur",
+        "uri": "https://api.scryfall.com/cards/985be507-6125-4db2-b99f-8b61149ffeeb"
+      }
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": false,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "81dd6941-9598-43ab-abd7-fd5f2b71b171",
+    "set": "tbng",
+    "set_name": "Born of the Gods Tokens",
+    "set_type": "token",
+    "set_uri": "https://api.scryfall.com/sets/81dd6941-9598-43ab-abd7-fd5f2b71b171",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Atbng&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/tbng?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/985be507-6125-4db2-b99f-8b61149ffeeb/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ad3988ada-5df2-4055-be63-30db40ad3992&unique=prints",
+    "collector_number": "8",
+    "digital": false,
+    "rarity": "common",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Ryan Barger",
+    "artist_ids": [
+      "a4e0102e-bbeb-497c-babc-1c0741fea914"
+    ],
+    "illustration_id": "30aa5b54-e06d-4e09-be1d-089494075d4a",
+    "border_color": "black",
+    "frame": "2003",
+    "frame_effects": [
+      "enchantment"
+    ],
+    "full_art": false,
+    "textless": false,
+    "booster": true,
+    "story_spotlight": false,
+    "promo_types": [
+      "setpromo"
+    ],
+    "prices": {
+      "usd": "0.10",
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DCentaur",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DCentaur",
+      "edhrec": "https://edhrec.com/route/?cc=Centaur"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fproduct%2F79191%3Fpage%3D1",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Centaur&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Centaur&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Nomad": "__not_found__",
+  "Reborn": "__not_found__",
+  "Hero": {
+    "object": "card",
+    "id": "d0657ce1-bf75-4007-ac1b-0623eb263357",
+    "oracle_id": "fcf819ef-28e4-46be-a28d-5865ff90e15a",
+    "multiverse_ids": [],
+    "name": "Hero",
+    "lang": "en",
+    "released_at": "2025-06-13",
+    "uri": "https://api.scryfall.com/cards/d0657ce1-bf75-4007-ac1b-0623eb263357",
+    "scryfall_uri": "https://scryfall.com/card/tfin/2/hero?utm_source=api",
+    "layout": "token",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T01:28:58Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.jpg?1783906138",
+      "normal": "https://cards.scryfall.io/normal/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.jpg?1783906138",
+      "large": "https://cards.scryfall.io/large/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.jpg?1783906138",
+      "png": "https://cards.scryfall.io/png/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.png?1783906138",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.jpg?1783906138",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.jpg?1783906138",
+      "thumb": "https://cards.scryfall.io/thumb/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.webp?1783906138",
+      "grid": "https://cards.scryfall.io/grid/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.webp?1783906138",
+      "display": "https://cards.scryfall.io/display/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.webp?1783906138",
+      "art": "https://cards.scryfall.io/art/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.webp?1783906138",
+      "crop": "https://cards.scryfall.io/crop/front/d/0/d0657ce1-bf75-4007-ac1b-0623eb263357.webp?1783906138"
+    },
+    "mana_cost": "",
+    "cmc": 0.0,
+    "type_line": "Token Creature — Hero",
+    "oracle_text": "",
+    "power": "1",
+    "toughness": "1",
+    "colors": [],
+    "color_identity": [],
+    "keywords": [],
+    "all_parts": [
+      {
+        "object": "related_card",
+        "id": "59c4a1a2-623c-43b2-8005-ecb5c6436c10",
+        "component": "combo_piece",
+        "name": "Magitek Armor",
+        "type_line": "Artifact — Vehicle",
+        "uri": "https://api.scryfall.com/cards/59c4a1a2-623c-43b2-8005-ecb5c6436c10"
+      },
+      {
+        "object": "related_card",
+        "id": "3123d16c-e1e6-4659-a7a3-2ec6efc6bf08",
+        "component": "combo_piece",
+        "name": "Aerith Rescue Mission",
+        "type_line": "Sorcery",
+        "uri": "https://api.scryfall.com/cards/3123d16c-e1e6-4659-a7a3-2ec6efc6bf08"
+      },
+      {
+        "object": "related_card",
+        "id": "8952beec-fd8e-481c-aea7-e3105fb5bcc9",
+        "component": "combo_piece",
+        "name": "Tellah, Great Sage",
+        "type_line": "Legendary Creature — Human Wizard",
+        "uri": "https://api.scryfall.com/cards/8952beec-fd8e-481c-aea7-e3105fb5bcc9"
+      },
+      {
+        "object": "related_card",
+        "id": "995033f0-873d-4e46-b0c9-98ec8ef270ff",
+        "component": "combo_piece",
+        "name": "Monk's Fist",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/995033f0-873d-4e46-b0c9-98ec8ef270ff"
+      },
+      {
+        "object": "related_card",
+        "id": "446506c5-5e1d-4b42-aef3-ea247d7881ef",
+        "component": "combo_piece",
+        "name": "Paladin's Arms",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/446506c5-5e1d-4b42-aef3-ea247d7881ef"
+      },
+      {
+        "object": "related_card",
+        "id": "e0579955-75f9-47a9-8b03-e287d120826a",
+        "component": "combo_piece",
+        "name": "Red Mage's Rapier",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/e0579955-75f9-47a9-8b03-e287d120826a"
+      },
+      {
+        "object": "related_card",
+        "id": "2ac03e90-1e16-453f-88e4-a0448db73403",
+        "component": "combo_piece",
+        "name": "Bard's Bow",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/2ac03e90-1e16-453f-88e4-a0448db73403"
+      },
+      {
+        "object": "related_card",
+        "id": "c2dcfd0a-3f52-4616-a09a-fd2db8b6b93e",
+        "component": "combo_piece",
+        "name": "Thief's Knife",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/c2dcfd0a-3f52-4616-a09a-fd2db8b6b93e"
+      },
+      {
+        "object": "related_card",
+        "id": "89e3ef53-ccb6-4b8e-a512-c9debf87eecf",
+        "component": "combo_piece",
+        "name": "Astrologian's Planisphere",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/89e3ef53-ccb6-4b8e-a512-c9debf87eecf"
+      },
+      {
+        "object": "related_card",
+        "id": "92ef9285-e2dc-40fc-86fa-6913bbc405db",
+        "component": "combo_piece",
+        "name": "Champions from Beyond",
+        "type_line": "Enchantment",
+        "uri": "https://api.scryfall.com/cards/92ef9285-e2dc-40fc-86fa-6913bbc405db"
+      },
+      {
+        "object": "related_card",
+        "id": "42788e7f-6db5-4a62-882d-0f8f74a94e32",
+        "component": "combo_piece",
+        "name": "Zanarkand, Ancient Metropolis // Lasting Fayth",
+        "type_line": "Land — Town // Sorcery — Adventure",
+        "uri": "https://api.scryfall.com/cards/42788e7f-6db5-4a62-882d-0f8f74a94e32"
+      },
+      {
+        "object": "related_card",
+        "id": "1b3188ab-feb9-4486-bda0-1b80f128f7d2",
+        "component": "combo_piece",
+        "name": "Blue Mage's Cane",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/1b3188ab-feb9-4486-bda0-1b80f128f7d2"
+      },
+      {
+        "object": "related_card",
+        "id": "13764c53-57cc-4418-8a15-cdb72f6f3b0e",
+        "component": "combo_piece",
+        "name": "Dancer's Chakrams",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/13764c53-57cc-4418-8a15-cdb72f6f3b0e"
+      },
+      {
+        "object": "related_card",
+        "id": "35e8f140-055f-4fc7-a765-fb030d828214",
+        "component": "combo_piece",
+        "name": "Black Mage's Rod",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/35e8f140-055f-4fc7-a765-fb030d828214"
+      },
+      {
+        "object": "related_card",
+        "id": "ace9baac-4aa6-49ef-b85d-514de6e77043",
+        "component": "combo_piece",
+        "name": "Sage's Nouliths",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/ace9baac-4aa6-49ef-b85d-514de6e77043"
+      },
+      {
+        "object": "related_card",
+        "id": "11f1d378-c78c-402a-ac46-2d32598c23e7",
+        "component": "combo_piece",
+        "name": "Samurai's Katana",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/11f1d378-c78c-402a-ac46-2d32598c23e7"
+      },
+      {
+        "object": "related_card",
+        "id": "cb98a7dd-542e-4448-b3bb-ff5d67a36535",
+        "component": "combo_piece",
+        "name": "Warrior's Sword",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/cb98a7dd-542e-4448-b3bb-ff5d67a36535"
+      },
+      {
+        "object": "related_card",
+        "id": "96630531-8eb7-4e3e-8d63-60c562a5571b",
+        "component": "combo_piece",
+        "name": "Dragoon's Lance",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/96630531-8eb7-4e3e-8d63-60c562a5571b"
+      },
+      {
+        "object": "related_card",
+        "id": "30db372e-0b4c-4e16-9667-bf3fda666f72",
+        "component": "combo_piece",
+        "name": "White Mage's Staff",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/30db372e-0b4c-4e16-9667-bf3fda666f72"
+      },
+      {
+        "object": "related_card",
+        "id": "723d9139-d75e-42e9-8ffc-5df053096839",
+        "component": "combo_piece",
+        "name": "Reaper's Scythe",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/723d9139-d75e-42e9-8ffc-5df053096839"
+      },
+      {
+        "object": "related_card",
+        "id": "e17c0d27-e88d-4ba9-acbb-3f916cee3d7e",
+        "component": "combo_piece",
+        "name": "Dwarven Castle Guard",
+        "type_line": "Creature — Dwarf Soldier",
+        "uri": "https://api.scryfall.com/cards/e17c0d27-e88d-4ba9-acbb-3f916cee3d7e"
+      },
+      {
+        "object": "related_card",
+        "id": "d75917b1-0ffb-4bff-b75f-973e26e172df",
+        "component": "combo_piece",
+        "name": "Ninja's Blades",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/d75917b1-0ffb-4bff-b75f-973e26e172df"
+      },
+      {
+        "object": "related_card",
+        "id": "f9b9c711-9525-4206-8582-d9f12cdaa876",
+        "component": "combo_piece",
+        "name": "Summoner's Grimoire",
+        "type_line": "Artifact — Book Equipment",
+        "uri": "https://api.scryfall.com/cards/f9b9c711-9525-4206-8582-d9f12cdaa876"
+      },
+      {
+        "object": "related_card",
+        "id": "d4df4373-0ee6-44e3-81c6-0881c070014c",
+        "component": "combo_piece",
+        "name": "The Crystal's Chosen",
+        "type_line": "Sorcery",
+        "uri": "https://api.scryfall.com/cards/d4df4373-0ee6-44e3-81c6-0881c070014c"
+      },
+      {
+        "object": "related_card",
+        "id": "a9b212fb-4666-40d5-bd81-ca4446561725",
+        "component": "combo_piece",
+        "name": "Machinist's Arsenal",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/a9b212fb-4666-40d5-bd81-ca4446561725"
+      },
+      {
+        "object": "related_card",
+        "id": "b50dcc7c-260f-4d8c-9a9e-9244ec23a91e",
+        "component": "combo_piece",
+        "name": "Dark Knight's Greatsword",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/b50dcc7c-260f-4d8c-9a9e-9244ec23a91e"
+      },
+      {
+        "object": "related_card",
+        "id": "d92bce20-308e-4841-aaf8-8e20698292e7",
+        "component": "combo_piece",
+        "name": "Dragoon's Wyvern",
+        "type_line": "Creature — Drake",
+        "uri": "https://api.scryfall.com/cards/d92bce20-308e-4841-aaf8-8e20698292e7"
+      },
+      {
+        "object": "related_card",
+        "id": "214453a2-9dcb-4bab-853f-5b56bbcbe4f8",
+        "component": "combo_piece",
+        "name": "G'raha Tia, Scion Reborn",
+        "type_line": "Legendary Creature — Cat Wizard",
+        "uri": "https://api.scryfall.com/cards/214453a2-9dcb-4bab-853f-5b56bbcbe4f8"
+      },
+      {
+        "object": "related_card",
+        "id": "17fa0c1f-6737-487c-9101-0bec2e586795",
+        "component": "token",
+        "name": "Hero",
+        "type_line": "Token Creature — Hero",
+        "uri": "https://api.scryfall.com/cards/17fa0c1f-6737-487c-9101-0bec2e586795"
+      }
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "e6f97941-6b02-4951-966f-522722cb6339",
+    "set": "tfin",
+    "set_name": "Final Fantasy Tokens",
+    "set_type": "token",
+    "set_uri": "https://api.scryfall.com/sets/e6f97941-6b02-4951-966f-522722cb6339",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Atfin&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/tfin?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/d0657ce1-bf75-4007-ac1b-0623eb263357/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Afcf819ef-28e4-46be-a28d-5865ff90e15a&unique=prints",
+    "collector_number": "2",
+    "digital": false,
+    "rarity": "common",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Josephine Chang",
+    "artist_ids": [
+      "95f381e8-b7fb-4719-865d-f818511fa331"
+    ],
+    "illustration_id": "397ce92d-0743-4c1f-9a0d-31703e56eeb0",
+    "border_color": "black",
+    "frame": "2015",
+    "security_stamp": "triangle",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "ffxiv",
+      "universesbeyond"
+    ],
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DHero",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DHero",
+      "edhrec": "https://edhrec.com/route/?cc=Hero"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DHero%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Hero&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Hero&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Retraced": "__not_found__",
+  "Image": "__not_found__",
+  "Seton's": "__not_found__",
+  "Scout": "__not_found__",
+  "Shade's": "__not_found__",
+  "Form": "__not_found__",
+  "Shambling": "__not_found__",
+  "Swarm": "__not_found__",
+  "Soul": "__not_found__",
+  "Scourge": "__not_found__",
+  "Stern": "__not_found__",
+  "Judge": "__not_found__",
+  "Stupefying": "__not_found__",
+  "Touch": "__not_found__",
+  "Temporary": "__not_found__"
 }
