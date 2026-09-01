@@ -1,5 +1,4 @@
 1 Studious First-Year // Rampant Growth
-1 Elite Interceptor // Rejoinder
 1 Quandrix Charm
 1 Environmental Scientist
 1 Vibrant Outburst
@@ -14,19 +13,20 @@
 1 Professor Dellian Fel
 1 Zimone's Experiment
 1 Proctor's Gaze
-1 Rancorous Archaic
+2 Rancorous Archaic
 1 Emeritus of Ideation // Ancestral Recall
 1 Arcane Omens
-1 Fractal Mascot
 1 Sundering Archaic
 1 Snarl Song
 1 Traumatic Critique
+1 Together as One
 4 Island
 4 Forest
-2 Swamp
+1 Swamp
 1 Plains
 1 Mountain
 2 Forum of Amity
 2 Fields of Strife
 1 Paradox Gardens
 1 Dreamroot Cascade
+1 Shattered Sanctum
