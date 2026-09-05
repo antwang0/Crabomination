@@ -11,10 +11,9 @@
 # a blocker that dominates it, and one blocker per attacker leaves no
 # overload for the pair move to find. Instance reads only.
 #
-# BASE. `dflt` = the round-58 default (`EvalWeights::default()`); the r58
-# flags are frozen inside it, and this gate runs before any later adoption
-# moves `dflt` — re-run it against `EvalWeights::default_const()` as of
-# e4babdbd if that changes.
+# BASE. `dflt58` = `EvalWeights::round58_default()`, the default as it
+# stood after round 58, frozen (the r52 precedent). The recorded cells ran
+# as `dflt` before the profile was split; the two were identical then.
 #
 # STEP 0 is the census on `dflt` (the flag off): how many empty-greedy
 # searches the gate covers and how many of those the chain WON — the value
@@ -36,7 +35,7 @@ COST_REPS=${COST_REPS:-5}
 [ -x "$LADDER" ] || { echo "build it: cargo build --profile release-fast -p crabomination --bin bot_ladder" >&2; exit 1; }
 
 echo "=== step 0a: census (sealed, $COST_GAMES games, seed 43) ==="
-for arm in dflt empty-gate; do
+for arm in dflt58 empty-gate; do
   f=".ladder/r59_census_${arm}.txt"
   if ! [ -s "$f" ]; then
     CRAB_ATTACK_CENSUS=1 $LADDER --a "$arm" --b "$arm" --decks sealed --games "$COST_GAMES" --seed 43 > "$f" 2>&1 || true
@@ -48,7 +47,7 @@ echo "=== step 0b: paired wall clock, $COST_REPS reps x (dflt then empty-gate) =
 f=".ladder/r59_cost.txt"
 if ! [ -s "$f" ]; then
   for rep in $(seq 1 "$COST_REPS"); do
-    for arm in dflt empty-gate; do
+    for arm in dflt58 empty-gate; do
       t=$($LADDER --a "$arm" --b "$arm" --decks sealed --games "$COST_GAMES" --seed 43 2>&1 \
           | grep -E 'decided' | tail -1 | sed -E 's/.* in ([0-9.]+)s.*/\1/')
       echo "$rep $arm $t" >> "$f"
@@ -61,8 +60,8 @@ by = collections.defaultdict(dict)
 for l in open(sys.argv[1]):
     if l.strip():
         rep, arm, t = l.split(); by[int(rep)][arm] = float(t)
-ratios = [by[r]["empty-gate"] / by[r]["dflt"] for r in by if "empty-gate" in by[r] and "dflt" in by[r]]
-print(f"  empty-gate wall/dflt median {st.median(ratios):.3f}  mean {st.mean(ratios):.3f}  per-rep {[round(x, 3) for x in ratios]}")
+ratios = [by[r]["empty-gate"] / by[r]["dflt58"] for r in by if "empty-gate" in by[r] and "dflt58" in by[r]]
+print(f"  empty-gate wall/dflt58 median {st.median(ratios):.3f}  mean {st.mean(ratios):.3f}  per-rep {[round(x, 3) for x in ratios]}")
 PY
 
 run () { # tag A B seed
@@ -77,7 +76,7 @@ run () { # tag A B seed
 }
 
 echo "=== empty-gate vs dflt ==="
-for lseed in 43 97 151 199; do run "gate_l${lseed}" empty-gate dflt "$lseed"; done
+for lseed in 43 97 151 199; do run "gate_l${lseed}" empty-gate dflt58 "$lseed"; done
 
 echo "=== summary ==="
 python3 - <<'PY'
