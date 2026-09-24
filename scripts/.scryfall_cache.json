@@ -72261,13 +72261,19 @@
   },
   "Unquenchable Fury": {
     "name": "Unquenchable Fury",
-    "mana_cost": "",
-    "cmc": 0.0,
-    "type_line": "Sorcery",
-    "oracle_text": "Each Minotaur can't be blocked this turn except by two or more creatures.",
-    "keywords": [],
-    "colors": [],
-    "color_identity": [],
+    "mana_cost": "{2}{R}",
+    "cmc": 3.0,
+    "type_line": "Enchantment — Aura",
+    "oracle_text": "Enchant creature\nEnchanted creature has \"Whenever this creature attacks, it deals X damage to defending player, where X is the number of cards in their hand.\"\nWhen this Aura is put into your graveyard from the battlefield, return it to your hand.",
+    "keywords": [
+      "Enchant"
+    ],
+    "colors": [
+      "R"
+    ],
+    "color_identity": [
+      "R"
+    ],
     "layout": "normal"
   },
   "Amber Prison": {
