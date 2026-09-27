@@ -725398,5 +725398,193 @@
   "Witherbloom Wreathweaver (b160)": "__not_found__",
   "Withergrowth Apprentice": "__not_found__",
   "Withering Spores": "__not_found__",
-  "Witherspell Drain": "__not_found__"
+  "Witherspell Drain": "__not_found__",
+  "Glimmer": {
+    "object": "card",
+    "id": "475c7449-2c95-4873-94de-68a5e06cdfb8",
+    "oracle_id": "c18a5b24-7458-43c9-9a1f-186eb282c82e",
+    "multiverse_ids": [],
+    "name": "Glimmer",
+    "lang": "en",
+    "released_at": "2024-09-27",
+    "uri": "https://api.scryfall.com/cards/475c7449-2c95-4873-94de-68a5e06cdfb8",
+    "scryfall_uri": "https://scryfall.com/card/tdsk/4/glimmer?utm_source=api",
+    "layout": "token",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-07-13T02:21:07Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.jpg?1783909267",
+      "normal": "https://cards.scryfall.io/normal/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.jpg?1783909267",
+      "large": "https://cards.scryfall.io/large/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.jpg?1783909267",
+      "png": "https://cards.scryfall.io/png/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.png?1783909267",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.jpg?1783909267",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.jpg?1783909267",
+      "thumb": "https://cards.scryfall.io/thumb/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.webp?1783909267",
+      "grid": "https://cards.scryfall.io/grid/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.webp?1783909267",
+      "display": "https://cards.scryfall.io/display/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.webp?1783909267",
+      "art": "https://cards.scryfall.io/art/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.webp?1783909267",
+      "crop": "https://cards.scryfall.io/crop/front/4/7/475c7449-2c95-4873-94de-68a5e06cdfb8.webp?1783909267"
+    },
+    "mana_cost": "",
+    "cmc": 0.0,
+    "type_line": "Token Enchantment Creature — Glimmer",
+    "oracle_text": "",
+    "power": "1",
+    "toughness": "1",
+    "colors": [
+      "W"
+    ],
+    "color_identity": [
+      "W"
+    ],
+    "keywords": [],
+    "all_parts": [
+      {
+        "object": "related_card",
+        "id": "1933e212-213f-461f-aeb5-4a86a4dae003",
+        "component": "combo_piece",
+        "name": "Soaring Lightbringer",
+        "type_line": "Enchantment Creature — Bird Glimmer",
+        "uri": "https://api.scryfall.com/cards/1933e212-213f-461f-aeb5-4a86a4dae003"
+      },
+      {
+        "object": "related_card",
+        "id": "12ee2690-f464-4a38-81e1-6dd2053a3327",
+        "component": "combo_piece",
+        "name": "Tunnel Surveyor",
+        "type_line": "Creature — Human Detective",
+        "uri": "https://api.scryfall.com/cards/12ee2690-f464-4a38-81e1-6dd2053a3327"
+      },
+      {
+        "object": "related_card",
+        "id": "1071691c-5c65-42d4-ac96-d302185ca678",
+        "component": "combo_piece",
+        "name": "Glimmerlight",
+        "type_line": "Artifact — Equipment",
+        "uri": "https://api.scryfall.com/cards/1071691c-5c65-42d4-ac96-d302185ca678"
+      },
+      {
+        "object": "related_card",
+        "id": "fe1ab8db-3994-4b6d-9eaf-75243a78b715",
+        "component": "combo_piece",
+        "name": "Glimmerburst",
+        "type_line": "Instant",
+        "uri": "https://api.scryfall.com/cards/fe1ab8db-3994-4b6d-9eaf-75243a78b715"
+      },
+      {
+        "object": "related_card",
+        "id": "475c7449-2c95-4873-94de-68a5e06cdfb8",
+        "component": "token",
+        "name": "Glimmer",
+        "type_line": "Token Enchantment Creature — Glimmer",
+        "uri": "https://api.scryfall.com/cards/475c7449-2c95-4873-94de-68a5e06cdfb8"
+      },
+      {
+        "object": "related_card",
+        "id": "7f06bbb1-0c7d-4803-9b35-8a2206803eed",
+        "component": "combo_piece",
+        "name": "Glimmer Seeker",
+        "type_line": "Creature — Human Survivor",
+        "uri": "https://api.scryfall.com/cards/7f06bbb1-0c7d-4803-9b35-8a2206803eed"
+      },
+      {
+        "object": "related_card",
+        "id": "6ef39d0e-4caa-4808-949f-1d75e160dbc3",
+        "component": "combo_piece",
+        "name": "Grand Entryway // Elegant Rotunda",
+        "type_line": "Enchantment — Room // Enchantment — Room",
+        "uri": "https://api.scryfall.com/cards/6ef39d0e-4caa-4808-949f-1d75e160dbc3"
+      }
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper",
+      "arena",
+      "mtgo"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "756a7010-a91f-46fd-be50-f4ff9aa741d0",
+    "set": "tdsk",
+    "set_name": "Duskmourn: House of Horror Tokens",
+    "set_type": "token",
+    "set_uri": "https://api.scryfall.com/sets/756a7010-a91f-46fd-be50-f4ff9aa741d0",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Atdsk&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/tdsk?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/475c7449-2c95-4873-94de-68a5e06cdfb8/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ac18a5b24-7458-43c9-9a1f-186eb282c82e&unique=prints",
+    "collector_number": "4",
+    "digital": false,
+    "rarity": "common",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Michele Giorgi",
+    "artist_ids": [
+      "60ff7459-c81d-41e6-bec1-4264c2161014"
+    ],
+    "illustration_id": "90a33871-0e43-4f89-9df3-417ad8df0e9e",
+    "border_color": "black",
+    "frame": "2015",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "",
+      "previewed_at": "2024-09-10"
+    },
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DGlimmer",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DGlimmer",
+      "edhrec": "https://edhrec.com/route/?cc=Glimmer"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DGlimmer%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Glimmer&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Glimmer&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  }
 }
