@@ -619,6 +619,44 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-28 (Commander run, `01WRuXc3Nf`) — the cube freeze lifted for target-deck defects, a 14-minute pod game
+
+No seats. Clean decks 5,666 → 5,973 / 6,366 (`pod_residuals.py --summary`); The One Ring alone was the sole residual of 291.
+- ✅ **"Cube-frozen" was a convention, not a cost.** Every frozen card that a target deck plays, with its fix already named,
+  landed: CR 603.4 cast gates (The One Ring, Doomsday Excruciator, Amped Raptor — whose exile is now "until a nonland,
+  {E} = its mana value", `Effect::ExileUntilNonlandMayPayEnergyToCast`), Wilt-Leaf Liege's `opponent_discard_deploys`,
+  CR 305.1 cast-only impulse (Ragavan, Chandra ToD, Robber of the Rich, Gonti — `audit_cast_not_play`'s allowlist is
+  empty), Coveted Jewel's printed Oracle (unblocked attackers at YOU, draw three — new
+  `EventScope::OpponentAttackerUnblockedAttackingYou`; it fired on the declaration, on planeswalker attacks, with no
+  draw), Guide of Souls' flying counter and indefinite Angel type, Vryn Wingmare's tax on the first spell too, Lava
+  Coil's death replacement (it exiled any creature of toughness ≤ 4 outright, indestructible ones included), Exquisite
+  Firecraft's spell mastery, Containment Construct's graveyard-only exile, Flame Sweep sparing only YOUR flyers,
+  Aqueous Form / Sword of Body and Mind as the Aura's / Sword's own trigger, Pyrotechnic Performer's "or another
+  creature". Pools: `--bench` / sos / sealed decision-identical, cube 575,142 → 575,054 (PERF `01WRuXc3Nf`).
+- ⚠ **A shape-matcher on an effect's top level breaks when a fix wraps it in `Seq`** — `loyalty_pick::impulse` lost
+  Chandra's impulse +1 (caught by `bot_walker_takes_the_impulse_plus_over_the_mana_plus`). Grep the bot for the variant
+  before wrapping a shipped effect.
+- ✅ **Bot: the full-board token decline is final.** `optional_trigger_beneficial` declined a token offer on a gated /
+  saturated / cluttered board, then `decide_optional_trigger`'s outcome second opinion priced the token as material and
+  took it — two settle sims per trigger. Decks `1271,2600,4788,960,401,2678 --seed 29731 --first 731` (Tippy-Toe
+  Squirrels, Scurry Oak + Trail of Crumbs): 14 min → 25.6 s. Found by wall clock, not by the sweep's counters: a slow
+  *decided* game is invisible to `undecided_by`; a seat block that runs 10× its siblings is the signal.
+- Spoils of the Vault's row now names its blocker (AutoDecider names no card; uncapped it would exile the library).
+- Left (exposure / niche): Hawkeye, Battletide Alchemist, Mikey & Don, Invasion of Ikoria's always-search, Kargan
+  Intimidator, Chief Montgomery Scott (`PutFromHandOntoBattlefield` has no pre-entry stamp), Kraven, Aragorn.
+
+## The Commander NEXT's lines as `01WRuXc3Nf` found them (moved verbatim, 2026-11-28)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. Claim a deck or a residual in ENGINE_BACKLOG (and push the claim) before writing it.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles.** Build release in a scratchpad worktree with its own `CARGO_TARGET_DIR` (14 min) and keep editing. `CRAB_ANSWER_LOG=strict` on the suite command rebuilds the workspace — build with it set. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`, ~7 min once built. Workspace clippy (`--exclude crabomination_client --all-targets`) is 79 min cold; the test crates are most of it.
+3. **State (2026-11-28, `01WRuXc2ke`): 6,366 seats, no new ones; 5,666 / 6,366 residual-free** (5,651 at the start). **Commander rules: every FEATURE_ROADMAP Commander-status row ✅.** This run: a dead Aura trigger (`EnchantedBySource` never matched an unblocked attacker — Farrel's Mantle), Leyline of Combustion once per spell (CR 603.2c), Primal Prayers' flash, Evelyn's land-counts-as-the-card, Nimble Hobbit, Tyrannical Pitlord, Unexpected Request; stale rows closed (ENGINE_BACKLOG `01WRuXc2ke`).
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=<action>` prints every action from there.
+5. **Sweeps this run** (release): seeds 29710-29716 × 2..8 × 500-1,000 on `c12a7ab08` (45,000 games), 29720-29723 × 2..8 on `f347b422e` (the closing engine; only Nimble Hobbit's shape changed after; 23,500) + 1,200 fuzzed games over the reverted pair seats = 69,700 games, 0 panics, 57 undecided (0.082 %: 32 CR 104.4a draws, 24 board caps — token engines, 1 action cap: a decision-heavy Avenger of Zendikar + Teleportation Circle + Aura Shards / Emiel / Kodama engine ran out of its 1,000-plays-a-seat budget at turn 41 — every trigger answer is a play; not a loop, `--pod-decks 2342,6290,6215,3164 --seed 29723 --first 159`). Gates: suite 29,769 / 0 / 14 strict; clippy 0 (workspace `--exclude crabomination_client --all-targets`); `--bench` 196,176 byte-identical + `thread_determinism ok`, cube / sos / sealed identical (PERF `01WRuXc2ke`). **Next seed 29730.**
+6. **Next decks: the candidate lanes are dry** (re-checked 2026-11-28, `01WRuXc2ke`: the 68-page singles scan's 18 commander-only gaps are all Commander-illegal today — Unfinity, NAU / MDD spoilers, and Secret Lair Dune / Marvel commanders releasing 2026-11-30+; **rerun after 2026-11-30** for Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix). Zero-gap pairs stay unseated by convention (seat only what your own cards close). Recipe ENGINE_BACKLOG `01WRuXc3os`; put the cache in the scratchpad.
+7. **Residual lane:** `scripts/pod_residuals.py --rank` — The One Ring / Wilt-Leaf Liege / Amped Raptor / Hide in Plain Sight (cube-frozen), Quantum Riddler (the `fixed` bench pool's Goryo deck), then choice-exposure rows (Hawkeye, Battletide Alchemist, Mikey & Don). Real-play gaps left are 1-3-deck rows: Kraven (simultaneous-death look-back), Aragorn (per-batch counter kinds), Chief Montgomery Scott (enters-with on a put-from-hand — `pending_etb_counters` is the device). ⚠ Two asks of one resolution must be siblings, not one in the other's `else_` (`no_shipped_card_nests_two_answer_log_arms`).
+8. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS) and `--picked` 1 (Ral Zarek), `audit_that_player` 2 (both sound), `audit_defending_player` 0, `audit_dropped_may` 318 (mostly look-at-N picks; the high-deck-count rows read sound).
+9. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `01WRuXc2ke`).
+
 ## FIXED 2026-11-28 (Commander run, `01WRuXc2ke`) — a dead Aura trigger, seven residuals, no seats
 
 No seats. Clean decks 5,651 → 5,666 / 6,366 (`pod_residuals.py --summary`).
