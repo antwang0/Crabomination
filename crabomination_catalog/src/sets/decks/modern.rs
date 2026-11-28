@@ -13762,11 +13762,9 @@ pub fn rakish_scoundrel() -> CardDefinition {
     }
 }
 
-/// Pyrotechnic Performer — {1}{R} 3/2 Lizard Assassin. When it's turned face up,
-/// it deals damage equal to its power to each opponent. Disguise {R}. (MKM — the
-/// "another creature you control" clause is simplified to this creature; cube
-/// pool, frozen — the fix is `EventScope::YourControl` with
-/// `DealDamageEqualToPower { source: TriggerSource }`.)
+/// Pyrotechnic Performer — {1}{R} 3/2 Lizard Assassin. Disguise {R}. Whenever it
+/// or another creature you control is turned face up, that creature deals damage
+/// equal to its power to each opponent. (MKM)
 pub fn pyrotechnic_performer() -> CardDefinition {
     CardDefinition {
         name: "Pyrotechnic Performer",
@@ -13780,10 +13778,13 @@ pub fn pyrotechnic_performer() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Disguise(cost(&[r()]))],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::SelfSource),
-            effect: Effect::DealDamage {
+            event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::YourControl).with_filter(
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::Creature },
+            ),
+            effect: Effect::DealDamageFrom {
+                source: Selector::TriggerSource,
                 to: Selector::Player(PlayerRef::EachOpponent),
-                amount: Value::PowerOf(Box::new(Selector::This)),
+                amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
             },
         }],
         ..Default::default()
