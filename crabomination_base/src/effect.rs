@@ -4937,9 +4937,9 @@ pub enum Effect {
     /// Genesis Wave: reveal the top X; permanents with mana value ≤ X enter, the
     /// rest go to the graveyard ("any number" taken as all).
     GenesisWave,
-    /// CR 107.16 — Amped Raptor: exile the top card, then may pay `energy` {E} to
-    /// cast it free (it stays exiled otherwise).
-    ExileTopMayPayEnergyToCast { energy: u32 },
+    /// Amped Raptor: exile from the top until a nonland card, then may pay {E}
+    /// equal to its mana value to cast it free (everything stays exiled otherwise).
+    ExileUntilNonlandMayPayEnergyToCast,
 
     // ── Cards / draw / discard / mill ────────────────────────────────────────
     Draw    { who: Selector, amount: Value },

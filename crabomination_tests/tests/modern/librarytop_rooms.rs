@@ -1681,6 +1681,22 @@ fn the_one_ring_protection_until_your_next_turn() {
     assert!(!g.players[0].protected_from_everything, "expires on your turn");
 }
 
+/// CR 603.4: "if you cast it" / "if it was cast" — put onto the battlefield
+/// (reanimated, blinked, cheated in), The One Ring grants no protection and
+/// Doomsday Excruciator exiles no library.
+#[test]
+fn if_you_cast_it_etbs_skip_an_uncast_entry() {
+    for def in [catalog::the_one_ring(), catalog::doomsday_excruciator()] {
+        let mut g = two_player_game();
+        for _ in 0..10 { g.add_card_to_library(1, catalog::forest()); }
+        let id = g.move_card_to_battlefield_for_test(0, def);
+        g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: id }]);
+        drain_stack(&mut g);
+        assert!(!g.players[0].protected_from_everything, "not cast: no protection");
+        assert_eq!(g.players[1].library.len(), 10, "not cast: no library exile");
+    }
+}
+
 // ── CR 614.5 — damage halving (Ghosts of the Innocent) ──────────────────────
 
 /// Ghosts of the Innocent halves spell damage rounded down; a Bolt deals 1.

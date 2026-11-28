@@ -85,31 +85,14 @@ fn darkbore_pathway_plays_either_face() {
     assert_eq!(g2.players[0].mana_pool.amount(Color::Green), 1, "back face taps for green");
 }
 
+/// Amped Raptor cast from hand exiles past lands to the first nonland card and
+/// casts it for {E} equal to its mana value (Grizzly Bears: 2 of the ETB's 2).
 #[test]
-fn amped_raptor_etb_gets_two_energy() {
+fn amped_raptor_exiles_to_a_nonland_and_pays_its_mana_value_in_energy() {
     let mut g = two_player_game();
-    let id = g.add_card_to_hand(0, catalog::amped_raptor());
-    g.players[0].mana_pool.add(Color::Red, 1);
-    g.players[0].mana_pool.add_colorless(1);
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
-    })
-    .expect("Amped Raptor castable for {1}{R}");
-    drain_stack(&mut g);
-    // Only 2 energy after ETB — can't afford the {E}{E}{E}{E} free-cast, so
-    // the top card stays exiled and energy is untouched.
-    assert_eq!(g.players[0].energy, 2, "ETB grants {{E}}{{E}}");
-    let c = g.battlefield_find(id).unwrap();
-    assert_eq!((c.definition.power, c.definition.toughness), (2, 1));
-}
-
-#[test]
-fn amped_raptor_pays_energy_to_free_cast_exiled_card() {
-    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-    let mut g = two_player_game();
+    let forest = g.add_card_to_library(0, catalog::forest());
     let bears = g.add_card_to_library(0, catalog::grizzly_bears());
-    // Pre-float 2 energy → 4 after the ETB {E}{E}, enough to pay {E}×4.
-    g.players[0].energy = 2;
+    let left = g.add_card_to_library(0, catalog::island());
     g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
     let id = g.add_card_to_hand(0, catalog::amped_raptor());
     g.players[0].mana_pool.add(Color::Red, 1);
@@ -119,9 +102,22 @@ fn amped_raptor_pays_energy_to_free_cast_exiled_card() {
     })
     .expect("Amped Raptor castable for {1}{R}");
     drain_stack(&mut g);
-    assert_eq!(g.players[0].energy, 0, "paid all 4 energy to free-cast");
-    assert!(g.battlefield.iter().any(|c| c.id == bears),
-        "the exiled top card was cast for free onto the battlefield");
+    assert_eq!(g.players[0].energy, 0, "paid {{E}}×2 for the two-drop");
+    assert!(g.battlefield_find(bears).is_some(), "the nonland card was cast");
+    assert!(g.exile.iter().any(|c| c.id == forest), "the land stays exiled");
+    assert!(g.players[0].library.iter().any(|c| c.id == left), "stops at the first nonland");
+}
+
+/// "If you cast it from your hand": put onto the battlefield, only the energy.
+#[test]
+fn amped_raptor_uncast_entry_only_gets_energy() {
+    let mut g = two_player_game();
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    let id = g.move_card_to_battlefield_for_test(0, catalog::amped_raptor());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: id }]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].energy, 2);
+    assert_eq!(g.players[0].library.len(), 1, "nothing exiled");
 }
 
 #[test]
