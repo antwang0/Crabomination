@@ -6366,6 +6366,17 @@ pub fn decide_optional_trigger(
         {
             (false, false)
         }
+        // The full-board token decline is final: the outcome second opinion
+        // prices the token as material and overturned it, two settle sims a
+        // trigger on a 6-seat board of Squirrels (Scurry Oak + Trail of Crumbs,
+        // decks 1271,2600,4788,960,401,2678 seed 29731: 14 minutes, one game).
+        K::MayBody
+            if optional_trigger_def(state, source)
+                .and_then(|d| optional_trigger_body(d, description))
+                .is_some_and(|b| token_offer_on_full_board(state, source, b)) =>
+        {
+            (false, false)
+        }
         K::MayBody => match super::accept_offer::accept_offer_answer(state, seat, source, description)
             .or_else(|| super::accept_offer::stand_down_answer(state, seat, source, description))
             .or_else(|| super::accept_offer::contract_answer(state, seat, source, description))
@@ -6781,31 +6792,7 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
         return answer;
     }
     let Some(def) = optional_trigger_def(state, source) else { return true };
-    // Find the `MayDo` body whose description matches the prompt. Scan the
-    // card's spell effect, its triggered abilities, and any static-ability
-    // reflexive (`when_you_do`) — the prompt can originate from any of these
-    // (e.g. Valentin's exile-replacement reflexive lives on a static).
-    let mut body = find_maydo_body(&def.effect, description);
-    if body.is_none() {
-        for t in &def.triggered_abilities {
-            if let Some(b) = find_maydo_body(&t.effect, description) {
-                body = Some(b);
-                break;
-            }
-        }
-    }
-    if body.is_none() {
-        for sa in &def.static_abilities {
-            if let crate::effect::StaticEffect::ExileDyingOpponentCreatures {
-                when_you_do: Some(eff), ..
-            } = &sa.effect
-                && let Some(b) = find_maydo_body(eff, description)
-            {
-                body = Some(b);
-                break;
-            }
-        }
-    }
+    let body = optional_trigger_body(def, description);
     // Exploit (CR 702.110) and its shape-alikes: a body that *starts* with a
     // self-sacrifice and then pays off is a cost-for-value trade, which the
     // generic self-cost screen below would always decline. Accept it when the
@@ -6846,16 +6833,7 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     if body.is_some_and(|b| super::renewal_guard::copier_has_copied_itself(state, source, b)) {
         return false;
     }
-    if body.is_some_and(|b| ability_makes_token(b) || super::renewal_guard::makes_token_copy(b))
-        && (state.battlefield.len() >= crate::recommend::BOARD_GATE
-            || state
-                .battlefield
-                .find_by_id(source)
-                .is_some_and(|c| {
-                    super::renewal_guard::board_is_saturated(state, c.controller)
-                        || super::renewal_guard::board_is_cluttered(state, c.controller)
-                }))
-    {
+    if body.is_some_and(|b| token_offer_on_full_board(state, source, b)) {
         return false;
     }
     // "You may discard a card. If you do, search your library for an
@@ -6933,6 +6911,33 @@ fn removal_targets_own_permanent(state: &GameState, body: &Effect) -> bool {
 /// The prompting card's definition, in any zone the bot can see: the
 /// battlefield, a graveyard or hand, the stack (a resolving spell's own
 /// MayDo) or exile (a Paradigm card's `CastFreeParadigmCopy`).
+/// The `MayDo` body whose description matches the prompt: the card's spell
+/// effect, its triggered abilities, or a static-ability reflexive
+/// (`when_you_do` — Valentin's exile-replacement reflexive lives on a static).
+fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Option<&'a Effect> {
+    find_maydo_body(&def.effect, description)
+        .or_else(|| def.triggered_abilities.iter().find_map(|t| find_maydo_body(&t.effect, description)))
+        .or_else(|| {
+            def.static_abilities.iter().find_map(|sa| match &sa.effect {
+                crate::effect::StaticEffect::ExileDyingOpponentCreatures { when_you_do: Some(eff), .. } => {
+                    find_maydo_body(eff, description)
+                }
+                _ => None,
+            })
+        })
+}
+
+/// A "you may create a token" on a board at the gate, or on an overkill /
+/// cluttered board of its controller's, only grows the board.
+fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -> bool {
+    (ability_makes_token(body) || super::renewal_guard::makes_token_copy(body))
+        && (state.battlefield.len() >= crate::recommend::BOARD_GATE
+            || state.battlefield.find_by_id(source).is_some_and(|c| {
+                super::renewal_guard::board_is_saturated(state, c.controller)
+                    || super::renewal_guard::board_is_cluttered(state, c.controller)
+            }))
+}
+
 fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefinition> {
     state
         .battlefield
