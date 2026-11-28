@@ -3136,6 +3136,23 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-28 (Commander run, `01WRuXc3Nf`) — guardrail; cube-card fixes, one event-scope arm, a bot screen
+
+Touched shared paths: one `EventScope` match arm (`OpponentAttackerUnblockedAttackingYou`); Gonti's grant reads its
+`LookExileGrant` for `cast_only`; `decide_optional_trigger`'s `MayBody` arm looks the may body up once more
+(`optional_trigger_body`) to screen a full-board token offer before the outcome sims. `release`, 4-core box, A =
+`58ccd168e` (the run's start) vs B = `ed6873bb6` (the closing engine):
+
+```
+--bench          decisions 196,176 / 27.64 turns / 613.0 / 0 stalls — byte-identical (A and B); determinism ok;
+                 thread_determinism ok (3 vs 1)
+games_per_s      A 248.2 / B 239.4 257.3 261.0 (one A run, three B builds; contended) — noise
+pools            --bench --decks sos / sealed --games 150: identical (367,916 / 885,064 decisions)
+                 --decks cube: 575,142 -> 575,054 — intended (Lava Coil, Vryn Wingmare, Coveted Jewel, Guide of
+                 Souls, Flame Sweep, Containment Construct, Firecraft, Pyrotechnic Performer are cube cards)
+pod (6 seats)    --pod-random --seed 29731 x 1,000: 878.3 s -> 90.5 s wall (3 vs 2 threads); one game (731) 14 min -> 25.6 s
+```
+
 ### 2026-11-28 (Commander run, `01WRuXc2ke`) — guardrail; an Aura scope arm, a may-play park, an energy alt flag
 
 Touched shared paths: `EventScope::EnchantedBySource`'s match (one more pattern arm); a land play from exile (one
@@ -20840,6 +20857,15 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-11-28 — Scute Swarm landfall stacks 2,364 triggers in one main phase: 86 s for one 2-seat game (Commander only)
+
+`--commander --pod-decks 5049,4574 --seats 2 --seed 29732 --first 48 --games 1 --threads 1`, `release`: **86 s**
+(base `58ccd168e` 97 s — pre-existing), 8,514 actions, all of turn 13, ends a CR 104.4 draw at life 42 / 34. Kamahl +
+Kodama of the East Tree with Scute Swarm, Tribute to the World Tree, Elemental Bond: each Swarm copy is a landfall
+listener and each entry an `OrderTriggers` ask (807 of them). ~10 ms an action at stack depth ~2,000 — the
+`stamp_ability_id` O(n²) push below is the first suspect; not profiled. The 6-seat 14-minute game of the same day
+was a bot screen (ENGINE_BACKLOG `01WRuXc3Nf`), not this.
 
 ### 2026-11-27 — Sword of the Squeak's base-P/T count costs 5-8 s an action on a ~300-token board (Commander only)
 
