@@ -1996,7 +1996,7 @@ library-exile event.
 |---|---|---|
 | Weftwalking | "the first spell each player casts during each of their turns may be cast without paying its mana cost" is absent | no once-per-turn-per-player free-cast static |
 | Choreographed Sparks, Render Speechless, Cost of Brilliance, Homesickness, Vibrant Outburst, Burrog Barrage, Chelonian Tackle, Dissection Practice, Impractical Joke | copy any-controller spell / "up to" slots still mandatory | SOS pool — frozen; this also blocks the CR 601.2c later-slot gate (TODO) |
-| Spoils of the Vault | the misses go to the graveyard, not exile, and the reveal stops after 10 cards (fix: an `Exile` `RevealMissDest`, `cap: Const(1000)`) | cube pool — frozen |
+| Spoils of the Vault | the misses go to the graveyard, not exile, and the reveal stops after 10 cards | AutoDecider names no card, so the printed uncapped reveal would exile its whole library and kill it — the cap waits on a naming policy |
 | Devious Cover-Up | the up-to-four graveyard cards are chosen as it resolves, not targeted | `ShuffleGraveyardCardsIntoLibrary` is a resolution-time pick (Cathartic Parting's shape) |
 | Rhuk, Hexgold Nabber | only the attack half: an equipped creature of yours DYING doesn't move its Equipment to Rhuk | the Equipment falls off before the trigger resolves; `AttachedToMe` of the dead creature needs last-known attachments |
 | Imprison | neither the {T}-ability tax nor the attacks-or-blocks tax is implemented | two pay-or-destroy triggers on the enchanted creature's actions |

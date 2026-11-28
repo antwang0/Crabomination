@@ -715,6 +715,25 @@ fn disguise_pyrotechnic_performer_turn_up_burns_opponents() {
     assert_eq!(g.players[1].life, life_before - 3, "deals 3 (its power) to the opponent");
 }
 
+/// "This creature or another creature you control": a face-up Performer also
+/// fires when a second one turns up — two triggers, 3 each.
+#[test]
+fn pyrotechnic_performer_fires_for_another_creature_turned_face_up() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::pyrotechnic_performer());
+    let id = g.add_card_to_hand(0, catalog::pyrotechnic_performer());
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastFaceDown { card_id: id }).expect("cast face down");
+    drain_stack(&mut g);
+    let life_before = g.players[1].life;
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::TurnFaceUp { card_id: id }).expect("turn up for {R}");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life_before - 6, "both Performers see it");
+}
+
 /// Shady Informant deals 2 damage to any target when it dies.
 #[test]
 fn shady_informant_dies_deals_two_damage() {
