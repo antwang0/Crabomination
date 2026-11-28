@@ -337,6 +337,22 @@ fn wilt_leaf_liege_buffs_green_creatures() {
     assert_eq!(g.computed_permanent(elf).unwrap().power, 3, "green creature gets +1/+1");
 }
 
+/// CR 614: an opponent's discard puts Wilt-Leaf Liege onto the battlefield.
+#[test]
+fn wilt_leaf_liege_deploys_on_an_opponents_discard() {
+    let mut g = two_player_game();
+    let liege = g.add_card_to_hand(1, catalog::wilt_leaf_liege());
+    let rot = g.add_card_to_hand(0, catalog::mind_rot());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.step = TurnStep::PreCombatMain;
+    g.perform_action(GameAction::CastSpell {
+        card_id: rot, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast Mind Rot");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(liege).is_some(), "deployed instead of binned");
+}
+
 /// Death's-Head Buzzard wraths -1/-1 to all creatures when it dies.
 #[test]
 fn deaths_head_buzzard_shrinks_all_on_death() {

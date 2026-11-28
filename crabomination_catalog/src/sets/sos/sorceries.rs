@@ -497,12 +497,9 @@ pub fn grapple_with_death() -> CardDefinition {
 /// "Return up to two target creature cards from your graveyard to your
 /// hand. You gain 2 life."
 ///
-/// Approximation: the printed card has two target slots; the engine
-/// has no multi-target prompt yet, so we auto-pick the top two creature
-/// cards from the controller's graveyard via `Selector::take(_, 2)`.
-/// This is faithful to the printed scaling (caster gets up to two) and
-/// strictly closer than the previous single-card cap. The lifegain
-/// half resolves regardless.
+/// Approximation (SOS pool, frozen): the two cards are the caster's pick as it
+/// resolves (`MoveChosen`), not targeted on cast — a graveyard exile in response
+/// can't fizzle it. The lifegain resolves regardless.
 pub fn pull_from_the_grave() -> CardDefinition {
     use crate::card::Zone;
     use crate::effect::ZoneDest;
