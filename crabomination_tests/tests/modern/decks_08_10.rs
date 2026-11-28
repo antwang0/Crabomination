@@ -679,40 +679,22 @@ fn distress_takes_a_nonland_card_from_opp_hand() {
         "the nonland creature should be a legal discard pick");
 }
 
-/// Vryn Wingmare: 2/1 flying body with the noncreature-spell tax.
+/// Vryn Wingmare taxes every noncreature spell, the first of a turn included
+/// (it had shipped with Damping Sphere's after-the-first static).
 #[test]
-fn vryn_wingmare_is_a_flying_two_one() {
-    let g = two_player_game();
-    let def = catalog::vryn_wingmare();
-    assert_eq!(def.power, 2);
-    assert_eq!(def.toughness, 1);
-    assert!(def.keywords.contains(&crabomination::card::Keyword::Flying));
-    assert_eq!(def.static_abilities.len(), 1,
-        "Vryn Wingmare should ship its noncreature-tax static");
-    let _ = g; // suppress unused
-}
-
-/// Vryn Wingmare's tax is observable: opp's second-spell-this-turn
-/// gets a +{1} surcharge filtered to noncreature.
-#[test]
-fn vryn_wingmare_taxes_noncreature_spells_after_first_cast() {
+fn vryn_wingmare_taxes_the_first_noncreature_spell() {
     let mut g = two_player_game();
-    let wingmare = g.add_card_to_battlefield(0, catalog::vryn_wingmare());
-    g.clear_sickness(wingmare);
-    // P1 has cast one spell already this turn — the next noncreature
-    // spell should be taxed +{1}.
-    g.players[1].spells_cast_this_turn = 1;
-    g.players[1].spells_cast_this_game_turn = 1;
+    g.add_card_to_battlefield(0, catalog::vryn_wingmare());
     let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
-    // {R} only — printed cost; with Vryn Wingmare's +{1} should fail.
     g.players[1].mana_pool.add(Color::Red, 1);
     g.active_player_idx = 1;
     g.priority.player_with_priority = 1;
-    let err = g.perform_action(GameAction::CastSpell {
+    let cast = |g: &mut crabomination::game::GameState| g.perform_action(GameAction::CastSpell {
         card_id: bolt, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
     });
-    assert!(err.is_err(),
-        "Bolt with only {{R}} should be rejected under Vryn Wingmare's tax: {:?}", err);
+    assert!(cast(&mut g).is_err(), "{{R}} alone doesn't cover the tax");
+    g.players[1].mana_pool.add(Color::Red, 1);
+    assert!(cast(&mut g).is_ok(), "{{R}}+{{1}} does");
 }
 
 /// Lava Coil: 4 damage kills a 4-toughness creature.
@@ -734,9 +716,7 @@ fn lava_coil_kills_a_four_toughness() {
 
     assert!(!g.battlefield.iter().any(|c| c.id == serra),
         "Lava Coil (4 damage) should kill Serra Angel (4 toughness)");
-    // Push (modern_decks): Lava Coil now exiles creatures it would kill
-    // instead of graveyarding them, approximating the printed "if that
-    // creature would die this turn, exile it instead" rider.
+    // "If that creature would die this turn, exile it instead."
     assert!(g.exile.iter().any(|c| c.id == serra),
         "Lava Coil should exile (not graveyard) creatures it would kill");
     assert!(!g.players[1].graveyard.iter().any(|c| c.id == serra),
@@ -745,8 +725,7 @@ fn lava_coil_kills_a_four_toughness() {
 
 #[test]
 fn lava_coil_deals_damage_without_killing_a_five_toughness() {
-    // 4 damage doesn't kill a 5-toughness creature; the else branch
-    // resolves with `DealDamage` only (no exile).
+    // 4 damage doesn't kill a 5-toughness creature: no exile.
     let mut g = two_player_game();
     let dragon = g.add_card_to_battlefield(1, catalog::shivan_dragon());  // 5/5
     let id = g.add_card_to_hand(0, catalog::lava_coil());
@@ -764,6 +743,24 @@ fn lava_coil_deals_damage_without_killing_a_five_toughness() {
         "5-toughness dragon survives the 4 damage");
     let damage = g.battlefield_find(dragon).unwrap().damage;
     assert_eq!(damage, 4, "Dragon should have 4 damage marked");
+}
+
+/// "If that creature would die this turn": marked damage plus Lava Coil's 4
+/// kills a 5-toughness creature, and it is exiled (the rider is a replacement,
+/// not a toughness check).
+#[test]
+fn lava_coil_exiles_a_creature_that_dies_to_damage_already_marked() {
+    let mut g = two_player_game();
+    let serra = g.add_card_to_battlefield(1, catalog::shivan_dragon());
+    g.battlefield_find_mut(serra).unwrap().damage = 1;
+    let pump = g.add_card_to_hand(0, catalog::lava_coil());
+    g.players[0].mana_pool.add_colorless(1);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: pump, target: Some(Target::Permanent(serra)), additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast Lava Coil");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == serra), "1 + 4 damage on a 5-toughness: exiled");
 }
 
 /// Jaya's Greeting: 3 damage + scry 2.
@@ -1324,3 +1321,22 @@ fn all_bridges_are_indestructible_artifact_lands_with_two_color_taps() {
     }
 }
 
+
+/// Exquisite Firecraft's spell mastery: two instants / sorceries in the
+/// graveyard as it's cast make it uncounterable; without them it's counterable.
+#[test]
+fn exquisite_firecraft_spell_mastery_is_uncounterable() {
+    use crabomination::game::types::StackItem;
+    for (bin, want) in [(0, false), (2, true)] {
+        let mut g = two_player_game();
+        for _ in 0..bin { g.add_card_to_graveyard(0, catalog::lightning_bolt()); }
+        let fc = g.add_card_to_hand(0, catalog::exquisite_firecraft());
+        g.players[0].mana_pool.add(Color::Red, 3);
+        g.step = TurnStep::PreCombatMain;
+        g.perform_action(GameAction::CastSpell {
+            card_id: fc, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
+        }).expect("cast");
+        let unc = g.stack.iter().any(|s| matches!(s, StackItem::Spell { uncounterable: true, .. }));
+        assert_eq!(unc, want, "{bin} in the graveyard");
+    }
+}

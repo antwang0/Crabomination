@@ -8896,6 +8896,8 @@ pub fn ragavan_nimble_pilferer() -> CardDefinition {
                     pay_own_cost: true,
                     uncast_penalty: None,
                 },
+                // "you may cast": an exiled land can't be played (CR 305.1).
+                Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
             ]),
         }],
         alternative_cost: Some(dash(cost(&[generic(1), r()]))),
@@ -9759,18 +9761,22 @@ pub fn chandra_torch_of_defiance() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::ExileTopAndGrantMayPlay {
-                    who: PlayerRef::You,
-                    count: Value::Const(1),
-                    duration: MayPlayDuration::EndOfThisTurn,
-                    pay_any_color: false,
-                    max_mana_value: None,
-                    pay_own_cost: true,
-                    uncast_penalty: Some(Box::new(Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::EachOpponent),
-                        amount: Value::Const(2),
-                    })),
-                },
+                effect: Effect::Seq(vec![
+                    Effect::ExileTopAndGrantMayPlay {
+                        who: PlayerRef::You,
+                        count: Value::Const(1),
+                        duration: MayPlayDuration::EndOfThisTurn,
+                        pay_any_color: false,
+                        max_mana_value: None,
+                        pay_own_cost: true,
+                        uncast_penalty: Some(Box::new(Effect::DealDamage {
+                            to: Selector::Player(PlayerRef::EachOpponent),
+                            amount: Value::Const(2),
+                        })),
+                    },
+                    // "You may cast that card": a land can't be (CR 305.1).
+                    Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
+                ]),
                 ..Default::default()
             },
             LoyaltyAbility {

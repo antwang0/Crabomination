@@ -1995,9 +1995,7 @@ library-exile event.
 | Card | Residual | Why |
 |---|---|---|
 | Weftwalking | "the first spell each player casts during each of their turns may be cast without paying its mana cost" is absent | no once-per-turn-per-player free-cast static |
-| Coveted Jewel, Flame Sweep, Chandra ToD, Ragavan, Robber of the Rich, Gonti, Reckoner Bankbuster, Aqueous Form | a bare "attack you" fires on planeswalker attacks; "except creatures you control with flying" spares every flyer; the impulse "you may cast" of Chandra / Ragavan / Robber / Gonti lets an exiled land be played; Bankbuster's Pilot lacks the +2 crew bonus; Aqueous Form's scry is the enchanted creature's controller's, not the Aura's (fix: `triggers_on_equipment: true`, as Mirror Mockery got) | cube pool — frozen |
 | Choreographed Sparks, Render Speechless, Cost of Brilliance, Homesickness, Vibrant Outburst, Burrog Barrage, Chelonian Tackle, Dissection Practice, Impractical Joke | copy any-controller spell / "up to" slots still mandatory | SOS pool — frozen; this also blocks the CR 601.2c later-slot gate (TODO) |
-| Sword of Body and Mind | the same CR 603.3a grant | cube pool — frozen |
 | Spoils of the Vault | the misses go to the graveyard, not exile, and the reveal stops after 10 cards (fix: an `Exile` `RevealMissDest`, `cap: Const(1000)`) | cube pool — frozen |
 | Devious Cover-Up | the up-to-four graveyard cards are chosen as it resolves, not targeted | `ShuffleGraveyardCardsIntoLibrary` is a resolution-time pick (Cathartic Parting's shape) |
 | Rhuk, Hexgold Nabber | only the attack half: an equipped creature of yours DYING doesn't move its Equipment to Rhuk | the Equipment falls off before the trigger resolves; `AttachedToMe` of the dead creature needs last-known attachments |
@@ -2245,8 +2243,7 @@ Sunfire Torch, Wick's Patrol; a reflexive trigger's
 hostile player slot now aims at an opponent at two seats too (Leyline Tyrant hit its own controller); the script now strips reminder text (madness / conspire / casualty) and counts an exert
 trigger as the reflexive one;
 **Open:** Guide
-of Souls 46 (cube pool — frozen; it also grants flying instead of a flying counter and makes the Angel type
-end-of-turn, printed indefinite), Earth Rumble and Curse of the Werefox are done (the Werefox's "that creature" is the Role's host — `AttachedTo(LastCreatedToken)`
+of Souls 46 (the reflexive shape; its flying counter and indefinite Angel type are fixed, 2026-11-28), Earth Rumble and Curse of the Werefox are done (the Werefox's "that creature" is the Role's host — `AttachedTo(LastCreatedToken)`
 through the carry); Earth Rumble's "up to one" creature of yours is modelled as one. Kappa Tech-Wrecker done (`Predicate::SourceHasKeywordCounter`). Open: Savai Thundermane and Awaken the Honored Dead (cube — frozen), Miasma Demon (its "up to that many" cap on a
 reflexive's slots is untested). Anthropede's "discard a card or pay {2}" still offers only the payment. The bot declines a "may [cost]. When you do" whose payoff has no legal target
 (`reflexive_payoff_untargetable`). ⚠ A "may [cost]. When you do" wrapper

@@ -1090,10 +1090,13 @@ pub fn flame_sweep() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ForEach {
+            // "except for creatures you control with flying": an opponent's
+            // flyer is hit.
             selector: Selector::EachPermanent(SelectionRequirement::Creature.and(
-                SelectionRequirement::Not(Box::new(SelectionRequirement::HasKeyword(
-                    crate::card::Keyword::Flying,
-                ))),
+                SelectionRequirement::Not(Box::new(
+                    SelectionRequirement::ControlledByYou
+                        .and(SelectionRequirement::HasKeyword(crate::card::Keyword::Flying)),
+                )),
             )),
             body: Box::new(Effect::DealDamage {
                 to: Selector::TriggerSource,

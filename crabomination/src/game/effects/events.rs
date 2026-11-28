@@ -1350,6 +1350,17 @@ fn event_matches_spec_rest(
                 false
             }
         }
+        EventScope::OpponentAttackerUnblockedAttackingYou => match event {
+            GameEvent::AttackerWentUnblocked { attacker } => {
+                state.attacking.iter().any(|a| {
+                    a.attacker == *attacker
+                        && a.target == crate::game::types::AttackTarget::Player(source.controller)
+                }) && state
+                    .battlefield_find(*attacker)
+                    .is_some_and(|c| !state.same_team(c.controller, source.controller))
+            }
+            _ => false,
+        },
         // Dispatched manually in `declare_attackers` (the defending player's
         // listeners get the attacker's controller bound into the target
         // slot), so the unified dispatcher must not also fire it.
@@ -1947,6 +1958,7 @@ pub(crate) fn emblem_event_matches(
         | EventScope::ControllerAttackedByOpponent
         | EventScope::ControllerPlaneswalkerAttackedByOpponent
         | EventScope::ControllerAttackedDirectlyByOpponent
+        | EventScope::OpponentAttackerUnblockedAttackingYou
         | EventScope::OpponentOfYoursAttacked
         | EventScope::AnyPlayerAttacks
         | EventScope::YouAttackedPlayer => false,

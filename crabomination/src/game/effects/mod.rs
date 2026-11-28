@@ -29672,7 +29672,8 @@ impl GameState {
                     };
                     if grants {
                         card.may_play_until = Some(crate::card::MayPlayPermission {
-                            cast_only: false,
+                            // Gonti's "you may cast that card": a land can't be (CR 305.1).
+                            cast_only: *grant == G::AnyTypeWhileExiled,
                             locks_further_casts: false,
                             one_cast_group: None,
                             player: ctx.controller,

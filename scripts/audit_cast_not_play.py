@@ -21,8 +21,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from audit_counter_kinds import CACHE, oracle_of  # noqa: E402
 
-# The cube pool is frozen (INCOMPLETE_CARDS' frozen row).
-ALLOWLIST = {"Chandra, Torch of Defiance", "Ragavan, Nimble Pilferer", "Robber of the Rich"}
+ALLOWLIST: set = set()
 
 
 def main():

@@ -1552,11 +1552,14 @@ fn fireball_deals_x_damage_to_target() {
     assert_eq!(g.players[1].life, life - 4, "X=4 damage");
 }
 
+/// "Except for creatures you control with flying": your flyer is spared, an
+/// opponent's flyer and every ground creature take 2.
 #[test]
-fn flame_sweep_hits_nonfliers_only() {
+fn flame_sweep_spares_only_your_fliers() {
     let mut g = two_player_game();
-    let ground = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // 2/2, dies
-    let flier = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4 flyer, survives
+    let ground = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
+    let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
     let id = g.add_card_to_hand(0, catalog::flame_sweep());
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add_colorless(2);
@@ -1564,8 +1567,9 @@ fn flame_sweep_hits_nonfliers_only() {
         card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("castable");
     drain_stack(&mut g);
-    assert!(!g.battlefield.iter().any(|c| c.id == ground), "non-flier took 2 and died");
-    assert!(g.battlefield.iter().any(|c| c.id == flier), "flier untouched");
+    assert!(g.battlefield_find(ground).is_none(), "non-flier took 2 and died");
+    assert_eq!(g.battlefield_find(theirs).unwrap().damage, 2, "an opponent's flyer is hit");
+    assert_eq!(g.battlefield_find(mine).unwrap().damage, 0, "your flyer is spared");
 }
 
 #[test]
