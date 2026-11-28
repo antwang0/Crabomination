@@ -11,9 +11,14 @@ fn adds_mana_only(ability: &LoyaltyAbility) -> bool {
 }
 
 /// True when `ability` exiles the top of its controller's library with a
-/// permission to cast it (an impulse draw).
+/// permission to cast it (an impulse draw) — bare, or leading a `Seq` (the
+/// cast-only narrowing follows the grant: Chandra, Torch of Defiance).
 fn impulse(ability: &LoyaltyAbility) -> bool {
-    matches!(ability.effect, Effect::ExileTopAndGrantMayPlay { .. })
+    match &ability.effect {
+        Effect::ExileTopAndGrantMayPlay { .. } => true,
+        Effect::Seq(v) => matches!(v.first(), Some(Effect::ExileTopAndGrantMayPlay { .. })),
+        _ => false,
+    }
 }
 
 /// Whether a mana-only loyalty ability (the ability at index `idx`) should be
