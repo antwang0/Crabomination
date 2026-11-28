@@ -645,6 +645,12 @@ No seats. Clean decks 5,651 → 5,666 / 6,366 (`pod_residuals.py --summary`).
 - Checked, not changed: the singles scan (`edhrec_scan_top.py`, 68 pages) lists 18 commander-only gaps — every one
   Commander-illegal today (Unfinity, Secret Lair Dune / Marvel releasing 2026-11-30+, NAU / MDD 2027 spoilers). Rerun
   after 2026-11-30 for the Dune Secret Lair commanders (Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud).
+- Sweeps: 69,700 release pod games (seeds 29710-29716 and 29720-29723, 2..8 seats, plus 1,200 over the reverted
+  seats), 0 panics, 57 undecided (32 draws, 24 board caps, 1 action cap). ⚠ The one action cap is a budget, not a loop: `--pod-decks 2342,6290,6215,3164
+  --seed 29723 --first 159` (Captain Pike's G deck) blinks Avenger of Zendikar with Teleportation Circle each end step;
+  ~99 Plants enter at once, each firing Aura Shards (target + may), Emiel (may pay) and Kodama (pick) — ~2,300 actions
+  in one end step, 4,000 plays by turn 41. If it recurs: Aura Shards' bot target walks to its own Treasure before the
+  may declines (a resolution-time ask would save one decision a Plant), or count only non-trigger decisions as plays.
 - Read, not changed (low value or frozen): Hide in Plain Sight (cube), Quantum Riddler's draw replacement (the
   `fixed` bench pool's Goryo deck — a fix changes `--bench`), Kraven's simultaneous-death look-back (needs the batch in
   the filter), Aragorn's per-batch kinds, Chief Montgomery Scott (an enters-with rider on `PutFromHandOntoBattlefield`
