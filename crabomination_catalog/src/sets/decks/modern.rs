@@ -5833,14 +5833,8 @@ pub fn distress() -> CardDefinition {
     }
 }
 
-/// Vryn Wingmare — {2}{W} Creature — Bird Soldier. 2/1 Flying.
-/// Noncreature spells cost {1} more to cast.
-///
-/// ⚠ DEFECT, cube pool (frozen): it carries Damping Sphere's
-/// `AdditionalCostAfterFirstSpell`, so each player's FIRST noncreature spell
-/// a turn is untaxed. Thalia uses the right static — the fix is
-/// `StaticEffect::AdditionalCost { filter: Noncreature, amount: 1 }`, held
-/// back only because the card is dealt in cube games (approximated).
+/// Vryn Wingmare — {2}{W} Creature — Pegasus. 2/1 Flying.
+/// Noncreature spells cost {1} more to cast (Thalia's `AdditionalCost`).
 pub fn vryn_wingmare() -> CardDefinition {
     use crate::card::StaticAbility;
     use crate::effect::StaticEffect;
@@ -5857,7 +5851,7 @@ pub fn vryn_wingmare() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
             description: "Noncreature spells cost {1} more to cast.",
-            effect: StaticEffect::AdditionalCostAfterFirstSpell {
+            effect: StaticEffect::AdditionalCost {
                 filter: SelectionRequirement::Noncreature,
                 amount: 1,
             },
@@ -5867,41 +5861,23 @@ pub fn vryn_wingmare() -> CardDefinition {
 }
 
 /// Lava Coil — {1}{R} Sorcery. Lava Coil deals 4 damage to target
-/// creature. If that creature would die this turn, exile it instead.
-///
-/// Push (modern_decks): the exile-on-death rider **is now approximated**
-/// via `Effect::If { cond: ValueAtMost(ToughnessOf(Target(0)), 4),
-/// then: Exile, else_: DealDamage 4 }`. When the target's toughness is
-/// ≤ 4 (the lethal case at resolution time), the engine routes the
-/// target directly to exile instead of dealing damage that would
-/// trigger an SBA destroy → graveyard transition. When toughness > 4,
-/// the spell deals 4 damage (which by itself wouldn't kill the
-/// target, so the printed "would die" rider doesn't apply). The
-/// printed-Oracle edge case where prior damage marked on the creature
-/// would combine with Lava Coil's 4 to kill it is not captured (no
-/// general damage-replacement-with-exile primitive on the engine
-/// yet). Functionally close enough for typical play. ⚠ Cube pool (frozen):
-/// the exact shape now exists — `ExileIfWouldDieThisTurn` on the target, then
-/// the 4 damage.
+/// creature. If that creature would die this turn, exile it instead
+/// (`ExileIfWouldDieThisTurn` on the target, then the damage — prior damage
+/// and an indestructible target both read right).
 pub fn lava_coil() -> CardDefinition {
-    use crate::card::Predicate;
     CardDefinition {
         name: "Lava Coil",
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::If {
-            cond: Predicate::ValueAtMost(
-                Value::ToughnessOf(Box::new(Selector::Target(0))),
-                Value::Const(4),
-            ),
-            then: Box::new(Effect::Exile {
+        effect: Effect::Seq(vec![
+            Effect::ExileIfWouldDieThisTurn {
                 what: target_filtered(SelectionRequirement::Creature),
-            }),
-            else_: Box::new(Effect::DealDamage {
-                to: target_filtered(SelectionRequirement::Creature),
+            },
+            Effect::DealDamage {
+                to: Selector::Target(0),
                 amount: Value::Const(4),
-            }),
-        },
+            },
+        ]),
         ..Default::default()
     }
 }
@@ -19968,9 +19944,11 @@ pub fn thought_erasure() -> CardDefinition {
     }
 }
 
-/// Coveted Jewel — {6} Artifact. ETB draw 3. {T}: Add 3 mana any color.
-/// "Whenever a creature attacks you or a planeswalker you control, that
-/// creature's controller gains control of Coveted Jewel and untaps it."
+/// Coveted Jewel — {6} Artifact. ETB draw 3. {T}: Add three mana of any one
+/// color. "Whenever one or more creatures an opponent controls attack you and
+/// aren't blocked, that player draws three cards and gains control of this
+/// artifact. Untap it." Two opponents' unblocked attackers in one combat fire
+/// it once, for the first attacker's controller.
 pub fn coveted_jewel() -> CardDefinition {
     use crate::card::{ActivatedAbility, TriggeredAbility};
     use crate::effect::{Duration, EventKind, EventScope, EventSpec};
@@ -19983,17 +19961,23 @@ pub fn coveted_jewel() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(3),
             }),
-            // The attacking creature's controller is bound to target slot 0.
             // CR 603.2c — "whenever ONE OR MORE creatures an opponent controls
-            // attack you": one fire for the declaration. Without the flag three
+            // attack you": one fire for the batch. Without the flag three
             // unblocked attackers drew that opponent nine cards.
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::ControllerAttackedByOpponent)
-                    .once_per_batch(),
+                event: EventSpec::new(
+                    EventKind::AttacksAndIsntBlocked,
+                    EventScope::OpponentAttackerUnblockedAttackingYou,
+                )
+                .once_per_batch(),
                 effect: Effect::Seq(vec![
+                    Effect::Draw {
+                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                        amount: Value::Const(3),
+                    },
                     Effect::GainControl {
                         what: Selector::This,
-                        to: Some(PlayerRef::Target(0)),
+                        to: Some(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
                         duration: Duration::Permanent,
                     },
                     Effect::Untap {
@@ -20834,16 +20818,16 @@ pub fn maze_of_ith() -> CardDefinition {
     }
 }
 
-/// Exquisite Firecraft — {1}{R}{R} Sorcery. Deal 4 damage to any target.
-///
-/// The "spell mastery — this spell can't be countered" rider is omitted: the
-/// card is in the cube pool (frozen); the fix is `CantBeCounteredIfCastCondition`
-/// with `as_cast_condition: spell_mastery_gate()`.
+/// Exquisite Firecraft — {1}{R}{R} Sorcery. Deal 4 damage to any target. Spell
+/// mastery — if two or more instants and/or sorceries are in your graveyard as
+/// you cast it, it can't be countered.
 pub fn exquisite_firecraft() -> CardDefinition {
     CardDefinition {
         name: "Exquisite Firecraft",
         cost: cost(&[generic(1), r(), r()]),
         card_types: vec![CardType::Sorcery],
+        keywords: vec![Keyword::CantBeCounteredIfCastCondition],
+        as_cast_condition: Some(crate::effect::shortcut::spell_mastery_gate()),
         effect: Effect::DealDamage {
             to: crate::effect::shortcut::target_any(),
             amount: Value::Const(4),
@@ -22979,15 +22963,19 @@ pub fn robber_of_the_rich() -> CardDefinition {
                     Value::HandSizeOf(PlayerRef::DefendingPlayer),
                     Value::Sum(vec![Value::HandSizeOf(PlayerRef::You), Value::Const(1)]),
                 ),
-                then: Box::new(Effect::ExileTopAndGrantMayPlay {
-                    who: PlayerRef::DefendingPlayer,
-                    count: Value::Const(1),
-                    duration: MayPlayDuration::TurnsHolderAttacksWithType { holder: 0, creature_type: CreatureType::Rogue },
-                    pay_any_color: true,
-                    max_mana_value: None,
-                    pay_own_cost: true,
-                    uncast_penalty: None,
-                }),
+                then: Box::new(Effect::Seq(vec![
+                    Effect::ExileTopAndGrantMayPlay {
+                        who: PlayerRef::DefendingPlayer,
+                        count: Value::Const(1),
+                        duration: MayPlayDuration::TurnsHolderAttacksWithType { holder: 0, creature_type: CreatureType::Rogue },
+                        pay_any_color: true,
+                        max_mana_value: None,
+                        pay_own_cost: true,
+                        uncast_penalty: None,
+                    },
+                    // "you may cast that card": a land can't be (CR 305.1).
+                    Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
+                ])),
                 else_: Box::new(Effect::Noop),
             },
         }],
@@ -27501,6 +27489,8 @@ pub fn sword_of_body_and_mind() -> CardDefinition {
                 Keyword::Protection(Color::Blue),
             ],
             scale: None,
+            // The Sword's own trigger (CR 603.3a), as `sword()` sets it.
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::Seq(vec![
@@ -42215,7 +42205,8 @@ fn aura_damage_draw(name: &'static str, mana: ManaCost) -> CardDefinition {
 }
 
 /// Aqueous Form — {U} Aura. "Enchant creature. Enchanted creature can't be
-/// blocked. Whenever it attacks, scry 1."
+/// blocked. Whenever it attacks, scry 1." The scry is the Aura's controller's
+/// (CR 603.3a: the Aura's own trigger).
 pub fn aqueous_form() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
     CardDefinition {
@@ -42232,6 +42223,7 @@ pub fn aqueous_form() -> CardDefinition {
         },
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::Unblockable],
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::Scry {
@@ -45427,10 +45419,9 @@ pub fn thrun_the_last_troll() -> CardDefinition {
 
 /// Containment Construct — {2} 2/1 Construct. Whenever you discard a card,
 /// exile it from your graveyard instead — you may play it this turn.
-/// ⚠ Cube-frozen: the move isn't limited to the graveyard (a madness card in
-/// exile is re-granted); the fix is `MatchingAmong { TriggerSource, InGraveyard }`
-/// and a grant over `LastMoved`. A discarded commander that went home is refused
-/// by `GrantMayPlay` itself (CR 400.7).
+/// Only a card still in the graveyard moves, and only a card that moved is
+/// granted (a madness card already in exile isn't). A discarded commander that
+/// went home is refused by `GrantMayPlay` itself (CR 400.7).
 pub fn containment_construct() -> CardDefinition {
     use crate::card::MayPlayDuration;
     CardDefinition {
@@ -45449,11 +45440,14 @@ pub fn containment_construct() -> CardDefinition {
                 description: "Exile the discarded card? You may play it this turn.".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Move {
-                        what: Selector::TriggerSource,
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::TriggerSource),
+                            filter: SelectionRequirement::InGraveyard,
+                        },
                         to: ZoneDest::Exile,
                     },
                     Effect::GrantMayPlay {
-                        what: Selector::TriggerSource,
+                        what: Selector::LastMoved,
                         duration: MayPlayDuration::EndOfThisTurn,
                         to_owner: false,
                         exile_after: false,
@@ -48588,8 +48582,8 @@ pub fn nulldrifter() -> CardDefinition {
 
 /// Guide of Souls — {W} 1/2 Human Cleric. Another creature entering gains
 /// you 1 life and {E}; attacking may pay {E}{E}{E} for two +1/+1 counters
-/// and flying on target attacker, which becomes an Angel in addition to its
-/// other types until end of turn.
+/// and a flying counter on target attacker, which becomes an Angel in addition
+/// to its other types (no duration: for as long as it stays on the battlefield).
 pub fn guide_of_souls() -> CardDefinition {
     CardDefinition {
         name: "Guide of Souls",
@@ -48633,14 +48627,14 @@ pub fn guide_of_souls() -> CardDefinition {
                                 kind: CounterType::PlusOnePlusOne,
                                 amount: Value::Const(2),
                             },
+                            Effect::AddKeywordCounter {
+                                what: Selector::Target(0),
+                                keyword: Keyword::Flying,
+                                amount: Value::ONE,
+                            },
                             Effect::AddCreatureTypes {
                                 what: Selector::Target(0),
                                 creature_types: vec![CreatureType::Angel],
-                                duration: Duration::EndOfTurn,
-                            },
-                            Effect::GrantKeyword {
-                                what: Selector::Target(0),
-                                keyword: Keyword::Flying,
                                 duration: Duration::Permanent,
                             },
                         ])),

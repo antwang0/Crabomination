@@ -3853,6 +3853,10 @@ pub enum EventScope {
     /// planeswalker attacks don't count. Same dispatcher as
     /// `ControllerAttackedByOpponent`.
     ControllerAttackedDirectlyByOpponent,
+    /// CR 509.3g — with `EventKind::AttacksAndIsntBlocked`: an opponent's
+    /// creature attacking you (not your planeswalker) went unblocked; the
+    /// attacker is the trigger source (Coveted Jewel's "that player").
+    OpponentAttackerUnblockedAttackingYou,
     /// [`YourSourceDamagedOpponent`](Self::YourSourceDamagedOpponent) with
     /// ANY damaged player, its controller included ("whenever a source you
     /// control deals 5 or more damage to a player" — Dragonborn Champion).

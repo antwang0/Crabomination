@@ -1549,6 +1549,11 @@ fn guide_of_souls_energy_engine() {
     assert_eq!((cp.power, cp.toughness), (4, 4), "two +1/+1 counters");
     assert!(cp.keywords().contains(&Keyword::Flying), "gained flying");
     assert!(cp.subtypes().creature_types.contains(&crabomination::card::CreatureType::Angel), "an Angel too");
+    // A flying counter, and the Angel type has no duration: both outlast the turn.
+    g.expire_end_of_turn_effects();
+    let cp = g.computed_permanent(attacker).unwrap();
+    assert!(cp.keywords().contains(&Keyword::Flying), "flying counter stays");
+    assert!(cp.subtypes().creature_types.contains(&crabomination::card::CreatureType::Angel), "still an Angel");
 }
 
 // ── CR 613.7d — SwitchPT + animated-state abilities ─────────────────────────
@@ -2002,3 +2007,29 @@ fn roiling_vortex_punishes_free_spells() {
     assert_eq!(g.players[1].life, 14, "free spell cost its caster 5");
 }
 
+
+/// CR 305.1: a land is played, never cast — "you may cast that card" impulse
+/// grants (Ragavan, Chandra's +1, Gonti) leave an exiled land unplayable.
+#[test]
+fn you_may_cast_impulse_grants_leave_an_exiled_land_unplayable() {
+    let cases: [(fn() -> crabomination::card::CardDefinition, usize); 3] = [
+        (catalog::ragavan_nimble_pilferer, 1),
+        (catalog::chandra_torch_of_defiance, 0),
+        (catalog::gonti_lord_of_luxury, 1),
+    ];
+    for (factory, victim) in cases {
+        let def = factory();
+        let effect = def.triggered_abilities.first().map(|t| t.effect.clone())
+            .unwrap_or_else(|| def.loyalty_abilities[0].effect.clone());
+        let mut g = two_player_game();
+        for _ in 0..5 { g.add_card_to_library(victim, catalog::forest()); }
+        let src = g.add_card_to_battlefield(0, factory());
+        g.step = TurnStep::PreCombatMain;
+        let ctx = crabomination::game::effects::EffectContext::for_trigger(src, 0, Some(Target::Player(1)), 0);
+        g.resolve_effect(&effect, &ctx).unwrap();
+        drain_stack(&mut g);
+        let land = g.exile.iter().find(|c| c.definition.name == "Forest").map(|c| c.id)
+            .unwrap_or_else(|| panic!("{}: a Forest is exiled", def.name));
+        assert!(g.perform_action(GameAction::PlayLand(land)).is_err(), "{}: the exiled land can't be played", def.name);
+    }
+}

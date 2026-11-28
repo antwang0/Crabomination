@@ -2334,6 +2334,24 @@ fn containment_construct_rescues_discards() {
     assert!(exiled.may_play_until.is_some(), "playable this turn");
 }
 
+/// "Exile that card from your graveyard. If you do": a discard that never
+/// reached the graveyard (madness exiles it) isn't granted.
+#[test]
+fn containment_construct_skips_a_discard_not_in_the_graveyard() {
+    use crabomination::game::effects::{EffectContext, EntityRef};
+    let mut g = two_player_game();
+    let construct = g.add_card_to_battlefield(0, catalog::containment_construct());
+    let bolt = g.add_card_to_exile(0, catalog::lightning_bolt());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let body = catalog::containment_construct().triggered_abilities[0].effect.clone();
+    let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+    ctx.source = Some(construct);
+    ctx.trigger_source = Some(EntityRef::Card(bolt));
+    let _ = g.resolve_effect(&body, &ctx);
+    let exiled = g.exile.iter().find(|c| c.id == bolt).expect("still exiled");
+    assert!(exiled.may_play_until.is_none(), "no grant on a card it didn't exile");
+}
+
 /// Heart of Kiran crews with 3 power and swings as a 4/4 flyer.
 #[test]
 fn heart_of_kiran_crews_and_attacks() {

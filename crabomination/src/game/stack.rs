@@ -1358,6 +1358,7 @@ impl GameState {
             EventScope::ControllerAttackedByOpponent
             | EventScope::ControllerPlaneswalkerAttackedByOpponent
             | EventScope::ControllerAttackedDirectlyByOpponent
+            | EventScope::OpponentAttackerUnblockedAttackingYou
         | EventScope::OpponentOfYoursAttacked
         | EventScope::AnyPlayerAttacks
         | EventScope::YouAttackedPlayer => false, // combat-based

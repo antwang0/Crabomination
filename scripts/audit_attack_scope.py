@@ -38,7 +38,6 @@ ALLOWLIST = {
     "Kazuul, Tyrant of the Cliffs",  # defending player: you or your planeswalker
     "Ever-Watching Threshold",  # "attacked you and/or a planeswalker"
     "Everett K. Ross, Hapless Attaché",
-    "Coveted Jewel",  # cube pool (frozen); bare "attack you" on the wide scope
 }
 
 
