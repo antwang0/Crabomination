@@ -656,7 +656,8 @@ No seats; clean decks 6,002 → 6,018 / 6,366 (`pod_residuals.py --summary`). Se
   tokens); Scute Swarm (840); a Kaya / Anointed Procession Spirit engine (729). Draws: Syr Konrad + The Mindskinner
   (CR 104.4b).
 - Sweeps (release): 29770 × 2..8 × 300 and 29771 × 1,000 (start engine: 8 / 7,000 undecided), 29780 × 1,000 (doubler
-  offer gate: 5 / 7,000), 29781 × 1,000 (tip `5ba39ee43`: 6 / 7,000 — 2 draws, 4 board caps); 0 panics in all 23,100.
+  offer gate: 5 / 7,000), 29781 × 1,000 (`5ba39ee43`: 6 / 7,000 — 2 draws, 4 board caps), 29790 × 1,000 (closing
+  `397d0ebc8`: 4 / 7,000 — 3 draws, 1 board cap); 0 panics in all 30,100.
 
 ## The Commander NEXT's lines as `modern_decks` (fifth run) found them (moved verbatim, 2026-11-29)
 

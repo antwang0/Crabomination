@@ -3149,8 +3149,11 @@ Xeon @ 2.10 GHz, base `6f53f352f` (the run's start) vs `5ba39ee43` (tip):
 bench_ab.py      base vs 5ba39ee43, 40 pairs: B/A median +1.76 % (mean +1.56 %, sd 7.17) — noise
 pools            --bench --decks cube / sos / sealed --games 150: 575,054 / 370,268 / 882,986 — identical to the
                  previous row (Hide in Plain Sight is a cube card; it moved nothing in 150 games)
-pods             --pod-random 29781 x 2..8 x 1,000 (tip): 7,000 games, 0 panics, 6 undecided (2 CR 104.4a draws,
-                 4 token-engine board caps); 23,100 games over the run, 0 panics
+pods             --pod-random 29781 x 2..8 x 1,000 (5ba39ee43): 7,000 games, 0 panics, 6 undecided (2 CR 104.4a draws,
+                 4 token-engine board caps)
+397d0ebc8        (+ decide_mode_by_outcome's board-gate term) --bench 196,176 identical, thread_determinism ok; cube
+                 575,054 / sos 370,268 / sealed 882,986 identical; pods 29790 x 2..8 x 1,000: 0 panics, 4 undecided
+                 (3 draws, 1 board cap); 30,100 pod games over the run, 0 panics
 ```
 
 ### 2026-11-29 (Commander run, `modern_decks` fourth) — guardrail; one-card draws through `draw_n`, Aura player hosts
