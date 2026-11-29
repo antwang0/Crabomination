@@ -261,23 +261,20 @@ pub fn zethi_arcane_blademaster() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Multikicker(cost(&[hybrid(Color::White, Color::Blue)]))],
         triggered_abilities: vec![
-            // The exile chooses rather than targets (INCOMPLETE_CARDS): an
-            // ETB's auto-targeting fills one slot of an "up to X".
-            etb(Effect::Seq(vec![
-                Effect::ExileFromGraveyard {
-                    who: PlayerRef::You,
-                    count: Value::TimesKicked,
-                    filter: R::HasCardType(CardType::Instant),
-                },
-                Effect::ForEach {
-                    selector: Selector::ExiledThisResolution { filter: R::HasCardType(CardType::Instant) },
-                    body: Box::new(Effect::AddCounter {
-                        what: Selector::TriggerSource,
-                        kind: CounterType::Kick,
-                        amount: Value::ONE,
-                    }),
-                },
-            ])),
+            // CR 601.2c / 603.3d — "up to X target instant cards", X the
+            // times kicked (the slots past X are dropped at resolution).
+            etb(Effect::CapTargetsAt {
+                amount: Value::TimesKicked,
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 8,
+                    min_targets: 0,
+                    filter: R::HasCardType(CardType::Instant).and(R::InYourGraveyard),
+                    effect: Box::new(Effect::Seq(vec![
+                        Effect::Exile { what: Selector::Target(0) },
+                        Effect::AddCounter { what: Selector::Target(0), kind: CounterType::Kick, amount: Value::ONE },
+                    ])),
+                }),
+            }),
             on_attack(Effect::ForEach {
                 selector: Selector::EachMatching {
                     zone: ZoneRef::Exile,

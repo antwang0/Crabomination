@@ -1546,10 +1546,12 @@ fn dai_li_agents_double_earthbend() {
     let dla = g.add_card_to_battlefield(0, catalog::dai_li_agents());
     g.fire_self_etb_triggers(dla, 0);
     drain_stack(&mut g);
-    let counters: i32 = [l1, l2].iter()
-        .map(|&l| g.battlefield_find(l).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne) as i32)
-        .sum();
-    assert_eq!(counters, 2, "two earthbend counters placed");
+    // CR 115.3 — each earthbend names its own land: the trigger's two slots
+    // pick two different ones.
+    let counters: Vec<u32> = [l1, l2].iter()
+        .map(|&l| g.battlefield_find(l).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne))
+        .collect();
+    assert_eq!(counters, vec![1, 1], "one earthbend counter on each land");
 }
 
 /// Fire Nation Warship investigates when it dies.
