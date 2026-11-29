@@ -1056,6 +1056,11 @@ fn hellspark_elemental_unearths_and_has_no_flashback() {
         g.computed_permanent(id).unwrap().keywords().contains(&Keyword::Haste),
         "unearth grants haste",
     );
+    // CR 702.84a — its own end-step sacrifice is replaced: it is exiled.
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(id).is_none() && g.exile.iter().any(|c| c.id == id), "exiled, not binned");
 }
 
 /// Isamaru is a {W} legendary 2/2.
