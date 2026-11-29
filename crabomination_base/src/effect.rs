@@ -3046,9 +3046,9 @@ pub enum ManaPayload {
     /// With no commander it produces any color, as it did before Commander
     /// existed, so cube and constructed games (and their traces) are unchanged.
     AnyColorInCommanderIdentity,
-    /// "Either of the circled colors" (Cryptic Spires). There is no deck-building
-    /// choice, so it reads the commander identity: exact for one or two colors,
-    /// its first two (WUBRG order) otherwise; white and blue with no commander.
+    /// "Either of the circled colors" (Cryptic Spires): the pair circled as the
+    /// commanders are seated (`Player::circled_colors` — the two the deck's
+    /// costs ask for most); white and blue with no commander.
     CircledColors,
     /// One mana of any color an opponent's basic-typed land could produce
     /// (Fellwar Stone); colorless when there is none, so it never no-ops.

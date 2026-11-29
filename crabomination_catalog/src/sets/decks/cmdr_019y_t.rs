@@ -47,7 +47,8 @@ pub fn dawnhand_dissident() -> CardDefinition {
 
 /// Cryptic Spires — Land. As you create your deck, circle two colors. Enters
 /// tapped; {T}: add one mana of either circled color
-/// (`ManaPayload::CircledColors` — read off the commander identity).
+/// (`ManaPayload::CircledColors` — the pair circled as the commanders are
+/// seated: the deck's two most-asked identity colors).
 pub fn cryptic_spires() -> CardDefinition {
     CardDefinition {
         name: "Cryptic Spires",

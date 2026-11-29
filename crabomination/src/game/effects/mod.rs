@@ -14777,10 +14777,11 @@ impl GameState {
                         // identity". Same shape as `ImprintedCardColor`: a
                         // restricted `ChooseColor`, one pip.
                         let source = ctx.source.unwrap_or(CardId(0));
-                        let mut legal = self.commander_identity_colors(p);
-                        if matches!(pool, ManaPayload::CircledColors) {
-                            legal.truncate(2);
-                        }
+                        let legal = if matches!(pool, ManaPayload::CircledColors) {
+                            self.circled_colors(p)
+                        } else {
+                            self.commander_identity_colors(p)
+                        };
                         // A colourless commander's identity has no colour in
                         // it, so the ability adds nothing — and explicitly not
                         // {C} (rulings 2020-11-10). `legal[0]` below also made
