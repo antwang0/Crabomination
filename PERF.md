@@ -20863,9 +20863,15 @@ is a `--bench` reading and none of it belongs in the Baseline.
 `--commander --pod-decks 5049,4574 --seats 2 --seed 29732 --first 48 --games 1 --threads 1`, `release`: **86 s**
 (base `58ccd168e` 97 s — pre-existing), 8,514 actions, all of turn 13, ends a CR 104.4 draw at life 42 / 34. Kamahl +
 Kodama of the East Tree with Scute Swarm, Tribute to the World Tree, Elemental Bond: each Swarm copy is a landfall
-listener and each entry an `OrderTriggers` ask (807 of them). ~10 ms an action at stack depth ~2,000 — the
-`stamp_ability_id` O(n²) push below is the first suspect; not profiled. The 6-seat 14-minute game of the same day
-was a bot screen (ENGINE_BACKLOG `01WRuXc3Nf`), not this.
+listener and each entry an `OrderTriggers` ask (807 of them). ~10 ms an action at stack depth ~2,000. The 6-seat
+14-minute game of the same day was a bot screen (ENGINE_BACKLOG `01WRuXc3Nf`), not this.
+**Taken 2026-11-29 (`modern_decks`, `a8f6fdb96`):** gdb, 4 samples: 3 in `cast_candidates_all` →
+`spell_token_estimate_cast` → `pending_stack_tokens` (the board gate re-walked the whole stack per cast candidate),
+not `stamp_ability_id`. `token_scale_memo` now memoizes the stack tally per scope: **91.6 → 50.4 s**, same 8,514
+actions (`release`, `--threads 1`). Left, 10 samples on the fixed build: 6 in `available_mana` →
+`granted_abilities_of` / `tap_ability_summoning_sick` (one whole-board mana walk per bot action on a ~500-Swarm
+board), 2 in the token estimate's first (uncached) walk, 1 `resolve_selector`, 1 allocator purge. Not built: the
+mana walk is board-linear by shape; a per-action cache would have to key on the board.
 
 ### 2026-11-27 — Sword of the Squeak's base-P/T count costs 5-8 s an action on a ~300-token board (Commander only)
 
