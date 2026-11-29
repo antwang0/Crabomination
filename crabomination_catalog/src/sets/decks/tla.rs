@@ -4666,7 +4666,7 @@ pub fn joo_dee_one_of_many() -> CardDefinition {
 
 /// Bumi, King of Three Trials — {5}{G} 4/4 Legendary Human Noble Ally. ETB:
 /// choose up to X (X = Lessons in your graveyard) of — three +1/+1 counters on
-/// Bumi / scry 3 / earthbend 3. (The scry's "target player" is modeled as you.)
+/// Bumi / target player scries 3 / earthbend 3.
 pub fn bumi_king_of_three_trials() -> CardDefinition {
     CardDefinition {
         name: "Bumi, King of Three Trials",
@@ -4691,7 +4691,7 @@ pub fn bumi_king_of_three_trials() -> CardDefinition {
                     amount: Value::Const(3),
                 },
                 Effect::Scry {
-                    who: PlayerRef::You,
+                    who: PlayerRef::Target(0),
                     amount: Value::Const(3),
                 },
                 Effect::Earthbend { n: Value::Const(3) },

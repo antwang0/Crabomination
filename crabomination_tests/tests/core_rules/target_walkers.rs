@@ -2200,3 +2200,36 @@ fn every_block_filter_leaf_is_read_by_the_block_walker() {
     assert!(seen >= 30, "the walk found only {seen} block filters — the serde tags moved");
     assert!(bad.is_empty(), "block filters with a leaf the walker can't read:\n  {}", bad.join("\n  "));
 }
+
+/// CR 700.2b / 601.2c — a "choose N" body binds one target slot per picked
+/// targeting mode, in pick order; each slot must answer in the slot walker,
+/// which is what the trigger push and CR 608.2b read. A picked mode whose arm
+/// was missing returned `None` for its slot and the push fell back to mode
+/// order (Bumi's earthbend slot took the scry's player).
+#[test]
+fn every_choose_n_targeting_pick_has_a_slot_filter() {
+    use crabomination::effect::Effect;
+    let mut bad: Vec<String> = Vec::new();
+    let mut covered = 0usize;
+    for factory in catalog::all_known_factories() {
+        let def: CardDefinition = factory();
+        let bodies = std::iter::once(&def.effect)
+            .chain(def.activated_abilities.iter().map(|a| &a.effect))
+            .chain(def.loyalty_abilities.iter().map(|l| &l.effect))
+            .chain(def.triggered_abilities.iter().map(|t| &t.effect));
+        for body in bodies {
+            let Effect::ChooseN { picks, modes, .. } = body else { continue };
+            let targeting = picks.iter().filter(|&&i| modes.get(i as usize).is_some_and(|m| m.requires_target())).count();
+            for slot in 0..targeting {
+                covered += 1;
+                if body.target_filter_for_slot(slot as u8).is_none() {
+                    bad.push(format!("{} slot {slot}", def.name));
+                }
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{} ChooseN slots with no filter:\n  {}", bad.len(), bad.join("\n  "));
+    assert!(covered >= 20, "only {covered} ChooseN slots — the invariant has gone vacuous");
+}

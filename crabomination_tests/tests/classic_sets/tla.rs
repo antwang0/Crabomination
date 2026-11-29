@@ -1458,15 +1458,16 @@ fn bumi_bash_burns_for_lands() {
 /// earthbends once, then can't be used again.
 #[test]
 fn rebellious_captives_exhaust_once() {
+    // CR 701.66a — earthbend targets, so the activation names its land.
     let mut g = two_player_game();
-    g.add_card_to_battlefield(0, catalog::forest()); // earthbend target
+    let forest = g.add_card_to_battlefield(0, catalog::forest()); // earthbend target
     let rc = g.add_card_to_battlefield(0, catalog::rebellious_captives());
     g.clear_sickness(rc);
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(6);
     g.perform_action(GameAction::ActivateAbility {
-        card_id: rc, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        card_id: rc, ability_index: 0, target: Some(Target::Permanent(forest)), additional_targets: vec![], x_value: None, mode: None,
     }).expect("first activation");
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(rc).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 2,
@@ -1474,7 +1475,7 @@ fn rebellious_captives_exhaust_once() {
     // Second activation is illegal — Exhaust is once per game.
     g.players[0].mana_pool.add_colorless(6);
     assert!(g.perform_action(GameAction::ActivateAbility {
-        card_id: rc, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        card_id: rc, ability_index: 0, target: Some(Target::Permanent(forest)), additional_targets: vec![], x_value: None, mode: None,
     }).is_err(), "Exhaust can't fire twice");
 }
 
@@ -3357,6 +3358,32 @@ fn bumi_choose_up_to_lessons() {
         "first mode put 3 counters on Bumi");
     assert_eq!(g.battlefield_find(forest).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 3,
         "the earthbend animated the Forest");
+}
+
+/// CR 700.2b / 601.2c — all three modes: slot 0 is the earthbend's land and
+/// slot 1 the scry's target player, in pick order. The scry's player ref had
+/// no slot, and adding one alone put a player in the land's slot (mode order).
+#[test]
+fn bumi_three_modes_target_a_land_and_a_player() {
+    use crabomination::game::types::{StackItem, Target};
+    let mut g = two_player_game();
+    let forest = g.add_card_to_battlefield(0, catalog::forest());
+    for _ in 0..3 {
+        g.add_card_to_graveyard(0, catalog::combustion_technique());
+        g.add_card_to_library(0, catalog::forest());
+        g.add_card_to_library(1, catalog::forest());
+    }
+    let bumi = g.add_card_to_battlefield(0, catalog::bumi_king_of_three_trials());
+    g.fire_self_etb_triggers(bumi, 0);
+    let Some(StackItem::Trigger { target, additional_targets, .. }) = g.stack.last() else {
+        panic!("Bumi's ETB is on the stack");
+    };
+    assert_eq!(*target, Some(Target::Permanent(forest)), "slot 0: earthbend's land");
+    assert!(matches!(additional_targets.as_slice(), [Target::Player(_)]), "slot 1: the scry's player, got {additional_targets:?}");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bumi).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 3);
+    assert_eq!(g.battlefield_find(forest).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 3,
+        "the earthbend still found its land");
 }
 
 /// With zero Lessons, Bumi's ETB chooses nothing.
