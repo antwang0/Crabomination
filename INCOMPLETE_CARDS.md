@@ -2066,7 +2066,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Hama, the Bloodbender | the exiled card is cast for its mana value in any mana — your artifacts and creatures can't help pay (CR 701.67). Your-turn-only and "for as long as you control Hama" are modelled since 2026-10-28 | `GrantMayPlay { pay_own_cost, any_color }` + `WhileHolderControlsSource { your_turn }` |
 | ~~Myojin of Blooming Dawn~~ ✅ | fixed 2026-10-24: gated on `WasCastFromHand` (a table test covers all ten Myojins: hand, reanimated, cast from exile) | — |
 | 🟡 Primal Surge | after each card put onto the battlefield it asks "repeat?" separately from "put it?" (declining either stops), and a seat past 150 permanents stops putting | `Effect::RepeatWhileMay` re-asks each loop; the board bound is the engine's, not the card's |
-| 🟡 Zethi, Arcane Blademaster | the ETB chooses its instants (the cheapest) instead of targeting them | `Effect::ExileFromGraveyard` with `Value::TimesKicked`; an ETB's auto-targeting fills one slot of a `CapTargetsAt` |
 | ~~Yasharn, Implacable Earth~~ ✅ | fixed 2026-10-24: emerge, offering, casualty and bargain sacrifices ask `sacrificeable_for_cost` like the additional-cost and alternative-cost paths | — |
 | ~~Rootweaver Druid~~ ✅ | fixed 2026-11-28: the searcher names the land that enters under the Druid controller's control (it enters there — their landfall), then up to two more for themselves — `rootweaver_druid_gives_its_land_as_it_enters` | — |
 | 🟡 Baba Lysaga, Night Witch | a headless seat never sacrifices Baba herself (a choosing seat is offered her since 2026-11-29) and sacrifices a full three-type batch or nothing | `distinct_type_sac_batch` is the auto-line |
@@ -2115,7 +2114,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Spellweaver Volute | the enchanted card is a link, not an attachment: CR 704.5m (its card left the graveyard) is checked when the sorcery trigger resolves, and "enchanted"/Aura-count effects don't see it | `Effect::SpellweaverVolute` |
 | 🟡 Safe Passage | "creatures you control" are the ones you control as it resolves; a creature that enters later this turn is unshielded | two `PreventAllDamageThisTurn` |
 | 🟡 Mordor on the March | "exile a creature card from your graveyard" is a target (a hexproof-from-graveyard effect would stop it); each storm copy re-aims at another card | `CreateTokenCopyOf` + `Exile` + `DelayUntil` |
-| 🟡 Aragorn, Company Leader | "one of each of those kinds" is one trigger per kind put, so two kinds at once may land on two different creatures | `AddCounterOfTriggerKind` on `YouPutCounters` |
 | 🟡 Touch of Moonglove | the granted "a creature it damaged dies" trigger doesn't look back (CR 603.10a) when the pumped creature dies in the same event as its victim | `GrantTriggeredAbility { EndOfTurn }` |
 | 🟡 Ib Halfheart, Goblin Tactician | the blocked Goblin deals its 4 just before it is sacrificed (the blockers leave the block map with it), and only while it is still yours | `DealDamageFrom` + `SacrificeSelected` |
 | 🟡 Nishoba Brawler | domain counts printed land types while the layers compute (CR 613.8), so a basic type a land only gains (Navigator's Compass) doesn't raise its power | `SelfBasePtFromValue { DomainCount }` |
@@ -2130,7 +2128,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Planar Atlas~~ ✅ | fixed 2026-10-28: an optional look that keeps up to one LAND on top (`LookPick { pick_filter: Land, keep_on_top }`), the rest bottomed at random | — |
 | 🟡 Portal Manipulator | the player and the attackers are picked as the trigger resolves, not targeted as it triggers; every attack on you that you could redirect moves (CR 115.1) | `AttackersNowAttackChosenPlayer` |
 | ~~Tetsuo, Imperial Champion~~ ✅ | fixed 2026-10-30: N is the greatest mana value among attached *Equipment* (`MatchingAmong` over `AttachedToMe`), so an Aura no longer counts | — |
-| 🟡 Wicked Slumber | with two targets the two stun counters go one each; "both on either" isn't offered | `ApplyToTargets` + `If(count(AllTargets) <= 1)` |
 | 🟡 Arc Spitter | the granted ping may also aim at a creature the wearer is blocking, not only one blocking it | `R::BlockingOrBlockedBySource` |
 | 🟡 Alhammarret, High Arbiter | the name is any nonland card, not one revealed from the opponents' hands (no reveal step) | `NameCard { restrict_to: Nonland }` + `OpponentsCantCastNamed` |
 | 🟡 The Lady of Otaria | "a land you controlled" reads a land card in your graveyard that left the battlefield this turn (a stolen land of yours / your land an opponent owns are misread) | `EachMatching { Graveyard(You), PutIntoGraveyardFromBattlefieldThisTurn }` |
@@ -2156,7 +2153,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Curse of Shaken Faith~~ ✅ | fixed 2026-10-30: a second trigger on `SpellCopied` by the enchanted player (any copy, first spell or not) | — |
 | 🟡 Curse of Surveillance | "any number of target players other than that player" is only you | `Draw { who: You }` |
 | 🟡 The Unluckiest Planeswalker | the +1's Gremlin rides your next Aura spell this turn, not the spending of that specific mana | `OnYourNextSpellMatchingThisTurn` |
-| 🟡 Winter's Chill | X isn't capped at your snow lands, and the "pay only {1}: prevent its combat damage" middle option is dropped — each target's controller pays {2} or it's destroyed at end of combat | `CapTargetsAtX` + `UnlessPlayerPays` |
+| 🟡 Winter's Chill | paying only {1} prevents the creature's combat damage for the turn, not only this combat | `PreventAllCombatDamageInvolving` (Maze of Ith's turn-scoped shield) |
 | 🟡 Rimewind Cryomancer | "target activated ability" is a permanent with an ability on the stack and no triggered one there | `HasAbilityOnStack ∧ ¬HasTriggeredAbilityOnStack` |
 | ~~Slight Malfunction~~ ✅ | fixed 2026-10-24: the die arm is a reflexive trigger over `CapTargetsAt { LastDieRoll, ApplyToTargets }` — targeted, up to the result | — |
 | ~~Critical Hit~~ ✅ | fixed 2026-10-24: triggers on `RolledNaturalMax` gated on a natural face of 20 (`LastRollFaceCount(20)`), so a modified 20 doesn't return it | — |

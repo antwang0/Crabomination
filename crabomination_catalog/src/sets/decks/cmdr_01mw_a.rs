@@ -454,11 +454,19 @@ pub fn graviton_fundamental_force() -> CardDefinition {
     }
 }
 
-/// Wicked Slumber — {3}{U} instant, convoke. Tap up to two target creatures
-/// and put two stun counters among them (one each, or both on a lone target).
+/// Wicked Slumber — {3}{U} instant, convoke. Tap up to two target creatures;
+/// put a stun counter on either of them, then another on either of them — each
+/// a choice as it resolves (CR 608.2d), so both may go on one.
 pub fn wicked_slumber() -> CardDefinition {
-    use crate::card::{CounterType, Predicate};
-    let stun = |what: Selector| Effect::AddCounter { what, kind: CounterType::Stun, amount: Value::ONE };
+    use crate::card::CounterType;
+    use crate::effect::shortcut::{choose_one_then, chosen_one};
+    let stun = || {
+        choose_one_then(
+            Selector::AllTargets,
+            PlayerRef::You,
+            Effect::AddCounter { what: chosen_one(), kind: CounterType::Stun, amount: Value::ONE },
+        )
+    };
     CardDefinition {
         name: "Wicked Slumber",
         cost: cost(&[generic(3), u()]),
@@ -469,13 +477,10 @@ pub fn wicked_slumber() -> CardDefinition {
                 max_targets: 2,
                 min_targets: 0,
                 filter: R::Creature,
-                effect: Box::new(Effect::Seq(vec![Effect::Tap { what: Selector::Target(0) }, stun(Selector::Target(0))])),
+                effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
             },
-            Effect::If {
-                cond: Predicate::ValueAtMost(Value::count(Selector::AllTargets), Value::ONE),
-                then: Box::new(stun(Selector::AllTargets)),
-                else_: Box::new(Effect::Noop),
-            },
+            stun(),
+            stun(),
         ]),
         ..Default::default()
     }

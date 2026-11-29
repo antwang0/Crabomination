@@ -227,6 +227,21 @@ fn zethi_stores_and_replays_instants() {
     assert_eq!(g.exile.iter().filter(|c| c.counter_count(CounterType::Kick) == 1).count(), 2, "the originals stay");
 }
 
+/// CR 601.2c — Zethi's ETB targets "up to X" instant cards, X the times
+/// kicked: unkicked, no slot survives and nothing is exiled.
+#[test]
+fn zethi_unkicked_exiles_nothing() {
+    let mut g = pod(2);
+    g.add_card_to_graveyard(0, catalog::think_twice());
+    let z = g.add_card_to_hand(0, catalog::zethi_arcane_blademaster());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: z, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.exile.is_empty());
+    assert_eq!(g.players[0].graveyard.len(), 1);
+}
+
 /// CR 114.4 — Karn, Living Legacy's −7 emblem: "Tap an untapped artifact you
 /// control: this emblem deals 1 damage to any target".
 #[test]

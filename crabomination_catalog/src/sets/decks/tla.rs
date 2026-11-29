@@ -2675,8 +2675,8 @@ pub fn path_to_redemption() -> CardDefinition {
     }
 }
 
-/// Dai Li Agents — {3}{B}{G} 3/4 Human Soldier. When it enters, earthbend 1
-/// twice.
+/// Dai Li Agents — {3}{B}{G} 3/4 Human Soldier. When it enters, earthbend 1,
+/// then earthbend 1 — each its own target land (CR 115.3, `SlotGroups`).
 pub fn dai_li_agents() -> CardDefinition {
     CardDefinition {
         name: "Dai Li Agents",
@@ -2689,7 +2689,7 @@ pub fn dai_li_agents() -> CardDefinition {
         power: 3,
         toughness: 4,
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![
+            etb(Effect::SlotGroups(vec![
                 Effect::Earthbend { n: Value::ONE },
                 Effect::Earthbend { n: Value::ONE },
             ])),

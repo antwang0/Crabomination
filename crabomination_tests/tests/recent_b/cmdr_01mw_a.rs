@@ -249,24 +249,29 @@ fn cr_500_8_cyclonus_adds_a_beginning_phase_after_combat() {
     assert_eq!(g.battlefield_find(cy).unwrap().definition.name, "Cyclonus, the Saboteur", "converted");
 }
 
-/// Wicked Slumber's two stun counters: one on each of two targets, both on a
-/// lone target.
+/// CR 608.2d — Wicked Slumber's two stun counters each go on "either of
+/// them", chosen as it resolves: both on a lone target, split or stacked on
+/// two as its controller picks (headless: both on the priciest).
 #[test]
-fn wicked_slumber_splits_two_stun_counters() {
-    let stuns = |targets: usize| {
+fn wicked_slumber_places_each_stun_counter_by_choice() {
+    let stuns = |targets: usize, picks: Option<[usize; 2]>| {
         let mut g = pod(2);
-        let a = ready(&mut g, 1, catalog::grizzly_bears());
-        let b = ready(&mut g, 1, catalog::hill_giant());
+        let ids = [ready(&mut g, 1, catalog::grizzly_bears()), ready(&mut g, 1, catalog::hill_giant())];
+        if let Some(p) = picks {
+            g.decider = Box::new(ScriptedDecider::new(p.map(|i| DecisionAnswer::Cards(vec![ids[i]]))));
+        }
         let eff = catalog::wicked_slumber().effect.clone();
         let mut ctx = EffectContext::for_spell(0, None, 0, 0);
-        ctx.targets = [Target::Permanent(a), Target::Permanent(b)][..targets].to_vec();
+        ctx.targets = ids.map(Target::Permanent)[..targets].to_vec();
         let evs = g.resolve_effect(&eff, &ctx).unwrap();
         g.dispatch_triggers_for_events(&evs);
         let n = |id| g.battlefield_find(id).map(|c| (c.tapped, c.counter_count(CounterType::Stun))).unwrap();
-        (n(a), n(b))
+        (n(ids[0]), n(ids[1]))
     };
-    assert_eq!(stuns(1), ((true, 2), (false, 0)));
-    assert_eq!(stuns(2), ((true, 1), (true, 1)));
+    assert_eq!(stuns(1, None), ((true, 2), (false, 0)));
+    assert_eq!(stuns(2, Some([0, 1])), ((true, 1), (true, 1)));
+    assert_eq!(stuns(2, Some([0, 0])), ((true, 2), (true, 0)));
+    assert_eq!(stuns(2, None), ((true, 0), (true, 2)));
 }
 
 /// Tetsuo's burn mode deals the greatest mana value among its Equipment:
