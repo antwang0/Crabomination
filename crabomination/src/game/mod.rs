@@ -30796,7 +30796,7 @@ impl GameState {
                                 && let Some(host) = self
                                     .attach_hosts_for(*card_id, None, false, aura_ctrl)
                                     .into_iter()
-                                    .find(|h| h != card_id)
+                                    .next()
                             {
                                 self.attach_moved_aura(*card_id, host, &mut events);
                             }

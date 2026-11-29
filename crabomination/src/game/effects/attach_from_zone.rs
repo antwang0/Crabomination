@@ -11,8 +11,9 @@ use crate::game::GameState;
 impl GameState {
     /// CR 303.4f — the permanent `card` (an Aura or Equipment card not yet on
     /// the battlefield) attaches to: `host` when the effect names one and it
-    /// is legal, else the legal permanent `p` — the player putting it there —
-    /// chooses (headless: yours first, then the greatest power). Inner `None`
+    /// is legal, else the legal object or player (an "enchant player" Aura,
+    /// CR 303.4a) `p` — the player putting it there — chooses (headless:
+    /// [`attach_hosts_for`](Self::attach_hosts_for)'s first). Inner `None`
     /// when an Aura has nothing to enchant (CR 303.4i: it stays where it is);
     /// outer `None` is a suspend. An Equipment only ever attaches to a
     /// creature.
@@ -26,24 +27,24 @@ impl GameState {
         p: usize,
         effect: &Effect,
         may: bool,
-    ) -> Option<Option<CardId>> {
+    ) -> Option<Option<Target>> {
         let hosts = self.attach_hosts_for(card, host, creatures_only, p);
         let asks = self.seat_prompts(p) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
         if hosts.is_empty() || !asks || (hosts.len() == 1 && !may) {
-            return Some(hosts.first().copied());
+            return Some(hosts.first().cloned());
         }
         let name = self.find_card_anywhere(card).map_or(String::new(), |c| c.definition.name.to_string());
-        let legal: Vec<Target> = hosts.into_iter().map(Target::Permanent).collect();
         // `may`: declining keeps the card where it is ("you may put …").
-        match self.ask_seat_target_maybe_logged(cursor, p, format!("Attach {name} to"), card, legal, effect, may)? {
-            Some(Target::Permanent(h)) => Some(Some(h)),
-            _ => Some(None),
+        match self.ask_seat_target_maybe_logged(cursor, p, format!("Attach {name} to"), card, hosts, effect, may)? {
+            t => Some(t),
         }
     }
 
     /// The legal hosts for [`choose_attach_host`](Self::choose_attach_host),
-    /// the headless pick first.
-    pub(crate) fn attach_hosts_for(&self, card: CardId, host: Option<CardId>, creatures_only: bool, p: usize) -> Vec<CardId> {
+    /// the headless pick first: permanents (yours first, then the greatest
+    /// power), then living players an "enchant player" Aura can enchant
+    /// (CR 303.4a; a Curse prefers opponents, highest life first).
+    pub(crate) fn attach_hosts_for(&self, card: CardId, host: Option<CardId>, creatures_only: bool, p: usize) -> Vec<Target> {
         let Some(def) = self.find_card_anywhere(card).map(|c| c.definition.clone()) else { return Vec::new() };
         let fits = |id: CardId| -> bool {
             let Some(h) = self.battlefield_find(id) else { return false };
@@ -60,13 +61,29 @@ impl GameState {
             }
         };
         if let Some(h) = host {
-            return if fits(h) { vec![h] } else { Vec::new() };
+            return if fits(h) { vec![Target::Permanent(h)] } else { Vec::new() };
         }
-        let mut hosts: Vec<&crate::card::CardInstance> = self.battlefield.iter().filter(|c| fits(c.id)).collect();
+        let mut hosts: Vec<&crate::card::CardInstance> =
+            self.battlefield.iter().filter(|c| c.id != card && fits(c.id)).collect();
         // Stable over battlefield order, so ties keep the old pick (the last).
         hosts.reverse();
         hosts.sort_by_key(|c| std::cmp::Reverse((c.controller == p, self.computed_is_creature(c), c.power())));
-        hosts.into_iter().map(|c| c.id).collect()
+        let mut out: Vec<Target> = hosts.into_iter().map(|c| Target::Permanent(c.id)).collect();
+        if def.is_aura()
+            && !creatures_only
+            && let Some(f) = def.aura_enchant_filter()
+        {
+            let curse = def.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Curse);
+            let mut seats: Vec<usize> = self
+                .seats_in_turn_order_from(p)
+                .into_iter()
+                .filter(|&s| self.players[s].is_alive())
+                .filter(|&s| self.evaluate_requirement_static(f, &Target::Player(s), p, Some(card)))
+                .collect();
+            seats.sort_by_key(|&s| (curse == self.same_team(s, p), std::cmp::Reverse(self.players[s].life)));
+            out.extend(seats.into_iter().map(Target::Player));
+        }
+        out
     }
 
     /// CR 303.4f — an Aura token minted unattached (a token copy of an Aura:
@@ -83,22 +100,20 @@ impl GameState {
         }
         let role = is_role(t);
         let hosts = self.attach_hosts_for(token, None, false, p);
-        let wears_role = |h: CardId| {
+        let wears_role = |h: &Target| {
+            let &Target::Permanent(h) = h else { return false };
             self.battlefield.iter().any(|a| a.id != token && a.attached_to == Some(h) && a.controller == p && is_role(a))
         };
-        let pick = if role { hosts.iter().copied().find(|&h| !wears_role(h)).or(hosts.first().copied()) } else { hosts.first().copied() };
+        let pick = if role { hosts.iter().find(|h| !wears_role(h)).or(hosts.first()).cloned() } else { hosts.first().cloned() };
         if let Some(h) = pick {
             self.attach_moved_aura(token, h, events);
         }
     }
 
     /// Move `card` onto the battlefield under `p` attached to `host`.
-    fn put_attached(&mut self, card: CardId, host: CardId, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+    fn put_attached(&mut self, card: CardId, host: Target, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         self.move_card_to(card, &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }, ctx, events);
-        if let Some(c) = self.battlefield_find_mut(card) {
-            c.attached_to = Some(host);
-            events.push(GameEvent::AttachmentMoved { attachment: card, attached_to: Some(host) });
-        }
+        self.attach_moved_aura(card, host, events);
     }
 
     /// CR 303.4f — an Aura card a plain `Move` puts onto the battlefield
@@ -113,7 +128,7 @@ impl GameState {
         to: &ZoneDest,
         ctx: &EffectContext,
         effect: &Effect,
-    ) -> Option<Vec<(CardId, Option<CardId>)>> {
+    ) -> Option<Vec<(CardId, Option<Target>)>> {
         let ZoneDest::Battlefield { controller, .. } = to else { return Some(Vec::new()) };
         let auras: Vec<CardId> = ids
             .iter()
@@ -135,11 +150,20 @@ impl GameState {
     }
 
     /// Attach the Aura a `Move` just put onto the battlefield (see
-    /// [`aura_hosts_for_move`](Self::aura_hosts_for_move)).
-    pub(crate) fn attach_moved_aura(&mut self, card: CardId, host: CardId, events: &mut Vec<GameEvent>) {
-        if let Some(c) = self.battlefield_find_mut(card) {
-            c.attached_to = Some(host);
-            events.push(GameEvent::AttachmentMoved { attachment: card, attached_to: Some(host) });
+    /// [`aura_hosts_for_move`](Self::aura_hosts_for_move)) to a permanent or,
+    /// enchanting a player, to a seat (CR 303.4a).
+    pub(crate) fn attach_moved_aura(&mut self, card: CardId, host: Target, events: &mut Vec<GameEvent>) {
+        let Some(c) = self.battlefield_find_mut(card) else { return };
+        match host {
+            Target::Permanent(h) => {
+                c.attached_to = Some(h);
+                events.push(GameEvent::AttachmentMoved { attachment: card, attached_to: Some(h) });
+            }
+            Target::Player(seat) => {
+                c.attached_to = None;
+                c.attached_to_player = Some(seat);
+                events.push(GameEvent::AttachmentMoved { attachment: card, attached_to: None });
+            }
         }
     }
 
@@ -159,7 +183,7 @@ impl GameState {
         }
         for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()) {
             if !self.attach_hosts_for(id, Some(h), false, ctx.controller).is_empty() {
-                self.put_attached(id, h, ctx, events);
+                self.put_attached(id, Target::Permanent(h), ctx, events);
                 self.scratch.last_moved_cards.push(id);
             }
         }
@@ -243,7 +267,7 @@ impl GameState {
             cands = chosen;
         }
         let mut cap = cap;
-        let mut picks: Vec<(CardId, Option<CardId>)> = Vec::new();
+        let mut picks: Vec<(CardId, Option<Target>)> = Vec::new();
         for id in cands {
             if cap == 0 {
                 break;
@@ -322,7 +346,7 @@ impl GameState {
         } else {
             return;
         };
-        let mut picks: Vec<(CardId, CardId)> = Vec::new();
+        let mut picks: Vec<(CardId, Target)> = Vec::new();
         for id in chosen {
             let Some(h) = self.choose_attach_host(&mut cursor, id, None, false, p, effect, false) else { return };
             if let Some(h) = h {

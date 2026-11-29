@@ -26966,7 +26966,7 @@ impl GameState {
                         EntityRef::Permanent(c) | EntityRef::Card(c) => c,
                         _ => continue,
                     };
-                    let aura = aura_hosts.iter().find(|(id, _)| *id == cid).map(|&(_, h)| h);
+                    let aura = aura_hosts.iter().find(|(id, _)| *id == cid).map(|(_, h)| h.clone());
                     if aura == Some(None) {
                         continue;
                     }
