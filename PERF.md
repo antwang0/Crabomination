@@ -3141,12 +3141,15 @@ re-takes its own base rather than diffing against one of them.
 Touched shared paths: `drain_trigger_queue_from` tests each queued trigger for a top-level `If` / `ChooseN` /
 `ChooseUpToN` (`settle_modal_instead`, `settle_multimode_trigger`: one `matches!` each when it isn't one); the
 `ChooseN` / `ChooseUpToN` arms compare `ctx.mode` to a sentinel; `push_reflexive_trigger` one more `matches!`; the
-orphan-Aura sweep reads `is_token` after `attaches_itself()`; `decide_optional_trigger` one more `PayMana` guard arm
+orphan-Aura sweep reads `is_token` after `attaches_itself()`; `CreateTokenCopyOf` one `is_aura()` per batch;
+`decide_optional_trigger` one more `PayMana` guard arm
 (Commander-only thresholds). `release`, 4-core box, against the previous row's recorded numbers:
 
 ```
---bench          decisions 196,176 / 0 stalls — identical at e9531e7f2, 3d63d7dbf, 6c1d36006, 941cb8ce6; determinism ok
-games_per_s      374.5 378.6 391.0 (e9531) / 403.9 (3d63d) / 390.1 (6c1d3) / 364.3 (941cb) — noise (prev. row 318.0)
+--bench          decisions 196,176 / 0 stalls — identical at e9531e7f2, 3d63d7dbf, 6c1d36006, 941cb8ce6, 5b016e552;
+                 determinism ok; thread_determinism ok (3 vs 1) at 5b016e552
+games_per_s      374.5 378.6 391.0 (e9531) / 403.9 (3d63d) / 390.1 (6c1d3) / 364.3 (941cb) / 414.5 (5b016) — noise
+                 (prev. row 318.0)
 pools            --decks cube / sos / sealed --games 150: identical at every build (575,054 / 367,916 / 885,064)
 pod (8 seats)    --pod-decks 1517,5361,4793,5755,1786,1492,3386,839 --seed 29761 --first 748: action cap (30,927 actions,
                  8.7 s) -> decided (10,468, 1.1 s)
@@ -20900,7 +20903,9 @@ put 832 items on the stack (8,000 actions of resolution, ~1 s) and left hundreds
 `DeclareAttackers` took 10.7 s to choose and the combat-damage step 20.2 s (one seat to -1,576 life). 5 gdb samples
 during the damage step, all in `fire_combat_damage_triggers` ← `fire_combat_damage_to_player_triggers` ←
 `deal_combat_damage_to_target`: per attacker, the bystander phases walk the board, so the step is O(attackers ×
-battlefield) with a non-trivial body. Not built (guardrail run).
+battlefield) with a non-trivial body. Not built (guardrail run). ⚠ Seat 6234 (Gilanra + Krark, the Thumbless — a
+Krark copy engine) is in every slow game this run and in the previous run's 30-minute hang: also `--pod-decks
+1675,4165,6234,2611,3563 --seed 29765 --first 810` (5 seats, 109.3 s, 8,732 actions, `5b016e552`). Start there.
 
 ### 2026-11-28 — Scute Swarm landfall stacks 2,364 triggers in one main phase: 86 s for one 2-seat game (Commander only)
 
