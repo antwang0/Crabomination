@@ -3435,6 +3435,7 @@ impl GameState {
             // Scrollsmith's ETB chains Move → GrantMayPlay on the same
             // moved card via this scratch).
             clear_scratch!(self.last_moved_cards);
+            clear_scratch!(self.entry_counter_riders);
             clear_opt_scratch!(self.amassed_army);
             clear_scratch!(self.proliferated_this_resolution);
             // Reset cards-discarded scratch — `Value::CardsDiscardedThisEffect`
@@ -19898,6 +19899,14 @@ impl GameState {
                             card.definition_make_mut().triggered_abilities.push((**trigger).clone());
                         }
                     }
+                }
+                Ok(())
+            }
+
+            Effect::EntryCounterRider { filter, kind, amount } => {
+                let n = self.evaluate_value(amount, ctx).max(0) as u32;
+                if n > 0 {
+                    self.scratch.entry_counter_riders.push((filter.clone(), *kind, n));
                 }
                 Ok(())
             }

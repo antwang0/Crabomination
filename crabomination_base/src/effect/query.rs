@@ -1605,7 +1605,7 @@ impl Effect {
             Effect::RepeatWhileMay { body, .. } => body.requires_target(),
             Effect::TokenCopyTappedAttacking { source } => sel_has_target(source),
             Effect::OwnerShufflesInExilesTopPlaysOrCasts { what } => sel_has_target(what),
-            Effect::DoubleXOfSpell { .. } => false,
+            Effect::DoubleXOfSpell { .. } | Effect::EntryCounterRider { .. } => false,
             Effect::PutFaceDownOntoBattlefield { what } | Effect::PutFaceDownAsNotedSpell { what, .. } => {
                 sel_has_target(what)
             }

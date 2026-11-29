@@ -2562,6 +2562,10 @@ pub struct ResolutionScratch {
     /// resolutions.
     #[serde(skip)]
     pub(crate) last_moved_cards: Vec<CardId>,
+    /// Transient: `Effect::EntryCounterRider`s armed by this resolution, read by
+    /// every battlefield entry it makes. Cleared at each resolution root.
+    #[serde(skip)]
+    pub(crate) entry_counter_riders: Vec<(crate::card::SelectionRequirement, crate::card::CounterType, u32)>,
     /// Transient: the Army this resolution's last amass chose, read by
     /// `Selector::AmassedArmy` (CR 701.47c).
     #[serde(skip)]

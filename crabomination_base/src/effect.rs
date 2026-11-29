@@ -6955,6 +6955,11 @@ pub enum Effect {
     /// stack, or on a card a following move puts onto the battlefield (Grave
     /// Endeavor): stamps the object's `pending_etb_counters`.
     SpellEntersWithCounters { what: Selector, kind: crate::card::CounterType, amount: Value },
+    /// CR 614.1c — "it enters with N additional [kind] counters" on a card the
+    /// rest of this resolution puts onto the battlefield, when it matches
+    /// `filter` (Chief Montgomery Scott). Leaf: arms a resolution-scoped rider
+    /// that the entry itself places, before its ETB triggers look.
+    EntryCounterRider { filter: crate::card::SelectionRequirement, kind: crate::card::CounterType, amount: Value },
     /// "It gains [keyword]" on a spell still on the stack — stamps the
     /// keyword onto the spell's card, so it holds as the permanent enters
     /// (Bloodlord of Vaasgoth's and Twins of Discord's granted bloodthirst).
