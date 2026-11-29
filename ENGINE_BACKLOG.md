@@ -632,7 +632,13 @@ No seats; clean decks 6,002 → 6,015+ / 6,366 (`pod_residuals.py --summary`). S
   covered activations; a resolving MayDo offer had no gate.
 - ✅ **Pod gate: no recurring token copier is equipped to a multiplier** (`pod::token_blowup`'s `Equip` arm): Helm of the
   Host on Ojer Taq made 30 triplers and 938 Cat Beasts (`--seats 3 --pod-decks 2101,360,779 --seed 29780 --first 117`);
-  the copy trigger is mandatory, so the equip is the last choice.
+  the copy trigger is mandatory, so the equip is the last choice. Also decides the fourth run's OPEN 950-Angel game
+  (Mondrak + Helm + Divine Visitation, `--seats 7 --pod-decks 6214,1180,2956,5372,3036,631,832 --seed 29770 --first 260`).
+- ✅ **Walker class: every targeting mode says what it targets** (`core_rules::target_walkers::
+  every_targeting_mode_says_what_it_targets`, spell / activated / loyalty / trigger bodies): the whole-body invariant read
+  a modal body's first filtered mode, so a later bare-slot mode enumerated against `Any`. Five: Auditore Ambush
+  (`SearchZones` arm), Dimir Charm (`LookTopKeepOneRestToGraveyard`), Nexus Mentality (`Value::TotalCountersOn`),
+  Suncleanser (`RemoveAllPlayerCounters`; target opponent), Professor's Warning (target creature).
 - ✅ **Deputy of Detention** exiles the target's controller's same-named nonland permanents too (`Selector::Except`
   twice = an intersection with `SharingNameWith`).
 - ✅ Residuals: Hide in Plain Sight looks at five and cloaks the two chosen (cube card); Ashnod's Intervention's exile
