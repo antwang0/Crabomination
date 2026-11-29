@@ -3136,6 +3136,26 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-29 (Commander run, `modern_decks` sixth) — guardrail; two slot-walker classes, an entry-counter rider
+
+Touched shared paths: `target_filter_for_slot` two guarded arms at the top of its walk (the player-aimed families) plus
+`Scry` / `Surveil` / `LookAtTop` / `Earthbend` arms; `primary_target_filter`'s `ChooseN` fallback walks picks;
+`auto_extra_distinct_slot_targets` stops at a `ChooseN`'s picked targeting modes; `place_card_in_dest` one
+`is_empty()` on `entry_counter_riders`; `combat_damage_prevented_from` one presence-gated keyword test. `release`,
+4-core Xeon @ 2.10 GHz, `0b883478a` (EntryCounterRider + the ChooseN walker) and `e4d956ec1` (+ the
+player-aimed walker class, rebased onto the fifth run's `397d0ebc8`):
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical at both; determinism ok; thread_determinism ok
+pools            --bench --decks cube / sos / sealed --games 150: 575,054 / 370,268 / 882,986 at 0b883478a;
+                 cube 575,054 -> 574,118 at the tip (sos / sealed identical) — intentional: the player-aimed slot
+                 arms give cube cards a validated / auto-filled player slot (Kozilek's Command's "target player
+                 scries X", Hymn / Edict / Browbeat-family slots); the new cube invariant
+pods             --pod-random 29790 x 2..8 x 300 + 29791-29793 x 2..8 x 1,000 (0b883478a): 23,100 games, 0 panics,
+                 17 / 21,000 undecided (9 CR 104.4a draws, 7 token-engine board caps, 1 plays cap); 29800 x 2..8 x
+                 1,000 (e4d956ec1): 7,000 games, 0 panics, 3 undecided (all CR 104.4a draws)
+```
+
 ### 2026-11-29 (Commander run, `modern_decks` fifth) — guardrail; first-upkeep reveals, two token gates, walker arms
 
 Touched shared paths: `token_offer_on_full_board` (every bot `MayBody` / paid-payoff ask) first walks the body for a

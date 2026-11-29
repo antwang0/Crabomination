@@ -619,6 +619,51 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-29 (Commander run, `modern_decks` sixth) — two target-walker classes, two entry / prevention primitives
+
+No seats. Sweeps (release `0b883478a`+): 29790 × 2..8 × 300 and 29791-29793 × 2..8 × 1,000 = 23,100 games, 0 panics,
+17 / 21,000 undecided at 1,000 (0.081 %: 9 CR 104.4a draws, 7 token-engine board caps, 1 plays cap — a 340-token Rumor
+Gatherer / Elesh Norn, Mother of Machines blink pile resolving, `--seats 6 --pod-decks 4901,3132,495,2755,3003,6088
+--seed 29793 --first 975`). 29790 was also the fifth run's closing seed (a different engine). Tip `e4d956ec1`: 29800 ×
+2..8 × 1,000, 0 panics, 3 / 7,000 undecided (all CR 104.4a draws). **Next seed 29810.**
+- ✅ **CR 700.2b Bumi, King of Three Trials** — the fourth run's OPEN walker gap: "target player scries 3" is
+  `Scry { who: Target(0) }`; the slot walker gains `Scry` / `Surveil` / `LookAtTop` player-ref arms *and* an `Earthbend`
+  slot-0 arm together, `primary_target_filter`'s `ChooseN` fallback walks picks (not mode order), and the trigger push's
+  distinct-slot fill stops at the picked targeting modes (it named a third, unused player). Invariant
+  `target_walkers::every_choose_n_targeting_pick_has_a_slot_filter`. Fallout of earthbend answering slot 0: Fatal
+  Fissure's `WhenTargetDiesThisTurn` binds the dead creature's controller only when the body's slot 0 can be a player
+  (CR 603.7c — the earthbend picks its land as the delayed trigger is put on the stack); casting / activating an
+  earthbend with no land named is rejected (CR 701.66a; two tests named it).
+- ✅ **CR 601.2c / 608.2b slot class:** ~80 bodies that `primary_target_filter` aimed at an implicit `Player` (bare
+  `Target(n)` in a player field — Discard, Draw, Mill, Sacrifice, Life, SacrificeAndRemember, the reveal / name-a-card
+  family) answered `None` in the slot walker, so the cast / activation validator took any target (Hymn to Tourach at a
+  creature). Two guarded arms mirror primary's lists; damage to a bare slot is "any target". Invariant
+  `every_player_aimed_slot_zero_is_rechecked` (Probe, Tithe named); regression `cr_601_2c_hymn_targets_only_a_player`.
+  ⚠ The wider census "`requires_target` ⇒ slot 0 answers" still lists ~48 bodies: 28 spell-target counters (no
+  `Target` for a stack object), Lorehold / Prismari synthesized Seqs, kicker- or mode-dependent slots. Not a gate.
+- ✅ **`Effect::EntryCounterRider`** (CR 614.1c): a resolution-scoped "it enters with N additional counters" rider placed
+  by the entry itself. Chief Montgomery Scott's creature / Spacecraft now enters with its counters (INCOMPLETE row gone);
+  the pod put-from-hand picker peels the `Seq`.
+- ✅ **`Keyword::CombatDamageItDealsPrevented`** (CR 615.1, read after the 615.12 gate): Woolly Razorback's iced combat
+  damage is prevented, not removed (INCOMPLETE row gone).
+- Read, not built: Aragorn's batched kinds, Lethal Exploit (cast-time snapshot), Divergent Equation (SOS pool — would move
+  the `sos` invariant). `audit_panics` reads 10 bare: all ML / offline paths (`selfplay.rs` compiled-in JSON parses,
+  `server/blunder.rs` scripted fixtures, `server/honest.rs` an env-var file) — none on the pod / ladder game path.
+
+## The Commander NEXT's lines as `modern_decks` (sixth run) found them (moved verbatim, 2026-11-29)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. Claim a deck or a residual in ENGINE_BACKLOG (and push the claim) before writing it.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles.** Release in a scratchpad worktree with its own `CARGO_TARGET_DIR` (15-17 min). `CRAB_ANSWER_LOG=strict` on every test command (without it the workspace rebuilds). Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`, ~12 min once built. Workspace clippy is 81 min and leaves the test binaries to rebuild (~30 min) — run it last. A tool call auto-moved to the background dies at 30 min: start long builds with `run_in_background` and an explicit timeout.
+3. **State (2026-11-29, `modern_decks` fifth): 6,366 seats, no new ones; 6,018 / 6,366 residual-free (6,002 at the start).** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: CR 103.6 Chancellors act at the *game's* first upkeep (a non-starting revealer waited a round); a walker class closed — `target_walkers::every_targeting_mode_says_what_it_targets` (each mode of a modal spell / ability / trigger names its target filter; 5 found); three runaway-token bot / pod gates (a doubler copy offer past the ceiling — Calix + Doubling Season; Helm of the Host equipped to a multiplier — the fourth run's open 950-Angel game decides; a modal mode that overflows the board — Ghalta and Mavren's Vampires); residuals Hide in Plain Sight, Deputy of Detention, Ashnod's Intervention, Dire Undercurrents, Crypsis. Detail: ENGINE_BACKLOG `modern_decks` fifth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board (look at its `bf` counts first: an `xNNN` row names the engine), `CRAB_POD_TRACE=0` piped through a timestamping filter finds a slow decision.
+5. **Gates at `397d0ebc8`:** suite 29,802 / 0 / 14 strict (at `5ba39ee43`; the last commit's bot / pod lib tests 455 / 0); workspace clippy 0 (76 min); CR_COVERAGE 147 / 0 gaps (three test names the 2026-11-26 re-pin left on old numbers: 713, 730, 732). **Sweeps this run** (release): 29770-29771, 29780, 29781, 29790 × 2..8 × 300-1,000 = 30,100 games, 0 panics; closing engine 29790: 4 / 7,000 undecided (0.057 %: 3 CR 104.4a draws, 1 board cap). `--bench` 196,176 / cube 575,054 / sos 370,268 / sealed 882,986 identical at the tip, `thread_determinism ok`, `bench_ab` noise (PERF `modern_decks` fifth). **Next seed 29800** (29770-29773, 29780-29781, 29790 are spent).
+6. **Next decks:** rerun the singles scan **after 2026-11-30** for the Secret Lair Dune commanders (Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix). Zero-gap pairs stay unseated by convention. Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. **Next rules leads:** Bumi's "target player scries" (`PlayerRef::Target` inside a stack-chosen `ChooseN` mode — needs the Earthbend and Scry slot arms together, ENGINE_BACKLOG fourth); a prompting seat isn't asked an Aura token's host; "up to N targets with total mana value ≤ M" on cast (Patch Up et al.); an `x_max` cast field (Winter's Chill: X ≤ your snow lands).
+8. **Residual lane:** `scripts/pod_residuals.py --rank` — top rows are exposure-only (Battletide Alchemist, Mikey & Don, Obsidian Battle-Axe, Invasion of Ikoria). Real-play: Chief Montgomery Scott (pre-entry counters — wrap `PutFromHandOntoBattlefield`), Aragorn (batched counter kinds), Divergent Equation (X targets), Lethal Exploit (no cast-time value snapshot). ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+9. **Stall / perf leads (Commander only):** the undecided residue is CR 104.4a/b draws and mandatory token engines (Sin copying Parallel Lives cards under Doubling Season, Scute Swarm, Jinnie Fay + doublers); counter placement walks the board ~8× per recipient under the loop probe (PERF candidate, the 60 s `--pod-decks 6085,5696,1483,4847 --seed 29771 --first 258` game); seat 6234's Dualcaster combat.
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv` as their argument). `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads — use `computed_is_creature`.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` fifth).
+
 ## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` fifth) — the first upkeep, a doubler-copy runaway, six residuals
 
 No seats; clean decks 6,002 → 6,018 / 6,366 (`pod_residuals.py --summary`). Seeds 29770-29773 were the fourth run's
@@ -693,7 +738,7 @@ No seats; clean decks 5,988 → 6,006 / 6,366 (`pod_residuals.py --summary`).
   Silverquill Verse is a synthesized stx card with fixed picks — left.
 - ✅ Intervention Pact: a chosen-source shield that gains the prevented amount (CR 615.7), not "gain 5 life".
 - ✅ **CR 701.60** `Keyword::CantBeSuspected` (Airtight Alibi), read by `Effect::Suspect` off the layer view.
-- **OPEN (walker gap):** Bumi's "target player scries 3" as `Scry { who: PlayerRef::Target(0) }` gets no slot when
+- ✅ *closed by `modern_decks` sixth* — **(walker gap):** Bumi's "target player scries 3" as `Scry { who: PlayerRef::Target(0) }` gets no slot when
   its `ChooseN` mode is chosen on the stack — the pushed trigger held only earthbend's land, so `Target(0)` would have
   read the land and the scry done nothing. `requires_target` sees the player ref (`query.rs:1927`); the slot filter
   walk (`target_filter_for_slot_in_mode`'s `eff_find`) has no `Scry` / `Surveil` / `LookAtTop` arm. Adding those
