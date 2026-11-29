@@ -635,12 +635,11 @@ board caps).
 - ✅ **`--pod-random` names slow decided games** (`CRAB_POD_SLOW`, default 20 s) — the previous run's ⚠.
 - ✅ **The Scute Swarm 86 s game** was the bot's board gate re-walking a 2,000-item stack per cast candidate, not
   `stamp_ability_id`: memoized in `token_scale_memo` (91.6 → 50.4 s, decision-identical; PERF).
-- 🟡 **CR 700.2a "choose one that hasn't been chosen"** now chooses as it goes on the stack (`game/unchosen_mode.rs`):
-  headless seats in `push_stack`, prompting seats' triggers from `drain_trigger_queue_from`. Open: a prompting seat's
-  *activation* (Kargan Intimidator, Three Bowls of Porridge) — needs the bot's activation generators
-  (`modal_activation::mode_variants`, `bot.rs` ~11653 / ~12932, `x_counter_sink.rs`) to offer one candidate per unchosen
-  mode, and `activate_ability_inner` to rewrite the held ability into that mode before target validation (record at the
-  push).
+- ✅ **CR 700.2a "choose one that hasn't been chosen"** now chooses as it goes on the stack (`game/unchosen_mode.rs`):
+  headless seats in `push_stack`; prompting seats' triggers from `drain_trigger_queue_from` (`TriggerModePick`); a
+  submitted activation `mode` rewrites the held ability in `activate_ability_inner` before target validation (spent at
+  the push), and `modal_activation::mode_variants` offers the bot one candidate per mode left. Kargan Intimidator,
+  Three Bowls of Porridge, Captive Audience, Teval's Judgment, Kimoyo Beads and the other 21.
 - Pod seats are `wants_ui` (`build_pod_template_from`): a "headless seat" path never runs in a Commander pod.
 - `audit_panics` reads **10 bare** (not 0 as the perf NEXT says): three `include_str!` asset parses in `selfplay.rs` (deck
   policy / FRA / SOS values), `CRAB_HONEST_POP`'s env diagnostic (`honest.rs`), and six scripted `bot_puzzles` fixture
