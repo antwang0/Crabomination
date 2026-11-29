@@ -1473,17 +1473,10 @@ pub fn chelonian_tackle() -> CardDefinition {
 /// • Steal the Show deals damage equal to the number of instant and
 ///   sorcery cards in your graveyard to target creature or planeswalker.
 ///
-/// Push (modern_decks): mode 0 uses `Effect::DiscardAnyNumber` (same as
-/// Colossus of the Blood Age + Borrowed Knowledge), so the targeted player
-/// chooses how many cards to discard, then draws that many (read via
-/// `Value::CardsDiscardedThisEffect`).
-///
-/// The "choose one or both" rider is now wired via `Effect::ChooseN`'s
-/// per-mode target slots: the default `picks: [0, 1]` runs both modes, and
-/// each target-bearing mode consumes its own cast-time target slot — mode 0
-/// takes the player target (slot 0), mode 1 the creature/planeswalker
-/// target (slot 1). A `ScriptedDecider`/UI can instead pick a single mode
-/// (`[0]` or `[1]`).
+/// Mode 0's player discards any number (`DiscardAnyNumber`), then draws that
+/// many (`CardsDiscardedThisEffect`). "Choose one or both" is chosen as it is
+/// cast (CR 700.2a, `ChooseModesCast`); each chosen mode takes the next target
+/// slot, so a lone mode 1 targets only the creature.
 pub fn steal_the_show() -> CardDefinition {
     use crate::card::Zone;
     use crate::mana::r;
@@ -1497,8 +1490,10 @@ pub fn steal_the_show() -> CardDefinition {
         name: "Steal the Show",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ChooseN { up_to: None,
-            picks: vec![0, 1],
+        effect: Effect::ChooseModesCast {
+            min: 1,
+            max: 2,
+            allow_repeats: false,
             modes: vec![
                 // Mode 0: target player discards any number, then draws
                 // exactly that many. Each discard bumps

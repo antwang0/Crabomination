@@ -1075,12 +1075,10 @@ fn transcendent_archaic_etb_may_draw_accepts_via_scripted_decider() {
 
 #[test]
 fn steal_the_show_mode_zero_discard_any_number_drops_zero_by_default() {
-    // Mode 0 — target player discards any number, draws that many.
-    // AutoDecider runs both default modes; with no creature target at
-    // slot 1, mode 1 fizzles, and mode 0's discard auto-picks 0 (no draw).
+    // Mode 0 alone — target player discards any number, draws that many; the
+    // AutoDecider discards 0, so nothing is drawn.
     use crabomination::game::types::Target;
     let mut g = two_player_game();
-    // Give P0 a few hand cards so a non-zero pick would be observable.
     for _ in 0..3 {
         g.add_card_to_hand(0, catalog::lightning_bolt());
     }
@@ -1088,7 +1086,6 @@ fn steal_the_show_mode_zero_discard_any_number_drops_zero_by_default() {
     let hand_before = g.players[0].hand.len();
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add_colorless(2);
-
     g.perform_action(GameAction::CastSpell {
         card_id: id,
         target: Some(Target::Player(0)),
@@ -1098,84 +1095,53 @@ fn steal_the_show_mode_zero_discard_any_number_drops_zero_by_default() {
     })
     .expect("Steal the Show castable for {2}{R} mode 0");
     drain_stack(&mut g);
-
-    // AutoDecider picked 0 to discard → 0 to draw. Net hand: -1 (cast).
-    assert_eq!(
-        g.players[0].hand.len(),
-        hand_before - 1,
-        "AutoDecider picks 0 cards to discard → no draw → hand only loses the cast Steal the Show"
-    );
+    assert_eq!(g.players[0].hand.len(), hand_before - 1, "0 discarded, 0 drawn");
 }
 
+/// CR 700.2a / 601.2c — "choose one or both" is chosen as Steal the Show is
+/// cast, and each chosen mode takes the next target slot: both modes take the
+/// player then the creature; mode 1 alone takes only the creature. The modes
+/// used to be picked at resolution with both targets demanded at cast.
 #[test]
-fn steal_the_show_runs_both_modes_with_per_mode_targets() {
-    // "Choose one or both" — default picks [0, 1] run both modes, each
-    // reading its own target slot: mode 0 the player (slot 0), mode 1 the
-    // creature (slot 1). 3 IS cards in P0's graveyard → 3 damage kills the
-    // bear, proving mode 1 read the slot-1 creature rather than the slot-0
-    // player.
+fn cr_700_2a_steal_the_show_chooses_its_modes_as_it_is_cast() {
     use crabomination::game::types::Target;
-    let mut g = two_player_game();
-    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    for _ in 0..3 {
-        g.add_card_to_graveyard(0, catalog::lightning_bolt());
-    }
-    let id = g.add_card_to_hand(0, catalog::steal_the_show());
-    g.players[0].mana_pool.add(Color::Red, 1);
-    g.players[0].mana_pool.add_colorless(2);
-
-    g.perform_action(GameAction::CastSpell {
+    let setup = || {
+        let mut g = two_player_game();
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        for _ in 0..3 {
+            g.add_card_to_graveyard(0, catalog::lightning_bolt());
+        }
+        g.add_card_to_hand(1, catalog::lightning_bolt());
+        let id = g.add_card_to_hand(0, catalog::steal_the_show());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        g.players[0].mana_pool.add_colorless(2);
+        (g, bear, id)
+    };
+    let (mut g, bear, id) = setup();
+    g.perform_action(GameAction::CastSpellSpree {
         card_id: id,
-        target: Some(Target::Player(1)),                    // slot 0 → mode 0 (player)
-        additional_targets: vec![Target::Permanent(bear)],  // slot 1 → mode 1 (creature)
-        mode: None,
+        spree_modes: vec![0, 1],
+        target: Some(Target::Player(1)),
+        additional_targets: vec![Target::Permanent(bear)],
         x_value: None,
     })
-    .expect("Steal the Show castable for {2}{R} with both modes' targets");
+    .expect("both modes");
     drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "mode 1 read the slot-1 creature: 3 damage");
 
-    assert!(
-        !g.battlefield.iter().any(|c| c.id == bear),
-        "mode 1 read the slot-1 creature target → bear takes 3 and dies"
-    );
-}
-
-#[test]
-fn steal_the_show_scripted_pick_runs_only_the_chosen_mode() {
-    // A ScriptedDecider picks only mode 1; mode 0 is skipped. The stable
-    // slot mapping still routes the creature (slot 1) to mode 1, so the bear
-    // dies while the slot-0 player is left alone (no discard/draw).
-    use crabomination::game::types::Target;
-    let mut g = two_player_game();
-    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    for _ in 0..3 {
-        g.add_card_to_graveyard(0, catalog::lightning_bolt());
-    }
-    g.add_card_to_hand(1, catalog::lightning_bolt()); // P1 hand, would shrink if mode 0 ran
-    let p1_hand_before = g.players[1].hand.len();
-    let id = g.add_card_to_hand(0, catalog::steal_the_show());
-    g.players[0].mana_pool.add(Color::Red, 1);
-    g.players[0].mana_pool.add_colorless(2);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Modes(vec![1])]));
-
-    g.perform_action(GameAction::CastSpell {
+    let (mut g, bear, id) = setup();
+    let p1_hand = g.players[1].hand.len();
+    g.perform_action(GameAction::CastSpellSpree {
         card_id: id,
-        target: Some(Target::Player(1)),                    // slot 0 (validated, unused)
-        additional_targets: vec![Target::Permanent(bear)],  // slot 1 → mode 1
-        mode: None,
+        spree_modes: vec![1],
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
         x_value: None,
     })
-    .expect("castable with both slots filled (validated against default picks)");
+    .expect("mode 1 alone targets only the creature");
     drain_stack(&mut g);
-
-    assert!(
-        !g.battlefield.iter().any(|c| c.id == bear),
-        "only-mode-1 pick still routes the slot-1 creature → bear dies"
-    );
-    assert_eq!(
-        g.players[1].hand.len(), p1_hand_before,
-        "mode 0 was not chosen → target player did not discard/draw"
-    );
+    assert!(g.battlefield_find(bear).is_none());
+    assert_eq!(g.players[1].hand.len(), p1_hand, "mode 0 wasn't chosen");
 }
 
 #[test]
