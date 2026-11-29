@@ -1524,6 +1524,35 @@ fn lethal_exploit_counts_your_modified_creatures() {
     assert!(g.battlefield_find(other).is_none());
 }
 
+/// CR 601.2 — "as you cast this spell": the modified creatures are counted at
+/// the cast. Counters removed in response don't shrink the -1/-1s (Serra Angel
+/// still takes -4/-4 and dies; a resolution-time count gave -2/-2).
+#[test]
+fn lethal_exploit_counts_as_cast_not_as_it_resolves() {
+    let mut g = pod(2);
+    let angel = ready(&mut g, 1, catalog::serra_angel());
+    let bears: Vec<CardId> = (0..2).map(|_| ready(&mut g, 0, catalog::grizzly_bears())).collect();
+    for &b in &bears {
+        g.battlefield_find_mut(b).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    }
+    let spell = g.add_card_to_hand(0, catalog::lethal_exploit());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Permanent(angel)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    for &b in &bears {
+        g.battlefield_find_mut(b).unwrap().counters.insert(CounterType::PlusOnePlusOne, 0);
+    }
+    drain_stack(&mut g);
+    let _ = g.check_state_based_actions();
+    assert!(g.battlefield_find(angel).is_none(), "-4/-4 from the cast-time count");
+}
+
 /// CR 702.11 — after Detection Tower's ability, an opponent's hexproof
 /// creature and the hexproof opponent themself are legal targets for you this
 /// turn, and only this turn.

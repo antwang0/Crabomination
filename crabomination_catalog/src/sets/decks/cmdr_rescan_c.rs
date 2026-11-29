@@ -1108,22 +1108,19 @@ pub fn asgardian_citadel() -> CardDefinition {
 }
 
 /// Lethal Exploit — {1}{B} instant. Target creature gets -2/-2, and an
-/// additional -1/-1 for each modified creature you control (CR 700.9).
-/// Approximation: the modified creatures are counted as it resolves, not as
-/// it's cast. (Exava, Rakdos Blood Witch.)
+/// additional -1/-1 for each modified creature you controlled as you cast it
+/// (CR 700.9). (Exava, Rakdos Blood Witch.)
 pub fn lethal_exploit() -> CardDefinition {
-    let shrink = || {
-        Value::Negate(Box::new(Value::Sum(vec![
-            Value::Const(2),
-            Value::CountOf(Box::new(Selector::EachPermanent(
-                R::Creature.and(R::ControlledByYou).and(R::IsModified),
-            ))),
-        ])))
-    };
+    // CR 601.2 — the modified creatures are counted as it is cast, stamped as
+    // the spell's X (`x_as_cast`), so a counter removed in response changes nothing.
+    let shrink = || Value::Negate(Box::new(Value::Sum(vec![Value::Const(2), Value::XFromCost])));
     CardDefinition {
         name: "Lethal Exploit",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Instant],
+        x_as_cast: Some(Value::CountOf(Box::new(Selector::EachPermanent(
+            R::Creature.and(R::ControlledByYou).and(R::IsModified),
+        )))),
         effect: Effect::PumpPT {
             what: target_filtered(R::Creature),
             power: shrink(),
