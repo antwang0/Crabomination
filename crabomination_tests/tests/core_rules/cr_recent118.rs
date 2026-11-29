@@ -1045,6 +1045,37 @@ fn cr_704_5m_a_curse_on_a_departed_player_goes_to_the_graveyard() {
 }
 
 
+/// CR 704.5m / 303.4g — an Aura token that enters attached to nothing is put
+/// into the graveyard (it would not have been created): Ondu Spiritdancer's
+/// token copy of Ellivere's Virtuous Role lay unattached, and copied Roles
+/// piled up to a pod's board cap (961 of them, seed 29761 game 646).
+#[test]
+fn cr_704_5m_an_unattached_aura_token_goes_to_the_graveyard() {
+    let mut g = multi_player_game(2);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.add_card_to_battlefield(0, catalog::ondu_spiritdancer());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ellivere = g.add_card_to_hand(0, catalog::ellivere_of_the_wild_court());
+    g.players[0].mana_pool.add_colorless(2);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
+    g.perform_action(crabomination::game::types::GameAction::CastSpell {
+        card_id: ellivere,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    let roles: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Virtuous").collect();
+    assert_eq!(roles.len(), 1, "the unattached copy is gone");
+    assert!(roles[0].attached_to.is_some());
+}
+
 /// CR 605.3b / 106.6 — a payment whose ordinary auto-tap falls short retries
 /// with spend-restricted sources (Unclaimed Territory) from the snapshot; a
 /// Treasure the short attempt sacrificed can't be untapped, so its mana stays

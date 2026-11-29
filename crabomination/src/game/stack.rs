@@ -8475,8 +8475,12 @@ impl GameState {
                     // graveyard; one it never attaches is an approximation
                     // of the printed enchant clause (Ossification's "enchant
                     // basic land you control"), and sweeping it on the turn
-                    // it enters is strictly worse than leaving it.
-                    None => c.definition.attaches_itself(),
+                    // it enters is strictly worse than leaving it. A token
+                    // has no such excuse: an unattached Aura token (Ondu
+                    // Spiritdancer's copy of a Role) is binned (CR 303.4g —
+                    // it would not have been created; 961 Virtuous Roles
+                    // reached a pod's board cap, seed 29761 game 646).
+                    None => c.definition.attaches_itself() || c.is_token,
                     Some(attached_id) => self.battlefield.find_by_id(attached_id).is_none(),
                 }
             })
