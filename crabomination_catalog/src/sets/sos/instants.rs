@@ -458,19 +458,11 @@ pub fn impractical_joke() -> CardDefinition {
 /// Heated Argument — {4}{R} Instant.
 /// "Heated Argument deals 6 damage to target creature. You may exile a
 /// card from your graveyard. If you do, Heated Argument also deals 2
-/// damage to that creature's controller."
-///
-/// The optional rider: an `Effect::MayDo` gates a `Move` of exactly
-/// one graveyard card to exile (via `Selector::take(CardsInZone, 1)`)
-/// followed by 2 damage to the target creature's controller. Declining
-/// the may skips both the exile and the bonus damage.
-///
-/// Approximation: only the yes/no of the `MayDo` is player-facing —
-/// `Selector::take(..., 1)` auto-picks an arbitrary graveyard card
-/// rather than letting the caster choose which card to exile.
+/// damage to that creature's controller." The caster picks the card
+/// (headless: the cheapest); with an empty graveyard there is no offer and
+/// no 2 damage.
 pub fn heated_argument() -> CardDefinition {
-    use crate::card::Zone;
-    use crate::effect::ZoneDest;
+    use crate::effect::Predicate;
     use crate::mana::r;
     CardDefinition {
         name: "Heated Argument",
@@ -481,25 +473,19 @@ pub fn heated_argument() -> CardDefinition {
                 to: target_filtered(SelectionRequirement::Creature),
                 amount: Value::Const(6),
             },
-            Effect::MayDo {
-                description: "Heated Argument: exile a card from your graveyard, then deal 2 to that creature's controller?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::take(
-                            Selector::CardsInZone {
-                                who: PlayerRef::You,
-                                zone: Zone::Graveyard,
-                                filter: SelectionRequirement::Any,
-                            },
-                            Value::Const(1),
-                        ),
-                        to: ZoneDest::Exile,
-                    },
-                    Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                        amount: Value::Const(2),
-                    },
-                ])),
+            Effect::If {
+                cond: Predicate::ValueAtLeast(Value::GraveyardSizeOf(PlayerRef::You), Value::ONE),
+                then: Box::new(Effect::MayDo {
+                    description: "Heated Argument: exile a card from your graveyard, then deal 2 to that creature's controller?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::ExileFromGraveyard { who: PlayerRef::You, count: Value::ONE, filter: SelectionRequirement::Any },
+                        Effect::DealDamage {
+                            to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                            amount: Value::Const(2),
+                        },
+                    ])),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         ..Default::default()
