@@ -72,6 +72,41 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
     }
 }
 
+/// True when `body` copies its slot-0 target, the suspended trigger's target is
+/// a token doubler or tripler, and the copies would take its controller to
+/// [`TOKEN_DOUBLER_CEILING`](crate::recommend::TOKEN_DOUBLER_CEILING) doublings
+/// (CR 614.13): every later mint is then board-bound. The resolving-offer twin
+/// of the pod loop's activation gate — Calix, Guided by Fate copying Doubling
+/// Season each combat made 980 of them (8 seats, `--pod-decks
+/// 734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`).
+pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) -> bool {
+    use crate::effect::Selector;
+    use crate::game::types::{ResumeContext, Target};
+    fn copies_slot_zero(e: &Effect) -> bool {
+        match e {
+            Effect::CreateTokenCopyOf { source, .. } => {
+                matches!(source, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. })
+            }
+            Effect::Seq(steps) => steps.iter().any(copies_slot_zero),
+            _ => false,
+        }
+    }
+    if !copies_slot_zero(body) {
+        return false;
+    }
+    let Some(pd) = &state.pending_decision else { return false };
+    let ResumeContext::Trigger { controller, target: Some(Target::Permanent(id)), .. } = &pd.resume else {
+        return false;
+    };
+    let Some(weight) = state.battlefield.find_by_id(*id).map(GameState::token_multiplier_weight).filter(|&w| w > 0)
+    else {
+        return false;
+    };
+    let made = state.scaled_token_count(*controller, 1, false);
+    state.token_doubling_equivalents(*controller).saturating_add(made.saturating_mul(weight))
+        >= crate::recommend::TOKEN_DOUBLER_CEILING
+}
+
 /// How many same-named permanents a token copier may reach before the bot
 /// stops copying: past it, the copier is copying itself.
 const SELF_COPY_CAP: usize = 4;
@@ -288,6 +323,48 @@ mod tests {
             g.add_card_to_battlefield(me, catalog::grizzly_bears());
         }
         assert!(!optional_trigger_beneficial(&g, fd, ask), "sixty Bears against 40 life: enough");
+    }
+
+    /// CR 614.13 — Calix, Guided by Fate's "you may create a token copy" of a
+    /// Doubling Season is taken while the copies stay short of the doubling
+    /// ceiling and declined once they reach it (two Seasons: 2 + 4 doublings;
+    /// three: 3 + 8). It made 980 Seasons in an 8-seat pod (seed 29771, game 422).
+    #[test]
+    fn a_token_copy_of_a_doubler_stops_at_the_doubling_ceiling() {
+        use crate::decision::{Decision, OptionalKind};
+        use crate::effect::Effect;
+        use crate::game::types::{PendingDecision, PendingEffectState, ResumeContext, Target};
+        use crate::server::bot::decide_optional_trigger;
+        let mut g = multi_player_game(4);
+        let calix = g.add_card_to_battlefield(0, catalog::calix_guided_by_fate());
+        let season = g.add_card_to_battlefield(0, catalog::doubling_season());
+        let ask = "Create a token copy of a nonlegendary enchantment you control?";
+        let offer = |g: &mut GameState| {
+            g.pending_decision = Some(Box::new(PendingDecision {
+                decision: Decision::OptionalTrigger { source: calix, description: ask.into(), kind: OptionalKind::MayBody },
+                resume: ResumeContext::Trigger {
+                    source: calix,
+                    controller: 0,
+                    target: Some(Target::Permanent(season)),
+                    mode: 0,
+                    in_progress: PendingEffectState::ScryPeeked { count: 0, player: 0 },
+                    remaining: Effect::Noop,
+                    x_value: 0,
+                    converged_value: 0,
+                    mana_spent: 0,
+                    trigger_source_ent: None,
+                    event_amount: 0,
+                    trigger_player: None,
+                    additional_targets: vec![],
+                    ts_in_gy: false,
+                },
+            }));
+            decide_optional_trigger(g, 0, calix, &OptionalKind::MayBody, ask, &EvalWeights::default(), true)
+        };
+        g.add_card_to_battlefield(0, catalog::doubling_season());
+        assert!(offer(&mut g), "two Seasons: the copies reach 6 doublings");
+        g.add_card_to_battlefield(0, catalog::doubling_season());
+        assert!(!offer(&mut g), "three Seasons: the copies reach 11 doublings");
     }
 
     /// A paid token offer is declined on a cluttered board, and finally (the
