@@ -3147,6 +3147,7 @@ tuple); `push_stack` tests every pushed trigger for a top-level `ChooseUnchosenM
 --bench          decisions 196,176 / 613.0 / 0 stalls — identical (A and B); determinism ok;
                  thread_determinism ok (3 vs 1)
 games_per_s      A 269.6 347.2 374.8 / B 336.4 358.3 (interleaved, idle box) — noise
+closing engine   `b01c653da` (+ prompting-seat CR 700.2a): --bench 196,176, cube / sos / sealed identical; 318.0 games/s
 pools            --decks cube / sos / sealed --games 150: identical (575,054 / 367,916 / 885,064 decisions)
 pod (2 seats)    --pod-decks 5049,4574 --seed 29732 --first 48: 91.6 s -> 50.4 s, same 8,514 actions
 pod (3 seats)    --pod-decks 2162,6234,3064 --seed 29741 --first 52: hung > 30 min -> decided (1.8 s debug)
