@@ -1414,6 +1414,22 @@ mod recent267 {
         );
     }
 
+    /// Ashnod's Intervention's other half: put into exile from the battlefield,
+    /// the creature returns to its owner's hand too; bounced, it stays in hand.
+    #[test]
+    fn ashnods_intervention_returns_from_exile() {
+        let mut g = two_player_game();
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let ctx = EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+        g.resolve_effect(&catalog::ashnods_intervention().effect, &ctx).unwrap();
+        let dctx = EffectContext::for_ability(bear, 0, Some(Target::Permanent(bear)));
+        let events = g.resolve_effect(&Effect::Exile { what: Selector::Target(0) }, &dctx).unwrap();
+        g.dispatch_triggers_for_events(&events);
+        drain_stack(&mut g);
+        assert!(g.exile.iter().all(|c| c.id != bear), "left exile");
+        assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Grizzly Bears"), "back in hand");
+    }
+
     /// Gnawing Crescendo pumps the team and spawns a Rat when a nontoken dies.
     #[test]
     fn gnawing_crescendo_pumps_and_makes_rats() {

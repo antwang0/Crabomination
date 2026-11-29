@@ -67,9 +67,9 @@ pub fn argothian_opportunist() -> CardDefinition {
 }
 
 /// Ashnod's Intervention — {B} Instant. Until end of turn, target creature gets
-/// +2/+0 and gains "When this creature dies, return it to its owner's hand."
-/// (The "or is exiled from the battlefield" trigger clause is approximated by
-/// the death half.)
+/// +2/+0 and gains "When this creature dies or is put into exile from the
+/// battlefield, return it to its owner's hand": the death half is the grant,
+/// the exile half a this-turn leave watcher that finds it in exile.
 pub fn ashnods_intervention() -> CardDefinition {
     CardDefinition {
         name: "Ashnod's Intervention",
@@ -86,12 +86,22 @@ pub fn ashnods_intervention() -> CardDefinition {
                 what: Selector::Target(0),
                 trigger: Box::new(TriggeredAbility {
                     event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-                    effect: Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                    },
+                    effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
                 }),
                 duration: Duration::EndOfTurn,
+            },
+            // The exile half watches the creature: a granted leave trigger is
+            // gone with it before dispatch (the death half is collected first).
+            Effect::WhenTargetLeavesBattlefieldThisTurn {
+                what: Selector::Target(0),
+                body: Box::new(Effect::If {
+                    cond: crate::effect::Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::InExile },
+                    then: Box::new(Effect::Move {
+                        what: Selector::TriggerSource,
+                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                    }),
+                    else_: Box::new(Effect::Noop),
+                }),
             },
         ]),
         ..Default::default()
