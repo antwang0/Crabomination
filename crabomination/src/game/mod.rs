@@ -212,6 +212,8 @@ mod copy_loop;
 mod lose_control;
 mod stack_ability;
 mod unchosen_mode;
+mod multimode_trigger;
+pub(crate) use multimode_trigger::MODES_SETTLED;
 mod retarget_any;
 mod token_batch;
 mod life_events;
@@ -28070,6 +28072,19 @@ impl GameState {
                 Some(crate::game::effects::EntityRef::Player(p)) => Some(p),
                 _ => pending.actor,
             };
+            // CR 700.2b — "choose two" / "up to N" modes are chosen now, ahead
+            // of their targets (`game/multimode_trigger.rs`).
+            if let Some(decision) = self.settle_multimode_trigger(&mut pending, !force_auto) {
+                self.pending_decision = Some(Box::new(PendingDecision {
+                    decision,
+                    resume: ResumeContext::TriggerModePick { pending, remaining: iter.collect() },
+                }));
+                return;
+            }
+            // CR 700.2b — no mode chosen: the ability is removed from the stack.
+            if pending.mode == Some(MODES_SETTLED) && matches!(pending.effect, Effect::Noop) {
+                continue;
+            }
             // A Probing Telepathy trigger's slot is bound, not chosen.
             let needs = pending.effect.targeting_view(pending.mode).requires_target()
                 && !Self::is_probing_telepathy(&pending.effect);
@@ -29829,16 +29844,20 @@ impl GameState {
                 vec![]
             }
             ResumeContext::TriggerModePick { mut pending, remaining } => {
-                let DecisionAnswer::Mode(i) = answer else {
-                    return Err(GameError::DecisionAnswerMismatch);
-                };
-                // CR 603.3c — a mode with no legal target can't be chosen: an
-                // answer naming one falls to the first that can.
-                if let Effect::ChooseMode(modes) = &pending.effect {
-                    let i = i.min(modes.len().saturating_sub(1));
-                    pending.mode = Some(self.legal_trigger_mode(modes, i, pending.source, pending.controller));
-                } else {
-                    self.settle_unchosen_trigger(&mut pending, i);
+                match answer {
+                    // CR 700.2b — a multi-mode pick (`game/multimode_trigger.rs`).
+                    DecisionAnswer::Modes(_) => self.answer_multimode_trigger(&mut pending, answer),
+                    // CR 603.3c — a mode with no legal target can't be chosen: an
+                    // answer naming one falls to the first that can.
+                    DecisionAnswer::Mode(i) => {
+                        if let Effect::ChooseMode(modes) = &pending.effect {
+                            let i = i.min(modes.len().saturating_sub(1));
+                            pending.mode = Some(self.legal_trigger_mode(modes, i, pending.source, pending.controller));
+                        } else {
+                            self.settle_unchosen_trigger(&mut pending, i);
+                        }
+                    }
+                    _ => return Err(GameError::DecisionAnswerMismatch),
                 }
                 let mut queue = Vec::with_capacity(remaining.len() + 1);
                 queue.push(pending);

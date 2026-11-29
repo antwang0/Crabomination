@@ -2,8 +2,8 @@
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
-use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::decision::{Decider, DecisionAnswer, ScriptedDecider};
+use crabomination::game::types::{self, GameAction, Target, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
@@ -78,6 +78,73 @@ fn ruinous_wrecking_crew_caps_an_overlong_answer_at_x() {
     assert!(g.battlefield_find(crew).is_some());
     assert_eq!(opp_loss(&g), 0, "the drain did not run");
     assert_eq!(g.players[0].graveyard.len(), 1, "rummaged a card");
+}
+
+/// CR 603.3c / 700.2b — the modes are chosen as the trigger goes on the
+/// stack, and a mode whose target can't be chosen can't be: with no token
+/// out, X = 2 takes the drain and the rummage, not a destroy aimed at nothing.
+#[test]
+fn cr_700_2b_wrecking_crew_skips_a_mode_with_no_legal_target() {
+    let mut g = pod(3);
+    let crew = g.add_card_to_hand(0, catalog::the_ruinous_wrecking_crew());
+    g.add_card_to_hand(0, catalog::forest());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: crew, target: None, additional_targets: vec![], mode: None, x_value: Some(2) })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("the creature resolves");
+    let Some(types::StackItem::Trigger { effect, mode, target, .. }) = g.stack.last() else {
+        panic!("the ETB is on the stack")
+    };
+    let crabomination::effect::Effect::ChooseN { picks, up_to, .. } = &**effect else { panic!("{effect:?}") };
+    assert_eq!((picks.as_slice(), up_to.is_none()), (&[1u8, 0][..], true), "drain + rummage, settled");
+    assert!(mode.is_some() && matches!(target, Some(Target::Player(p)) if *p != 0), "the drain is aimed");
+    settle(&mut g);
+    assert_eq!(opp_loss(&g), 2);
+    assert_eq!(g.players[0].graveyard.len(), 1, "rummaged a card");
+}
+
+/// CR 700.2b — no mode chosen (X = 0): the ability is removed from the stack.
+#[test]
+fn cr_700_2b_wrecking_crew_with_no_mode_never_reaches_the_stack() {
+    let mut g = pod(2);
+    let crew = g.add_card_to_hand(0, catalog::the_ruinous_wrecking_crew());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: crew, target: None, additional_targets: vec![], mode: None, x_value: Some(0) })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("the creature resolves");
+    assert!(g.stack.is_empty(), "{:?}", g.stack);
+}
+
+/// CR 700.2b / 700.2c — a prompting seat answers the mode pick before any
+/// target: choosing the rummage and the edict asks no target at all, and the
+/// trigger resolves without asking again.
+#[test]
+fn cr_700_2b_a_prompting_seat_picks_its_modes_before_their_targets() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_token_to_battlefield(1, &crabomination::game::effects::food_token());
+    let crew = g.add_card_to_hand(0, catalog::the_ruinous_wrecking_crew());
+    g.add_card_to_hand(0, catalog::forest());
+    flood(&mut g, 0);
+    g.players[0].wants_ui = true;
+    g.perform_action(GameAction::CastSpell { card_id: crew, target: None, additional_targets: vec![], mode: None, x_value: Some(2) })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("the creature resolves");
+    match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(crabomination::decision::Decision::ChooseModes { count: 2, num_modes: 4, .. }) => {}
+        other => panic!("expected the mode pick first, got {other:?}"),
+    }
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Modes(vec![3, 0]))).expect("modes");
+    assert!(g.pending_decision.is_none(), "no target to ask: {:?}", g.pending_decision.as_ref().map(|p| &p.decision));
+    g.resolve_top_of_stack().expect("the ETB resolves");
+    // The rummage and the edict ask their own picks; the modes are not re-asked.
+    while let Some(p) = g.pending_decision.as_ref() {
+        assert!(!matches!(p.decision, crabomination::decision::Decision::ChooseModes { .. }), "not asked again");
+        let a = crabomination::decision::AutoDecider.decide(&p.decision.clone());
+        g.perform_action(GameAction::SubmitDecision(a)).expect("answer");
+    }
+    assert!(g.battlefield_find(bear).is_none(), "the edict ran");
+    assert_eq!(opp_loss(&g), 0, "the drain was not chosen");
 }
 
 /// CR 123.3 — Wee Champion pumps when its controller places a sticker

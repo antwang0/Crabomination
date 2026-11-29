@@ -4347,9 +4347,10 @@ pub enum Effect {
     /// Limitation: a decider picking another subset still supplies targets in
     /// default-picks slot order; full cast-time mode selection is in TODO.md.
     ///
-    /// `up_to: Some(n)` is "choose up to N —" (CR 700.2): `n` is read at
-    /// resolution and caps the picks (zero runs nothing); slots stay keyed to
-    /// `picks`. The Ruinous Wrecking Crew (N = X).
+    /// `up_to: Some(n)` is "choose up to N —" (CR 700.2): `n` caps the picks
+    /// (zero runs nothing); slots stay keyed to `picks`. The Ruinous Wrecking
+    /// Crew (N = X). At the top of a trigger the pick is made as it goes on
+    /// the stack and rewrites `picks` (CR 700.2b, `game/multimode_trigger.rs`).
     ChooseN {
         picks: Vec<u8>,
         modes: Vec<Effect>,
@@ -4358,7 +4359,8 @@ pub enum Effect {
     },
     /// CR 700.2 — "choose up to N" with N a live count: `max`, capped at
     /// `modes.len()`, distinct modes (AutoDecider takes the first). Modes must
-    /// not have target slots. Bumi, King of Three Trials.
+    /// not have target slots. Bumi, King of Three Trials. At the top of a
+    /// trigger, chosen as it goes on the stack (CR 700.2b).
     ChooseUpToN { max: Box<Value>, modes: Vec<Effect> },
     /// A resolution-time "choose one or more": `mode` always runs, a
     /// `Decision::ChooseModes` answer adds distinct modes, `cost` runs per added

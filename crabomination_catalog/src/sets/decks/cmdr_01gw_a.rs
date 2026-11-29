@@ -30,8 +30,8 @@ pub fn the_ruinous_wrecking_crew() -> CardDefinition {
         power: 2,
         toughness: 2,
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
-        // CR 700.2 — up to X modes, X read as the trigger resolves; the default
-        // takes the drain and the token first, the edict last.
+        // CR 700.2b — up to X modes, chosen as the trigger goes on the stack;
+        // the default takes the drain and the token first, the edict last.
         triggered_abilities: vec![etb(Effect::ChooseN {
             picks: vec![1, 2, 0, 3],
             modes: vec![
