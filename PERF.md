@@ -3153,6 +3153,9 @@ pods             --pod-random 29810 x 2..8 x 1,000 (a89991a59): 7,000 games, 0 p
                  1 Koma + Sakashima board cap); 29830-29831 x 2..8 x 1,000 (b56e56455): 13 blocks, 0 panics, 9 / 13,000
                  undecided, and one block (29830 x 7) that never returned — the Reckoner fan-out, fixed at b014163d6;
                  29840 x 5 x 150 identical at 1 and 3 threads
+closing tip      b014163d6 (+ SacrificeAnyNumber on sacrifice_one, the asked split, the Reckoner bound): --bench
+                 196,176 / 27.64 identical, determinism ok; cube / sos / sealed 574,118 / 370,268 / 882,986 identical;
+                 pods 29850 x 2..8 x 1,000: 7,000 games, 0 panics, 1 undecided (a board cap)
 ```
 
 ### 2026-11-29 (Commander run, `modern_decks` sixth) — guardrail; two slot-walker classes, an entry-counter rider
