@@ -635,6 +635,8 @@ Descent into Avernus, Syr Konrad — and token-engine caps).
 - ✅ **Hawkeye, Master Marksman** is one reflexive trigger (CR 603.7) with its modes chosen on the stack; reflexive
   multi-mode payoffs go through the queue. INCOMPLETE row closed.
 - ✅ **Gix's Command** chooses its two modes as cast (`ChooseModesCast`), like the other Commands.
+- ✅ **Bumi, King of Three Trials**: `ChooseUpToN` names no target slots, so its targeted earthbend never got one; now
+  `ChooseN { up_to }` (modes + target land on the stack). Gate `no_choose_up_to_n_mode_targets`.
 - ✅ **Bug class: cast-time modal shapes in abilities.** Bow of Nylea (34 decks; never gained life or shuffled) and
   Pollenbright Druid (never proliferated) used `ChooseModesCast` in an activation / trigger, which runs mode 0
   forever. Now `ChooseMode`; gate `no_ability_uses_a_cast_time_modal_shape` (also: none nested below a spell's top).
