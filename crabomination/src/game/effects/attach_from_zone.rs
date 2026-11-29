@@ -11,8 +11,8 @@ use crate::game::GameState;
 impl GameState {
     /// CR 303.4f — the permanent `card` (an Aura or Equipment card not yet on
     /// the battlefield) attaches to: `host` when the effect names one and it
-    /// is legal, else the legal object or player (an "enchant player" Aura,
-    /// CR 303.4a) `p` — the player putting it there — chooses (headless:
+    /// is legal, else the legal object or player (an "enchant player" Aura)
+    /// `p` — the player putting it there — chooses (headless:
     /// [`attach_hosts_for`](Self::attach_hosts_for)'s first). Inner `None`
     /// when an Aura has nothing to enchant (CR 303.4i: it stays where it is);
     /// outer `None` is a suspend. An Equipment only ever attaches to a
@@ -42,8 +42,8 @@ impl GameState {
 
     /// The legal hosts for [`choose_attach_host`](Self::choose_attach_host),
     /// the headless pick first: permanents (yours first, then the greatest
-    /// power), then living players an "enchant player" Aura can enchant
-    /// (CR 303.4a; a Curse prefers opponents, highest life first).
+    /// power), then living players an "enchant player" Aura can enchant (CR
+    /// 303.4f "the object or player"; a Curse prefers opponents, highest life).
     pub(crate) fn attach_hosts_for(&self, card: CardId, host: Option<CardId>, creatures_only: bool, p: usize) -> Vec<Target> {
         let Some(def) = self.find_card_anywhere(card).map(|c| c.definition.clone()) else { return Vec::new() };
         let fits = |id: CardId| -> bool {
@@ -151,7 +151,7 @@ impl GameState {
 
     /// Attach the Aura a `Move` just put onto the battlefield (see
     /// [`aura_hosts_for_move`](Self::aura_hosts_for_move)) to a permanent or,
-    /// enchanting a player, to a seat (CR 303.4a).
+    /// enchanting a player, to a seat (CR 303.4f).
     pub(crate) fn attach_moved_aura(&mut self, card: CardId, host: Target, events: &mut Vec<GameEvent>) {
         let Some(c) = self.battlefield_find_mut(card) else { return };
         match host {
