@@ -3136,6 +3136,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-29 (Commander run, `modern_decks` fourth) — guardrail; one-card draws through `draw_n`, Aura player hosts
+
+Touched shared paths: every one-card effect draw calls `draw_n(p, 1)` (one `n > 0` compare plus `draw_plus_bonus`,
+which returns on `!battlefield.has_draw_static()`), the draw step reads the same bonus; `attach_hosts_for` builds
+`Target`s and walks seats only for an Aura with a player enchant filter; a sacrifice-any-number cost evaluates its
+source once. `release`, 4-core Xeon @ 2.10 GHz, base `b7b47ea12` (the run's start) vs `b113846eb` (engine commits)
+and `3eab63a28` (+ Quantum Riddler, Pull from the Grave, Heated Argument):
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical at all three; determinism ok
+bench_ab.py      base vs b113846eb, 16 + 30 pairs: B/A median -1.78 % / -1.49 % (sd 10.6 / 10.0) — noise
+callgrind        --decks fixed --games 6 --threads 1 --seed 1: 1,025,981,045 -> 1,026,174,934 Ir (+0.019 %)
+pools            --bench --decks cube / sos / sealed --games 150: 575,054 / 367,916 / 885,064 at all three
+pods             --pod-random 29770 x 2..8 x 1,000 (b113846eb): 7,000 games, 0 panics, 9 undecided (6 CR 104.4a draws,
+                 3 token-engine board caps); 29771-29772 x 2..8 x 1,000 (3eab63a28): 14,000 games, 0 panics, 12
+                 undecided (6 draws, 6 token-engine board caps: Mondrak / Ojer Taq under Helm of the Host, doublers)
+```
+
 ### 2026-11-29 (Commander run, `modern_decks` third) — guardrail; CR 700.2b push-time multi-modes, two bot / SBA caps
 
 Touched shared paths: `drain_trigger_queue_from` tests each queued trigger for a top-level `If` / `ChooseN` /
@@ -20894,6 +20912,19 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-11-29 (`modern_decks` fourth) — counter placement walks the board ~8 times per recipient (Commander only)
+
+`--commander --seats 4 --pod-decks 6085,5696,1483,4847 --seed 29771 --first 258 --games 1 --threads 1`, `release`
+(`3eab63a28`): **66.7 s** for 3,338 actions; from turn 52 every seat-0 priority decision takes 3-7 s (Cathars' Crusade
++ Beregond + Faramir + Mass Appeal on a wide board). 8 gdb samples, all under `loop_hazard::sets_up_loop` →
+`resolve_probe_inner` → a Cathars' Crusade resolution → `scaled_counter_count_on` (`game/mod.rs:8215`): per
+recipient it walks the board for Ozolith / Optimization Annex filters, Loading Zone, Blightbeetle, the adders and
+doublers, Vorinclex — O(recipients x board x statics) per trigger, and the loop probe resolves the trigger chain
+again per candidate action. Lead: a counter-modifier presence lane (the lane word has one two-bit field left — shift
+62 — so price whether an existing lane can share it first). Also slow, not profiled: `--seats 2 --pod-decks
+5283,1241 --seed 29772 --first 586` (80.4 s, 16,014 actions), `--seats 4 --pod-decks 6118,1393,6154,74 --seed 29771
+--first 560` (43.3 s).
 
 ### 2026-11-29 — a Dualcaster Mage copy board's combat: 10.7 s attack decision, 20 s damage (Commander only)
 
