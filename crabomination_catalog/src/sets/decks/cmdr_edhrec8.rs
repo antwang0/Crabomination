@@ -715,7 +715,9 @@ pub fn cracked_earth_technique() -> CardDefinition {
             "Cracked Earth Technique",
             cost(&[generic(4), g()]),
             CardType::Sorcery,
-            Effect::Seq(vec![
+            // CR 115.3 — each earthbend names its own target land (the same
+            // land may be chosen twice): one slot per member.
+            Effect::SlotGroups(vec![
                 Effect::Earthbend { n: Value::Const(3) },
                 Effect::Earthbend { n: Value::Const(3) },
                 Effect::GainLife { who: Selector::You, amount: Value::Const(3) },
