@@ -10098,6 +10098,32 @@ mod modal_reachability {
         assert!(bad.is_empty(), "abilities / nested spell bodies with a cast-time modal shape: {bad:?}");
     }
 
+    /// `ChooseUpToN` names no target slots (`requires_target` is false), so a
+    /// targeted mode in it never gets a target; "choose up to N" with a
+    /// targeted mode is `ChooseN { up_to }` (Bumi's earthbend, CR 700.2b).
+    #[test]
+    fn no_choose_up_to_n_mode_targets() {
+        use crate::catalog::all_known_factories;
+        let bad_shape = |x: &Effect| matches!(x, Effect::ChooseUpToN { modes, .. } if modes.iter().any(|m| m.requires_target()));
+        let mut seen = std::collections::HashSet::new();
+        let mut bad: Vec<&'static str> = Vec::new();
+        for f in all_known_factories() {
+            let def = f();
+            if !seen.insert(def.name) {
+                continue;
+            }
+            let all = std::iter::once(&def.effect)
+                .chain(def.triggered_abilities.iter().map(|t| &t.effect))
+                .chain(def.activated_abilities.iter().map(|a| &a.effect));
+            for e in all {
+                if bad_shape(e) || e.any_nested(&bad_shape) {
+                    bad.push(def.name);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "ChooseUpToN with a targeted mode: {bad:?}");
+    }
+
     /// The targeting half of the same bug: a nested modal whose mode targets
     /// cannot defer (target slots are assigned at push time), and used to
     /// fall through to `None` — mode 0. It must reach the synchronous

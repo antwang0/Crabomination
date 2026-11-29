@@ -4676,11 +4676,14 @@ pub fn bumi_king_of_three_trials() -> CardDefinition {
         subtypes: ally(&[CreatureType::Human, CreatureType::Noble]),
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::ChooseUpToN {
-            max: Box::new(Value::CardsInGraveyardMatching {
+        // CR 700.2b — the modes, and earthbend's target land, are chosen as
+        // the trigger goes on the stack.
+        triggered_abilities: vec![etb(Effect::ChooseN {
+            picks: vec![0, 2, 1],
+            up_to: Some(Box::new(Value::CardsInGraveyardMatching {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
-            }),
+            })),
             modes: vec![
                 Effect::AddCounter {
                     what: Selector::This,

@@ -3338,12 +3338,13 @@ fn honest_work_shrinks_and_taps() {
     assert_eq!(g.players[1].mana_pool.colorless_amount(), 1);
 }
 
-/// Bumi runs up to X modes (X = Lessons in graveyard). With 2 Lessons and the
-/// default pick order, modes 0 (3 counters) and 1 (scry) run; mode 2 doesn't.
+/// Bumi runs up to X modes (X = Lessons in graveyard). With 2 Lessons the
+/// default picks are the counters and the earthbend (its land targeted as the
+/// trigger goes on the stack, CR 700.2b); the scry doesn't run.
 #[test]
 fn bumi_choose_up_to_lessons() {
     let mut g = two_player_game();
-    g.add_card_to_battlefield(0, catalog::forest()); // an earthbend target if mode 2 fires
+    let forest = g.add_card_to_battlefield(0, catalog::forest());
     // Two Lessons in graveyard → choose up to 2.
     g.add_card_to_graveyard(0, catalog::combustion_technique());
     g.add_card_to_graveyard(0, catalog::combustion_technique());
@@ -3354,6 +3355,8 @@ fn bumi_choose_up_to_lessons() {
     // Mode 0 ran → 3 counters on Bumi.
     assert_eq!(g.battlefield_find(bumi).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 3,
         "first mode put 3 counters on Bumi");
+    assert_eq!(g.battlefield_find(forest).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 3,
+        "the earthbend animated the Forest");
 }
 
 /// With zero Lessons, Bumi's ETB chooses nothing.
