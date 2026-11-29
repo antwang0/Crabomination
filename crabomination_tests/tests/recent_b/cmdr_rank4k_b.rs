@@ -296,6 +296,27 @@ fn ashnod_trades_a_creature_for_a_powerstone() {
     assert!(stone.tapped);
 }
 
+/// CR 700.2b — Kirk's "if you have no cards in hand" is read as the trigger
+/// goes on the stack: a card drawn before it resolves doesn't cut the three
+/// modes back to one.
+#[test]
+fn cr_700_2b_kirk_reads_his_empty_hand_as_the_trigger_is_put_on_the_stack() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.players[0].hand.clear();
+    g.add_card_to_library(0, catalog::forest());
+    let kirk = g.add_card_to_hand(0, catalog::captain_james_t_kirk());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell { card_id: kirk, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("Kirk resolves");
+    assert_eq!(g.stack.len(), 1, "the ETB is on the stack");
+    g.add_card_to_hand(0, catalog::forest());
+    drain_stack(&mut g);
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Officer"));
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 3, "all three modes ran");
+}
+
 /// CR 700.2 — with an empty hand Kirk's "choose one or more" never runs zero
 /// modes: a named pick runs just those, an empty answer runs all three.
 #[test]

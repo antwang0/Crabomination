@@ -28038,6 +28038,7 @@ impl GameState {
             self.trigger_event_amount_scratch = pending.event_amount;
             self.settle_trigger_time_x(&mut pending);
             self.settle_random_mode(&mut pending);
+            self.settle_modal_instead(&mut pending);
             // CR 700.2a — "choose one that hasn't been chosen" is chosen as it
             // goes on the stack (`game/unchosen_mode.rs`).
             if !force_auto && let Some(mode_texts) = self.unchosen_trigger_ask(&mut pending) {
