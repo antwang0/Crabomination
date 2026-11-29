@@ -3549,6 +3549,18 @@ impl GameState {
                         counter_specs.push((kind, crate::effect::Value::Const(n as i32)));
                     }
                 }
+                // CR 614.1c — a resolution's "it enters with N additional
+                // counters" rider (`Effect::EntryCounterRider`); empty on
+                // nearly every entry.
+                if !self.scratch.entry_counter_riders.is_empty() {
+                    let riders = self.scratch.entry_counter_riders.clone();
+                    let entrant = crate::game::Target::Permanent(cid);
+                    for (filter, kind, n) in riders {
+                        if self.evaluate_requirement_static(&filter, &entrant, ctrl, None) {
+                            counter_specs.push((kind, crate::effect::Value::Const(n as i32)));
+                        }
+                    }
+                }
                 self.apply_etb_type_riders(cid, p);
                 self.refresh_fetch_grants_for(cid);
                 self.apply_etb_keyword_counters(cid, p, events);
