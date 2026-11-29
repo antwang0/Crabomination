@@ -24835,9 +24835,14 @@ impl GameState {
                 // `Into<Arc<_>>`, so `clone` below is a refcount bump.
                 let def: std::sync::Arc<crate::card::CardDefinition> = std::sync::Arc::from(def);
                 let n = self.scaled_token_count(p, base, def.is_creature());
+                let aura = def.is_aura();
                 for _ in 0..n {
                     let counters = enters_with_counters.as_ref().map(|(kind, v)| (*kind, v, ctx));
-                    self.mint_token_with_counters(def.clone(), p, *enters_tapped, counters, events);
+                    let id = self.mint_token_with_counters(def.clone(), p, *enters_tapped, counters, events);
+                    // CR 303.4f — a copied Aura enters attached.
+                    if aura {
+                        self.attach_entering_aura_token(id, p, events);
+                    }
                 }
                 Ok(())
             }
