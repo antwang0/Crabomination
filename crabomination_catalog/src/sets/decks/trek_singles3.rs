@@ -960,13 +960,18 @@ pub fn u_s_s_farragut_bold_explorer() -> CardDefinition {
 }
 
 /// S.S. Botany Bay — {3} legendary Spacecraft. {T}: each opponent exiles a
-/// card from their graveyard (the engine picks it); you may exile one of
-/// yours — both with it. Station; 8+: 3/5 flying, and combat damage to a
+/// card of their choice from their graveyard; you may exile one of yours —
+/// all with it (CR 608.2d picks). Station; 8+: 3/5 flying, and combat damage to a
 /// player returns each creature card you own exiled with it.
 pub fn s_s_botany_bay() -> CardDefinition {
-    let exile_one = |who: PlayerRef| Effect::Move {
-        what: Selector::one_of(Selector::EachMatching { zone: ZoneRef::Graveyard(who), filter: R::Any }),
-        to: ZoneDest::ExileWithSourceStamp,
+    let exile_up_to_one = |who: PlayerRef, up_to: bool| {
+        crate::effect::shortcut::choose_some_then(
+            Selector::EachMatching { zone: ZoneRef::Graveyard(who.clone()), filter: R::Any },
+            who,
+            Value::ONE,
+            up_to,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::ExileWithSourceStamp },
+        )
     };
     let mut c = spacecraft_legend(
         "S.S. Botany Bay",
@@ -993,11 +998,8 @@ pub fn s_s_botany_bay() -> CardDefinition {
         ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::ForEachOpponent { body: Box::new(exile_one(PlayerRef::Triggerer)) },
-                Effect::MayDo {
-                    description: "Exile a card from your graveyard?".into(),
-                    body: Box::new(exile_one(PlayerRef::You)),
-                },
+                Effect::ForEachOpponent { body: Box::new(exile_up_to_one(PlayerRef::Triggerer, false)) },
+                exile_up_to_one(PlayerRef::You, true),
             ]),
             ..Default::default()
         },

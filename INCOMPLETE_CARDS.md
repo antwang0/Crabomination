@@ -2079,7 +2079,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Altar of the Wretched // Wretched Bonemass~~ ✅ | fixed 2026-10-24: twelve `SelfHasKeywordWhilePredicate` statics read the exiled crafting cards (protection, parametrized, is not copied) | — |
 | 🟡 The Creation of Avacyn | the tutored card is exiled face up (the face-down hiding isn't modelled) | `ZoneDest::ExileWithSourceStamp` |
 | 🟡 Magar of the Magic Strings | a snapshot reload rebuilds the face-down puppet as a plain 2/2 (as it does Missy's Cybermen) | the serde wire stores only `face_down_permanent` |
-| 🟡 Ride Down | the creatures it blocked "this combat" are read as "this turn" | `Selector::CreaturesBlockedByThisTurn` |
 | 🟡 Tranquil Frillback | each {G} payment buys one mode under its own reflexive trigger, not one trigger choosing up to that many | three `MayPay` → `ReflexiveTrigger` |
 | ~~Experimental Overload~~ ✅ | stale 2026-10-28: the return is already a `MayDo` + `MoveChosen` pick | — |
 | ~~Demonic Embrace~~ ✅ | fixed 2026-10-30: two `CastSelfFromGraveyardWithCost` statics (3 life, a discard) — additional costs on its graveyard cast (CR 601.2f), no longer an alternative cost | — |
@@ -2093,7 +2092,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Steward of Solidarity | the exert lands as the ability resolves; there is no exert activation cost | `SkipNextUntap` in the effect |
 | ~~Mishra's Research Desk~~ ✅ | stale row: `impulse_choose_one` grants only the chosen card (`mishras_research_desk_impulses_and_unearths`) | — |
 | ~~Ajani, Sleeper Agent~~ ✅ | fixed 2026-10-28: a missed +1 reveal may stay on top | — |
-| 🟡 Invoke the Ancients | each Spirit's keyword-counter pick is "up to one", so a seat may leave one without a counter | `ChooseUpToN { max: 1 }` per token |
 | ~~Rona, Disciple of Gix~~ ✅ | stale row: both grants already ride `RestrictMayPlayToCasting` (`rona_cant_play_an_exiled_land`) | — |
 | ~~Wanda's Vision~~ ✅ | fixed 2026-10-24: `ExileTopUntilNonland` + `CastWithoutPayingImmediate` during the resolution | — |
 | ~~Stangg, Echo Warrior~~ ✅ | fixed 2026-10-28: a token copy of each Aura and Equipment on him enters attached to the Twin (`CreateTokenCopyOfAttachedToEach`), all sacrificed at the next end step | — |
@@ -2285,7 +2283,6 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 | Card | Printed | Approximation |
 |---|---|---|
 | 🟡 Kira Nerys, Firebrand | the entering creature attacks a defender its controller chooses (CR 508.4) | it attacks the defender of that seat's first attack still in combat (`apply_enters_attacking_replacement`), never asked |
-| 🟡 S.S. Botany Bay | "each opponent exiles a card from their graveyard" — their pick | the engine picks each opponent's card (`Selector::one_of`) |
 | 🟡 Dominion Saboteur | the copied permanent's counters, "the same number and kinds" | plain counters only (`EntersAsCopy.mirror_counters`); keyword counters (flying, shield-as-keyword …) are not mirrored |
 | 🟡 Deep Space Scan | no maximum hand size "until your next turn" | the limit is set back to seven at your next upkeep — differs only if another effect had changed it |
 
