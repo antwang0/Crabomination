@@ -3136,6 +3136,23 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-29 (Commander run, `modern_decks` fifth) — guardrail; first-upkeep reveals, two token gates, walker arms
+
+Touched shared paths: `token_offer_on_full_board` (every bot `MayBody` / paid-payoff ask) first walks the body for a
+slot-0 `CreateTokenCopyOf` (one `matches!` per `Seq` step when it isn't one); `pod::token_blowup` one `GameAction::Equip`
+arm (pod loop only); `target_filter_for_slot` three more arms (`SearchZones`, `LookTopKeepOneRestToGraveyard`,
+`RemoveAllPlayerCounters`) and one `Value` arm; the opening-hand pass registers with `turn - 1`. `release`, 4-core
+Xeon @ 2.10 GHz, base `6f53f352f` (the run's start) vs `5ba39ee43` (tip):
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical; determinism ok; thread_determinism ok (3 vs 1)
+bench_ab.py      base vs 5ba39ee43, 40 pairs: B/A median +1.76 % (mean +1.56 %, sd 7.17) — noise
+pools            --bench --decks cube / sos / sealed --games 150: 575,054 / 370,268 / 882,986 — identical to the
+                 previous row (Hide in Plain Sight is a cube card; it moved nothing in 150 games)
+pods             --pod-random 29781 x 2..8 x 1,000 (tip): 7,000 games, 0 panics, 6 undecided (2 CR 104.4a draws,
+                 4 token-engine board caps); 23,100 games over the run, 0 panics
+```
+
 ### 2026-11-29 (Commander run, `modern_decks` fourth) — guardrail; one-card draws through `draw_n`, Aura player hosts
 
 Touched shared paths: every one-card effect draw calls `draw_n(p, 1)` (one `n > 0` compare plus `draw_plus_bonus`,

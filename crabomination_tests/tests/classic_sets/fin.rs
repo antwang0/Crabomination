@@ -5792,11 +5792,11 @@ fn vanille_and_fang_meld_into_ragnarok() {
         "Ragnarok on the battlefield");
 }
 
-/// CR 713.8/712.14: a melded permanent leaving the battlefield leaves as
+/// CR 713.8: a melded permanent leaving the battlefield leaves as
 /// both component cards — killing Ragnarok yields Vanille AND Fang in the
 /// graveyard.
 #[test]
-fn cr_712_14_melded_permanent_leaves_as_both_cards() {
+fn cr_713_8_melded_permanent_leaves_as_both_cards() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
     let vanille = g.add_card_to_battlefield(0, catalog::vanille_cheerful_lcie());

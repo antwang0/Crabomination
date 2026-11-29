@@ -902,7 +902,7 @@ fn aladdins_lamp_digs_x_deep_for_the_next_draw() {
 }
 
 #[test]
-fn cr_729_shahrazad_bleeds_every_player_who_does_not_win_the_subgame() {
+fn cr_730_shahrazad_bleeds_every_player_who_does_not_win_the_subgame() {
     let mut g = main_phase();
     let shah = g.add_card_to_hand(0, catalog::shahrazad());
     cast(&mut g, 0, shah, None);
