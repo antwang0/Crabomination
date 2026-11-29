@@ -622,8 +622,9 @@ planner choices.
 ## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` third) — CR 700.2b multi-mode triggers, dead modal abilities, two pod caps
 
 No seats; clean decks 5,973 → 5,988 / 6,366 (`pod_residuals.py --summary`). Sweeps (release): 29760 × 2..8 × 300 (start engine + CR 700.2b), 29761-29762 × 2..8 × 1,000 (CR 700.2b +
-"instead"), 29763-29764 × 2..8 × 1,000 (+ Bow / Druid, the paid-token decline) = 30,100 games, 0 panics; undecided
-3 / 2,100, 12 / 14,000, 4 / 14,000 (CR 104.4a draws — Descent into Avernus, Syr Konrad — and token-engine caps).
+"instead"), 29763-29764 × 2..8 × 1,000 (+ Bow / Druid, the paid-token decline), 29765-29766 × 2..8 × 1,000 (closing engine
+`5b016e552`) = 44,100 games, 0 panics; undecided 3 / 2,100, 12 / 14,000, 4 / 14,000, 9 / 14,000 (CR 104.4a draws —
+Descent into Avernus, Syr Konrad — and token-engine caps).
 - ✅ **CR 700.2b / 603.3c multi-mode triggers** (`game/multimode_trigger.rs`): a top-level `ChooseN` / `ChooseUpToN`
   trigger picks its modes in `drain_trigger_queue_from` before targets (headless: the decider; prompting:
   `ChooseModes` on `TriggerModePick`); an untargetable mode is off the menu, no mode removes the ability, and the
