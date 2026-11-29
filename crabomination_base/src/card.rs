@@ -3019,6 +3019,10 @@ pub enum Keyword {
     /// CR 701.60 — "can't become suspected" (Airtight Alibi's enchanted
     /// creature): `Effect::Suspect` skips it, read off the layer view.
     CantBeSuspected,
+    /// CR 615.1 — "prevent all combat damage it would deal" as a granted
+    /// marker (Woolly Razorback while iced): unlike `DealsNoCombatDamage` it
+    /// is a prevention, so "damage can't be prevented" (615.12) lets it through.
+    CombatDamageItDealsPrevented,
 }
 
 impl Keyword {

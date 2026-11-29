@@ -10291,6 +10291,12 @@ impl GameState {
         self.card_keyword_possible(src, |k| *k == kw) && self.permanent_has_keyword(src, &kw)
     }
 
+    /// CR 615.1 — `Keyword::CombatDamageItDealsPrevented` on `src`'s layer view.
+    fn source_combat_damage_prevented_by_keyword(&self, src: CardId) -> bool {
+        let kw = Keyword::CombatDamageItDealsPrevented;
+        self.card_keyword_possible(src, |k| *k == kw) && self.permanent_has_keyword(src, &kw)
+    }
+
     /// CR 615 — does `src` match a filter-described "prevent all damage that
     /// would be dealt by …" shield (Obscuring Haze)?
     ///
@@ -10321,6 +10327,7 @@ impl GameState {
             || self.all_damage_prevented_by_this_turn.contains(&dealer)
             || self.all_damage_from_source_matches_a_shield(dealer)
             || self.source_deals_no_damage(dealer)
+            || self.source_combat_damage_prevented_by_keyword(dealer)
         {
             return true;
         }
