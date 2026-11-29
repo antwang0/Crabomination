@@ -1310,6 +1310,42 @@ fn bow_of_nylea_arms_the_team() {
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
 }
 
+/// Bug fix (CR 700.2a): Bow of Nylea's activation chooses its mode as it is
+/// activated — it was a cast-time modal shape, so every activation ran mode 0.
+/// Mode 2 gains 3 life; Pollenbright Druid's ETB (same bug) can proliferate.
+#[test]
+fn bow_of_nylea_and_pollenbright_druid_choose_their_modes() {
+    let mut g = main_phase();
+    let bow = g.add_card_to_battlefield(0, catalog::bow_of_nylea());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    let life = g.players[0].life;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: bow,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: Some(2),
+    })
+    .expect("mode 2");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life + 3);
+
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let druid = g.add_card_to_hand(0, catalog::pollenbright_druid());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Mode(1)]));
+    g.perform_action(GameAction::CastSpell { card_id: druid, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2, "proliferated");
+    assert_eq!(g.battlefield_find(druid).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+}
+
 /// Steam Augury splits five cards; the pile the opponent picks goes to hand.
 #[test]
 fn steam_augury_splits_five() {
