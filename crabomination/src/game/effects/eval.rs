@@ -1823,7 +1823,7 @@ impl GameState {
                 let dead = self
                     .died_card_snapshots
                     .values()
-                    .filter(|c| c.controller == p && c.definition.is_creature() && self.battlefield_find(c.id).is_none())
+                    .filter(|c| c.controller == p && self.computed_is_creature(c) && self.battlefield_find(c.id).is_none())
                     .map(|c| c.power())
                     .max()
                     .unwrap_or(0);
