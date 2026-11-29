@@ -287,14 +287,18 @@ pub fn blizzard_strix() -> CardDefinition {
     }
 }
 
-/// Winter's Chill — {X}{U} instant, during combat before blockers. For each
-/// of X target attacking creatures, unless its controller pays {2}, destroy
-/// it at end of combat.
+/// Winter's Chill — {X}{U} instant, during combat before blockers; X can't
+/// exceed your snow lands (`x_max`). For each of X target attacking creatures,
+/// its controller may pay {1} or {2}: paying neither destroys it at end of
+/// combat, paying only {1} prevents all combat damage to and by it. The
+/// payment is asked as "pay {2}?" then "pay {1}?" — the same three outcomes.
+/// Residual: the prevention lasts the turn, not only this combat.
 pub fn winters_chill() -> CardDefinition {
     CardDefinition {
         name: "Winter's Chill",
         cost: cost(&[x(), u()]),
         card_types: vec![CardType::Instant],
+        x_max: Some(Value::count(Selector::EachPermanent(R::Land.and(R::IsSnow).and(R::ControlledByYou)))),
         cast_condition: Some(Predicate::Any(vec![
             Predicate::CurrentStepIs(crate::game::types::TurnStep::BeginCombat),
             Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareAttackers),
@@ -307,10 +311,15 @@ pub fn winters_chill() -> CardDefinition {
                 effect: Box::new(Effect::UnlessPlayerPays {
                     who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
                     cost: WardCost::Mana(cost(&[generic(2)])),
-                    then: Box::new(Effect::DelayUntilWithCapture {
-                        kind: DelayedTriggerKind::EndOfCombat,
-                        capture: Selector::Target(0),
-                        body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                    then: Box::new(Effect::UnlessPlayerPays {
+                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        cost: WardCost::Mana(cost(&[generic(1)])),
+                        then: Box::new(Effect::DelayUntilWithCapture {
+                            kind: DelayedTriggerKind::EndOfCombat,
+                            capture: Selector::Target(0),
+                            body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                        }),
+                        if_paid: Some(Box::new(Effect::PreventAllCombatDamageInvolving { target: Selector::Target(0) })),
                     }),
                     if_paid: None,
                 }),

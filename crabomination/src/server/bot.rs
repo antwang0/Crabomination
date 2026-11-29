@@ -21397,6 +21397,14 @@ pub fn max_affordable_x_for_def(
         .count()
         .max(1) as u32;
     let affordable = affordable / x_pips;
+    // CR 601.2b — a printed ceiling on X (Winter's Chill: your snow lands).
+    let affordable = match &def.x_max {
+        Some(max) => {
+            let ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+            affordable.min(state.evaluate_value(max, &ctx).max(0) as u32)
+        }
+        None => affordable,
+    };
     // Never kill yourself with a symmetric X (Earthquake): `x_self_harm.rs`.
     let affordable = match super::x_self_harm::self_harm_x_cap(state, seat, def) {
         Some(cap) => affordable.min(cap),
@@ -21480,6 +21488,11 @@ pub fn stun_counters_at_x(def: &CardDefinition, x: u32) -> u32 {
 }
 
 pub fn x_relevant(def: &CardDefinition) -> bool {
+    // "Where X is … as you cast this spell" (`x_as_cast`, Jaws of Stone) is
+    // fixed by the board, not declared: no X to size, and none to skip at 0.
+    if def.x_as_cast.is_some() && !def.cost.has_x() {
+        return false;
+    }
     def.cost.has_x() || effect_uses_x(&def.effect) || sacrifice_any_number_filter(def).is_some()
 }
 

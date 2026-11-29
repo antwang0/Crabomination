@@ -3396,6 +3396,29 @@ fn aragorn_spreads_his_ring_counter() {
     assert_eq!(g.battlefield_find(wurm).unwrap().keyword_counters, on_ara, "the same kind on the other creature");
 }
 
+/// CR 603.2c — Aragorn's "one or more counters" trigger fires once for a
+/// batch of two kinds and puts one of each on the same other creature.
+#[test]
+fn aragorn_copies_each_kind_of_a_batch_once() {
+    use crabomination::effect::{Effect, Selector, Value};
+    let mut g = pod(2);
+    let ara = ready(&mut g, 0, catalog::aragorn_company_leader());
+    let wurm = ready(&mut g, 0, catalog::craw_wurm());
+    let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+    ctx.source = Some(ara);
+    let both = Effect::Seq(vec![
+        Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+        Effect::AddKeywordCounter { what: Selector::This, keyword: Keyword::Lifelink, amount: Value::ONE },
+    ]);
+    let evs = g.resolve_effect(&both, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    assert_eq!(g.stack.len(), 1, "one trigger for the batch");
+    drain_stack(&mut g);
+    let w = g.battlefield_find(wurm).unwrap();
+    assert_eq!(w.counter_count(CounterType::PlusOnePlusOne), 1);
+    assert!(g.permanent_has_keyword(wurm, &Keyword::Lifelink));
+}
+
 /// Enrage: Needletooth Raptor burns an opposing creature when it's dealt
 /// damage; Cacophodon untaps a permanent.
 #[test]
@@ -3582,6 +3605,35 @@ fn the_war_in_heaven_picks_within_eight() {
     let back: Vec<CardId> = cards.into_iter().filter(|id| g.battlefield_find(*id).is_some()).collect();
     let total: u32 = back.iter().map(|id| g.battlefield_find(*id).unwrap().definition.cost.cmc()).sum();
     assert!(!back.is_empty() && total <= 8, "returned {} with total {total}", back.len());
+}
+
+/// CR 601.2b — Winter's Chill's X can't exceed its caster's snow lands; each
+/// target's controller pays {2} (nothing happens), only {1} (no destroy), or
+/// neither (destroyed at end of combat).
+#[test]
+fn winters_chill_caps_x_and_offers_one_or_two() {
+    for (answers, delayed, spent) in [([true, true], 0, 2), ([false, true], 0, 1), ([false, false], 1, 0)] {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let other = ready(&mut g, 0, catalog::grizzly_bears());
+        declare(&mut g, vec![(bear, 1), (other, 1)]);
+        g.add_card_to_battlefield(1, catalog::snow_covered_island());
+        let chill = g.add_card_to_hand(1, catalog::winters_chill());
+        g.players[1].mana_pool.add(Color::Blue, 3);
+        g.players[0].mana_pool.add_colorless(2);
+        g.priority.player_with_priority = 1;
+        let t = |id| Target::Permanent(id);
+        let cast = |g: &mut GameState, x: u32, more: Vec<Target>| {
+            g.perform_action(GameAction::CastSpell { card_id: chill, target: Some(t(bear)), additional_targets: more, mode: None, x_value: Some(x) })
+        };
+        assert!(cast(&mut g, 2, vec![t(other)]).is_err(), "X = 2 > one snow land");
+        g.decider = Box::new(ScriptedDecider::new(answers.map(DecisionAnswer::Bool)));
+        let before = g.delayed_triggers.len();
+        cast(&mut g, 1, vec![]).expect("X = 1");
+        drain_stack(&mut g);
+        assert_eq!(g.delayed_triggers.len() - before, delayed, "{answers:?}");
+        assert_eq!(2 - g.players[0].mana_pool.total(), spent, "{answers:?}");
+    }
 }
 
 /// River Bear has islandwalk; Dragon-Scarred Bear regenerates with formidable.

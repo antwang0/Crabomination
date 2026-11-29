@@ -33480,8 +33480,45 @@ impl GameState {
                 body: body.clone(),
                 ids: self.batch_subjects(events, spec, source),
             },
+            // CR 603.2c — "whenever you put one or more counters on [it], put
+            // one of each of those kinds on …" (Aragorn, Company Leader): one
+            // trigger for the batch, one counter per distinct kind it put.
+            e @ crate::effect::Effect::AddCounterOfTriggerKind { .. } if spec.once_per_batch => {
+                let mut parts: Vec<crate::effect::Effect> = Vec::new();
+                for b in events.iter().filter(|b| self.batch_event_passes(b, spec, source)) {
+                    let part = crate::game::effects::for_trigger_event(self, e, b);
+                    if !parts.contains(&part) {
+                        parts.push(part);
+                    }
+                }
+                match parts.len() {
+                    0 => crate::game::effects::for_trigger_event(self, e, ev),
+                    1 => parts.swap_remove(0),
+                    _ => crate::effect::Effect::Seq(parts),
+                }
+            }
             e => crate::game::effects::for_trigger_event(self, e, ev),
         }
+    }
+
+    /// `ev` is a member of `spec`'s batch for `source`: it matches the spec
+    /// and passes its filter (the test [`Self::batch_subjects`] applies).
+    fn batch_event_passes(&self, ev: &GameEvent, spec: &crate::effect::EventSpec, source: &CardInstance) -> bool {
+        if !crate::game::effects::events::event_matches_spec(self, ev, spec, source) {
+            return false;
+        }
+        let subject = crate::game::effects::event_subject(ev, &spec.kind);
+        spec.filter.as_ref().is_none_or(|f| {
+            self.evaluate_predicate(
+                f,
+                &crate::game::effects::EffectContext::for_intervening_filter(
+                    source.controller,
+                    source.id,
+                    subject,
+                    self.event_amount_for(ev),
+                ),
+            )
+        })
     }
 
     /// The batch's matching subjects, in event order and once each — "them"

@@ -5987,6 +5987,11 @@ pub struct CardDefinition {
     /// (Monstrous Onslaught, Volcanic Wind — CR 601.2d's division needs it then).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x_as_cast: Option<Value>,
+    /// CR 601.2b / 107.3 — "X can't be greater than …" (Winter's Chill: your
+    /// snow lands): the cast validator rejects a larger declared X, and the
+    /// bot's X sizing stops there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_max: Option<Value>,
     /// CR 702.95 — Soulbond bonus. When `Some`, this card carries the Soulbond
     /// keyword and, while paired (`CardInstance.soulbond_partner`), confers
     /// this bonus on BOTH itself and its partner. Defaults to `None`.

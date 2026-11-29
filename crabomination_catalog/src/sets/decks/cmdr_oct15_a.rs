@@ -1753,9 +1753,11 @@ pub fn aragorn_company_leader() -> CardDefinition {
                 ]),
             },
             TriggeredAbility {
-                // CR 122.6 — keyed on who put them; one trigger per kind put.
+                // CR 122.6 — keyed on who put them; CR 603.2c — "one or more":
+                // one trigger per batch, one counter of each kind it put.
                 event: EventSpec::new(EventKind::AnyCounterAdded, EventScope::YouPutCounters)
-                    .with_filter(trigger_is(R::OtherThanSource.negate())),
+                    .with_filter(trigger_is(R::OtherThanSource.negate()))
+                    .once_per_batch(),
                 effect: Effect::AddCounterOfTriggerKind {
                     what: target_filtered(R::Creature.and(R::OtherThanSource)),
                     amount: Value::ONE,
