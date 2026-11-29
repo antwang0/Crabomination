@@ -3151,7 +3151,11 @@ callgrind        --decks fixed --games 6 --threads 1 --seed 1: 1,025,981,045 -> 
 pools            --bench --decks cube / sos / sealed --games 150: 575,054 / 367,916 / 885,064 at all three
 pods             --pod-random 29770 x 2..8 x 1,000 (b113846eb): 7,000 games, 0 panics, 9 undecided (6 CR 104.4a draws,
                  3 token-engine board caps); 29771-29772 x 2..8 x 1,000 (3eab63a28): 14,000 games, 0 panics, 12
-                 undecided (6 draws, 6 token-engine board caps: Mondrak / Ojer Taq under Helm of the Host, doublers)
+                 undecided (6 draws, 6 token-engine board caps: Mondrak / Ojer Taq under Helm of the Host, doublers);
+                 29773 x 2..8 x 1,000 (6df92146a): 7,000 games, 0 panics, 15 undecided (10 draws, 5 board caps)
+6df92146a        (+ Steal the Show cast-time modes, Intervention Pact's shield) --bench 196,176 identical; cube 575,054
+                 identical; sos 367,916 -> 370,268 (2 CR 104.4 draws in 750, was 0); sealed 885,064 -> 882,986 —
+                 intentional card fixes, the new pool invariants
 ```
 
 ### 2026-11-29 (Commander run, `modern_decks` third) — guardrail; CR 700.2b push-time multi-modes, two bot / SBA caps
