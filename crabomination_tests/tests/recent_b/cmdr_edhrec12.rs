@@ -687,6 +687,37 @@ fn cr_602_5b_baba_lysaga_wants_three_types() {
     assert_eq!(g.battlefield.iter().filter(|c| c.controller == 0).count(), 2, "Baba and one land stay");
 }
 
+/// CR 701.21a — "Sacrifice up to three permanents" may include Baba Lysaga
+/// herself: a choosing seat is offered her, and Baba + Sol Ring + Forest is
+/// three card types. She was never a candidate.
+#[test]
+fn cr_701_21a_baba_lysaga_may_sacrifice_herself() {
+    use crabomination::decision::Decision;
+    let mut g = pod(2);
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let baba = ready(&mut g, 0, catalog::baba_lysaga_night_witch());
+    let ring = ready(&mut g, 0, catalog::sol_ring());
+    let forest = ready(&mut g, 0, catalog::forest());
+    let theirs = g.players[1].life;
+    g.players[0].manual_mana = true;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: baba, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("suspends for the pick");
+    let offered = match g.pending_decision.as_ref().map(|d| &d.decision) {
+        Some(Decision::ChooseCards { candidates, .. }) => candidates.iter().map(|c| c.0).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    assert!(offered.contains(&baba), "Baba is offered: {offered:?}");
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(vec![baba, ring, forest]))).expect("answer");
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == baba));
+    assert_eq!(g.players[1].life, theirs - 3, "three types: each opponent loses 3");
+}
+
 /// Erinis: attacking returns a land from the graveyard.
 #[test]
 fn erinis_regrows_a_land_on_attack() {
