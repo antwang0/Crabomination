@@ -1077,6 +1077,51 @@ fn cr_303_4f_a_token_copy_of_an_aura_enters_attached() {
     assert!(hosts.iter().all(Option::is_some) && hosts[0] != hosts[1], "two hosts: {hosts:?}");
 }
 
+/// CR 303.4f / 303.4a — a token copy of an "enchant player" Aura enters
+/// enchanting a player: Ondu Spiritdancer's copy of Curse of Opulence lands
+/// on an opponent. It found no permanent host and was binned (CR 303.4g).
+#[test]
+fn cr_303_4f_a_token_copy_of_a_curse_enchants_a_player() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.add_card_to_battlefield(0, catalog::ondu_spiritdancer());
+    let curse = g.add_card_to_hand(0, catalog::curse_of_opulence());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
+    g.perform_action(crabomination::game::types::GameAction::CastSpell {
+        card_id: curse,
+        target: Some(Target::Player(2)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    g.check_state_based_actions();
+    let seats: Vec<_> =
+        g.battlefield.iter().filter(|c| c.definition.name == "Curse of Opulence").map(|c| c.attached_to_player).collect();
+    assert_eq!(seats.len(), 2, "the original and its copy: {seats:?}");
+    assert!(seats.iter().all(|s| s.is_some_and(|s| s != 0)), "both on opponents: {seats:?}");
+}
+
+/// CR 303.4f / 303.4a — a Curse card a plain "return it to the battlefield"
+/// puts there enchants a player its controller chooses (headless: an
+/// opponent, the highest life first).
+#[test]
+fn cr_303_4f_a_curse_returned_to_the_battlefield_enchants_an_opponent() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.players[1].life = 30;
+    let curse = g.add_card_to_graveyard(0, catalog::curse_of_opulence());
+    let ctx = EffectContext::for_ability(curse, 0, Some(Target::Permanent(curse)));
+    let back = Effect::Move { what: Selector::Target(0), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } };
+    g.resolve_effect(&back, &ctx).expect("return");
+    g.check_state_based_actions();
+    assert_eq!(g.battlefield_find(curse).and_then(|c| c.attached_to_player), Some(1));
+}
+
 /// CR 704.5m / 303.4g — an Aura token attached to nothing is put into the
 /// graveyard (the orphan sweep spared it, as it spares a printed Aura the
 /// engine can't attach).
