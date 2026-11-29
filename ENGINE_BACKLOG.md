@@ -622,9 +622,9 @@ planner choices.
 ## FIXED 2026-11-29 (Commander run, `modern_decks`) — a 30-minute pod hang, CR 700.2a unchosen modes, a board-gate memo
 
 No seats. Sweeps (release): 29740 × 2..8 × 500 (start engine), 29741 × 2..8 × 1,000 (memo engine; the 3-seat block hung),
-29742-29743 × 2..8 × 1,000 (probe fix) — 21,500 games, 0 panics; after the fix 12 / 14,000 undecided (0.086 %: 10 CR
-104.4a/b draws — simultaneous life losses, an Altar of the Brood + Zellix + Serra Avatar mandatory loop — and 2 token-engine
-board caps).
+29742-29743 × 2..8 × 1,000 (probe fix), 29750-29751 × 2..8 × 1,000 (closing engine `b01c653da`) — 38,500 games, 0 panics;
+after the fix 12 / 14,000 then 9 / 14,000 undecided (CR 104.4a/b draws — simultaneous life losses, an Altar of the Brood +
+Zellix + Serra Avatar mandatory loop — and token-engine board caps).
 - ✅ **A pod decision hung > 30 min** (3 seats, `--pod-decks 2162,6234,3064 --seed 29741 --first 52`): the loop probe
   (`loop_hazard::resolve_probe_inner`) resolved a Dualcaster Mage + Face Yourself + Harmonic Prodigy copy chain whose
   trigger batch quadrupled per pass, and only checked its own loop criterion after all 216 passes. It now returns `Loop`
