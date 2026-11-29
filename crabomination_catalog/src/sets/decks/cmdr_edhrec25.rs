@@ -155,8 +155,11 @@ pub fn gixs_command() -> CardDefinition {
         "Gix's Command",
         cost(&[generic(3), b(), b()]),
         CardType::Sorcery,
-        Effect::ChooseN { up_to: None,
-            picks: vec![0, 3],
+        // CR 700.2a — the two modes are chosen as it is cast.
+        Effect::ChooseModesCast {
+            min: 2,
+            max: 2,
+            allow_repeats: false,
             modes: vec![
                 // "Up to one creature" is chosen as the mode resolves (no target).
                 Effect::ChooseSomeAmong {
