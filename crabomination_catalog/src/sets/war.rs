@@ -1689,19 +1689,14 @@ pub fn evolution_sage() -> CardDefinition {
 /// counter on target creature; or proliferate.
 pub fn pollenbright_druid() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChooseModesCast {
-            modes: vec![
-                Effect::AddCounter {
-                    what: target_filtered(R::Creature),
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
-                },
-                Effect::Proliferate,
-            ],
-            min: 1,
-            max: 1,
-            allow_repeats: false,
-        })],
+        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+            Effect::AddCounter {
+                what: target_filtered(R::Creature),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
+            },
+            Effect::Proliferate,
+    ]))],
         ..vanilla(
             "Pollenbright Druid",
             cost(&[generic(1), g()]),

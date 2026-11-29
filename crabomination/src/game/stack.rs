@@ -10051,6 +10051,43 @@ mod modal_reachability {
         );
     }
 
+    /// CR 700.2b — `ChooseModesCast` / `ChooseModesByPoints` / `Spree` /
+    /// `Tiered` read modes stamped at cast, which no trigger or activation
+    /// has: in an ability they run mode 0 forever (Pollenbright Druid never
+    /// proliferated). A modal ability is `ChooseMode` / `ChooseN`.
+    #[test]
+    fn no_ability_uses_a_cast_time_modal_shape() {
+        use crate::catalog::all_known_factories;
+        let cast_only = |e: &Effect| {
+            matches!(
+                e,
+                Effect::ChooseModesCast { .. }
+                    | Effect::ChooseModesByPoints { .. }
+                    | Effect::Spree { .. }
+                    | Effect::Tiered { .. }
+            )
+        };
+        let mut seen = std::collections::HashSet::new();
+        let mut bad: Vec<&'static str> = Vec::new();
+        for f in all_known_factories() {
+            let def = f();
+            if !seen.insert(def.name) {
+                continue;
+            }
+            let abilities = def
+                .triggered_abilities
+                .iter()
+                .map(|t| &t.effect)
+                .chain(def.activated_abilities.iter().map(|a| &a.effect));
+            for eff in abilities {
+                if cast_only(eff) || eff.any_nested(&cast_only) {
+                    bad.push(def.name);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "abilities with a cast-time modal shape: {bad:?}");
+    }
+
     /// The targeting half of the same bug: a nested modal whose mode targets
     /// cannot defer (target slots are assigned at push time), and used to
     /// fall through to `None` — mode 0. It must reach the synchronous

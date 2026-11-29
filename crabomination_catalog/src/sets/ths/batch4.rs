@@ -539,32 +539,28 @@ pub fn bow_of_nylea() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
             tap_cost: true,
-            effect: Effect::ChooseModesCast {
-                modes: vec![
-                    Effect::AddCounter {
-                        what: target_filtered(R::Creature),
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::ONE,
-                    },
-                    Effect::DealDamage {
-                        to: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
-                        amount: Value::Const(2),
-                    },
-                    Effect::GainLife {
-                        who: Selector::You,
-                        amount: Value::Const(3),
-                    },
-                    Effect::ShuffleGraveyardCardsIntoLibrary {
-                        who: PlayerRef::You,
-                        filter: R::Any,
-                        max: Value::Const(4),
-                        to_top: false,
-                    },
-                ],
-                min: 1,
-                max: 1,
-                allow_repeats: false,
-            },
+            // CR 700.2a — the mode is chosen as it is activated.
+            effect: Effect::ChooseMode(vec![
+                Effect::AddCounter {
+                    what: target_filtered(R::Creature),
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::ONE,
+                },
+                Effect::DealDamage {
+                    to: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
+                    amount: Value::Const(2),
+                },
+                Effect::GainLife {
+                    who: Selector::You,
+                    amount: Value::Const(3),
+                },
+                Effect::ShuffleGraveyardCardsIntoLibrary {
+                    who: PlayerRef::You,
+                    filter: R::Any,
+                    max: Value::Const(4),
+                    to_top: false,
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()
