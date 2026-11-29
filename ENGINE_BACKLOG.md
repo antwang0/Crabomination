@@ -641,9 +641,13 @@ No seats; clean decks 5,988 → 6,006 / 6,366 (`pod_residuals.py --summary`).
 - ✅ **CR 701.60** `Keyword::CantBeSuspected` (Airtight Alibi), read by `Effect::Suspect` off the layer view.
 - **OPEN (walker gap):** Bumi's "target player scries 3" as `Scry { who: PlayerRef::Target(0) }` gets no slot when
   its `ChooseN` mode is chosen on the stack — the pushed trigger held only earthbend's land, so `Target(0)` would have
-  read the land and the scry done nothing. `requires_target` sees the player ref; the slot filter walk
-  (`target_filter_for_slot_in_mode`) apparently doesn't. Reverted (Bumi keeps "you scry"); check Precognition's
-  `MayDo { Scry { Target(0) } }` too — it has no test.
+  read the land and the scry done nothing. `requires_target` sees the player ref (`query.rs:1927`); the slot filter
+  walk (`target_filter_for_slot_in_mode`'s `eff_find`) has no `Scry` / `Surveil` / `LookAtTop` arm. Adding those
+  three arms made the pushed trigger hold three *players* (`[P1, P0, P2]`) and no land: `Earthbend`'s slot answers
+  `None` there too, so `ChooseN`'s slot walk falls back to the first mode that surfaces a slot (the scry) for every
+  slot. Both reverted; the fix is the two arms together plus a whole-catalog census "`requires_target()` ⇒ some slot
+  answers" (~15 cards print `Scry` / `LookAtTop` / `Surveil { who: Target(0) }`, e.g. Precognition, Orcish Spy,
+  Kozilek's Command — none tested), with a pool A/B since several are cube cards.
 - Read, not built: Divergent Equation's
   cast-time X targets (its X-picker tests run the cast with no target), Chief Montgomery Scott's pre-entry counters,
   Aragorn's batched kinds, Obsidian Battle-Axe (attaching to an opponent's Warrior is never wanted).
