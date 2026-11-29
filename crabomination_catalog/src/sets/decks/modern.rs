@@ -22400,12 +22400,8 @@ pub fn ball_lightning() -> CardDefinition {
 }
 
 /// Hellspark Elemental — {1}{R} Creature — Elemental 3/1, Trample, Haste.
-/// At the beginning of the end step, sacrifice it. Unearth {1}{R}.
-///
-/// The Flashback it shipped with was an invented keyword (`audit_keyword_drift.py`)
-/// and came off; the Unearth the card actually prints goes on here, as
-/// `shortcut::unearth` — the sorcery-speed graveyard ability whose end-step
-/// exile is the same approximation Goryo's Vengeance uses.
+/// At the beginning of the end step, sacrifice it. Unearth {1}{R} (CR 702.84,
+/// `shortcut::unearth`: the sacrifice is replaced by exile once unearthed).
 pub fn hellspark_elemental() -> CardDefinition {
     CardDefinition {
         name: "Hellspark Elemental",
