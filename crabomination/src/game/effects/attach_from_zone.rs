@@ -69,6 +69,29 @@ impl GameState {
         hosts.into_iter().map(|c| c.id).collect()
     }
 
+    /// CR 303.4f — an Aura token minted unattached (a token copy of an Aura:
+    /// Ondu Spiritdancer) enters attached to something it can enchant, the
+    /// headless pick of [`attach_hosts_for`](Self::attach_hosts_for); a Role
+    /// prefers a host without one of `p`'s Roles (CR 704.5z would bin the
+    /// older). With no host the orphan sweep bins it (CR 303.4g).
+    pub(crate) fn attach_entering_aura_token(&mut self, token: CardId, p: usize, events: &mut Vec<GameEvent>) {
+        use crate::card::EnchantmentSubtype;
+        let is_role = |c: &crate::card::CardInstance| c.definition.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Role);
+        let Some(t) = self.battlefield_find(token) else { return };
+        if !t.definition.is_aura() || t.attached_to.is_some() || t.attached_to_player.is_some() {
+            return;
+        }
+        let role = is_role(t);
+        let hosts = self.attach_hosts_for(token, None, false, p);
+        let wears_role = |h: CardId| {
+            self.battlefield.iter().any(|a| a.id != token && a.attached_to == Some(h) && a.controller == p && is_role(a))
+        };
+        let pick = if role { hosts.iter().copied().find(|&h| !wears_role(h)).or(hosts.first().copied()) } else { hosts.first().copied() };
+        if let Some(h) = pick {
+            self.attach_moved_aura(token, h, events);
+        }
+    }
+
     /// Move `card` onto the battlefield under `p` attached to `host`.
     fn put_attached(&mut self, card: CardId, host: CardId, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         self.move_card_to(card, &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }, ctx, events);

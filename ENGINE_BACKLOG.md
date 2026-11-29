@@ -642,8 +642,10 @@ No seats. Sweeps (release): 29760 × 2..8 × 300 (start engine + CR 700.2b), 297
   payoffs (30,927 → 10,468 actions, decided).
 - ✅ **Pod board cap → CR 704.5m bug** (8 seats, `--pod-decks 3868,617,6055,842,5145,4489,351,5371 --seed 29761
   --first 646`): Ondu Spiritdancer's token copy of a Virtuous Role entered unattached and stayed (961 of them); an
-  unattached Aura *token* is now binned (CR 303.4g). **OPEN: CR 303.4f** — a token copy of an Aura should attach to
-  a host its controller chooses as it enters (`CreateTokenCopyOf` mints it unattached; Ondu, Estrid-style copiers).
+  unattached Aura *token* is now binned (CR 303.4g), and a token copy of an Aura enters attached (CR 303.4f,
+  `attach_entering_aura_token`: the headless `attach_hosts_for` pick; a Role prefers a host without its controller's
+  Role). ⚠ A prompting seat isn't asked which host (the mint loop can't suspend); a copied Curse (enchant player)
+  finds no host and is binned.
 - **OPEN (perf, Commander only):** a 6-seat game took 81.5 s (`--pod-decks 2200,2111,6234,5390,5581,3445 --seed 29763
   --first 465`): a Dualcaster Mage + Face Yourself chain (832 on the stack) leaves hundreds of attackers; the bot's
   DeclareAttackers took 10.7 s and combat damage 20 s, every gdb sample in `fire_combat_damage_triggers` (PERF
