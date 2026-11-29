@@ -50,7 +50,41 @@ fn settled_effect(effect: &Effect, run: &[u8]) -> Effect {
     }
 }
 
+/// "Choose one. If [condition], choose both / up to N instead" — a top-level
+/// `If` whose `else_` is the one-mode `ChooseMode` and whose `then` runs the
+/// same modes (all of them in a `Seq`, or a multi-mode pick over them).
+fn is_modal_instead(effect: &Effect) -> bool {
+    let Effect::If { then, else_, .. } = effect else { return false };
+    let Effect::ChooseMode(one) = &**else_ else { return false };
+    match &**then {
+        Effect::Seq(all) => !all.is_empty() && all.iter().all(|m| one.contains(m)),
+        Effect::ChooseN { modes, .. } | Effect::ChooseUpToN { modes, .. } => modes == one,
+        _ => false,
+    }
+}
+
 impl GameState {
+    /// CR 700.2b — the "instead" condition of a modal trigger is read as the
+    /// modes are chosen, as it goes on the stack: the pending trigger becomes
+    /// the branch it picks (Captain James T. Kirk's empty hand, Prophetic
+    /// Titan's delirium, SOLDIER Military Program's commander).
+    pub(super) fn settle_modal_instead(&self, pending: &mut PendingTriggerPush) {
+        if !is_modal_instead(&pending.effect) {
+            return;
+        }
+        let mut ctx = EffectContext::for_trigger(pending.source, pending.controller, None, 0);
+        ctx.trigger_source = pending.subject;
+        ctx.event_amount = pending.event_amount;
+        ctx.x_value = pending.x_value;
+        let Effect::If { cond, then, else_ } = std::mem::replace(&mut pending.effect, Effect::Noop) else { return };
+        if self.evaluate_predicate(&cond, &ctx) {
+            pending.effect = *then;
+            pending.mode = None;
+        } else {
+            pending.effect = *else_;
+        }
+    }
+
     /// The menu for `pending`'s top-level multi-mode modal: the decision to
     /// ask and the legal modes, in default-pick order (`None` when it isn't
     /// one, or was settled already). `count` is the cap read now (CR 700.2b —
