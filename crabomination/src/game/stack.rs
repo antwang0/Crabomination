@@ -10084,8 +10084,14 @@ mod modal_reachability {
                     bad.push(def.name);
                 }
             }
+            // `cast_spell_spree` reads the spell's top level only: a nested
+            // one is cast plainly and runs mode 0.
+            let top = &def.effect;
+            if !cast_only(top) && top.any_nested(&cast_only) {
+                bad.push(def.name);
+            }
         }
-        assert!(bad.is_empty(), "abilities with a cast-time modal shape: {bad:?}");
+        assert!(bad.is_empty(), "abilities / nested spell bodies with a cast-time modal shape: {bad:?}");
     }
 
     /// The targeting half of the same bug: a nested modal whose mode targets
