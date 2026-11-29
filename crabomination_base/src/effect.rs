@@ -4386,9 +4386,10 @@ pub enum Effect {
     /// each mode costs `points[i]`. `ChooseModesCast`'s cast and resolution
     /// plumbing.
     ChooseModesByPoints { modes: Vec<Effect>, points: Vec<u8>, budget: u8 },
-    /// "Choose one that hasn't been chosen —" (Captive Audience): picks an unused
-    /// mode at resolution, recording it in `CardInstance.modes_chosen`; nothing
-    /// once all are used.
+    /// "Choose one that hasn't been chosen —" (Captive Audience): an unused mode,
+    /// chosen as it goes on the stack (CR 700.2a, `game/unchosen_mode.rs`; a
+    /// prompting seat at resolution) and recorded in `CardInstance.modes_chosen`;
+    /// nothing once all are used.
     ChooseUnchosenMode { modes: Vec<Effect> },
     /// [`Effect::ChooseUnchosenMode`] whose record resets each turn (Teval's
     /// Judgment): `CardInstance.modes_chosen` carries a four-byte turn header,
