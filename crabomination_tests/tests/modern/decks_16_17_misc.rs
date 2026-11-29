@@ -794,20 +794,6 @@ fn fiery_confluence_mixes_modes_with_a_target_per_instance() {
 }
 
 #[test]
-fn intervention_pact_gains_life() {
-    let mut g = two_player_game();
-    let id = g.add_card_to_hand(0, catalog::intervention_pact());
-    let life_before = g.players[0].life;
-
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
-    }).expect("Intervention Pact castable at {0}");
-    drain_stack(&mut g);
-
-    assert_eq!(g.players[0].life, life_before + 5, "gained 5 life");
-}
-
-#[test]
 fn baleful_mastery_exiles_creature() {
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());

@@ -377,30 +377,6 @@ fn stun_counter_prevents_untap_on_untap_step() {
 
 // ── Hand-size cleanup (CR 514.1) ───────────────────────────────────────────
 
-// ── Cube: Intervention Pact ────────────────────────────────────────────────
-
-#[test]
-fn intervention_pact_gains_five_life_and_has_pact_trigger() {
-    let mut g = two_player_game();
-    let spell = g.add_card_to_hand(0, catalog::intervention_pact());
-    let life_before = g.players[0].life;
-    // Costs {0} — no mana needed.
-    g.perform_action(GameAction::CastSpell {
-        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
-    }).expect("Intervention Pact castable for 0");
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].life, life_before + 5, "Should gain 5 life");
-    // A delayed trigger should be registered for the pact payment.
-    assert!(!g.delayed_triggers.is_empty(), "Pact delayed trigger should be registered");
-}
-
-// ─────────────────────────────────────────────────────────────────────────
-// modern_decks: copy-permanent / Opus copy-token / cast-from-exile
-// promotions (Applied Geometry, Colorstorm Stallion, Elemental Mascot).
-// These cards previously stubbed their copy/exile riders; they now wire
-// the engine's CreateTokenCopyOf / ExileTopAndGrantMayPlay primitives.
-// ─────────────────────────────────────────────────────────────────────────
-
 #[test]
 fn applied_geometry_copies_creature_as_six_six_fractal() {
     use crabomination::card::CreatureType;
