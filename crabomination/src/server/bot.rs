@@ -6386,6 +6386,18 @@ pub fn decide_optional_trigger(
             Some(yes) => (yes, false),
             None => (optional_trigger_beneficial(state, source, description), true),
         },
+        // The same final decline for a paid token offer: Animation Module's
+        // "pay {1} for a Servo" under Cathars' Crusade + Anointed Procession
+        // paid 6,552 times in one game and hit the action cap (8 seats,
+        // `--pod-decks 1517,5361,4793,5755,1786,1492,3386,839 --seed 29761
+        // --first 748`).
+        K::PayMana { purpose: PayFor::Payoff, .. }
+            if optional_trigger_def(state, source)
+                .and_then(|d| optional_trigger_body(d, description))
+                .is_some_and(|b| token_offer_on_full_board(state, source, b)) =>
+        {
+            (false, false)
+        }
         K::PayMana { cost, purpose } => {
             let ok = affordable(cost)
                 && match purpose {
