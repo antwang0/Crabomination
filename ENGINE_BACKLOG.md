@@ -619,6 +619,46 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-29 (Commander run, `modern_decks`) — a 30-minute pod hang, CR 700.2a unchosen modes, a board-gate memo
+
+No seats. Sweeps (release): 29740 × 2..8 × 500 (start engine), 29741 × 2..8 × 1,000 (memo engine; the 3-seat block hung),
+29742-29743 × 2..8 × 1,000 (probe fix) — 21,500 games, 0 panics; after the fix 12 / 14,000 undecided (0.086 %: 10 CR
+104.4a/b draws — simultaneous life losses, an Altar of the Brood + Zellix + Serra Avatar mandatory loop — and 2 token-engine
+board caps).
+- ✅ **A pod decision hung > 30 min** (3 seats, `--pod-decks 2162,6234,3064 --seed 29741 --first 52`): the loop probe
+  (`loop_hazard::resolve_probe_inner`) resolved a Dualcaster Mage + Face Yourself + Harmonic Prodigy copy chain whose
+  trigger batch quadrupled per pass, and only checked its own loop criterion after all 216 passes. It now returns `Loop`
+  once grown with the stack ≥ `PROBE_STACK_MAX` (128) or the board ≥ `PROBE_BOARD_MAX`
+  (`a_doubling_copy_chain_reads_as_a_loop_while_the_stack_is_shallow`, which hangs on the old code). Found with gdb: read
+  the worker's `POD_GAME` thread-local (`info variables POD_GAME`, then `x/4gx` it and `x/s` the string pointer) to get
+  the replay line of a game that never finishes.
+- ✅ **`--pod-random` names slow decided games** (`CRAB_POD_SLOW`, default 20 s) — the previous run's ⚠.
+- ✅ **The Scute Swarm 86 s game** was the bot's board gate re-walking a 2,000-item stack per cast candidate, not
+  `stamp_ability_id`: memoized in `token_scale_memo` (91.6 → 50.4 s, decision-identical; PERF).
+- 🟡 **CR 700.2a "choose one that hasn't been chosen"** now chooses as it goes on the stack (`game/unchosen_mode.rs`):
+  headless seats in `push_stack`, prompting seats' triggers from `drain_trigger_queue_from`. Open: a prompting seat's
+  *activation* (Kargan Intimidator, Three Bowls of Porridge) — needs the bot's activation generators
+  (`modal_activation::mode_variants`, `bot.rs` ~11653 / ~12932, `x_counter_sink.rs`) to offer one candidate per unchosen
+  mode, and `activate_ability_inner` to rewrite the held ability into that mode before target validation (record at the
+  push).
+- Pod seats are `wants_ui` (`build_pod_template_from`): a "headless seat" path never runs in a Commander pod.
+- `audit_panics` reads **10 bare** (not 0 as the perf NEXT says): three `include_str!` asset parses in `selfplay.rs` (deck
+  policy / FRA / SOS values), `CRAB_HONEST_POP`'s env diagnostic (`honest.rs`), and six scripted `bot_puzzles` fixture
+  `expect`s in `blunder.rs` (since `b53ad543a`). None is reachable from a self-play game; left as is.
+
+## The Commander NEXT's lines as `modern_decks` found them (moved verbatim, 2026-11-29)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. Claim a deck or a residual in ENGINE_BACKLOG (and push the claim) before writing it.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles.** Build release in a scratchpad worktree with its own `CARGO_TARGET_DIR` (14 min) and keep editing. `CRAB_ANSWER_LOG=strict` on the suite command rebuilds the workspace — build with it set. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`, ~7 min once built. Workspace clippy (`--exclude crabomination_client --all-targets`) is 79 min cold; the test crates are most of it.
+3. **State (2026-11-28, `01WRuXc3Nf`): 6,366 seats, no new ones; 5,973 / 6,366 residual-free** (5,666 at the start). **Commander rules: every FEATURE_ROADMAP Commander-status row ✅.** This run lifted the "cube-frozen" convention for target-deck defects with named fixes (The One Ring was 291 decks' sole residual; the impulse cast-only class, Coveted Jewel's real Oracle, Lava Coil, Vryn Wingmare, Guide of Souls and ten more — ENGINE_BACKLOG `01WRuXc3Nf`); `--bench` / sos / sealed stayed decision-identical, cube moved (PERF). A bot screen fix: the full-board token decline was being overturned by the outcome sims (one 6-seat game 14 min → 26 s).
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=<action>` prints every action from there. ⚠ **A slow *decided* game prints nothing** — watch each seat block's wall clock (a block at 10× its siblings hides one); bisect with `--first/--games` and recompute a game's decks from `random_pod` (splitmix64, `bot_ladder.rs`).
+5. **Sweeps this run** (release): seeds 29730 (start engine + cast gates), 29731 (cube fixes), 29731 @ 6 seats + 29732 (closing engine `ed6873bb6`) × 2..8 × 1,000 = 21,000 games, 0 panics, 30 undecided (0.14 %: CR 104.4a draws and token-engine board caps, 1 action cap `--pod-decks 5238,5704,2903,622,533 --seed 29732 --first 455`). Plus 29740 × 3..4 × 1,000 on the closing engine (1 draw). Gates: suite 29,775 / 0 / 14 strict; clippy 0 (workspace `--exclude crabomination_client --all-targets`, 90 min cold); `release-fast` check clean; `--bench` 196,176 byte-identical + `thread_determinism ok` (PERF `01WRuXc3Nf`). **Next seed 29741.**
+6. **Next decks: the candidate lanes are dry** — **rerun the singles scan after 2026-11-30** for the Secret Lair Dune commanders (Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix). Zero-gap pairs stay unseated by convention. Recipe ENGINE_BACKLOG `01WRuXc3os`; put the cache in the scratchpad.
+7. **Residual lane:** `scripts/pod_residuals.py --rank` — the top rows are choice-exposure (Hawkeye 8, Battletide Alchemist 8, Mikey & Don 6), then Invasion of Ikoria 6 (library always searched), Kargan Intimidator, Obsidian Battle-Axe. Real-play gaps left: Chief Montgomery Scott (`PutFromHandOntoBattlefield` has no pre-entry counter stamp), Kraven, Aragorn; Spoils of the Vault needs a card-naming policy. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant (`loyalty_pick` lost Chandra's impulse that way).
+8. **Perf lead (Commander only):** the Scute Swarm 2,364-trigger stack (86 s, one 2-seat game) — PERF's newest candidate; `stamp_ability_id`'s O(n²) push is the first suspect.
+9. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0 (allowlist empty), `audit_attack_scope` 0.
+10. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `01WRuXc3Nf`).
+
 ## FIXED 2026-11-28 (Commander run, `01WRuXc3Nf`) — the cube freeze lifted for target-deck defects, a 14-minute pod game
 
 No seats. Clean decks 5,666 → 5,973 / 6,366 (`pod_residuals.py --summary`); The One Ring alone was the sole residual of 291.
