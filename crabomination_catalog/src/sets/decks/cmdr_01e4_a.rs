@@ -8484,7 +8484,7 @@ pub fn suncleanser() -> CardDefinition {
                 Effect::RemoveAllCounters { what: target_filtered(R::Creature) },
                 Effect::RememberPermanentOnSource { what: Selector::Target(0) },
             ]),
-            Effect::RemoveAllPlayerCounters { who: PlayerRef::Target(0) },
+            Effect::RemoveAllPlayerCounters { who: PlayerRef::ControllerOf(Box::new(target_filtered(R::OpponentPlayer))) },
         ]))],
         static_abilities: vec![StaticAbility {
             description: "The chosen creature can't have counters put on it.",
