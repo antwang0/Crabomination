@@ -619,6 +619,51 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` third) — CR 700.2b multi-mode triggers, dead modal abilities, two pod caps
+
+No seats. Sweeps (release): 29760 × 2..8 × 300 (start engine + CR 700.2b), 29761-29762 × 2..8 × 1,000 (CR 700.2b +
+"instead"), 29763-29764 × 2..8 × 1,000 (+ Bow / Druid, the paid-token decline) = 30,100 games, 0 panics; undecided
+3 / 2,100, 12 / 14,000, 4 / 14,000 (CR 104.4a draws — Descent into Avernus, Syr Konrad — and token-engine caps).
+- ✅ **CR 700.2b / 603.3c multi-mode triggers** (`game/multimode_trigger.rs`): a top-level `ChooseN` / `ChooseUpToN`
+  trigger picks its modes in `drain_trigger_queue_from` before targets (headless: the decider; prompting:
+  `ChooseModes` on `TriggerModePick`); an untargetable mode is off the menu, no mode removes the ability, and the
+  trigger is rewritten to exactly its chosen modes (`MODES_SETTLED`) so unchosen modes ask no target (700.2c).
+  The Ruinous Wrecking Crew with no token out takes the rummage, not a destroy aimed at nothing.
+- ✅ **"Choose one — if X, choose both / up to N instead"** reads X on the stack (`settle_modal_instead`): Kirk,
+  SOLDIER Military Program, Prophetic Titan, Disciple of Perdition, Depth Defiler.
+- ✅ **Hawkeye, Master Marksman** is one reflexive trigger (CR 603.7) with its modes chosen on the stack; reflexive
+  multi-mode payoffs go through the queue. INCOMPLETE row closed.
+- ✅ **Gix's Command** chooses its two modes as cast (`ChooseModesCast`), like the other Commands.
+- ✅ **Bug class: cast-time modal shapes in abilities.** Bow of Nylea (34 decks; never gained life or shuffled) and
+  Pollenbright Druid (never proliferated) used `ChooseModesCast` in an activation / trigger, which runs mode 0
+  forever. Now `ChooseMode`; gate `no_ability_uses_a_cast_time_modal_shape` (also: none nested below a spell's top).
+- ✅ **Pod action cap** (8 seats, `--pod-decks 1517,5361,4793,5755,1786,1492,3386,839 --seed 29761 --first 748`):
+  Animation Module's "pay {1} for a Servo" paid 6,552 times — the full-board token decline now covers `PayMana`
+  payoffs (30,927 → 10,468 actions, decided).
+- ✅ **Pod board cap → CR 704.5m bug** (8 seats, `--pod-decks 3868,617,6055,842,5145,4489,351,5371 --seed 29761
+  --first 646`): Ondu Spiritdancer's token copy of a Virtuous Role entered unattached and stayed (961 of them); an
+  unattached Aura *token* is now binned (CR 303.4g). **OPEN: CR 303.4f** — a token copy of an Aura should attach to
+  a host its controller chooses as it enters (`CreateTokenCopyOf` mints it unattached; Ondu, Estrid-style copiers).
+- **OPEN (perf, Commander only):** a 6-seat game took 81.5 s (`--pod-decks 2200,2111,6234,5390,5581,3445 --seed 29763
+  --first 465`): a Dualcaster Mage + Face Yourself chain (832 on the stack) leaves hundreds of attackers; the bot's
+  DeclareAttackers took 10.7 s and combat damage 20 s, every gdb sample in `fire_combat_damage_triggers` (PERF
+  candidate).
+- ⚠ A `ChooseN` modal *spell* still picks at resolution (Steal the Show, Silverquill Verse — 2-player pools).
+
+## The Commander NEXT's lines as `modern_decks` (third run) found them (moved verbatim, 2026-11-29)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. Claim a deck or a residual in ENGINE_BACKLOG (and push the claim) before writing it.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles.** Build release in a scratchpad worktree with its own `CARGO_TARGET_DIR` (14 min) and keep editing. `CRAB_ANSWER_LOG=strict` on the suite command rebuilds the workspace — build with it set. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`, ~7 min once built. Workspace clippy (`--exclude crabomination_client --all-targets`) is 79 min cold; the test crates are most of it.
+3. **State (2026-11-29, `modern_decks`): 6,366 seats, no new ones; 5,973 / 6,366 residual-free.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: a 30-minute pod hang (the loop probe's exponential copy chain), the Scute Swarm stack-walk memo, CR 700.2a "choose one that hasn't been chosen" chosen on the stack for every seat (ENGINE_BACKLOG `modern_decks`).
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=<action>` prints every action from there. A game past `CRAB_POD_SLOW` seconds (default 20) prints a `slow game` replay line; a game that never finishes prints nothing — gdb the worker and read its `POD_GAME` thread-local (recipe: ENGINE_BACKLOG `modern_decks`).
+5. **Sweeps this run** (release): 29740 × 2..8 × 500, 29741-29743 and 29750-29751 × 2..8 × 1,000 = 38,500 games, 0 panics, 1 hang (fixed). Closing engine `b01c653da`, 29750-29751: 9 / 14,000 undecided (0.064 %: 6 draws, 3 token-engine board caps); slowest decided game 87 s (8 seats, `--pod-decks 2678,3080,5967,4784,1374,2603,3560,2741 --seed 29751 --first 119`, not profiled). Gates: suite 29,780 / 0; workspace clippy 0 (74 min, `-j 2`); `--bench` 196,176 identical, cube / sos / sealed identical, `thread_determinism ok` (PERF `modern_decks`). **Next seed 29760.**
+6. **Next decks:** rerun the singles scan **after 2026-11-30** for the Secret Lair Dune commanders (Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix). Zero-gap pairs stay unseated by convention. Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. **Next rules lead:** the same CR 700.2b shape for "choose up to N" triggers (Hawkeye, The Ruinous Wrecking Crew — modes picked as they resolve); `game/unchosen_mode.rs` is the pattern (headless at `push_stack`, prompting seats from the trigger queue).
+8. **Residual lane:** `scripts/pod_residuals.py --rank` — choice-exposure rows (Hawkeye 8, Battletide Alchemist 8, Mikey & Don 6), Invasion of Ikoria 6, Obsidian Battle-Axe. Real-play: Chief Montgomery Scott (`PutFromHandOntoBattlefield` has 131 constructors — a pre-entry counter rider wants a wrapper effect, not a field), Kraven, Aragorn. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+9. **Stall lead:** token-engine board caps (Saprolings under Doubling Season + Parallel Lives, mandatory upkeep triggers — `--pod-decks 5591,3685,6236,5197,5343,2890 --seed 29741 --first 511`, 230 s). Perf lead: `available_mana` → `granted_abilities_of` per bot action on a ~500-permanent board (PERF's Scute Swarm entry).
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks`).
+
 ## FIXED 2026-11-29 (Commander run, `modern_decks`) — a 30-minute pod hang, CR 700.2a unchosen modes, a board-gate memo
 
 No seats. Sweeps (release): 29740 × 2..8 × 500 (start engine), 29741 × 2..8 × 1,000 (memo engine; the 3-seat block hung),

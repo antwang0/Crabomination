@@ -3136,6 +3136,23 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-29 (Commander run, `modern_decks` third) — guardrail; CR 700.2b push-time multi-modes, two bot / SBA caps
+
+Touched shared paths: `drain_trigger_queue_from` tests each queued trigger for a top-level `If` / `ChooseN` /
+`ChooseUpToN` (`settle_modal_instead`, `settle_multimode_trigger`: one `matches!` each when it isn't one); the
+`ChooseN` / `ChooseUpToN` arms compare `ctx.mode` to a sentinel; `push_reflexive_trigger` one more `matches!`; the
+orphan-Aura sweep reads `is_token` after `attaches_itself()`; `decide_optional_trigger` one more `PayMana` guard arm
+(Commander-only thresholds). `release`, 4-core box, against the previous row's recorded numbers:
+
+```
+--bench          decisions 196,176 / 0 stalls — identical at e9531e7f2, 3d63d7dbf, 6c1d36006, 941cb8ce6; determinism ok
+games_per_s      374.5 378.6 391.0 (e9531) / 403.9 (3d63d) / 390.1 (6c1d3) / 364.3 (941cb) — noise (prev. row 318.0)
+pools            --decks cube / sos / sealed --games 150: identical at every build (575,054 / 367,916 / 885,064)
+pod (8 seats)    --pod-decks 1517,5361,4793,5755,1786,1492,3386,839 --seed 29761 --first 748: action cap (30,927 actions,
+                 8.7 s) -> decided (10,468, 1.1 s)
+pod (8 seats)    --pod-decks 3868,617,6055,842,5145,4489,351,5371 --seed 29761 --first 646: board cap -> decided (0.1 s)
+```
+
 ### 2026-11-29 (Commander run, `modern_decks`) — guardrail; a board-gate memo, CR 700.2a push-time modes, a probe exit
 
 Touched shared paths: `pending_stack_tokens` reads through `token_scale_memo` (one more `Option<i64>` in the memo
@@ -20874,6 +20891,16 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-11-29 — a Dualcaster Mage copy board's combat: 10.7 s attack decision, 20 s damage (Commander only)
+
+`--commander --seats 6 --pod-decks 2200,2111,6234,5390,5581,3445 --seed 29763 --first 465 --games 1 --threads 1`,
+`release` (`6c1d36006`): **81.5 s**, decided at turn 35 in 11,265 actions. A Dualcaster Mage + Face Yourself chain
+put 832 items on the stack (8,000 actions of resolution, ~1 s) and left hundreds of Dualcaster tokens; seat 5's
+`DeclareAttackers` took 10.7 s to choose and the combat-damage step 20.2 s (one seat to -1,576 life). 5 gdb samples
+during the damage step, all in `fire_combat_damage_triggers` ← `fire_combat_damage_to_player_triggers` ←
+`deal_combat_damage_to_target`: per attacker, the bystander phases walk the board, so the step is O(attackers ×
+battlefield) with a non-trivial body. Not built (guardrail run).
 
 ### 2026-11-28 — Scute Swarm landfall stacks 2,364 triggers in one main phase: 86 s for one 2-seat game (Commander only)
 
