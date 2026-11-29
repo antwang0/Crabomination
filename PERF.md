@@ -3136,6 +3136,22 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-29 (Commander run, `modern_decks`) — guardrail; a board-gate memo, CR 700.2a push-time modes, a probe exit
+
+Touched shared paths: `pending_stack_tokens` reads through `token_scale_memo` (one more `Option<i64>` in the memo
+tuple); `push_stack` tests every pushed trigger for a top-level `ChooseUnchosenMode*` (`game/unchosen_mode.rs`);
+`resolve_probe_inner` checks stack depth / board size per pass (Commander seats only). `release`, 4-core box, A =
+`4975c7b1d` (the run's start) vs B = `6ae35705f`:
+
+```
+--bench          decisions 196,176 / 613.0 / 0 stalls — identical (A and B); determinism ok;
+                 thread_determinism ok (3 vs 1)
+games_per_s      A 269.6 347.2 374.8 / B 336.4 358.3 (interleaved, idle box) — noise
+pools            --decks cube / sos / sealed --games 150: identical (575,054 / 367,916 / 885,064 decisions)
+pod (2 seats)    --pod-decks 5049,4574 --seed 29732 --first 48: 91.6 s -> 50.4 s, same 8,514 actions
+pod (3 seats)    --pod-decks 2162,6234,3064 --seed 29741 --first 52: hung > 30 min -> decided (1.8 s debug)
+```
+
 ### 2026-11-28 (Commander run, `01WRuXc3Nf`) — guardrail; cube-card fixes, one event-scope arm, a bot screen
 
 Touched shared paths: one `EventScope` match arm (`OpponentAttackerUnblockedAttackingYou`); Gonti's grant reads its
