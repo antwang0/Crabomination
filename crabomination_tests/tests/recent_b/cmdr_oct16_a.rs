@@ -879,17 +879,21 @@ fn polukranos_transforms_and_leaves_two_hydras() {
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Phyrexian Hydra").count(), 2);
 }
 
-/// Patch Up returns up to three creature cards whose mana values total 3 or
-/// less: two two-drops can't both come.
+/// CR 601.2c — Patch Up's "up to three target creature cards with total mana
+/// value 3 or less" is a target restriction: an over-budget set is rejected
+/// at cast, a fitting one returns exactly the named cards.
 #[test]
-fn patch_up_respects_the_total_mana_value() {
+fn patch_up_targets_within_the_total_mana_value() {
     let mut g = pod(2);
-    g.add_card_to_graveyard(0, catalog::llanowar_elves());
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let elves = g.add_card_to_graveyard(0, catalog::llanowar_elves());
+    let bears = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let other = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::patch_up());
-    cast(&mut g, spell);
-    assert_eq!(g.battlefield.iter().filter(|c| c.controller == 0).count(), 2, "elves + one bears");
+    let t = Target::Permanent;
+    assert!(cast_with(&mut g, spell, Some(t(elves)), vec![t(bears), t(other)]).is_err(), "1 + 2 + 2 > 3");
+    cast_with(&mut g, spell, Some(t(elves)), vec![t(other)]).expect("1 + 2 fits");
+    assert!(g.battlefield_find(elves).is_some() && g.battlefield_find(other).is_some());
+    assert!(g.battlefield_find(bears).is_none(), "not targeted");
 }
 
 /// Korlash's grandeur: discard another Korlash to put two Swamps onto the

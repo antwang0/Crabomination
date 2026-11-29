@@ -1168,9 +1168,8 @@ fn saga(name: &'static str, mana: ManaCost, chapters: Vec<(u32, Effect)>) -> Car
 
 /// Fall of the Impostor — {1}{G}{W} Saga. I, II — a +1/+1 counter on up to
 /// one target creature. III — exile a creature with the greatest power among
-/// creatures target opponent controls. Approximation: a power tie exiles the
-/// first in battlefield order rather than your choice. (Sigurd, Jarl of
-/// Ravensthorpe.)
+/// creatures target opponent controls; you choose among creatures tied for it
+/// (CR 608.2d). (Sigurd, Jarl of Ravensthorpe.)
 pub fn fall_of_the_impostor() -> CardDefinition {
     use crate::mana::g;
     let pump = Effect::OptionalTargets {
@@ -1191,12 +1190,14 @@ pub fn fall_of_the_impostor() -> CardDefinition {
                 3,
                 Effect::TargetPlayerThen {
                     filter: R::OpponentPlayer,
-                    then: Box::new(Effect::Exile {
-                        what: Selector::TakeGreatestPower {
-                            inner: Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature }),
-                            count: Box::new(Value::ONE),
+                    then: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::ControlledBy {
+                            who: PlayerRef::Target(0),
+                            filter: R::Creature.and(R::HasGreatestPowerAmongControlled(Box::new(R::Creature))),
                         },
-                    }),
+                        PlayerRef::You,
+                        Effect::Exile { what: crate::effect::shortcut::chosen_one() },
+                    )),
                 },
             ),
         ],

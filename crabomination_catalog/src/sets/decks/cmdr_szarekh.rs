@@ -769,7 +769,8 @@ pub fn technomancer() -> CardDefinition {
 }
 
 /// The War in Heaven — Saga: draw three and lose 3; mill three; return up to
-/// three creature cards (total MV 8 or less) as necrodermis artifacts.
+/// three target creature cards with total mana value 8 or less as necrodermis
+/// artifacts (CR 601.2c, `R::SlotsTotalManaValueAtMost`).
 pub fn the_war_in_heaven() -> CardDefinition {
     CardDefinition {
         name: "The War in Heaven",
@@ -787,18 +788,23 @@ pub fn the_war_in_heaven() -> CardDefinition {
             (2, mill(3)),
             (
                 3,
-                Effect::Seq(vec![
-                    Effect::MoveWithinTotalManaValue {
-                        from: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Any },
-                        filter: R::Creature,
-                        cap: Value::Const(8),
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                        max_count: Some(3),
-                        by_power: false,
-                    },
-                    Effect::AddCounter { what: Selector::LastMoved, kind: CounterType::Necrodermis, amount: Value::ONE },
-                    Effect::AddCardTypeIndefinitely { what: Selector::LastMoved, card_type: CardType::Artifact, until_eot: false },
-                ]),
+                Effect::ApplyToTargets {
+                    max_targets: 3,
+                    min_targets: 0,
+                    filter: R::Creature.and(R::InYourGraveyard).and(R::SlotsTotalManaValueAtMost(8)),
+                    effect: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: Selector::Target(0),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        },
+                        Effect::AddCounter { what: Selector::Target(0), kind: CounterType::Necrodermis, amount: Value::ONE },
+                        Effect::AddCardTypeIndefinitely {
+                            what: Selector::Target(0),
+                            card_type: CardType::Artifact,
+                            until_eot: false,
+                        },
+                    ])),
+                },
             ),
         ],
         ..Default::default()

@@ -31,6 +31,8 @@ fn pick_is_gain(e: &Effect) -> bool {
         | Effect::CastImmediateAnyManaType { .. } => true,
         // The pick is the model the rest copy (Sakashima's Will): the best one.
         Effect::BecomeCopyOfFor { source: Selector::SeparatedPile { chosen: true }, .. } => true,
+        // The pick deals the damage (Crush Underfoot's Giant): the biggest one.
+        Effect::DealDamageEqualToPower { source: Selector::SeparatedPile { chosen: true }, .. } => true,
         Effect::Move { to, .. } => matches!(
             to,
             ZoneDest::Hand(PlayerRef::You | PlayerRef::OwnerOfMoved)

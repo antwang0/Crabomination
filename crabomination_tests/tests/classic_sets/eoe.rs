@@ -3388,7 +3388,7 @@ fn scout_for_survivors_reanimates_with_counters() {
     g.players[0].mana_pool.add(Color::White, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![bear])]));
-    cast(&mut g, id);
+    cast_at(&mut g, id, crabomination::game::types::Target::Permanent(bear));
     let b = g.battlefield_find(bear).expect("bear reanimated");
     assert_eq!(b.counter_count(CounterType::PlusOnePlusOne), 1, "enters with a +1/+1 counter");
 }
