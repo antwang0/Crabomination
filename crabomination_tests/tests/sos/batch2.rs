@@ -737,6 +737,25 @@ fn heated_argument_skips_rider_when_declining() {
     assert!(g.players[0].graveyard.iter().any(|c| c.definition.name == "Lightning Bolt"));
 }
 
+/// "If you do" — with nothing in your graveyard there is nothing to exile,
+/// so no 2 damage. The rider used to say yes to an empty exile and deal it.
+#[test]
+fn heated_argument_with_an_empty_graveyard_deals_no_rider_damage() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let id = g.add_card_to_hand(0, catalog::heated_argument());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    let p1_life = g.players[1].life;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, p1_life);
+}
+
 // ── End of the Hunt ─────────────────────────────────────────────────────────
 
 #[test]
