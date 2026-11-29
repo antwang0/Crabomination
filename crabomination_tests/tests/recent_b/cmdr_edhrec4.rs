@@ -1006,6 +1006,33 @@ fn elemental_teachings_splits_four_lands() {
     assert_eq!(g.players[0].library.len(), 1, "one Forest is left: names differ");
 }
 
+/// CR 608.2d — Elemental Teachings asks both seats: the caster finds three
+/// lands, the opponent picks the two for the graveyard, the third enters.
+#[test]
+fn elemental_teachings_asks_the_searcher_and_the_opponent() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod(2);
+    g.players[0].library.clear();
+    let ids: Vec<_> = [catalog::island(), catalog::mountain(), catalog::plains(), catalog::forest()]
+        .into_iter()
+        .map(|d| g.add_card_to_library(0, d))
+        .collect();
+    let (island, mountain, plains) = (ids[0], ids[1], ids[2]);
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Cards(vec![island, mountain, plains]),
+        DecisionAnswer::Cards(vec![island, plains]),
+    ]));
+    let et = g.add_card_to_hand(0, catalog::elemental_teachings());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell { card_id: et, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(mountain).is_some_and(|c| c.tapped), "the one the opponent left");
+    let gy: Vec<_> = g.players[0].graveyard.iter().map(|c| c.id).filter(|id| [island, plains].contains(id)).collect();
+    assert_eq!(gy.len(), 2);
+    assert_eq!(g.players[0].library.len(), 1, "the Forest was not picked");
+}
+
 /// Overwhelming Victory: 5 damage to a 2/2 is 3 excess — each creature you
 /// control gets +3/+0 and trample.
 #[test]

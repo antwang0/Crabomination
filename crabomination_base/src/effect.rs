@@ -10725,8 +10725,8 @@ pub enum Effect {
     /// Search library (and graveyard with `graveyard`) for up to `count`
     /// differently named `filter` cards (mana value ≤ X with `mv_at_most_x`); an
     /// opponent sends two to `denied`, the rest to `rest` (Ecological
-    /// Appreciation). Auto: priciest in library order; opponent denies the first
-    /// two.
+    /// Appreciation). Both picks are asked (CR 608.2d); headless, the searcher
+    /// takes the priciest and the opponent denies the two biggest.
     SearchSplitWithOpponent {
         count: u32,
         filter: SelectionRequirement,

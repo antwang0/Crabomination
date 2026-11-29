@@ -765,6 +765,7 @@ fn no_shipped_card_nests_two_answer_log_arms() {
         "SacrificeSourceUnlessReturn",
         "SacrificeSourceUnlessSacrifice",
         "SacrificeSourceUnlessSacrificeTotalPower",
+        "SearchSplitWithOpponent",
         "SeparateIntoPiles",
         "TemptingOffer",
         "TransmuteArtifact",
