@@ -1222,8 +1222,11 @@ impl Effect {
             | Effect::RevealTopTakeNamedExileRest { .. }
             | Effect::EachPlayerKeepsOneOfEachBasicTypeSacrificesRest
             | Effect::ChoosePerDistinctPower { .. } => false,
-            Effect::ChooseOneAmong { what, chooser, .. } | Effect::ChooseSomeAmong { what, chooser, .. } => {
-                sel_has_target(what) || player_has_target(chooser)
+            // The picked / unpicked bodies run on the enclosing targets
+            // (`run_piles_then_clear`): Crush Underfoot's "target creature".
+            Effect::ChooseOneAmong { what, chooser, chosen, other }
+            | Effect::ChooseSomeAmong { what, chooser, chosen, other, .. } => {
+                sel_has_target(what) || player_has_target(chooser) || chosen.requires_target() || other.requires_target()
             }
             Effect::ChoosePerManaValue { what, .. } => sel_has_target(what),
             // The body's targets are the bound objects, not chosen at cast.
@@ -6174,9 +6177,11 @@ impl Effect {
                 Effect::DoubleLife { who } => sel_find(who, slot),
                 Effect::GrantChosenTypeLandwalk { what }
                 | Effect::BidLifeToCounterTargetSpell { what } => sel_find(what, slot),
-                Effect::ChooseOneAmong { what, chooser, .. } | Effect::ChooseSomeAmong { what, chooser, .. } => {
-                    sel_find(what, slot).or_else(|| pref_find(chooser, slot))
-                }
+                Effect::ChooseOneAmong { what, chooser, chosen, other }
+                | Effect::ChooseSomeAmong { what, chooser, chosen, other, .. } => sel_find(what, slot)
+                    .or_else(|| pref_find(chooser, slot))
+                    .or_else(|| eff_find(chosen, slot, mode, kicked))
+                    .or_else(|| eff_find(other, slot, mode, kicked)),
                 Effect::ChoosePerManaValue { what, .. } => sel_find(what, slot),
                 Effect::WithTargets { what, .. } => sel_find(what, slot),
                 Effect::OpponentVetoesOne { what, .. } => sel_find(what, slot),
