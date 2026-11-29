@@ -354,17 +354,19 @@ pub fn zuko_conflicted() -> CardDefinition {
 }
 
 /// Jaws of Stone — {5}{R} sorcery. X damage divided as you choose among any
-/// number of targets, X the number of Mountains you control as you cast it.
+/// number of targets, X the number of Mountains you control as you cast it
+/// (`x_as_cast`).
 pub fn jaws_of_stone() -> CardDefinition {
     CardDefinition {
         name: "Jaws of Stone",
         cost: cost(&[generic(5), r()]),
         card_types: vec![CardType::Sorcery],
+        x_as_cast: Some(Value::count(Selector::ControlledBy {
+            who: PlayerRef::You,
+            filter: R::HasLandType(LandType::Mountain),
+        })),
         effect: Effect::DealDamageDivided {
-            total: Value::count(Selector::ControlledBy {
-                who: PlayerRef::You,
-                filter: R::HasLandType(LandType::Mountain),
-            }),
+            total: Value::XFromCost,
             filter: R::Any,
             max_targets: 8,
             retaliate_to_source: false,

@@ -11348,6 +11348,15 @@ impl GameState {
                 return Err(GameError::SelectionRequirementViolated);
             }
         }
+        // CR 601.2b — "X can't be greater than …" (Winter's Chill).
+        if let Some(max) = &card.definition.x_max {
+            let ctx = crate::game::effects::EffectContext::for_trigger(card.id, p, None, 0);
+            if x_value.unwrap_or(0) > self.evaluate_value(max, &ctx).max(0) as u32 {
+                cast_census::rollback(line!());
+                self.players[p].hand.push(card);
+                return Err(GameError::SelectionRequirementViolated);
+            }
+        }
 
         // CR 601.2b — additional cast costs ("As an additional cost to cast
         // this spell, sacrifice / discard …"). Validate payability up front
