@@ -186,17 +186,20 @@ fn solid_ground_adds_a_counter() {
 #[test]
 fn cracked_earth_technique_bends_twice() {
     let mut g = pod(2);
-    let land = ready(&mut g, 0, catalog::forest());
-    ready(&mut g, 0, catalog::forest());
+    let a = ready(&mut g, 0, catalog::forest());
+    let b = ready(&mut g, 0, catalog::forest());
     let life = g.players[0].life;
     let c = g.add_card_to_hand(0, catalog::cracked_earth_technique());
-    // CR 701.66a — earthbend targets a land you control; the cast names it.
-    cast(&mut g, c, &[perm(land)]).expect("cast");
+    // CR 701.66a / 115.3 — each earthbend targets its own land you control.
+    cast(&mut g, c, &[perm(a), perm(b)]).expect("cast");
     assert_eq!(g.players[0].life, life + 3);
-    // CR 115.3 — each earthbend has its own target; the same land may be
-    // chosen for both.
-    let counters: u32 = g.battlefield.iter().map(|c| c.counter_count(CounterType::PlusOnePlusOne)).sum();
-    assert_eq!(counters, 6, "two earthbend 3s");
+    for land in [a, b] {
+        assert_eq!(g.battlefield_find(land).unwrap().counter_count(CounterType::PlusOnePlusOne), 3);
+    }
+    // The same land may be chosen for both.
+    let c = g.add_card_to_hand(0, catalog::cracked_earth_technique());
+    cast(&mut g, c, &[perm(a), perm(a)]).expect("cast at one land twice");
+    assert_eq!(g.battlefield_find(a).unwrap().counter_count(CounterType::PlusOnePlusOne), 9);
 }
 
 /// Verdant Kraken: every player's upkeep makes you a Forest Tentacle, and a
