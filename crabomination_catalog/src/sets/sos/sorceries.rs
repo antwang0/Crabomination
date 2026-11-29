@@ -495,30 +495,20 @@ pub fn grapple_with_death() -> CardDefinition {
 
 /// Pull from the Grave — {2}{B} Sorcery.
 /// "Return up to two target creature cards from your graveyard to your
-/// hand. You gain 2 life."
-///
-/// Approximation (SOS pool, frozen): the two cards are the caster's pick as it
-/// resolves (`MoveChosen`), not targeted on cast — a graveyard exile in response
-/// can't fizzle it. The lifegain resolves regardless.
+/// hand. You gain 2 life." Targeted on cast (CR 601.2c): with every chosen
+/// target gone it does nothing (CR 608.2b).
 pub fn pull_from_the_grave() -> CardDefinition {
-    use crate::card::Zone;
     use crate::effect::ZoneDest;
     CardDefinition {
         name: "Pull from the Grave",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            // Player-chosen "up to two" (MoveChosen; auto maximizes).
-            Effect::MoveChosen {
-                from: Selector::CardsInZone {
-                    who: PlayerRef::You,
-                    zone: Zone::Graveyard,
-                    filter: SelectionRequirement::Creature,
-                },
-                filter: None,
-                count: Value::Const(2),
-                up_to: true,
-                to: ZoneDest::Hand(PlayerRef::You),
+            Effect::ApplyToTargets {
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::InYourGraveyard),
+                max_targets: 2,
+                min_targets: 0,
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
             },
             Effect::GainLife {
                 who: Selector::You,

@@ -338,38 +338,51 @@ fn send_in_the_pest_discards_and_creates_token() {
         "Pest token should be created");
 }
 
+/// CR 601.2c / 608.2b — Pull from the Grave targets its two creature cards
+/// on cast (the land isn't a legal target); with both gone before it
+/// resolves it does nothing, the lifegain included. It used to pick at
+/// resolution, so it couldn't be answered.
 #[test]
-fn pull_from_the_grave_returns_up_to_two_creatures_and_gains_life() {
-    // Selector::Take(_, 2) should pull at most two creature cards from
-    // your graveyard back to your hand. Lands sitting next to them
-    // should be left untouched (filter is `Creature`).
-    let mut g = two_player_game();
-    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    let bear2 = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    let bear3 = g.add_card_to_graveyard(0, catalog::grizzly_bears());
-    let _land = g.add_card_to_graveyard(0, catalog::forest());
-
-    let id = g.add_card_to_hand(0, catalog::pull_from_the_grave());
-    g.players[0].mana_pool.add(Color::Black, 1);
-    g.players[0].mana_pool.add_colorless(2);
-    let life_before = g.players[0].life;
-
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
-    })
-    .expect("Pull from the Grave castable for {2}{B}");
+fn pull_from_the_grave_targets_up_to_two_creatures_and_gains_life() {
+    let setup = || {
+        let mut g = two_player_game();
+        let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        let bear2 = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        let land = g.add_card_to_graveyard(0, catalog::forest());
+        let id = g.add_card_to_hand(0, catalog::pull_from_the_grave());
+        g.players[0].mana_pool.add(Color::Black, 1);
+        g.players[0].mana_pool.add_colorless(2);
+        (g, id, bear, bear2, land)
+    };
+    let (mut g, id, bear, bear2, land) = setup();
+    let cast = |g: &mut GameState, t: Vec<Target>| {
+        g.perform_action(GameAction::CastSpell {
+            card_id: id, target: t.first().cloned(), additional_targets: t[1..].to_vec(), mode: None, x_value: None,
+        })
+    };
+    assert!(cast(&mut g, vec![Target::Permanent(land)]).is_err(), "a land is no legal target");
+    cast(&mut g, vec![Target::Permanent(bear), Target::Permanent(bear2)]).expect("cast");
     drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == bear) && g.players[0].hand.iter().any(|c| c.id == bear2));
+    assert_eq!(g.players[0].life, 22, "gains 2 life");
 
-    let creatures_in_hand = g.players[0]
-        .hand
-        .iter()
-        .filter(|c| c.id == bear || c.id == bear2 || c.id == bear3)
-        .count();
-    assert_eq!(creatures_in_hand, 2, "Exactly two creatures should be returned");
-    // The land in the graveyard should NOT have been moved to hand.
-    assert!(g.players[0].graveyard.iter().any(|c| c.definition.name == "Forest"),
-        "Land in gy is not affected by the creature filter");
-    assert_eq!(g.players[0].life, life_before + 2, "Gains 2 life");
+    let (mut g, id, bear, bear2, _) = setup();
+    let cast = |g: &mut GameState, t: Vec<Target>| {
+        g.perform_action(GameAction::CastSpell {
+            card_id: id, target: t.first().cloned(), additional_targets: t[1..].to_vec(), mode: None, x_value: None,
+        })
+    };
+    cast(&mut g, vec![Target::Permanent(bear), Target::Permanent(bear2)]).expect("cast");
+    for b in [bear, bear2] {
+        let exile = crabomination::effect::Effect::Move {
+            what: crabomination::effect::Selector::Target(0),
+            to: crabomination::effect::ZoneDest::Exile,
+        };
+        let ctx = crabomination::game::effects::EffectContext::for_ability(b, 1, Some(Target::Permanent(b)));
+        g.resolve_effect(&exile, &ctx).expect("exile");
+    }
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 20, "every target gone: no lifegain");
 }
 
 #[test]
