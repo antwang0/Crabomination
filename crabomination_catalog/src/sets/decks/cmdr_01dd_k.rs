@@ -785,8 +785,7 @@ pub fn realm_razer() -> CardDefinition {
     }
 }
 
-/// Out of Bounds — {3}{U} instant. Assist. Counter target spell. (Assist —
-/// another player paying up to {3} of the cost — is not modeled.)
+/// Out of Bounds — {3}{U} instant. Assist (CR 702.132). Counter target spell.
 pub fn out_of_bounds() -> CardDefinition {
     CardDefinition {
         keywords: vec![crate::card::Keyword::Assist],
