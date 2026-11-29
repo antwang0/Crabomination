@@ -1055,6 +1055,7 @@ fn card_has_draw_static(c: &CardInstance) -> bool {
                 | S::ReplaceDrawWithGraveyardReturn
                 | S::ChainsOfMephistopheles
                 | S::EmptyHandDrawBonus { .. }
+                | S::DrawsPlusOneWithHandAtMost { .. }
                 | S::DrawsRevealedTaxed { .. }
                 | S::DrawsRevealedOthersMayPayLifeToBin { .. }
                 | S::OpponentExtraDrawsRedirected

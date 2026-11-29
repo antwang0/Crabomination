@@ -920,13 +920,18 @@ impl GameState {
                         }
                         // CR 504.1 — the turn-based draw-step draw is exempt from
                         // Notion Thief's redirect ("except the first one they draw").
+                        let bonus = self.draw_plus_bonus(p);
                         self.in_turn_based_draw = true;
                         // CR 104.3c (or the Lab-Man win override), armed inside
                         // the helper and ONLY for a draw that was attempted: a
                         // draw the board skips (a per-turn cap, Omen Machine)
                         // never became one. Game-over check happens inside SBA.
-                        let drew = self.draw_one_or_deck(p, &mut events);
+                        let mut drew = self.draw_one_or_deck(p, &mut events);
                         self.in_turn_based_draw = false;
+                        // CR 614.1a — Quantum Riddler's "that many plus one".
+                        for _ in 0..bonus {
+                            drew = drew && self.draw_one_or_deck(p, &mut events);
+                        }
                         if !drew {
                             self.check_state_based_actions_into(&mut events);
                             if self.is_game_over() {
@@ -950,7 +955,7 @@ impl GameState {
                                         )
                                     })
                                 });
-                            if holds && !self.draw_one_or_deck(q, &mut events) {
+                            if holds && !self.draw_n(q, 1, &mut events) {
                                 self.check_state_based_actions_into(&mut events);
                                 if self.is_game_over() {
                                     return Ok(events);

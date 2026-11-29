@@ -5716,11 +5716,7 @@ impl GameState {
                 .any(|s| matches!(s.effect, crate::effect::StaticEffect::PreventDamageToSelfSourceControllerDraws))
         }) {
             if let Some(p) = source.and_then(|s| self.damage_source_controller(s)) {
-                for _ in 0..dealt {
-                    if !self.draw_one_or_deck(p, events) {
-                        break;
-                    }
-                }
+                self.draw_n(p, dealt as usize, events);
             }
             return true;
         }

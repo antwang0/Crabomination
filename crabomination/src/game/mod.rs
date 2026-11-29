@@ -22397,7 +22397,7 @@ impl GameState {
             return Ok(events);
         }
         // Draw a card (Dredge can replace this draw, CR 702.52).
-        self.draw_one_or_deck(seat, &mut events);
+        self.draw_n(seat, 1, &mut events);
         Ok(events)
     }
 
@@ -31250,7 +31250,7 @@ impl GameState {
                         if let Some(card) = self.commander_zone_redirect(card, crate::card::Zone::Hand, crate::card::Zone::Library) {
                             self.players[target_player].library.push(card);
                         }
-                        self.draw_one_or_deck(target_player, &mut events);
+                        self.draw_n(target_player, 1, &mut events);
                     }
                 }
                 Ok(events)
@@ -31532,7 +31532,7 @@ impl GameState {
                         self.discard_card(who, cid, &mut events);
                     }
                     None => {
-                        self.draw_one_or_deck(namer, &mut events);
+                        self.draw_n(namer, 1, &mut events);
                     }
                 }
                 Ok(events)
@@ -36216,6 +36216,7 @@ fn static_effect_to_effects(
             | StaticEffect::ControllerDrawsDoubledIf { .. }
             // Consulted directly in `draw_one`; no continuous-layer effect.
             | StaticEffect::EmptyHandDrawBonus { .. }
+            | StaticEffect::DrawsPlusOneWithHandAtMost { .. }
             // Notion Thief — consulted in `draw_one` via `notion_thief_for_draw`.
             | StaticEffect::OpponentExtraDrawsRedirected
             // Varolz — surfaced as granted graveyard abilities, not a layer.
