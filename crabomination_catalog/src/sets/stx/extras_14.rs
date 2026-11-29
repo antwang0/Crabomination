@@ -621,7 +621,7 @@ pub fn professors_warning() -> CardDefinition {
                 amount: Value::Const(1),
             },
             Effect::GrantKeyword {
-                what: target(),
+                what: target_filtered(SelectionRequirement::Creature),
                 keyword: Keyword::Indestructible,
                 duration: Duration::EndOfTurn,
             },

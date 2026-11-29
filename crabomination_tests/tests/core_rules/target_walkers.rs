@@ -330,6 +330,55 @@ fn every_targeting_spell_or_ability_says_what_it_targets() {
     );
 }
 
+/// CR 700.2 / 601.2c — each mode of a modal spell or ability that needs a target
+/// says what it targets. `every_targeting_spell_or_ability_says_what_it_targets`
+/// reads the whole body, and a modal body's `primary_target_filter` is its
+/// *first* filtered mode's, so a later mode with a bare `Target(0)` hid behind
+/// it and enumerated against `Any`: Professor's Warning's "target creature gains
+/// indestructible" offered a land, Healing Salve's "target player gains 3 life"
+/// a permanent. Same scope as that invariant (spell / activated / loyalty), per
+/// mode of a top-level `ChooseMode` / `ChooseModesCast` / `ChooseN` / `Escalate`.
+#[test]
+fn every_targeting_mode_says_what_it_targets() {
+    use crabomination::effect::Effect;
+    const SPELL_TARGETING: [&str; 4] = ["CounterSpell", "CounterAbility", "CounterUnlessPaid", "CounterSpellToZone"];
+    let mut bad: Vec<String> = Vec::new();
+    let mut covered = 0usize;
+    for factory in catalog::all_known_factories() {
+        let def: CardDefinition = factory();
+        let mut bodies: Vec<&Effect> = vec![&def.effect];
+        bodies.extend(def.activated_abilities.iter().map(|a| &a.effect));
+        bodies.extend(def.loyalty_abilities.iter().map(|l| &l.effect));
+        for body in bodies {
+            let (Effect::ChooseMode(modes)
+            | Effect::ChooseModesCast { modes, .. }
+            | Effect::ChooseN { modes, .. }
+            | Effect::Escalate { modes, .. }) = body
+            else {
+                continue;
+            };
+            for (i, m) in modes.iter().enumerate() {
+                if !m.requires_target() {
+                    continue;
+                }
+                covered += 1;
+                let json = serde_json::to_value(m).expect("Effect serializes");
+                let root = match &json {
+                    Value::Object(o) => o.keys().next().cloned().unwrap_or_default(),
+                    _ => "?".to_string(),
+                };
+                if m.primary_target_filter().is_none() && !SPELL_TARGETING.contains(&root.as_str()) {
+                    bad.push(format!("{} mode {i}: Effect::{root}", def.name));
+                }
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{} modes need a target and name no filter:\n  {}", bad.len(), bad.join("\n  "));
+    assert!(covered >= 300, "only {covered} targeting modes — the invariant has gone vacuous");
+}
+
 /// The picker and the CR 608.2b checker aim at one slot, so they must not
 /// disagree about it.
 ///

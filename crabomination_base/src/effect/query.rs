@@ -5147,6 +5147,9 @@ impl Effect {
                 | Value::NotedCreatureTypesOf(s)
                 | Value::LoyaltyOf(s) => sel_find(s, slot),
                 Value::CountersOn { what, .. } => sel_find(what, slot),
+                // Nexus Mentality: "draw a card for each counter removed" from
+                // target nonland permanent — the slot's only mention.
+                Value::TotalCountersOn { what } => sel_find(what, slot),
                 // Arithmetic combinators can wrap a target-bearing value
                 // (Polliwallop: `Times(PowerOf(slot 0), 2)`). Descend both arms.
                 Value::Times(a, b) | Value::Diff(a, b) | Value::Min(a, b) | Value::Max(a, b) => {
@@ -5781,6 +5784,9 @@ impl Effect {
                 | Effect::TopOfGraveyardToLibraryTop { who, .. }
                 | Effect::LookTopMayPayLifeToBin { who, .. }
                 | Effect::DiscardUnlessKind { who, .. }
+                // "Target player searches their library and/or graveyard"
+                // (Auditore Ambush's second mode).
+                | Effect::SearchZones { who, .. }
                 // `requires_target` counts these (`player_has_target`); a slot
                 // read through `ControllerOf(TargetFiltered)` carries its own
                 // filter ("target opponent loses the game" — Mirrodin
@@ -5800,6 +5806,9 @@ impl Effect {
                 | Effect::SilencePlayersUntilTheirNextTurn { who }
                 | Effect::NextDrawThisTurnBecomesImpulse { who }
                 | Effect::YouAndPlayerChooseTheirPermanentsToSacrifice { who, .. } => pref_find(who, slot),
+                // "Look at the top three cards of target player's library"
+                // (Dimir Charm's third mode).
+                Effect::LookTopKeepOneRestToGraveyard { who: Some(who), .. } => pref_find(who, slot),
                 Effect::WaiveShroudForPlayerThisTurn { player } => {
                     pref_find(player, slot)
                 }
