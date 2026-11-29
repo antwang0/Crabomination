@@ -639,6 +639,9 @@ No seats; clean decks 6,002 → 6,018 / 6,366 (`pod_residuals.py --summary`). Se
   a modal body's first filtered mode, so a later bare-slot mode enumerated against `Any`. Five: Auditore Ambush
   (`SearchZones` arm), Dimir Charm (`LookTopKeepOneRestToGraveyard`), Nexus Mentality (`Value::TotalCountersOn`),
   Suncleanser (`RemoveAllPlayerCounters`; target opponent), Professor's Warning (target creature).
+- ✅ **Bot: a mode whose settled board passes the gate ranks last** (`decide_mode_by_outcome`, a `settle_answer_plus`
+  term): Ghalta and Mavren's "X Vampires" under Mondrak + Parallel Lives + Elspeth made 952 mid-attack, an attack that
+  was already lethal (`--seats 8 --pod-decks 3030,4833,4156,5805,967,5883,2448,1408 --seed 29781 --first 428`).
 - ✅ **Deputy of Detention** exiles the target's controller's same-named nonland permanents too (`Selector::Except`
   twice = an intersection with `SharingNameWith`).
 - ✅ Residuals: Hide in Plain Sight looks at five and cloaks the two chosen (cube card); Ashnod's Intervention's exile

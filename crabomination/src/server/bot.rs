@@ -8419,16 +8419,23 @@ fn decide_target_by_outcome(
     }
 }
 
+/// A mid-resolution modal by settled outcome. A mode whose settled board passes
+/// the board gate ranks below every mode that doesn't: Ghalta and Mavren's "X
+/// Vampires" under Mondrak and Parallel Lives made 952 of them mid-attack, an
+/// attack that was already lethal (8 seats, `--pod-decks
+/// 3030,4833,4156,5805,967,5883,2448,1408 --seed 29781 --first 428`). Duel boards
+/// never reach the gate.
 fn decide_mode_by_outcome(
     state: &GameState,
     seat: usize,
     num_modes: usize,
     w: &EvalWeights,
 ) -> usize {
+    let overflow = |g: &GameState| if g.battlefield.len() > crate::recommend::BOARD_GATE { -100_000_000 } else { 0 };
     let mut best: Option<(i32, usize)> = None;
     for m in 0..num_modes {
         let Some(score) =
-            settle_answer(state, seat, w, crate::decision::DecisionAnswer::Mode(m))
+            settle_answer_plus(state, seat, w, crate::decision::DecisionAnswer::Mode(m), &|_| None, &overflow)
         else {
             continue;
         };
@@ -36685,6 +36692,36 @@ mod stack_response_tests {
             ),
             "draw 3 beats draw 1, got {action:?}"
         );
+    }
+
+    /// A modal whose mode would carry the board past the gate takes the other
+    /// mode, however much material the overflow settles to (Ghalta and Mavren's
+    /// Vampire mode, seed 29781 game 428).
+    #[test]
+    fn mode_decision_skips_a_board_overflow() {
+        use crate::decision::DecisionAnswer;
+        use crate::effect::{PlayerRef, Value};
+        use crate::game::TriggerPush;
+        let mut g = two_player_game();
+        g.players[0].wants_ui = true;
+        let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let Effect::CreateToken { definition, .. } = catalog::raise_the_alarm().effect else { panic!("two Soldiers") };
+        let tokens = |n: i32| Effect::CreateToken { who: PlayerRef::You, count: Value::Const(n), definition: definition.clone() };
+        while g.battlefield.len() < crate::recommend::BOARD_GATE - 100 {
+            g.add_card_to_battlefield(1, catalog::forest());
+        }
+        g.stack.push(
+            TriggerPush::new(src, 0, Effect::ChooseMode(vec![tokens(1), tokens(200)]))
+                .mode(Some(crate::game::types::MODE_PICK_DEFERRED))
+                .build(),
+        );
+        let mut fuel = 20;
+        while g.pending_decision.is_none() && fuel > 0 {
+            g.perform_action(GameAction::PassPriority).unwrap();
+            fuel -= 1;
+        }
+        let action = HeuristicBot::new().next_action(&g, 0).expect("bot answers its pending decision");
+        assert!(matches!(action, GameAction::SubmitDecision(DecisionAnswer::Mode(0))), "200 tokens overflow: {action:?}");
     }
 
     /// Ad Nauseam under bot play: the per-reveal prompt suspends for the
