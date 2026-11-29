@@ -10494,7 +10494,7 @@ pub struct CardData {
     /// top so it can be restored on zone change. Reconstructed on snapshot load
     /// from the top name + this flag.
     pub flipped: bool,
-    /// CR 702.182 — true while this permanent is face down because it was
+    /// CR 701.58 — true while this permanent is face down because it was
     /// Cloaked (so its 2/2 face-down body has ward {2}, like Disguise). The
     /// real card carries no keyword to re-derive this, so it's tracked here and
     /// serialized.
@@ -12086,7 +12086,7 @@ impl CardInstance {
         if self.face_up_def.is_some() {
             return;
         }
-        // CR 702.166c / 702.182 — a Disguise or Cloak permanent is face down
+        // CR 702.168 / 701.58 — a Disguise or Cloak permanent is face down
         // with ward {2}.
         let warded = self.cloaked
             || self
@@ -12161,7 +12161,7 @@ impl CardInstance {
         self.turn_up_by_morph_only = true;
     }
 
-    /// CR 702.182 — Cloak this card: turn it face down with a ward-{2} body. It
+    /// CR 701.58 — Cloak this card: turn it face down with a ward-{2} body. It
     /// can later be turned face up for its mana cost if it's a creature card.
     pub fn cloak(&mut self) {
         self.cloaked = true;
@@ -13049,7 +13049,7 @@ struct CardInstanceWire {
     /// `#[serde(default)]` for back-compat.
     #[serde(default)]
     face_down_permanent: bool,
-    /// CR 702.182 — face down because Cloaked (ward-{2} body). `#[serde(default)]`
+    /// CR 701.58 — face down because Cloaked (ward-{2} body). `#[serde(default)]`
     /// for back-compat.
     #[serde(default)]
     cloaked: bool,

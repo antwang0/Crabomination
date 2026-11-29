@@ -114,7 +114,7 @@ fn hookblade_veteran_flies_on_your_turn() {
 }
 
 /// Become Anonymous exiles your creature and the top two cards, then cloaks
-/// all three face down and tapped as 2/2s with ward {2} (CR 702.182).
+/// all three face down and tapped as 2/2s with ward {2} (CR 701.58).
 #[test]
 fn become_anonymous_cloaks_the_pile() {
     let mut g = pod(2);
