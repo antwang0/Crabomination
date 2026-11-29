@@ -194,6 +194,32 @@ fn kimoyo_beads_uses_each_bead_once() {
     assert_eq!(g.players[0].life, life + 3);
 }
 
+/// CR 700.2a — a prompting seat chooses Kimoyo Beads' bead as the trigger is
+/// put on the stack, from the beads not yet chosen; the stack holds the bead.
+#[test]
+fn cr_700_2a_a_prompting_seat_picks_its_bead_as_the_trigger_is_put_on_the_stack() {
+    let mut g = main_phase(2);
+    g.add_card_to_battlefield(0, catalog::kimoyo_beads());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::plains());
+    }
+    g.players[0].wants_ui = true;
+    let asked = |g: &GameState| match g.pending_decision.as_ref().map(|p| &p.decision) {
+        Some(crabomination::decision::Decision::ChooseMode { num_modes, .. }) => *num_modes,
+        other => panic!("expected a mode ask, got {other:?}"),
+    };
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    assert_eq!(asked(&g), 3);
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Mode(1))).expect("two Soldiers");
+    let Some(types::StackItem::Trigger { effect, .. }) = g.stack.last() else { panic!("the bead is on the stack") };
+    assert!(!matches!(**effect, crabomination::effect::Effect::ChooseUnchosenMode { .. }));
+    drain_stack(&mut g);
+    assert_eq!(named(&g, 0, "Soldier").len(), 2);
+    g.fire_step_triggers(TurnStep::End);
+    assert_eq!(asked(&g), 2, "the Soldier bead is spent");
+}
+
 /// Wakanda Forever!'s headless picks: the biggest permanent in with an
 /// indestructible counter, the next into hand, and the rest binned.
 #[test]

@@ -4,11 +4,13 @@
 //! ability's mode stays chosen, and a copy keeps it (CR 707.10).
 //!
 //! A headless seat chooses in [`GameState::push_stack`], which rewrites the
-//! item into the chosen mode. A prompting seat can't suspend a push, so it
-//! still chooses as the ability resolves (`Effect::ChooseUnchosenMode`'s arm).
+//! item into the chosen mode. A prompting seat's trigger asks as it leaves the
+//! trigger queue (`drain_trigger_queue_from`, the `TriggerModePick` resume); a
+//! prompting seat's activation can't suspend its push, so it still chooses as
+//! the ability resolves (`Effect::ChooseUnchosenMode`'s arm).
 
 use super::GameState;
-use super::types::{StackItem, Target};
+use super::types::{PendingTriggerPush, StackItem, Target};
 use crate::card::CardId;
 use crate::decision::{Decision, DecisionAnswer};
 use crate::effect::Effect;
@@ -105,5 +107,41 @@ impl GameState {
         *target = targets.next();
         *additional_targets = targets.collect();
         **effect = chosen;
+    }
+
+    /// A prompting seat's queued unchosen-mode trigger: the menu's mode texts
+    /// when it has a choice to ask, after settling a one-mode menu in place.
+    pub(super) fn unchosen_trigger_ask(&mut self, pending: &mut PendingTriggerPush) -> Option<Vec<String>> {
+        let (Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes }) = &pending.effect
+        else {
+            return None;
+        };
+        if !self.seat_prompts(pending.controller) {
+            return None;
+        }
+        let menu = self.unchosen_mode_menu(&pending.effect, pending.controller, pending.source);
+        match menu.len() {
+            0 => None,
+            1 => {
+                self.settle_unchosen_trigger(pending, 0);
+                None
+            }
+            _ => Some(crate::game::mode_texts(&menu.iter().map(|(i, _)| modes[*i].clone()).collect::<Vec<_>>())),
+        }
+    }
+
+    /// Answer `idx` into a queued unchosen-mode trigger's menu: the pick is
+    /// recorded and the trigger becomes that mode, to be targeted as usual.
+    pub(super) fn settle_unchosen_trigger(&mut self, pending: &mut PendingTriggerPush, idx: usize) {
+        let menu = self.unchosen_mode_menu(&pending.effect, pending.controller, pending.source);
+        let Some(&(pick, _)) = menu.get(idx.min(menu.len().saturating_sub(1))) else { return };
+        let (Effect::ChooseUnchosenMode { modes } | Effect::ChooseUnchosenModeThisTurn { modes }) = &pending.effect
+        else {
+            return;
+        };
+        let chosen = modes[pick].clone();
+        self.record_unchosen_mode(&pending.effect, pending.source, pick);
+        pending.effect = chosen;
+        pending.mode = None;
     }
 }
