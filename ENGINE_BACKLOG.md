@@ -619,6 +619,29 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` fourth) — enchant-player hosts, the draw-instruction funnel, five residuals
+
+No seats; clean decks 5,988 → 6,002 / 6,366 (`pod_residuals.py --summary`).
+- ✅ **CR 303.4f player hosts** (`effects/attach_from_zone.rs`): `attach_hosts_for` returns `Target`s — permanents,
+  then living players an enchant-player Aura can enchant (a Curse prefers opponents, highest life). A token copy of a
+  Curse (Ondu Spiritdancer), a Curse returned by a plain `Move` or searched onto the battlefield used to be binned.
+- ✅ **CR 121.2 draw instructions:** every one-card "draw a card" outside a draw replacement (cycling, learn, rummage,
+  parley, guesses, Swans of Bryn Argoll's "that many") now calls `draw_n(p, 1)`, so a whole-instruction replacement
+  sees it. New `StaticEffect::DrawsPlusOneWithHandAtMost` (Quantum Riddler, CR 614.1a), read by `draw_n` and the
+  draw step. ⚠ Riddler is in `fixed` and `cube`; `--bench` and the pools stayed identical anyway (PERF).
+- ✅ **CR 603.10a** `Value::GreatestPowerControlledLookBack` (Kraven the Hunter: the death batch counts).
+- ✅ **CR 701.21a** a "sacrifice any number / up to N permanents" cost offers its own source to a choosing seat
+  (Baba Lysaga, Radiant Lotus); headless lines unchanged.
+- ✅ Pull from the Grave targets on cast (CR 601.2c / 608.2b); Heated Argument's "if you do" needs a graveyard card
+  and the caster picks it. Stale row: Fleeting Memories (the LKI already carries artifact subtypes).
+- Read, not built: Bumi's "target player scries" (needs the bot's scry-target side checked), Divergent Equation's
+  cast-time X targets (its X-picker tests run the cast with no target), Chief Montgomery Scott's pre-entry counters,
+  Aragorn's batched kinds, Obsidian Battle-Axe (attaching to an opponent's Warrior is never wanted).
+- **OPEN (stall, Commander only):** token-engine board caps are the whole undecided residue besides CR 104.4a draws —
+  Mondrak + Helm of the Host + Divine Visitation (950 Angels, `--seats 7 --pod-decks 6214,1180,2956,5372,3036,631,832
+  --seed 29770 --first 260`), Jinnie Fay + Doubling Season + Parallel Lives + Rabble Rousing (977 Cats), an Ally
+  engine (985). The cap fires before the swarm attacks.
+
 ## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` third) — CR 700.2b multi-mode triggers, dead modal abilities, two pod caps
 
 No seats; clean decks 5,973 → 5,988 / 6,366 (`pod_residuals.py --summary`). Sweeps (release): 29760 × 2..8 × 300 (start engine + CR 700.2b), 29761-29762 × 2..8 × 1,000 (CR 700.2b +
