@@ -650,7 +650,9 @@ Sakashima + Springheart Nantuko + 3× Adrix and Nev engine held off by Ghostly P
   the pod put-from-hand picker peels the `Seq`.
 - ✅ **`Keyword::CombatDamageItDealsPrevented`** (CR 615.1, read after the 615.12 gate): Woolly Razorback's iced combat
   damage is prevented, not removed (INCOMPLETE row gone).
-- Gates at the tip: suite 29,809 / 0 / 14 strict (before the clippy-only `dump_cards` arm); `cargo clippy --workspace
+- ✅ `ChooseOneAmong` / `ChooseSomeAmong` bodies run on the enclosing targets, so `requires_target` and the slot walker
+  descend into them: the concurrent `a89991a59`'s Crush Underfoot "target creature" was never bound (two invariants red).
+- Gates at the tip `9d2e923df`: suite **29,814 / 0 / 14** strict; `cargo clippy --workspace
   --exclude crabomination_client --all-targets` **0** (the one hit: `bin/dump_cards.rs`'s exhaustive `Keyword` match — a
   bin no test builds; add new keywords there too).
 - ✅ Lethal Exploit counts its modified creatures as cast — the `x_as_cast` stamp already existed (CR 601.2).
