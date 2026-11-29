@@ -5184,6 +5184,98 @@ impl Effect {
             kicked: bool,
         ) -> Option<&SelectionRequirement> {
             match e {
+                // CR 608.2b — the "target player <acts>" families
+                // `primary_target_filter` aims with an implicit `Player`: a
+                // bare `Target(n)` in a player field is a player slot, so the
+                // checker re-tests it too (Hymn to Tourach's target player
+                // gaining hexproof in response). Guarded: a field that isn't
+                // the bare slot falls through to the arms below.
+                Effect::Discard { who, .. }
+                | Effect::PlayerMayStampSourceTurn { who }
+                | Effect::LureCreaturesToSourceNextTurn { who }
+                | Effect::AttackIfAbleDuringTheirNextTurn { who }
+                | Effect::DiscardAnyNumber { who, .. }
+                | Effect::SetNoMaxHandSize { who }
+                | Effect::SetMaxHandSize { who, .. }
+                | Effect::ReduceMaxHandSize { who, .. }
+                | Effect::Draw { who, .. }
+                | Effect::Mill { who, .. }
+                | Effect::MillUntilLands { who, .. }
+                | Effect::MillUntilMatching { who, .. }
+                | Effect::MillTwoRepeatSharing { who, .. }
+                | Effect::ExileTopOfLibrary { who, .. }
+                | Effect::ExileTopMintPerChosenColor { who, .. }
+                | Effect::Drain { to: who, .. }
+                | Effect::DrainLifeLost { to: who, .. }
+                | Effect::AddPoison { who, .. }
+                | Effect::DiscardChosen { from: who, .. }
+                | Effect::DiscardChosenFromRevealed { from: who, .. }
+                | Effect::BottomChosenFromHandAndDraw { from: who, .. }
+                | Effect::TopChosenFromHand { from: who, .. }
+                | Effect::SearchSplitOpponentChooses { opponent: who, .. }
+                | Effect::ManaClash { opponent: who }
+                | Effect::Sacrifice { who, .. }
+                | Effect::LoseLife { who, .. }
+                | Effect::GainLife { who, .. }
+                | Effect::PutCardFromHandOnTopOfLibrary { who, .. }
+                    if matches!(who, Selector::Target(n) | Selector::Player(PlayerRef::Target(n)) if *n == slot) =>
+                {
+                    Some(&IMPLICIT_PLAYER_TARGET)
+                }
+                Effect::ExileChosenFromHandOrGraveyard { who, .. }
+                | Effect::RevealTopChooseToGraveyard { who, .. }
+                | Effect::ExileTopAndGrantMayPlay { who, .. }
+                | Effect::RevealHandDiscardAllMatching { who, .. }
+                | Effect::RevealHandDiscardMatchingUnlessPayLife { who, .. }
+                | Effect::SearchPickedBy { who, .. }
+                | Effect::SearchUpToN { who, .. }
+                | Effect::ShuffleGraveyardIntoLibrary { who }
+                | Effect::ShuffleFilteredGraveyardIntoLibrary { who, .. }
+                | Effect::ControlPlayerNextTurn { who }
+                | Effect::ControlPlayerNextCombat { who }
+                | Effect::ManifestFromGraveyard { who, .. }
+                | Effect::ChooseStepToSkipThisTurn { who }
+                | Effect::LookTopExileOneOfN { who, .. }
+                | Effect::LookTopExileOneFaceDownMayPlay { who, .. }
+                | Effect::TakeExtraTurn { who, .. }
+                | Effect::PowerUpLockedDuringExtraTurn { who }
+                | Effect::RevealUntilCreatureBecomeCopy { who }
+                | Effect::RevealHand { who }
+                | Effect::RevealTopOfLibrary { who }
+                | Effect::ShuffleLibrary { who }
+                | Effect::SkipNextCombatPhase { who }
+                | Effect::PayLifeRevealExileFromHand { opp: who }
+                | Effect::ExileFromGraveyard { who, .. }
+                | Effect::Fateseal { who, .. }
+                | Effect::PlayerCantCastMatchingThisTurn { who, .. }
+                | Effect::PlayerCantCastMatchingDuringTheirNextTurn { who, .. }
+                | Effect::PlayersCantPlayFromHandUntilYourNextTurn { who }
+                | Effect::PlayerCantPlayLandsThisTurn { player: who }
+                | Effect::SkipPlayerDrawStep { player: who }
+                | Effect::SkipPlayerUntapStep { player: who }
+                | Effect::StaggerPlayerUntilYourNextTurn { who }
+                | Effect::ChooseColorThenDiscardMatching { who }
+                | Effect::ChooseCardTypeRevealHandDamage { who, .. }
+                | Effect::HeadGames { who }
+                | Effect::TradeSecrets { who }
+                | Effect::NameCardRevealRandomDiscardNamed { who, .. }
+                | Effect::NameCardThenRevealTopBin { who }
+                | Effect::NameCardRevealUntilThenBin { who }
+                | Effect::GuessColorCountInHand { who, .. }
+                | Effect::ExileBottomOfGraveyard { who }
+                | Effect::AttackMandateNextTurn { who }
+                | Effect::RedirectDrawsThisTurn { from: who }
+                | Effect::AddMana { who, .. }
+                | Effect::CreateEmblem { who, .. }
+                | Effect::SacrificeAndRemember { who, .. }
+                | Effect::RevealTopThenShuffle { who, .. }
+                    if matches!(who, PlayerRef::Target(n) if *n == slot) =>
+                {
+                    Some(&IMPLICIT_PLAYER_TARGET)
+                }
+                Effect::DamageTargetPlayerMayRedirect { .. } if slot == 0 => Some(&IMPLICIT_PLAYER_OR_PLANESWALKER),
+                // CR 115.4 — damage to a bare slot is "any target".
+                Effect::DealDamage { to: Selector::Target(n), .. } if *n == slot => Some(&*IMPLICIT_ANY_TARGET),
                 Effect::Seq(v) => v.iter().find_map(|x| eff_find(x, slot, mode, kicked)),
                 Effect::SlotGroups(v) => {
                     Effect::slot_group_owner(v, slot).and_then(|(m, rel)| eff_find(m, rel, None, kicked))
