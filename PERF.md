@@ -3154,6 +3154,9 @@ pools            --bench --decks cube / sos / sealed --games 150: 575,054 / 370,
 pods             --pod-random 29790 x 2..8 x 300 + 29791-29793 x 2..8 x 1,000 (0b883478a): 23,100 games, 0 panics,
                  17 / 21,000 undecided (9 CR 104.4a draws, 7 token-engine board caps, 1 plays cap); 29800 x 2..8 x
                  1,000 (e4d956ec1): 7,000 games, 0 panics, 3 undecided (all CR 104.4a draws)
+not re-benched   0d2844cc5..9d2e923df: Cracked Earth Technique / Lethal Exploit (pod-only cards) and the ChooseOneAmong
+                 walker arm, whose only catalog body with a target inside is Crush Underfoot (pod-only) — the
+                 unbound-slot invariant pins that
 ```
 
 ### 2026-11-29 (Commander run, `modern_decks` fifth) — guardrail; first-upkeep reveals, two token gates, walker arms
