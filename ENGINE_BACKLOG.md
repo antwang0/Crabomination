@@ -625,7 +625,11 @@ No seats. Sweeps (release `0b883478a`+): 29790 × 2..8 × 300 and 29791-29793 ×
 17 / 21,000 undecided at 1,000 (0.081 %: 9 CR 104.4a draws, 7 token-engine board caps, 1 plays cap — a 340-token Rumor
 Gatherer / Elesh Norn, Mother of Machines blink pile resolving, `--seats 6 --pod-decks 4901,3132,495,2755,3003,6088
 --seed 29793 --first 975`). 29790 was also the fifth run's closing seed (a different engine). Tip `e4d956ec1`: 29800 ×
-2..8 × 1,000, 0 panics, 3 / 7,000 undecided (all CR 104.4a draws). **Next seed 29810.**
+2..8 × 1,000, 0 panics, 3 / 7,000 undecided (all CR 104.4a draws). Debug audit build (`debug_assertions` pod invariants,
+`CRAB_ANSWER_LOG=strict`): 29810 × 3..6 × 300 = 1,200 games, 0 panics, 0 invariant hits, 2 undecided (a draw; a 41-Koma
+Sakashima + Springheart Nantuko + 3× Adrix and Nev engine held off by Ghostly Prison / Windborn Muse — the cap is right,
+`--seats 4 --pod-decks 3337,3074,4427,55 --seed 29810 --first 214`). **Next seed 29820.**
+- ✅ Cracked Earth Technique: `SlotGroups`, each earthbend its own land (CR 115.3; the same land still twice).
 - ✅ **CR 700.2b Bumi, King of Three Trials** — the fourth run's OPEN walker gap: "target player scries 3" is
   `Scry { who: Target(0) }`; the slot walker gains `Scry` / `Surveil` / `LookAtTop` player-ref arms *and* an `Earthbend`
   slot-0 arm together, `primary_target_filter`'s `ChooseN` fallback walks picks (not mode order), and the trigger push's
