@@ -21,6 +21,12 @@ use crate::effect::{Effect, Value};
 /// chosen as it went on the stack; the effect holds exactly those.
 pub(crate) const MODES_SETTLED: usize = usize::MAX - 1;
 
+/// Whether `effect` is a multi-mode modal this module settles as it goes on
+/// the stack.
+pub(crate) fn is_multimode_trigger(effect: &Effect) -> bool {
+    matches!(effect, Effect::ChooseN { .. } | Effect::ChooseUpToN { .. })
+}
+
 /// What a settled pick leaves of `effect`: only the chosen modes, in printed
 /// order (so an unchosen mode's target is never asked, CR 700.2c). `ChooseN`'s
 /// `picks` keep `run`'s slot order (the default `picks` order, so each
