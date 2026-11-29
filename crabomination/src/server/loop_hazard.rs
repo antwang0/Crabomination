@@ -153,6 +153,11 @@ const PROBE_BOARD_MAX: usize = crate::recommend::MAX_BATTLEFIELD / 4;
 const PROBE_PASSES_PER_SEAT: usize = 72;
 /// Board growth that, with the stack never draining, reads as a loop.
 const PROBE_GROWTH: usize = 24;
+/// A grown probe whose stack reaches this depth is a loop at once: a copy
+/// chain doubled per entry (Dualcaster Mage copies under Harmonic Prodigy)
+/// quadruples its trigger batch each pass, and the 216 passes a 3-seat probe
+/// may spend held one pod decision past 30 minutes (sweep seed 29741 game 52).
+const PROBE_STACK_MAX: usize = 128;
 
 /// What resolving a stack to empty showed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -195,12 +200,16 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
     // board never grows while the loop runs (sweep seed 11232, game 28).
     let minted = |g: &GameState| g.players.iter().map(|p| p.tokens_created_this_turn as usize).sum::<usize>();
     let minted0 = minted(g);
+    let grew = |g: &GameState| g.battlefield.len() >= board0 + PROBE_GROWTH || minted(g) >= minted0 + PROBE_GROWTH;
     for _ in 0..PROBE_PASSES_PER_SEAT * g.players.len() {
         if g.is_game_over() {
             return if matches!(g.game_over, Some(None)) { Probe::Loop } else { Probe::Drained };
         }
         if g.stack.is_empty() && g.pending_decision.is_none() {
             return Probe::Drained;
+        }
+        if (g.stack.len() >= PROBE_STACK_MAX || g.battlefield.len() >= PROBE_BOARD_MAX) && grew(g) {
+            return Probe::Loop;
         }
         let action = match g.pending_decision.as_ref() {
             Some(p) => {
@@ -215,8 +224,7 @@ fn resolve_probe_inner(g: &mut GameState, w: &super::bot::EvalWeights) -> Probe 
     }
     // Not "no shallower than it began": a loop under a Room spell and two
     // cast triggers settles at depth 2 below their 3 (seed 4600500 game 4).
-    let grew = g.battlefield.len() >= board0 + PROBE_GROWTH || minted(g) >= minted0 + PROBE_GROWTH;
-    if !g.stack.is_empty() && grew { Probe::Loop } else { Probe::Unknown }
+    if !g.stack.is_empty() && grew(g) { Probe::Loop } else { Probe::Unknown }
 }
 
 /// Resolve `post` (an action's settled state): a loop already running — Polyraptor cast beside Marauding Raptor, a Room door
@@ -421,6 +429,27 @@ mod tests {
         assert!(resolution_loops(&post, &w));
         let post = GameState::accept_on(&g, cast(bear)).expect("castable");
         assert!(!resolution_loops(&post, &w));
+    }
+
+    /// CR 104.4b — Dualcaster Mage flashed in over Face Yourself (copy each of
+    /// your creatures) under Harmonic Prodigy: every copy of the spell copies
+    /// every Mage, and each Mage's doubled ETB copies the spell again. The
+    /// probe calls it a loop as soon as the grown stack is deep; spending its
+    /// whole pass budget held one decision past 30 minutes (sweep seed 29741,
+    /// game 52).
+    #[test]
+    fn a_doubling_copy_chain_reads_as_a_loop_while_the_stack_is_shallow() {
+        let (mut g, _) = arcade_game();
+        g.add_card_to_battlefield(0, crate::catalog::harmonic_prodigy());
+        let face = g.add_card_to_hand(0, crate::catalog::face_yourself());
+        let mage = g.add_card_to_hand(0, crate::catalog::dualcaster_mage());
+        g.players[0].mana_pool.add(Color::Red, 10);
+        let w = crate::server::bot::EvalWeights::default();
+        let cast = |id, target| GameAction::CastSpell { card_id: id, target, additional_targets: Vec::new(), mode: None, x_value: None };
+        let post = GameState::accept_on(&g, cast(face, Some(crate::game::Target::Player(0)))).expect("castable");
+        let mut post = GameState::accept_on(&post, cast(mage, None)).expect("flash");
+        assert_eq!(resolve_probe(&mut post, &w), Probe::Loop);
+        assert!(post.stack.len() < 8 * PROBE_STACK_MAX, "stopped early: stack {}", post.stack.len());
     }
 
     /// CR 104.4b — Marauding Raptor cast beside Polyraptor starts nothing yet,
