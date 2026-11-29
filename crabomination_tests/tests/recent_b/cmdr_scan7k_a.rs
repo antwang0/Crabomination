@@ -1560,6 +1560,32 @@ fn fall_of_the_impostor_exiles_the_biggest() {
     assert!(g.battlefield_find(small).is_some());
 }
 
+/// CR 608.2d — Fall of the Impostor III: with creatures tied for the greatest
+/// power, its controller chooses which is exiled, and only the tied ones are
+/// offered.
+#[test]
+fn fall_of_the_impostor_chooses_among_the_tied() {
+    let mut g = pod(2);
+    library(&mut g, 0, 6);
+    library(&mut g, 1, 6);
+    ready(&mut g, 1, catalog::grizzly_bears());
+    let first = ready(&mut g, 1, catalog::serra_angel());
+    let second = ready(&mut g, 1, catalog::serra_angel());
+    let saga = ready(&mut g, 0, catalog::fall_of_the_impostor());
+    g.battlefield_find_mut(saga).unwrap().add_counters(CounterType::Lore, 2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![second])]));
+    step_to(&mut g, 1, TurnStep::PreCombatMain);
+    step_to(&mut g, 0, TurnStep::PreCombatMain);
+    assert!(g.battlefield_find(second).is_none(), "the chosen Angel");
+    assert!(g.battlefield_find(first).is_some());
+    let crabomination::decision::DeciderKind::Scripted { asked, .. } = g.decider.kind() else { panic!() };
+    let offered = asked.iter().find_map(|d| match d {
+        crabomination::decision::Decision::ChooseCards { candidates, .. } => Some(candidates.len()),
+        _ => None,
+    });
+    assert_eq!(offered, Some(2), "the two Angels, not the Bears");
+}
+
 /// Devout Invocation turns each tapped creature into a 4/4 Angel.
 #[test]
 fn devout_invocation_makes_an_angel_per_tapped_creature() {
@@ -3509,6 +3535,55 @@ fn pestered_wellguard_and_tocasia() {
     assert_eq!(named_count(&g, 0, "Faerie"), 1);
 }
 
+/// CR 601.2c / 602.2b — Tocasia's graveyard ability targets "any number of
+/// artifact cards with total mana value 10 or less": over budget is rejected,
+/// a fitting set returns.
+#[test]
+fn tocasia_targets_artifacts_within_ten() {
+    let mut g = pod(2);
+    let toc = g.add_card_to_graveyard(0, catalog::tocasia_dig_site_mentor());
+    let big = g.add_card_to_graveyard(0, catalog::wurmcoil_engine());
+    let ring = g.add_card_to_graveyard(0, catalog::sol_ring());
+    let mind = g.add_card_to_graveyard(0, catalog::mind_stone());
+    let idx = g.players[0].graveyard.iter().find(|c| c.id == toc).unwrap().definition.activated_abilities.len() - 1;
+    let t = Target::Permanent;
+    let act = |g: &mut GameState, first: CardId, rest: Vec<Target>| {
+        flood(g);
+        g.perform_action(GameAction::ActivateAbility { card_id: toc, ability_index: idx, target: Some(t(first)), additional_targets: rest, x_value: None, mode: None })
+    };
+    // Wurmcoil 6 + Sol Ring 1 + Mind Stone 2 = 9; a second Wurmcoil would be 15.
+    let big2 = g.add_card_to_graveyard(0, catalog::wurmcoil_engine());
+    assert!(act(&mut g, big, vec![t(big2)]).is_err(), "6 + 6 > 10");
+    act(&mut g, big, vec![t(ring), t(mind)]).expect("6 + 1 + 2 fits");
+    drain_stack(&mut g);
+    for id in [big, ring, mind] {
+        assert!(g.battlefield_find(id).is_some());
+    }
+    assert!(g.battlefield_find(big2).is_none());
+}
+
+/// CR 601.2c / 603.3d — The War in Heaven III's trigger names targets within
+/// its total mana value of 8: the engine's pick never overshoots.
+#[test]
+fn the_war_in_heaven_picks_within_eight() {
+    let mut g = pod(2);
+    library(&mut g, 0, 6);
+    library(&mut g, 1, 6);
+    let cards = [
+        g.add_card_to_graveyard(0, catalog::wurmcoil_engine()),
+        g.add_card_to_graveyard(0, catalog::serra_angel()),
+        g.add_card_to_graveyard(0, catalog::grizzly_bears()),
+        g.add_card_to_graveyard(0, catalog::llanowar_elves()),
+    ];
+    let saga = ready(&mut g, 0, catalog::the_war_in_heaven());
+    g.battlefield_find_mut(saga).unwrap().add_counters(CounterType::Lore, 2);
+    step_to(&mut g, 1, TurnStep::PreCombatMain);
+    step_to(&mut g, 0, TurnStep::PreCombatMain);
+    let back: Vec<CardId> = cards.into_iter().filter(|id| g.battlefield_find(*id).is_some()).collect();
+    let total: u32 = back.iter().map(|id| g.battlefield_find(*id).unwrap().definition.cost.cmc()).sum();
+    assert!(!back.is_empty() && total <= 8, "returned {} with total {total}", back.len());
+}
+
 /// River Bear has islandwalk; Dragon-Scarred Bear regenerates with formidable.
 #[test]
 fn dragon_scarred_bear_regenerates_only_when_formidable() {
@@ -4172,6 +4247,28 @@ fn crush_underfoot_hits_with_a_giants_power() {
     g.perform_action(GameAction::CastSpell { card_id: cu, target: Some(Target::Permanent(elf)), additional_targets: vec![], mode: None, x_value: None }).expect("cast");
     drain_stack(&mut g);
     assert!(g.battlefield_find(elf).is_none());
+}
+
+/// CR 608.2d — Crush Underfoot's Giant is chosen as it resolves, any Giant
+/// you control: headless takes the biggest, a chosen smaller one deals its own
+/// power.
+#[test]
+fn crush_underfoot_chooses_its_giant() {
+    for (pick_small, angel_dies) in [(false, true), (true, false)] {
+        let mut g = pod(2);
+        let small = ready(&mut g, 0, catalog::hill_giant());
+        let big = ready(&mut g, 0, catalog::hill_giant());
+        g.battlefield_find_mut(big).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
+        let angel = ready(&mut g, 1, catalog::serra_angel());
+        if pick_small {
+            g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![small])]));
+        }
+        let cu = g.add_card_to_hand(0, catalog::crush_underfoot());
+        flood(&mut g);
+        g.perform_action(GameAction::CastSpell { card_id: cu, target: Some(Target::Permanent(angel)), additional_targets: vec![], mode: None, x_value: None }).expect("cast");
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(angel).is_none(), angel_dies, "pick_small {pick_small}");
+    }
 }
 
 /// Touch of Moonglove: a creature its target killed costs its controller 2.

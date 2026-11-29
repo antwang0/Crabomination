@@ -8095,18 +8095,28 @@ pub fn zero_point_ballad() -> CardDefinition {
     }
 }
 
-/// Scout for Survivors — {2}{W} Sorcery. Return up to three creature cards with
-/// total mana value 3 or less from your graveyard to the battlefield, each with
-/// a +1/+1 counter.
+/// Scout for Survivors — {2}{W} Sorcery. Return up to three target creature
+/// cards with total mana value 3 or less from your graveyard to the
+/// battlefield, each with a +1/+1 counter (CR 601.2c,
+/// `R::SlotsTotalManaValueAtMost`).
 pub fn scout_for_survivors() -> CardDefinition {
     CardDefinition {
         name: "Scout for Survivors",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ReturnGraveyardCreaturesUpToTotalManaValue {
-            max_total: Value::Const(3),
-            max_count: Value::Const(3),
-            counters: 1,
+        effect: Effect::ApplyToTargets {
+            max_targets: 3,
+            min_targets: 0,
+            filter: SelectionRequirement::Creature
+                .and(SelectionRequirement::InYourGraveyard)
+                .and(SelectionRequirement::SlotsTotalManaValueAtMost(3)),
+            effect: Box::new(Effect::Seq(vec![
+                Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                },
+                Effect::AddCounter { what: Selector::Target(0), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+            ])),
         },
         ..Default::default()
     }

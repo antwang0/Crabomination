@@ -530,7 +530,10 @@ fn the_war_in_heaven_returns_necrodermis() {
     let mut g = main_phase(2);
     let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     let eff = catalog::the_war_in_heaven().saga_chapters[2].1.clone();
-    run(&mut g, &eff);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0);
+    let events = g.resolve_effect(&eff, &ctx).expect("chapter III");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
     let c = g.battlefield_find(bear).expect("returned");
     assert_eq!(c.counter_count(CounterType::Necrodermis), 1);
     assert!(g.computed_permanent(bear).unwrap().card_types().contains(&CardType::Artifact));

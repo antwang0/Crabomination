@@ -459,23 +459,22 @@ pub fn gift_of_the_deity() -> CardDefinition {
 }
 
 /// Crush Underfoot — {1}{R} Kindred instant — Giant. Choose a Giant creature
-/// you control; it deals damage equal to its power to target creature.
-/// Residual: the choice is the Giant with the greatest power.
+/// you control as it resolves (CR 608.2d); it deals damage equal to its power
+/// to target creature.
 pub fn crush_underfoot() -> CardDefinition {
     CardDefinition {
         name: "Crush Underfoot",
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Kindred, CardType::Instant],
         subtypes: Subtypes { creature_types: vec![CreatureType::Giant], ..Default::default() },
-        effect: Effect::DealDamageEqualToPower {
-            source: Selector::TakeGreatestPower {
-                inner: Box::new(Selector::EachPermanent(
-                    R::Creature.and(R::HasCreatureType(CreatureType::Giant)).and(R::ControlledByYou),
-                )),
-                count: Box::new(Value::ONE),
+        effect: crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(R::Creature.and(R::HasCreatureType(CreatureType::Giant)).and(R::ControlledByYou)),
+            PlayerRef::You,
+            Effect::DealDamageEqualToPower {
+                source: crate::effect::shortcut::chosen_one(),
+                target: target_filtered(R::Creature),
             },
-            target: target_filtered(R::Creature),
-        },
+        ),
         ..Default::default()
     }
 }
@@ -895,10 +894,10 @@ pub fn pestered_wellguard() -> CardDefinition {
 
 /// Tocasia, Dig Site Mentor — {1}{G}{W}{U} legendary 4/3 Human Artificer.
 /// Creatures you control have vigilance and "{T}: Surveil 1." From your
-/// graveyard, {2}{G}{G}{W}{W}{U}{U}, exile it: return artifact cards with
-/// total mana value 10 or less from your graveyard to the battlefield
-/// (sorcery speed). Residual: the return picks cheapest-first rather than
-/// targeting.
+/// graveyard, {2}{G}{G}{W}{W}{U}{U}, exile it: return any number of target
+/// artifact cards with total mana value 10 or less from your graveyard to the
+/// battlefield (sorcery speed; CR 601.2c, `R::SlotsTotalManaValueAtMost`; the
+/// target walk stops at fifteen).
 pub fn tocasia_dig_site_mentor() -> CardDefinition {
     let yours = || Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
     CardDefinition {
@@ -926,13 +925,14 @@ pub fn tocasia_dig_site_mentor() -> CardDefinition {
             from_graveyard: true,
             exile_self_cost: true,
             sorcery_speed: true,
-            effect: Effect::MoveWithinTotalManaValue {
-                from: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Artifact },
-                filter: R::Artifact,
-                cap: Value::Const(10),
-                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                max_count: None,
-                by_power: false,
+            effect: Effect::ApplyToTargets {
+                max_targets: 15,
+                min_targets: 0,
+                filter: R::Artifact.and(R::InYourGraveyard).and(R::SlotsTotalManaValueAtMost(10)),
+                effect: Box::new(Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                }),
             },
             ..Default::default()
         }],

@@ -748,21 +748,22 @@ pub fn polukranos_reborn() -> CardDefinition {
     }
 }
 
-/// Patch Up — {2}{W} sorcery. Return up to three creature cards with total
-/// mana value 3 or less from your graveyard to the battlefield (cheapest
-/// first, the `MoveWithinTotalManaValue` shape March from the Tomb uses).
+/// Patch Up — {2}{W} sorcery. Return up to three target creature cards with
+/// total mana value 3 or less from your graveyard to the battlefield (CR
+/// 601.2c — the budget is a target restriction, `R::SlotsTotalManaValueAtMost`).
 pub fn patch_up() -> CardDefinition {
     CardDefinition {
         name: "Patch Up",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::MoveWithinTotalManaValue {
-            from: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Creature },
-            filter: R::Creature,
-            cap: Value::Const(3),
-            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-            max_count: Some(3),
-            by_power: false,
+        effect: Effect::ApplyToTargets {
+            max_targets: 3,
+            min_targets: 0,
+            filter: R::Creature.and(R::InYourGraveyard).and(R::SlotsTotalManaValueAtMost(3)),
+            effect: Box::new(Effect::Move {
+                what: Selector::Target(0),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            }),
         },
         ..Default::default()
     }
