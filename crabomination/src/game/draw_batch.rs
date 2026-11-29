@@ -12,6 +12,7 @@ impl GameState {
     /// `p` draws `n` cards as one instruction. Returns false when a draw
     /// ended the game or the loop (as `draw_one_or_deck` does).
     pub(crate) fn draw_n(&mut self, p: usize, n: usize, events: &mut Vec<GameEvent>) -> bool {
+        let n = if n > 0 { n + self.draw_plus_bonus(p) } else { n };
         // CR 614.1a — Alms Collector: an opponent's draw of two or more
         // becomes one card each.
         let (n, alms) = match (n >= 2).then(|| self.alms_collector_for(p)).flatten() {
@@ -37,5 +38,23 @@ impl GameState {
             }
         }
         true
+    }
+
+    /// CR 614.1a — "as long as you have one or fewer cards in hand, if you
+    /// would draw one or more cards, you draw that many cards plus one
+    /// instead" (Quantum Riddler): one extra card per such static `p` controls.
+    pub(crate) fn draw_plus_bonus(&self, p: usize) -> usize {
+        if !self.battlefield.has_draw_static() {
+            return 0;
+        }
+        let hand = self.players[p].hand.len();
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p)
+            .flat_map(|c| c.definition.static_abilities.iter())
+            .filter(|sa| {
+                matches!(sa.effect, crate::effect::StaticEffect::DrawsPlusOneWithHandAtMost { max } if hand <= max as usize)
+            })
+            .count()
     }
 }

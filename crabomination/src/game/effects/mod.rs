@@ -11267,7 +11267,7 @@ impl GameState {
                     // half. `draw_one_or_deck` already decks the player on an
                     // empty library and returns false on a SKIPPED draw too,
                     // and neither outcome changes what happens next here.
-                    let _ = self.draw_one_or_deck(p, events);
+                    let _ = self.draw_n(p, 1, events);
                     return Ok(());
                 }
                 let hand: Vec<(crate::card::CardId, String)> = self.players[p]
@@ -29753,7 +29753,7 @@ impl GameState {
                     if !self.hands_revealed_to.contains(&(opp, ctx.controller)) {
                         self.hands_revealed_to.push((opp, ctx.controller));
                     }
-                    self.draw_one_or_deck(ctx.controller, events);
+                    self.draw_n(ctx.controller, 1, events);
                 }
                 Ok(())
             }
@@ -41820,7 +41820,7 @@ impl GameState {
                     .filter(|c| self.card_colors_anywhere(c.id).contains(&color))
                     .count() as u32;
                 if actual == guess {
-                    self.draw_one_or_deck(ctx.controller, events);
+                    self.draw_n(ctx.controller, 1, events);
                 }
                 Ok(())
             }
@@ -41851,7 +41851,7 @@ impl GameState {
                 self.scratch.parley_greatest_mv = greatest;
                 self.run_effect(then, ctx, events)?;
                 for &p in &seats {
-                    self.draw_one_or_deck(p, events);
+                    self.draw_n(p, 1, events);
                 }
                 Ok(())
             }
@@ -47540,7 +47540,7 @@ impl GameState {
             LearnChoice::Rummage { discard } => {
                 if self.players[p].hand.iter().any(|c| c.id == discard) {
                     self.discard_card(p, discard, events);
-                    self.draw_one_or_deck(p, events);
+                    self.draw_n(p, 1, events);
                 }
             }
             LearnChoice::Decline => {}
@@ -48206,7 +48206,7 @@ impl GameState {
                     }
                 };
                 if repeat && draw_on_repeat {
-                    self.draw_one_or_deck(p, events);
+                    self.draw_n(p, 1, events);
                 }
                 if !repeat || self.players[p].library.is_empty() || budget == 0 {
                     break;

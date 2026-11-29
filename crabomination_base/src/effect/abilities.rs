@@ -1289,6 +1289,11 @@ pub enum StaticEffect {
     /// controller's hand is empty at draw time; the replacement draws are not
     /// re-replaced (guarded by the draw-replacement reentrancy flag).
     EmptyHandDrawBonus { extra: u32, life_loss: u32 },
+    /// CR 614.1a — "As long as you have `max` or fewer cards in hand, if you
+    /// would draw one or more cards, you draw that many cards plus one
+    /// instead" (Quantum Riddler). Read per draw instruction by `draw_n` and
+    /// the draw step, not per card.
+    DrawsPlusOneWithHandAtMost { max: u32 },
     /// CR 701.34 / 614 — "If you would proliferate, proliferate twice
     /// instead" (Tekuthal, Inquiry Dominus). Consulted per `Effect::Proliferate`
     /// resolution for the source's controller; n copies → 2^n proliferations.

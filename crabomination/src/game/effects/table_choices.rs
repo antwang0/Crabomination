@@ -213,7 +213,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for q in drawers {
-            if self.draw_one_or_deck(q, events) {
+            if self.draw_n(q, 1, events) {
                 self.run_effect(per_draw, ctx, events)?;
             }
         }
