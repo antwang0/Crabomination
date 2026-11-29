@@ -28036,6 +28036,15 @@ impl GameState {
             self.trigger_event_amount_scratch = pending.event_amount;
             self.settle_trigger_time_x(&mut pending);
             self.settle_random_mode(&mut pending);
+            // CR 700.2a — "choose one that hasn't been chosen" is chosen as it
+            // goes on the stack (`game/unchosen_mode.rs`).
+            if !force_auto && let Some(mode_texts) = self.unchosen_trigger_ask(&mut pending) {
+                self.pending_decision = Some(Box::new(PendingDecision {
+                    decision: Decision::ChooseMode { source: pending.source, num_modes: mode_texts.len(), mode_texts },
+                    resume: ResumeContext::TriggerModePick { pending, remaining: iter.collect() },
+                }));
+                return;
+            }
             // CR 700.2a — a hand-paying controller picks a targeted modal's
             // mode before its target (Fateshaper Aspirant's ETB took the
             // automatic first legal mode).
@@ -29828,6 +29837,8 @@ impl GameState {
                 if let Effect::ChooseMode(modes) = &pending.effect {
                     let i = i.min(modes.len().saturating_sub(1));
                     pending.mode = Some(self.legal_trigger_mode(modes, i, pending.source, pending.controller));
+                } else {
+                    self.settle_unchosen_trigger(&mut pending, i);
                 }
                 let mut queue = Vec::with_capacity(remaining.len() + 1);
                 queue.push(pending);
