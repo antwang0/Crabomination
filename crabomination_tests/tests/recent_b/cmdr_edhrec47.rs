@@ -151,6 +151,35 @@ fn egon_feeds_on_the_graveyard() {
     assert_eq!(g.players[0].hand.len(), hand + 1);
 }
 
+/// CR 615.1 / 615.12 — an iced Razorback's combat damage is *prevented*, so a
+/// "damage can't be prevented" turn lets it through (it used to deal none).
+#[test]
+fn woolly_razorback_damage_is_prevented_not_removed() {
+    for unpreventable in [false, true] {
+        let mut g = pod(2);
+        let boar = g.add_card_to_battlefield(0, catalog::woolly_razorback());
+        g.battlefield_find_mut(boar).unwrap().counters.insert(CounterType::Ice, 3);
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        g.active_player_idx = 1;
+        g.damage_cant_be_prevented_this_turn = unpreventable;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(0) }]))
+            .expect("attack");
+        drain_stack(&mut g);
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::DeclareBlockers(vec![(boar, bear)])).expect("block");
+        drain_stack(&mut g);
+        g.step = TurnStep::CombatDamage;
+        let evs = g.resolve_combat().expect("damage");
+        g.dispatch_triggers_for_events(&evs);
+        let _ = g.check_state_based_actions();
+        assert_eq!(g.battlefield_find(bear).is_none(), unpreventable, "unpreventable = {unpreventable}");
+    }
+}
+
 /// Woolly Razorback thaws as it blocks: defender and no combat damage while
 /// any ice counter remains.
 #[test]

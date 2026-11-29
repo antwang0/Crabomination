@@ -273,7 +273,7 @@ pub fn woolly_razorback() -> CardDefinition {
         static_abilities: vec![
             iced(Keyword::Defender, "As long as this creature has an ice counter on it, it has defender."),
             iced(
-                Keyword::DealsNoCombatDamage,
+                Keyword::CombatDamageItDealsPrevented,
                 "As long as this creature has an ice counter on it, prevent all combat damage it would deal.",
             ),
         ],
