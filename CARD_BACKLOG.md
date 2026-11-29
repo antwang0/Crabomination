@@ -2970,8 +2970,7 @@ Warp / Void / Lander / **Station** shipped (see the rules-audit rows). Still ope
 - **New deferrals (this run).** Shipped batch 2 carries approximations worth a
   later pass: **Sothera, the Supervoid** still unbuilt (wants an
   `Effect::EachPlayerExilesChosen` + an end-step "if a player has no creatures"
-  mass-reanimate); **Quantum Riddler** drops the "draw +1 while hand ≤1" draw
-  replacement; **Survey Mechan**'s {10} activation has no distinct-land-name
+  mass-reanimate); **Survey Mechan**'s {10} activation has no distinct-land-name
   discount and routes the draw to you (not "target player … loses 3 life");
   **Sami, Wildcat Captain**'s affinity is approximated to instant/sorcery spells
   (the static can't grant it to creature/artifact spells); **Loading Zone**'s
