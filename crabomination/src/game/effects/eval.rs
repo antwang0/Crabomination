@@ -404,6 +404,10 @@ impl GameState {
     /// they resolve — the board a new token effect has to fit beside.
     pub(crate) fn pending_stack_tokens(&self) -> i64 {
         let _memo = crate::game::token_scale_memo::Scope::open(self);
+        crate::game::token_scale_memo::cached_stack(self, || self.pending_stack_tokens_uncached())
+    }
+
+    fn pending_stack_tokens_uncached(&self) -> i64 {
         self.stack
             .iter()
             .map(|si| {
