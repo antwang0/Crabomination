@@ -1120,6 +1120,23 @@ fn hawkeye_trick_arrows_pay_two_for_two_modes() {
     assert_eq!(g.players[0].hand.len(), 1);
 }
 
+/// CR 603.7 / 700.2b — "when you do, choose up to that many" is one reflexive
+/// trigger whose two targeted modes each get their own target: the Net on an
+/// opposing creature, the Explosive on a player.
+#[test]
+fn cr_700_2b_hawkeye_aims_two_targeted_modes_from_one_trigger() {
+    let mut g = pod(3);
+    let hawk = ready(&mut g, 0, catalog::hawkeye_master_marksman());
+    let bear = ready(&mut g, 2, catalog::grizzly_bears());
+    flood(&mut g);
+    let life: i32 = (1..3).map(|s| g.players[s].life).sum();
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2), DecisionAnswer::Modes(vec![0, 1])]));
+    declare(&mut g, vec![(hawk, 1)]);
+    let cant_block = g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::CantBlock);
+    assert!(cant_block, "the Net hit the Bears");
+    assert_eq!((1..3).map(|s| g.players[s].life).sum::<i32>(), life - 2, "the Explosive hit an opponent");
+}
+
 /// Bug fix: the up-to-{3} taps lands — nothing floats, two Islands pay {2}
 /// (it read the floating pool only, so a Commander bot never paid).
 #[test]

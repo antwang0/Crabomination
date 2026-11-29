@@ -213,7 +213,7 @@ mod lose_control;
 mod stack_ability;
 mod unchosen_mode;
 mod multimode_trigger;
-pub(crate) use multimode_trigger::MODES_SETTLED;
+pub(crate) use multimode_trigger::{MODES_SETTLED, is_multimode_trigger};
 mod retarget_any;
 mod token_batch;
 mod life_events;

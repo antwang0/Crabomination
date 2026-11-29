@@ -1897,7 +1897,9 @@ impl GameState {
         // queue's own picker (off-board cards in a card modal).
         // With another decision open it waits in the backlog rather
         // than taking the engine's pick.
-        if self.trigger_asks_targets(ctx.controller, body) {
+        // A "choose up to that many" payoff (Hawkeye) picks its modes in the
+        // queue too, ahead of its targets (CR 700.2b).
+        if self.trigger_asks_targets(ctx.controller, body) || crate::game::is_multimode_trigger(body) {
             let push = crate::game::types::PendingTriggerPush {
                 source: src,
                 controller: ctx.controller,

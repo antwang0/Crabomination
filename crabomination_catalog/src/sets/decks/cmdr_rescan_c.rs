@@ -776,34 +776,33 @@ pub fn hew_the_entwood() -> CardDefinition {
 /// Hawkeye, Master Marksman — {1}{R} legendary 2/2 Human Archer Hero; first
 /// strike, reach. Whenever he becomes tapped, you may pay {1} up to three
 /// times; choose up to that many: target creature can't block this turn / 2
-/// damage to target player / discard a card, then draw a card. Approximation:
-/// modes are chosen as the trigger resolves, and each targeted mode is its own
-/// reflexive trigger.
+/// damage to target player / discard a card, then draw a card.
 pub fn hawkeye_master_marksman() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Reach],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
+            // CR 603.7 / 700.2b — one reflexive trigger, its up-to-that-many
+            // modes chosen as it goes on the stack, with their targets.
             effect: Effect::MayPayGenericUpTo {
                 max: Value::Const(3),
-                body: Box::new(Effect::ChooseUpToN {
-                    max: Box::new(Value::TriggerEventAmount),
-                    modes: vec![
-                        Effect::Reflexive {
-                            body: Box::new(Effect::GrantKeyword {
+                body: Box::new(Effect::Reflexive {
+                    body: Box::new(Effect::ChooseN {
+                        picks: vec![1, 0, 2],
+                        modes: vec![
+                            Effect::GrantKeyword {
                                 what: target_filtered(R::Creature),
                                 keyword: Keyword::CantBlock,
                                 duration: Duration::EndOfTurn,
-                            }),
-                        },
-                        Effect::Reflexive {
-                            body: Box::new(Effect::DealDamage { to: target_filtered(R::Player), amount: Value::Const(2) }),
-                        },
-                        Effect::Seq(vec![
-                            Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-                            draw(1),
-                        ]),
-                    ],
+                            },
+                            Effect::DealDamage { to: target_filtered(R::Player), amount: Value::Const(2) },
+                            Effect::Seq(vec![
+                                Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
+                                draw(1),
+                            ]),
+                        ],
+                        up_to: Some(Box::new(Value::TriggerEventAmount)),
+                    }),
                 }),
             },
         }],
