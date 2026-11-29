@@ -290,6 +290,27 @@ mod tests {
         assert!(!optional_trigger_beneficial(&g, fd, ask), "sixty Bears against 40 life: enough");
     }
 
+    /// A paid token offer is declined on a cluttered board, and finally (the
+    /// outcome sims never overturn it): Animation Module's "pay {1} for a
+    /// Servo" ran a pod to its action cap (seed 29761, 8 seats, game 748).
+    #[test]
+    fn a_cluttered_board_declines_a_paid_token_offer() {
+        use crate::decision::{OptionalKind, PayFor};
+        use crate::server::bot::decide_optional_trigger;
+        let mut g = multi_player_game(4);
+        let me = 0;
+        let module = g.add_card_to_battlefield(me, catalog::animation_module());
+        g.players[me].mana_pool.add_colorless(3);
+        let kind = OptionalKind::PayMana { cost: Some(crate::mana::cost(&[crate::mana::generic(1)])), purpose: PayFor::Payoff };
+        let ask = "Pay {1} for a Servo?";
+        let w = EvalWeights::default();
+        assert!(decide_optional_trigger(&g, me, module, &kind, ask, &w, true), "an ordinary board takes the Servo");
+        while !super::board_is_cluttered(&g, me) {
+            g.add_card_to_battlefield(me, catalog::forest());
+        }
+        assert!(!decide_optional_trigger(&g, me, module, &kind, ask, &w, true), "150 permanents: enough");
+    }
+
     /// Ondu Spiritdancer copying itself under Secret Arcade: the ask is taken
     /// while there are few Ondus and declined at four, and a cluttered board
     /// declines a token copy as it does a token (seed 1515035, game 38).
