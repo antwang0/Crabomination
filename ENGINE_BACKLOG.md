@@ -619,6 +619,33 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` fifth) — the first upkeep, a doubler-copy runaway, six residuals
+
+No seats; clean decks 6,002 → 6,015+ / 6,366 (`pod_residuals.py --summary`). Seeds 29770-29773 were the fourth run's
+(its NEXT still read 29770): new sweeps start at 29780.
+- ✅ **CR 103.6 Chancellors** (`game/mod.rs` `apply_opening_hand_effects`, `sets/nph.rs`, Annex): "at the beginning of
+  the first upkeep" is the game's, not the revealer's — Dross / Forge / Spires / Annex registered `YourNextUpkeep`, so a
+  non-starting revealer waited a round (every opponent before them cast untaxed). Now `NextUpkeep`, turn one counted.
+- ✅ **Bot: a token copy of a doubler at the doubling ceiling is declined** (`renewal_guard::token_copy_of_runaway_doubler`,
+  read by `token_offer_on_full_board`): Calix, Guided by Fate copied Doubling Season to 980 (`--seats 8 --pod-decks
+  734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`). The activation gate (`pod::token_blowup`) already
+  covered activations; a resolving MayDo offer had no gate.
+- ✅ **Pod gate: no recurring token copier is equipped to a multiplier** (`pod::token_blowup`'s `Equip` arm): Helm of the
+  Host on Ojer Taq made 30 triplers and 938 Cat Beasts (`--seats 3 --pod-decks 2101,360,779 --seed 29780 --first 117`);
+  the copy trigger is mandatory, so the equip is the last choice.
+- ✅ **Deputy of Detention** exiles the target's controller's same-named nonland permanents too (`Selector::Except`
+  twice = an intersection with `SharingNameWith`).
+- ✅ Residuals: Hide in Plain Sight looks at five and cloaks the two chosen (cube card); Ashnod's Intervention's exile
+  half (a `WhenTargetLeavesBattlefieldThisTurn` watcher — a granted leave trigger is gone with the card before
+  dispatch); Dire Undercurrents' discard targets any player; Crypsis is protection from opponents' creatures only;
+  Hellspark / Out of Bounds docs were stale (unearth and assist are modelled). Cloak cites CR 701.58 (702.182 is Job
+  Select).
+- Read, not built: Winter's Chill's
+  X cap (no `x_max` field; the only other "X can't be greater" card, Soul Immolation, is capped by its blight cost);
+  Lethal Exploit (no cast-time value snapshot).
+- Legit board caps seen: Sin, Spira's Punishment copying Parallel Lives cards under Doubling Season (593 fetchland
+  tokens); Scute Swarm (840). Draws: Syr Konrad + The Mindskinner (CR 104.4b).
+
 ## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` fourth) — enchant-player hosts, the draw-instruction funnel, five residuals
 
 No seats; clean decks 5,988 → 6,006 / 6,366 (`pod_residuals.py --summary`).

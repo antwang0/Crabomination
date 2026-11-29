@@ -38917,10 +38917,23 @@ const POD_TOKEN_DOUBLER_CEILING: u32 = crate::recommend::TOKEN_DOUBLER_CEILING;
 /// Glory Dominus each turn ran an eight-seat pod to 901 Mondraks (seed 990872,
 /// game 5); Quantum Misalignment copying Ojer Taq under Anointed Procession made
 /// six triplers, and the rebound's next copy 1,458 Lorans (seed 2811128).
-/// The loop plays a pass instead; mana abilities are never gated.
+/// Equipping a recurring token copier (Helm of the Host) to a doubler or
+/// tripler is the same spiral on a mandatory trigger: Helm on Ojer Taq made 30
+/// triplers and 938 Cat Beasts (3 seats, `--pod-decks 2101,360,779 --seed
+/// 29780 --first 117`). The loop plays a pass instead; mana abilities are
+/// never gated.
 fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) -> bool {
-    use crate::effect::Effect;
+    use crate::effect::{Effect, Selector};
     use crate::game::GameAction;
+    if let GameAction::Equip { equipment, target } = action {
+        let copies_its_host = |e: &Effect| {
+            matches!(e, Effect::CreateTokenCopyOf { source: Selector::AttachedTo(inner), .. } if **inner == Selector::This)
+        };
+        return g.battlefield_find(*target).is_some_and(|c| GameState::token_multiplier_weight(c) > 0)
+            && g.battlefield_find(*equipment).is_some_and(|eq| {
+                eq.definition.triggered_abilities.iter().any(|t| t.effect.any_nested(&copies_its_host))
+            });
+    }
     let (card_id, target, effect) = match action {
         GameAction::ActivateAbility { card_id, ability_index, target, .. } => {
             let Some(ab) = g.battlefield_find(*card_id).and_then(|c| c.definition.activated_abilities.get(*ability_index))
@@ -47332,6 +47345,19 @@ mod tests {
         assert!(!token_blowup(&g, 0, &act), "one tripler: 2 + 3 x 2 = 8 doublings");
         g.add_card_to_battlefield(0, crate::catalog::anointed_procession());
         assert!(token_blowup(&g, 0, &act), "tripler + doubler: 3 + 6 x 2 = 15 doublings");
+    }
+
+    /// CR 614.13 — equipping Helm of the Host to a token multiplier is passed
+    /// (its copy trigger is mandatory each combat); to a plain creature it isn't.
+    #[test]
+    fn cr_614_13_a_recurring_copier_is_not_equipped_to_a_multiplier() {
+        let mut g = crate::game::multi_player_game(4);
+        let helm = g.add_card_to_battlefield(0, crate::catalog::helm_of_the_host());
+        let ojer = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let equip = |target| crate::game::GameAction::Equip { equipment: helm, target };
+        assert!(token_blowup(&g, 0, &equip(ojer)), "a tripler under Helm triples every combat");
+        assert!(!token_blowup(&g, 0, &equip(bear)), "a Bear copy is one token");
     }
 
     /// The Commander guardrail the two-player golden traces are, at pod scale:
