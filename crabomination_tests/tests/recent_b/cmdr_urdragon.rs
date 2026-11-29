@@ -211,6 +211,25 @@ fn cr_603_3b_facing_scalelord_reckoners_do_not_recurse_forever() {
     );
 }
 
+/// CR 603.3b — a board of facing Reckoners fans out by every Dragon a side
+/// controls at each level: one Bolt used to mint k^depth triggers inside the
+/// cast (a Mirrorweave'd 7-seat pod's loop probe ran 30 minutes, `--seats 7
+/// --seed 29830 --first 358`). Past the stack's item bound nothing more is
+/// heard, so the cast returns and the game can end as a board cap.
+#[test]
+fn cr_603_3b_a_reckoner_board_stops_at_the_stack_bound() {
+    let mut g = pod(2);
+    let ours: Vec<CardId> = (0..4).map(|_| g.add_card_to_battlefield(0, catalog::scalelord_reckoner())).collect();
+    for _ in 0..4 {
+        g.add_card_to_battlefield(1, catalog::scalelord_reckoner());
+    }
+    bolt_in_response(&mut g, 1, ours[0]);
+    // The events already queued past the depth limit still land their
+    // triggers, so the overshoot is a few bounds' worth — linear, not k^depth.
+    let bound = crabomination::recommend::MAX_STACK_ITEMS;
+    assert!(g.stack.len() >= bound && g.stack.len() <= 5 * bound, "stack {} vs the bound {bound}", g.stack.len());
+}
+
 /// Scion of the Ur-Dragon becomes a copy of a Dragon it bins.
 #[test]
 fn scion_of_the_ur_dragon_becomes_a_binned_dragon() {
