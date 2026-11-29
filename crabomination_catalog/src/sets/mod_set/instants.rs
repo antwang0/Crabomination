@@ -970,12 +970,8 @@ pub fn gush() -> CardDefinition {
 /// choice would deal damage to you this turn, prevent that damage.
 /// You gain life equal to the damage prevented this way. At the
 /// beginning of your next upkeep, pay {1}{W}{W}. If you don't, you
-/// lose the game."
-///
-/// Approximation: the damage-prevention rider is collapsed to "you
-/// gain 5 life" (a fixed value since the engine has no damage-
-/// prevention shield). The delayed upkeep payment is faithfully wired
-/// via `PayOrLoseGame`.
+/// lose the game." A one-event chosen-source shield (CR 615.7) that gains
+/// the prevented amount; the upkeep payment is `PayOrLoseGame`.
 pub fn intervention_pact() -> CardDefinition {
     CardDefinition {
         name: "Intervention Pact",
@@ -983,9 +979,14 @@ pub fn intervention_pact() -> CardDefinition {
         cost: ManaCost::new(vec![]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::Const(5),
+            Effect::PreventNextDamageFromChosenSource {
+                filter: SelectionRequirement::Any,
+                reflect: false,
+                to: None,
+                gain_life: true,
+                redirect_to: None,
+                whole_turn: false,
+                exile_top_per_prevented: false,
             },
             Effect::DelayUntil {
                 kind: DelayedTriggerKind::YourNextUpkeep,

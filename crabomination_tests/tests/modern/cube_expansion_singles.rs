@@ -127,19 +127,31 @@ fn keen_eyed_curator_exiles_graveyard_cards_and_buffs_at_four_types() {
     assert!(c.keywords().contains(&crabomination::card::Keyword::Trample));
 }
 
+/// CR 615.7 — Intervention Pact prevents the next damage a chosen source
+/// would deal you and gains that much, then asks for {1}{W}{W} next upkeep.
+/// It shipped as a flat "gain 5 life".
 #[test]
-fn intervention_pact_gains_three_life_and_sets_delayed_trigger() {
+fn intervention_pact_prevents_the_chosen_sources_next_damage_and_gains_it() {
+    use crabomination::game::types::{Attack, AttackTarget};
     let mut g = two_player_game();
-    let life_before = g.players[0].life;
-    for _ in 0..3 { g.add_card_to_library(0, catalog::island()); }
+    let theirs = g.add_card_to_battlefield(1, catalog::colossal_dreadmaw()); // 6/6
     let id = g.add_card_to_hand(0, catalog::intervention_pact());
-    // Free cast ({0})
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Cards(vec![theirs])]));
     g.perform_action(GameAction::CastSpell {
         card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).unwrap();
     drain_stack(&mut g);
-    assert_eq!(g.players[0].life, life_before + 5);
-    assert!(!g.delayed_triggers.is_empty(), "Should have a delayed PayOrLoseGame trigger");
+    assert_eq!(g.players[0].life, 20, "nothing gained up front");
+    assert!(!g.delayed_triggers.is_empty(), "the upkeep payment is pending");
+    g.clear_sickness(theirs);
+    g.active_player_idx = 1;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 1;
+    g.declare_attackers(vec![Attack { attacker: theirs, target: AttackTarget::Player(0) }]).expect("attack");
+    while g.step != TurnStep::EndCombat {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(g.players[0].life, 26, "6 prevented, 6 gained");
 }
 
 #[test]
