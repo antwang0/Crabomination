@@ -668,16 +668,12 @@ pub fn torch_courier() -> CardDefinition {
 
 // ── Sideboard creatures ──────────────────────────────────────────────────────
 
-/// Chancellor of the Annex — {4}{W}{W}{W}, 5/6 Avatar. Flying. "You may reveal
-/// this from your opening hand. If you do, the first spell an opponent casts
-/// next turn doesn't resolve unless they pay {1}."
-///
-/// Approximation: opening-hand reveal stamps each opponent with a "first
-/// spell costs {1} more" charge (`Player.first_spell_tax_charges`). The
-/// caster path consumes one charge per spell cast, so the very next spell
-/// each opponent casts pays {1} extra. We collapse "doesn't resolve unless
-/// they pay" to "costs {1} more" (auto-applied; if they can't afford the
-/// extra mana the cast fails outright, which is gameplay-equivalent).
+/// Chancellor of the Annex — {4}{W}{W}{W} 5/6 Phyrexian Angel, flying; whenever
+/// an opponent casts a spell, counter it unless that player pays {1}. Revealed
+/// from the opening hand, each opponent's first spell of the game is taxed:
+/// a "costs {1} more" charge stamped at the first upkeep stands in for "counter
+/// it unless they pay {1}" (a seat that can't pay can't cast it, rather than
+/// losing it to the counter).
 pub fn chancellor_of_the_annex() -> CardDefinition {
     use crate::effect::OpeningHandEffect;
     CardDefinition {
@@ -709,13 +705,9 @@ pub fn chancellor_of_the_annex() -> CardDefinition {
             },
         }],
         opening_hand: Some(OpeningHandEffect::RevealForDelayedTrigger {
-            // Fire on the upkeep so the first spell each opponent casts
-            // **next turn** is taxed (the engine fires this delayed
-            // trigger on the controller's next upkeep — the very turn
-            // they'd be ready to cast). The body uses `EachOpponent`
-            // (relative to the trigger's controller, i.e. the chancellor's
-            // owner) and stamps one charge per opponent.
-            kind: crate::effect::DelayedTriggerKind::YourNextUpkeep,
+            // Stamped at the game's first upkeep, before anyone can cast:
+            // each opponent's next spell is then their first of the game.
+            kind: crate::effect::DelayedTriggerKind::NextUpkeep,
             body: Effect::AddFirstSpellTax {
                 who: PlayerRef::EachOpponent,
                 count: Value::Const(1),

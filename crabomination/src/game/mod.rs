@@ -30465,7 +30465,16 @@ impl GameState {
                         // Card stays in hand; register a delayed trigger that
                         // fires later (next upkeep / first main / end step).
                         use crate::game::types::DelayedTrigger;
-                        let dk = crate::game::effects::delayed_kind_from_effect(kind, None, None, cid, p, self.turn_number);
+                        // CR 103.6 — revealed before turn one begins: "the first
+                        // upkeep" is turn one's, so turn one counts as after it.
+                        let dk = crate::game::effects::delayed_kind_from_effect(
+                            kind,
+                            None,
+                            None,
+                            cid,
+                            p,
+                            self.turn_number.saturating_sub(1),
+                        );
                         self.delayed_triggers.push(DelayedTrigger {
                             controller: p,
                             source: cid,
