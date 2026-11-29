@@ -427,7 +427,7 @@ pub fn dire_undercurrents() -> CardDefinition {
                 Color::Black,
                 may(
                     "Have target player discard a card?",
-                    Effect::Discard { who: target_filtered(R::Player.and(R::ControlledByOpponent)), amount: Value::ONE, random: false },
+                    Effect::Discard { who: target_filtered(R::Player), amount: Value::ONE, random: false },
                 ),
             ),
         ],
