@@ -23501,17 +23501,27 @@ impl GameState {
                     self.evaluate_requirement_static(filter, &Target::Permanent(*id), p, Some(card_id))
                 })
                 .collect();
+            // CR 701.21a — a cost that doesn't sacrifice the source by name may
+            // sacrifice it among the rest (Baba Lysaga, Radiant Lotus). Offered
+            // to a choosing seat only; the headless lines keep the source.
+            let mut chooseable = candidates.clone();
+            if !ability.sac_cost
+                && self.battlefield_find(card_id).is_some_and(|c| c.controller == p && self.sacrificeable_for_cost(c))
+                && self.evaluate_requirement_static(filter, &Target::Permanent(card_id), p, Some(card_id))
+            {
+                chooseable.push(card_id);
+            }
             match chosen_sac_any {
                 Some(chosen) => {
                     let cap = ability.sac_any_number_max.map_or(usize::MAX, |m| m as usize);
-                    sac_other_picks.extend(chosen.into_iter().filter(|id| candidates.contains(id)).take(cap));
+                    sac_other_picks.extend(chosen.into_iter().filter(|id| chooseable.contains(id)).take(cap));
                 }
-                None if !candidates.is_empty() && self.players[p].manual_mana => {
+                None if !chooseable.is_empty() && self.players[p].manual_mana => {
                     let source_name = self
                         .battlefield_find(card_id)
                         .map(|c| c.definition.name.to_string())
                         .unwrap_or_default();
-                    let named: Vec<(CardId, String)> = candidates
+                    let named: Vec<(CardId, String)> = chooseable
                         .iter()
                         .filter_map(|id| {
                             self.battlefield_find(*id)
