@@ -3146,7 +3146,7 @@ orphan-Aura sweep reads `is_token` after `attaches_itself()`; `CreateTokenCopyOf
 (Commander-only thresholds). `release`, 4-core box, against the previous row's recorded numbers:
 
 ```
---bench          decisions 196,176 / 0 stalls — identical at e9531e7f2, 3d63d7dbf, 6c1d36006, 941cb8ce6, 5b016e552;
+--bench          decisions 196,176 / 0 stalls — identical at e9531e7f2, 3d63d7dbf, 6c1d36006, 941cb8ce6, 5b016e552, dcfa6f872;
                  determinism ok; thread_determinism ok (3 vs 1) at 5b016e552
 games_per_s      374.5 378.6 391.0 (e9531) / 403.9 (3d63d) / 390.1 (6c1d3) / 364.3 (941cb) / 414.5 (5b016) — noise
                  (prev. row 318.0)
