@@ -21939,7 +21939,7 @@ impl GameState {
                 bf_cp.as_ref().unwrap()
             }};
         }
-        let held: HeldAbility = if source_in_gy {
+        let mut held: HeldAbility = if source_in_gy {
             let owner = source_owner;
             let card = self.players[owner].graveyard.iter()
                 .find(|c| c.id == card_id)
@@ -22127,6 +22127,27 @@ impl GameState {
                 return Err(GameError::AbilityIndexOutOfBounds);
             }
         };
+        // CR 700.2a — a submitted mode of "choose one that hasn't been chosen"
+        // is chosen now: the ability becomes that mode (targets validated
+        // against it below) and the pick is spent as it goes on the stack
+        // (`game/unchosen_mode.rs`). A spent or untargetable mode is refused.
+        let mut chosen_mode = chosen_mode;
+        let mut unchosen_pick: Option<(crate::effect::Effect, usize)> = None;
+        if let Some(m) = chosen_mode
+            && let crate::effect::Effect::ChooseUnchosenMode { modes }
+            | crate::effect::Effect::ChooseUnchosenModeThisTurn { modes } = &held.get().effect
+        {
+            let body = modes.get(m).cloned().ok_or(GameError::SelectionRequirementViolated)?;
+            let whole = held.get().effect.clone();
+            if !self.unchosen_mode_menu(&whole, p, card_id).iter().any(|(i, _)| *i == m) {
+                return Err(GameError::SelectionRequirementViolated);
+            }
+            let mut owned = held.get().clone();
+            owned.effect = body;
+            held = HeldAbility::Owned(owned);
+            chosen_mode = None;
+            unchosen_pick = Some((whole, m));
+        }
         let ability = held.get();
         // `is_mana_ability` is a recursive walk of the effect tree and the
         // gates below ask it thirteen times about the same ability. Nearly
@@ -26097,6 +26118,9 @@ impl GameState {
                     .mana_spent_by_color(activation_mana_colors)
                     .build(),
             );
+            if let Some((whole, m)) = &unchosen_pick {
+                self.record_unchosen_mode(whole, card_id, *m);
+            }
             self.randomize_single_target_on_stack();
             if ability.mana_cost.has_x() {
                 self.copy_x_ability_for_grants(p);

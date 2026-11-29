@@ -5568,8 +5568,7 @@ pub fn halls_of_mist() -> CardDefinition {
 /// Three Bowls of Porridge — {2} artifact Food. {2}, {T}: choose one that
 /// hasn't been chosen — 2 damage to target creature; tap target creature; or
 /// sacrifice it and gain 3 life. Mode and target are chosen on activation
-/// by a headless seat (CR 700.2a, `game/unchosen_mode.rs`); a prompting seat
-/// picks them at resolution (INCOMPLETE_CARDS).
+/// (CR 700.2a, `game/unchosen_mode.rs`).
 pub fn three_bowls_of_porridge() -> CardDefinition {
     let creature = || target_filtered(R::Creature);
     CardDefinition {

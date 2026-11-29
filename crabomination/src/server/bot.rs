@@ -11650,9 +11650,10 @@ fn cast_candidates_all<'a>(
                     continue;
                 }
                 // Each mode of a modal one, aimed by its own slots.
-                for (mode, eff) in super::modal_activation::mode_variants(&ab.effect) {
+                for (mode, eff) in super::modal_activation::mode_variants(state, seat, c.id, &ab.effect) {
                     let (target, additional_targets) = if eff.requires_target() {
-                        let (t, extras) = state.auto_targets_for_effect_all_slots(&ab.effect, seat, mode);
+                        let (te, tm) = super::modal_activation::targeting_pair(&ab.effect, mode, eff);
+                        let (t, extras) = state.auto_targets_for_effect_all_slots(te, seat, tm);
                         if t.is_none() {
                             continue;
                         }
@@ -12929,7 +12930,7 @@ pub(super) fn pick_sacrifice_value(state: &GameState, seat: usize, w: &EvalWeigh
             };
             let mut best: Option<(i32, GameAction)> = None;
             // Each mode of a modal one with its own target (Breya).
-            let variants: Vec<(Option<usize>, Option<Target>)> = super::modal_activation::mode_variants(&ab.effect)
+            let variants: Vec<(Option<usize>, Option<Target>)> = super::modal_activation::mode_variants(state, seat, card.id, &ab.effect)
                 .into_iter()
                 .filter_map(|(mode, eff)| {
                     if !eff.requires_target() {
