@@ -237,6 +237,11 @@ pub struct PlayerCold {
     /// snapshots still answer right.
     #[serde(default)]
     pub commander_identity: crate::mana::ColorSet,
+    /// Cryptic Spires' "as you build your deck, circle two of the colors in
+    /// your commander's color identity", chosen as the commanders are seated
+    /// (`GameState::circle_deck_colors`). Empty: the identity's first two.
+    #[serde(default)]
+    pub circled_colors: crate::mana::ColorSet,
     /// When this seat left the game (CR 800.4a), stamped by the one leave
     /// pass; `None` while it is in. Written once a game, so it lives here.
     #[serde(default)]

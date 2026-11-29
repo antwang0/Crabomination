@@ -221,6 +221,32 @@ fn cryptic_spires_taps_for_the_circled_colors() {
     assert_eq!(pool.amount(Color::White) + pool.amount(Color::Blue), 1, "white or blue only");
 }
 
+/// Cryptic Spires' "as you create your deck, circle two colors" is made as the
+/// commanders are seated: for a four-color Atraxa deck whose costs lean green
+/// then black, those two — and the land makes only them.
+#[test]
+fn cryptic_spires_circles_the_decks_two_main_colors() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::llanowar_elves());
+    }
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::dark_ritual());
+    }
+    g.seat_commanders(0, vec![catalog::atraxa_grand_unifier()]);
+    let circled: Vec<Color> = g.players[0].circled_colors.iter().collect();
+    assert_eq!(circled, vec![Color::Black, Color::Green], "G 4, B 3, W 1, U 1");
+    let spires = g.add_card_to_battlefield(0, catalog::cryptic_spires());
+    g.battlefield_find_mut(spires).unwrap().tapped = false;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: spires, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("tap for mana");
+    let pool = &g.players[0].mana_pool;
+    assert_eq!(pool.amount(Color::Black) + pool.amount(Color::Green), 1, "a circled color");
+}
+
 /// CR 707.9b — Absorbing Man's first-main-phase copy keeps his exceptions:
 /// copying Sol Ring he's named Absorbing Man, a legendary 4/4 Human Villain
 /// artifact creature with vigilance and Sol Ring's mana ability.

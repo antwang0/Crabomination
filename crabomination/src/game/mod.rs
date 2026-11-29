@@ -7247,7 +7247,35 @@ impl GameState {
             ids.push(id);
         }
         self.choose_commander_colors(seat, &ids);
+        self.circle_deck_colors(seat);
         ids
+    }
+
+    /// Cryptic Spires' deck-building circle: with three or more identity
+    /// colors, the two the deck's mana costs (library and commanders) ask for
+    /// most, ties in WUBRG order. A one- or two-color identity is circled whole.
+    fn circle_deck_colors(&mut self, seat: usize) {
+        let identity = self.commander_identity_colors(seat);
+        let pl = &self.players[seat];
+        let mut ranked: Vec<(u32, crate::mana::Color)> = identity
+            .iter()
+            .map(|&c| {
+                let pips = pl.library.iter().chain(pl.command.iter()).map(|card| card.definition.cost.pips_of(c)).sum();
+                (pips, c)
+            })
+            .collect();
+        // Stable: equal counts keep WUBRG order.
+        ranked.sort_by_key(|&(n, _)| std::cmp::Reverse(n));
+        self.players[seat].circled_colors = ranked.into_iter().take(2).map(|(_, c)| c).collect();
+    }
+
+    /// The two colors Cryptic Spires was circled with (`Player::circled_colors`),
+    /// or the identity's first two for a seat seated without them.
+    pub(crate) fn circled_colors(&self, seat: usize) -> Vec<crate::mana::Color> {
+        match self.players.get(seat).map(|p| p.circled_colors) {
+            Some(set) if set != crate::mana::ColorSet::empty() => set.iter().collect(),
+            _ => self.commander_identity_colors(seat).into_iter().take(2).collect(),
+        }
     }
 
     /// CR 903.9b replacement — hand / library from anywhere → command zone.
@@ -20145,6 +20173,8 @@ impl GameState {
                 pl.life_at_turn_start = old.starting_life;
                 pl.commanders = old.commanders.clone();
                 pl.commander_identity = old.commander_identity;
+                // The same deck: its Cryptic Spires keeps its circle.
+                pl.circled_colors = old.circled_colors;
                 pl.sideboard = old.sideboard.clone();
                 // CR 728.1 — only the players still in the game start the new one.
                 pl.eliminated = old.eliminated;
