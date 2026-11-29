@@ -646,6 +646,9 @@ Gatherer / Elesh Norn, Mother of Machines blink pile resolving, `--seats 6 --pod
   the pod put-from-hand picker peels the `Seq`.
 - ✅ **`Keyword::CombatDamageItDealsPrevented`** (CR 615.1, read after the 615.12 gate): Woolly Razorback's iced combat
   damage is prevented, not removed (INCOMPLETE row gone).
+- Gates at the tip: suite 29,809 / 0 / 14 strict (before the clippy-only `dump_cards` arm); `cargo clippy --workspace
+  --exclude crabomination_client --all-targets` **0** (the one hit: `bin/dump_cards.rs`'s exhaustive `Keyword` match — a
+  bin no test builds; add new keywords there too).
 - Read, not built: Aragorn's batched kinds, Lethal Exploit (cast-time snapshot), Divergent Equation (SOS pool — would move
   the `sos` invariant). `audit_panics` reads 10 bare: all ML / offline paths (`selfplay.rs` compiled-in JSON parses,
   `server/blunder.rs` scripted fixtures, `server/honest.rs` an env-var file) — none on the pod / ladder game path.
