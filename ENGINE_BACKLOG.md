@@ -619,13 +619,56 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
-## CLAIMED 2026-11-29 (Commander run, `modern_decks` seventh, session `01WRuXc2os`) — in progress
+## FIXED 2026-11-29 (Commander run, `modern_decks` seventh, `01WRuXc2os`) — a pod stall, two primitives, 21 residuals
 
-Shipped so far: Fall of the Impostor / Crush Underfoot tie picks, Patch Up / Scout for Survivors / The War in Heaven /
-Tocasia on `R::SlotsTotalManaValueAtMost`, `CardDefinition::x_max` (Winter's Chill), Jaws of Stone `x_as_cast`,
-Aragorn's batched kinds, Wicked Slumber, Zethi, Dai Li Agents. Claimed next: the 42 s six-seat pod game (`--seats 6
---pod-decks 1582,534,1742,3884,111,3535 --seed 29810 --first 512`), Ride Down's "this combat", Invoke the Ancients,
-S.S. Botany Bay. Pod sweeps this run use seeds 29830+.
+No seats; residual-free decks 6,026 → 6,062 / 6,366 (`pod_residuals.py --summary`, the concurrent sixth run's closers
+included). Concurrent with the sixth run's close: Cracked Earth Technique and Lethal Exploit landed twice — theirs kept.
+- ✅ **Pod stall (CR 603.3b), the run's one priority bug:** a Mirrorweave'd board of Scalelord Reckoners fans out by
+  every Dragon a side controls at each level, so one targeting minted k^depth triggers inside a single action — a
+  7-seat block's loop probe ran 30+ minutes (`--seats 7 --seed 29830 --first 358`; gdb: `loop_hazard::sets_up_loop` →
+  `dispatch_triggers_for_events_slow` recursion). Becomes-target events are no longer dispatched past
+  `recommend::MAX_STACK_ITEMS`; the game ends as a board cap at the next check. Regression
+  `cmdr_urdragon::cr_603_3b_a_reckoner_board_stops_at_the_stack_bound` (hangs without the guard; 9 s debug with it;
+  the overshoot is the events already queued past the depth limit — linear, ≤ 5 bounds).
+- ✅ **`CardDefinition::x_max`** (CR 601.2b): "X can't be greater than …" rejects at cast and caps the bot's X
+  (Winter's Chill: snow lands; its "pay {1} or {2}" nests as pay {2}? then pay {1}?, Lim-Dûl's Hex's allowlisted
+  shape). The bot no longer sizes or skips an X that `x_as_cast` fixes (Jaws of Stone now `x_as_cast`).
+- ✅ **CR 603.2c batched counter kinds:** a once-per-batch `AddCounterOfTriggerKind` trigger mints one counter per
+  distinct kind in its batch (`GameState::trigger_effect_for`) — Aragorn, Company Leader.
+- ✅ **Cryptic Spires' deck-building circle** (FEATURE_ROADMAP row ⚠ → ✅): `Player::circled_colors`, chosen at
+  `seat_commanders` from the deck's mana costs.
+- ✅ **`SacrificeAnyNumber` through `sacrifice_one`** (a parallel-walker class): its hand-rolled loop skipped the
+  resolution stamps every "sacrificed this way" value reads and CR 701.16's can't-be-sacrificed gate. Genesis Device is
+  now one search for up to that many lands.
+- ✅ **`SearchSplitWithOpponent` asks both seats** (CR 608.2d; Elemental Teachings, Ecological Appreciation, Turtles
+  Forever — pod-only); headless answers are the old heuristic.
+- ✅ Residuals: Fall of the Impostor / Crush Underfoot (tie / Giant chosen), Patch Up / Scout for Survivors / The War in
+  Heaven / Tocasia (targets on the existing `R::SlotsTotalManaValueAtMost` — a wrapper was half-written and reverted
+  when the atom turned up), Wicked Slumber (each stun counter placed by choice), Zethi (`CapTargetsAt` over
+  `TimesKicked`), Dai Li Agents (`SlotGroups`), Invoke the Ancients (exactly one counter), S.S. Botany Bay (each player
+  picks), Ride Down (this combat's partners).
+- Read, not built: Obsidian Battle-Axe (opponents' Warriors — the bot's `optional_trigger_beneficial` can't see the
+  subject's controller), Hostile Negotiations' face-up pick, Portal Manipulator's targeted attackers, Divergent Equation
+  (SOS pool). The answer-log gate's `LOG_ARMS` is a curated subset: the regenerator lists 118 arms, and listing them all
+  floods the gate with conditional askers (`CreateToken`, ~100 hits) — `SearchSplitWithOpponent` was added by hand.
+- Sweeps (release `b56e56455`, `--pod-random`): 29810 × 2..8 × 1,000 (at `a89991a59`: 7,000 games, 0 panics, 6
+  undecided — 5 CR 104.4a draws, 1 Koma + Sakashima board cap); 29830-29831 × 2..8 × 1,000 (13 blocks, 0 panics, 9 / 13,000
+  undecided; the fourteenth block, 29830 × 7, was the stall above). Cross-thread: `--seats 5 --seed 29840 --games 150`
+  identical at 1 and 3 threads. Closing sweep: see PERF `modern_decks` seventh.
+
+## The Commander NEXT's lines as `modern_decks` (seventh run) found them (moved verbatim, 2026-11-29)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. Claim a deck or a residual in ENGINE_BACKLOG (and push the claim) before writing it.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles.** Release in a scratchpad worktree with its own `CARGO_TARGET_DIR` (15-17 min). `CRAB_ANSWER_LOG=strict` on every test command (without it the workspace rebuilds). Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`, ~12 min once built. Workspace clippy is 81 min and leaves the test binaries to rebuild (~30 min) — run it last. A tool call auto-moved to the background dies at 30 min: start long builds with `run_in_background` and an explicit timeout.
+3. **State (2026-11-29, `modern_decks` sixth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: two target-walker classes — CR 700.2b a `ChooseN` pick's earthbend / scry slots in pick order (Bumi, King of Three Trials' "target player scries"; invariant `every_choose_n_targeting_pick_has_a_slot_filter`) and CR 601.2c / 608.2b the "target player <acts>" families the slot walker never answered (~80 bodies; Hymn to Tourach took a creature target; invariant `every_player_aimed_slot_zero_is_rechecked`); `Effect::EntryCounterRider` (CR 614.1c, Chief Montgomery Scott); `Keyword::CombatDamageItDealsPrevented` (CR 615.12, Woolly Razorback). Detail: ENGINE_BACKLOG `modern_decks` sixth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board (look at its `bf` counts first: an `xNNN` row names the engine), `CRAB_POD_TRACE=0` piped through a timestamping filter finds a slow decision.
+5. **Gates at `9d2e923df`:** suite 29,814 / 0 / 14 strict, workspace clippy 0; detail ENGINE_BACKLOG / PERF `modern_decks` sixth ( `--bench` + pools, sweeps 29790-29793 + 29800: 30,100 games, 0 panics; tip 29800: 3 / 7,000 undecided, all CR 104.4a draws; debug-invariant 29810 × 3..6 × 300: 0 hits). **Next seed 29820.**
+6. **Next decks:** rerun the singles scan **after 2026-11-30** for the Secret Lair Dune commanders (Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix). Zero-gap pairs stay unseated by convention. Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. **Next rules leads:** a prompting seat isn't asked an Aura token's host; an `x_max` cast field (Winter's Chill); the `requires_target` ⇒ slot-0 census's ~48 non-gated bodies (ENGINE_BACKLOG sixth).
+8. **Residual lane:** `scripts/pod_residuals.py --rank` — top rows are exposure-only (Battletide Alchemist, Elemental Teachings, Mikey & Don, Obsidian Battle-Axe, Invasion of Ikoria). Real-play: Aragorn (batched counter kinds), Divergent Equation (X targets; SOS pool). ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant (Montgomery Scott's needed `put_from_hand.rs` peeled).
+9. **Stall / perf leads (Commander only):** the undecided residue is CR 104.4a/b draws and mandatory token engines (this run: a 340-token Rumor Gatherer + Elesh Norn, Mother of Machines blink pile hit the plays cap mid-resolution); counter placement walks the board ~8× per recipient under the loop probe (PERF candidate); seat 6234's Dualcaster combat.
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`). `audit_panics` 10 bare, all ML / offline (ENGINE_BACKLOG sixth). `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads — use `computed_is_creature`.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` sixth).
 
 ## FIXED 2026-11-29 (Commander run, `modern_decks` sixth) — two target-walker classes, two entry / prevention primitives
 
