@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` seventh (2026-11-29): **no new seats; residual-free decks 6,026 → 6,062 / 6,366** — tie picks (Fall of the Impostor, Crush Underfoot), total-mana-value targets (Patch Up, Scout for Survivors, The War in Heaven, Tocasia), `x_max` (Winter's Chill), Aragorn's batched kinds, Cryptic Spires' circle, Elemental Teachings / Turtles Forever's asked split, Genesis Device, Wicked Slumber, Zethi, Dai Li Agents, Invoke the Ancients, S.S. Botany Bay, Ride Down (ENGINE_BACKLOG `modern_decks` seventh).
+
 Commander run `01WRuXc3Nf` (2026-11-28): **no new seats; residual-free decks 5,666 → 5,973 / 6,366** — the "cube-frozen" target-deck defects landed (The One Ring's cast gate alone was 291 decks' sole residual; Amped Raptor, Doomsday Excruciator, Wilt-Leaf Liege, the impulse cast-only class, Coveted Jewel, Lava Coil and more — ENGINE_BACKLOG `01WRuXc3Nf`).
 
 Commander run `01WRuXc2ke` (2026-11-28): **no new seats; residual-free decks 5,651 → 5,666 / 6,366** — closed Farrel's Mantle (its trigger never fired: an `EnchantedBySource` scope gap), Leyline of Combustion (once per spell), Primal Prayers (flash), Evelyn (a land is the turn's card), Nimble Hobbit, Tyrannical Pitlord, Unexpected Request; stale rows Kotose, Game Plan, Liberating Combustion. Eight zero-gap pairs were seated and reverted per convention (ENGINE_BACKLOG `01WRuXc2ke`).

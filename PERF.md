@@ -3136,6 +3136,25 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-29 (Commander run, `modern_decks` seventh) — guardrail; a becomes-target bound, `x_max`, batched counter kinds
+
+Touched shared paths: the cast validator's one `Option` test on `x_max`; `x_relevant` returns early for an
+`x_as_cast` card with no X pip; `trigger_effect_for` one guarded arm (`AddCounterOfTriggerKind` on a once-per-batch
+spec); the becomes-target dispatch one `stack.len()` compare; `SacrificeAnyNumber` through `sacrifice_one`;
+`seat_commanders` one library walk per game (`circle_deck_colors`). `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls at b56e56455 — identical; determinism ok
+pools            --bench --decks cube / sos / sealed --games 150 at b56e56455: 574,118 / 370,268 / 882,986 —
+                 identical to the sixth run's tip
+bench_ab         dbc51a6fe (this run's base, before the sixth's close) vs b56e56455, 16 pairs: B/A median -1.61 %,
+                 mean -1.12 %, sd 9.95 — noise
+pods             --pod-random 29810 x 2..8 x 1,000 (a89991a59): 7,000 games, 0 panics, 6 undecided (5 CR 104.4a draws,
+                 1 Koma + Sakashima board cap); 29830-29831 x 2..8 x 1,000 (b56e56455): 13 blocks, 0 panics, 9 / 13,000
+                 undecided, and one block (29830 x 7) that never returned — the Reckoner fan-out, fixed at b014163d6;
+                 29840 x 5 x 150 identical at 1 and 3 threads
+```
+
 ### 2026-11-29 (Commander run, `modern_decks` sixth) — guardrail; two slot-walker classes, an entry-counter rider
 
 Touched shared paths: `target_filter_for_slot` two guarded arms at the top of its walk (the player-aimed families) plus
