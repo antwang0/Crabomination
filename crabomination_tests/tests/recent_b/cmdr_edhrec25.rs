@@ -140,7 +140,15 @@ fn lichs_relic_executes_per_opponent() {
     assert!(g.battlefield_find(a).is_none() && g.battlefield_find(b).is_none());
 }
 
-/// Gix's Command's default pair: counters + lifelink, and each opponent
+/// CR 700.2a — Gix's Command's two modes are chosen as it is cast.
+fn cast_modes(g: &mut GameState, id: CardId, spree_modes: Vec<u8>) {
+    flood(g, 0);
+    g.perform_action(GameAction::CastSpellSpree { card_id: id, spree_modes, target: None, additional_targets: vec![], x_value: None })
+        .expect("cast");
+    drain_stack(g);
+}
+
+/// Gix's Command's pair: counters + lifelink, and each opponent
 /// sacrifices their biggest creature.
 #[test]
 fn gixs_command_default_modes() {
@@ -150,7 +158,7 @@ fn gixs_command_default_modes() {
     let big = ready(&mut g, 1, catalog::hill_giant());
     let other = ready(&mut g, 2, catalog::craw_wurm());
     let cmd = g.add_card_to_hand(0, catalog::gixs_command());
-    cast(&mut g, 0, cmd, &[]).expect("cast");
+    cast_modes(&mut g, cmd, vec![0, 3]);
     assert_eq!(pt(&g, mine), (4, 4));
     assert!(g.computed_permanent(mine).unwrap().keywords().contains(&Keyword::Lifelink));
     assert!(g.battlefield_find(big).is_none() && g.battlefield_find(other).is_none());
@@ -166,7 +174,7 @@ fn gixs_command_never_grows_an_opponents_creature_by_default() {
     let small = ready(&mut g, 1, catalog::grizzly_bears());
     let big = ready(&mut g, 1, catalog::hill_giant());
     let cmd = g.add_card_to_hand(0, catalog::gixs_command());
-    cast(&mut g, 0, cmd, &[]).expect("cast");
+    cast_modes(&mut g, cmd, vec![0, 3]);
     assert!(g.battlefield_find(big).is_none(), "their biggest is sacrificed");
     assert_eq!(pt(&g, small), (2, 2));
 }
