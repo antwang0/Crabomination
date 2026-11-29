@@ -45,7 +45,7 @@ pub fn coerced_to_kill() -> CardDefinition {
 
 /// Airtight Alibi — {2}{G} Aura, flash. Enchant creature. ETB untap enchanted
 /// creature, it gains hexproof until end of turn, and it's no longer suspected.
-/// Enchanted creature gets +2/+2. (The "can't become suspected" rider is dropped.)
+/// Enchanted creature gets +2/+2 and can't become suspected (CR 701.60).
 pub fn airtight_alibi() -> CardDefinition {
     CardDefinition {
         name: "Airtight Alibi",
@@ -75,6 +75,7 @@ pub fn airtight_alibi() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 2,
+            keywords: vec![Keyword::CantBeSuspected],
             ..Default::default()
         }),
         ..Default::default()

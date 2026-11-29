@@ -2888,6 +2888,11 @@ mod recent250 {
         let cp = g.computed_permanent(bear).unwrap();
         assert_eq!((cp.power, cp.toughness), (4, 4), "+2/+2");
         assert!(cp.keywords().contains(&Keyword::Hexproof), "gains hexproof");
+        // CR 701.60 — and it can't become suspected while enchanted.
+        let suspect = crabomination::effect::Effect::Suspect { what: crabomination::effect::Selector::Target(0) };
+        let ctx = crabomination::game::effects::EffectContext::for_ability(aura, 0, Some(crabomination::game::types::Target::Permanent(bear)));
+        g.resolve_effect(&suspect, &ctx).expect("suspect");
+        assert!(!g.battlefield_find(bear).unwrap().suspected, "can't become suspected");
     }
 }
 
