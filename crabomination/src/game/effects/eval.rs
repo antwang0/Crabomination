@@ -1817,6 +1817,18 @@ impl GameState {
                     .max()
                     .unwrap_or(0)
             }
+            Value::GreatestPowerControlledLookBack { who } => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let live = self.evaluate_value(&Value::GreatestPowerControlled { who: crate::effect::PlayerRef::Seat(p) }, ctx);
+                let dead = self
+                    .died_card_snapshots
+                    .values()
+                    .filter(|c| c.controller == p && c.definition.is_creature() && self.battlefield_find(c.id).is_none())
+                    .map(|c| c.power())
+                    .max()
+                    .unwrap_or(0);
+                live.max(dead)
+            }
             Value::GreatestPowerControlledAndGraveyard => {
                 let p = ctx.controller;
                 let bf = self

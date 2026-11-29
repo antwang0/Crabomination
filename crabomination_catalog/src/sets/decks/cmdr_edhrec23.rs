@@ -143,7 +143,8 @@ pub fn trepanation_blade() -> CardDefinition {
 /// Kraven the Hunter — {1}{B}{G} 4/3 legendary Human Warrior Villain,
 /// trample. Whenever a creature an opponent controls with the greatest power
 /// among creatures that player controls dies, draw a card and put a +1/+1
-/// counter on Kraven.
+/// counter on Kraven. The greatest power looks back (CR 603.10a): a creature
+/// that died beside a bigger one wasn't the greatest.
 pub fn kraven_the_hunter() -> CardDefinition {
     let died = || Selector::TriggerSource;
     CardDefinition {
@@ -153,7 +154,7 @@ pub fn kraven_the_hunter() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl).with_filter(
                 Predicate::ValueAtLeast(
                     Value::PowerOf(Box::new(died())),
-                    Value::GreatestPowerControlled { who: PlayerRef::ControllerOf(Box::new(died())) },
+                    Value::GreatestPowerControlledLookBack { who: PlayerRef::ControllerOf(Box::new(died())) },
                 ),
             ),
             effect: Effect::Seq(vec![
