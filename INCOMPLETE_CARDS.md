@@ -212,7 +212,9 @@ Spells choose their modes as they are cast (`ChooseModesCast`, CR 700.2a): 23
 former resolution-time `ChooseN` spells moved (Kolaghan's / Kozilek's / Austere
 / Cryptic / Lorehold Command, Sublime Epiphany, …), the Will cycle and the
 Inscriptions via `CardDefinition::modes_widen`. `ChooseN` is left on modal
-*triggers* and on Steal the Show (the SOS pool's two-seat bot is single-mode).
+*triggers* — whose modes are chosen as they go on the stack since 2026-11-29
+(CR 700.2b, `game/multimode_trigger.rs`) — and on Steal the Show (the SOS
+pool's two-seat bot is single-mode); Gix's Command moved 2026-11-29.
 
 ### 3. MDFC back faces — **mechanism is fully wired** (`back_face` + `GameAction::CastSpellBack`/`PlayLandBack`; 71 cards use it)
 The "engine-wide ⏳" notes on these were stale. Status:
