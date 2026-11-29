@@ -13879,20 +13879,24 @@ pub fn greenbelt_radical() -> CardDefinition {
     }
 }
 
-/// Hide in Plain Sight — {3}{G} Sorcery. Cloak two cards (CR 702.182): put the
-/// top two cards of your library onto the battlefield face down as 2/2 creatures
-/// with ward {2}. (The "look at top five, pick two, rest to bottom" selection is
-/// simplified to cloaking the top two.)
+/// Hide in Plain Sight — {3}{G} Sorcery. Look at the top five, cloak two of them
+/// (CR 701.58), the rest on the bottom in a random order: the two picks stay on
+/// top while the rest go under, then the top two are cloaked.
 pub fn hide_in_plain_sight() -> CardDefinition {
     CardDefinition {
         name: "Hide in Plain Sight",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Cloak {
-            who: PlayerRef::You,
-            amount: Value::Const(2),
-            from_hand: false,
-        },
+        effect: Effect::Seq(vec![
+            Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+                count: Value::Const(5),
+                take: Some(Value::Const(2)),
+                keep_on_top: true,
+                rest_bottom_random: true,
+                ..Default::default()
+            })),
+            Effect::Cloak { who: PlayerRef::You, amount: Value::Const(2), from_hand: false },
+        ]),
         ..Default::default()
     }
 }

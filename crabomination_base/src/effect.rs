@@ -10172,7 +10172,7 @@ pub enum Effect {
     /// `last_moved_cards`.
     ManifestDreadRepeatThenCounters { count: Value, counters: Value },
 
-    /// CR 702.182 — Cloak: put the top `amount` cards of `who`'s library onto
+    /// CR 701.58 — Cloak: put the top `amount` cards of `who`'s library onto
     /// the battlefield face down as 2/2 creatures with ward {2}. Each can be
     /// turned face up for its mana cost if it's a creature card.
     Cloak {
@@ -10184,7 +10184,7 @@ pub enum Effect {
         from_hand: bool,
     },
 
-    /// CR 702.182 — Become Anonymous: exile `what` and the top `count` face down,
+    /// CR 701.58 — Become Anonymous: exile `what` and the top `count` face down,
     /// shuffle, cloak them tapped. Only what reached exile joins (a commander
     /// sent home doesn't).
     CloakPileWithTop { what: Selector, count: Value },

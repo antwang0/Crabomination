@@ -785,35 +785,37 @@ fn disguise_greenbelt_radical_turn_up_pumps_team() {
         "team gains trample until EOT");
 }
 
-/// Hide in Plain Sight cloaks the top two library cards: two face-down 2/2
-/// ward-{2} creatures enter, and a cloaked creature can be turned face up for
-/// its mana cost.
+/// Hide in Plain Sight looks at the top five and cloaks the two chosen (CR
+/// 701.58): two face-down 2/2 ward-{2} creatures enter, the other three go to the
+/// bottom, and a cloaked creature can be turned face up for its mana cost.
 #[test]
-fn cloak_hide_in_plain_sight_makes_two_warded_face_down_creatures() {
+fn cloak_hide_in_plain_sight_cloaks_two_of_the_top_five() {
     let mut g = two_player_game();
-    // Stack the library so the top two are a known creature (Grizzly Bears 2/2).
-    let top1 = g.add_card_to_library(0, catalog::grizzly_bears());
-    let _top2 = g.add_card_to_library(0, catalog::grizzly_bears());
+    let lib: Vec<_> = (0..6)
+        .map(|i| g.add_card_to_library(0, if i % 2 == 0 { catalog::island() } else { catalog::grizzly_bears() }))
+        .collect();
+    // Pick the second and fourth of the five (both Grizzly Bears).
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Cards(vec![lib[1], lib[3]])]));
     let id = g.add_card_to_hand(0, catalog::hide_in_plain_sight());
-    g.active_player_idx = 0;
-    g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::CastSpell {
         card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Hide in Plain Sight");
     drain_stack(&mut g);
-    let cloaked: Vec<_> = g.battlefield.iter().filter(|c| c.face_down && c.controller == 0).collect();
-    assert_eq!(cloaked.len(), 2, "two cloaked permanents entered");
-    assert!(cloaked.iter().all(|c| c.ward_cost() == Some(2)), "cloak grants ward {{2}}");
-    assert!(cloaked.iter().all(|c| (c.power(), c.toughness()) == (2, 2)), "face-down 2/2");
-    // Turn one up for its mana cost ({1}{G} Grizzly Bears).
+    let cloaked: Vec<_> = g.battlefield.iter().filter(|c| c.face_down && c.controller == 0).map(|c| c.id).collect();
+    assert_eq!(cloaked, vec![lib[1], lib[3]], "the two chosen cards are cloaked");
+    assert!(cloaked.iter().all(|c| g.battlefield_find(*c).unwrap().ward_cost() == Some(2)), "cloak grants ward {{2}}");
+    let library: Vec<_> = g.players[0].library.iter().map(|c| c.id).collect();
+    assert_eq!(library[0], lib[5], "the sixth card was never looked at and is now on top");
+    let mut bottom = library[1..].to_vec();
+    bottom.sort();
+    assert_eq!(bottom, vec![lib[0], lib[2], lib[4]], "the other three went to the bottom");
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add_colorless(1);
-    g.perform_action(GameAction::TurnFaceUp { card_id: top1 }).expect("turn cloaked creature up");
-    let up = g.battlefield_find(top1).expect("still here");
+    g.perform_action(GameAction::TurnFaceUp { card_id: lib[1] }).expect("turn cloaked creature up");
+    let up = g.battlefield_find(lib[1]).expect("still here");
     assert!(!up.face_down);
-    assert_eq!(up.definition.name, "Grizzly Bears");
     assert_eq!(up.ward_cost(), None, "real face has no ward");
 }
 

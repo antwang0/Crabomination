@@ -122,7 +122,7 @@ pub fn hookblade_veteran() -> CardDefinition {
 
 /// Become Anonymous — {2}{U}{U} instant. Exile target nontoken creature you
 /// own and the top two cards of your library in a face-down pile, shuffle it,
-/// then cloak those cards tapped (CR 702.182).
+/// then cloak those cards tapped (CR 701.58).
 pub fn become_anonymous() -> CardDefinition {
     CardDefinition {
         name: "Become Anonymous",
