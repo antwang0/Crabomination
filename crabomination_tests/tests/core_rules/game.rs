@@ -4472,6 +4472,30 @@ fn chancellor_of_the_tangle_adds_green_on_first_main() {
     );
 }
 
+/// CR 103.6 — a Chancellor revealed from the opening hand acts "at the beginning
+/// of the first upkeep": the game's, on the starting player's turn, not the
+/// revealer's own first upkeep. In a 4-seat pod a third-seat Dross drains on
+/// seat 0's turn-one upkeep; a fourth-seat Annex has taxed all three opponents
+/// before anyone can cast. (Both waited for the revealer's own upkeep.)
+#[test]
+fn cr_103_6_a_revealed_chancellor_acts_at_the_games_first_upkeep() {
+    let mut g = crabomination::game::multi_player_game(4);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.add_card_to_hand(2, catalog::chancellor_of_the_dross());
+    g.add_card_to_hand(3, catalog::chancellor_of_the_annex());
+    let life: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    g.fire_start_of_game_effects();
+    g.step = TurnStep::Untap;
+    let _ = g.advance_step(Vec::new());
+    drain_stack(&mut g);
+    assert_eq!((g.turn_number, g.active_player_idx), (1, 0), "still seat 0's first turn");
+    let lost: Vec<i32> = g.players.iter().zip(&life).map(|(p, l)| l - p.life).collect();
+    assert_eq!(lost, vec![3, 3, -9, 3], "Dross drained each opponent 3 at the first upkeep");
+    let charges: Vec<u32> = g.players.iter().map(|p| p.first_spell_tax_charges).collect();
+    assert_eq!(charges, vec![1, 1, 1, 0], "Annex taxed every opponent's first spell");
+}
+
 #[test]
 fn chancellor_of_the_annex_taxes_first_opponent_spell() {
     // P1 has Chancellor of the Annex in opening hand → P0's first spell

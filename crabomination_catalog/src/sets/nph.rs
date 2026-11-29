@@ -2172,10 +2172,10 @@ pub fn phyrexian_ingester() -> CardDefinition {
 // ── Wave 3 ──────────────────────────────────────────────────────────────────
 
 /// "You may reveal this from your opening hand" — the Chancellor cycle's
-/// first-upkeep payoff.
+/// payoff "at the beginning of the first upkeep": the game's, whoever's turn.
 fn chancellor_reveal(body: Effect) -> crate::effect::OpeningHandEffect {
     crate::effect::OpeningHandEffect::RevealForDelayedTrigger {
-        kind: crate::effect::DelayedTriggerKind::YourNextUpkeep,
+        kind: crate::effect::DelayedTriggerKind::NextUpkeep,
         body,
     }
 }
