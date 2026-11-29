@@ -5037,15 +5037,31 @@ pub fn rakdos_the_showstopper() -> CardDefinition {
 }
 
 /// Deputy of Detention — {1}{W}{U} 1/3 Vedalken Wizard. ETB: exile target
-/// nonland permanent an opponent controls until Deputy leaves. (Same-name
-/// grouping is approximated to the single target, as with Detention Sphere.)
+/// nonland permanent an opponent controls and every other nonland permanent
+/// that player controls with its name, until Deputy leaves. The group exile
+/// runs first (it holds the target too); the targeted step declares the slot.
 pub fn deputy_of_detention() -> CardDefinition {
     use crate::card::ExileReturnZone;
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
-            what: target_filtered(R::Nonland.and(R::ControlledByOpponent)),
-            return_to: ExileReturnZone::Battlefield,
-        })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            // Same-named permanents ∩ that player's nonland permanents, as
+            // `named` minus (`named` minus `theirs`).
+            Effect::ExileUntilSourceLeaves {
+                what: {
+                    let named = || Box::new(Selector::SharingNameWith(Box::new(Selector::Target(0))));
+                    let theirs = Selector::ControlledBy {
+                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        filter: R::Nonland,
+                    };
+                    Selector::Except(named(), Box::new(Selector::Except(named(), Box::new(theirs))))
+                },
+                return_to: ExileReturnZone::Battlefield,
+            },
+            Effect::ExileUntilSourceLeaves {
+                what: target_filtered(R::Nonland.and(R::ControlledByOpponent)),
+                return_to: ExileReturnZone::Battlefield,
+            },
+        ]))],
         ..body(
             "Deputy of Detention",
             cost(&[generic(1), w(), u()]),
