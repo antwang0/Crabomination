@@ -7808,6 +7808,16 @@ impl GameState {
                 } else {
                     picks
                 };
+                // CR 700.2b — chosen as the trigger went on the stack
+                // (`game/multimode_trigger.rs`): `picks` is the choice.
+                let settled = ctx.mode == crate::game::MODES_SETTLED;
+                let settled_ctx;
+                let ctx = if settled {
+                    settled_ctx = EffectContext { mode: 0, ..ctx.clone() };
+                    &settled_ctx
+                } else {
+                    ctx
+                };
                 let decision = Decision::ChooseModes {
                     source,
                     num_modes: modes.len(),
@@ -7818,7 +7828,8 @@ impl GameState {
                 // Stash-and-rerun suspend: a `wants_ui` controller answers
                 // through the client modal; the resume re-runs this effect
                 // with the sanitised answer stashed.
-                let answer = match take_opt_scratch!(self.stashed_resolution_answer) {
+                let answer = match if settled { None } else { take_opt_scratch!(self.stashed_resolution_answer) } {
+                    _ if settled => DecisionAnswer::Modes(picks.clone()),
                     Some(a) => a,
                     None if self.seat_prompts(ctx.controller) => {
                         self.suspend_signal = Some(Box::new((
@@ -7913,6 +7924,15 @@ impl GameState {
             Effect::ChooseUpToN { max, modes } => {
                 use crate::decision::{Decision, DecisionAnswer};
                 let source = ctx.source.unwrap_or(CardId(0));
+                // CR 700.2b — settled on the stack: `modes` are the chosen ones.
+                let settled = ctx.mode == crate::game::MODES_SETTLED;
+                let settled_ctx;
+                let ctx = if settled {
+                    settled_ctx = EffectContext { mode: 0, ..ctx.clone() };
+                    &settled_ctx
+                } else {
+                    ctx
+                };
                 let count = (self.evaluate_value(max, ctx).max(0) as usize).min(modes.len());
                 if count == 0 {
                     return Ok(());
@@ -7925,7 +7945,8 @@ impl GameState {
                     default: default.clone(),
                     mode_texts: crate::game::mode_texts(modes),
                 };
-                let answer = match take_opt_scratch!(self.stashed_resolution_answer) {
+                let answer = match if settled { None } else { take_opt_scratch!(self.stashed_resolution_answer) } {
+                    _ if settled => DecisionAnswer::Modes(default.clone()),
                     Some(a) => a,
                     None if self.seat_prompts(ctx.controller) => {
                         self.suspend_signal = Some(Box::new((
