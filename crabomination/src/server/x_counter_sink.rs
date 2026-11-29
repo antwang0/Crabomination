@@ -44,7 +44,7 @@ pub(super) fn pick_x_counter_ability(state: &GameState, seat: usize, w: &EvalWei
             if have == 0 || ab.sac_cost || ab.exhaust {
                 continue;
             }
-            for (mode, eff) in super::modal_activation::mode_variants(&ab.effect) {
+            for (mode, eff) in super::modal_activation::mode_variants(state, seat, card.id, &ab.effect) {
                 let target = if eff.requires_target() {
                     match state.auto_target_for_ability(eff, seat, card.id) {
                         Some(t) => Some(t),

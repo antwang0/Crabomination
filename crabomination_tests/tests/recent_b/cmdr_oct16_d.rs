@@ -762,6 +762,24 @@ fn cr_700_2a_kargan_chooses_its_mode_and_target_on_activation() {
     assert_eq!(g.computed_permanent(k).unwrap().power, 4, "the pump, not a second Coward");
 }
 
+/// CR 700.2a — a prompting seat (every pod seat) submits Kargan's mode with
+/// its activation: the stack holds that mode at its target, and the spent
+/// mode is refused for the rest of the turn.
+#[test]
+fn cr_700_2a_a_prompting_seat_submits_kargans_mode_on_activation() {
+    let mut g = pod(2);
+    g.players[0].wants_ui = true;
+    let k = ready(&mut g, 0, catalog::kargan_intimidator());
+    let bears = ready(&mut g, 1, catalog::grizzly_bears());
+    g.players[0].mana_pool.add_colorless(2);
+    let act = |mode, target| GameAction::ActivateAbility { card_id: k, ability_index: 0, target, additional_targets: vec![], x_value: None, mode: Some(mode) };
+    g.perform_action(act(1, Some(Target::Permanent(bears)))).expect("the Coward mode");
+    let Some(types::StackItem::Trigger { effect, target, .. }) = g.stack.last() else { panic!("ability on the stack") };
+    assert!(!matches!(**effect, crabomination::effect::Effect::ChooseUnchosenModeThisTurn { .. }));
+    assert_eq!(*target, Some(Target::Permanent(bears)));
+    assert!(g.perform_action(act(1, Some(Target::Permanent(bears)))).is_err(), "Coward is spent this turn");
+}
+
 /// Boldwyr Intimidator makes a creature a Warrior; Obsidian Battle-Axe jumps
 /// onto a Warrior that enters under your control.
 #[test]
