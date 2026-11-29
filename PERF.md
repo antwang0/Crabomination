@@ -20901,6 +20901,10 @@ toughness 1" applies the partial layer list to every creature per gather (O(boar
 resolution re-gathers. Not built. Cheapest lead: a base-P/T fast path — with no layer-1/7a/7b effect in the partial
 list (copy, CDA, P/T setting) a candidate's base P/T is its printed P/T, one list scan per gather instead of one
 pass per candidate.
+Second repro, 2026-11-29 (`modern_decks`): 8 seats `--pod-decks 2678,3080,5967,4784,1374,2603,3560,2741 --seed 29750
+--first 119 --games 1 --threads 1`, `release` `b01c653da`: **73.6 s**, 9,854 actions, decided. Six gdb samples, all
+`gather_continuous_effects_inner` → `evaluate_value` → `resolve_selector` → `evaluate_requirement_static_hinted` →
+`computed_permanent_hinted` → `compute_permanent_second_pass` (the same shape; which static was not identified).
 
 ### 2026-11-01 — `stamp_ability_id` scans the whole stack per push (O(n²) on a big trigger batch)
 
