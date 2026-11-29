@@ -293,8 +293,8 @@ pub fn permeating_mass() -> CardDefinition {
 }
 
 /// Invoke the Ancients — {1}{G}{G}{G}{G} sorcery. Two 4/5 green Spirits, each
-/// with your choice of a reach, vigilance or trample counter. (Residual: the
-/// pick is "up to one", so a seat may leave a Spirit without a counter.)
+/// with your choice of a reach, vigilance or trample counter — exactly one each
+/// (`PlayerChoosesOne` per token).
 pub fn invoke_the_ancients() -> CardDefinition {
     let spirit = TokenDefinition {
         name: "Spirit".into(),
@@ -321,12 +321,12 @@ pub fn invoke_the_ancients() -> CardDefinition {
             make(Value::Const(2), spirit),
             Effect::ForEach {
                 selector: Selector::LastCreatedTokens,
-                body: Box::new(Effect::ChooseUpToN {
-                    max: Box::new(Value::ONE),
-                    modes: vec![
-                        counter(Keyword::Reach),
-                        counter(Keyword::Vigilance),
-                        counter(Keyword::Trample),
+                body: Box::new(Effect::PlayerChoosesOne {
+                    who: PlayerRef::You,
+                    options: vec![
+                        crate::effect::VoteOption::new("A reach counter", counter(Keyword::Reach)),
+                        crate::effect::VoteOption::new("A vigilance counter", counter(Keyword::Vigilance)),
+                        crate::effect::VoteOption::new("A trample counter", counter(Keyword::Trample)),
                     ],
                 }),
             },

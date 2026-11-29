@@ -378,3 +378,30 @@ fn okiba_reckoner_raid_drains_then_flips() {
     let captain = g.battlefield.iter().find(|c| c.definition.name == "Nezumi Road Captain").map(|c| c.id);
     assert!(captain.is_some(), "returned transformed");
 }
+
+/// Ride Down: the blocker dies and the attacker it was blocking this combat
+/// gains trample; another attacker doesn't.
+#[test]
+fn ride_down_tramples_the_blocked_attacker() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let other = ready(&mut g, 0, catalog::grizzly_bears());
+    let wall = ready(&mut g, 1, catalog::hill_giant());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: bear, target: AttackTarget::Player(1) },
+        Attack { attacker: other, target: AttackTarget::Player(1) },
+    ]))
+    .expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(wall, bear)])).expect("block");
+    drain_stack(&mut g);
+    g.priority.player_with_priority = 0;
+    let rd = g.add_card_to_hand(0, catalog::ride_down());
+    cast(&mut g, rd, &[Target::Permanent(wall)]).expect("cast");
+    assert!(g.battlefield_find(wall).is_none());
+    assert!(g.permanent_has_keyword(bear, &Keyword::Trample));
+    assert!(!g.permanent_has_keyword(other, &Keyword::Trample));
+}

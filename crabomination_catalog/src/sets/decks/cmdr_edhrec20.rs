@@ -247,19 +247,21 @@ pub fn justice_strike() -> CardDefinition {
 }
 
 /// Ride Down — {R}{W} instant. Destroy target blocking creature; the creatures
-/// it blocked gain trample until end of turn.
+/// it blocked this combat gain trample until end of turn (read off the current
+/// blocks before the destroy removes them; one resolution, so the order is
+/// unobservable).
 pub fn ride_down() -> CardDefinition {
     spell(
         "Ride Down",
         cost(&[r(), w()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::Destroy { what: target_filtered(R::Creature.and(R::IsBlocking)) },
             Effect::GrantKeyword {
-                what: Selector::CreaturesBlockedByThisTurn(Box::new(Selector::Target(0))),
+                what: Selector::CreaturesInCombatWith(Box::new(target_filtered(R::Creature.and(R::IsBlocking)))),
                 keyword: Keyword::Trample,
                 duration: Duration::EndOfTurn,
             },
+            Effect::Destroy { what: Selector::Target(0) },
         ]),
     )
 }

@@ -220,6 +220,28 @@ fn permeating_mass_copies_onto_its_victim() {
     assert_eq!(pt(&g, angel), (1, 3));
 }
 
+/// CR 122.1b — each Invoke the Ancients Spirit gets exactly one counter of
+/// its controller's choice: here trample on the first, vigilance on the second.
+#[test]
+fn invoke_the_ancients_chooses_each_spirits_counter() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod(2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2), DecisionAnswer::Amount(1)]));
+    let s = g.add_card_to_hand(0, catalog::invoke_the_ancients());
+    cast(&mut g, s, None);
+    let kws: Vec<Vec<Keyword>> = g
+        .battlefield
+        .iter()
+        .filter(|c| c.definition.name == "Spirit")
+        .map(|c| {
+            let cp = g.computed_permanent(c.id).unwrap();
+            let k = cp.keywords();
+            [Keyword::Reach, Keyword::Vigilance, Keyword::Trample].into_iter().filter(|w| k.contains(w)).collect()
+        })
+        .collect();
+    assert_eq!(kws, vec![vec![Keyword::Trample], vec![Keyword::Vigilance]]);
+}
+
 /// CR 122.1b — Invoke the Ancients' Spirits get a keyword counter each.
 #[test]
 fn invoke_the_ancients_makes_two_spirits() {

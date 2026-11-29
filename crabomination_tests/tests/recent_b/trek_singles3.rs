@@ -466,6 +466,22 @@ fn farragut_borrows_a_creature_until_the_end_step() {
     assert_eq!(g.players[0].hand.len(), hand + 1, "and you draw");
 }
 
+/// CR 608.2d — S.S. Botany Bay's opponent exiles the card of THEIR choice;
+/// you may exile none of yours.
+#[test]
+fn botany_bay_lets_each_player_choose() {
+    let mut g = pod(2);
+    let ship = ready(&mut g, 0, catalog::s_s_botany_bay());
+    g.add_card_to_graveyard(1, catalog::island());
+    let bolt = g.add_card_to_graveyard(1, catalog::lightning_bolt());
+    let mine = g.add_card_to_graveyard(0, catalog::hill_giant());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![bolt]), DecisionAnswer::Cards(vec![])]));
+    activate(&mut g, ship, 0, None);
+    assert!(g.exile.iter().any(|c| c.id == bolt), "the opponent's pick");
+    assert_eq!(g.players[1].graveyard.len(), 1);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == mine), "you declined");
+}
+
 /// S.S. Botany Bay: its tap exiles a card from each opponent's graveyard (and
 /// one of yours); stationed, combat damage returns your creature cards exiled
 /// with it.
@@ -476,7 +492,6 @@ fn botany_bay_exiles_and_returns_your_creatures() {
     g.add_card_to_graveyard(1, catalog::island());
     g.add_card_to_graveyard(2, catalog::forest());
     let giant = g.add_card_to_graveyard(0, catalog::hill_giant());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     activate(&mut g, ship, 0, None);
     assert!(g.players[1].graveyard.is_empty() && g.players[2].graveyard.is_empty());
     assert!(g.exile.iter().any(|c| c.id == giant));
