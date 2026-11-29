@@ -35,9 +35,7 @@ impl GameState {
         }
         let name = self.find_card_anywhere(card).map_or(String::new(), |c| c.definition.name.to_string());
         // `may`: declining keeps the card where it is ("you may put …").
-        match self.ask_seat_target_maybe_logged(cursor, p, format!("Attach {name} to"), card, hosts, effect, may)? {
-            t => Some(t),
-        }
+        self.ask_seat_target_maybe_logged(cursor, p, format!("Attach {name} to"), card, hosts, effect, may)
     }
 
     /// The legal hosts for [`choose_attach_host`](Self::choose_attach_host),

@@ -639,7 +639,12 @@ No seats; clean decks 5,988 → 6,006 / 6,366 (`pod_residuals.py --summary`).
   Silverquill Verse is a synthesized stx card with fixed picks — left.
 - ✅ Intervention Pact: a chosen-source shield that gains the prevented amount (CR 615.7), not "gain 5 life".
 - ✅ **CR 701.60** `Keyword::CantBeSuspected` (Airtight Alibi), read by `Effect::Suspect` off the layer view.
-- Read, not built: Bumi's "target player scries" (needs the bot's scry-target side checked), Divergent Equation's
+- **OPEN (walker gap):** Bumi's "target player scries 3" as `Scry { who: PlayerRef::Target(0) }` gets no slot when
+  its `ChooseN` mode is chosen on the stack — the pushed trigger held only earthbend's land, so `Target(0)` would have
+  read the land and the scry done nothing. `requires_target` sees the player ref; the slot filter walk
+  (`target_filter_for_slot_in_mode`) apparently doesn't. Reverted (Bumi keeps "you scry"); check Precognition's
+  `MayDo { Scry { Target(0) } }` too — it has no test.
+- Read, not built: Divergent Equation's
   cast-time X targets (its X-picker tests run the cast with no target), Chief Montgomery Scott's pre-entry counters,
   Aragorn's batched kinds, Obsidian Battle-Axe (attaching to an opponent's Warrior is never wanted).
 - **OPEN (stall, Commander only):** token-engine board caps are the whole undecided residue besides CR 104.4a draws —
