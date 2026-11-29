@@ -2246,25 +2246,26 @@ fn font_of_agonies_banks_and_kills() {
     assert_eq!(g.battlefield_find(font).unwrap().counter_count(CounterType::Blood), 0, "four blood counters removed");
 }
 
-/// Deputy of Detention exiles an opponent's permanent until it leaves, then
-/// returns it.
+/// Deputy of Detention exiles the target and that player's other permanents
+/// with its name until it leaves, then returns them; a same-named permanent of
+/// another player stays.
 #[test]
 fn deputy_of_detention_exiles_until_leaves() {
     let mut g = two_player_game();
     let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let twin = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let dep = g.move_card_to_battlefield_for_test(0, catalog::deputy_of_detention());
-    // resolve the ETB against the foe
-    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Target(Target::Permanent(foe)),
-    ]));
     drain_stack(&mut g);
-    assert!(g.exile.iter().any(|c| c.id == foe), "foe exiled");
-    // Deputy leaving returns it.
+    let exiled: Vec<_> = [foe, twin].into_iter().filter(|id| g.exile.iter().any(|c| c.id == *id)).collect();
+    assert_eq!(exiled, vec![foe, twin], "the target and its same-named twin");
+    assert!(g.battlefield_find(mine).is_some(), "not another player's");
+    // Deputy leaving returns them.
     let mut evs = Vec::new();
     g.destroy_permanent(dep, false, &mut evs);
     g.dispatch_triggers_for_events(&evs);
     drain_stack(&mut g);
-    assert!(g.battlefield_find(foe).is_some(), "returned when Deputy left");
+    assert!(g.battlefield_find(foe).is_some() && g.battlefield_find(twin).is_some(), "returned when Deputy left");
 }
 
 /// Prime Speaker Vannifar pods a sacrificed creature into one costing one more.
