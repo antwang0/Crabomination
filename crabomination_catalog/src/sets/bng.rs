@@ -451,10 +451,8 @@ pub fn mortals_resolve() -> CardDefinition {
     )
 }
 
-/// Crypsis — {1}{U} Instant. Protection from your opponents' creatures, and
-/// untap. (Modeled as protection from creatures — the "your opponents control"
-/// narrowing costs nothing in practice, since your own creatures don't block
-/// or damage it.)
+/// Crypsis — {1}{U} Instant. Target creature you control gains protection from
+/// creatures your opponents control until end of turn; untap it.
 pub fn crypsis() -> CardDefinition {
     spell(
         "Crypsis",
@@ -463,7 +461,7 @@ pub fn crypsis() -> CardDefinition {
         Effect::Seq(vec![
             Effect::GrantKeyword {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                keyword: Keyword::ProtectionFromCreatures,
+                keyword: Keyword::ProtectionFromMatching(Box::new(R::Creature.and(R::ControlledByOpponent))),
                 duration: Duration::EndOfTurn,
             },
             Effect::Untap {
