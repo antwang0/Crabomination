@@ -1286,6 +1286,11 @@ pub enum Value {
     /// (Season of Gathering's "draw cards equal to the greatest power among
     /// creatures you control").
     GreatestPowerControlled { who: PlayerRef },
+    /// CR 603.10a — [`Self::GreatestPowerControlled`] looking back at a death
+    /// batch: creatures that died beside the trigger's subject still count
+    /// (Kraven the Hunter's "with the greatest power among creatures that
+    /// player controls dies"). Read while the dispatch's death snapshots live.
+    GreatestPowerControlledLookBack { who: PlayerRef },
     /// Mana value of the selector's first card, looked up on the battlefield and
     /// in graveyards, exile and hands. Wrath of the Skies.
     ManaValueOf(Box<Selector>),

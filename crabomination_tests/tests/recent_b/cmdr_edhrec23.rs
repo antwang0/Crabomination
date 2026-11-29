@@ -328,3 +328,29 @@ fn elminsters_simulacrum_copies_per_opponent() {
     let mine: Vec<&str> = g.battlefield.iter().filter(|c| c.controller == 0 && c.is_token).map(|c| c.definition.name).collect();
     assert_eq!(mine.len(), 2, "{mine:?}");
 }
+
+/// CR 603.10a — Kraven the Hunter looks back: a 5/5 and a 2/2 an opponent
+/// controls die together, and only the 5/5 had the greatest power (one draw,
+/// one counter). Compared against the survivors, the 2/2 counted too.
+#[test]
+fn cr_603_10a_kraven_counts_only_the_greatest_of_a_death_batch() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::effect::{Effect, Selector};
+    let mut g = pod(3);
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let kraven = ready(&mut g, 0, catalog::kraven_the_hunter());
+    ready(&mut g, 1, catalog::craw_wurm());
+    ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 1, catalog::grizzly_bears());
+    let wurm_power = 6;
+    assert_eq!(g.battlefield.iter().filter(|c| c.controller == 1).map(|c| c.power()).max(), Some(wurm_power));
+    let wrath = Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)) };
+    let ctx = crabomination::game::effects::EffectContext::for_ability(kraven, 0, None);
+    let events = g.resolve_effect(&wrath, &ctx).expect("wrath");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 1, "one draw");
+    assert_eq!(pt(&g, kraven), (5, 4), "one counter");
+}
