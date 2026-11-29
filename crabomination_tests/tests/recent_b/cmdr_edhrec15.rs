@@ -2690,3 +2690,20 @@ fn ancient_bronze_dragon_puts_the_roll_on_up_to_two_creatures() {
     assert!((1..=20).contains(&n), "the roll: {n}");
     assert_eq!(g.battlefield_find(dragon).unwrap().counter_count(CounterType::PlusOnePlusOne), n);
 }
+
+/// Dire Undercurrents' discard names "target player" (it used to admit only
+/// opponents); in a pod the headless pick is still an opponent, not its controller.
+#[test]
+fn dire_undercurrents_discard_targets_a_player() {
+    let mut g = pod(4);
+    for seat in 0..4 {
+        g.add_card_to_hand(seat, catalog::island());
+    }
+    ready(&mut g, 0, catalog::dire_undercurrents());
+    let nighthawk = g.add_card_to_hand(0, catalog::vampire_nighthawk());
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
+    cast(&mut g, nighthawk, &[]).unwrap();
+    let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
+    assert_eq!(hands[0], 1, "the controller kept its Island");
+    assert_eq!(hands[1..].iter().filter(|&&n| n == 0).count(), 1, "one opponent discarded");
+}
