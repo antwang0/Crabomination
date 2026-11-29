@@ -186,11 +186,12 @@ fn solid_ground_adds_a_counter() {
 #[test]
 fn cracked_earth_technique_bends_twice() {
     let mut g = pod(2);
-    ready(&mut g, 0, catalog::forest());
+    let land = ready(&mut g, 0, catalog::forest());
     ready(&mut g, 0, catalog::forest());
     let life = g.players[0].life;
     let c = g.add_card_to_hand(0, catalog::cracked_earth_technique());
-    cast(&mut g, c, &[]).expect("cast");
+    // CR 701.66a — earthbend targets a land you control; the cast names it.
+    cast(&mut g, c, &[perm(land)]).expect("cast");
     assert_eq!(g.players[0].life, life + 3);
     // CR 115.3 — each earthbend has its own target; the same land may be
     // chosen for both.

@@ -3420,7 +3420,14 @@ impl Effect {
             // in `target_filter_for_slot_in_mode`, which the cast paths
             // consult once the user/bot has picked a mode.
             Effect::ChooseMode(modes) => modes.iter().find_map(|e| e.primary_target_filter()),
-            Effect::ChooseN { modes, .. } => modes.iter().find_map(|e| e.primary_target_filter()),
+            // Slot 0 is the first *picked* targeting mode, as the slot walk
+            // binds it — mode order put Bumi's scry ahead of its earthbend.
+            Effect::ChooseN { picks, modes, .. } => picks
+                .iter()
+                .filter_map(|&i| modes.get(i as usize))
+                .find(|m| m.requires_target())
+                .and_then(|m| m.primary_target_filter())
+                .or_else(|| modes.iter().find_map(|e| e.primary_target_filter())),
             Effect::Escalate { modes, .. } => modes.iter().find_map(|e| e.primary_target_filter()),
             // MayDo wraps an inner effect — surface its filter so the
             // cast prompt narrows correctly when the inner effect needs
@@ -5811,6 +5818,15 @@ impl Effect {
                 // "Look at the top three cards of target player's library"
                 // (Dimir Charm's third mode).
                 Effect::LookTopKeepOneRestToGraveyard { who: Some(who), .. } => pref_find(who, slot),
+                // "Target player scries / surveils / looks at the top N"
+                // (Precognition, Bumi's second mode): `requires_target` counts
+                // the player ref, so the slot must answer here too.
+                Effect::Scry { who, amount }
+                | Effect::Surveil { who, amount }
+                | Effect::LookAtTop { who, amount } => pref_find(who, slot).or_else(|| val_find(amount, slot)),
+                // CR 701.66a — earthbend targets a land you control; the
+                // `primary_target_filter` arm's filter, so the two agree.
+                Effect::Earthbend { .. } if slot == 0 => Some(&EARTHBEND_TARGET),
                 Effect::WaiveShroudForPlayerThisTurn { player } => {
                     pref_find(player, slot)
                 }

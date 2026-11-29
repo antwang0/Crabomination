@@ -28808,7 +28808,18 @@ impl GameState {
         // one of its artifacts. A new group frees what earlier groups took.
         let groups = matches!(eff, Effect::SlotGroups(_));
         let mut prev_req = eff.target_filter_for_slot_in_mode_kicked(0, None, false).cloned();
-        while slot < Self::MAX_TRIGGER_SLOTS {
+        // CR 700.2b — a "choose N" trigger's picks are settled by now: one slot
+        // per picked targeting mode. Past them the slot walk's deferred-pick
+        // fallback still answers, and Bumi named a third, unused player.
+        let slot_end = match eff {
+            Effect::ChooseN { picks, modes, .. } => picks
+                .iter()
+                .filter(|&&i| modes.get(i as usize).is_some_and(|m| m.requires_target()))
+                .count()
+                .min(Self::MAX_TRIGGER_SLOTS as usize) as u8,
+            _ => Self::MAX_TRIGGER_SLOTS,
+        };
+        while slot < slot_end {
             let req = match eff.target_filter_for_slot_in_mode_kicked(slot, None, false) {
                 Some(r) => r.clone(),
                 None => break,

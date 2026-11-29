@@ -36411,12 +36411,19 @@ impl GameState {
                     && let Some(controller) = self.battlefield_find(cid).map(|c| c.controller)
                 {
                     let source = ctx.source.unwrap_or(crate::card::CardId(0));
+                    // CR 603.7c — a body whose own slot 0 can't be that player
+                    // (Fatal Fissure's earthbend: a land you control) picks its
+                    // target as the delayed trigger goes on the stack.
+                    let who = crate::game::Target::Player(controller);
+                    let bind = body.target_filter_for_slot(0).is_none_or(|f| {
+                        self.evaluate_requirement_static(f, &who, ctx.controller, ctx.source)
+                    });
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
                         kind: crate::game::types::DelayedKind::WhenCardDies(cid),
                         effect: (**body).clone(),
-                        target: Some(crate::game::Target::Player(controller)),
+                        target: bind.then_some(who),
                         bound_token: None,
                         bound_subject: None,
                         fires_once: true,
