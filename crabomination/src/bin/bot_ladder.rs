@@ -1389,7 +1389,8 @@ fn parse_args() -> Result<Args, String> {
                      decks (1-based, the tally's numbering) instead of the first N.\n\
                      --pod-random with --commander draws each game's --seats decks from\n\
                      every target deck by (seed, game index, deck count); replay one with\n\
-                     the --pod-decks .. --first I --games 1 line it prints.\n\
+                     the --pod-decks .. --first I --games 1 line it prints (also for any\n\
+                     game slower than CRAB_POD_SLOW seconds, default 20).\n\
                      --commander with --b is a pod A/B: --a in one seat, --b in every\n\
                      other, each deal played once with --a in each seat; reports --a's\n\
                      share of wins against the 1/N a mirror gives."
@@ -1787,12 +1788,20 @@ fn run_random_pods(
     pilot: crabomination::recommend::Pilot,
 ) -> crabomination::pod::PodTally {
     let mut tally = crabomination::pod::PodTally { wins: vec![0; seats], ..Default::default() };
+    // A slow *decided* game is invisible to `undecided_by`: name any game past
+    // `CRAB_POD_SLOW` seconds (default 20; wall clock, reporting only).
+    let slow_secs: f64 = std::env::var("CRAB_POD_SLOW").ok().and_then(|v| v.parse().ok()).unwrap_or(20.0);
     for i in first..first.saturating_add(count) {
         let ix = random_pod(all.len(), seats, seed, i);
         let decks = ix.iter().map(|k| (k + 1).to_string()).collect::<Vec<_>>().join(",");
         POD_GAME.with(|g| *g.borrow_mut() = format!("game {i} (replay: --pod-decks {decks} --first {i} --games 1)"));
         let field: Vec<_> = ix.iter().map(|&k| all[k]).collect();
+        let started = std::time::Instant::now();
         let t = crabomination::pod::run_pod_games(&field, i, 1, seed, max_actions, pilot);
+        let secs = started.elapsed().as_secs_f64();
+        if secs > slow_secs {
+            println!("  slow game {i}: {secs:.1} s, {} actions: --pod-decks {decks} --first {i} --games 1", t.total_actions);
+        }
         if t.undecided() > 0 {
             println!("  undecided game {i}: --pod-decks {decks} --first {i} --games 1");
         }
