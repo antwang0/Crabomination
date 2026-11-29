@@ -619,6 +619,14 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## CLAIMED 2026-11-29 (Commander run, `modern_decks` seventh, session `01WRuXc2os`) — in progress
+
+Shipped so far: Fall of the Impostor / Crush Underfoot tie picks, Patch Up / Scout for Survivors / The War in Heaven /
+Tocasia on `R::SlotsTotalManaValueAtMost`, `CardDefinition::x_max` (Winter's Chill), Jaws of Stone `x_as_cast`,
+Aragorn's batched kinds, Wicked Slumber, Zethi, Dai Li Agents. Claimed next: the 42 s six-seat pod game (`--seats 6
+--pod-decks 1582,534,1742,3884,111,3535 --seed 29810 --first 512`), Ride Down's "this combat", Invoke the Ancients,
+S.S. Botany Bay. Pod sweeps this run use seeds 29830+.
+
 ## FIXED 2026-11-29 (Commander run, `modern_decks` sixth) — two target-walker classes, two entry / prevention primitives
 
 No seats. Sweeps (release `0b883478a`+): 29790 × 2..8 × 300 and 29791-29793 × 2..8 × 1,000 = 23,100 games, 0 panics,
