@@ -301,6 +301,34 @@ fn chief_montgomery_scott_deploys_with_land_name_counters() {
     assert_eq!(g.computed_permanent(bear).map(|c| c.power), Some(5));
 }
 
+/// CR 614.1c — a Spacecraft put by Scott enters with X charge counters (and no
+/// +1/+1 counters): the counters ride the entry, not a later placement.
+#[test]
+fn chief_montgomery_scott_spacecraft_enters_with_charge_counters() {
+    use crabomination::card::CounterType;
+    let mut g = pod(2);
+    let scott = g.add_card_to_battlefield(0, catalog::chief_montgomery_scott());
+    g.battlefield_find_mut(scott).unwrap().summoning_sick = false;
+    for land in [catalog::forest(), catalog::island(), catalog::swamp()] {
+        g.add_card_to_battlefield(0, land);
+    }
+    let ship = g.add_card_to_hand(0, catalog::class_f_shuttlecraft());
+    g.players[0].mana_pool.add_colorless(6);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: scott,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    let c = g.battlefield_find(ship).expect("the Spacecraft entered");
+    assert_eq!(c.counter_count(CounterType::Charge), 3);
+    assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 0);
+}
+
 /// Miles O'Brien: his own blink-to-hand of a creature counts as a permanent
 /// returned to your hand this turn, so the end step draws.
 #[test]

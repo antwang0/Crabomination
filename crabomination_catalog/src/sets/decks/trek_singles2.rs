@@ -1145,33 +1145,29 @@ pub fn kobayashi_maru_scenario() -> CardDefinition {
 
 /// Chief Montgomery Scott — {2}{G}{U} legendary 3/3 Human Artificer. Strange
 /// new worlds — {6}, {T}: you may put a creature or Spacecraft card from your
-/// hand onto the battlefield; it gets X +1/+1 counters if a creature and X
-/// charge counters if a Spacecraft (X = differently named lands you control).
-/// The counters are placed as it lands, not as it enters (INCOMPLETE_CARDS).
+/// hand onto the battlefield; it enters with X additional +1/+1 counters if a
+/// creature and X charge counters if a Spacecraft (X = differently named lands
+/// you control) — CR 614.1c, placed as it enters.
 pub fn chief_montgomery_scott() -> CardDefinition {
     let spacecraft = || R::HasArtifactSubtype(ArtifactSubtype::Spacecraft);
-    let counters_if = |filter: R, kind: CounterType| Effect::If {
-        cond: Predicate::EntityMatches { what: Selector::LastMoved, filter },
-        then: Box::new(Effect::AddCounter { what: Selector::LastMoved, kind, amount: land_names() }),
-        else_: Box::new(Effect::Noop),
-    };
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(6)]),
-            effect: Effect::PutFromHandOntoBattlefield {
-                who: PlayerRef::You,
-                filter: R::Creature.or(spacecraft()),
-                count: Value::ONE,
-                tapped: false,
-                haste: false,
-                sacrifice_eot: false,
-                return_eot: false,
-                then: Some(Box::new(Effect::Seq(vec![
-                    counters_if(R::Creature, CounterType::PlusOnePlusOne),
-                    counters_if(spacecraft(), CounterType::Charge),
-                ]))),
-            },
+            effect: Effect::Seq(vec![
+                Effect::EntryCounterRider { filter: R::Creature, kind: CounterType::PlusOnePlusOne, amount: land_names() },
+                Effect::EntryCounterRider { filter: spacecraft(), kind: CounterType::Charge, amount: land_names() },
+                Effect::PutFromHandOntoBattlefield {
+                    who: PlayerRef::You,
+                    filter: R::Creature.or(spacecraft()),
+                    count: Value::ONE,
+                    tapped: false,
+                    haste: false,
+                    sacrifice_eot: false,
+                    return_eot: false,
+                    then: None,
+                },
+            ]),
             ..Default::default()
         }],
         ..legend(

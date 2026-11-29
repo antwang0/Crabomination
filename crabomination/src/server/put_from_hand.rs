@@ -29,6 +29,12 @@ pub(super) fn pick_put_from_hand(state: &GameState, seat: usize) -> Option<GameA
     };
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
+            // A `Seq` arming entry riders ahead of the put (Chief Montgomery
+            // Scott's counters) is still a put.
+            let put = match &ab.effect {
+                Effect::Seq(parts) => parts.last().unwrap_or(&ab.effect),
+                e => e,
+            };
             let Effect::PutFromHandOntoBattlefield {
                 who: PlayerRef::You,
                 filter,
@@ -36,7 +42,7 @@ pub(super) fn pick_put_from_hand(state: &GameState, seat: usize) -> Option<GameA
                 sacrifice_eot,
                 return_eot,
                 ..
-            } = &ab.effect
+            } = put
             else {
                 continue;
             };
