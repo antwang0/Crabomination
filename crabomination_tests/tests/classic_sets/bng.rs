@@ -1317,3 +1317,28 @@ fn whims_of_the_fates_sacrifices_a_pile() {
         assert!((3..6).contains(&left), "seat {seat} kept {left} of 6");
     }
 }
+
+/// Crypsis' protection is from creatures your OPPONENTS control (CR 702.16):
+/// an opponent's creature's damage is prevented, your own creature's is not.
+#[test]
+fn crypsis_protects_from_opponents_creatures_only() {
+    use crabomination::effect::{Effect, Selector, Value};
+    use crabomination::game::effects::EffectContext;
+    let mut g = main_phase();
+    let wall = g.add_card_to_battlefield(0, catalog::hill_giant());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let id = g.add_card_to_hand(0, catalog::crypsis());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: Some(Target::Permanent(wall)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast Crypsis");
+    drain_stack(&mut g);
+    let ping = Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(1) };
+    g.resolve_effect(&ping, &EffectContext::for_ability(theirs, 1, Some(Target::Permanent(wall)))).unwrap();
+    assert_eq!(g.battlefield_find(wall).unwrap().damage, 0, "an opponent's creature's damage is prevented");
+    g.resolve_effect(&ping, &EffectContext::for_ability(mine, 0, Some(Target::Permanent(wall)))).unwrap();
+    assert_eq!(g.battlefield_find(wall).unwrap().damage, 1, "your own creature's damage is dealt");
+}
