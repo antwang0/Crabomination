@@ -303,9 +303,9 @@ pub fn psychic_frog() -> CardDefinition {
     }
 }
 
-/// Quantum Riddler — {3}{U}{U}, 4/6 Sphinx with flying. "When this creature
-/// enters, draw a card." The hand-size draw replacement and Warp are not
-/// modelled.
+/// Quantum Riddler — {3}{U}{U}, 4/6 Sphinx with flying, warp {1}{U}. ETB:
+/// draw a card. With one or fewer cards in hand, a draw of one or more is
+/// that many plus one (CR 614.1a).
 pub fn quantum_riddler() -> CardDefinition {
     CardDefinition {
         name: "Quantum Riddler",
@@ -325,6 +325,10 @@ pub fn quantum_riddler() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(1),
             },
+        }],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "As long as you have one or fewer cards in hand, if you would draw one or more cards, you draw that many cards plus one instead.",
+            effect: crate::effect::StaticEffect::DrawsPlusOneWithHandAtMost { max: 1 },
         }],
         ..Default::default()
     }

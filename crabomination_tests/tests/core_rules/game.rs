@@ -2764,7 +2764,9 @@ fn cephalid_coliseum_enters_untapped() {
 #[test]
 fn quantum_riddler_etb_draws_a_card() {
     let mut g = two_player_game();
-    // Top of library: a known card to confirm the ETB cantrip draws it.
+    // Top of library: a known card to confirm the ETB cantrip draws it (an
+    // empty hand makes it two, CR 614.1a).
+    g.add_card_to_library(0, catalog::island());
     let top = g.add_card_to_library(0, catalog::island());
     let qr_id = g.add_card_to_hand(0, catalog::quantum_riddler());
     // Pay {3}{U}{U}.
@@ -2785,6 +2787,30 @@ fn quantum_riddler_etb_draws_a_card() {
         "Quantum Riddler should resolve onto the battlefield");
     assert!(g.players[0].hand.iter().any(|c| c.id == top),
         "Quantum Riddler's ETB cantrip should draw a card");
+}
+
+/// CR 614.1a — Quantum Riddler: with one or fewer cards in hand, a draw of
+/// one or more cards is that many plus one (its own ETB draw included, and
+/// the draw step); with two cards in hand a draw is unchanged.
+#[test]
+fn cr_614_1a_quantum_riddler_draws_one_more_with_a_small_hand() {
+    let mut g = two_player_game();
+    for _ in 0..8 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let qr_id = g.add_card_to_hand(0, catalog::quantum_riddler());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: qr_id, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 2, "empty hand: the ETB draw is two");
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let draw = Effect::Draw { who: Selector::You, amount: Value::Const(1) };
+    g.resolve_effect(&draw, &crabomination::game::effects::EffectContext::for_ability(src, 0, None)).unwrap();
+    assert_eq!(g.players[0].hand.len(), 3, "two in hand: no bonus");
 }
 
 #[test]
