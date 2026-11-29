@@ -211,6 +211,7 @@ mod copy_loop;
 // "When you lose control of it" delayed triggers (Ray of Command).
 mod lose_control;
 mod stack_ability;
+mod unchosen_mode;
 mod retarget_any;
 mod token_batch;
 mod life_events;

@@ -8231,52 +8231,20 @@ impl GameState {
 
             Effect::ChooseUnchosenMode { modes }
             | Effect::ChooseUnchosenModeThisTurn { modes } => {
-                // CR 700.2 — the controller picks at resolution, restricted to
-                // modes this permanent hasn't chosen before; the pick is
-                // recorded on the source so it can't repeat (Captive Audience).
+                // CR 700.2a — a headless seat chose as this went on the stack
+                // (`game/unchosen_mode.rs`); a prompting seat chooses here,
+                // restricted to modes this permanent hasn't chosen (Captive
+                // Audience), and the pick is recorded so it can't repeat. The
+                // mode's targets are picked here too: `requires_target` is
+                // false for this variant, so nothing upstream bound a slot
+                // (Silent Hallcreeper).
                 let Some(source) = ctx.source else { return Ok(()) };
-                // "… that hasn't been chosen this turn" (Teval's Judgment): the
-                // record is `[turn as 4 LE bytes] ++ picks`, and a header from
-                // an earlier turn means nothing has been chosen yet this turn.
-                let per_turn = matches!(effect, Effect::ChooseUnchosenModeThisTurn { .. });
-                let stamp = self.turn_number.to_le_bytes();
-                let used: Vec<u8> = self
-                    .battlefield_find(source)
-                    .map(|c| {
-                        if !per_turn {
-                            c.modes_chosen.clone()
-                        } else if c.modes_chosen.len() >= 4 && c.modes_chosen[..4] == stamp {
-                            c.modes_chosen[4..].to_vec()
-                        } else {
-                            Vec::new()
-                        }
-                    })
-                    .unwrap_or_default();
-                // The mode is picked here, so its targets are too: `requires_target`
-                // is false for this variant, so nothing upstream bound a slot
-                // (Silent Hallcreeper). Same shape as `Effect::Reflexive`. CR
-                // 601.2b — a mode whose targets can't be satisfied is dropped from
-                // the menu, since the pick is recorded and never comes back.
-                let mut available: Vec<(usize, Vec<Target>)> = Vec::new();
-                for i in (0..modes.len()).filter(|i| !used.contains(&(*i as u8))) {
-                    if !modes[i].requires_target() {
-                        available.push((i, Vec::new()));
-                        continue;
-                    }
-                    let (slot0, additional) = self.auto_targets_for_effect_all_slots_sourced(
-                        &modes[i],
-                        ctx.controller,
-                        None,
-                        ctx.source,
-                    );
-                    let Some(t) = slot0 else { continue };
-                    available.push((i, std::iter::once(t).chain(additional).collect()));
-                }
+                let mut available = self.unchosen_mode_menu(effect, ctx.controller, source);
                 if available.is_empty() {
                     return Ok(());
                 }
-                // CR 700.2 — the controller picks; recorded before the mode
-                // runs, so a mode that parks can't be re-picked on resume.
+                // Recorded before the mode runs, so a mode that parks can't be
+                // re-picked on resume.
                 let texts = if crate::game::prompt_text() {
                     available.iter().map(|(i, _)| modes[*i].effect_short_text()).collect()
                 } else {
@@ -8286,13 +8254,7 @@ impl GameState {
                     return Ok(());
                 };
                 let (pick, targets) = available.swap_remove(idx.min(available.len() - 1));
-                if let Some(c) = self.battlefield_find_mut(source) {
-                    if per_turn && (c.modes_chosen.len() < 4 || c.modes_chosen[..4] != stamp) {
-                        c.modes_chosen.clear();
-                        c.modes_chosen.extend_from_slice(&stamp);
-                    }
-                    c.modes_chosen.push(pick as u8);
-                }
+                self.record_unchosen_mode(effect, source, pick);
                 let mut mode_ctx = ctx.clone();
                 if !targets.is_empty() {
                     mode_ctx.targets = targets;

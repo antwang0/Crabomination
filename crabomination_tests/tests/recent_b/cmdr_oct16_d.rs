@@ -740,6 +740,28 @@ fn kargan_intimidator_modes_dont_repeat() {
     assert_eq!(g.computed_permanent(k).unwrap().power, 4, "only one +1/+1");
 }
 
+/// CR 700.2a — "choose one that hasn't been chosen this turn" is chosen as the
+/// ability is activated: on the stack it is already the Coward mode aimed at
+/// the Bears, and the mode is spent even if the ability never resolves.
+#[test]
+fn cr_700_2a_kargan_chooses_its_mode_and_target_on_activation() {
+    let mut g = pod(2);
+    let k = ready(&mut g, 0, catalog::kargan_intimidator());
+    let bears = ready(&mut g, 1, catalog::grizzly_bears());
+    g.players[0].mana_pool.add_colorless(2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1), DecisionAnswer::Mode(0)]));
+    g.perform_action(GameAction::ActivateAbility { card_id: k, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None })
+        .expect("activate");
+    let Some(types::StackItem::Trigger { effect, target, .. }) = g.stack.last() else { panic!("ability on the stack") };
+    assert!(!matches!(**effect, crabomination::effect::Effect::ChooseUnchosenModeThisTurn { .. }), "mode chosen on the stack");
+    assert_eq!(*target, Some(Target::Permanent(bears)));
+    g.stack.pop();
+    // The countered Coward mode stays chosen: the menu is now pump / trample,
+    // and `Mode(0)` is the pump.
+    activate(&mut g, k, None).expect("again");
+    assert_eq!(g.computed_permanent(k).unwrap().power, 4, "the pump, not a second Coward");
+}
+
 /// Boldwyr Intimidator makes a creature a Warrior; Obsidian Battle-Axe jumps
 /// onto a Warrior that enters under your control.
 #[test]

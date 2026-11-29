@@ -14,6 +14,7 @@ impl GameState {
     /// Push onto the stack, stamping a trigger/ability with a fresh id. A copy
     /// is a new object (CR 707.10), so a cloned item is restamped too.
     pub fn push_stack(&mut self, mut item: StackItem) {
+        self.choose_unchosen_mode_on_push(&mut item);
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);
         self.stamp_trigger_source_in_graveyard(&mut item);
