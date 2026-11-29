@@ -621,7 +621,7 @@ planner choices.
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
 ## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` fifth) — the first upkeep, a doubler-copy runaway, six residuals
 
-No seats; clean decks 6,002 → 6,015+ / 6,366 (`pod_residuals.py --summary`). Seeds 29770-29773 were the fourth run's
+No seats; clean decks 6,002 → 6,018 / 6,366 (`pod_residuals.py --summary`). Seeds 29770-29773 were the fourth run's
 (its NEXT still read 29770): new sweeps start at 29780.
 - ✅ **CR 103.6 Chancellors** (`game/mod.rs` `apply_opening_hand_effects`, `sets/nph.rs`, Annex): "at the beginning of
   the first upkeep" is the game's, not the revealer's — Dross / Forge / Spires / Annex registered `YourNextUpkeep`, so a
@@ -650,7 +650,24 @@ No seats; clean decks 6,002 → 6,015+ / 6,366 (`pod_residuals.py --summary`). S
   X cap (no `x_max` field; the only other "X can't be greater" card, Soul Immolation, is capped by its blight cost);
   Lethal Exploit (no cast-time value snapshot).
 - Legit board caps seen: Sin, Spira's Punishment copying Parallel Lives cards under Doubling Season (593 fetchland
-  tokens); Scute Swarm (840). Draws: Syr Konrad + The Mindskinner (CR 104.4b).
+  tokens); Scute Swarm (840); a Kaya / Anointed Procession Spirit engine (729). Draws: Syr Konrad + The Mindskinner
+  (CR 104.4b).
+- Sweeps (release): 29770 × 2..8 × 300 and 29771 × 1,000 (start engine: 8 / 7,000 undecided), 29780 × 1,000 (doubler
+  offer gate: 5 / 7,000), 29781 × 1,000 (tip `5ba39ee43`: 6 / 7,000 — 2 draws, 4 board caps); 0 panics in all 23,100.
+
+## The Commander NEXT's lines as `modern_decks` (fifth run) found them (moved verbatim, 2026-11-29)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. Claim a deck or a residual in ENGINE_BACKLOG (and push the claim) before writing it.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles.** Release in a scratchpad worktree with its own `CARGO_TARGET_DIR` (15-17 min). `CRAB_ANSWER_LOG=strict` on every test command (without it the workspace rebuilds). Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`, ~12 min once built. Workspace clippy is 81 min and leaves the test binaries to rebuild (~30 min) — run it last. A tool call auto-moved to the background dies at 30 min: start long builds with `run_in_background` and an explicit timeout.
+3. **State (2026-11-29, `modern_decks` fourth): 6,366 seats, no new ones; 6,016 / 6,366 residual-free with the concurrent session's fixes (5,988 at the start; this run's own share 18).** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: CR 303.4f enchant-player hosts (copied / returned / searched Curses), CR 121.2 one-card draws through `draw_n` (+ `DrawsPlusOneWithHandAtMost`, Quantum Riddler), CR 603.10a Kraven's look-back, CR 701.21a a sacrifice-any-number cost offers its source, CR 700.2a Steal the Show's cast-time modes, CR 701.60 `CantBeSuspected`, Pull from the Grave / Heated Argument / Intervention Pact. Detail: ENGINE_BACKLOG `modern_decks` fourth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=0` piped through a timestamping filter finds a slow decision; gdb-sample a slow game (`gdb -p PID -batch -ex "thread apply all bt 30"`, 8 samples).
+5. **Sweeps this run** (release): 28,000 games, seeds 29770-29773 × 2..8 × 1,000, 0 panics; undecided 0.13 % / 0.086 % / 0.21 % — CR 104.4a draws and token-engine board caps only. `--bench` 196,176 identical all run; cube 575,054 identical; sos 370,268 / sealed 882,986 are the new invariants (Steal the Show, Heated Argument, Pull from the Grave — PERF `modern_decks` fourth). Gates at `a8c6c6485` (before rebasing onto a concurrent session's six card fixes, `1d6bd8a25`..`819b2afeb`, not re-gated): suite 29,794 / 0 / 14 strict; workspace clippy 0 (the one hit fixed); ratchets below clean. **Next seed 29780.**
+6. **Next decks:** rerun the singles scan **after 2026-11-30** for the Secret Lair Dune commanders (Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix). Zero-gap pairs stay unseated by convention. Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. **Next rules leads:** a `PlayerRef::Target` slot inside a stack-chosen `ChooseN` mode gets no target (Bumi's scry — ENGINE_BACKLOG `modern_decks` fourth, OPEN); a prompting seat isn't asked an Aura token's host (`attach_entering_aura_token`, the mint loop can't suspend); "up to N targets with total mana value ≤ M" targeted on cast (Patch Up, Scout for Survivors, The War in Heaven, Tocasia — all pick at resolution today); a reversible layer-3 text swap (Exchange of Words).
+8. **Residual lane:** `scripts/pod_residuals.py --rank` — the top rows are exposure-only (Battletide Alchemist, Mikey & Don, Obsidian Battle-Axe, Invasion of Ikoria). Real-play: Chief Montgomery Scott (pre-entry counters — wrap `PutFromHandOntoBattlefield`, don't add a field), Aragorn (batched counter kinds), Divergent Equation (X targets — its X-picker tests cast with no target). ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+9. **Stall / perf leads (Commander only):** token engines capped before they attack (Mondrak / Ojer Taq under Helm of the Host, Jinnie Fay + doublers); counter placement walks the board ~8× per recipient under the loop probe (PERF candidate, 66.7 s game); seat 6234's Dualcaster combat (`fire_combat_damage_triggers`).
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv` as their argument). `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads — use `computed_is_creature`.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` fourth).
 
 ## FIXED/OPEN 2026-11-29 (Commander run, `modern_decks` fourth) — enchant-player hosts, the draw-instruction funnel, five residuals
 

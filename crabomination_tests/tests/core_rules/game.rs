@@ -8052,7 +8052,7 @@ fn cr_502_2_neither_stays_neither() {
 }
 
 #[test]
-fn cr_731_is_day_is_night_predicates() {
+fn cr_732_is_day_is_night_predicates() {
     use crabomination::card::Predicate;
     use crabomination::game::types::DayNight;
     let mut g = two_player_game();
