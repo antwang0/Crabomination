@@ -28547,9 +28547,16 @@ impl GameState {
             // Scalelord Reckoners aiming at each other's Dragons grow the stack
             // one dispatch at a time instead of recursing until the thread's
             // stack overflows (four-seat pod, decks 97-100, seed 33097 game 19).
-            if self.scratch.target_trigger_depth >= Self::TARGET_TRIGGER_DEPTH {
+            //
+            // Past the stack's item bound nothing more is heard: a Mirrorweave'd
+            // board of Reckoners fans out by every Dragon its controller has at
+            // each level (k^depth pushes inside one action — a 7-seat pod's
+            // loop probe ran for 30 minutes, `--seats 7 --seed 29830 --first
+            // 358`), and the game ends as a `BoardCap` at the next check anyway.
+            let heard = self.stack.len() < crate::recommend::MAX_STACK_ITEMS;
+            if heard && self.scratch.target_trigger_depth >= Self::TARGET_TRIGGER_DEPTH {
                 self.scratch.pending_cost_events.extend(became);
-            } else {
+            } else if heard {
                 self.scratch.target_trigger_depth += 1;
                 self.dispatch_triggers_for_events(&became);
                 self.scratch.target_trigger_depth -= 1;
