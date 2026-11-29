@@ -2233,3 +2233,89 @@ fn every_choose_n_targeting_pick_has_a_slot_filter() {
     assert!(bad.is_empty(), "{} ChooseN slots with no filter:\n  {}", bad.len(), bad.join("\n  "));
     assert!(covered >= 20, "only {covered} ChooseN slots — the invariant has gone vacuous");
 }
+
+
+/// CR 608.2b — a body that aims at a *player* in slot 0 (`primary_target_filter`
+/// answers `Player`) must have that slot answer in the slot walker, which is
+/// what re-checks it on resolution and validates a submitted target. Hymn to
+/// Tourach's `Discard { who: Target(0) }` aimed at a player and was never
+/// re-checked (a target player gaining hexproof didn't stop it), and ~80
+/// sibling bodies with it. The two exceptions name their slot only where it
+/// can't be one: Probe's is kicker-only (unkicked it has none), Tithe's sits
+/// inside an `If`'s land-count predicate.
+#[test]
+fn every_player_aimed_slot_zero_is_rechecked() {
+    use crabomination::card::SelectionRequirement;
+    const NOT_A_CHECKED_SLOT: [&str; 2] = ["Probe", "Tithe"];
+    let mut bad: Vec<String> = Vec::new();
+    let mut covered = 0usize;
+    for factory in catalog::all_known_factories() {
+        let def: CardDefinition = factory();
+        if NOT_A_CHECKED_SLOT.contains(&def.name) {
+            continue;
+        }
+        let bodies = std::iter::once(&def.effect)
+            .chain(def.activated_abilities.iter().map(|a| &a.effect))
+            .chain(def.loyalty_abilities.iter().map(|l| &l.effect));
+        for body in bodies {
+            if !body.requires_target() || body.primary_target_filter() != Some(&SelectionRequirement::Player) {
+                continue;
+            }
+            covered += 1;
+            if body.target_filter_for_slot(0).is_none() {
+                let json = serde_json::to_value(body).expect("Effect serializes");
+                let root = match &json {
+                    Value::Object(o) => o.keys().next().cloned().unwrap_or_default(),
+                    _ => "?".to_string(),
+                };
+                bad.push(format!("Effect::{root} — {}", def.name));
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "{} player-aimed bodies CR 608.2b never re-checks:\n  {}", bad.len(), bad.join("\n  "));
+    assert!(covered >= 300, "only {covered} player-aimed bodies — the invariant has gone vacuous");
+}
+
+/// CR 601.2c / 608.2b — Hymn to Tourach's slot is a player: a permanent is
+/// rejected as it's cast, and a target player who gains hexproof in response
+/// (Leyline of Sanctity enters) discards nothing.
+#[test]
+fn cr_601_2c_hymn_targets_only_a_player() {
+    use crabomination::game::types::{GameAction, Target};
+    use crabomination::game::{drain_stack, two_player_game};
+    let mut g = two_player_game();
+    g.priority.player_with_priority = 0;
+    for _ in 0..3 {
+        g.add_card_to_hand(1, catalog::island());
+    }
+    let hymn = g.add_card_to_hand(0, catalog::hymn_to_tourach());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 2);
+    // CR 601.2c — the slot is a player: a permanent is not a legal target. The
+    // slot walker had no filter here, so the cast validator accepted one.
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(
+        g.perform_action(GameAction::CastSpell {
+            card_id: hymn,
+            target: Some(Target::Permanent(bear)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .is_err(),
+        "Hymn can't target a creature"
+    );
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 2);
+    g.perform_action(GameAction::CastSpell {
+        card_id: hymn,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast Hymn");
+    g.add_card_to_battlefield(1, catalog::leyline_of_sanctity());
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), 3, "the hexproof player discards nothing");
+}
