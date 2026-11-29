@@ -6940,9 +6940,11 @@ fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Opti
 }
 
 /// A "you may create a token" on a board at the gate, or on an overkill /
-/// cluttered board of its controller's, only grows the board.
+/// cluttered board of its controller's, only grows the board; so does a copy
+/// of a doubler past the doubling ceiling.
 fn token_offer_on_full_board(state: &GameState, source: CardId, body: &Effect) -> bool {
-    (ability_makes_token(body) || super::renewal_guard::makes_token_copy(body))
+    super::renewal_guard::token_copy_of_runaway_doubler(state, body)
+        || (ability_makes_token(body) || super::renewal_guard::makes_token_copy(body))
         && (state.battlefield.len() >= crate::recommend::BOARD_GATE
             || state.battlefield.find_by_id(source).is_some_and(|c| {
                 super::renewal_guard::board_is_saturated(state, c.controller)
