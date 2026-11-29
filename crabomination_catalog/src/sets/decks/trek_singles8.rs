@@ -418,8 +418,9 @@ pub fn neelix_moral_support() -> CardDefinition {
 
 /// Genesis Device — {2}{G} legendary artifact. Entering, search for a basic
 /// land or Planet card, put it onto the battlefield tapped. {3}{G}{G}, {T},
-/// sacrifice it: sacrifice any number of lands, then search for up to that
-/// many land cards, onto the battlefield tapped. Sorcery speed.
+/// sacrifice it: sacrifice any number of lands, then one search for up to that
+/// many land cards, onto the battlefield tapped, and one shuffle (CR 701.23).
+/// Sorcery speed.
 pub fn genesis_device() -> CardDefinition {
     let tapped = || ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true };
     CardDefinition {
@@ -437,11 +438,15 @@ pub fn genesis_device() -> CardDefinition {
             tap_cost: true,
             sac_cost: true,
             sorcery_speed: true,
-            effect: Effect::SacrificeAnyNumber {
-                who: PlayerRef::You,
-                filter: R::Land,
-                per_each: Box::new(Effect::Search { who: PlayerRef::You, filter: R::Land, to: tapped() }),
-            },
+            effect: Effect::Seq(vec![
+                Effect::SacrificeAnyNumber { who: PlayerRef::You, filter: R::Land, per_each: Box::new(Effect::Noop) },
+                Effect::SearchUpToN {
+                    who: PlayerRef::You,
+                    filter: R::Land,
+                    to: tapped(),
+                    count: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: R::Land },
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

@@ -35309,21 +35309,15 @@ impl GameState {
                     _ => 0,
                 } as usize;
                 for &cid in candidates.iter().take(n) {
-                    let is_creature = self.battlefield_find(cid)
-                        .map(|c| self.computed_is_creature(c)).unwrap_or(false);
-                    if is_creature {
-                        if let Some(c) = self.battlefield_find(cid) {
-                            self.died_card_snapshots.insert(cid, self.lki_clone(c));
-                        }
-                        events.push(GameEvent::CreatureSacrificed { card_id: cid, who: p });
-                        events.push(GameEvent::CreatureDied { card_id: cid });
+                    // The shared sacrifice: its CR 701.16 gate, events and the
+                    // resolution stamps every "sacrificed this way" value reads
+                    // (`SacrificedCount` — Last-Ditch Effort; `SacrificedThisResolutionBy`
+                    // — Genesis Device's "up to that many").
+                    let before = self.sacrificed_count;
+                    self.sacrifice_one(cid, p, events);
+                    if self.sacrificed_count == before {
+                        continue;
                     }
-                    events.push(GameEvent::PermanentSacrificed { card_id: cid, who: p });
-                    let mut die_evs = self.remove_to_graveyard_with_triggers(cid);
-                    events.append(&mut die_evs);
-                    // `Value::SacrificedCount` reads the resolution tally
-                    // (Last-Ditch Effort's "that much damage").
-                    self.sacrificed_count += 1;
                     // Run the per-sacrifice payoff once (GainLife 3 → 3 × count).
                     self.run_effect(per_each, ctx, events)?;
                 }
@@ -36706,26 +36700,73 @@ impl GameState {
                     .map(|c| (c.id, c.definition.name, c.definition.cost.cmc()))
                     .collect();
                 candidates.sort_by_key(|&(_, _, mv)| std::cmp::Reverse(mv));
-                let mut picked: Vec<CardId> = Vec::new();
+                // One card per name: same-named copies are interchangeable, and
+                // any pick among the rest is then "with different names".
                 let mut names: Vec<&str> = Vec::new();
-                for (cid, name, _) in candidates {
-                    if picked.len() as u32 >= *count {
-                        break;
-                    }
-                    if !names.contains(&name) {
-                        names.push(name);
-                        picked.push(cid);
-                    }
-                }
-                // The opponent denies the two biggest (picked is MV-sorted), or
-                // hands over the two smallest.
+                candidates.retain(|&(_, name, _)| {
+                    let fresh = !names.contains(&name);
+                    names.push(name);
+                    fresh
+                });
+                let greedy: Vec<CardId> = candidates.iter().take(*count as usize).map(|c| c.0).collect();
+                let source = ctx.source.unwrap_or(CardId(0));
+                let named = |ids: &[CardId]| -> Vec<(CardId, String)> {
+                    candidates.iter().filter(|c| ids.contains(&c.0)).map(|c| (c.0, c.1.to_string())).collect()
+                };
+                // CR 608.2d — the searcher picks its cards (headless: the
+                // priciest), then an opponent the two (headless: the two
+                // biggest denied, or the two smallest handed over).
+                let mut cursor = 0;
+                let all: Vec<CardId> = candidates.iter().map(|c| c.0).collect();
+                let Some(mut picked) = self.ask_seat_cards_logged(
+                    &mut cursor,
+                    p,
+                    format!("Search for up to {count} cards with different names"),
+                    source,
+                    named(&all),
+                    0,
+                    *count,
+                    PickValue::Gain,
+                    effect,
+                    greedy,
+                ) else {
+                    return Ok(());
+                };
+                // MV-sorted as `candidates` is, so the headless split reads it.
+                picked.sort_by_key(|id| candidates.iter().position(|c| c.0 == *id));
                 if *denied_smallest {
                     picked.reverse();
                 }
-                for cid in picked.iter().skip(2) {
+                let mut two: Vec<CardId> = picked.iter().take(2).copied().collect();
+                if picked.len() > 2
+                    && let Some(opp) = self
+                        .scratch
+                        .chosen_opponent_scratch
+                        .or_else(|| self.resolve_player(&PlayerRef::HostileOpponent, ctx))
+                {
+                    let Some(chosen) = self.ask_seat_cards_logged(
+                        &mut cursor,
+                        opp,
+                        "Choose two of those cards".into(),
+                        source,
+                        named(&picked),
+                        2,
+                        2,
+                        if *denied_smallest { PickValue::Cost } else { PickValue::Gain },
+                        effect,
+                        two.clone(),
+                    ) else {
+                        return Ok(());
+                    };
+                    if chosen.len() == 2 {
+                        two = chosen;
+                    }
+                }
+                self.clear_answer_log();
+                for cid in picked.iter().filter(|id| !two.contains(id)) {
                     self.move_card_to(*cid, rest, ctx, events);
                 }
-                for cid in picked.iter().take(2) {
+                for cid in &two {
                     self.move_card_to(*cid, denied, ctx, events);
                 }
                 Ok(())

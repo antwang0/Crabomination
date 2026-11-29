@@ -482,7 +482,6 @@ Open 🟡 rows (each card plays; the clause named is approximated):
 | 🟡 Animate Artifact | "As long as enchanted artifact isn't a creature" reads the host's **printed** card; an artifact animated by another effect (a crewed Vehicle) still gets MV/MV (the CR 613.8 dependency is not modeled). |
 | 🟡 Nephalia Academy | The "may reveal" is always taken, and no reveal event is emitted. |
 | 🟡 Sphere of Annihilation | Exiles the creatures, planeswalkers and graveyard cards one at a time, then itself — not simultaneously. |
-| 🟡 Turtles Forever | No prompt: the searcher takes the up-to-four highest-MV distinct-name legends and the opponent hands over the two smallest — a fixed heuristic on both sides, not a choice. |
 | 🟡 The Book of Vile Darkness | Eye of Vecna and Hand of Vecna are exiled as the ability resolves (gated on both being there), not paid as part of the cost. |
 
 ## Commander additions of session `015BCEt5` (2026-09-26) — the approximations named
@@ -2025,7 +2024,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Myojin of Cryptic Dreams~~ ✅ | fixed 2026-10-24: enters with the counter (`SelfEntersWithKeywordCounter{if_cast_from_hand}`, also Grim Betrayal), no trigger window — `myojins_count_only_a_cast_from_hand` | — |
 | ~~Goldberry, River-Daughter~~ ✅ | fixed 2026-10-28: the {U} ability asks a count per kind (`MoveAnyNumberOfCounters`) and draws only if her total fell | — |
 | ~~Court of Locthwain~~ ✅ | fixed 2026-10-24: the monarch's free cast is `MayCastExiledWithSource` during the resolution, so no exiled card's lasting permission is replaced | — |
-| 🟡 Elemental Teachings | the four lands and the opponent's two are picked by `SearchSplitWithOpponent`'s heuristic (library order; the first two denied), not asked of either seat | the split has no decision of its own; Ecological Appreciation shares it |
 | 🟡 Night Shift of the Living Dead | a UI seat isn't asked: it takes the headless shift (+1 when that reaches a later results arm or a die-trigger threshold) | the shift is offered inside `RollDie`'s resolver after the dice land; it can't park there and resume with the same faces |
 | ~~Animation Module~~ ✅ | fixed 2026-10-24: `AddCounterOfPresentKind` takes a player target (an opponent's poison, your experience / energy) | — |
 | 🟡 Cover of Winter | "prevent X of that damage" is X from each combat damage *event*, so a creature damaging two of your creatures (or a blocker and you, trample) at once has X prevented from each rather than X in total | `StaticEffect::ReduceCreatureCombatDamageToYouAndYoursByCounters` shaves in the per-recipient prevention funnel; there is no per-source combat damage total to split X over |
@@ -2301,7 +2299,6 @@ approximated):
 | Card | Printed | Approximation |
 |---|---|---|
 | 🟡 Nog, Ambitious Cadet | {3}: the Scout becomes an Officer and *gains* "you may play lands from your graveyard" and an extra land play | printed as statics live `WhileCondition(is an Officer)` — an effect that later strips the Officer type takes the gained abilities with it (no effect-level static grant exists) |
-| 🟡 Genesis Device | sacrifice any number of lands, then search for up to that many land cards | `SacrificeAnyNumber` with a per-land `Search` (Scapeshift's shape): one search and shuffle per sacrificed land, not one search for all |
 
 ## EDHREC singles short only their commander (2026-11-26, `01WRuXc5Gy`)
 

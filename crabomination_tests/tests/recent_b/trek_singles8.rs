@@ -339,6 +339,32 @@ fn genesis_device_fetches_a_tapped_basic() {
     assert!(land.is_some_and(|c| c.tapped));
 }
 
+/// CR 701.23 — Genesis Device's activation sacrifices any number of lands, then
+/// makes ONE search for up to that many land cards, all entering tapped.
+#[test]
+fn genesis_device_trades_lands_in_one_search() {
+    let mut g = pod(2);
+    let dev = ready(&mut g, 0, catalog::genesis_device());
+    let old: Vec<CardId> = (0..2).map(|_| ready(&mut g, 0, catalog::forest())).collect();
+    let islands: Vec<CardId> = (0..4).map(|_| g.add_card_to_library(0, catalog::island())).collect();
+    flood(&mut g, 0);
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Amount(2),
+        DecisionAnswer::Search(Some(islands[0])),
+        DecisionAnswer::Search(Some(islands[1])),
+    ]));
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: dev, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    assert!(old.iter().all(|id| g.battlefield_find(*id).is_none()), "both Forests sacrificed");
+    let tapped: Vec<bool> =
+        g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == "Island").map(|c| c.tapped).collect();
+    assert_eq!(tapped, vec![true, true], "two Islands, tapped");
+    assert!(islands[..2].iter().all(|id| g.battlefield_find(*id).is_some()), "the two named");
+}
+
 /// Tea, Earl Grey, Hot: entering draws; sacrificed, it deals 2 to an opponent.
 #[test]
 fn tea_earl_grey_hot_draws_then_burns() {
