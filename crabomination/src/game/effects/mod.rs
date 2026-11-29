@@ -13804,6 +13804,12 @@ impl GameState {
                 // can't block, injected as computed keywords).
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
+                    if self
+                        .computed_permanent(cid)
+                        .is_some_and(|c| c.keywords().contains(&crate::card::Keyword::CantBeSuspected))
+                    {
+                        continue;
+                    }
                     if let Some(c) = self.battlefield_find_mut(cid)
                         && c.definition.is_creature()
                     {

@@ -3017,6 +3017,9 @@ pub enum Keyword {
     /// the permanent enters (`game::as_enters`), printed or granted; each
     /// instance separately (702.136b), so a granted riot stacks.
     Riot,
+    /// CR 701.60 — "can't become suspected" (Airtight Alibi's enchanted
+    /// creature): `Effect::Suspect` skips it, read off the layer view.
+    CantBeSuspected,
 }
 
 impl Keyword {
