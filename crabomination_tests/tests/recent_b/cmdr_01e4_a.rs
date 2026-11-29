@@ -3484,6 +3484,26 @@ fn suncleanser_scrubs_and_locks() {
     assert!(g.counters_locked_on(bear));
 }
 
+/// Suncleanser's second mode: target opponent loses all counters — an opponent
+/// is the target, not its controller (the mode used to name no filter).
+#[test]
+fn suncleanser_strips_an_opponents_counters() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod(3);
+    for p in 0..3 {
+        g.players[p].poison_counters = 3;
+    }
+    let cleanser = g.add_card_to_hand(0, catalog::suncleanser());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: cleanser, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1)]));
+    drain_stack(&mut g);
+    let poison: Vec<u32> = g.players.iter().map(|p| p.poison_counters).collect();
+    assert_eq!(poison[0], 3, "not its controller");
+    assert_eq!(poison[1..].iter().filter(|&&n| n == 0).count(), 1, "one targeted opponent lost its counters");
+}
+
 /// Profane Procession turns into Tomb of the Dusk Rose on its third exile.
 #[test]
 fn profane_procession_becomes_the_tomb() {

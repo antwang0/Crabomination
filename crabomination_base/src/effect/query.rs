@@ -5787,6 +5787,8 @@ impl Effect {
                 // "Target player searches their library and/or graveyard"
                 // (Auditore Ambush's second mode).
                 | Effect::SearchZones { who, .. }
+                // "Target opponent loses all counters" (Suncleanser).
+                | Effect::RemoveAllPlayerCounters { who }
                 // `requires_target` counts these (`player_has_target`); a slot
                 // read through `ControllerOf(TargetFiltered)` carries its own
                 // filter ("target opponent loses the game" — Mirrodin

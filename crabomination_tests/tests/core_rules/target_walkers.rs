@@ -336,8 +336,8 @@ fn every_targeting_spell_or_ability_says_what_it_targets() {
 /// *first* filtered mode's, so a later mode with a bare `Target(0)` hid behind
 /// it and enumerated against `Any`: Professor's Warning's "target creature gains
 /// indestructible" offered a land, Healing Salve's "target player gains 3 life"
-/// a permanent. Same scope as that invariant (spell / activated / loyalty), per
-/// mode of a top-level `ChooseMode` / `ChooseModesCast` / `ChooseN` / `Escalate`.
+/// a permanent, Suncleanser's "target opponent" anything. Per mode of a
+/// top-level `ChooseMode` / `ChooseModesCast` / `ChooseN` / `Escalate` body.
 #[test]
 fn every_targeting_mode_says_what_it_targets() {
     use crabomination::effect::Effect;
@@ -349,6 +349,9 @@ fn every_targeting_mode_says_what_it_targets() {
         let mut bodies: Vec<&Effect> = vec![&def.effect];
         bodies.extend(def.activated_abilities.iter().map(|a| &a.effect));
         bodies.extend(def.loyalty_abilities.iter().map(|l| &l.effect));
+        // A modal trigger's targets are chosen as it goes on the stack, never
+        // stamped by the event, so triggers are in scope here.
+        bodies.extend(def.triggered_abilities.iter().map(|t| &t.effect));
         for body in bodies {
             let (Effect::ChooseMode(modes)
             | Effect::ChooseModesCast { modes, .. }
