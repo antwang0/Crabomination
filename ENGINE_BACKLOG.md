@@ -646,7 +646,7 @@ No seats; 6,366 as before (Dune still `not_legal`). Residual-free decks 6,075 �
   `RepeatWhile`'s only user and no `RepeatWhileMay` body reads `LastMoved`. Regression
   `primal_surge_runs_a_long_streak_in_linear_space` (the unfixed build overflows its stack). ⚠ **A block killed with
   rc 137 is memory, not a panic** — bisect it with `ulimit -v` on `--first F --games 25` chunks, then single games.
-- OPEN (filed, not built): **redirected combat damage is dealt as noncombat.** The two combat redirects that route
+- ✅ *(closed concurrently by session `01WRuXc5ZZ`, `9698597f3` / `b23615335` / `3b1d91057`: `in_combat_redirect`)* **redirected combat damage was dealt as noncombat.** The two combat redirects that route
   through `deal_damage_to_from` (`next_combat_damage_redirect`, `take_combat_damage_diversion` →
   `deal_redirected_combat_damage_to_player`; 2 card files) emit `DamageDealt { combat: false }` and take that funnel's
   noncombat-only arms (Solphim's doubler, Stormwild Capridor, Temple of Power, the noncombat prevention statics, the
