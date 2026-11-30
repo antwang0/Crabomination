@@ -209,3 +209,22 @@ fn eye_for_an_eye_mirrors_a_combat_hit() {
     assert_eq!(g.players[1].life, 18);
     assert_eq!(g.players[0].life, 18, "paid back in kind");
 }
+
+/// CR 615 — the lock covers a planeswalker attacked in combat too.
+#[test]
+fn cr_615_damage_lock_shields_an_attacked_planeswalker() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().summoning_sick = false;
+    let pw = g.add_card_to_battlefield(1, catalog::the_wanderer());
+    let loyalty = g.battlefield_find(pw).unwrap().counter_count(crabomination::card::CounterType::Loyalty);
+    run(&mut g, 0, Effect::PreventDamageToAndByUntilYourNextTurn { target: named("The Wanderer") });
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Planeswalker(pw) }]))
+        .expect("attack");
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().expect("combat resolves");
+    assert_eq!(g.battlefield_find(pw).unwrap().counter_count(crabomination::card::CounterType::Loyalty), loyalty);
+}

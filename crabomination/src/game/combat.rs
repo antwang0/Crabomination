@@ -6054,11 +6054,19 @@ impl GameState {
                 {
                     return 0;
                 }
+                // The recipient's own combat-prevention reads (a Kiora lock, an
+                // Aura's seal), as a blocker gets them.
+                if self.combat_damage_prevented_to_self(pw) {
+                    return 0;
+                }
                 let dealt = self.apply_combat_prevention_shields(EntityRef::Permanent(pw), amount, source, events);
                 // CR 122.1c — a shield counter prevents it (and goes).
                 if dealt > 0 && self.consume_shield_counter(pw) { 0 } else { dealt }
             }
             AttackTarget::Battle(b) => {
+                if self.combat_damage_prevented_to_self(b) {
+                    return 0;
+                }
                 let dealt = self.apply_combat_prevention_shields(EntityRef::Permanent(b), amount, source, events);
                 if dealt > 0 && self.consume_shield_counter(b) { 0 } else { dealt }
             }
