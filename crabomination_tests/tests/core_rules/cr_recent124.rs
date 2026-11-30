@@ -277,3 +277,17 @@ fn cr_615_well_laid_plans_stops_combat_between_shared_colors() {
     assert_eq!(g.battlefield_find(atk).unwrap().damage, 0);
     assert_eq!(g.battlefield_find(blk).unwrap().damage, 0);
 }
+
+/// CR 702.90b — noncombat infect damage to a player is poison through the one
+/// poison funnel: Melira, the Living Cure's "instead you get one poison
+/// counter" holds. Bug fix: the funnel wrote the counters itself.
+#[test]
+fn cr_702_90b_noncombat_infect_meets_melira() {
+    let mut g = two_player_game();
+    let elf = g.add_card_to_battlefield(0, catalog::glistener_elf());
+    g.add_card_to_battlefield(1, catalog::melira_the_living_cure());
+    let mut ev = vec![];
+    g.deal_damage_to_from(crabomination::game::effects::EntityRef::Player(1), 3, Some(elf), &mut ev);
+    assert_eq!(g.players[1].poison_counters, 1);
+    assert_eq!(g.players[1].life, 20, "infect damage costs no life");
+}

@@ -2174,9 +2174,9 @@ impl GameState {
                 // Phyrexian Unlife — at ≤ 0 life all damage lands as poison.
                 let unlife_infect = self.players[p].life <= 0 && self.player_unlife_active(p);
                 if source_has_infect || unlife_infect {
-                    self.players[p].poison_counters =
-                        self.players[p].poison_counters.saturating_add(amount);
-                    events.push(GameEvent::PoisonAdded { player: p, amount });
+                    // The one poison funnel (Melira's cap and lock, counter
+                    // doublers), as combat's infect uses.
+                    self.add_poison(p, amount, events);
                     events.push(GameEvent::DamageDealt {
                         amount,
                         to_player: Some(p),
