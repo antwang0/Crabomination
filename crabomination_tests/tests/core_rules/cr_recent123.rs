@@ -25,7 +25,7 @@ fn library_order(g: &GameState) -> Vec<CardId> {
 /// CR 701.23 / the printed "and/or": a prompting seat may decline the library,
 /// which leaves it unsearched and unshuffled, and the graveyard still yields.
 #[test]
-fn and_or_search_lets_a_prompting_seat_skip_the_library() {
+fn cr_701_23_and_or_search_lets_a_prompting_seat_skip_the_library() {
     let (mut g, relic, order) = table();
     g.players[0].wants_ui = true;
     g.move_card_to_battlefield_for_test(0, catalog::delivery_moogle());
@@ -46,7 +46,7 @@ fn and_or_search_lets_a_prompting_seat_skip_the_library() {
 
 /// A yes keeps the old behaviour: the library is searched (and noted).
 #[test]
-fn and_or_search_yes_searches_the_library_too() {
+fn cr_701_23_and_or_search_yes_searches_the_library_too() {
     let (mut g, relic, _) = table();
     g.players[0].wants_ui = true;
     g.move_card_to_battlefield_for_test(0, catalog::delivery_moogle());
@@ -62,7 +62,7 @@ fn and_or_search_yes_searches_the_library_too() {
 /// CR 701.23 — a library nobody may search (Shadow of Doubt's turn lock) no
 /// longer cancels the graveyard half of an "and/or" search.
 #[test]
-fn and_or_search_with_a_locked_library_still_searches_the_graveyard() {
+fn cr_701_23_and_or_search_with_a_locked_library_still_searches_the_graveyard() {
     let (mut g, relic, order) = table();
     g.no_search_this_turn = true;
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(relic))]));
@@ -75,7 +75,7 @@ fn and_or_search_with_a_locked_library_still_searches_the_graveyard() {
 /// Headless: under an opponent's Opposition Agent a library find would be
 /// stolen, so a searcher with the card in its graveyard leaves the library be.
 #[test]
-fn and_or_search_headless_skips_a_hijacked_library_for_a_graveyard_find() {
+fn cr_701_23_and_or_search_headless_skips_a_hijacked_library_for_a_graveyard_find() {
     let (mut g, relic, order) = table();
     g.add_card_to_battlefield(1, catalog::opposition_agent());
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(relic))]));
@@ -89,7 +89,7 @@ fn and_or_search_headless_skips_a_hijacked_library_for_a_graveyard_find() {
 /// Kassandra's "graveyard, hand, and library … then shuffle" is no choice:
 /// the library is searched and shuffled even with the card in the graveyard.
 #[test]
-fn mandatory_three_zone_search_still_searches_the_library() {
+fn cr_701_23_mandatory_three_zone_search_still_searches_the_library() {
     let (mut g, _, _) = table();
     g.players[0].wants_ui = true;
     g.add_card_to_graveyard(0, catalog::the_spear_of_leonidas());
