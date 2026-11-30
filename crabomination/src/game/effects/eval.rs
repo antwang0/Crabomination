@@ -5871,6 +5871,22 @@ impl GameState {
     /// CR 603.3a — the controller of the topmost ability on the stack whose
     /// source is `cid`: what "target triggered ability you control" reads
     /// once that source has left the battlefield (a dies trigger).
+    /// `R::YouControlledAsItDealtDamage`: the turn's damage log names `cid`
+    /// under `controller`; a source with no logged damage (combat damage
+    /// isn't logged) falls back to its last-known controller.
+    fn controlled_as_it_dealt_damage(&self, cid: CardId, controller: usize, hint: Option<&CardInstance>) -> bool {
+        let mut logged = false;
+        for &(seat, src, _) in &self.turn.damage_sources_this_turn {
+            if src == cid {
+                if seat == controller {
+                    return true;
+                }
+                logged = true;
+            }
+        }
+        !logged && self.last_known_controller(cid, hint) == Some(controller)
+    }
+
     fn stack_ability_controller(&self, cid: CardId) -> Option<usize> {
         self.stack.iter().rev().find_map(|si| match si {
             StackItem::Trigger { source, controller, .. } if *source == cid => Some(*controller),
@@ -5963,6 +5979,10 @@ impl GameState {
                 // `or_else` calls, so they sit behind a branch.
                 Target::Permanent(cid) => self.last_known_controller(*cid, hint) == Some(controller),
                 Target::Player(p) => *p == controller,
+            },
+            R::YouControlledAsItDealtDamage => match target {
+                Target::Permanent(cid) => self.controlled_as_it_dealt_damage(*cid, controller, hint),
+                Target::Player(_) => false,
             },
             // CR 601.2c — "controlled by the same player as slot N". The
             // already-chosen slots live in `target_slots_scratch`, stamped by
@@ -7840,6 +7860,7 @@ impl GameState {
             R::Not(inner) => !self.evaluate_requirement_on_card_walk(inner, card, controller),
             R::ControlledByYou => card.controller == controller,
             R::ControlledByOpponent => !self.same_team(card.controller, controller),
+            R::YouControlledAsItDealtDamage => self.controlled_as_it_dealt_damage(card.id, controller, None),
             R::ProtectedByOpponent => {
                 card.protected_by.is_some_and(|p| p != controller && !self.same_team(p, controller))
             }

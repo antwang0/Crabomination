@@ -955,6 +955,29 @@ fn aegar_draws_on_excess_from_its_own_side() {
     assert_eq!(hand(&g), before + 1);
 }
 
+/// "A spell you controlled" is the caster's, read as the damage was dealt:
+/// an opponent-owned Bolt we cast counts, our Bolt an opponent cast doesn't.
+#[test]
+fn aegar_reads_the_casters_spell_not_the_owners() {
+    let mut g = pod(3);
+    g.add_card_to_battlefield(0, catalog::aegar_the_freezing_flame());
+    let hand = |g: &GameState| g.players[0].hand.len();
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].hand.iter_mut().find(|c| c.id == bolt).unwrap().owner = 2;
+    let before = hand(&g);
+    cast_as(&mut g, 0, bolt, Some(Target::Permanent(bears)));
+    drain_stack(&mut g);
+    assert_eq!(hand(&g), before, "our cast of their Bolt: the draw replaced it");
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bolt = g.add_card_to_hand(2, catalog::lightning_bolt());
+    g.players[2].hand.iter_mut().find(|c| c.id == bolt).unwrap().owner = 0;
+    let before = hand(&g);
+    cast_as(&mut g, 2, bolt, Some(Target::Permanent(bears)));
+    drain_stack(&mut g);
+    assert_eq!(hand(&g), before, "their cast of our Bolt: no draw");
+}
+
 fn lore(g: &mut GameState, saga: CardId) {
     let add = crabomination::effect::Effect::AddCounter {
         what: crabomination::effect::Selector::ExactObjects(vec![saga]),

@@ -1157,7 +1157,7 @@ pub fn kumano_faces_kakkazan() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If a creature dealt damage this turn by a source you controlled would die, exile it instead.",
             effect: SE::DiesToExileInstead {
-                filter: R::Creature.and(R::DamagedThisTurnByMatching(Box::new(R::ControlledByYou))),
+                filter: R::Creature.and(R::DamagedThisTurnByMatching(Box::new(R::YouControlledAsItDealtDamage))),
             },
         }],
         ..creature("Etching of Kumano", ManaCost::default(), vec![CreatureType::Human, CreatureType::Shaman], 2, 2)

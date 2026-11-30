@@ -3957,6 +3957,10 @@ pub enum SelectionRequirement {
     /// damage this turn by a Spider you controlled" (Shelob, Child of
     /// Ungoliant). A creature that just died is read off its death snapshot.
     DamagedThisTurnByMatching(Box<SelectionRequirement>),
+    /// "a source you controlled" in the past tense: the candidate dealt damage
+    /// this turn while you controlled it (a resolved spell's caster is in the
+    /// turn's damage log); a source with no logged damage reads its controller.
+    YouControlledAsItDealtDamage,
     /// The candidate Vehicle was crewed this turn by a creature matching the
     /// inner filter ("if an Assassin crewed it this turn" — Adrestia).
     CrewedThisTurnByMatching(Box<SelectionRequirement>),

@@ -469,7 +469,7 @@ Open 🟡 rows (each card plays; the clause named is approximated):
 | Card | Gap |
 | --- | --- |
 | 🟡 Covenant of Minds | The top three are not revealed before the opponent chooses (they go to the graveyard unrevealed — not milled — on a decline). |
-| 🟡 Aegar, the Freezing Flame | "A spell you controlled" is read as an instant or sorcery you own (a resolved spell's controller is gone by the time the trigger checks); a spell of yours cast by an opponent, or one you stole, is misread. |
+| ~~Aegar, the Freezing Flame~~ ✅ | fixed 2026-11-30: "a spell you controlled" reads the turn's damage log (`R::YouControlledAsItDealtDamage`), so the caster counts, not the owner. |
 
 ## Commander additions of session `01NkAE5B` (2026-10-20) — the approximations named
 
