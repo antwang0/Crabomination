@@ -3136,6 +3136,27 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-30 (Commander run, `modern_decks` eleventh) — guardrail; combat damage into the damage logs, Primal Surge's OOM
+
+Touched shared paths: both combat-damage batches walk their own `DamageDealt` events once
+(`log_combat_damage_sources`: two `Vec` tallies in `TurnRegistries` per combat damage source, a `source_is_artifact` read
+per hit on a player, a flag read per hit on a permanent); `R::DealtDamageThisTurnAsSource` reads the turn log first.
+`release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 613.0 / 0 stalls at 899b27229, f27cf760d and 3a030c066 — identical;
+                 determinism ok. Alternating single runs, 899b27229 vs f27cf760d: 119.6 / 144.8 / 145.7 k vs 136.9 / 161.9 /
+                 135.6 k decisions/s (box noise; no base A/B was built — the new `TurnRegistries` writes on combat damage
+                 are an unpriced candidate if a later A/B moves)
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 — identical at every build
+pods             --pod-random 29910 x 2..8 x 1,000 (899b27229): 0 panics, 1 undecided (draw); wall 7 / 15 / 40 / 32 / 50 / 69 / 118 s.
+                 29920 x 2..8 x 1,000 (f27cf760d): the 4-seat block OOM-killed (rc 137, 12.6 GB RSS: Primal Surge, fixed), rerun after
+                 the fix 1,000 decided in 26 s; the rest 0 panics, 6 undecided (3 draws, 3 board caps). 29930 x 2..8 x
+                 1,000 (3a030c066) under ulimit -v 8 GB: 0 panics, 4 undecided (3 draws, 1 board cap); wall 32 / 16 / 22 / 59 / 58 / 91
+                 / 127 s
+debug pods       29916 x 3..6 x 150 (debug build): no assertion; wall 75 / 214 / 232 / 348 s
+```
+
 ### 2026-11-30 (Commander run, `modern_decks` tenth) — guardrail; the and/or zone search, `Effect::RepeatWhile`
 
 Touched shared paths: the `Search` / `SearchZones` arm resolves its filter before the library gate (pure), and asks the
