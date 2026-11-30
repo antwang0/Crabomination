@@ -636,6 +636,16 @@ No seats; 6,366 as before (Dune still `not_legal`). Residual-free decks 6,075 �
   `remembers_damage_victims` as the noncombat path is). Regressions `dragon_cultist_counts_combat_damage`,
   `reverse_polarity_counts_artifact_combat_damage`, `the_fallen_remembers_a_planeswalker_it_attacked`. `--bench` and the
   three pools byte-identical (none of these readers is in them).
+- ✅ **`R::DealtDamageThisTurnAsSource` reads the per-source log** (Red Guardian, Super-Soldier): it read the players'
+  damaged-by lists and the `damaged_by_this_turn` of creatures still on the battlefield, so a creature whose only victim
+  died (or was a planeswalker) didn't qualify. Regression `red_guardian_sees_damage_to_a_victim_that_died`.
+- ✅ **Sweep find — Primal Surge exhausted memory in a bot probe** (`--seats 4 --seed 29920 --first 986`: the block was
+  OOM-killed at 12.6 GB RSS; `ulimit -v 3000000` turns it into an abort with a backtrace, gdb-free). Last run's
+  `RepeatWhile` body never cleared `LastMoved`, so each pass re-checked and re-moved every earlier card and the list
+  doubled (a 2^28-entry `Vec<EntityRef>` in `resolve_selector`). The body opens with `ClearLastMoved`; Primal Surge is
+  `RepeatWhile`'s only user and no `RepeatWhileMay` body reads `LastMoved`. Regression
+  `primal_surge_runs_a_long_streak_in_linear_space` (the unfixed build overflows its stack). ⚠ **A block killed with
+  rc 137 is memory, not a panic** — bisect it with `ulimit -v` on `--first F --games 25` chunks, then single games.
 - OPEN (filed, not built): **redirected combat damage is dealt as noncombat.** The two combat redirects that route
   through `deal_damage_to_from` (`next_combat_damage_redirect`, `take_combat_damage_diversion` →
   `deal_redirected_combat_damage_to_player`; 2 card files) emit `DamageDealt { combat: false }` and take that funnel's
