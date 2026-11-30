@@ -4910,9 +4910,9 @@ impl GameState {
                         Some(victim),
                         self.scale_damage_to(Some(atk.id), to, raw),
                     ));
-                    self.in_combat_redirect = true;
+                    self.scratch.in_combat_redirect = true;
                     self.deal_damage_to_from(to, scaled, Some(atk.id), events);
-                    self.in_combat_redirect = false;
+                    self.scratch.in_combat_redirect = false;
                     continue;
                 }
             }
@@ -5512,9 +5512,9 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) {
         let mark = events.len();
-        self.in_combat_redirect = true;
+        self.scratch.in_combat_redirect = true;
         self.deal_damage_to_from(to, amount, Some(source), events);
-        self.in_combat_redirect = false;
+        self.scratch.in_combat_redirect = false;
         let mut landed: SmallVec<[(usize, u32); 2]> = SmallVec::new();
         for e in &events[mark..] {
             if let GameEvent::DamageDealt { to_player: Some(q), amount, from_card: Some(f), combat: true, .. } = *e

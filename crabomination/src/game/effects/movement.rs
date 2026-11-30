@@ -1614,7 +1614,7 @@ impl GameState {
         // CR 510.2 — combat damage a replacement rerouted here is still combat
         // damage: the noncombat-only arms below skip it, and the caller has
         // already scaled it once (CR 614.5).
-        let combat = self.in_combat_redirect;
+        let combat = self.scratch.in_combat_redirect;
         // CR 615 — Kiora's +1 locks a permanent out of dealing *and* taking
         // damage until her controller's next turn.
         if !self.damage_locked_until_turn_of.is_empty() {
@@ -2128,9 +2128,13 @@ impl GameState {
                 {
                     self.players[p].damage_mirrors -= 1;
                     self.in_damage_redirect = true;
-                    self.in_combat_redirect = false;
+                    if combat {
+                        self.scratch.in_combat_redirect = false;
+                    }
                     self.deal_damage_to_from(EntityRef::Player(dealer), amount, source, events);
-                    self.in_combat_redirect = combat;
+                    if combat {
+                        self.scratch.in_combat_redirect = true;
+                    }
                     self.in_damage_redirect = false;
                 }
                 // The Fallen — the source remembers who it has bled, forever.
