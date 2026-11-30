@@ -19764,6 +19764,15 @@ static DECKS: &[Factory] = &[
     super::decks::weakstones_subjugation,
     super::decks::marooned,
     super::decks::spellweaver_volute,
+    // cmdr_dune (Secret Lair Dune commanders)
+    super::decks::princess_irulan_corrino,
+    super::decks::paul_atreides_ducal_heir,
+    super::decks::reverend_mother_jessica,
+    super::decks::padishah_emperor_shaddam_iv,
+    super::decks::chani_blade_of_sietch_tabr,
+    super::decks::shai_hulud,
+    super::decks::mohiam_imperial_truthsayer,
+    super::decks::nix,
 ];
 static DGM: &[Factory] = &[
     super::dgm::azorius_cluestone,

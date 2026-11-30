@@ -888477,5 +888477,991 @@
       "cardmarket": "https://www.cardmarket.com/en/Magic/Products?idProduct=917733&referrer=scryfall&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
       "cardhoarder": "https://www.cardhoarder.com/cards/158284?affiliate_id=scryfall&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
     }
+  },
+  "Princess Irulan Corrino": {
+    "object": "card",
+    "id": "63d31118-94db-43c0-822e-ec7f84de2cea",
+    "oracle_id": "85f20d9d-588a-4b18-8cc3-3796150630ba",
+    "multiverse_ids": [],
+    "name": "Princess Irulan Corrino",
+    "lang": "en",
+    "released_at": "2026-11-30",
+    "uri": "https://api.scryfall.com/cards/63d31118-94db-43c0-822e-ec7f84de2cea",
+    "scryfall_uri": "https://scryfall.com/card/sld/2919/princess-irulan-corrino?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-11-18T12:09:06Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.jpg?1795003746",
+      "normal": "https://cards.scryfall.io/normal/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.jpg?1795003746",
+      "large": "https://cards.scryfall.io/large/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.jpg?1795003746",
+      "png": "https://cards.scryfall.io/png/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.png?1795003746",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.jpg?1795003746",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.jpg?1795003746",
+      "thumb": "https://cards.scryfall.io/thumb/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.webp?1795003746",
+      "grid": "https://cards.scryfall.io/grid/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.webp?1795003746",
+      "display": "https://cards.scryfall.io/display/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.webp?1795003746",
+      "art": "https://cards.scryfall.io/art/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.webp?1795003746",
+      "crop": "https://cards.scryfall.io/crop/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.webp?1795003746",
+      "jpeg": "https://cards.scryfall.io/normal/front/6/3/63d31118-94db-43c0-822e-ec7f84de2cea.jpg?1795003746"
+    },
+    "mana_cost": "{1}{W}{U}{B}",
+    "cmc": 4.0,
+    "type_line": "Legendary Creature — Human Noble Advisor",
+    "oracle_text": "Whenever you draw your second card each turn, you gain 2 life.\nWhenever an opponent draws their second card each turn, they lose 2 life.\n{T}: You and target opponent each draw two cards.",
+    "power": "3",
+    "toughness": "3",
+    "colors": [
+      "B",
+      "U",
+      "W"
+    ],
+    "color_identity": [
+      "B",
+      "U",
+      "W"
+    ],
+    "keywords": [],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set": "sld",
+    "set_name": "Secret Lair Drop",
+    "set_type": "box",
+    "set_uri": "https://api.scryfall.com/sets/4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asld&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/sld?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/63d31118-94db-43c0-822e-ec7f84de2cea/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A85f20d9d-588a-4b18-8cc3-3796150630ba&unique=prints",
+    "collector_number": "2919",
+    "digital": false,
+    "rarity": "mythic",
+    "flavor_text": "\"You underestimate the power of faith.\"",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Jodie Muir",
+    "artist_ids": [
+      "b09e6cd1-0257-425a-9bbb-5cac3f803443"
+    ],
+    "illustration_id": "28953692-6956-4e29-914c-80e9a140b3ce",
+    "border_color": "borderless",
+    "frame": "2015",
+    "frame_effects": [
+      "inverted",
+      "legendary"
+    ],
+    "security_stamp": "oval",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "universesbeyond"
+    ],
+    "edhrec_rank": 27011,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop",
+      "previewed_at": "2026-11-18"
+    },
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DPrincess%2BIrulan%2BCorrino",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DPrincess%2BIrulan%2BCorrino",
+      "edhrec": "https://edhrec.com/route/?cc=Princess+Irulan+Corrino"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DPrincess%2BIrulan%2BCorrino%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Princess+Irulan+Corrino&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Princess+Irulan+Corrino&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Paul Atreides, Ducal Heir": {
+    "object": "card",
+    "id": "30473f74-454b-4622-9c38-f71dea3b7139",
+    "oracle_id": "c23ecf92-eda4-43b3-a5e7-7235b936b02b",
+    "multiverse_ids": [],
+    "name": "Paul Atreides, Ducal Heir",
+    "lang": "en",
+    "released_at": "2026-11-30",
+    "uri": "https://api.scryfall.com/cards/30473f74-454b-4622-9c38-f71dea3b7139",
+    "scryfall_uri": "https://scryfall.com/card/sld/2912/paul-atreides-ducal-heir?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-11-19T22:59:54Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.jpg?1795129194",
+      "normal": "https://cards.scryfall.io/normal/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.jpg?1795129194",
+      "large": "https://cards.scryfall.io/large/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.jpg?1795129194",
+      "png": "https://cards.scryfall.io/png/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.png?1795129194",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.jpg?1795129194",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.jpg?1795129194",
+      "thumb": "https://cards.scryfall.io/thumb/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.webp?1795129194",
+      "grid": "https://cards.scryfall.io/grid/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.webp?1795129194",
+      "display": "https://cards.scryfall.io/display/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.webp?1795129194",
+      "art": "https://cards.scryfall.io/art/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.webp?1795129194",
+      "crop": "https://cards.scryfall.io/crop/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.webp?1795129194",
+      "jpeg": "https://cards.scryfall.io/normal/front/3/0/30473f74-454b-4622-9c38-f71dea3b7139.jpg?1795129194"
+    },
+    "mana_cost": "{1}{W}",
+    "cmc": 2.0,
+    "type_line": "Legendary Creature — Human Noble",
+    "oracle_text": "Vigilance\nTraining (Whenever this creature attacks with another creature with greater power, put a +1/+1 counter on this creature.)\n{T}: Put a +1/+1 counter on each other creature you control. Activate only if Paul Atreides's power is 4 or greater.",
+    "power": "1",
+    "toughness": "2",
+    "colors": [
+      "W"
+    ],
+    "color_identity": [
+      "W"
+    ],
+    "keywords": [
+      "Vigilance",
+      "Training"
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set": "sld",
+    "set_name": "Secret Lair Drop",
+    "set_type": "box",
+    "set_uri": "https://api.scryfall.com/sets/4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asld&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/sld?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/30473f74-454b-4622-9c38-f71dea3b7139/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Ac23ecf92-eda4-43b3-a5e7-7235b936b02b&unique=prints",
+    "collector_number": "2912",
+    "digital": false,
+    "rarity": "mythic",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Jodie Muir",
+    "artist_ids": [
+      "b09e6cd1-0257-425a-9bbb-5cac3f803443"
+    ],
+    "illustration_id": "2d7506ad-153a-4392-904d-d5f24824ef99",
+    "border_color": "borderless",
+    "frame": "2015",
+    "frame_effects": [
+      "legendary",
+      "inverted"
+    ],
+    "security_stamp": "oval",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "universesbeyond"
+    ],
+    "edhrec_rank": 32271,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop",
+      "previewed_at": "2026-11-18"
+    },
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DPaul%2BAtreides%252C%2BDucal%2BHeir",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DPaul%2BAtreides%252C%2BDucal%2BHeir",
+      "edhrec": "https://edhrec.com/route/?cc=Paul+Atreides%2C+Ducal+Heir"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DPaul%2BAtreides%252C%2BDucal%2BHeir%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Paul+Atreides%2C+Ducal+Heir&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Paul+Atreides%2C+Ducal+Heir&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Reverend Mother Jessica": {
+    "object": "card",
+    "id": "9dd5c140-dbde-4d2a-b957-e832f759f073",
+    "oracle_id": "eb947d87-fa06-438c-93d2-7d681468b2f1",
+    "multiverse_ids": [],
+    "name": "Reverend Mother Jessica",
+    "lang": "en",
+    "released_at": "2026-11-30",
+    "uri": "https://api.scryfall.com/cards/9dd5c140-dbde-4d2a-b957-e832f759f073",
+    "scryfall_uri": "https://scryfall.com/card/sld/2913/reverend-mother-jessica?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-11-18T12:20:45Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.jpg?1795004445",
+      "normal": "https://cards.scryfall.io/normal/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.jpg?1795004445",
+      "large": "https://cards.scryfall.io/large/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.jpg?1795004445",
+      "png": "https://cards.scryfall.io/png/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.png?1795004445",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.jpg?1795004445",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.jpg?1795004445",
+      "thumb": "https://cards.scryfall.io/thumb/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.webp?1795004445",
+      "grid": "https://cards.scryfall.io/grid/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.webp?1795004445",
+      "display": "https://cards.scryfall.io/display/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.webp?1795004445",
+      "art": "https://cards.scryfall.io/art/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.webp?1795004445",
+      "crop": "https://cards.scryfall.io/crop/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.webp?1795004445",
+      "jpeg": "https://cards.scryfall.io/normal/front/9/d/9dd5c140-dbde-4d2a-b957-e832f759f073.jpg?1795004445"
+    },
+    "mana_cost": "{2}{U}",
+    "cmc": 3.0,
+    "type_line": "Legendary Creature — Human Noble Advisor",
+    "oracle_text": "Prowess, prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn twice.)\nWhenever Reverend Mother Jessica attacks, for each opponent, tap up to one target creature that player controls with lesser power and goad it. (Until your next turn, that creature attacks each combat if able and attacks a player other than you if able.)",
+    "power": "2",
+    "toughness": "2",
+    "colors": [
+      "U"
+    ],
+    "color_identity": [
+      "U"
+    ],
+    "keywords": [
+      "Prowess",
+      "Goad"
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set": "sld",
+    "set_name": "Secret Lair Drop",
+    "set_type": "box",
+    "set_uri": "https://api.scryfall.com/sets/4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asld&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/sld?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/9dd5c140-dbde-4d2a-b957-e832f759f073/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3Aeb947d87-fa06-438c-93d2-7d681468b2f1&unique=prints",
+    "collector_number": "2913",
+    "digital": false,
+    "rarity": "mythic",
+    "flavor_text": "\"Fear is the mind-killer.\"",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Jodie Muir",
+    "artist_ids": [
+      "b09e6cd1-0257-425a-9bbb-5cac3f803443"
+    ],
+    "illustration_id": "a2fb2316-726f-490e-900e-cfc5954c8a8d",
+    "border_color": "borderless",
+    "frame": "2015",
+    "frame_effects": [
+      "legendary",
+      "inverted"
+    ],
+    "security_stamp": "oval",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "universesbeyond"
+    ],
+    "edhrec_rank": 28803,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop",
+      "previewed_at": "2026-11-18"
+    },
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DReverend%2BMother%2BJessica",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DReverend%2BMother%2BJessica",
+      "edhrec": "https://edhrec.com/route/?cc=Reverend+Mother+Jessica"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DReverend%2BMother%2BJessica%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Reverend+Mother+Jessica&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Reverend+Mother+Jessica&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Padishah Emperor Shaddam IV": {
+    "object": "card",
+    "id": "5254fa46-3984-43ac-902b-e0771b3c6e36",
+    "oracle_id": "9726cf0e-5fd2-4699-8192-2fafa2b36963",
+    "multiverse_ids": [],
+    "name": "Padishah Emperor Shaddam IV",
+    "lang": "en",
+    "released_at": "2026-11-30",
+    "uri": "https://api.scryfall.com/cards/5254fa46-3984-43ac-902b-e0771b3c6e36",
+    "scryfall_uri": "https://scryfall.com/card/sld/2914/padishah-emperor-shaddam-iv?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-11-18T12:15:18Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.jpg?1795004118",
+      "normal": "https://cards.scryfall.io/normal/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.jpg?1795004118",
+      "large": "https://cards.scryfall.io/large/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.jpg?1795004118",
+      "png": "https://cards.scryfall.io/png/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.png?1795004118",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.jpg?1795004118",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.jpg?1795004118",
+      "thumb": "https://cards.scryfall.io/thumb/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.webp?1795004118",
+      "grid": "https://cards.scryfall.io/grid/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.webp?1795004118",
+      "display": "https://cards.scryfall.io/display/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.webp?1795004118",
+      "art": "https://cards.scryfall.io/art/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.webp?1795004118",
+      "crop": "https://cards.scryfall.io/crop/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.webp?1795004118",
+      "jpeg": "https://cards.scryfall.io/normal/front/5/2/5254fa46-3984-43ac-902b-e0771b3c6e36.jpg?1795004118"
+    },
+    "mana_cost": "{5}{B}{B}",
+    "cmc": 7.0,
+    "type_line": "Legendary Creature — Human Noble",
+    "oracle_text": "When Padishah Emperor Shaddam IV enters, you become the monarch.\nWhenever another nontoken creature dies while you're the monarch, you may pay 1 life. If you do, create a Treasure token.\nAt the beginning of your end step, destroy target creature with the greatest power among creatures your opponents control.",
+    "power": "2",
+    "toughness": "4",
+    "colors": [
+      "B"
+    ],
+    "color_identity": [
+      "B"
+    ],
+    "keywords": [
+      "Treasure"
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set": "sld",
+    "set_name": "Secret Lair Drop",
+    "set_type": "box",
+    "set_uri": "https://api.scryfall.com/sets/4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asld&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/sld?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/5254fa46-3984-43ac-902b-e0771b3c6e36/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A9726cf0e-5fd2-4699-8192-2fafa2b36963&unique=prints",
+    "collector_number": "2914",
+    "digital": false,
+    "rarity": "mythic",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Lixin Yin",
+    "artist_ids": [
+      "25645c87-71be-400b-8522-618a52c37454"
+    ],
+    "illustration_id": "39f8cd53-9695-467d-9612-72f80a648674",
+    "border_color": "borderless",
+    "frame": "2015",
+    "frame_effects": [
+      "inverted",
+      "legendary"
+    ],
+    "security_stamp": "oval",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "universesbeyond"
+    ],
+    "edhrec_rank": 31358,
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DPadishah%2BEmperor%2BShaddam%2BIV",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DPadishah%2BEmperor%2BShaddam%2BIV",
+      "edhrec": "https://edhrec.com/route/?cc=Padishah+Emperor+Shaddam+IV"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DPadishah%2BEmperor%2BShaddam%2BIV%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Padishah+Emperor+Shaddam+IV&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Padishah+Emperor+Shaddam+IV&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Chani, Blade of Sietch Tabr": {
+    "object": "card",
+    "id": "6eb17c62-1ba0-4d5f-8947-ff04e09f0b84",
+    "oracle_id": "029f91b8-f5da-4ebb-835d-b6e42cffceaa",
+    "multiverse_ids": [],
+    "name": "Chani, Blade of Sietch Tabr",
+    "lang": "en",
+    "released_at": "2026-11-30",
+    "uri": "https://api.scryfall.com/cards/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84",
+    "scryfall_uri": "https://scryfall.com/card/sld/2916/chani-blade-of-sietch-tabr?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-11-18T12:13:24Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.jpg?1795004004",
+      "normal": "https://cards.scryfall.io/normal/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.jpg?1795004004",
+      "large": "https://cards.scryfall.io/large/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.jpg?1795004004",
+      "png": "https://cards.scryfall.io/png/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.png?1795004004",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.jpg?1795004004",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.jpg?1795004004",
+      "thumb": "https://cards.scryfall.io/thumb/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.webp?1795004004",
+      "grid": "https://cards.scryfall.io/grid/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.webp?1795004004",
+      "display": "https://cards.scryfall.io/display/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.webp?1795004004",
+      "art": "https://cards.scryfall.io/art/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.webp?1795004004",
+      "crop": "https://cards.scryfall.io/crop/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.webp?1795004004",
+      "jpeg": "https://cards.scryfall.io/normal/front/6/e/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84.jpg?1795004004"
+    },
+    "mana_cost": "{3}{R}{G}",
+    "cmc": 5.0,
+    "type_line": "Legendary Creature — Human Warrior",
+    "oracle_text": "Double strike\nYou may play an additional land on each of your turns.\nLandfall — Whenever a land you control enters, put a +1/+1 counter on target creature. If that land is a Desert, that creature gains vigilance, hexproof, and haste until end of turn.",
+    "power": "3",
+    "toughness": "3",
+    "colors": [
+      "G",
+      "R"
+    ],
+    "color_identity": [
+      "G",
+      "R"
+    ],
+    "keywords": [
+      "Double strike",
+      "Landfall"
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set": "sld",
+    "set_name": "Secret Lair Drop",
+    "set_type": "box",
+    "set_uri": "https://api.scryfall.com/sets/4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asld&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/sld?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/6eb17c62-1ba0-4d5f-8947-ff04e09f0b84/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A029f91b8-f5da-4ebb-835d-b6e42cffceaa&unique=prints",
+    "collector_number": "2916",
+    "digital": false,
+    "rarity": "mythic",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Bastien L. Deharme",
+    "artist_ids": [
+      "798f63ec-41ad-474e-9708-df08193345c6"
+    ],
+    "illustration_id": "daaa1390-6680-4a3e-9e1a-f37468ef706b",
+    "border_color": "borderless",
+    "frame": "2015",
+    "frame_effects": [
+      "inverted",
+      "legendary"
+    ],
+    "security_stamp": "oval",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "universesbeyond"
+    ],
+    "edhrec_rank": 25624,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop",
+      "previewed_at": "2026-11-18"
+    },
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DChani%252C%2BBlade%2Bof%2BSietch%2BTabr",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DChani%252C%2BBlade%2Bof%2BSietch%2BTabr",
+      "edhrec": "https://edhrec.com/route/?cc=Chani%2C+Blade+of+Sietch+Tabr"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DChani%252C%2BBlade%2Bof%2BSietch%2BTabr%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Chani%2C+Blade+of+Sietch+Tabr&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Chani%2C+Blade+of+Sietch+Tabr&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Shai-Hulud": {
+    "object": "card",
+    "id": "b1ad67bd-6f37-434b-b6b4-876b4c238a43",
+    "oracle_id": "155ee70b-898c-472f-a5e7-71f14da94894",
+    "multiverse_ids": [],
+    "name": "Shai-Hulud",
+    "lang": "en",
+    "released_at": "2026-11-30",
+    "uri": "https://api.scryfall.com/cards/b1ad67bd-6f37-434b-b6b4-876b4c238a43",
+    "scryfall_uri": "https://scryfall.com/card/sld/2920/shai-hulud?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-11-18T12:24:22Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.jpg?1795004662",
+      "normal": "https://cards.scryfall.io/normal/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.jpg?1795004662",
+      "large": "https://cards.scryfall.io/large/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.jpg?1795004662",
+      "png": "https://cards.scryfall.io/png/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.png?1795004662",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.jpg?1795004662",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.jpg?1795004662",
+      "thumb": "https://cards.scryfall.io/thumb/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.webp?1795004662",
+      "grid": "https://cards.scryfall.io/grid/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.webp?1795004662",
+      "display": "https://cards.scryfall.io/display/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.webp?1795004662",
+      "art": "https://cards.scryfall.io/art/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.webp?1795004662",
+      "crop": "https://cards.scryfall.io/crop/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.webp?1795004662",
+      "jpeg": "https://cards.scryfall.io/normal/front/b/1/b1ad67bd-6f37-434b-b6b4-876b4c238a43.jpg?1795004662"
+    },
+    "mana_cost": "{6}{G}{G}{G}",
+    "cmc": 9.0,
+    "type_line": "Creature — Wurm",
+    "oracle_text": "Trample, indestructible\nWhen this creature enters, destroy all artifacts and enchantments. For each player who controlled a permanent destroyed this way, search your library for a basic land card or a Desert card. Put those cards onto the battlefield tapped, then shuffle.",
+    "power": "12",
+    "toughness": "12",
+    "colors": [
+      "G"
+    ],
+    "color_identity": [
+      "G"
+    ],
+    "keywords": [
+      "Indestructible",
+      "Trample"
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set": "sld",
+    "set_name": "Secret Lair Drop",
+    "set_type": "box",
+    "set_uri": "https://api.scryfall.com/sets/4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asld&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/sld?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/b1ad67bd-6f37-434b-b6b4-876b4c238a43/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A155ee70b-898c-472f-a5e7-71f14da94894&unique=prints",
+    "collector_number": "2920",
+    "digital": false,
+    "rarity": "mythic",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Grzegorz Rutkowski",
+    "artist_ids": [
+      "b5f49d0d-8056-48e3-b614-090e656b4f9c"
+    ],
+    "illustration_id": "6bef288c-5b07-4ad5-8337-2c9d70ecf269",
+    "border_color": "borderless",
+    "frame": "2015",
+    "frame_effects": [
+      "inverted"
+    ],
+    "security_stamp": "oval",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "universesbeyond"
+    ],
+    "edhrec_rank": 25330,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop",
+      "previewed_at": "2026-11-18"
+    },
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DShai-Hulud",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DShai-Hulud",
+      "edhrec": "https://edhrec.com/route/?cc=Shai-Hulud"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DShai-Hulud%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Shai-Hulud&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Shai-Hulud&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
+  },
+  "Mohiam, Imperial Truthsayer": {
+    "object": "card",
+    "id": "589100fa-b201-417f-ade3-5ad531b2d1c5",
+    "oracle_id": "6d920b96-eb3e-447a-b6c1-34c3d9cb1403",
+    "multiverse_ids": [],
+    "name": "Mohiam, Imperial Truthsayer",
+    "lang": "en",
+    "released_at": "2026-11-30",
+    "uri": "https://api.scryfall.com/cards/589100fa-b201-417f-ade3-5ad531b2d1c5",
+    "scryfall_uri": "https://scryfall.com/card/sld/2917/mohiam-imperial-truthsayer?utm_source=api",
+    "layout": "normal",
+    "highres_image": true,
+    "image_status": "highres_scan",
+    "image_updated_at": "2026-11-18T16:54:03Z",
+    "image_uris": {
+      "small": "https://cards.scryfall.io/small/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.jpg?1795020843",
+      "normal": "https://cards.scryfall.io/normal/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.jpg?1795020843",
+      "large": "https://cards.scryfall.io/large/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.jpg?1795020843",
+      "png": "https://cards.scryfall.io/png/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.png?1795020843",
+      "art_crop": "https://cards.scryfall.io/art_crop/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.jpg?1795020843",
+      "border_crop": "https://cards.scryfall.io/border_crop/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.jpg?1795020843",
+      "thumb": "https://cards.scryfall.io/thumb/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.webp?1795020843",
+      "grid": "https://cards.scryfall.io/grid/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.webp?1795020843",
+      "display": "https://cards.scryfall.io/display/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.webp?1795020843",
+      "art": "https://cards.scryfall.io/art/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.webp?1795020843",
+      "crop": "https://cards.scryfall.io/crop/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.webp?1795020843",
+      "jpeg": "https://cards.scryfall.io/normal/front/5/8/589100fa-b201-417f-ade3-5ad531b2d1c5.jpg?1795020843"
+    },
+    "mana_cost": "{1}{U}{B}",
+    "cmc": 3.0,
+    "type_line": "Legendary Creature — Human Advisor",
+    "oracle_text": "{T}: Look at the top card of target player's library. You may put it into their graveyard.\nAt the beginning of your end step, you may pay {2}. When you do, exile the top card of two target players' libraries. For each nonland card exiled this way, its owner loses life equal to its mana value and it becomes plotted. (Its owner may cast it as a sorcery on a later turn without paying its mana cost.)",
+    "power": "1",
+    "toughness": "3",
+    "colors": [
+      "B",
+      "U"
+    ],
+    "color_identity": [
+      "B",
+      "U"
+    ],
+    "keywords": [
+      "Plot"
+    ],
+    "legalities": {
+      "standard": "not_legal",
+      "future": "not_legal",
+      "historic": "not_legal",
+      "timeless": "not_legal",
+      "gladiator": "not_legal",
+      "pioneer": "not_legal",
+      "modern": "not_legal",
+      "legacy": "not_legal",
+      "pauper": "not_legal",
+      "vintage": "not_legal",
+      "penny": "not_legal",
+      "commander": "not_legal",
+      "oathbreaker": "not_legal",
+      "standardbrawl": "not_legal",
+      "brawl": "not_legal",
+      "competitivebrawl": "not_legal",
+      "alchemy": "not_legal",
+      "paupercommander": "not_legal",
+      "duel": "not_legal",
+      "oldschool": "not_legal",
+      "premodern": "not_legal",
+      "predh": "not_legal",
+      "tlr": "not_legal"
+    },
+    "games": [
+      "paper"
+    ],
+    "reserved": false,
+    "game_changer": false,
+    "foil": true,
+    "nonfoil": true,
+    "finishes": [
+      "nonfoil",
+      "foil"
+    ],
+    "oversized": false,
+    "promo": false,
+    "reprint": false,
+    "variation": false,
+    "set_id": "4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set": "sld",
+    "set_name": "Secret Lair Drop",
+    "set_type": "box",
+    "set_uri": "https://api.scryfall.com/sets/4d92a8a7-ccb0-437d-abdc-9d70fc5ed672",
+    "set_search_uri": "https://api.scryfall.com/cards/search?order=set&q=e%3Asld&unique=prints",
+    "scryfall_set_uri": "https://scryfall.com/sets/sld?utm_source=api",
+    "rulings_uri": "https://api.scryfall.com/cards/589100fa-b201-417f-ade3-5ad531b2d1c5/rulings",
+    "prints_search_uri": "https://api.scryfall.com/cards/search?order=released&q=oracleid%3A6d920b96-eb3e-447a-b6c1-34c3d9cb1403&unique=prints",
+    "collector_number": "2917",
+    "digital": false,
+    "rarity": "mythic",
+    "card_back_id": "0aeebaf5-8c7d-4636-9e82-8c27447861f7",
+    "artist": "Bastien L. Deharme",
+    "artist_ids": [
+      "798f63ec-41ad-474e-9708-df08193345c6"
+    ],
+    "illustration_id": "305e93cb-f651-4c93-aa5c-c0a81c4590c3",
+    "border_color": "borderless",
+    "frame": "2015",
+    "frame_effects": [
+      "legendary",
+      "inverted"
+    ],
+    "security_stamp": "oval",
+    "full_art": false,
+    "textless": false,
+    "booster": false,
+    "story_spotlight": false,
+    "promo_types": [
+      "universesbeyond"
+    ],
+    "edhrec_rank": 30360,
+    "preview": {
+      "source": "Wizards of the Coast",
+      "source_uri": "https://magic.wizards.com/en/news/announcements/secret-lair-my-arrakis-my-superdrop",
+      "previewed_at": "2026-11-18"
+    },
+    "prices": {
+      "usd": null,
+      "usd_foil": null,
+      "usd_etched": null,
+      "eur": null,
+      "eur_foil": null,
+      "tix": null
+    },
+    "related_uris": {
+      "tcgplayer_infinite_articles": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Farticles&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Farticles%3FproductLineName%3Dmagic%26q%3DMohiam%252C%2BImperial%2BTruthsayer",
+      "tcgplayer_infinite_decks": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&trafcat=tcgplayer.com%2Fsearch%2Fdecks&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fdecks%3FproductLineName%3Dmagic%26q%3DMohiam%252C%2BImperial%2BTruthsayer",
+      "edhrec": "https://edhrec.com/route/?cc=Mohiam%2C+Imperial+Truthsayer"
+    },
+    "purchase_uris": {
+      "tcgplayer": "https://partner.tcgplayer.com/c/4931599/1830156/21018?subId1=api&u=https%3A%2F%2Fwww.tcgplayer.com%2Fsearch%2Fmagic%2Fproduct%3FproductLineName%3Dmagic%26q%3DMohiam%252C%2BImperial%2BTruthsayer%26view%3Dgrid",
+      "cardmarket": "https://www.cardmarket.com/en/Magic/Products/Search?referrer=scryfall&searchString=Mohiam%2C+Imperial+Truthsayer&utm_campaign=card_prices&utm_medium=text&utm_source=scryfall",
+      "cardhoarder": "https://www.cardhoarder.com/cards?affiliate_id=scryfall&data%5Bsearch%5D=Mohiam%2C+Imperial+Truthsayer&ref=card-profile&utm_campaign=affiliate&utm_medium=card&utm_source=scryfall"
+    }
   }
 }
