@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` ninth (2026-11-30): **no new seats; residual-free decks 6,065 → 6,068 / 6,366** — Titania, Rugged Rumbler's ward (the payer chooses the discard or the mana). Open per-deck residuals are exposure-only or design-heavy (ENGINE_BACKLOG `modern_decks` ninth).
+
 Commander run `modern_decks` eighth (2026-11-30): **no new seats; residual-free decks 6,062 → 6,065 / 6,366** — Hostile Negotiations' face-up pile. The Secret Lair Dune commanders' averages (Irulan, Paul, Reverend Mother Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix) were completed (`decks::cmdr_dune`) but are `not_legal` in Commander, so they are not seated; the legal singles lane is closed until a new set (ENGINE_BACKLOG `modern_decks` eighth).
 
 Commander run `modern_decks` seventh (2026-11-29): **no new seats; residual-free decks 6,026 → 6,062 / 6,366** — tie picks (Fall of the Impostor, Crush Underfoot), total-mana-value targets (Patch Up, Scout for Survivors, The War in Heaven, Tocasia), `x_max` (Winter's Chill), Aragorn's batched kinds, Cryptic Spires' circle, Elemental Teachings / Turtles Forever's asked split, Genesis Device, Wicked Slumber, Zethi, Dai Li Agents, Invoke the Ancients, S.S. Botany Bay, Ride Down (ENGINE_BACKLOG `modern_decks` seventh).
