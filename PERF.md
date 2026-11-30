@@ -3153,7 +3153,10 @@ pods             --pod-random 29870-29875 x 2..8 x 1,000 (fed1280a0): 42,000 gam
                  104.4a draws, 11 token-engine board caps); closing 29880 x 2..8 x 1,000 (ba10a7c96): 7,000 games, 0
                  panics, 5 undecided (2 draws, 3 board caps); block wall 4.0 / 9.3 / 19.0 / 33.3 / 36.3 / 47.5 / 85.4 s;
                  --seats 5 --seed 29881 --games 150 identical at 1 and 3 threads
-debug pods       29876 x 3..6 x 200 (debug build): one gate assertion (Flying Drone, fixed at ba10a7c96), else clean
+debug pods       29876 x 3..6 x 200 (debug build): one gate assertion (Flying Drone, fixed at ba10a7c96); at ba10a7c96
+                 29876 x 4 x 200, 29877 x 7 x 100 and x 8 x 80: clean (one Scute Swarm board cap: 2,589 s debug,
+                 51.6 s release, --seats 7 --pod-decks 3108,4930,220,5612,2789,5313,2127 --seed 29877 --first 78)
+clippy           workspace --exclude crabomination_client --all-targets at ba10a7c96: 0
 ```
 
 ### 2026-11-30 (Commander run, `modern_decks` eighth) — guardrail; three requirement / value arms, a pile pick

@@ -636,7 +636,7 @@ No seats; 6,366 as before. Residual-free decks 6,065 → 6,068 / 6,366 (Titania'
   assertion fired (`--seats 4 --pod-decks 5799,4157,1868,3798 --seed 29876 --first 29`); release bots never took the
   free draw. An ability with `cost_reduction_if_mana` (the only reduction that strips pips; Flying Drone alone prints
   it) keeps the gate open. Regression `sink_gate_keeps_a_fully_reduced_ability_open`. Debug pods 29876 × 3 / 5 / 6 ×
-  200: no other assertion.
+  200, then (at `ba10a7c96`) 29876 × 4 × 200 and 29877 × 7 × 100 / × 8 × 80: no other assertion.
 - Read, not built: **Portal Manipulator** — targeting it at trigger time needs a SlotGroups `[player, any number of
   attackers, redirect]` body *and* a dedicated auto-pick (the generic picker fills a non-hostile player slot with the
   caster and would aim the redirect at itself), and bots almost never cast it during an opponent's declare-attackers
