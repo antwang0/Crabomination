@@ -5521,9 +5521,24 @@ impl GameState {
         }
         let cmdr = self.commander_card_of(source);
         let ctrl = self.battlefield_find(source).map(|c| c.controller);
+        // CR 702.164c — Toxic rides combat damage to a player, wherever it lands.
+        let toxic = self.computed_permanent(source).map_or(0, |cp| toxic_poison_value(cp.keywords()));
         for (seat, n) in landed {
             if let Some(cmdr) = cmdr {
                 self.record_commander_damage(seat, cmdr, n);
+            }
+            if n > 0 {
+                // The combat half of the player's damage record; the funnel
+                // kept the rest (`was_dealt_damage_this_turn`, the damaged-by lists).
+                self.combat_damaged_since_your_turn |= crate::game::seat_bit(seat) as u32;
+                let pl = &mut *self.players[seat];
+                pl.combat_damage_taken_this_turn = pl.combat_damage_taken_this_turn.saturating_add(n);
+                if !pl.creatures_that_combat_damaged_me_this_turn.contains(&source) {
+                    pl.creatures_that_combat_damaged_me_this_turn.push(source);
+                }
+                if toxic > 0 {
+                    self.add_poison(seat, toxic, events);
+                }
             }
             if n > 0
                 && let Some(ctrl) = ctrl

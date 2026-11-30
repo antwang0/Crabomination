@@ -228,3 +228,29 @@ fn cr_615_damage_lock_shields_an_attacked_planeswalker() {
     g.resolve_combat().expect("combat resolves");
     assert_eq!(g.battlefield_find(pw).unwrap().counter_count(crabomination::card::CounterType::Loyalty), loyalty);
 }
+
+/// CR 702.164c — Toxic gives poison to a player dealt combat damage by the
+/// creature, and the Link's redirect is that. Bug fix: the rerouted hit
+/// skipped the combat-to-player record.
+#[test]
+fn cr_702_164c_toxic_rides_a_link_redirect() {
+    let mut g = two_player_game();
+    let skull = g.add_card_to_battlefield(0, catalog::bilious_skulldweller());
+    g.battlefield_find_mut(skull).unwrap().summoning_sick = false;
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let link = g.add_card_to_battlefield(0, catalog::treacherous_link());
+    g.battlefield_find_mut(link).unwrap().attached_to = Some(bear);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: skull, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(bear, skull)])).expect("block");
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().expect("combat resolves");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 19);
+    assert_eq!(g.players[1].poison_counters, 1);
+}
