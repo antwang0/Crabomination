@@ -291,3 +291,26 @@ fn cr_702_90b_noncombat_infect_meets_melira() {
     assert_eq!(g.players[1].poison_counters, 1);
     assert_eq!(g.players[1].life, 20, "infect damage costs no life");
 }
+
+/// CR 118.8 / 119.4 — a block tax paid in life (Heat Wave) is a life payment:
+/// `PaidLife` and `LifeLost` reach the triggers. Bug fix: the declaration
+/// wrote the life total directly.
+#[test]
+fn cr_118_8_life_block_tax_is_paid_life() {
+    let mut g = two_player_game();
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(attacker).unwrap().summoning_sick = false;
+    g.add_card_to_battlefield(0, catalog::heat_wave());
+    let blocker = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    let ev = g.perform_action(GameAction::DeclareBlockers(vec![(blocker, attacker)])).expect("block");
+    assert_eq!(g.players[1].life, 19);
+    assert!(ev.iter().any(|e| matches!(e, GameEvent::PaidLife { player: 1, amount: 1 })), "{ev:?}");
+    assert!(ev.iter().any(|e| matches!(e, GameEvent::LifeLost { player: 1, amount: 1 })));
+}
