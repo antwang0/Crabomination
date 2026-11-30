@@ -12096,10 +12096,13 @@ fn sink_facts(state: &GameState, seat: usize, have: &SweepMana<'_>) -> u32 {
             // ability, seed 55001). Nor a power-up's (CR 702.193b): the
             // turn its source entered, its cost loses the source's mana cost,
             // pips and all — Shang-Chi's {5}{G}{G} less {3}{G}{G} is {2}
-            // (a four-seat debug pod of Vhal seats asserted, seed 7).
+            // (a four-seat debug pod of Vhal seats asserted, seed 7). Nor one
+            // whose own reduction can strip its pips (Flying Drone's "{1}{U}
+            // less" after another flyer entered — four-seat debug pod, seed 29876).
             if idx < printed
                 && !pips_free
                 && !ab.power_up
+                && ab.cost_reduction_if_mana.is_none()
                 && ab.mana_cost.symbols.iter().any(|sym| matches!(sym, crate::mana::ManaSymbol::Colored(_)))
                 && !restricted_floating
                 && !colors_coverable_paying_life(&ab.mana_cost, have.get(), life_pips)
@@ -25501,6 +25504,22 @@ mod tests {
         g.add_card_to_battlefield(0, catalog::adric_mathematical_genius());
         let have = SweepMana::new(&g, 0);
         assert_ne!(sink_facts(&g, 0, &have) & sink::AB_SAC, 0);
+    }
+
+    /// A self-reduction that strips colored pips keeps the sink gate open:
+    /// Flying Drone's {1}{U} draw is free once another flyer entered this turn,
+    /// so a board with no mana still lights `AB_DRAW` (four-seat debug pod,
+    /// seed 29876 game 29, asserted in `gated_pick!`). Bug fix.
+    #[test]
+    fn sink_gate_keeps_a_fully_reduced_ability_open() {
+        let mut g = crate::game::multi_player_game(3);
+        g.step = TurnStep::PostCombatMain;
+        let drone = g.add_card_to_battlefield(0, catalog::flying_drone());
+        g.clear_sickness(drone);
+        let flyer = g.add_card_to_battlefield(0, catalog::flying_drone());
+        g.players[0].creatures_entered_this_turn.push(flyer);
+        let have = SweepMana::new(&g, 0);
+        assert_ne!(sink_facts(&g, 0, &have) & sink::AB_DRAW, 0);
     }
 
     /// A graveyard grant's filter decides which cards it reaches: Mishra, Tamer
