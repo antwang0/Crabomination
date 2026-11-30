@@ -3154,7 +3154,8 @@ pods             --pod-random 29910 x 2..8 x 1,000 (899b27229): 0 panics, 1 unde
                  the fix 1,000 decided in 26 s; the rest 0 panics, 6 undecided (3 draws, 3 board caps). 29930 x 2..8 x
                  1,000 (3a030c066) under ulimit -v 8 GB: 0 panics, 4 undecided (3 draws, 1 board cap); wall 32 / 16 / 22 / 59 / 58 / 91
                  / 127 s
-debug pods       29916 x 3..6 x 150 (debug build): no assertion; wall 75 / 214 / 232 / 348 s
+debug pods       29916 x 3..6 x 150 (debug build): no assertion; wall 75 / 214 / 232 / 348 s. 29917 x 7 / 8 x 60
+                 (--threads 1, ulimit -v 3 GB): no assertion; 465 / 716 s
 ```
 
 ### 2026-11-30 (Commander run, `modern_decks` tenth) — guardrail; the and/or zone search, `Effect::RepeatWhile`
