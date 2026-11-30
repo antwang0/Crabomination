@@ -2327,3 +2327,10 @@ approximated):
 | 🟡 Itazura, Lingering Wick | "each opponent secretly chooses a number 0 or greater" | the ask's maximum is the best exiled spell's mana value (a higher bid buys nothing a bot can see); bots bid as a life payment |
 | 🟡 Chira, All In | "select one or more targets at random" | not heard: random selectors (`RandomOf`, `RandomAmong`, `TakeRandom`) resolve without an event path; discards, modes, coins and dice are, once per kind per resolution |
 | ~~Sulu, Space Swashbuckler~~ ✅ | fixed 2026-11-28: read off `Player.equipment_spacecraft_entered_this_turn`, so one that entered and left counts — `sulu_draws_on_tap_after_a_spacecraft_entered` | — |
+
+`sets::drk2` (2026-11-30, `modern_decks` twelfth — read while wiring its combat half):
+
+| Card | Printed | Approximation |
+|---|---|---|
+| 🟡 Blood of the Martyr | "for each creature, the next time damage would be dealt to it this turn, you may have that damage dealt to you instead" | whole-turn rather than once per creature, and the "may" is never asked: taken for its controller's creatures, declined for the rest |
+| 🟡 Martyrs of Korlis | "all damage that would be dealt to you by artifacts is dealt to this instead" (while untapped) | noncombat only: a combat hit from an artifact creature isn't moved (the funnel arm; the combat resolver's player branch never reads it) |
