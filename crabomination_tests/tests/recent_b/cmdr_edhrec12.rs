@@ -111,6 +111,33 @@ fn primal_surge_keeps_putting_permanents() {
     assert_eq!(g.players[0].library.len(), 1, "the bear under the Bolt stays");
 }
 
+/// Primal Surge for a prompting seat: "if you do, repeat this process" is no
+/// ask of its own — each card asks "put it?" once, and the process resumes
+/// after every answer.
+#[test]
+fn primal_surge_asks_only_put_it_and_keeps_going() {
+    use crabomination::decision::Decision;
+    let mut g = pod(2);
+    for def in [catalog::grizzly_bears(), catalog::forest(), catalog::grizzly_bears(), catalog::lightning_bolt()] {
+        g.add_card_to_library(0, def);
+    }
+    g.players[0].wants_ui = true;
+    let s = g.add_card_to_hand(0, catalog::primal_surge());
+    cast(&mut g, s, &[]).expect("cast");
+    let mut asks = Vec::new();
+    while let Some(p) = g.pending_decision.as_ref() {
+        let Decision::OptionalTrigger { description, .. } = &p.decision else { panic!("{:?}", p.decision) };
+        asks.push(description.clone());
+        g.submit_decision(DecisionAnswer::Bool(true)).expect("put it");
+        drain_stack(&mut g);
+        assert!(asks.len() <= 4, "{asks:?}");
+    }
+    assert_eq!(asks, vec!["Put it onto the battlefield?"; 3], "one ask per permanent card");
+    let mine = |n: &str| g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == n).count();
+    assert_eq!((mine("Grizzly Bears"), mine("Forest")), (2, 1));
+    assert!(g.exile.iter().any(|c| c.definition.name == "Lightning Bolt"));
+}
+
 /// Relic Golem: no attacks until an opponent has eight graveyard cards; its
 /// {2},{T} mills two.
 #[test]

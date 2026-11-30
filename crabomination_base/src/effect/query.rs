@@ -435,6 +435,7 @@ impl Effect {
             | Effect::Repeat { body, .. }
             | Effect::RepeatWhileClashWon { body }
             | Effect::RepeatWhileMay { body, .. }
+            | Effect::RepeatWhile { body, .. }
             | Effect::EachPlayerDoes { body, .. }
             | Effect::MayDo { body, .. }
             | Effect::RevealTopNamedToHandElse { miss: body, .. }
@@ -1605,7 +1606,7 @@ impl Effect {
             Effect::NextRollExtraDieThisTurn { who } => player_has_target(who),
             Effect::RemoveCountersFromAmongDrawAndLoseLife => false,
             Effect::RepeatWhileClashWon { body } => body.requires_target(),
-            Effect::RepeatWhileMay { body, .. } => body.requires_target(),
+            Effect::RepeatWhileMay { body, .. } | Effect::RepeatWhile { body, .. } => body.requires_target(),
             Effect::TokenCopyTappedAttacking { source } => sel_has_target(source),
             Effect::OwnerShufflesInExilesTopPlaysOrCasts { what } => sel_has_target(what),
             Effect::DoubleXOfSpell { .. } | Effect::EntryCounterRider { .. } => false,
