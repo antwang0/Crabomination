@@ -619,6 +619,40 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-30 (Commander run, `modern_decks` thirteenth) — an ability whose source left the battlefield
+
+No seats; 6,366 as before. The paired-path lane, spell vs ability resolution: a resolving **spell** is stamped
+(`ResolutionScratch::resolving_source`) so the funnel can read its controller, colors and keywords from no zone; a
+resolving **ability** whose source has left the battlefield (Mogg Fanatic sacrificed as its cost, a dies trigger) was
+stamped by nothing, so every source read came back empty (CR 113.7a: the ability's source is still that object, LKI).
+- ✅ `ResolutionScratch::resolving_ability_source` (written only when the source is off the battlefield, in
+  `continue_trigger_resolution_with_source_into`) + `resolving_ability_controller` / `resolving_ability_card` (the
+  `leaves_bf_lki` snapshot, else the card). Read by `damage_source_controller`, both damage-scale helpers,
+  `scale_damage_to` (Torbran: 152 seated decks), the funnel's `from_controller` ("a source you control"), protection
+  (`protection_prevents_views`), the funnel's keyword read (lifelink, deathtouch, infect, wither) and
+  `all_damage_from_source_matches_a_shield` (Thwart the Enemy's "creatures your opponents control").
+- ✅ **Martyrs of Korlis in combat** (the twelfth's OPEN): `artifact_damage_martyr`, shared by the funnel and
+  `deal_combat_damage_to_target`'s redirect chain.
+- Tests `core_rules::cr_recent125` (five: CR 113.7a, 603.10a, 614.9, 615.1, 702.15b); each probe failed before its fix.
+- OPEN (read, not built): printed keywords / colors only — an off-battlefield source's *granted* keywords (an anthem's
+  lifelink) are not in `lki_clone`. Other spell-only stamps that may want an ability arm: `resolving_spell_lifelink_seat`,
+  `resolving_spell_deathtouch_seat` (both "spells you control have …", correct as spell-only). Blood of the Martyr is
+  still whole-turn; a rerouted combat hit's triggers still fire inline, not in the CR 510.2 batch.
+
+## The Commander NEXT's lines as `modern_decks` (thirteenth run) found them (moved verbatim, 2026-11-30)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown is safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (13 min cold). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~8 min run once built). ⚠ A pod block plus a test compile can OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`.
+3. **State (2026-11-30, `modern_decks` twelfth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run closed the eleventh's lead and its class — `deal_damage_to_from` vs the combat resolver: rerouted combat damage stays combat (`in_combat_redirect`, no double scaling, commander damage / monarch / initiative / Toxic wherever it lands), Desperate Gambit, Kiora / Dovin's lock, Jade Monolith-style redirects, Blood of the Martyr, Eye for an Eye and Well-Laid Plans in combat; noncombat infect through `add_poison`; Heat Wave's life tax through `pay_life_cost`. Detail: ENGINE_BACKLOG `modern_decks` twelfth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~4 min on 4 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=0` finds a slow decision. **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** gdb `thread apply all bt` on the `pod-<first game>` worker.
+5. **Gates at `82321614e`:** suite 29,862 / 0 / 14 strict (the one first-run failure, `game_state_stays_small`, fixed in that commit); workspace clippy (`--exclude crabomination_client --all-targets`, `-j 3`, 103 min) 0; `--bench` 196,176 / 613.0 and cube / sos / sealed byte-identical, determinism + thread determinism ok; sweeps 29940 + 29950 × 2..8 × 1,000 (14,000 games): 0 panics, 7 undecided (4 CR 104.4a draws, 3 exponential token caps); debug pods 29946 × 3..6 × 150 clean. **Next seed 29960.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-11-30 (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **The productive lane is still parallel paths that must agree.** Damage is done (combat vs funnel, poison, life payment). Next pairs: spell vs ability resolution bookkeeping; cast vs put-onto-battlefield; the funnel's player-only redirects (Martyrs of Korlis) in combat; a rerouted hit's triggers fire inline, not in the CR 510.2 batch. Method: write a probe test per arm (`cr_recent124`'s `bears_swing`), keep the ones that fail as regressions.
+8. **Rules leads (prompting-seat or design-heavy):** Portal Manipulator at trigger time (ENGINE_BACKLOG ninth); an Aura token's host for a prompting seat; Exchange of Words' reversible swap; Draugr Necromancer's snow-as-any-color; Blood of the Martyr's per-creature "may" (headless takes only its controller's creatures, whole turn); `LOG_ARMS` is a curated 67 of 118 arms.
+9. **Residual lane:** `scripts/pod_residuals.py --rank` — the top rows are exposure-only (Battletide Alchemist, Obsidian Battle-Axe, Mikey & Don, Wonder Man). Real-play left: Divergent Equation (SOS pool), Exchange of Words, Draugr Necromancer. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`), `audit_seatless_ask` 0. `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` twelfth).
+
 ## FIXED 2026-11-30 (Commander run, `modern_decks` twelfth) — rerouted combat damage, and the funnel arms combat never read
 
 No seats; 6,366 as before. The eleventh run's lead (paired walkers: `deal_damage_to_from` vs the combat resolver), taken
@@ -638,8 +672,7 @@ to the end of its class.
   damage, `combat_damage_meets_funnel_redirect`), Eye for an Eye (mirrored on a combat hit to a player). Blood of the
   Martyr's headless "may" takes damage only for its controller's creatures (the sacred
   `cr_614_9_creature_damage_redirect_applies_once` moved its bear to the martyr's side; its point is unchanged).
-- OPEN (read, not built): Martyrs of Korlis (artifact damage to its controller → itself) is still funnel-only — combat hits
-  from artifact creatures skip it (0 seats); Blood of the Martyr is whole-turn rather than once per creature;
+- OPEN (read, not built): ~~Martyrs of Korlis in combat~~ (✅ thirteenth run); Blood of the Martyr is whole-turn rather than once per creature;
   the combat resolver fires a rerouted hit's triggers inline, not with the step's CR 510.2 batch.
 - ✅ Rerouted combat damage to a player keeps the combat-to-player record (Toxic's poison,
   `creatures_that_combat_damaged_me_this_turn`, `combat_damage_taken_this_turn`).
