@@ -631,6 +631,12 @@ No seats; 6,366 as before. Residual-free decks 6,065 → 6,068 / 6,366 (Titania'
   prompting payer names a card to discard instead of paying {2} (an exact hand is a choice too), an empty pick falls
   to the "pay it?" ask; headless pays the mana, else discards the highest mana value (was the hand's first card).
   Regression `titania_ward_payer_chooses_the_discard_or_the_mana`. INCOMPLETE row closed.
+- ✅ **Debug-pod find — the sink gate skipped a free activation:** Flying Drone's {1}{U} draw costs {1}{U} less once
+  another flyer entered, and `sink_facts` read its printed pips against an empty pool, so `gated_pick!`'s debug
+  assertion fired (`--seats 4 --pod-decks 5799,4157,1868,3798 --seed 29876 --first 29`); release bots never took the
+  free draw. An ability with `cost_reduction_if_mana` (the only reduction that strips pips; Flying Drone alone prints
+  it) keeps the gate open. Regression `sink_gate_keeps_a_fully_reduced_ability_open`. Debug pods 29876 × 3 / 5 / 6 ×
+  200: no other assertion.
 - Read, not built: **Portal Manipulator** — targeting it at trigger time needs a SlotGroups `[player, any number of
   attackers, redirect]` body *and* a dedicated auto-pick (the generic picker fills a non-hostile player slot with the
   caster and would aim the redirect at itself), and bots almost never cast it during an opponent's declare-attackers

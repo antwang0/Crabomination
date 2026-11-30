@@ -3136,6 +3136,26 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-30 (Commander run, `modern_decks` ninth) — guardrail; the `R::IsCommander` scan taken, a sink-gate exemption
+
+Touched shared paths: `R::IsCommander` in the hinted and card walkers reads the candidate instance (no commanders in a
+2-player game: `designated` is an empty walk either way); the sink gate's colored-pip skip gains one
+`cost_reduction_if_mana.is_none()` test per printed ability with a colored pip; `WardCost::ManaOrDiscard` (Titania only).
+`release`, 4-core Xeon @ 2.10 GHz:
+
+```
+IsCommander      --commander --seats 7 --pod-decks 2769,3736,5152,1403,2508,4392,262 --seed 29860 --first 302 --games 1
+                 --threads 1: 141 s (ed5c21518, a 2.30 GHz box) -> 61.4 s (fed1280a0, 2.10 GHz); same 85 turns / 9,760
+                 actions / board cap. Base not rebuilt on this box: the slower clock only understates the win
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls at fed1280a0 and ba10a7c96 — identical; determinism ok
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 at both — identical
+pods             --pod-random 29870-29875 x 2..8 x 1,000 (fed1280a0): 42,000 games, 0 panics, 41 undecided (30 CR
+                 104.4a draws, 11 token-engine board caps); closing 29880 x 2..8 x 1,000 (ba10a7c96): 7,000 games, 0
+                 panics, 5 undecided (2 draws, 3 board caps); block wall 4.0 / 9.3 / 19.0 / 33.3 / 36.3 / 47.5 / 85.4 s;
+                 --seats 5 --seed 29881 --games 150 identical at 1 and 3 threads
+debug pods       29876 x 3..6 x 200 (debug build): one gate assertion (Flying Drone, fixed at ba10a7c96), else clean
+```
+
 ### 2026-11-30 (Commander run, `modern_decks` eighth) — guardrail; three requirement / value arms, a pile pick
 
 Touched shared paths: none on the 2-player hot path — two new `SelectionRequirement` arms and one `Value` arm (no
@@ -20999,6 +21019,14 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-11-30 (`modern_decks` ninth) — a 2-seat 30 s decided game in the bot's main-phase sinks (Commander only)
+
+`--commander --seats 2 --pod-decks 939,5300 --seed 29870 --first 913 --games 1 --threads 1`, `release` (`fed1280a0`):
+**30.6 s** for 2,138 actions / 33 turns (Pramikon vs The Seventh Doctor + Nyssa). 2 gdb samples, both under
+`main_phase_sinks` → `evaluate_action_sequence` → `settle_to_quiescence` (one in `compute_permanent_pass` under an
+SBA pass of a `resolve_explore`, one dropping a cloned `GameState`). Not profiled further; price with `CRAB_POD_TRACE=0`
+first.
 
 ### ✅ TAKEN (`modern_decks` ninth, `fed1280a0`: 141 s → 61.4 s, same game) 2026-11-30 (`modern_decks` eighth) — `R::IsCommander` scans a 980-permanent board per candidate (Commander only)
 
