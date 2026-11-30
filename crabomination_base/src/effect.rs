@@ -7750,6 +7750,10 @@ pub enum Effect {
     /// (Delina, Wild Mage's "15-20: … and you may roll again"). Each yes
     /// re-enters this effect, like `RepeatWhileClashWon`.
     RepeatWhileMay { body: Box<Effect>, again: Predicate, description: String },
+    /// "[body]. If you do, repeat this process" (Primal Surge): `body` runs
+    /// again while `again` holds, with no ask of its own. A suspend inside
+    /// `body` carries the repeat in its continuation.
+    RepeatWhile { body: Box<Effect>, again: Predicate },
     /// Eventide's Shadow: strip all counters from chosen permanents; draw and
     /// lose life per counter.
     RemoveCountersFromAmongDrawAndLoseLife,

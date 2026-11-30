@@ -37414,6 +37414,27 @@ impl GameState {
                 }
             }
 
+            Effect::RepeatWhile { body, again } => {
+                // A loop, as `RepeatWhileMay`; a body that suspends (a prompting
+                // seat's "you may put it") parks the rest of the process after
+                // its own continuation. The bound only stops a runaway loop.
+                const REPEAT_BOUND: u32 = 1_000;
+                for _ in 0..REPEAT_BOUND {
+                    self.run_effect(body, ctx, events)?;
+                    if splice_after_suspend(&mut self.suspend_signal, || Effect::If {
+                        cond: again.clone(),
+                        then: Box::new(effect.clone()),
+                        else_: Box::new(Effect::Noop),
+                    }) {
+                        return Ok(());
+                    }
+                    if self.game_over.is_some() || !self.evaluate_predicate(again, ctx) {
+                        return Ok(());
+                    }
+                }
+                Ok(())
+            }
+
             Effect::RepeatWhileClashWon { body } => {
                 // Each win re-enters this effect as the clash's payoff, so a
                 // clash that suspends resumes at that clash, not at `body`.

@@ -112,16 +112,15 @@ fn hasty_copy_until_end_step(source: Selector) -> Effect {
 
 /// Primal Surge — {8}{G}{G} sorcery. Exile the top card of your library; if
 /// it's a permanent card you may put it onto the battlefield, and if you do,
-/// repeat. The loop is `RepeatWhileMay` over "the card just exiled landed on
-/// the battlefield"; the extra "repeat?" ask is the same choice as declining
-/// the next put. A seat whose board is past 150 permanents stops putting
+/// repeat (`RepeatWhile` over "the card just exiled landed on the
+/// battlefield"). A seat whose board is past 150 permanents stops putting
 /// (the engine's board bound is the reason, not the card).
 pub fn primal_surge() -> CardDefinition {
     spell(
         "Primal Surge",
         cost(&[generic(8), g(), g()]),
         CardType::Sorcery,
-        Effect::RepeatWhileMay {
+        Effect::RepeatWhile {
             body: Box::new(Effect::Seq(vec![
                 Effect::ExileTopOfLibrary {
                     who: Selector::You,
@@ -145,7 +144,6 @@ pub fn primal_surge() -> CardDefinition {
                 },
             ])),
             again: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::OnBattlefield },
-            description: "Repeat the process?".into(),
         },
     )
 }
