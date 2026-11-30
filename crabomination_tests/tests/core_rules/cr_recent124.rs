@@ -96,3 +96,31 @@ fn cr_614_9_psychopath_diversion_ignores_a_noncombat_shield() {
     assert_eq!(g.players[1].life, 20);
     assert_eq!(g.players[0].life, 15, "5 combat damage to its own controller");
 }
+
+/// CR 510.2 / 614.1 — Desperate Gambit's "the next time that source would deal
+/// damage this turn" is met by combat damage: the swing is doubled and spends
+/// it, so the next hit is not. Bug fix: only the noncombat funnel read it.
+#[test]
+fn cr_614_1_desperate_gambit_doubles_the_next_combat_hit() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().summoning_sick = false;
+    let gambit = g.add_card_to_hand(0, catalog::desperate_gambit());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.perform_action(GameAction::CastSpell { card_id: gambit, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareAttackers;
+    g.declare_attackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]).expect("attack");
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().expect("combat resolves");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 16, "2 doubled");
+    let mut ev = vec![];
+    g.deal_damage_to_from(crabomination::game::effects::EntityRef::Player(1), 2, Some(bear), &mut ev);
+    assert_eq!(g.players[1].life, 14, "the double was spent");
+}

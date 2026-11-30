@@ -1889,7 +1889,9 @@ impl GameState {
         let amount = if combat { amount } else { self.scale_damage_to(source, ent, amount) };
         // Desperate Gambit — "the next time that source would deal damage this
         // turn, it deals double that damage instead". One-shot per entry.
+        // Combat damage took it in `attached_combat_damage_doubling`.
         let amount = match source
+            .filter(|_| !combat)
             .and_then(|s| self.turn.double_next_damage_from.iter().position(|&d| d == s))
         {
             Some(i) => {

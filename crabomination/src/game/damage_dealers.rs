@@ -35,6 +35,20 @@ impl GameState {
     /// more sources you controlled dealt damage" (Case of the Burning Masks),
     /// "if Chandra has dealt 3 or more damage this turn", artifact damage to
     /// each player (Reverse Polarity), and The Fallen's planeswalker victims.
+    /// Desperate Gambit — "the next time that source would deal damage this
+    /// turn": a combat-damage batch the source dealt damage in (one event,
+    /// CR 510.2) spends the double it applied.
+    pub(crate) fn consume_combat_damage_doubles(&mut self, events: &[GameEvent]) {
+        if self.turn.double_next_damage_from.is_empty() {
+            return;
+        }
+        for ev in events {
+            if let GameEvent::DamageDealt { from_card: Some(src), combat: true, .. } = *ev {
+                self.turn.double_next_damage_from.retain(|&d| d != src);
+            }
+        }
+    }
+
     pub(crate) fn log_combat_damage_sources(&mut self, events: &[GameEvent]) {
         for ev in events {
             let GameEvent::DamageDealt { amount, to_player, to_card, from_card: Some(src), from_controller, combat: true } =
