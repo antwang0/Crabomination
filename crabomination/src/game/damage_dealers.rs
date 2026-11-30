@@ -29,6 +29,35 @@ impl GameState {
 }
 
 impl GameState {
+    /// Combat damage into the turn's per-source damage logs, which
+    /// `deal_damage_to_from` fills for every other damage: "a source you
+    /// controlled dealt 5 or more damage this turn" (Dragon Cultist), "three or
+    /// more sources you controlled dealt damage" (Case of the Burning Masks),
+    /// "if Chandra has dealt 3 or more damage this turn".
+    pub(crate) fn log_combat_damage_sources(&mut self, events: &[GameEvent]) {
+        for ev in events {
+            let GameEvent::DamageDealt { amount, from_card: Some(src), from_controller, combat: true, .. } = *ev
+            else {
+                continue;
+            };
+            if amount == 0 {
+                continue;
+            }
+            if let Some(seat) = from_controller {
+                match self.turn.damage_sources_this_turn.iter_mut().find(|(s, c, _)| *s == seat && *c == src) {
+                    Some((_, _, n)) => *n = n.saturating_add(amount),
+                    None => self.turn.damage_sources_this_turn.push((seat, src, amount)),
+                }
+            }
+            match self.turn.damage_by_source_this_turn.iter_mut().find(|(s, _)| *s == src) {
+                Some((_, n)) => *n = n.saturating_add(amount),
+                None => self.turn.damage_by_source_this_turn.push((src, amount)),
+            }
+        }
+    }
+}
+
+impl GameState {
     /// CR 701.27 — a `StaticEffect::CantTransform` on the battlefield names
     /// `id` (Immerwolf).
     pub(crate) fn transform_prohibited(&self, id: crate::card::CardId) -> bool {

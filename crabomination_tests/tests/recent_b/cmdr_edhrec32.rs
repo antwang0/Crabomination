@@ -143,6 +143,20 @@ fn dragon_cultist_needs_one_source_dealing_five() {
     assert_eq!(named(&g, 0, "Dragon"), 1);
 }
 
+/// Bug fix: combat damage counts toward Dragon Cultist's "a source you
+/// controlled dealt 5 or more damage" — only noncombat damage was logged.
+#[test]
+fn dragon_cultist_counts_combat_damage() {
+    let mut g = pod(2);
+    let ganax = ready(&mut g, 0, catalog::ganax_astral_hunter());
+    g.players[0].commanders.push(ganax);
+    ready(&mut g, 0, catalog::dragon_cultist());
+    let wurm = ready(&mut g, 0, catalog::craw_wurm());
+    attack_and_hit(&mut g, &[wurm], 1);
+    end_step(&mut g);
+    assert_eq!(named(&g, 0, "Dragon"), 1, "the 6/4 dealt 6 combat damage");
+}
+
 /// Acolyte of Bahamut: the first Dragon spell each turn costs {2} less; the
 /// second pays full.
 #[test]
