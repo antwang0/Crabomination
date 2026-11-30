@@ -48730,6 +48730,8 @@ impl GameState {
         match cost {
             WardCost::Discard(n) => Some((None, *n as usize)),
             WardCost::DiscardMatching(f, n) => Some((Some((**f).clone()), *n as usize)),
+            // Titania's "discard a card or pay {2}": the discard half.
+            WardCost::ManaOrDiscard(_, n) => Some((None, *n as usize)),
             _ => None,
         }
     }
@@ -48768,19 +48770,26 @@ impl GameState {
             })
             .map(|c| (c.id, c.definition.name.to_string()))
             .collect();
+        // CR 702.21b — "discard or pay": even an exact hand is a choice
+        // against the mana; an empty pick falls to the "pay it?" ask.
+        let or_mana = match cost {
+            crate::card::WardCost::ManaOrDiscard(mc, _) => Some(mc.summary()),
+            _ => None,
+        };
         // Unpayable, or no freedom in how to pay it: let the auto-pick run.
-        if eligible.len() <= n {
+        if eligible.len() < n || (or_mana.is_none() && eligible.len() == n) {
             return Some(None);
         }
         let auto_default: Vec<CardId> = eligible.iter().take(n).map(|(id, _)| *id).collect();
-        let prompt = format!(
-            "Ward — discard {n} card{}? (choose fewer to let it be countered)",
-            if n == 1 { "" } else { "s" },
-        );
-        self.ask_seat_cards_logged(
+        let plural = if n == 1 { "" } else { "s" };
+        let prompt = match &or_mana {
+            Some(mana) => format!("Ward — discard {n} card{plural} instead of paying {mana}? (choose none to pay the mana)"),
+            None => format!("Ward — discard {n} card{plural}? (choose fewer to let it be countered)"),
+        };
+        let picks = self.ask_seat_cards_logged(
             cursor, payer, prompt, source, eligible, 0, n as u32, PickValue::Cost, effect, auto_default,
-        )
-        .map(Some)
+        )?;
+        Some(if or_mana.is_some() && picks.len() < n { None } else { Some(picks) })
     }
 
     /// Is it worth stopping the game to ask `payer` which sources pay a
@@ -49123,14 +49132,22 @@ impl GameState {
                     }
                     // Titania — "discard a card or pay {2}": the mana when the
                     // payer can afford it, else the discard.
+                    // A prompting payer who named its cards discards them
+                    // (`ask_ward_discards`); else the mana, else the n
+                    // highest mana values (the least castable).
                     WardCost::ManaOrDiscard(mc, n) => {
-                        let mc = mc.clone();
                         let n = *n as usize;
+                        if let Some(chosen) = discards {
+                            return self.pay_ward_discards(payer, chosen, n, None, events);
+                        }
+                        let mc = mc.clone();
                         if self.pay_mana_cost_with_picks(payer, &mc, picks, events) {
                             true
                         } else if self.players[payer].hand.len() >= n {
-                            for _ in 0..n {
-                                let Some(card_id) = self.players[payer].hand.first().map(|c| c.id) else { break };
+                            let mut by_mv: Vec<(CardId, u32)> =
+                                self.players[payer].hand.iter().map(|c| (c.id, c.definition.cost.cmc())).collect();
+                            by_mv.sort_by_key(|&(_, mv)| std::cmp::Reverse(mv));
+                            for (card_id, _) in by_mv.into_iter().take(n) {
                                 self.discard_card(payer, card_id, events);
                             }
                             true
