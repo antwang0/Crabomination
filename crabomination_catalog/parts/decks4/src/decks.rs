@@ -1515,3 +1515,6 @@ pub use cmdr_01wr6s_g::*;
 #[path = "../../../src/sets/decks/cmdr_01wr4b_a.rs"]
 mod cmdr_01wr4b_a;
 pub use cmdr_01wr4b_a::*;
+#[path = "../../../src/sets/decks/cmdr_dune.rs"]
+mod cmdr_dune;
+pub use cmdr_dune::*;
