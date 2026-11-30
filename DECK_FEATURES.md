@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` eleventh (2026-11-30): **no new seats; residual-free decks 6,075 → 6,078 / 6,366** — "a spell / source you controlled" reads the damage log (Aegar's three decks; Kumano's Etching and Shelob fixed beside it), and combat damage now feeds the per-source damage tallies (Dragon Cultist, Case of the Burning Masks, Chandra, Fire of Kaladesh, Reverse Polarity, The Fallen) (ENGINE_BACKLOG `modern_decks` eleventh).
+
 Commander run `modern_decks` tenth (2026-11-30): **no new seats; residual-free decks 6,068 → 6,075 / 6,366** — the "search your library and/or graveyard" choice (Grand Master of Flowers, Raven Clan War-Axe, Liberating Combustion, Invasion of Ikoria's search half, Say Its Name, Gate to the Afterlife) and Primal Surge's mandatory repeat (ENGINE_BACKLOG `modern_decks` tenth).
 
 Commander run `modern_decks` ninth (2026-11-30): **no new seats; residual-free decks 6,065 → 6,068 / 6,366** — Titania, Rugged Rumbler's ward (the payer chooses the discard or the mana). Open per-deck residuals are exposure-only or design-heavy (ENGINE_BACKLOG `modern_decks` ninth).

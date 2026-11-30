@@ -6194,9 +6194,12 @@ impl GameState {
                 }
                 Target::Player(_) => false,
             },
+            // The turn's per-source damage log covers every victim — a blocker
+            // that died, a planeswalker — combat or not.
             R::DealtDamageThisTurnAsSource => match target {
                 Target::Permanent(cid) => {
-                    self.players.iter().any(|pl| pl.creatures_that_damaged_me_this_turn.contains(cid))
+                    self.turn.damage_by_source_this_turn.iter().any(|(s, _)| s == cid)
+                        || self.players.iter().any(|pl| pl.creatures_that_damaged_me_this_turn.contains(cid))
                         || self.battlefield.iter().any(|c| c.damaged_by_this_turn.contains(cid))
                 }
                 Target::Player(_) => false,
