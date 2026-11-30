@@ -2082,8 +2082,12 @@ impl GameState {
         // CR 702.80a — a resolving spell's own printed keywords count too
         // (Puncture Blast's wither): it has no computed permanent.
         // Mid-resolution the spell is in no zone: read the resolving snapshot.
+        // CR 113.7a — so does an ability's source that left the battlefield.
         let spell_kws = match (&src_cp, &self.scratch.resolving_source, &self.scratch.resolving_spell_snapshot) {
             (None, Some((rid, ..)), Some(snap)) if Some(*rid) == source => Some(snap.definition.keywords.as_slice()),
+            (None, ..) => source
+                .and_then(|s| self.resolving_ability_card(s))
+                .map(|c| c.definition.keywords.as_slice()),
             _ => None,
         };
         let src_kws: &[crate::card::Keyword] =
@@ -2606,6 +2610,14 @@ impl GameState {
             && cp.keywords().has_kw(&Keyword::Lifelink)
         {
             return Some(cp.controller);
+        }
+        // CR 113.7a / 702.15b — an ability whose lifelink source left the
+        // battlefield (a sacrificed or dead creature's damage).
+        if let Some(src) = source
+            && let Some(ctrl) = self.resolving_ability_controller(src)
+            && self.resolving_ability_card(src).is_some_and(|c| c.definition.keywords.has_kw(&Keyword::Lifelink))
+        {
+            return Some(ctrl);
         }
         // The currently-resolving instant/sorcery whose controller grants
         // spells lifelink (stamped in `resolve_top_of_stack`).

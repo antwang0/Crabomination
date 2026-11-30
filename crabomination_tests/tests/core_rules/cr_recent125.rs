@@ -94,3 +94,29 @@ fn cr_603_10a_a_dies_triggers_damage_meets_torbran() {
     assert!(g.battlefield_find(arsonist).is_none(), "the Arsonist died");
     assert_eq!(g.players[1].life, 17, "1 + Torbran's 2");
 }
+
+/// CR 702.15b / 702.2b with CR 113.7a — a sacrificed source's printed
+/// lifelink and deathtouch still ride its ability's damage.
+#[test]
+fn cr_702_15b_a_sacrificed_lifelink_deathtouch_source_keeps_its_keywords() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let mut def = catalog::mogg_fanatic();
+    def.keywords = vec![Keyword::Lifelink, Keyword::Deathtouch];
+    let fanatic = g.add_card_to_battlefield(0, def);
+    g.clear_sickness(fanatic);
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: fanatic,
+        ability_index: 0,
+        target: Some(Target::Permanent(giant)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 21, "lifelink");
+    assert!(g.battlefield_find(giant).is_none(), "deathtouch");
+}
