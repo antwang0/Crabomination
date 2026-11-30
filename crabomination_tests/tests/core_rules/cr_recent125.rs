@@ -120,3 +120,20 @@ fn cr_702_15b_a_sacrificed_lifelink_deathtouch_source_keeps_its_keywords() {
     assert_eq!(g.players[0].life, 21, "lifelink");
     assert!(g.battlefield_find(giant).is_none(), "deathtouch");
 }
+
+/// CR 615.1 with CR 113.7a — Thwart the Enemy prevents damage "creatures your
+/// opponents control would deal": a sacrificed Mogg Fanatic's ping was such a
+/// creature as it was sacrificed.
+#[test]
+fn cr_615_1_a_creature_damage_shield_meets_a_sacrificed_creatures_ability() {
+    let mut g = two_player_game();
+    let fanatic = g.add_card_to_battlefield(0, catalog::mogg_fanatic());
+    g.clear_sickness(fanatic);
+    g.resolve_effect(
+        &catalog::thwart_the_enemy().effect,
+        &crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0),
+    )
+    .expect("thwart");
+    activate_at_face(&mut g, fanatic);
+    assert_eq!(g.players[1].life, 20, "prevented");
+}

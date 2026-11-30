@@ -10357,6 +10357,18 @@ impl GameState {
         if self.all_damage_prevented_by_matching_this_turn.is_empty() {
             return false;
         }
+        // CR 113.7a — an ability's source that left the battlefield is judged
+        // as it last existed, under the ability's controller.
+        if let Some(ctrl) = self.resolving_ability_controller(src)
+            && let Some(card) = self.resolving_ability_card(src)
+        {
+            let mut card = card.clone();
+            card.controller = ctrl;
+            return self
+                .all_damage_prevented_by_matching_this_turn
+                .iter()
+                .any(|(seat, f)| self.evaluate_requirement_on_card(f, &card, *seat));
+        }
         let target = crate::game::types::Target::Permanent(src);
         self.all_damage_prevented_by_matching_this_turn
             .iter()
