@@ -3136,6 +3136,30 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-30 (Commander run, `modern_decks` twelfth) — guardrail; rerouted combat damage, the funnel arms combat never read
+
+Touched shared paths: `attached_combat_damage_doubling` (every combat-damage assignment) gains one scan of
+`turn.double_next_damage_from` (empty `Vec` on every board without Desperate Gambit); both combat-damage batches call
+`consume_combat_damage_doubles` (an `is_empty` return); `combat_damage_prevented_to_self` / `_from` read
+`damage_locked_until_turn_of` (empty without Kiora / Dovin); the two blocker folds ask
+`shared_color_creature_damage_prevented` (behind the memoized damage-shield lane); `prevent_combat_to_target` asks
+`combat_damage_prevented_to_self` for a walker / battle target; `ironscale_replace` asks
+`combat_damage_meets_funnel_redirect` per positive assignment (an empty `Vec` scan and a per-seat flag read). The new
+flag lives in `ResolutionScratch`, written only on a reroute. `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 613.0 / 0 stalls at 3b1d91057 and 82321614e — identical; determinism ok,
+                 thread_determinism ok (3 vs 1). Alternating single runs 3b1d91057 vs 82321614e: 137.0 / 178.3 / 165.9 vs
+                 179.3 / 157.9 / 168.6 k decisions/s (box noise)
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 at both — identical
+pods             --pod-random 29940 x 2..8 x 1,000 (3b1d91057): 0 panics, 4 undecided (2 draws, 2 board caps); wall 5 / 10
+                 / 17 / 29 / 56 / 48 / 75 s. 29950 x 2..8 x 1,000 (82321614e) under ulimit -v 8 GB: 0 panics, 3 undecided
+                 (2 draws, a Scute Swarm cap); wall 6 / 11 / 21 / 98 / 36 / 56 / 81 s — the 5-seat block holds one 73 s
+                 decided game (an Animation Module chain, ~3,100 "pay {1}?" triggers in one turn: --seats 5 --pod-decks
+                 1693,915,1777,1312,3142 --seed 29950 --first 44)
+debug pods       29946 x 3..6 x 150 (debug build): no assertion, 1 draw; wall 60 / 115 / 350 / 275 s
+```
+
 ### 2026-11-30 (Commander run, `modern_decks` eleventh) — guardrail; combat damage into the damage logs, Primal Surge's OOM
 
 Touched shared paths: both combat-damage batches walk their own `DamageDealt` events once
