@@ -1597,6 +1597,25 @@ impl GameState {
     /// 702.90b (Infect) turns player damage into poison. `source` is the
     /// damaging permanent (typically `ctx.source`); combat damage has its own
     /// infect-aware path in `combat.rs`.
+    /// CR 614.9 — Martyrs of Korlis: the untapped martyr `victim` controls
+    /// that takes damage `source` (an artifact) would deal to them. Read by
+    /// the funnel and by the combat resolver's player arm.
+    pub(crate) fn artifact_damage_martyr(&self, victim: usize, source: crate::card::CardId) -> Option<crate::card::CardId> {
+        self.battlefield
+            .iter()
+            .find(|c| {
+                c.controller == victim
+                    && !c.tapped
+                    && c.definition.static_abilities.iter().any(|sa| {
+                        self.static_active_is(&sa.effect, c, |e| {
+                            matches!(e, crate::effect::StaticEffect::RedirectArtifactDamageToSourceWhileUntapped)
+                        })
+                    })
+            })
+            .map(|c| c.id)
+            .filter(|_| self.source_is_artifact(source))
+    }
+
     pub fn deal_damage_to_from(
         &mut self,
         ent: EntityRef,
@@ -1635,7 +1654,7 @@ impl GameState {
                 .map(|c| c.controller)
                 .or_else(|| match &self.scratch.resolving_source {
                     Some((id, caster, _, _)) if *id == s => Some(*caster),
-                    _ => None,
+                    _ => self.resolving_ability_controller(s),
                 })
                 .or_else(|| self.command_card(s).map(|c| c.owner))
         });
@@ -1747,17 +1766,8 @@ impl GameState {
         // aimed at its controller lands on it instead.
         if !self.in_damage_redirect
             && let EntityRef::Player(victim) = ent
-            && source.is_some_and(|s| self.source_is_artifact(s))
-            && let Some(martyr) = self.battlefield.iter().find(|c| {
-                c.controller == victim
-                    && !c.tapped
-                    && c.definition.static_abilities.iter().any(|sa| {
-                        self.static_active_is(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::
-                                RedirectArtifactDamageToSourceWhileUntapped))
-                    })
-            })
+            && let Some(to) = source.and_then(|s| self.artifact_damage_martyr(victim, s))
         {
-            let to = martyr.id;
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Permanent(to), amount, source, events);
             self.in_damage_redirect = false;

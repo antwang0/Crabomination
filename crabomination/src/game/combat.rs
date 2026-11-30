@@ -6231,6 +6231,7 @@ impl GameState {
                         self.damage_redirect_target(crate::game::effects::EntityRef::Player(p))
                     })
                     .or_else(|| self.unblocked_combat_damage_absorber(p, atk.id))
+                    .or_else(|| self.artifact_damage_martyr(p, atk.id))
                 {
                     let excess = self.note_excess_damage(redirect, amount, atk.has_deathtouch, Some(atk.id));
                     self.push_excess_damage_event(redirect, excess, true, events);
