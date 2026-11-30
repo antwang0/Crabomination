@@ -641,9 +641,19 @@ to the end of its class.
 - OPEN (read, not built): Martyrs of Korlis (artifact damage to its controller → itself) is still funnel-only — combat hits
   from artifact creatures skip it (0 seats); Blood of the Martyr is whole-turn rather than once per creature;
   the combat resolver fires a rerouted hit's triggers inline, not with the step's CR 510.2 batch.
+- ✅ Rerouted combat damage to a player keeps the combat-to-player record (Toxic's poison,
+  `creatures_that_combat_damaged_me_this_turn`, `combat_damage_taken_this_turn`).
+- ✅ **Well-Laid Plans never prevented combat damage** (funnel-only; now in both combat prevention folds).
+- ✅ **Noncombat infect wrote poison directly**, skipping `add_poison` (Melira, the Living Cure's cap, Melira's lock, the
+  player-counter doublers) — the poison twin of this class.
+- ✅ **A life block tax (Heat Wave) subtracted life directly**: no `PaidLife` / `LifeLost`, no Ashiok. Now paid through
+  `pay_life_cost` once every blocking seat can pay. The remaining raw `life` writes are the funnel itself, `set_life`,
+  the drain shortcut and seat setup. The 69 raw `.add_counters(` sites were
+  spot-checked (combat infect, Modular, Stun, the +1/+1 riders): each scales through `scaled_counter_count_on` first.
 - ✅ An attacked planeswalker / battle reads its own combat-prevention (`combat_damage_prevented_to_self` in
   `prevent_combat_to_target`): a Kiora-locked walker took combat damage.
-- Tests `cr_recent124` (ten: CR 614.9, 614.5, 614.1, 615, 726.2). Sweep 29940 × 2..8 × 1,000 at `3b1d91057` (release):
+- Tests `cr_recent124` (fourteen: CR 614.9, 614.5, 614.1, 615, 726.2, 702.164c, 702.90b, 118.8). Debug pods 29946 ×
+  3..6 × 150: no assertion, 1 draw. Sweep 29940 × 2..8 × 1,000 at `3b1d91057` (release):
   0 panics, 4 undecided — 2 CR 104.4a draws, a Ghastly Mimicry + Mondrak, Glory Dominus exponential (960 token Mondraks
   in 24 turns, legal: `--seats 2 --pod-decks 988,4960 --seed 29940 --first 906`), a Samwise Food-engine cap.
 

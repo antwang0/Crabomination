@@ -2503,6 +2503,11 @@ pub struct ResolutionScratch {
     /// ("The damage can't be prevented", Volcano Hellion); written only there.
     #[serde(skip)]
     pub(crate) damage_unpreventable_in_effect: bool,
+    /// Set while combat damage a replacement rerouted (Treacherous Link,
+    /// Goblin Psychopath, Jade Monolith) runs through `deal_damage_to_from`:
+    /// it stays combat damage (CR 614.9). Written only on a reroute.
+    #[serde(skip)]
+    pub(crate) in_combat_redirect: bool,
     /// CR 603.3d — a prompting seat's targeted self-death trigger that fired
     /// mid-resolution, held until the resolution ends so its controller names
     /// the targets (`resolve_top_of_stack` drains it). Empty in bot play.
@@ -3839,11 +3844,6 @@ pub struct GameState {
     /// damage event). Transient.
     #[serde(skip)]
     pub(crate) in_damage_redirect: bool,
-    /// Set while combat damage a replacement rerouted (Treacherous Link,
-    /// Goblin Psychopath, Soltari Guerrillas) runs through
-    /// `deal_damage_to_from`: it stays combat damage (CR 510.2). Transient.
-    #[serde(skip)]
-    pub(crate) in_combat_redirect: bool,
     /// CR 614.5 reentrancy guard for Chains of Mephistopheles — the draw the
     /// replacement hands back isn't replaced again. Transient.
     #[serde(skip)]
@@ -4654,7 +4654,6 @@ impl Clone for GameState {
             in_turn_based_draw: self.in_turn_based_draw,
             in_draw_redirect: self.in_draw_redirect,
             in_damage_redirect: self.in_damage_redirect,
-            in_combat_redirect: self.in_combat_redirect,
             in_chains_replacement: self.in_chains_replacement,
             exile_resolving_spell_with_countdown: self.exile_resolving_spell_with_countdown,
             in_token_replacement: self.in_token_replacement,
@@ -4890,7 +4889,6 @@ impl GameState {
             in_turn_based_draw: false,
             in_draw_redirect: false,
             in_damage_redirect: false,
-            in_combat_redirect: false,
             in_chains_replacement: false,
             exile_resolving_spell_with_countdown: false,
             in_token_replacement: false,
