@@ -5030,6 +5030,8 @@ impl GameState {
                             // CR 615 — Indentured Oaf: this source prevents its
                             // own damage to creatures of a chosen color.
                             || g.source_damage_to_color_prevented(atk.id, blocker_id)
+                            // CR 615 — Well-Laid Plans: creatures sharing a color.
+                            || g.shared_color_creature_damage_prevented(atk.id, blocker_id)
                         {
                             None
                         } else {
@@ -5196,6 +5198,7 @@ impl GameState {
                                 // CR 615 — Indentured Oaf: a blocker's own damage to a
                                 // chosen color is prevented.
                                 || g.source_damage_to_color_prevented(bid, atk.id)
+                                || g.shared_color_creature_damage_prevented(bid, atk.id)
                             {
                                 continue;
                             }
