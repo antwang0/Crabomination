@@ -3136,6 +3136,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-30 (Commander run, `modern_decks` eighth) — guardrail; three requirement / value arms, a pile pick
+
+Touched shared paths: none on the 2-player hot path — two new `SelectionRequirement` arms and one `Value` arm (no
+shipped card outside `decks::cmdr_dune` uses them), and `FaceDownFaceUpPiles`' pile pick behind a `caster_turns_up`
+flag that headless seats skip. `release`, 4-core Xeon @ 2.30 GHz, `ed5c21518`:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical; determinism ok (210-219k decisions/s
+                 across three runs on this box; a different host from the seventh run's 2.10 GHz one)
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 — identical
+pods             --pod-random 29860 x 2..8 x 1,000: 7,000 games, 0 panics, 9 undecided (6 CR 104.4a draws, 3 board
+                 caps — Scute Swarm, a 952-Insect Doubling Season board, a 989-permanent token board); block wall
+                 3.9 / 24.8 / 49.5 / 50.7 / 62.1 / 208.9 / 78.4 s at 2..8 seats. One game (--seats 7 --first 302) is
+                 141 s single-threaded: the `R::IsCommander` candidate (Perf candidates), not a regression
+closing tip      dc5563471 (+ Hostile Negotiations' pile pick, headless-unchanged): suite 29,833 / 0 / 14 strict,
+                 workspace clippy 0 (67 min cold)
+```
+
 ### 2026-11-29 (Commander run, `modern_decks` seventh) — guardrail; a becomes-target bound, `x_max`, batched counter kinds
 
 Touched shared paths: the cast validator's one `Option` test on `x_max`; `x_relevant` returns early for an
@@ -20981,6 +20999,18 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-11-30 (`modern_decks` eighth) — `R::IsCommander` scans a 980-permanent board per candidate (Commander only)
+
+`--commander --seats 7 --pod-decks 2769,3736,5152,1403,2508,4392,262 --seed 29860 --first 302 --games 1 --threads 1`,
+`release` (`ed5c21518`): **141 s**, a board cap at turn 85 in 9,760 actions (p0: 952 Insects under Doubling Season +
+Hardened Scales). 4 gdb samples, 3 of them `commander_card_of` / `find_card_anywhere` ← `evaluate_requirement_static_hinted`
+← `gather_continuous_effects_inner` / `eager_static_targets` ← `check_state_based_actions_pass` inside a trigger
+resolution; the fourth `compute_permanent_pass`. `R::IsCommander` → `is_commander` → `commander_card_of` →
+`battlefield.find_by_id`: with ~980 permanents the find-hint slots collide, so each candidate pays a board scan —
+O(board²) per static gather, per SBA pass. Lead: answer `R::IsCommander` from the candidate instance already in hand
+(`designated(id)` or its `meld_parts` / `mutate_stack`), no `find_by_id`; the 2-player path already returns at "no
+commanders". Price on this game first, then `--bench` (should be identical: no commanders there).
 
 ### 2026-11-29 (`modern_decks` fourth) — counter placement walks the board ~8 times per recipient (Commander only)
 
