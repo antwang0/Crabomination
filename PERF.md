@@ -3136,6 +3136,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-30 (Commander run, `modern_decks` tenth) — guardrail; the and/or zone search, `Effect::RepeatWhile`
+
+Touched shared paths: the `Search` / `SearchZones` arm resolves its filter before the library gate (pure), and asks the
+zone question only under `library_optional` (catalog-only flag; Finale of Devastation is the one cube card and headless
+never skips its library); `RepeatWhile` is Primal Surge only. `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls at 69297a12a and 178449313 — identical; determinism ok,
+                 thread_determinism ok; 119-143 k decisions/s over five single runs (box noise, no A/B: no hot path moved)
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 at both — identical
+pods             --pod-random 29890 x 2..8 x 1,000 (69297a12a): 0 panics, 6 undecided (4 draws, 2 board caps); block
+                 wall 5.8 / 25.3 / 27.5 / 77.8 / 78.4 / 86.1 / 105.9 s. 29900 x 2..8 x 1,000 (178449313): 0 panics,
+                 1 undecided (draw); wall 6.3 / 15.8 / 35.2 / 56.1 / 46.7 / 56.2 / 94.1 s. --seats 5 --seed 29901
+                 --games 150 identical at 1 and 3 threads
+debug pods       29896 x 3..6 x 150 (debug build, 69297a12a): no assertion; slowest game 333 s debug
+                 (--seats 6 --pod-decks 931,1485,24,652,4850,6128 --seed 29896 --first 94)
+```
+
 ### 2026-11-30 (Commander run, `modern_decks` ninth) — guardrail; the `R::IsCommander` scan taken, a sink-gate exemption
 
 Touched shared paths: `R::IsCommander` in the hinted and card walkers reads the candidate instance (no commanders in a
