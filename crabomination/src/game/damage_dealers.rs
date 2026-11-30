@@ -33,11 +33,11 @@ impl GameState {
     /// `deal_damage_to_from` fills for every other damage: "a source you
     /// controlled dealt 5 or more damage this turn" (Dragon Cultist), "three or
     /// more sources you controlled dealt damage" (Case of the Burning Masks),
-    /// "if Chandra has dealt 3 or more damage this turn", and artifact damage
-    /// to each player (Reverse Polarity).
+    /// "if Chandra has dealt 3 or more damage this turn", artifact damage to
+    /// each player (Reverse Polarity), and The Fallen's planeswalker victims.
     pub(crate) fn log_combat_damage_sources(&mut self, events: &[GameEvent]) {
         for ev in events {
-            let GameEvent::DamageDealt { amount, to_player, from_card: Some(src), from_controller, combat: true, .. } =
+            let GameEvent::DamageDealt { amount, to_player, to_card, from_card: Some(src), from_controller, combat: true } =
                 *ev
             else {
                 continue;
@@ -62,6 +62,17 @@ impl GameState {
                     Some(entry) => entry.1 = entry.1.saturating_add(amount),
                     None => self.turn.artifact_damage_to_players_this_turn.push((victim, amount)),
                 }
+            }
+            // The Fallen — "each planeswalker it has dealt damage to this game".
+            if let Some(cid) = to_card
+                && self.battlefield_find(src).is_some_and(|c| c.definition.remembers_damage_victims())
+                && self
+                    .battlefield_find(cid)
+                    .is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+                && let Some(c) = self.battlefield_find_mut(src)
+                && !c.damaged_permanents_this_game.contains(&cid)
+            {
+                c.damaged_permanents_this_game.push(cid);
             }
         }
     }

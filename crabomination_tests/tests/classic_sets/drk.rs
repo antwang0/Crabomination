@@ -1,6 +1,6 @@
 //! The Dark (DRK) — `catalog::sets::drk`.
 
-use crabomination::card::{CardId, Keyword};
+use crabomination::card::{CardId, CounterType, Keyword};
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
 use crabomination::catalog;
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target};
@@ -1227,6 +1227,30 @@ fn the_fallen_keeps_bleeding_everyone_it_has_hit() {
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, 17);
+}
+
+/// Bug fix: a planeswalker The Fallen hit in combat is remembered too (only
+/// noncombat damage to a planeswalker was recorded).
+#[test]
+fn the_fallen_remembers_a_planeswalker_it_attacked() {
+    let mut g = main_phase();
+    let fallen = g.add_card_to_battlefield(0, catalog::the_fallen());
+    g.clear_sickness(fallen);
+    let jace = g.add_card_to_battlefield(1, catalog::jace_beleren());
+    g.battlefield_find_mut(jace).unwrap().counters.insert(CounterType::Loyalty, 5);
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.declare_attackers(vec![Attack { attacker: fallen, target: AttackTarget::Planeswalker(jace) }]).expect("attack");
+    while g.step != TurnStep::PostCombatMain {
+        let _ = g.advance_step(Vec::new());
+        drain_stack(&mut g);
+    }
+    let loyalty = |g: &GameState| g.battlefield_find(jace).unwrap().counter_count(CounterType::Loyalty);
+    assert_eq!(loyalty(&g), 3);
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert_eq!(loyalty(&g), 2, "The Fallen pings the walker it hit");
 }
 
 #[test]
