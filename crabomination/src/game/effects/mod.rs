@@ -24022,21 +24022,46 @@ impl GameState {
                 self.run_piles_then_clear(&Effect::Noop, then, ctx, events)
             }
 
-            Effect::FaceDownFaceUpPiles { count } => {
+            Effect::FaceDownFaceUpPiles { count, caster_turns_up } => {
                 let p = ctx.controller;
                 let n = *count as usize;
-                let top: Vec<(CardId, bool, u32, String)> = self.players[p]
+                let mut top: Vec<(CardId, bool, u32, String)> = self.players[p]
                     .library
                     .iter()
                     .take(2 * n)
                     .map(|c| (c.id, c.definition.is_land(), c.definition.cost.cmc(), c.definition.name.to_string()))
                     .collect();
-                let down: Vec<CardId> = top.iter().take(n).map(|t| t.0).collect();
+                let mut cursor = 0usize;
+                // CR 608.2d — the caster looks at both piles and turns one face
+                // up; asked first, before the chooser.
+                let first = n.min(top.len());
+                let mut down_len = first;
+                if *caster_turns_up
+                    && top.len() > first
+                    && (self.seat_prompts(p) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto))
+                {
+                    let names = |t: &[(CardId, bool, u32, String)]| t.iter().map(|t| t.3.as_str()).collect::<Vec<_>>().join(", ");
+                    let options = vec![format!("First pile: {}", names(&top[..first])), format!("Second pile: {}", names(&top[first..]))];
+                    let Some(i) = self.ask_seat_option(
+                        &mut cursor,
+                        p,
+                        "Turn which pile face up?".into(),
+                        ctx.source.unwrap_or(CardId(0)),
+                        options,
+                        effect,
+                    ) else {
+                        return Ok(());
+                    };
+                    if i == 0 {
+                        top.rotate_left(first);
+                        down_len = top.len() - first;
+                    }
+                }
+                let down: Vec<CardId> = top.iter().take(down_len).map(|t| t.0).collect();
                 let up = &top[down.len()..];
                 // The chooser sees only the face-up pile. A headless one bins
                 // it when it's the rich one: two or more spells, or a big one.
                 let rich = up.iter().filter(|t| !t.1).count() >= 2 || up.iter().any(|t| t.2 >= 5);
-                let mut cursor = 0usize;
                 // The caster chooses which opponent chooses (the card's
                 // ruling); headless, the most hostile one.
                 let hostile = self.resolve_player(&PlayerRef::HostileOpponent, ctx);

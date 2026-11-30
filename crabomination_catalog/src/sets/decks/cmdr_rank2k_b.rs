@@ -174,16 +174,15 @@ pub fn headliner_scarlett() -> CardDefinition {
 }
 
 /// Hostile Negotiations — {3}{B} instant: two piles of three from your
-/// library; an opponent bins one, the other goes to your hand; lose 3 life.
-/// (The engine's pile split fixes which pile is face up rather than letting
-/// you turn one; the opponent still picks with one pile seen.)
+/// library; you turn one face up, an opponent bins one, the other goes to
+/// your hand; lose 3 life.
 pub fn hostile_negotiations() -> CardDefinition {
     spell(
         "Hostile Negotiations",
         cost(&[generic(3), b()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::FaceDownFaceUpPiles { count: 3 },
+            Effect::FaceDownFaceUpPiles { count: 3, caster_turns_up: true },
             Effect::Move {
                 what: Selector::ExiledThisResolution { filter: R::Any },
                 to: ZoneDest::Hand(PlayerRef::You),

@@ -4770,8 +4770,14 @@ pub enum Effect {
     /// Abstract Performance: top `count` cards into a face-down pile, the next
     /// `count` face up; the hostile opponent picks one for your graveyard; you
     /// may cast a spell from the other free and take the rest. The chooser is
-    /// asked before anything moves.
-    FaceDownFaceUpPiles { count: u32 },
+    /// asked before anything moves. `caster_turns_up` (CR 608.2d — Hostile
+    /// Negotiations): two face-down piles, the caster turning one face up; a
+    /// headless caster turns up the second.
+    FaceDownFaceUpPiles {
+        count: u32,
+        #[serde(default)]
+        caster_turns_up: bool,
+    },
     /// CR 701.12 — exchange control of your `filter` permanent (chosen at
     /// resolution; non-UI: lowest CardId) and `with` (Vedalken Plotter).
     ExchangeControlChoosing { filter: SelectionRequirement, with: Selector },

@@ -177,6 +177,30 @@ fn abstract_performance_caster_names_the_choosing_opponent() {
     assert!(g.exile.is_empty());
 }
 
+/// Hostile Negotiations (CR 608.2d): the caster turns a pile of its choice
+/// face up, then the opponent picks; here they bin the face-up pile, so the
+/// caster's pick decides which three reach the hand.
+#[test]
+fn hostile_negotiations_caster_turns_a_pile_face_up() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    for (turn_up, kept) in [(0, "Island"), (1, "Grizzly Bears")] {
+        let mut g = pod(2);
+        for _ in 0..3 {
+            g.add_card_to_library(0, catalog::grizzly_bears());
+        }
+        for _ in 0..3 {
+            g.add_card_to_library(0, catalog::island());
+        }
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(turn_up), DecisionAnswer::Amount(1)]));
+        let hn = g.add_card_to_hand(0, catalog::hostile_negotiations());
+        let life = g.players[0].life;
+        cast(&mut g, 0, hn, None).expect("cast");
+        assert_eq!(g.players[0].hand.iter().filter(|c| c.definition.name == kept).count(), 3, "pile {turn_up} up");
+        assert_eq!(g.players[0].graveyard.iter().filter(|c| c.definition.name != kept).count(), 4, "the other pile and the spell");
+        assert_eq!(g.players[0].life, life - 3);
+    }
+}
+
 /// Abstract Performance casts a spell from the kept pile for free.
 #[test]
 fn abstract_performance_casts_one_free() {
