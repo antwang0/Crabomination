@@ -4040,6 +4040,9 @@ pub enum SelectionRequirement {
     /// A stack spell that was NOT cast from its owner's hand (Wash Away's
     /// bracketed base mode — flashback/graveyard/exile casts qualify).
     SpellNotCastFromHand,
+    /// A stack spell no mana was spent to cast (`StackItem::Spell.mana_spent`
+    /// is 0: free casts, {0} costs, copies — Nix's rulings).
+    SpellNoManaSpent,
     /// CR 702.171 — this creature saddled the evaluating source this turn
     /// (`CardInstance.saddled_by`; The Gitrog's sacrifice filter).
     SaddledSourceThisTurn,
@@ -4434,6 +4437,11 @@ pub enum SelectionRequirement {
     /// other creature's (any controller). Ties pass. Gates Getaway Glamer's
     /// "destroy target creature if no other creature has greater power."
     HasGreatestPowerAmongAllCreatures,
+    /// The candidate matches `inner` and no other battlefield permanent
+    /// matching `inner` has greater computed power, across controllers —
+    /// "the greatest power among creatures your opponents control"
+    /// (Padishah Emperor Shaddam IV). Ties pass; battlefield-only.
+    HasGreatestPowerAmong(Box<SelectionRequirement>),
     /// The candidate's printed `definition.name` matches exactly
     /// (Grandeur-style "discard another card with this name": Page, Loose
     /// Leaf). A `String` so it round-trips through serde without a
@@ -5098,7 +5106,8 @@ impl SelectionRequirement {
             | Self::SpellTargetsOnlySource
             | Self::SpellWithSingleTarget
             | Self::SpellTargetsOnlyOneOpponentOrTheirs
-            | Self::SpellNotCastFromHand => true,
+            | Self::SpellNotCastFromHand
+            | Self::SpellNoManaSpent => true,
             Self::And(a, b) | Self::Or(a, b) => {
                 a.mentions_stack_object() || b.mentions_stack_object()
             }

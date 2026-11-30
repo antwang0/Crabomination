@@ -1866,6 +1866,10 @@ impl GameState {
                 let Some(p) = self.resolve_player(who, ctx) else { return 0 };
                 self.scratch.destroyed_controllers_this_resolution.iter().filter(|&&(c, _, _, _)| c == p).count() as i32
             }
+            Value::PlayersWithPermanentsDestroyedThisResolution => {
+                let d = &self.scratch.destroyed_controllers_this_resolution;
+                d.iter().enumerate().filter(|&(i, &(c, ..))| !d[..i].iter().any(|&(e, ..)| e == c)).count() as i32
+            }
             Value::NonartifactCreaturesDestroyedThisResolution => self
                 .scratch
                 .destroyed_controllers_this_resolution
@@ -7078,6 +7082,10 @@ impl GameState {
                     R::CrewedSourceThisTurn => source.is_some_and(|s| {
                         self.battlefield_find(s).is_some_and(|m| m.crewed_by.contains(cid))
                     }),
+                    R::SpellNoManaSpent => self.stack.iter().any(|si| matches!(
+                        si,
+                        StackItem::Spell { card: c, mana_spent, .. } if c.id == card.id && *mana_spent == 0
+                    )),
                     R::SpellNotCastFromHand => self.stack.iter().any(|si| matches!(
                         si,
                         StackItem::Spell { card: c, .. } if c.id == card.id && !c.cast_from_hand
@@ -7444,6 +7452,18 @@ impl GameState {
                         !self.battlefield.iter().any(|other| {
                             other.id != *cid
                                 && self.computed_is_creature(other)
+                                && self.effective_power(other) > cand_pow
+                        })
+                    }
+                    R::HasGreatestPowerAmong(inner) => {
+                        let Some(cand) = self.bf_hint_or_find(*cid, hint) else { return false };
+                        if !self.evaluate_requirement_static_hinted(inner, target, controller, source, hint) {
+                            return false;
+                        }
+                        let cand_pow = self.effective_power(cand);
+                        !self.battlefield.iter().any(|other| {
+                            other.id != *cid
+                                && self.evaluate_requirement_static_on(inner, other, controller, source)
                                 && self.effective_power(other) > cand_pow
                         })
                     }
@@ -8389,6 +8409,7 @@ impl GameState {
             R::HasGreatestPowerAmongControlled(_) => false,
             R::HasLeastPowerAmongControlled(_) => false,
             R::HasGreatestPowerAmongAllCreatures => false,
+            R::HasGreatestPowerAmong(_) => false,
             // Name match works in any zone — used by Grandeur
             // activations that walk a hand for a same-named card.
             R::HasName(name) => card.definition.has_name(name),
@@ -8564,7 +8585,7 @@ impl GameState {
             | R::IsUnblocked | R::IsBlocked | R::InCombatWithSource
             | R::IsAttackingAlone | R::IsBlockingAlone
             | R::FaceDown | R::HasAbilityOnStack | R::HasTriggeredAbilityOnStack
-            | R::IsSpellOnStack | R::SpellNotCastFromHand
+            | R::IsSpellOnStack | R::SpellNotCastFromHand | R::SpellNoManaSpent
             | R::SpellTargetsControllerOrControlled
             | R::SpellTargetsCreature
             | R::SpellTargetsMatching(_)
