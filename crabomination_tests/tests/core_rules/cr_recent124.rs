@@ -254,3 +254,26 @@ fn cr_702_164c_toxic_rides_a_link_redirect() {
     assert_eq!(g.players[1].life, 19);
     assert_eq!(g.players[1].poison_counters, 1);
 }
+
+/// CR 615 — Well-Laid Plans prevents combat damage between creatures sharing a
+/// color, both ways. Bug fix: only the noncombat funnel read it.
+#[test]
+fn cr_615_well_laid_plans_stops_combat_between_shared_colors() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::well_laid_plans());
+    let atk = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(atk).unwrap().summoning_sick = false;
+    let blk = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: atk, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(blk, atk)])).expect("block");
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().expect("combat resolves");
+    assert_eq!(g.battlefield_find(atk).unwrap().damage, 0);
+    assert_eq!(g.battlefield_find(blk).unwrap().damage, 0);
+}
