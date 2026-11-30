@@ -3136,6 +3136,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-11-30 (Commander run, `modern_decks` thirteenth) — guardrail; off-battlefield ability sources, Martyrs in combat
+
+Touched shared paths: `continue_trigger_resolution_with_source_into` (every trigger / activated resolution) gains one
+`battlefield.find_by_id(source)`; the `ResolutionScratch` write happens only when the source is gone. The source
+readers (`damage_source_controller`, the scale helpers, `scale_damage_to`, the funnel, protection, the shield walk) gain
+one `Option` compare on their off-battlefield fallback arm. `deal_combat_damage_to_target`'s player arm asks
+`artifact_damage_martyr` (one battlefield scan, artifact check last) when no earlier redirect matched. `release`,
+4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 613.0 / 0 stalls at d7fd92cb9 and f42e497a5 — identical to the twelfth's;
+                 determinism ok. 144.5 / 136.3 k decisions/s (box noise; the twelfth read 137-179)
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 at d7fd92cb9 — identical
+pods             --pod-random 29960 x 2..8 x 1,000 (d7fd92cb9): 0 panics; wall 6 / 12 / 21 / 31 / 47 / 59 / 92 s.
+                 29970 x 2..8 x 1,000 (f42e497a5) under ulimit -v 8 GB: 0 panics, 8 undecided (6 CR 104.4a draws,
+                 2 board caps: a Rabble Rousing board of ~950 tokens, ~990 Inklings); wall 5 / 13 / 20 / 32 / 48 / 61 / 82 s
+```
+
 ### 2026-11-30 (Commander run, `modern_decks` twelfth) — guardrail; rerouted combat damage, the funnel arms combat never read
 
 Touched shared paths: `attached_combat_damage_doubling` (every combat-damage assignment) gains one scan of
