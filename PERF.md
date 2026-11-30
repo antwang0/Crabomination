@@ -21000,7 +21000,7 @@ is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
 
-### 2026-11-30 (`modern_decks` eighth) — `R::IsCommander` scans a 980-permanent board per candidate (Commander only)
+### ✅ TAKEN (`modern_decks` ninth, `fed1280a0`: 141 s → 61.4 s, same game) 2026-11-30 (`modern_decks` eighth) — `R::IsCommander` scans a 980-permanent board per candidate (Commander only)
 
 `--commander --seats 7 --pod-decks 2769,3736,5152,1403,2508,4392,262 --seed 29860 --first 302 --games 1 --threads 1`,
 `release` (`ed5c21518`): **141 s**, a board cap at turn 85 in 9,760 actions (p0: 952 Insects under Doubling Season +
