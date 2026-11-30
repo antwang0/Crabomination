@@ -10217,7 +10217,10 @@ impl GameState {
         if self.prevention_off() {
             return false;
         }
-        if self.combat_damage_prevented_to_this_turn.contains(&tgt) {
+        // CR 615 — Kiora / Dovin: damage to the locked permanent, combat too.
+        if self.combat_damage_prevented_to_this_turn.contains(&tgt)
+            || self.damage_locked_until_turn_of.iter().any(|(c, _)| *c == tgt)
+        {
             return true;
         }
         if !self.combat_damage_prevented_to_matching_this_turn.is_empty() {
@@ -10369,6 +10372,7 @@ impl GameState {
         }
         if self.combat_damage_prevented_by_this_turn.contains(&dealer)
             || self.all_damage_prevented_by_this_turn.contains(&dealer)
+            || self.damage_locked_until_turn_of.iter().any(|(c, _)| *c == dealer)
             || self.all_damage_from_source_matches_a_shield(dealer)
             || self.source_deals_no_damage(dealer)
             || self.source_combat_damage_prevented_by_keyword(dealer)

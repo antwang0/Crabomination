@@ -107,7 +107,8 @@ fn cr_614_9_creature_damage_redirect_applies_once() {
     })
     .expect("cast");
     drain_stack(&mut g);
-    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    // The martyr's own creature: the headless "may" declines for others'.
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.deal_damage_to_from(EntityRef::Permanent(bear), 2, None, &mut vec![]);
     assert_eq!(g.battlefield_find(bear).expect("bear").damage, 0);
     assert_eq!(g.players[0].life, 18);

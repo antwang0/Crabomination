@@ -1659,19 +1659,19 @@ impl GameState {
             self.in_damage_redirect = false;
             return;
         }
-        // CR 614.9 — Blood of the Martyr: damage to *any* creature may be
-        // dealt to the martyr instead. One redirect per event.
+        // CR 614.9 — Blood of the Martyr: damage to any creature may be dealt
+        // to the martyr instead; the headless answer takes it for the martyr's
+        // own creatures only. One redirect per event.
         if !self.in_damage_redirect
             && let EntityRef::Permanent(cid) = ent
-            && self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+            && let Some(owner) = self
+                .battlefield_find(cid)
+                .filter(|c| self.computed_is_creature(c))
+                .map(|c| c.controller)
             // CR 800.4a — damage is never redirected to a seat that has left.
-            // Collected rather than iterated: the `let` chain holds the
-            // iterator's borrow of `self` across the body, which then writes
-            // `in_damage_redirect`.
-            && let Some(martyr) = (0..self.players.len()).find(|&p| {
-                self.players[p].is_alive() && self.players[p].creature_damage_to_you_this_turn
-            })
+            && self.players.get(owner).is_some_and(|p| p.is_alive() && p.creature_damage_to_you_this_turn)
         {
+            let martyr = owner;
             self.in_damage_redirect = true;
             self.deal_damage_to_from(EntityRef::Player(martyr), amount, source, events);
             self.in_damage_redirect = false;
