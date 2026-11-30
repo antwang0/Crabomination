@@ -3462,16 +3462,17 @@ impl GameState {
                     for (p, s) in snapshots {
                         self.restore_payment_state(p, s);
                     }
-                    for &(p, n) in &life_paid {
-                        self.players[p].life += n as i32;
-                    }
                     return Err(block_reject(line!(), GameError::CannotBlock(assignments[0].0)));
                 }
                 if life > 0 {
-                    self.players[player].life -= life as i32;
                     life_paid.push((player, life));
                 }
                 snapshots.push((player, snap));
+            }
+            // CR 119.4 / 118.8 — the life is paid through the cost funnel once
+            // every seat can pay: "whenever you pay / lose life" hear it.
+            for (p, n) in life_paid {
+                self.pay_life_cost(p, n);
             }
         }
 
