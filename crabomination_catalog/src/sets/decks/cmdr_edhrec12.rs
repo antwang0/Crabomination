@@ -121,7 +121,10 @@ pub fn primal_surge() -> CardDefinition {
         cost(&[generic(8), g(), g()]),
         CardType::Sorcery,
         Effect::RepeatWhile {
+            // Each pass reads only its own card: `LastMoved` accumulates, and
+            // re-moving the earlier ones doubled it every pass.
             body: Box::new(Effect::Seq(vec![
+                Effect::ClearLastMoved,
                 Effect::ExileTopOfLibrary {
                     who: Selector::You,
                     amount: Value::ONE,
