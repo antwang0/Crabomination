@@ -619,6 +619,48 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-30 (Commander run, `modern_decks` tenth) — the "and/or" zone search, Primal Surge's repeat
+
+No seats; 6,366 as before. Residual-free decks 6,068 → 6,075 / 6,366. Dune recheck: Scryfall still lists the Secret Lair Dune cards `not_legal` in Commander.
+- ✅ **CR 701.23 "search your library and/or graveyard" is the searcher's choice (NEXT's rules lead).**
+  `Effect::SearchZones` gains `library_optional` (the printed "and/or"; Kassandra and Shaun & Rebecca print a mandatory
+  "graveyard, hand, and library … then shuffle" and keep `false`). A prompting seat is asked "Search your library too?";
+  headless skips the library for a name search with a copy in reach (every copy is equal — the old helper's
+  graveyard-first behaviour) or when an opponent's Opposition Agent would take a library find. Only a searched library
+  is gated, taxed, noted (`PlayerSearchedLibrary`) and shuffled, and a locked / unpaid library no longer cancels the
+  graveyard / hand half (Shadow of Doubt used to void Dark Supplicant's hand find — the sacred
+  `cr_701_19a_a_zoneless_library_search_is_not_a_library_search` now expects the find). The no-choice
+  `search_library_and_or_graveyard` helper (8 cards) is `SearchZones`; Grand Master of Flowers, Raven Clan War-Axe, Gate
+  to the Afterlife and Say Its Name (its Altanak search read the library only) moved onto it. INCOMPLETE rows closed:
+  Grand Master of Flowers, Raven Clan War-Axe, Liberating Combustion; Invasion of Ikoria's doc keeps Zilortha's "may"
+  only. Tests `cr_recent123` (five, CR 701.23).
+- ✅ **`Effect::RepeatWhile` — "if you do, repeat this process" (Primal Surge).** `RepeatWhileMay` asked a second
+  "repeat?" after each put and capped headless at 30; the new arm loops while its predicate holds, and a body that
+  suspends for a prompting seat splices the rest of the process after its continuation. Regression
+  `primal_surge_asks_only_put_it_and_keeps_going`. Primal Surge's row keeps only the engine's 150-permanent bound.
+- Read, not built: Exchange of Words (a reversible swap needs per-instance original text — `CardInstance` is the hot
+  clone); Draugr Necromancer's "snow mana as any color" (a payment-path mode for 3 decks with few snow sources);
+  Cultivator Colossus is unrolled 20 deep and could take `RepeatWhile` if `PutFromHandOntoBattlefield` stamps
+  `LastMoved`; Portal Manipulator as the ninth run left it.
+- Sweeps (release, `--pod-random`): 29890 × 2..8 × 1,000 at `69297a12a` and 29900 × 2..8 × 1,000 at `178449313` —
+  14,000 games, **0 panics**, 7 undecided (5 CR 104.4a draws, 2 token-engine board caps: a 996-Doubling-Season board from
+  Extravagant Replication, `--seats 5 --pod-decks 3074,872,414,539,771 --seed 29890 --first 217`). Debug pods 29896 ×
+  3..6 × 150: no assertion. `--seats 5 --seed 29901 --games 150` identical at 1 and 3 threads.
+
+## The Commander NEXT's lines as `modern_decks` (tenth run) found them (moved verbatim, 2026-11-30)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown is safe; a release build in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` leaves the main tree editable — 15 min cold, 2026-11-30). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`. Workspace clippy is ~70 min and leaves the test binaries to rebuild — run it last. Fresh container: install nextest + mold (CLAUDE.md); the debug test build was ~4 min warm.
+3. **State (2026-11-30, `modern_decks` ninth): 6,366 seats, no new ones; 6,068 / 6,366 residual-free.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: the `R::IsCommander` board scan (the 952-Insect game 141 s → 61 s), Titania's ward choice (CR 702.21b). Detail: ENGINE_BACKLOG `modern_decks` ninth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~4 min on 4 threads. `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=0` finds a slow decision. **A block that never returns is a stall:** gdb `thread apply all bt` on the `pod-<first game>` worker, bisect with `--first F --games N --threads 8`.
+5. **Gates at `ba10a7c96`:** suite 29,835 / 0 / 14 strict; workspace clippy (`--exclude crabomination_client --all-targets`, `-j 2`, 104 min) 0; `--bench` 196,176 / 27.64 / 613.0 and cube / sos / sealed byte-identical; sweeps 29870-29875 + 29880 × 2..8 × 1,000 (49,000 games): 0 panics, 46 undecided (CR 104.4a draws, token-engine board caps); 1 vs 3 threads identical. **Debug-build pods find what release can't** (`gated_pick!` assertions — Flying Drone this run): `cargo build -p crabomination --bin bot_ladder`, ~200 games a block. **Next seed 29890.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. Recheck the Dune cards' `legalities.commander` (a flip seats the six slugs in ENGINE_BACKLOG eighth). Zero-gap pairs stay unseated by convention. Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. **Next rules leads (all prompting-seat or design-heavy):** Portal Manipulator at trigger time needs a dedicated auto-pick (ENGINE_BACKLOG ninth); a per-search zone choice for "search your library and/or graveyard" (`SearchZones` pools both and always shuffles — Grand Master of Flowers, Invasion of Ikoria); a prompting seat isn't asked an Aura token's host; `LOG_ARMS` is a curated 67 of 118 arms.
+8. **Residual lane:** `scripts/pod_residuals.py --rank` — the top rows are exposure-only (the bot's answer is already right; a prompting seat lacks the choice): Battletide Alchemist, Obsidian Battle-Axe, Mikey & Don, Wonder Man, Primal Surge. Real-play left: Invasion of Ikoria / Grand Master (above), Divergent Equation (SOS pool), Exchange of Words (a reversible layer-3 swap). ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+9. **Stall / perf leads (Commander only, perf candidates — not this format's goal):** counter placement walks the board ~8× per recipient under the loop probe; a 2-seat 30 s decided game in the bot's `main_phase_sinks` (`--seats 2 --pod-decks 939,5300 --seed 29870 --first 913`). The undecided residue is CR 104.4a draws and token-engine board caps (~0.1 %).
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`). `audit_panics` 10 bare, all ML / offline. `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads — use `computed_is_creature`.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` ninth).
+
 ## FIXED 2026-11-30 (Commander run, `modern_decks` ninth) — the `R::IsCommander` scan, Titania's ward choice
 
 No seats; 6,366 as before. Residual-free decks 6,065 → 6,068 / 6,366 (Titania's three).
