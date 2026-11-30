@@ -2,9 +2,11 @@
 //! Goblin Psychopath and Soltari Guerrillas send it through the noncombat
 //! funnel, which must not treat it as noncombat.
 
-use crabomination::card::CardId;
+use crabomination::card::{CardId, SelectionRequirement as R};
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+use crabomination::effect::{Effect, Selector};
+use crabomination::game::effects::EffectContext;
 use crabomination::game::types::{Attack, AttackTarget, TurnStep};
 use crabomination::game::*;
 
@@ -123,4 +125,87 @@ fn cr_614_1_desperate_gambit_doubles_the_next_combat_hit() {
     let mut ev = vec![];
     g.deal_damage_to_from(crabomination::game::effects::EntityRef::Player(1), 2, Some(bear), &mut ev);
     assert_eq!(g.players[1].life, 14, "the double was spent");
+}
+
+/// Seat 0's Grizzly Bears attacks seat 1, blocked by a Hill Giant when
+/// `block`; `pre` runs first. Returns the game, the Bears and the Giant.
+fn bears_swing(pre: impl FnOnce(&mut GameState), block: bool) -> (GameState, CardId, Option<CardId>) {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().summoning_sick = false;
+    let giant = block.then(|| g.add_card_to_battlefield(1, catalog::hill_giant()));
+    pre(&mut g);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    if let Some(giant) = giant {
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::DeclareBlockers(vec![(giant, bear)])).expect("block");
+    }
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().expect("combat resolves");
+    drain_stack(&mut g);
+    (g, bear, giant)
+}
+
+fn run(g: &mut GameState, seat: usize, e: Effect) {
+    g.resolve_effect(&e, &EffectContext::for_spell(seat, None, 0, 0)).expect("resolves");
+}
+
+fn named(n: &str) -> Selector {
+    Selector::EachPermanent(R::HasName(n.into()))
+}
+
+/// CR 615 — Kiora, the Crashing Wave / Dovin's "prevent all damage that would
+/// be dealt to and dealt by" covers combat damage both ways. Bug fix: only
+/// the noncombat funnel read the lock.
+#[test]
+fn cr_615_damage_lock_stops_combat_damage_both_ways() {
+    let lock = |n: &str| Effect::PreventDamageToAndByUntilYourNextTurn { target: named(n) };
+    let (g, ..) = bears_swing(|g| run(g, 1, lock("Grizzly Bears")), false);
+    assert_eq!(g.players[1].life, 20, "the locked attacker deals nothing");
+    let (g, _, giant) = bears_swing(|g| run(g, 0, lock("Hill Giant")), true);
+    assert_eq!(g.battlefield_find(giant.unwrap()).unwrap().damage, 0, "the locked blocker takes nothing");
+}
+
+/// CR 614.9 — Jade Monolith's "the next time a source would deal damage to
+/// target creature, it deals that damage to you instead" meets combat damage,
+/// and that damage stays combat damage. Bug fix: combat never read it.
+#[test]
+fn cr_614_9_next_damage_redirect_meets_combat_damage() {
+    let (g, _, giant) = bears_swing(
+        |g| {
+            run(g, 1, Effect::RedirectNextDamageTo {
+                what: named("Hill Giant"),
+                to: Selector::You,
+                chosen_source: false,
+                whole_turn: false,
+            })
+        },
+        true,
+    );
+    assert_eq!(g.battlefield_find(giant.unwrap()).unwrap().damage, 0);
+    assert_eq!(g.players[1].life, 18, "the Bears' 2 went to the Monolith's controller");
+}
+
+/// CR 614.9 — Blood of the Martyr takes the combat damage to its controller's
+/// creature, and (the headless "may") leaves the opponent's creature alone.
+#[test]
+fn cr_614_9_blood_of_the_martyr_takes_combat_damage_for_your_creatures() {
+    let (g, bear, giant) = bears_swing(|g| run(g, 1, Effect::RedirectCreatureDamageToYouThisTurn), true);
+    assert_eq!(g.battlefield_find(giant.unwrap()).unwrap().damage, 0);
+    assert_eq!(g.players[1].life, 18);
+    assert!(g.battlefield_find(bear).is_none(), "the attacker's Bears still took the Giant's 3");
+}
+
+/// Eye for an Eye — the next hit its caster takes, a combat hit included, is
+/// paid back to the source's controller. Bug fix: combat damage skipped it.
+#[test]
+fn eye_for_an_eye_mirrors_a_combat_hit() {
+    let (g, ..) = bears_swing(|g| run(g, 1, Effect::MirrorNextDamageToYouThisTurn), false);
+    assert_eq!(g.players[1].life, 18);
+    assert_eq!(g.players[0].life, 18, "paid back in kind");
 }

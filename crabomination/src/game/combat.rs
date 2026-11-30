@@ -5484,10 +5484,7 @@ impl GameState {
     }
 
     /// Combat damage a replacement sends at a player instead of its first
-    /// recipient (CR 614.9 Treacherous Link, Goblin Psychopath's diversion):
-    /// dealt by the attacker, through the player's prevention, and still
-    /// combat damage (CR 510.2) — from that commander (CR 903.10a), and to
-    /// the monarch / the initiative's holder. `amount` is already scaled.
+    /// recipient (CR 614.9 Treacherous Link, Goblin Psychopath's diversion).
     fn deal_redirected_combat_damage_to_player(
         &mut self,
         seat: usize,
@@ -5495,36 +5492,66 @@ impl GameState {
         source: CardId,
         events: &mut Vec<GameEvent>,
     ) {
+        self.deal_rerouted_combat_damage(crate::game::effects::EntityRef::Player(seat), amount, source, events);
+    }
+
+    /// Rerouted combat damage (CR 614.9) dealt through `deal_damage_to_from`,
+    /// whose redirect arms (Jade Monolith, Blood of the Martyr) may move it
+    /// again: still combat damage (CR 510.2) — from that commander to whichever
+    /// player it lands on (CR 903.10a), and to the monarch (CR 726.2) / the
+    /// initiative's holder. `amount` is already scaled.
+    pub(crate) fn deal_rerouted_combat_damage(
+        &mut self,
+        to: crate::game::effects::EntityRef,
+        amount: u32,
+        source: CardId,
+        events: &mut Vec<GameEvent>,
+    ) {
         let mark = events.len();
         self.in_combat_redirect = true;
-        self.deal_damage_to_from(crate::game::effects::EntityRef::Player(seat), amount, Some(source), events);
+        self.deal_damage_to_from(to, amount, Some(source), events);
         self.in_combat_redirect = false;
-        let landed: u32 = events[mark..]
-            .iter()
-            .filter_map(|e| match e {
-                GameEvent::DamageDealt { to_player: Some(q), amount, from_card: Some(f), .. }
-                    if *q == seat && *f == source =>
-                {
-                    Some(*amount)
-                }
-                _ => None,
-            })
-            .sum();
-        if let Some(cmdr) = self.commander_card_of(source) {
-            self.record_commander_damage(seat, cmdr, landed);
+        let mut landed: SmallVec<[(usize, u32); 2]> = SmallVec::new();
+        for e in &events[mark..] {
+            if let GameEvent::DamageDealt { to_player: Some(q), amount, from_card: Some(f), combat: true, .. } = *e
+                && f == source
+            {
+                landed.push((q, amount));
+            }
         }
+        let cmdr = self.commander_card_of(source);
         let ctrl = self.battlefield_find(source).map(|c| c.controller);
-        if landed > 0
-            && let Some(ctrl) = ctrl
-            && ctrl != seat
-        {
-            if self.monarch == Some(seat) {
-                self.set_monarch(ctrl, events);
+        for (seat, n) in landed {
+            if let Some(cmdr) = cmdr {
+                self.record_commander_damage(seat, cmdr, n);
             }
-            if self.initiative == Some(seat) {
-                self.take_initiative(ctrl, events);
+            if n > 0
+                && let Some(ctrl) = ctrl
+                && ctrl != seat
+            {
+                if self.monarch == Some(seat) {
+                    self.set_monarch(ctrl, events);
+                }
+                if self.initiative == Some(seat) {
+                    self.take_initiative(ctrl, events);
+                }
             }
         }
+    }
+
+    /// Does damage from `source` to creature `recipient` meet one of
+    /// `deal_damage_to_from`'s redirect arms (Jade Monolith / Mirrorwood's
+    /// one-shot, Blood of the Martyr)? The combat resolver then routes it there.
+    fn combat_damage_meets_funnel_redirect(&self, recipient: CardId, source: CardId) -> bool {
+        !self.in_damage_redirect
+            && (self
+                .turn
+                .next_damage_redirect
+                .iter()
+                .any(|r| r.hit == recipient && r.source.is_none_or(|s| s == source))
+                || self.battlefield_find(recipient).is_some_and(|c| {
+                    self.players.get(c.controller).is_some_and(|p| p.is_alive() && p.creature_damage_to_you_this_turn)
+                }))
     }
 
     /// The combat half of `deal_damage_to_from`'s creature trigger fan-out,
@@ -5590,6 +5617,15 @@ impl GameState {
         // CR 614.9 — Treacherous Link redirects combat damage too.
         if let Some(owner) = redirect_to {
             self.deal_redirected_combat_damage_to_player(owner, dealt as u32, source, events);
+            return 0;
+        }
+        if self.combat_damage_meets_funnel_redirect(recipient, source) {
+            self.deal_rerouted_combat_damage(
+                crate::game::effects::EntityRef::Permanent(recipient),
+                dealt as u32,
+                source,
+                events,
+            );
             return 0;
         }
         // One walk of one card's `static_abilities` answers Sekki's trade,
@@ -6312,6 +6348,25 @@ impl GameState {
                         && ctrl != p {
                             self.take_initiative(ctrl, events);
                         }
+                }
+                // Eye for an Eye — the next hit this player takes is paid back
+                // to the source's controller, combat hits included (the
+                // funnel's arm, which combat damage to a player never reaches).
+                if amount > 0
+                    && self.players[p].damage_mirrors > 0
+                    && !self.in_damage_redirect
+                    && let Some(dealer) = self.damage_source_controller(atk.id)
+                    && dealer != p
+                {
+                    self.players[p].damage_mirrors -= 1;
+                    self.in_damage_redirect = true;
+                    self.deal_damage_to_from(
+                        crate::game::effects::EntityRef::Player(dealer),
+                        amount,
+                        Some(atk.id),
+                        events,
+                    );
+                    self.in_damage_redirect = false;
                 }
                 self.fire_combat_damage_to_player_triggers(atk.id, p, amount);
                 amount
