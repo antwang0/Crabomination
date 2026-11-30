@@ -4038,7 +4038,9 @@ impl GameState {
     /// `AttachedTakesDoubleCombatDamage` (Inquisitor's Flail; "another
     /// creature", so never the equipped creature's own damage). Behind the
     /// damage-scaling presence gate, so a board without one pays a memoized
-    /// flag read.
+    /// flag read. Every combat-damage site passes through here, so Desperate
+    /// Gambit's one-shot double rides it too (consumed per batch by
+    /// `consume_combat_damage_doubles`).
     pub(crate) fn attached_combat_damage_doubling(
         &self,
         source: Option<crate::card::CardId>,
@@ -4047,6 +4049,9 @@ impl GameState {
     ) -> u32 {
         use crate::effect::StaticEffect as SE;
         let Some(src) = source else { return amount };
+        // Two Gambits on one source are two replacements of the same event.
+        let gambits = self.turn.double_next_damage_from.iter().filter(|&&d| d == src).count();
+        let amount = amount.saturating_mul(1u32 << gambits.min(8));
         if amount == 0 || !self.battlefield.has_damage_scaler(crate::game::card_can_scale_damage) {
             return amount;
         }
