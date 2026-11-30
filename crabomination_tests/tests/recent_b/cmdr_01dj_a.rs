@@ -1186,6 +1186,55 @@ fn titania_ward_takes_mana_or_a_card() {
     }
 }
 
+/// CR 702.21b — the payer chooses which half of Titania's "discard a card or
+/// pay {2}" to pay, and which card: with {2} floating, a prompting payer may
+/// discard instead (it used to auto-pay the mana with no menu), and an empty
+/// pick then pays the mana.
+#[test]
+fn titania_ward_payer_chooses_the_discard_or_the_mana() {
+    for discard in [true, false] {
+        let mut g = pod(2);
+        let t = g.add_card_to_battlefield(0, catalog::titania_rugged_rumbler());
+        g.active_player_idx = 1;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 1;
+        g.players[1].wants_ui = true;
+        g.players[1].hand.clear();
+        let doom = g.add_card_to_hand(1, catalog::murder());
+        let keep = g.add_card_to_hand(1, catalog::grizzly_bears());
+        let pitch = g.add_card_to_hand(1, catalog::forest());
+        g.players[1].mana_pool.add(Color::Black, 3);
+        g.players[1].mana_pool.add_colorless(2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: doom,
+            target: Some(Target::Permanent(t)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("murder");
+        let mut asked = 0;
+        while !g.stack.is_empty() && asked < 8 {
+            if g.pending_decision.is_some() {
+                asked += 1;
+                let answer = match &g.pending_decision.as_ref().unwrap().decision {
+                    crabomination::decision::Decision::ChooseCards { .. } => {
+                        DecisionAnswer::Cards(if discard { vec![pitch] } else { vec![] })
+                    }
+                    _ => DecisionAnswer::Bool(true),
+                };
+                g.perform_action(GameAction::SubmitDecision(answer)).unwrap();
+            } else if g.perform_action(GameAction::PassPriority).is_err() {
+                break;
+            }
+        }
+        assert!(g.battlefield_find(t).is_none(), "ward paid either way (discard {discard})");
+        assert!(g.players[1].hand.iter().any(|c| c.id == keep), "the unchosen card stays");
+        assert_eq!(g.players[1].hand.iter().any(|c| c.id == pitch), !discard, "discard {discard}");
+        assert_eq!(g.players[1].mana_pool.total(), if discard { 2 } else { 0 }, "discard {discard}");
+    }
+}
+
 // ── LOTR Goblins and second-tier Villains (`decks::cmdr_01dj_e`) ────────────
 
 fn army(g: &GameState, seat: usize) -> Option<CardId> {
