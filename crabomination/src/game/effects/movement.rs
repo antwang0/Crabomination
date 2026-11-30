@@ -1611,6 +1611,10 @@ impl GameState {
         if amount == 0 {
             return;
         }
+        // CR 510.2 — combat damage a replacement rerouted here is still combat
+        // damage: the noncombat-only arms below skip it, and the caller has
+        // already scaled it once (CR 614.5).
+        let combat = self.in_combat_redirect;
         // CR 615 — Kiora's +1 locks a permanent out of dealing *and* taking
         // damage until her controller's next turn.
         if !self.damage_locked_until_turn_of.is_empty() {
@@ -1848,7 +1852,8 @@ impl GameState {
         // CR 615 — Mark-of-Asylum-style "prevent all noncombat damage to
         // creatures you control" (this funnel only carries noncombat damage to
         // permanents; combat damage is marked elsewhere).
-        if let EntityRef::Permanent(tgt) = ent
+        if !combat
+            && let EntityRef::Permanent(tgt) = ent
             && self.noncombat_damage_to_creature_prevented(tgt)
         {
             return;
@@ -1856,11 +1861,12 @@ impl GameState {
         // CR 615 — The Wanderer: "prevent all noncombat damage to you and other
         // permanents you control" (shields the player and any permanent, not
         // just creatures).
-        if self.noncombat_damage_to_you_and_permanents_prevented(ent) {
+        if !combat && self.noncombat_damage_to_you_and_permanents_prevented(ent) {
             return;
         }
         // CR 615 — Purity: prevented, and that much life gained instead.
-        if let EntityRef::Player(p) = ent
+        if !combat
+            && let EntityRef::Player(p) = ent
             && amount > 0
             && self.noncombat_damage_to_you_becomes_life(p)
         {
@@ -1880,7 +1886,7 @@ impl GameState {
         // shield soaks the already-scaled total (CR 616 lets the affected
         // player order the replacements — double-then-halve is the common
         // pick and keeps the event single-pass here).
-        let amount = self.scale_damage_to(source, ent, amount);
+        let amount = if combat { amount } else { self.scale_damage_to(source, ent, amount) };
         // Desperate Gambit — "the next time that source would deal damage this
         // turn, it deals double that damage instead". One-shot per entry.
         let amount = match source
@@ -1895,13 +1901,15 @@ impl GameState {
         // CR 614.5 — Solphim, Mayhem Dominus: a noncombat-only doubler scoped
         // to "a source you control" hitting an opponent / their permanent.
         // Applied here (not in `scale_damage_to`) so combat damage is exempt.
-        let amount = {
+        let amount = if combat {
+            amount
+        } else {
             let n = self.noncombat_damage_doublers_for(source, ent);
             amount.saturating_mul(1 << n.min(16))
         };
         // Taii Wakeen's {X}, {T} — "it deals that much damage plus X instead",
         // scoped to the activating seat's sources and to this turn.
-        let amount = if self.turn.noncombat_damage_bonus_this_turn.is_empty() {
+        let amount = if combat || self.turn.noncombat_damage_bonus_this_turn.is_empty() {
             amount
         } else {
             let ctrl = source.and_then(|s| self.computed_permanent(s).map(|cp| cp.controller));
@@ -1959,7 +1967,8 @@ impl GameState {
         // for each 1 damage prevented this way." Applied after scaling so
         // the counter count matches the damage that WOULD have been dealt;
         // skipped when prevention is off (CR 615.12).
-        if let EntityRef::Permanent(tgt) = ent
+        if !combat
+            && let EntityRef::Permanent(tgt) = ent
             && self
                 .battlefield_find(tgt)
                 .is_some_and(|c| c.definition.static_abilities.iter().any(|sa| {
@@ -1983,13 +1992,13 @@ impl GameState {
         // "…deals that much damage plus N instead" (Aether Revolt) — additive,
         // opponent-scoped, applied after the doublers. Only when damage is
         // actually being dealt (amount > 0), so a 0 stays 0.
-        let amount = if amount > 0 {
+        let amount = if amount > 0 && !combat {
             amount.saturating_add(self.noncombat_damage_bonus_for(source, ent))
         } else {
             amount
         };
         let amount = match (ent, from_controller) {
-            (EntityRef::Player(victim), Some(seat)) if amount > 0 => {
+            (EntityRef::Player(victim), Some(seat)) if amount > 0 && !combat => {
                 self.raise_red_noncombat_to_power(source, seat, victim, amount)
             }
             _ => amount,
@@ -2003,21 +2012,27 @@ impl GameState {
             return;
         }
         // Case of the Burning Masks / Dragon Cultist — tally the damage each
-        // source dealt while each seat controlled it.
-        if let (Some(src), Some(seat)) = (source, from_controller) {
+        // source dealt while each seat controlled it. Combat damage is tallied
+        // from its events by `log_combat_damage_sources`.
+        if !combat
+            && let (Some(src), Some(seat)) = (source, from_controller)
+        {
             match self.turn.damage_sources_this_turn.iter_mut().find(|(s, c, _)| *s == seat && *c == src) {
                 Some((_, _, n)) => *n = n.saturating_add(amount),
                 None => self.turn.damage_sources_this_turn.push((seat, src, amount)),
             }
         }
-        if let Some(src) = source {
+        if !combat
+            && let Some(src) = source
+        {
             match self.turn.damage_by_source_this_turn.iter_mut().find(|(s, _)| *s == src) {
                 Some((_, n)) => *n = n.saturating_add(amount),
                 None => self.turn.damage_by_source_this_turn.push((src, amount)),
             }
         }
         // Reverse Polarity — tally artifact damage dealt to each player.
-        if let (EntityRef::Player(victim), Some(src)) = (ent, source)
+        if !combat
+            && let (EntityRef::Player(victim), Some(src)) = (ent, source)
             && self.source_is_artifact(src)
         {
             match self.turn.artifact_damage_to_players_this_turn.iter_mut().find(|(s, _)| *s == victim) {
@@ -2026,7 +2041,8 @@ impl GameState {
             }
         }
         // Temple of Power — noncombat damage by red sources, per controller.
-        if let (Some(src), Some(seat)) = (source, from_controller)
+        if !combat
+            && let (Some(src), Some(seat)) = (source, from_controller)
             && self.source_has_color(src, crate::mana::Color::Red)
         {
             match self.turn.red_noncombat_damage_this_turn.iter_mut().find(|(s, _)| *s == seat) {
@@ -2110,7 +2126,9 @@ impl GameState {
                 {
                     self.players[p].damage_mirrors -= 1;
                     self.in_damage_redirect = true;
+                    self.in_combat_redirect = false;
                     self.deal_damage_to_from(EntityRef::Player(dealer), amount, source, events);
+                    self.in_combat_redirect = combat;
                     self.in_damage_redirect = false;
                 }
                 // The Fallen — the source remembers who it has bled, forever.
@@ -2161,7 +2179,7 @@ impl GameState {
                         amount,
                         to_player: Some(p),
                         to_card: None,
-                        combat: false,
+                        combat,
                         from_controller,
                         from_card: source,
                     });
@@ -2171,7 +2189,7 @@ impl GameState {
                     // reduction is clamped to the floor.
                     let life_delta = self.clamp_damage_to_life_floor(p, amount);
                     let applied = self.adjust_life_applied(p, -crate::game::life_amount(life_delta));
-                    events.push(GameEvent::DamageDealt { amount, to_player: Some(p), to_card: None, combat: false, from_controller, from_card: source });
+                    events.push(GameEvent::DamageDealt { amount, to_player: Some(p), to_card: None, combat, from_controller, from_card: source });
                     let lost = (-applied).max(0) as u32;
                     if lost > 0 {
                         events.push(GameEvent::LifeLost { player: p, amount: lost });
@@ -2182,7 +2200,11 @@ impl GameState {
                 // "Whenever this deals damage" (Kiyomaro) — the non-combat,
                 // player-side half; combat fires the same kind from
                 // `resolve_combat`.
-                if let Some(src) = source {
+                if let Some(src) = source
+                    && combat
+                {
+                    self.fire_combat_damage_to_player_triggers(src, p, amount);
+                } else if let Some(src) = source {
                     self.fire_noncombat_damage_to_player_triggers(src, p, amount);
                     self.fire_spell_damage_listeners(src, crate::game::types::Target::Player(p), amount);
                 }
@@ -2232,7 +2254,7 @@ impl GameState {
                             amount,
                             to_player: None,
                             to_card: Some(cid),
-                            combat: false,
+                            combat,
                             from_controller,
                             from_card: source,
                         });
@@ -2258,7 +2280,7 @@ impl GameState {
                             amount,
                             to_player: None,
                             to_card: Some(cid),
-                            combat: false,
+                            combat,
                             from_controller,
                             from_card: source,
                         });
@@ -2343,7 +2365,7 @@ impl GameState {
                         amount,
                         to_player: None,
                         to_card: Some(cid),
-                        combat: false,
+                        combat,
                         from_controller,
                         from_card: source,
                     });
@@ -2366,7 +2388,11 @@ impl GameState {
                             .battlefield_find(cid)
                             .is_some_and(|c| self.computed_is_creature(c))
                     {
-                        self.fire_noncombat_damage_to_creature_triggers(src, cid, amount);
+                        if combat {
+                            self.fire_redirected_combat_damage_to_creature_triggers(src, cid, amount);
+                        } else {
+                            self.fire_noncombat_damage_to_creature_triggers(src, cid, amount);
+                        }
                     }
                     if let Some(src) = source {
                         self.fire_spell_damage_listeners(src, crate::game::types::Target::Permanent(cid), amount);
@@ -2377,7 +2403,11 @@ impl GameState {
                 if (is_pw || is_battle)
                     && let Some(src) = source
                 {
-                    self.fire_noncombat_damage_to_noncreature_triggers(src, cid, amount);
+                    if combat {
+                        self.fire_redirected_combat_damage_to_noncreature_triggers(src, cid, is_pw, amount);
+                    } else {
+                        self.fire_noncombat_damage_to_noncreature_triggers(src, cid, amount);
+                    }
                 }
             }
             EntityRef::Card(_) => {}
@@ -2413,7 +2443,10 @@ impl GameState {
         }
         // CR 603.4 — "whenever [this creature] deals damage this turn" delayed
         // triggers watching the noncombat source (Paladin of Prahv's Forecast).
-        if let Some(src) = source {
+        // The combat trigger sets above fire these watchers themselves.
+        if !combat
+            && let Some(src) = source
+        {
             self.fire_source_dealt_damage_watchers(src, amount);
         }
         // "Whenever an instant or sorcery spell you control deals damage"

@@ -4901,19 +4901,23 @@ impl GameState {
                 let (_, victim) = self.turn.next_combat_damage_redirect.remove(i);
                 if self.battlefield_find(victim).is_some() {
                     let raw = if prevent_combat_damage { 0 } else { atk.power.max(0) as u32 };
-                    self.deal_damage_to_from(
-                        crate::game::effects::EntityRef::Permanent(victim),
-                        raw,
+                    let to = crate::game::effects::EntityRef::Permanent(victim);
+                    let scaled = self.double_creature_combat_damage(self.attached_combat_damage_doubling(
                         Some(atk.id),
-                        events,
-                    );
+                        Some(victim),
+                        self.scale_damage_to(Some(atk.id), to, raw),
+                    ));
+                    self.in_combat_redirect = true;
+                    self.deal_damage_to_from(to, scaled, Some(atk.id), events);
+                    self.in_combat_redirect = false;
                     continue;
                 }
             }
 
             if let Some(seat) = self.take_combat_damage_diversion(atk.id) {
                 let raw = if prevent_combat_damage { 0 } else { atk.power.max(0) as u32 };
-                self.deal_redirected_combat_damage_to_player(seat, raw, atk.id, events);
+                let scaled = self.scale_combat_damage(Some(atk.id), AttackTarget::Player(seat), raw);
+                self.deal_redirected_combat_damage_to_player(seat, scaled, atk.id, events);
                 continue;
             }
 
@@ -5480,7 +5484,8 @@ impl GameState {
     /// Combat damage a replacement sends at a player instead of its first
     /// recipient (CR 614.9 Treacherous Link, Goblin Psychopath's diversion):
     /// dealt by the attacker, through the player's prevention, and still
-    /// combat damage from that commander (CR 903.10a).
+    /// combat damage (CR 510.2) — from that commander (CR 903.10a), and to
+    /// the monarch / the initiative's holder. `amount` is already scaled.
     fn deal_redirected_combat_damage_to_player(
         &mut self,
         seat: usize,
@@ -5489,21 +5494,75 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) {
         let mark = events.len();
+        self.in_combat_redirect = true;
         self.deal_damage_to_from(crate::game::effects::EntityRef::Player(seat), amount, Some(source), events);
+        self.in_combat_redirect = false;
+        let landed: u32 = events[mark..]
+            .iter()
+            .filter_map(|e| match e {
+                GameEvent::DamageDealt { to_player: Some(q), amount, from_card: Some(f), .. }
+                    if *q == seat && *f == source =>
+                {
+                    Some(*amount)
+                }
+                _ => None,
+            })
+            .sum();
         if let Some(cmdr) = self.commander_card_of(source) {
-            let landed: u32 = events[mark..]
-                .iter()
-                .filter_map(|e| match e {
-                    GameEvent::DamageDealt { to_player: Some(q), amount, from_card: Some(f), .. }
-                        if *q == seat && *f == source =>
-                    {
-                        Some(*amount)
-                    }
-                    _ => None,
-                })
-                .sum();
             self.record_commander_damage(seat, cmdr, landed);
         }
+        let ctrl = self.battlefield_find(source).map(|c| c.controller);
+        if landed > 0
+            && let Some(ctrl) = ctrl
+            && ctrl != seat
+        {
+            if self.monarch == Some(seat) {
+                self.set_monarch(ctrl, events);
+            }
+            if self.initiative == Some(seat) {
+                self.take_initiative(ctrl, events);
+            }
+        }
+    }
+
+    /// The combat half of `deal_damage_to_from`'s creature trigger fan-out,
+    /// for rerouted combat damage (Soltari Guerrillas).
+    pub(crate) fn fire_redirected_combat_damage_to_creature_triggers(
+        &mut self,
+        source: CardId,
+        damaged: CardId,
+        amount: u32,
+    ) {
+        if self.battlefield_find(source).is_none() {
+            return;
+        }
+        let granted = self.static_granted_triggers_of(source);
+        self.fire_source_dealt_damage_watchers(source, amount);
+        self.fire_combat_damage_watchers(source, amount, false);
+        self.fire_combat_damage_to_creature_triggers(source, damaged, amount, &granted);
+    }
+
+    /// The same for a rerouted hit on a planeswalker or battle: the combat
+    /// resolver's own trigger sets for those recipients.
+    pub(crate) fn fire_redirected_combat_damage_to_noncreature_triggers(
+        &mut self,
+        source: CardId,
+        damaged: CardId,
+        is_pw: bool,
+        amount: u32,
+    ) {
+        if self.battlefield_find(source).is_none() {
+            return;
+        }
+        let granted = self.static_granted_triggers_of(source);
+        self.fire_source_dealt_damage_watchers(source, amount);
+        self.fire_combat_damage_watchers(source, amount, false);
+        let kinds: &[EventKind] = if is_pw {
+            &[EventKind::DealsCombatDamageToPlaneswalker, EventKind::DealsCombatDamage, EventKind::DealsDamage]
+        } else {
+            &[EventKind::DealsCombatDamageToPlayer, EventKind::DealsCombatDamage, EventKind::DealsDamage]
+        };
+        self.fire_combat_damage_triggers(source, kinds, Target::Permanent(damaged), amount, &granted, true);
     }
 
     /// Ironscale: if `recipient` has the static and `dealt > 0`, add one
