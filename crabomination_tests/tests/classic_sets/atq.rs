@@ -406,6 +406,28 @@ fn reverse_polarity_pays_back_double_the_artifact_damage() {
     assert_eq!(g.players[0].life, 17 + 6);
 }
 
+/// Bug fix: an artifact creature's combat damage counts for Reverse Polarity
+/// (only noncombat damage was tallied).
+#[test]
+fn reverse_polarity_counts_artifact_combat_damage() {
+    let mut g = main_phase();
+    g.active_player_idx = 1;
+    let avian = g.add_card_to_battlefield(1, catalog::clockwork_avian());
+    g.battlefield_find_mut(avian).unwrap().counters.insert(CounterType::PlusOnePlusZero, 4);
+    g.clear_sickness(avian);
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 1;
+    g.declare_attackers(vec![Attack { attacker: avian, target: AttackTarget::Player(0) }]).expect("attack");
+    while g.step != TurnStep::PostCombatMain {
+        let _ = g.advance_step(Vec::new());
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.players[0].life, 16);
+    let rp = g.add_card_to_hand(0, catalog::reverse_polarity());
+    cast(&mut g, 0, rp, None);
+    assert_eq!(g.players[0].life, 16 + 8);
+}
+
 #[test]
 fn gaeas_avenger_counts_the_other_sides_artifacts() {
     let mut g = main_phase();

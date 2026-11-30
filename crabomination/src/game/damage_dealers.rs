@@ -33,10 +33,12 @@ impl GameState {
     /// `deal_damage_to_from` fills for every other damage: "a source you
     /// controlled dealt 5 or more damage this turn" (Dragon Cultist), "three or
     /// more sources you controlled dealt damage" (Case of the Burning Masks),
-    /// "if Chandra has dealt 3 or more damage this turn".
+    /// "if Chandra has dealt 3 or more damage this turn", and artifact damage
+    /// to each player (Reverse Polarity).
     pub(crate) fn log_combat_damage_sources(&mut self, events: &[GameEvent]) {
         for ev in events {
-            let GameEvent::DamageDealt { amount, from_card: Some(src), from_controller, combat: true, .. } = *ev
+            let GameEvent::DamageDealt { amount, to_player, from_card: Some(src), from_controller, combat: true, .. } =
+                *ev
             else {
                 continue;
             };
@@ -52,6 +54,14 @@ impl GameState {
             match self.turn.damage_by_source_this_turn.iter_mut().find(|(s, _)| *s == src) {
                 Some((_, n)) => *n = n.saturating_add(amount),
                 None => self.turn.damage_by_source_this_turn.push((src, amount)),
+            }
+            if let Some(victim) = to_player
+                && self.source_is_artifact(src)
+            {
+                match self.turn.artifact_damage_to_players_this_turn.iter_mut().find(|(s, _)| *s == victim) {
+                    Some(entry) => entry.1 = entry.1.saturating_add(amount),
+                    None => self.turn.artifact_damage_to_players_this_turn.push((victim, amount)),
+                }
             }
         }
     }
