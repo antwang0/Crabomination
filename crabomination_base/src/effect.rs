@@ -1657,6 +1657,10 @@ pub enum Value {
     /// (From the Ashes); same scratch as
     /// `CreaturesDestroyedThisResolutionControlledBy`.
     PermanentsDestroyedThisResolutionControlledBy(PlayerRef),
+    /// Distinct players who controlled a permanent destroyed this resolution
+    /// ("for each player who controlled a permanent destroyed this way" —
+    /// Shai-Hulud); same scratch.
+    PlayersWithPermanentsDestroyedThisResolution,
     /// Nonartifact creatures destroyed earlier in this resolution, tokens
     /// included (Join the Collective's Borg).
     NonartifactCreaturesDestroyedThisResolution,
