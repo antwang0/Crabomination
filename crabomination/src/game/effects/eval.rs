@@ -4454,7 +4454,7 @@ impl GameState {
             Predicate::YouControlACommander => self
                 .battlefield
                 .iter()
-                .any(|c| c.controller == ctx.controller && self.is_commander(c.id)),
+                .any(|c| c.controller == ctx.controller && self.is_commander_instance(c)),
             Predicate::CastConditionHeld => {
                 ctx.cast_condition_held
                     || ctx.source.and_then(|s| self.battlefield_find(s)).is_some_and(|c| c.cast_condition_held)
@@ -4467,7 +4467,7 @@ impl GameState {
                 let seats = self.resolve_players(who, ctx);
                 !seats.is_empty()
                     && seats.iter().all(|&p| {
-                        self.battlefield.iter().any(|c| c.controller == p && self.is_commander(c.id))
+                        self.battlefield.iter().any(|c| c.controller == p && self.is_commander_instance(c))
                     })
             }
             Predicate::SpellWasKickedWith(n) => ctx.kicked_options.contains(n),
@@ -6855,7 +6855,10 @@ impl GameState {
                     // enchantment to exclude it.
                     R::IsEnchanted => self.permanent_is_enchanted(*cid),
                     R::EnchantedByYourAura => self.enchanted_by_aura_of(*cid, controller),
-                    R::IsCommander => self.is_commander(*cid),
+                    R::IsCommander => match hint {
+                        Some(c) if c.id == *cid => self.is_commander_instance(c),
+                        _ => self.is_commander(*cid),
+                    },
                     R::PutIntoGraveyardFromBattlefieldThisTurn => {
                         self.deaths.graveyard_from_battlefield_this_turn.contains(cid)
                     }
@@ -8556,7 +8559,7 @@ impl GameState {
             R::IsModified => {
                 card.counters.values().any(|&n| n > 0) || self.left_modified_by_attachments(card)
             }
-            R::IsCommander => self.is_commander(card.id),
+            R::IsCommander => self.is_commander_instance(card),
             // CR 301.5 — same reasoning for "equipped" (Rakdos Riteknife's
             // tap-an-equipped-creature cost).
             R::IsEquipped => self.attached_equipment_count(card.id) > 0,

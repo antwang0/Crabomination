@@ -118,7 +118,7 @@ pub(super) fn pick_substitution_response(state: &GameState, seat: usize, w: &sup
     let fodder = state
         .battlefield
         .iter()
-        .filter(|c| c.controller == seat && c.definition.is_creature() && !state.is_commander(c.id))
+        .filter(|c| c.controller == seat && c.definition.is_creature() && !state.is_commander_instance(c))
         .min_by_key(|c| {
             let cp = state.computed_permanent(c.id);
             (cp.as_ref().map_or(0, |p| p.power.saturating_add(p.toughness)), c.definition.cost.cmc(), c.id)
