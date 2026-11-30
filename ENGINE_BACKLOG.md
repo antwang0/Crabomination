@@ -619,6 +619,35 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-30 (Commander run, `modern_decks` eleventh) — "a source you controlled", combat damage's missing tallies
+
+No seats; 6,366 as before (Dune still `not_legal`). Residual-free decks 6,075 → 6,078 / 6,366 (Aegar's three).
+- ✅ **`R::YouControlledAsItDealtDamage` — "a source / spell / Spider you controlled" in the past tense.** A resolved
+  spell has left the stack by the time a damaged-this-turn filter reads it, so `R::ControlledByYou` on it was false:
+  **Kumano's Etching never exiled what its controller's own burn spell had damaged**, Aegar read spell *ownership*. The
+  leaf reads `damage_sources_this_turn` (the controller as the damage was dealt), falling back to the last-known
+  controller for a source with no logged damage. Kumano's Etching, Aegar, Shelob moved onto it. Regressions
+  `kumanos_etching_exiles_what_our_spell_damaged`, `aegar_reads_the_casters_spell_not_the_owners`. INCOMPLETE row closed.
+- ✅ **Combat damage never reached the turn's damage tallies** (a parallel-path bug class: `deal_damage_to_from` keeps
+  them, the combat resolver didn't). `damage_dealers.rs::log_combat_damage_sources` reads each combat-damage batch's
+  `DamageDealt { combat: true }` events (before SBA, so the source is still on the battlefield): per-source damage
+  (**Dragon Cultist** ignored a commander swinging for 5; Case of the Burning Masks' solve; Chandra, Fire of Kaladesh's
+  flip), artifact damage to players (Reverse Polarity), and The Fallen's planeswalker victims (gated on
+  `remembers_damage_victims` as the noncombat path is). Regressions `dragon_cultist_counts_combat_damage`,
+  `reverse_polarity_counts_artifact_combat_damage`, `the_fallen_remembers_a_planeswalker_it_attacked`. `--bench` and the
+  three pools byte-identical (none of these readers is in them).
+- OPEN (filed, not built): **redirected combat damage is dealt as noncombat.** The two combat redirects that route
+  through `deal_damage_to_from` (`next_combat_damage_redirect`, `take_combat_damage_diversion` →
+  `deal_redirected_combat_damage_to_player`; 2 card files) emit `DamageDealt { combat: false }` and take that funnel's
+  noncombat-only arms (Solphim's doubler, Stormwild Capridor, Temple of Power, the noncombat prevention statics, the
+  noncombat damage triggers). A fix is a transient `in_combat_redirect` flag read by every noncombat arm there (~15) and
+  by the event's `combat` field, with the funnel's tallies skipped under it (the combat logger then counts them once).
+  Commander damage is already right (`record_commander_damage` in the redirect helper).
+- Read, not built: Draugr Necromancer (`ManaSymbol` has no "color or snow" pip; the auto-tapper would need the
+  conversion too), Jasmine Boreal (a computed "no abilities" in a `GrantKeyword` filter is a layer dependency), Tranquil
+  Frillback (distinct modes already; one trigger vs three is unobservable to bots).
+- Sweeps: see TODO's Commander NEXT item 5 and PERF `modern_decks` eleventh.
+
 ## FIXED 2026-11-30 (Commander run, `modern_decks` tenth) — the "and/or" zone search, Primal Surge's repeat
 
 No seats; 6,366 as before. Residual-free decks 6,068 → 6,075 / 6,366. Dune recheck: Scryfall still lists the Secret Lair Dune cards `not_legal` in Commander.

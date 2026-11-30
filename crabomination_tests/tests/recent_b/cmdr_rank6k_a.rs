@@ -216,6 +216,27 @@ fn red_guardian_punishes_a_damage_dealer() {
     );
 }
 
+/// Bug fix: a creature whose only victim died (a pinged 1/1) still "dealt
+/// damage this turn" for Red Guardian.
+#[test]
+fn red_guardian_sees_damage_to_a_victim_that_died() {
+    let mut g = pod(2);
+    let hitter = ready(&mut g, 1, catalog::grizzly_bears());
+    let victim = ready(&mut g, 0, catalog::savannah_lions());
+    let rg = ready(&mut g, 0, catalog::red_guardian_super_soldier());
+    let ping = Effect::DealDamage {
+        to: crabomination::effect::Selector::Target(0),
+        amount: crabomination::effect::Value::Const(1),
+    };
+    let mut ctx = EffectContext::for_spell(1, Some(Target::Permanent(victim)), 0, 0);
+    ctx.source = Some(hitter);
+    g.resolve_effect(&ping, &ctx).unwrap();
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(victim).is_none());
+    let filter = crabomination::card::SelectionRequirement::DealtDamageThisTurnAsSource;
+    assert!(g.evaluate_requirement_static(&filter, &Target::Permanent(hitter), 0, Some(rg)));
+}
+
 /// CR 611.3a — Victor Mancha replays a graveyard card while he stays.
 #[test]
 fn victor_mancha_replays_a_graveyard_card() {
