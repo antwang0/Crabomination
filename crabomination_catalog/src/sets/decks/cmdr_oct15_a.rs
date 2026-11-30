@@ -1721,6 +1721,7 @@ pub fn mishra_artificer_prodigy() -> CardDefinition {
                     body: Box::new(Effect::SearchZones {
                         who: PlayerRef::You,
                         zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+                        library_optional: true,
                         filter: R::SameNameAsTarget,
                         to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     }),

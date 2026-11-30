@@ -1293,7 +1293,6 @@ pub fn grand_master_of_flowers() -> CardDefinition {
         )
     };
     let monk = || R::HasName("Monk of the Open Hand".into());
-    let in_graveyard = || Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: monk() };
     let lock = |k: Keyword| Effect::GrantKeyword { what: Selector::Target(0), keyword: k, duration: Duration::UntilNextTurn };
     CardDefinition {
         name: "Grand Master of Flowers",
@@ -1340,19 +1339,7 @@ pub fn grand_master_of_flowers() -> CardDefinition {
                     lock(Keyword::CantBlock),
                 ]),
             ),
-            loyalty(
-                1,
-                Effect::If {
-                    cond: Predicate::SelectorExists(in_graveyard()),
-                    then: Box::new(Effect::Move { what: Selector::one_of(in_graveyard()), to: ZoneDest::Hand(PlayerRef::You) }),
-                    else_: Box::new(Effect::SearchUpToN {
-                        who: PlayerRef::You,
-                        filter: monk(),
-                        to: ZoneDest::Hand(PlayerRef::You),
-                        count: Value::ONE,
-                    }),
-                },
-            ),
+            loyalty(1, crate::sets::search_library_and_or_graveyard(monk())),
         ],
         ..Default::default()
     }

@@ -1218,16 +1218,12 @@ pub fn hookblade() -> CardDefinition {
 }
 
 /// Raven Clan War-Axe — {1}{R}{W} Equipment, +2/+0 and trample, equip {2}.
-/// Enters: Eivor, Battle-Ready from your graveyard or library to hand.
+/// Enters: you may search your library and/or graveyard for Eivor, Battle-Ready.
 pub fn raven_clan_war_axe() -> CardDefinition {
-    let eivor = || R::HasName("Eivor, Battle-Ready".into());
-    let in_gy = Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: eivor() };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(Value::CountOf(Box::new(in_gy.clone())), Value::ONE),
-            then: Box::new(Effect::Move { what: Selector::take(in_gy, Value::ONE), to: ZoneDest::Hand(PlayerRef::You) }),
-            else_: Box::new(Effect::Search { who: PlayerRef::You, filter: eivor(), to: ZoneDest::Hand(PlayerRef::You) }),
-        })],
+        triggered_abilities: vec![etb(crate::sets::search_library_and_or_graveyard(R::HasName(
+            "Eivor, Battle-Ready".into(),
+        )))],
         ..equipment(
             "Raven Clan War-Axe",
             cost(&[generic(1), r(), w()]),

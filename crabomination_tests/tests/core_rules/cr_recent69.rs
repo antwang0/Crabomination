@@ -108,8 +108,9 @@ fn cr_701_19a_a_zoneless_library_search_is_not_a_library_search() {
     g.no_search_this_turn = true;
     g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Search(Some(scion))]));
     activate(&mut g, 0, supplicant, 0, None);
-    // The library is one of the listed zones, so the lock does bite.
-    assert!(g.players[0].hand.iter().any(|c| c.id == scion));
+    // The lock bites the library only: "graveyard, hand, and/or library"
+    // still searches the hand (was: the whole search was cancelled).
+    assert!(g.battlefield_find(scion).is_some(), "the hand copy is found");
     assert!(!g.players[0].searched_library_this_turn);
 }
 

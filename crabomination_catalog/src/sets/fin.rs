@@ -6964,6 +6964,7 @@ pub fn delivery_moogle() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::SearchZones {
             who: PlayerRef::You,
             zones: vec![Zone::Library, Zone::Graveyard],
+            library_optional: true,
             filter: SelectionRequirement::Artifact.and(SelectionRequirement::ManaValueAtMost(2)),
             to: ZoneDest::Hand(PlayerRef::You),
         })],

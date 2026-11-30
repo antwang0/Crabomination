@@ -148,6 +148,7 @@ pub fn auditore_ambush() -> CardDefinition {
                 Effect::SearchZones {
                     who: PlayerRef::Target(0),
                     zones: vec![Zone::Library, Zone::Graveyard],
+                    library_optional: true,
                     filter: R::HasName("Ezio, Blade of Vengeance".into()),
                     to: ZoneDest::Hand(PlayerRef::Target(0)),
                 },
@@ -588,6 +589,7 @@ pub fn shaun_rebecca_agents() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::SearchZones {
             who: PlayerRef::You,
             zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+            library_optional: false,
             filter: R::HasName("The Animus".into()),
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         })],

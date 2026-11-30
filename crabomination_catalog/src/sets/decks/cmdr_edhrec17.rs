@@ -517,6 +517,7 @@ pub fn lilianas_influence() -> CardDefinition {
             Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: R::HasName("Liliana, Death Wielder".into()),
                 to: ZoneDest::Hand(PlayerRef::You),
             },

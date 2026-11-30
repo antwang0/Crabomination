@@ -4833,6 +4833,7 @@ pub fn finale_of_devastation() -> CardDefinition {
             Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![crate::card::Zone::Library, crate::card::Zone::Graveyard],
+                library_optional: true,
                 filter: SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMostXFromCost),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,

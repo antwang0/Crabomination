@@ -2216,8 +2216,7 @@ pub fn minsc_boo_timeless_heroes() -> CardDefinition {
 /// Apex of Ikoria — Legendary 8/8 Dinosaur with reach; for each non-Human
 /// creature you control, you may have that creature assign its combat damage
 /// as though it weren't blocked.
-/// Approximation: the library is always searched (and shuffled) alongside the
-/// graveyard; Zilortha's "you may" is always taken (a blocked non-Human
+/// Approximation: Zilortha's "you may" is always taken (a blocked non-Human
 /// attacker always assigns its damage to the player, never to its blockers).
 pub fn invasion_of_ikoria() -> CardDefinition {
     let zilortha = CardDefinition {
@@ -2258,6 +2257,7 @@ pub fn invasion_of_ikoria() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::SearchZones {
             who: PlayerRef::You,
             zones: vec![Zone::Library, Zone::Graveyard],
+            library_optional: true,
             filter: R::Creature
                 .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Human))))
                 .and(R::ManaValueAtMostXFromCost),

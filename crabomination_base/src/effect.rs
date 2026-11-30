@@ -6427,10 +6427,13 @@ pub enum Effect {
     /// "Search your graveyard, hand, and/or library" for a `filter` card to `to`
     /// (Dark Supplicant), pooling the listed zones. Listing [`Zone::Library`]
     /// makes it a real library search (shuffle, taxes / locks,
-    /// `PlayerSearchedLibrary`).
+    /// `PlayerSearchedLibrary`). `library_optional` is the printed "and/or"
+    /// (Finale of Devastation): the searcher may leave the library unsearched.
     SearchZones {
         who: PlayerRef,
         zones: Vec<crate::card::Zone>,
+        #[serde(default)]
+        library_optional: bool,
         filter: SelectionRequirement,
         to: ZoneDest,
     },

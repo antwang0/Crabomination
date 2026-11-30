@@ -1355,7 +1355,6 @@ so the requirement was blind to every Fiend Hunter-shaped exile.
 | Town Greeter | mill four, land to hand, no Town rider | the pick on `LastMoved`, `If Town` gain 2 |
 | Sparring Dummy | `MillThenToHand`, no Lesson rider | `Mill 1` -> `If Lesson` gain 2 -> `MayDo` land among `LastMoved` to hand |
 | Circle of Confinement | the exile only | opponent casts a Vampire spell `SameNameAsExiledWithSource` -> gain 2 |
-| Say Its Name | the sorcery half only | graveyard ability: exile self + two other copies, search the library for Altanak onto the battlefield (graveyard/hand halves omitted) |
 
 **False (the tenth class again):** Fasting's "skip your draw step to gain 2"
 lives inside `StaticEffect::ControllerMaySkipDrawStepForLife`'s handler.
@@ -2597,9 +2596,6 @@ primitive:**
   and (if gifted) may cast it from exile paying any type of mana. Needs a
   hand-reveal-choose-exile + grant-may-play-from-exile-any-color primitive
   (sibling of `ExileTopAndGrantMayPlay`, but sourced from an opponent's hand).
-- **Say Its Name** (DSK) — front half (mill 3 + gy recur) is clean; the
-  activated tutor exiles three same-named gy copies to fetch Altanak — a
-  named-card gy-exile cost.
 
 **Card-gap tooling:** `scripts/set_diff.py <setcode> [--oracle]` diffs a
 Scryfall set against the catalog (substring match on quoted names, robust to

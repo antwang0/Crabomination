@@ -153,6 +153,7 @@ pub fn sanctum_of_all() -> CardDefinition {
                 body: Box::new(Effect::SearchZones {
                     who: PlayerRef::You,
                     zones: vec![Zone::Library, Zone::Graveyard],
+                    library_optional: true,
                     filter: shrine(),
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 }),

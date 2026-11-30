@@ -28001,12 +28001,14 @@ impl GameState {
                 let mut include_graveyard = false;
                 let mut include_hand = false;
                 let mut include_library = true;
+                let mut library_optional = false;
                 let (who, picker_ref, filter, to) = match e {
                     Effect::Search { who, filter, to } => (who, None, filter, to),
                     Effect::SearchPickedBy { who, picker, filter, to } => {
                         (who, Some(picker), filter, to)
                     }
-                    Effect::SearchZones { who, zones, filter, to } => {
+                    Effect::SearchZones { who, zones, library_optional: opt, filter, to } => {
+                        library_optional = *opt;
                         include_graveyard = zones.contains(&Zone::Graveyard);
                         include_hand = zones.contains(&Zone::Hand);
                         include_library = zones.contains(&Zone::Library);
@@ -28055,53 +28057,6 @@ impl GameState {
                 } else {
                     filter
                 };
-                // The library-search prohibitions only bite when a library is
-                // actually being searched; a hand/graveyard-only search
-                // (Dark Supplicant with an empty library clause) goes ahead.
-                // CR 701.23 — a later pick of one "up to N" search shares the
-                // first pick's gate (`game/search_batch.rs`).
-                if include_library && let Some(go) = self.search_batch.skip_gate() {
-                    if !go {
-                        return Ok(());
-                    }
-                } else if include_library {
-                    // Shadow of Doubt — no player may search a library this turn,
-                    // so the search simply doesn't happen (CR 701.19 "can't search").
-                    // Ashiok, Dream Render — an opponent's `OpponentsCantSearchLibraries`
-                    // static stops `p` from searching their own library.
-                    // Leonin Arbiter — an unpayable search tax means the search
-                    // happens but finds nothing (CR 701.19d).
-                    let ok = !self.no_search_this_turn
-                        && !self.player_search_locked_by_opponent(p)
-                        && self.pay_search_tax(p);
-                    self.search_batch = self.search_batch.settle(ok);
-                    if !ok {
-                        return Ok(());
-                    }
-                    // CR 701.23 — `p` searched their library this turn (Archive
-                    // Trap) and the search itself is an event (Ob Nixilis).
-                    // Panglacial Wurm — cast before anything is found.
-                    self.note_library_searched(p, ctx, events);
-                }
-                // CR 701.19a — the picker (when distinct) makes the pick;
-                // the searched library is still `p`'s.
-                let picker = picker_ref
-                    .and_then(|pr| self.resolve_player(pr, ctx))
-                    .unwrap_or(p);
-                // Opposition Agent — an opponent of the searching player who
-                // controls the static controls them while they search: that
-                // seat makes the pick, and a card found in the library is
-                // exiled for it (`SearchPending::hijacked_by`).
-                let hijacked_by =
-                    if include_library { self.search_hijacker(picker) } else { None };
-                let picker = hijacked_by.unwrap_or(picker);
-                // Aven Mindcensor — an opponent's search only sees the top N.
-                let limit = if include_library {
-                    self.search_top_limit_for(p).unwrap_or(usize::MAX)
-                } else {
-                    0
-                };
-
                 // Collect candidates from the library using definition-level evaluation
                 // (cards are not on the battlefield so battlefield_find would fail).
                 // X-dependent filters concretize against the paid X (Chord of Calling).
@@ -28134,6 +28089,96 @@ impl GameState {
                     }
                     _ => filter,
                 };
+                // CR 701.23 — "search your library and/or graveyard" (Finale of
+                // Devastation, Jace's Ruse): the searcher chooses whether the
+                // library is searched; only then is it gated, taxed and shuffled.
+                if library_optional
+                    && include_library
+                    && (include_graveyard || include_hand)
+                    && !self.no_search_this_turn
+                    && !self.player_search_locked_by_opponent(p)
+                    && let Some(src) = ctx.source
+                {
+                    let elsewhere = |cards: &[crate::card::CardInstance]| {
+                        cards.iter().any(|c| self.evaluate_requirement_on_card(&filter, c, p))
+                    };
+                    let in_reach = (include_graveyard && elsewhere(&self.players[p].graveyard))
+                        || (include_hand && elsewhere(&self.players[p].hand));
+                    let searches = if self.seat_prompts(p) {
+                        let mut cursor = 0;
+                        let Some(yes) = self.ask_seat_bool(
+                            &mut cursor,
+                            p,
+                            "Search your library too?".into(),
+                            src,
+                            e,
+                            crate::decision::OptionalKind::Neutral,
+                        ) else {
+                            return Ok(());
+                        };
+                        yes
+                    } else {
+                        // Headless: settle for a find in reach elsewhere when
+                        // every match is the same card (a name search) or an
+                        // opponent's Opposition Agent would take a library find.
+                        let named = matches!(filter, crate::card::SelectionRequirement::HasName(_));
+                        !(in_reach && (named || self.search_hijacker(p).is_some()))
+                    };
+                    self.clear_answer_log();
+                    include_library = searches;
+                }
+                // The library-search prohibitions only bite when a library is
+                // actually being searched; a hand/graveyard-only search
+                // (Dark Supplicant with an empty library clause) goes ahead.
+                // CR 701.23 — a later pick of one "up to N" search shares the
+                // first pick's gate (`game/search_batch.rs`).
+                if include_library && let Some(go) = self.search_batch.skip_gate() {
+                    if !go {
+                        return Ok(());
+                    }
+                } else if include_library {
+                    // Shadow of Doubt — no player may search a library this turn,
+                    // so the search simply doesn't happen (CR 701.19 "can't search").
+                    // Ashiok, Dream Render — an opponent's `OpponentsCantSearchLibraries`
+                    // static stops `p` from searching their own library.
+                    // Leonin Arbiter — an unpayable search tax means the search
+                    // happens but finds nothing (CR 701.19d).
+                    let ok = !self.no_search_this_turn
+                        && !self.player_search_locked_by_opponent(p)
+                        && self.pay_search_tax(p);
+                    self.search_batch = self.search_batch.settle(ok);
+                    // "Search your library and/or graveyard" — a library that
+                    // can't be searched leaves the other zones searchable.
+                    if !ok && !(include_graveyard || include_hand) {
+                        return Ok(());
+                    }
+                    include_library = ok;
+                    // CR 701.23 — `p` searched their library this turn (Archive
+                    // Trap) and the search itself is an event (Ob Nixilis).
+                    // Panglacial Wurm — cast before anything is found.
+                    if ok {
+                        self.note_library_searched(p, ctx, events);
+                    }
+                }
+                // CR 701.19a — the picker (when distinct) makes the pick;
+                // the searched library is still `p`'s.
+                let picker = picker_ref
+                    .and_then(|pr| self.resolve_player(pr, ctx))
+                    .unwrap_or(p);
+                // Opposition Agent — an opponent of the searching player who
+                // controls the static controls them while they search: that
+                // seat makes the pick, and a card found in the library is
+                // exiled for it (`SearchPending::hijacked_by`).
+                let hijacked_by =
+                    if include_library { self.search_hijacker(picker) } else { None };
+                let picker = hijacked_by.unwrap_or(picker);
+                // Aven Mindcensor — an opponent's search only sees the top N.
+                let limit = if include_library {
+                    self.search_top_limit_for(p).unwrap_or(usize::MAX)
+                } else {
+                    0
+                };
+
                 let mut candidates: Vec<(crate::card::CardId, String)> = self.players[p]
                     .library
                     .iter()

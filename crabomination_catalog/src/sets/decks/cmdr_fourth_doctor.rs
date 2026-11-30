@@ -190,6 +190,7 @@ pub fn the_first_doctor() -> CardDefinition {
             etb(Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: R::HasName("TARDIS".into()),
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
@@ -1125,6 +1126,7 @@ pub fn the_five_doctors() -> CardDefinition {
                 .map(|_| Effect::SearchZones {
                     who: PlayerRef::You,
                     zones: vec![Zone::Library, Zone::Graveyard],
+                    library_optional: true,
                     filter: doctors(),
                     to: to.clone(),
                 })

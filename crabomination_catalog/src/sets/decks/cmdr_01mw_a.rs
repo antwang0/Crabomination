@@ -1167,6 +1167,7 @@ pub fn vision_quest() -> CardDefinition {
             Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: R::Artifact.and(R::Creature).and(R::ManaValueAtMostXFromCost),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },

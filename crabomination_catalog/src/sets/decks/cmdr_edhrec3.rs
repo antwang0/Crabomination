@@ -3423,6 +3423,7 @@ pub fn tale_of_momo() -> CardDefinition {
         effect: Effect::SearchZones {
             who: PlayerRef::You,
             zones: vec![crate::card::Zone::Library, crate::card::Zone::Graveyard],
+            library_optional: true,
             filter: R::Creature.and(R::HasCreatureType(CreatureType::Ally)),
             to: ZoneDest::Hand(PlayerRef::You),
         },
