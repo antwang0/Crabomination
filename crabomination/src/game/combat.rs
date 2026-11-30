@@ -3774,7 +3774,9 @@ impl GameState {
         let fs_or_ds = |kws: &[Keyword]| {
             kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike)
         };
+        let mark = events.len();
         self.resolve_combat_damage_with_filter(&computed, fs_or_ds, fs_or_ds, events)?;
+        self.log_combat_damage_sources(&events[mark..]);
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // has been dealt yet; `submit_decision` re-enters this step.
         if self.pending_decision.is_some() {
@@ -3804,7 +3806,9 @@ impl GameState {
         let regular_or_ds = |kws: &[Keyword]| {
             !kws.has_kw(&Keyword::FirstStrike) || kws.has_kw(&Keyword::DoubleStrike)
         };
+        let mark = events.len();
         self.resolve_combat_damage_with_filter(&computed, regular_or_ds, regular_or_ds, events)?;
+        self.log_combat_damage_sources(&events[mark..]);
 
         // Suspended on a `wants_ui` player's combat-damage choice — no damage
         // dealt yet; combat is not torn down. `submit_decision` re-enters.

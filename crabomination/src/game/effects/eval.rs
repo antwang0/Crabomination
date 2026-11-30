@@ -5872,8 +5872,8 @@ impl GameState {
     /// source is `cid`: what "target triggered ability you control" reads
     /// once that source has left the battlefield (a dies trigger).
     /// `R::YouControlledAsItDealtDamage`: the turn's damage log names `cid`
-    /// under `controller`; a source with no logged damage (combat damage
-    /// isn't logged) falls back to its last-known controller.
+    /// under `controller`; a source with no logged damage falls back to its
+    /// last-known controller.
     fn controlled_as_it_dealt_damage(&self, cid: CardId, controller: usize, hint: Option<&CardInstance>) -> bool {
         let mut logged = false;
         for &(seat, src, _) in &self.turn.damage_sources_this_turn {
