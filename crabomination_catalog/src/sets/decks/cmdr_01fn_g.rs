@@ -189,6 +189,7 @@ pub fn basris_aegis() -> CardDefinition {
                 body: Box::new(Effect::SearchZones {
                     who: PlayerRef::You,
                     zones: vec![Zone::Library, Zone::Graveyard],
+                    library_optional: true,
                     filter: R::HasName("Basri, Devoted Paladin".into()),
                     to: crate::effect::ZoneDest::Hand(PlayerRef::You),
                 }),

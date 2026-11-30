@@ -155,10 +155,9 @@ pub fn desert_of_the_true() -> CardDefinition {
 
 /// Gate to the Afterlife — a nontoken creature of yours dying gains 1 life,
 /// then you may loot; {2}, {T}, sacrifice it with six creature cards in your
-/// graveyard: fetch God-Pharaoh's Gift from graveyard, hand or library.
+/// graveyard: search your graveyard, hand and/or library for God-Pharaoh's Gift.
 pub fn gate_to_the_afterlife() -> CardDefinition {
     let gift = || R::HasName("God-Pharaoh's Gift".into());
-    let from = |zone| Selector::CardsInZone { who: PlayerRef::You, zone, filter: gift() };
     let to_bf = || ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
     CardDefinition {
         name: "Gate to the Afterlife",
@@ -191,14 +190,12 @@ pub fn gate_to_the_afterlife() -> CardDefinition {
                 })),
                 Value::Const(6),
             )),
-            effect: Effect::If {
-                cond: Predicate::SelectorExists(from(Zone::Graveyard)),
-                then: Box::new(Effect::Move { what: from(Zone::Graveyard), to: to_bf() }),
-                else_: Box::new(Effect::If {
-                    cond: Predicate::SelectorExists(from(Zone::Hand)),
-                    then: Box::new(Effect::Move { what: from(Zone::Hand), to: to_bf() }),
-                    else_: Box::new(Effect::Search { who: PlayerRef::You, filter: gift(), to: to_bf() }),
-                }),
+            effect: Effect::SearchZones {
+                who: PlayerRef::You,
+                zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+                library_optional: true,
+                filter: gift(),
+                to: to_bf(),
             },
             ..Default::default()
         }],

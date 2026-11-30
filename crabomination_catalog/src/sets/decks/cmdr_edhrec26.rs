@@ -347,6 +347,7 @@ pub fn kassandra_eagle_bearer() -> CardDefinition {
             etb(Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+                library_optional: false,
                 filter: R::HasName("The Spear of Leonidas".into()),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             }),

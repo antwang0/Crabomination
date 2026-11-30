@@ -901,6 +901,7 @@ fn fetch_named(name: &str) -> Effect {
     Effect::SearchZones {
         who: PlayerRef::You,
         zones: vec![crate::card::Zone::Library, crate::card::Zone::Graveyard],
+        library_optional: true,
         filter: R::HasName(name.into()),
         to: crate::effect::ZoneDest::Hand(PlayerRef::You),
     }

@@ -3011,6 +3011,7 @@ pub fn gideons_battle_cry() -> CardDefinition {
             Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: R::HasName("Gideon, the Oathsworn".into()),
                 to: ZoneDest::Hand(PlayerRef::You),
             },
@@ -4298,6 +4299,7 @@ pub fn jaces_ruse() -> CardDefinition {
             Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: R::HasName("Jace, Arcane Strategist".into()),
                 to: ZoneDest::Hand(PlayerRef::You),
             },

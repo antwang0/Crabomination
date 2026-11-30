@@ -64,8 +64,8 @@ pub fn fear_of_abduction() -> CardDefinition {
 }
 
 /// Say Its Name — {1}{G} Sorcery. Mill three, then you may return a creature or
-/// land card from your graveyard to your hand. (The three-copy graveyard combo
-/// that tutors Altanak is dropped — a niche recursion cost.)
+/// land card from your graveyard to your hand. Exile it and two more from your
+/// graveyard: search your graveyard, hand and/or library for Altanak.
 pub fn say_its_name() -> CardDefinition {
     CardDefinition {
         name: "Say Its Name",
@@ -84,14 +84,16 @@ pub fn say_its_name() -> CardDefinition {
         // "Exile this card and two other cards named Say Its Name from your
         // graveyard: Search your graveyard, hand, and/or library for a card
         // named Altanak, the Thrice-Called and put it onto the battlefield.
-        // Activate only as a sorcery." The search reads the library only.
+        // Activate only as a sorcery."
         activated_abilities: vec![ActivatedAbility {
             from_graveyard: true,
             exile_self_cost: true,
             exile_other_filter: Some((R::HasName("Say Its Name".into()), 2)),
             sorcery_speed: true,
-            effect: Effect::Search {
+            effect: Effect::SearchZones {
                 who: PlayerRef::You,
+                zones: vec![crate::card::Zone::Graveyard, crate::card::Zone::Hand, crate::card::Zone::Library],
+                library_optional: true,
                 filter: R::HasName("Altanak, the Thrice-Called".into()),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },

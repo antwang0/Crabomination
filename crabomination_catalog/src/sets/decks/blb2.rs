@@ -276,6 +276,7 @@ pub fn kastral_the_windcrested() -> CardDefinition {
                         Effect::SearchZones {
                             who: PlayerRef::You,
                             zones: vec![crate::card::Zone::Hand, crate::card::Zone::Graveyard],
+                            library_optional: false,
                             filter: R::Creature.and(R::HasCreatureType(CreatureType::Bird)),
                             to: ZoneDest::Battlefield {
                                 controller: PlayerRef::You,

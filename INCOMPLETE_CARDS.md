@@ -469,7 +469,6 @@ Open 🟡 rows (each card plays; the clause named is approximated):
 | Card | Gap |
 | --- | --- |
 | 🟡 Covenant of Minds | The top three are not revealed before the opponent chooses (they go to the graveyard unrevealed — not milled — on a decline). |
-| 🟡 Grand Master of Flowers | "Search your library and/or graveyard" takes a graveyard Monk first and searches the library only when there is none — no choice. |
 | 🟡 Aegar, the Freezing Flame | "A spell you controlled" is read as an instant or sorcery you own (a resolved spell's controller is gone by the time the trigger checks); a spell of yours cast by an opponent, or one you stole, is misread. |
 
 ## Commander additions of session `01NkAE5B` (2026-10-20) — the approximations named
@@ -2111,7 +2110,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Touch of Moonglove | the granted "a creature it damaged dies" trigger doesn't look back (CR 603.10a) when the pumped creature dies in the same event as its victim | `GrantTriggeredAbility { EndOfTurn }` |
 | 🟡 Ib Halfheart, Goblin Tactician | the blocked Goblin deals its 4 just before it is sacrificed (the blockers leave the block map with it), and only while it is still yours | `DealDamageFrom` + `SacrificeSelected` |
 | 🟡 Nishoba Brawler | domain counts printed land types while the layers compute (CR 613.8), so a basic type a land only gains (Navigator's Compass) doesn't raise its power | `SelfBasePtFromValue { DomainCount }` |
-| 🟡 Raven Clan War-Axe | "you may search your library and/or graveyard" takes Eivor from the graveyard when one is there, else searches the library; the search can't be declined | `If(CardsInZone gy) Move else Search` |
 | ~~Master Skald~~ ✅ | fixed 2026-10-28: the exiled creature card is the controller's pick (`MoveChosen`, a cost pick) | — |
 | 🟡 Lens of Clarity | the look-at-top half is `MayLookAtOwnLibraryTop`; looking at face-down creatures you don't control isn't surfaced to the seat's view | — |
 | 🟡 Jasmine Boreal of the Seven | an *attacker's* "no abilities" reads its printed card (an anthem's keyword doesn't disqualify it); the blocker side reads granted keywords and lose-all-abilities | `GrantKeyword { CantBeBlockedBy }` filtered `HasNoAbilities` |
@@ -2168,7 +2166,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Quicksmith Spy | the artifact is chosen as it enters, not targeted, and keeps "{T}: Draw a card" while the Spy is on the battlefield under any controller | an ETB target slot for `RememberPermanentOnSource`; a control-scoped grant |
 | 🟡 Graceful Takedown | every enchanted creature you control deals its damage untargeted (the printed "any number of target enchanted creatures" is all of them); the other creature is targeted | an any-number target slot |
 | 🟡 Quicksmith Rebel | as Quicksmith Spy: the artifact is chosen as it enters, not targeted | the same ETB target slot |
-| 🟡 Liberating Combustion | "search your library and/or graveyard" takes a graveyard Chandra, Pyrogenius when there is one and searches the library only when there is none — no choice (as Grand Master of Flowers) | `search_library_and_or_graveyard` |
 | 🟡 Magma Pummeler | its "counters removed this way" trigger fires on any +1/+1 counter removal, not only the damage-prevention one | a prevention-sourced removal event |
 | 🟡 Turtle Tracks | only the caster searches ("any number of target players" — the caster would target themselves) | an any-number player target slot |
 | 🟡 Sacellum Godspeaker | always reveals every power-5+ creature card in hand | a reveal-count choice |

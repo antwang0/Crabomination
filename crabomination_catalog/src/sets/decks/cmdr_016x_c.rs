@@ -509,6 +509,7 @@ pub fn gideons_resolve() -> CardDefinition {
             body: Box::new(Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: R::HasName("Gideon, Martial Paragon".into()),
                 to: ZoneDest::Hand(PlayerRef::You),
             }),

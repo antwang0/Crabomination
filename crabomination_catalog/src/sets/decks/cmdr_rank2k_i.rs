@@ -190,6 +190,7 @@ pub fn the_hunger_tide_rises() -> CardDefinition {
                         body: Box::new(Effect::SearchZones {
                             who: PlayerRef::You,
                             zones: vec![Zone::Library, Zone::Graveyard],
+                            library_optional: true,
                             filter: R::Creature.and(R::ManaValueAtMostXFromCost),
                             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                         }),

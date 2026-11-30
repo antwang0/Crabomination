@@ -1002,6 +1002,7 @@ pub fn vraskas_scorn() -> CardDefinition {
             Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: R::HasName("Vraska, Scheming Gorgon".into()),
                 to: ZoneDest::Hand(PlayerRef::You),
             },

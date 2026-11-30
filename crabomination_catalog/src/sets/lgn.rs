@@ -2454,6 +2454,7 @@ pub fn dark_supplicant() -> CardDefinition {
             effect: Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],
+                library_optional: true,
                 filter: R::HasName("Scion of Darkness".into()),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },

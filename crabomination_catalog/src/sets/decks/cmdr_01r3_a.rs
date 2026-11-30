@@ -313,6 +313,7 @@ pub fn invasion_of_arcavios() -> CardDefinition {
             effect: Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Library, Zone::Graveyard],
+                library_optional: true,
                 filter: spell(),
                 to: ZoneDest::Hand(PlayerRef::You),
             },

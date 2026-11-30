@@ -1180,6 +1180,7 @@ pub fn agency_outfitter() -> CardDefinition {
                         crate::card::Zone::Hand,
                         crate::card::Zone::Library,
                     ],
+                    library_optional: true,
                     filter: R::HasName(n.into()),
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 })
