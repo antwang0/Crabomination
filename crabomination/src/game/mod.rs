@@ -2508,6 +2508,11 @@ pub struct ResolutionScratch {
     /// it stays combat damage (CR 614.9). Written only on a reroute.
     #[serde(skip)]
     pub(crate) in_combat_redirect: bool,
+    /// CR 113.7a — the resolving ability's (source, controller) when that
+    /// source has left the battlefield (Mogg Fanatic sacrificed, a dies
+    /// trigger): its damage is still from that source. Written only then.
+    #[serde(skip)]
+    pub(crate) resolving_ability_source: Option<(CardId, usize)>,
     /// CR 603.3d — a prompting seat's targeted self-death trigger that fired
     /// mid-resolution, held until the resolution ends so its controller names
     /// the targets (`resolve_top_of_stack` drains it). Empty in bot play.
@@ -9945,7 +9950,7 @@ impl GameState {
             self.computed_permanent(s).map(|cp| cp.controller).or_else(|| {
                 match &self.scratch.resolving_source {
                     Some((id, caster, _, _)) if *id == s => Some(*caster),
-                    _ => None,
+                    _ => self.resolving_ability_controller(s),
                 }
             })
         }) else {
@@ -9995,7 +10000,7 @@ impl GameState {
             self.computed_permanent(s).map(|cp| cp.controller).or_else(|| {
                 match &self.scratch.resolving_source {
                     Some((id, caster, _, _)) if *id == s => Some(*caster),
-                    _ => None,
+                    _ => self.resolving_ability_controller(s),
                 }
             })
         }) else {
@@ -10520,7 +10525,9 @@ impl GameState {
                     Some((id, caster, colors, _)) if *id == s => {
                         Some((*caster, colors.clone()))
                     }
-                    _ => None,
+                    _ => self.resolving_ability_controller(s).zip(
+                        self.resolving_ability_card(s).map(|c| c.definition.printed_colors()),
+                    ),
                 })
         });
         let mut amount = amount;
@@ -11148,9 +11155,25 @@ impl GameState {
         self.computed_permanent(id).map(|cp| cp.controller).or_else(|| {
             match &self.scratch.resolving_source {
                 Some((sid, caster, _, _)) if *sid == id => Some(*caster),
-                _ => None,
+                _ => self.resolving_ability_controller(id),
             }
         })
+    }
+
+    /// CR 113.7a — the controller of the resolving ability whose source `id`
+    /// left the battlefield (`ResolutionScratch::resolving_ability_source`).
+    pub(crate) fn resolving_ability_controller(&self, id: crate::card::CardId) -> Option<usize> {
+        match self.scratch.resolving_ability_source {
+            Some((sid, ctrl)) if sid == id => Some(ctrl),
+            _ => None,
+        }
+    }
+
+    /// CR 113.7a / 608.2h — that source as it last existed: its
+    /// leaves-the-battlefield snapshot, else the card where it is now.
+    pub(crate) fn resolving_ability_card(&self, id: crate::card::CardId) -> Option<&CardInstance> {
+        self.resolving_ability_controller(id)?;
+        self.leaves_bf_lki.get(&id).or_else(|| self.find_card_anywhere(id))
     }
 
     /// True when `viewer` may see `owner`'s hand — either because they looked
@@ -19388,7 +19411,9 @@ impl GameState {
         let src_printed = self.battlefield_find(source);
         // A resolving spell is on no battlefield: its printed definition.
         let src_def: Option<&crate::card::CardDefinition> =
-            src_printed.map(|c| &**c.definition).or_else(|| self.resolving_spell_def(source));
+            src_printed.map(|c| &**c.definition).or_else(|| self.resolving_spell_def(source)).or_else(|| {
+                self.resolving_ability_card(source).map(|c| &**c.definition)
+            });
         let src_colors: crate::mana::ColorSet = src_cp
             .map(|c| c.colors)
             .unwrap_or_else(|| src_def.map(|d| d.cost.color_set()).unwrap_or_default());
@@ -32958,11 +32983,23 @@ impl GameState {
         }
         ctx.mana_spent = mana_spent;
         ctx.event_amount = event_amount;
-        if resuming {
-            self.resolve_effect_resumed_into(&effect, &ctx, out)?;
+        // CR 113.7a — a source off the battlefield still sources this
+        // ability's damage; stamped only then (a guarded scratch write).
+        let off_bf = self.battlefield.find_by_id(source).is_none();
+        let prev_src = if off_bf {
+            self.scratch.resolving_ability_source.replace((source, controller))
         } else {
-            self.resolve_effect_into(&effect, &ctx, out)?;
+            None
+        };
+        let res = if resuming {
+            self.resolve_effect_resumed_into(&effect, &ctx, out)
+        } else {
+            self.resolve_effect_into(&effect, &ctx, out)
+        };
+        if off_bf {
+            self.scratch.resolving_ability_source = prev_src;
         }
+        res?;
         if self.drop_pending_choices_if_game_over() {
             return Ok(());
         }
