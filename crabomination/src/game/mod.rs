@@ -7168,6 +7168,15 @@ impl GameState {
         c.meld_parts.iter().chain(c.mutate_stack.iter()).map(|part| part.id).find(|&c| designated(c))
     }
 
+    /// [`Self::is_commander`] for an instance already in hand: reads its own
+    /// meld / merge parts instead of finding it on the battlefield (a
+    /// per-candidate board scan on a ~1,000-permanent board, PERF `modern_decks` eighth).
+    pub fn is_commander_instance(&self, card: &crate::card::CardInstance) -> bool {
+        let designated = |c: crate::card::CardId| self.players.iter().any(|p| p.commanders.contains(&c));
+        designated(card.id)
+            || card.meld_parts.iter().chain(card.mutate_stack.iter()).any(|part| designated(part.id))
+    }
+
     /// Whether the battlefield object `id` is one of `seat`'s own commanders,
     /// directly or as a meld or merge component (CR 903.3b / 903.3c).
     pub fn is_own_commander_object(&self, seat: usize, id: crate::card::CardId) -> bool {
@@ -27674,7 +27683,7 @@ impl GameState {
             return hama;
         }
         let commanders = mine
-            .filter(|c| c.owner == owner && self.is_commander(c.id) && self.computed_is_creature(c))
+            .filter(|c| c.owner == owner && self.is_commander_instance(c) && self.computed_is_creature(c))
             .count();
         hama + grants * commanders
     }
