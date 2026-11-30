@@ -1778,13 +1778,13 @@ pub fn eclipsed_kithkin() -> CardDefinition {
 /// (CR 120.10 / 120.4a, combat or not), if a Giant, Wizard or spell you
 /// controlled dealt damage to it this turn, draw a card.
 pub fn aegar_the_freezing_flame() -> CardDefinition {
-    // A resolved spell sits in its owner's graveyard by the time the event
-    // dispatches, past any "controlled" read: the caster of an instant or
-    // sorcery is its owner bar a stolen cast.
+    // "you controlled" is read as the damage was dealt: a resolved spell's
+    // caster, not its owner (a stolen or borrowed cast).
     let mine = R::HasCreatureType(CreatureType::Giant)
         .or(R::HasCreatureType(CreatureType::Wizard))
-        .and(R::ControlledByYou)
-        .or(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::OwnedByYou));
+        .or(R::HasCardType(CardType::Instant))
+        .or(R::HasCardType(CardType::Sorcery))
+        .and(R::YouControlledAsItDealtDamage);
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {

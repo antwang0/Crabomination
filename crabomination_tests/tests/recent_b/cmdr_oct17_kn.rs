@@ -781,6 +781,36 @@ fn kumano_faces_kakkazan_pings_each_opponent() {
     assert_eq!(g.players[2].life, life[2] - 1);
 }
 
+/// Kumano's Etching exiles a creature our resolved Bolt dealt damage to (the
+/// spell's caster, read as it dealt the damage), not one another seat burned.
+#[test]
+fn kumanos_etching_exiles_what_our_spell_damaged() {
+    let mut g = pod(3);
+    let saga = g.add_card_to_battlefield(0, catalog::kumano_faces_kakkazan());
+    let mut evs = Vec::new();
+    g.transform_permanent(saga, &mut evs);
+    let burn = |g: &mut GameState, seat: usize| {
+        let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let bolt = g.add_card_to_hand(seat, catalog::lightning_bolt());
+        g.players[seat].mana_pool.add(Color::Red, 1);
+        g.priority.player_with_priority = seat;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Permanent(bears)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("bolt");
+        drain_stack(g);
+        bears
+    };
+    let ours = burn(&mut g, 0);
+    assert!(g.exile.iter().any(|c| c.id == ours), "our Bolt's victim is exiled");
+    let theirs = burn(&mut g, 2);
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == theirs), "another seat's victim dies");
+}
+
 /// Kicked In Thrall to the Pit sacrifices the stolen creature at the end step.
 #[test]
 fn in_thrall_to_the_pit_kicked_sacrifices_at_end_step() {

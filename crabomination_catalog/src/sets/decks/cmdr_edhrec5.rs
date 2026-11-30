@@ -1726,7 +1726,7 @@ pub fn shelob_child_of_ungoliant() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::OtherThanSource.and(R::DamagedThisTurnByMatching(Box::new(spider().and(R::ControlledByYou)))),
+                filter: R::OtherThanSource.and(R::DamagedThisTurnByMatching(Box::new(spider().and(R::YouControlledAsItDealtDamage)))),
             }),
             effect: Effect::Seq(vec![
                 Effect::CreateTokenCopyOf {
