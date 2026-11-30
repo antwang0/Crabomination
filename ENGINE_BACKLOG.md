@@ -619,6 +619,34 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-30 (Commander run, `modern_decks` twelfth) — rerouted combat damage, and the funnel arms combat never read
+
+No seats; 6,366 as before. The eleventh run's lead (paired walkers: `deal_damage_to_from` vs the combat resolver), taken
+to the end of its class.
+- ✅ **Rerouted combat damage stays combat damage** (CR 614.9). `GameState::in_combat_redirect` (transient) is read by
+  the funnel: `DamageDealt { combat }` carries it, the noncombat-only arms skip it (The Wanderer, Mark of Asylum, Purity,
+  Solphim, Taii Wakeen, Stormwild Capridor, Ojer Axonil, the +N bonuses, Temple of Power), the per-source tallies are left
+  to `log_combat_damage_sources`, and the combat trigger sets fire (`fire_combat_damage_to_player_triggers`,
+  `fire_redirected_combat_damage_to_{creature,noncreature}_triggers`). Callers pre-scale once: **the Link's damage was
+  re-scaled by the funnel** (2 → 4 → 8 under Furnace of Rath, CR 614.5). `deal_rerouted_combat_damage` credits commander
+  damage, the monarch and the initiative on whichever player the damage lands.
+- ✅ **Desperate Gambit's double never met combat damage**: `attached_combat_damage_doubling` (every combat site's common
+  step) applies one doubling per Gambit; `consume_combat_damage_doubles` spends them per batch.
+- ✅ **Funnel arms combat never read** (probed by test, all five dead in combat): Kiora / Dovin's damage lock (now in
+  `combat_damage_prevented_to_self` / `_from`), the next-damage redirect (Jade Monolith, Kor Chant, Glarecaster,
+  Mirrorwood Treefolk) and Blood of the Martyr (a combat hit meeting one is dealt through the funnel as rerouted combat
+  damage, `combat_damage_meets_funnel_redirect`), Eye for an Eye (mirrored on a combat hit to a player). Blood of the
+  Martyr's headless "may" takes damage only for its controller's creatures (the sacred
+  `cr_614_9_creature_damage_redirect_applies_once` moved its bear to the martyr's side; its point is unchanged).
+- OPEN (read, not built): Martyrs of Korlis (artifact damage to its controller → itself) is still funnel-only — combat hits
+  from artifact creatures skip it (0 seats); Blood of the Martyr is whole-turn rather than once per creature;
+  the combat resolver fires a rerouted hit's triggers inline, not with the step's CR 510.2 batch.
+- ✅ An attacked planeswalker / battle reads its own combat-prevention (`combat_damage_prevented_to_self` in
+  `prevent_combat_to_target`): a Kiora-locked walker took combat damage.
+- Tests `cr_recent124` (ten: CR 614.9, 614.5, 614.1, 615, 726.2). Sweep 29940 × 2..8 × 1,000 at `3b1d91057` (release):
+  0 panics, 4 undecided — 2 CR 104.4a draws, a Ghastly Mimicry + Mondrak, Glory Dominus exponential (960 token Mondraks
+  in 24 turns, legal: `--seats 2 --pod-decks 988,4960 --seed 29940 --first 906`), a Samwise Food-engine cap.
+
 ## FIXED 2026-11-30 (Commander run, `modern_decks` eleventh) — "a source you controlled", combat damage's missing tallies
 
 No seats; 6,366 as before (Dune still `not_legal`). Residual-free decks 6,075 → 6,078 / 6,366 (Aegar's three).
