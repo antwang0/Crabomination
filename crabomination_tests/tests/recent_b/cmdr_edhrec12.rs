@@ -111,6 +111,23 @@ fn primal_surge_keeps_putting_permanents() {
     assert_eq!(g.players[0].library.len(), 1, "the bear under the Bolt stays");
 }
 
+/// Bug fix (pod 29920 × 4 game 986, a 12 GB probe): each pass reads only the
+/// card it exiled — `LastMoved` kept every earlier card and re-moving them
+/// doubled it per pass, so a long run of permanents exhausted memory.
+#[test]
+fn primal_surge_runs_a_long_streak_in_linear_space() {
+    let mut g = pod(2);
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); 64]));
+    for _ in 0..48 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    let s = g.add_card_to_hand(0, catalog::primal_surge());
+    cast(&mut g, s, &[]).expect("cast");
+    let forests = g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == "Forest").count();
+    assert_eq!(forests, 48);
+    assert!(g.players[0].library.is_empty());
+}
+
 /// Primal Surge for a prompting seat: "if you do, repeat this process" is no
 /// ask of its own — each card asks "put it?" once, and the process resumes
 /// after every answer.
