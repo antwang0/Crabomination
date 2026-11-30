@@ -208,7 +208,7 @@ pub fn abstract_performance() -> CardDefinition {
         cost: cost(&[generic(5), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::FaceDownFaceUpPiles { count: 4 },
+            Effect::FaceDownFaceUpPiles { count: 4, caster_turns_up: false },
             Effect::CastAnyOrderWithoutPaying {
                 what: kept(),
                 source_zone: Zone::Exile,
