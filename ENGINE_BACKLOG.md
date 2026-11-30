@@ -619,6 +619,48 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-11-30 (Commander run, `modern_decks` eighth) — the Dune singles, three primitives, Hostile Negotiations
+
+No seats; 6,366 seats as before. Residual-free decks 6,062 → 6,065 / 6,366 (Hostile Negotiations' three).
+- ✅ **The Secret Lair Dune commanders are not Commander-legal.** Their EDHREC averages (fetched 2026-11-30, release day)
+  were each one or two cards short; all eight cards are written (`decks::cmdr_dune`: Princess Irulan Corrino, Paul
+  Atreides, Reverend Mother Jessica, Padishah Emperor Shaddam IV, Chani, Shai-Hulud, Mohiam, Nix) and each average now
+  reads 0 missing, but Scryfall's `legalities.commander` is `not_legal` for every Dune card (Nix is legal), so none is
+  seated. ⚠ Recheck legality before seating them: `edhrec_deck.py <slug>` then `seat_decks.py`.
+- ✅ **The legal singles lane is closed.** `edhrec_scan_top.py` over 6,800 commanders (cache rebuilt 2026-11-30): the
+  only zero-gap unseated rows are the six Dune decks and La'An Noonien-Singh (seated; the apostrophe slug false
+  positive); every one- to six-card-short row is `not_legal` (Unfinity, Secret Lair, Mystery Booster, Alchemy-only).
+  New legal commanders arrive only with a new set.
+- ✅ Primitives: `R::HasGreatestPowerAmong(inner)` (across controllers — Shaddam's "greatest power among creatures your
+  opponents control"; `HasGreatestPowerAmongControlled` is per controller), `R::SpellNoManaSpent` (Nix's rulings:
+  free casts, {0} costs, copies; the condition is read on resolution, any spell is a legal target),
+  `Value::PlayersWithPermanentsDestroyedThisResolution` (Shai-Hulud). Reverend Mother Jessica's prowess twice is two
+  `prowess()` triggers (CR 702.108b). Mohiam's look-and-mill rides `LookTopMayPayLifeToBin` at 0 life (auto seats
+  always bin).
+- ✅ **Hostile Negotiations (CR 608.2d):** `FaceDownFaceUpPiles { caster_turns_up }` — a prompting / scripted caster
+  turns either pile face up before the chooser is asked; headless keeps the second pile up (bot play and traces
+  unchanged). Regression `hostile_negotiations_caster_turns_a_pile_face_up`. INCOMPLETE row closed.
+- Read, not built: Portal Manipulator (a player slot plus "any number of target attacking creatures their opponents
+  control" — a cross-slot run, a per-creature redirect and a bot pick for which attackers; 4 decks); the prompting
+  Aura-token host (UI seats only); the `requires_target` slot-0 census (not a gate).
+- Sweeps (release `ed5c21518`, `--pod-random`): 29860 × 2..8 × 1,000 — 7,000 games, 0 panics, 9 undecided (6 CR 104.4a
+  draws, 3 board caps: Scute Swarm 636 copies with 5,088 landfall triggers queued; 952 Insects under Doubling Season —
+  that game takes 141 s single-threaded; a 989-permanent token board). Closing gates: TODO's Commander NEXT item 5.
+
+## The Commander NEXT's lines as `modern_decks` (eighth run) found them (moved verbatim, 2026-11-30)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it** — the seventh run and the sixth's close both fixed Cracked Earth Technique and Lethal Exploit.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles.** Release in a scratchpad worktree with its own `CARGO_TARGET_DIR` (16-26 min on this box). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`. Workspace clippy is ~80 min and leaves the test binaries to rebuild — run it last. A debug test build beside a release build fits in memory at `--build-jobs 2`.
+3. **State (2026-11-29, `modern_decks` seventh): 6,366 seats, no new ones; 6,062 / 6,366 residual-free (6,026 at the start).** Commander rules: every FEATURE_ROADMAP Commander-status row ✅ (Cryptic Spires' deck-building circle closed this run). This run: a pod stall (a Reckoner board's becomes-target fan-out — the stack-item guard), `CardDefinition::x_max`, CR 603.2c batched counter kinds, `SacrificeAnyNumber` on `sacrifice_one`, `SearchSplitWithOpponent` asks both seats, 21 residuals. Detail: ENGINE_BACKLOG `modern_decks` seventh.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); `scripts/random_pods.sh` with `MIN=<first new seat>` fuzzes new seats. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=0` finds a slow decision. **A block that never returns is a stall:** its worker thread is named `pod-<first game>` (`gdb -p PID -batch -ex "info threads"`), bisect with `--first F --games N --threads 8`, then `--first I --games 1` under `timeout 20`.
+5. **Gates at `b014163d6`:** suite 29,824 / 0 / 14 strict; `--bench` 196,176 and cube / sos / sealed identical; `bench_ab` noise; closing sweep 29850 × 2..8 × 1,000: 0 panics, 1 / 7,000 undecided. Workspace clippy (`--exclude crabomination_client --all-targets`) 0. **Next seed 29860** (29810, 29830-29831, 29840, 29850 spent).
+6. **Next decks:** rerun the singles scan **after 2026-11-30** for the Secret Lair Dune commanders (Irulan, Paul, Jessica, Shaddam, Chani + Shai-Hulud, Mohiam + Nix). Zero-gap pairs stay unseated by convention. Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. **Next rules leads:** a prompting seat isn't asked an Aura token's host; the `requires_target` ⇒ slot-0 census's ~48 non-gated bodies (ENGINE_BACKLOG sixth); the answer-log gate's `LOG_ARMS` is a curated 67 of the regenerator's 118 arms (the rest flood it with conditional askers — split "asks always" from "asks sometimes" before widening it).
+8. **Residual lane:** `scripts/pod_residuals.py --rank` — the top rows are exposure-only (Battletide Alchemist, Mikey & Don, Obsidian Battle-Axe, Invasion of Ikoria, Wonder Man, Primal Surge). Real-play left: Portal Manipulator (targeted attackers at trigger time), Hostile Negotiations (the face-up pile), Divergent Equation (SOS pool). ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+9. **Stall / perf leads (Commander only):** the undecided residue is CR 104.4a/b draws and mandatory token engines (Koma + Sakashima, Scute Swarm + Authority of the Consuls — a 42 s 6-seat game, decided); counter placement walks the board ~8× per recipient under the loop probe (PERF candidate).
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`). `audit_panics` 10 bare, all ML / offline. `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads — use `computed_is_creature`.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` seventh).
+
 ## FIXED 2026-11-29 (Commander run, `modern_decks` seventh, `01WRuXc2os`) — a pod stall, two primitives, 21 residuals
 
 No seats; residual-free decks 6,026 → 6,062 / 6,366 (`pod_residuals.py --summary`, the concurrent sixth run's closers
