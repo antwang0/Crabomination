@@ -4676,6 +4676,8 @@ fn zar_ojanen_domain_package() {
     let lts = g.computed_permanent(f).unwrap().subtypes().land_types.clone();
     assert_eq!(lts.len(), 2, "the Forest gained a basic type it lacked: {lts:?}");
     assert!(!lts.contains(&crabomination::card::LandType::Plains), "not one already there");
+    // CR 613.8 — the layer-7a domain count sees the layer-4 type the Forest gained.
+    assert_eq!(pt(&g, nb).0, 3, "domain counts a gained basic type");
     let zar = ready(&mut g, 0, catalog::zar_ojanen_scion_of_efrava());
     let elf = ready(&mut g, 0, catalog::llanowar_elves());
     declare(&mut g, vec![(zar, 1)]);

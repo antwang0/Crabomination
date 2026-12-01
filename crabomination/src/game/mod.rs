@@ -17804,42 +17804,6 @@ impl GameState {
         }
         // CR 702.87 — Level up: the band matching the creature's level-counter
         // count sets its base P/T (layer 7a CDA) and grants its keywords.
-        // CR 604.3 — `SelfBasePtFromValue`: a state-driven CDA on the source's
-        // own base P/T (Ixidron's "equal to the number of face-down creatures").
-        let before = all_effects.len();
-        if sa_open(sa_mask, gs::SELF_BASE_PT_FROM_VALUE) {
-            for &(card, bits) in &sa_cards {
-                if !sa_open(bits, gs::SELF_BASE_PT_FROM_VALUE) {
-                    continue;
-                }
-                for sa in &card.definition.static_abilities {
-                    let crate::effect::StaticEffect::SelfBasePtFromValue { power, toughness } =
-                        &sa.effect
-                    else {
-                        continue;
-                    };
-                    let ctx = crate::game::effects::EffectContext::for_ability(
-                        card.id,
-                        card.controller,
-                        None,
-                    );
-                    let (p, t) = (
-                        self.evaluate_value(power, &ctx),
-                        self.evaluate_value(toughness, &ctx),
-                    );
-                    all_effects.push(ContinuousEffect {
-                        timestamp: card.object_timestamp(),
-                        source: card.id,
-                        affected: AffectedPermanents::Source,
-                        layer: Layer::L7PowerTough,
-                        sublayer: Some(PtSublayer::CharDefining),
-                        duration: EffectDuration::WhileSourceOnBattlefield,
-                        modification: Modification::SetPowerToughness(p, t),
-                    });
-                }
-            }
-        }
-        sa_audit(sa_mask, gs::SELF_BASE_PT_FROM_VALUE, before, all_effects.len());
         // Porcelain Gallery — the live-magnitude `SetBasePtForFilter`: both
         // sides are `Value`s evaluated against the static's source each pass.
         let before = all_effects.len();
@@ -18276,13 +18240,15 @@ impl GameState {
         // **They are last in this function, and that is the whole design.**
         // `all_effects` is sorted by layer at *apply* time, so "everything below
         // layer 7 is in the buffer" holds only because nothing after this pushes.
-        // Keep them here. `PumpPTByValue` joins them for its count. Within the four,
-        // an earlier one's pushes are *not* visible to a later one (one snapshot) —
+        // Keep them here. `PumpPTByValue` and `SelfBasePtFromValue` join them for
+        // their counts. Within the five, an earlier one's pushes are *not*
+        // visible to a later one (one snapshot) —
         // the genuinely ambiguous case CR 613.8 leaves to dependency ordering.
         let _phase_two = (sa_open(sa_mask, gs::PUMP_SELF_IF)
             || sa_open(sa_mask, gs::SET_BASE_PT_IF)
             || sa_open(sa_mask, gs::GRANT_PUMP_SELF_IF)
-            || sa_open(sa_mask, gs::PUMP_PT_BY_VALUE))
+            || sa_open(sa_mask, gs::PUMP_PT_BY_VALUE)
+            || sa_open(sa_mask, gs::SELF_BASE_PT_FROM_VALUE))
         .then(|| gather_partial::install(&all_effects));
         // "[Creatures the selector picks] get +X/+Y" with live Values
         // (`StaticEffect::PumpPTByValue`) — Meishin's hand-sized shrink. In
@@ -18332,6 +18298,44 @@ impl GameState {
             }
         }
         sa_audit(sa_mask, gs::PUMP_PT_BY_VALUE, before, all_effects.len());
+        // CR 604.3 — `SelfBasePtFromValue`: a state-driven CDA on the source's
+        // own base P/T (Ixidron's "equal to the number of face-down creatures").
+        // Phase two (CR 613.8): its count sees layer-4 type changes — Nishoba
+        // Brawler's domain counts a basic type a land only gains.
+        let before = all_effects.len();
+        if sa_open(sa_mask, gs::SELF_BASE_PT_FROM_VALUE) {
+            for &(card, bits) in &sa_cards {
+                if !sa_open(bits, gs::SELF_BASE_PT_FROM_VALUE) {
+                    continue;
+                }
+                for sa in &card.definition.static_abilities {
+                    let crate::effect::StaticEffect::SelfBasePtFromValue { power, toughness } =
+                        &sa.effect
+                    else {
+                        continue;
+                    };
+                    let ctx = crate::game::effects::EffectContext::for_ability(
+                        card.id,
+                        card.controller,
+                        None,
+                    );
+                    let (p, t) = (
+                        self.evaluate_value(power, &ctx),
+                        self.evaluate_value(toughness, &ctx),
+                    );
+                    all_effects.push(ContinuousEffect {
+                        timestamp: card.object_timestamp(),
+                        source: card.id,
+                        affected: AffectedPermanents::Source,
+                        layer: Layer::L7PowerTough,
+                        sublayer: Some(PtSublayer::CharDefining),
+                        duration: EffectDuration::WhileSourceOnBattlefield,
+                        modification: Modification::SetPowerToughness(p, t),
+                    });
+                }
+            }
+        }
+        sa_audit(sa_mask, gs::SELF_BASE_PT_FROM_VALUE, before, all_effects.len());
         // "As long as [condition], this creature gets +P/+T and has [keyword]."
         // (`StaticEffect::PumpSelfIf`) — evaluate the gating predicate live
         // against the source and, while it holds, emit a layer-7 pump plus an
