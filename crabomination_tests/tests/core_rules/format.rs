@@ -84,6 +84,23 @@ fn color_identity_unions_mdfc_back_face_per_cr_903_4d() {
     assert_eq!(id.len(), 2);
 }
 
+/// CR 903.4e — an adventurer card's alternative characteristics count toward
+/// its color identity: the adventure half's pips join the creature's.
+#[test]
+fn cr_903_4e_an_adventure_half_adds_its_colors_to_the_identity() {
+    use crabomination::mana::Color::*;
+    for (def, want) in [
+        (catalog::callous_sell_sword(), vec![Black, Red]),
+        (catalog::elusive_otter(), vec![Blue, Green]),
+        (catalog::the_arkenstone(), vec![White]),
+        (catalog::stonehide_ancient(), vec![Blue, Red, Green]),
+    ] {
+        let id = color_identity(&def);
+        assert_eq!(id.len() as usize, want.len(), "{}", def.name);
+        assert!(want.iter().all(|c| id.contains(*c)), "{}", def.name);
+    }
+}
+
 #[test]
 fn basic_lands_are_unlimited() {
     // 100 basic forests: valid in Standard (no max deck size) and Commander.

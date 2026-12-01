@@ -395,8 +395,8 @@ fn the_book_of_exalted_deeds_makes_an_angel_after_three_life() {
     assert!(g.battlefield.iter().any(|c| c.is_token && c.definition.name == "Angel"));
 }
 
-/// CR 903.9b — Brisela bounced: its cards go to hand one by one, and the
-/// commander card may take the command-zone replacement; Bruna goes to hand.
+/// CR 903.9b / 903.9c — Brisela bounced: its cards go to hand one by one, and
+/// the commander card may take the command-zone replacement; Bruna goes to hand.
 #[test]
 fn a_bounced_melded_commander_can_go_home() {
     let mut g = main_phase(2);
