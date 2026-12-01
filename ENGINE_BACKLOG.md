@@ -619,6 +619,26 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-01 (Commander run, `modern_decks` fourteenth) — cast vs put onto the battlefield
+
+No seats; 6,366 as before. The paired-path lane, cast vs non-cast entry: a cast stamps ~40 fields on its card (alternative
+cost, X, mana spent and its kinds, cast zone, kicker, gift, bargain, buyback, …) and only a handful were cleared on a zone
+change (`kicked` / `kick_count`, the `cast_from_*` group on leaving the battlefield). The rest followed the card forever.
+- ✅ `cast_history!` (card.rs) — one field list; `CardInstance::forget_cast_history` (guarded probe, no CoW write on a clean
+  card) runs in `place_card_in_dest` (every destination), `route_to_graveyard` (countered / resolved spells),
+  `forget_spell_choices` (so `leave_battlefield_state`, hand / library / command moves), `on_left_battlefield` and
+  `enter_as_new_object` (every non-cast entry). Found by probe, each dead before: **an evoked Mulldrifter regrown and
+  hard-cast was sacrificed again; a dashed creature hard-cast later bounced again; a blitzed one was sacrificed again**;
+  a reanimated Dune Drifter kept its X; a reanimated Astelli Reclaimer kept its mana spent; a countered Patched Plaything
+  reanimated kept "cast from your hand".
+- ✅ **An off-battlefield ability source's granted damage keywords** (the thirteenth's OPEN): `lki_clone` bakes lifelink,
+  deathtouch, infect and wither a grant gave the permanent (Basilisk Collar on a sacrificed Mogg Fanatic), gated on
+  `keyword_grant_in_scope` / an EOT grant.
+- Tests `core_rules::cr_recent126` (seven: CR 400.7, 702.74a, 702.109a, 702.152a, 107.3m, 601.2h, 113.7a).
+- OPEN (read, not built): granted *colors* of an off-battlefield source (`printed_colors()` in the funnel's protection /
+  Sulfuric Vapors reads); `split_cast`, `cast_as_prototype`, `entered_by_cast` stay with their own paths (not in the list);
+  a rerouted combat hit's triggers still fire inline, not in the CR 510.2 batch.
+
 ## FIXED 2026-11-30 (Commander run, `modern_decks` thirteenth) — an ability whose source left the battlefield
 
 No seats; 6,366 as before. The paired-path lane, spell vs ability resolution: a resolving **spell** is stamped
