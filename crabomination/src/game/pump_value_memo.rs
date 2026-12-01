@@ -41,9 +41,12 @@ fn req_controller_only(r: &R) -> bool {
     }
 }
 
+/// One memoized answer: `(power, toughness, controller, (p, t))`.
+type Entry<'a> = (&'a Value, &'a Value, usize, (i32, i32));
+
 /// One gather's answers: `(power, toughness, controller) -> (p, t)`.
 #[derive(Default)]
-pub(crate) struct PumpValueMemo<'a>(smallvec::SmallVec<[(&'a Value, &'a Value, usize, (i32, i32)); 4]>);
+pub(crate) struct PumpValueMemo<'a>(smallvec::SmallVec<[Entry<'a>; 4]>);
 
 impl<'a> PumpValueMemo<'a> {
     /// The memoized pair, else `eval`'s (stored when both values qualify).

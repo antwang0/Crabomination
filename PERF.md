@@ -3136,6 +3136,21 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-01 (Commander run, `modern_decks` fifteenth) — guardrail; left-source identity, a PumpPTByValue memo
+
+Touched shared paths: `lki_clone` (every dying permanent) gains one `card_color_change_unscoped` walk; the layer
+gather's `PumpPTByValue` pass gains a per-gather memo (`game/pump_value_memo.rs`; a shape check per source, exact).
+`release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 613.0 / 0 stalls at a9bd2dbb1 — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 307.3 (10e822086) / 323.0 (a9bd2dbb1) games/s (single runs, box noise)
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 — identical
+pods             --pod-random 29990 x 2..8 x 1,000 at 10e822086: the 4-seat block never returned (game 99, ~300
+                 Improvised Arsenal copies, ~18 s a decision; killed at 786 s). At a9bd2dbb1: game 99 alone 32 s;
+                 0 panics, 7 undecided (6 CR 104.4a draws, 1 board cap); wall 5 / 12 / 54 / 56 / 38 / 58 / 102 s
+```
+
 ### 2026-12-01 (Commander run, `modern_decks` fourteenth) — guardrail; cast history, LKI granted keywords
 
 Touched shared paths: `place_card_in_dest`, `route_to_graveyard`, `on_left_battlefield`, `forget_spell_choices` and
@@ -21119,6 +21134,14 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-01 (`modern_decks` fifteenth) — SBA's per-creature second layer pass inside sink sims (Commander only)
+
+`--commander --pod-random --seats 7 --seed 30000 --first 297 --games 1 --threads 1`, `release` (`a9bd2dbb1`):
+**137.9 s** for 10,795 actions (decided). 6 gdb samples, all `main_phase_sinks` → `evaluate_action_sequence` →
+`settle_to_quiescence` → `check_state_based_actions_pass` → `compute_battlefield_creatures` →
+`compute_permanent_second_pass` → `affected_includes_gated`: a CR 613.8 gated effect re-runs pass two for every creature
+on every SBA pass of every sim step. Lead: price the gated-effect count on this board first (`CRAB_POD_TRACE=0`).
 
 ### 2026-11-30 (`modern_decks` ninth) — a 2-seat 30 s decided game in the bot's main-phase sinks (Commander only)
 
