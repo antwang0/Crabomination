@@ -49750,8 +49750,7 @@ impl GameState {
         if let Some(cp) = self.battlefield_find(src).and_then(|_| self.computed_permanent(src)) {
             return cp.colors.contains(color);
         }
-        self.resolving_ability_card(src)
-            .or_else(|| self.find_card_anywhere(src))
+        self.offboard_source(src)
             .map(|c| c.definition.printed_color_set())
             .or_else(|| self.resolving_spell_def(src).map(|d| d.printed_color_set()))
             .is_some_and(|set| set.contains(color))
@@ -49764,8 +49763,7 @@ impl GameState {
             return cp.colors.iter().collect();
         }
         // CR 113.7a — an ability whose source left reads its LKI.
-        self.resolving_ability_card(src)
-            .or_else(|| self.find_card_anywhere(src))
+        self.offboard_source(src)
             .map(|c| c.definition.printed_colors())
             .or_else(|| self.resolving_spell_def(src).map(|d| d.printed_colors()))
             .unwrap_or_default()

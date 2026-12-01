@@ -619,6 +619,29 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-01 (Commander run, `modern_decks` fifteenth) — a left source's identity, object colors vs pips
+
+No seats; 6,366 as before. The paired-path lane, a left ability source vs a resolving spell vs a permanent (CR 113.7a,
+608.2h), plus the CR 105.2 class it turned up (an object's colors read off its cost's pips).
+- ✅ **The thirteenth's left-source arm made a sacrificed source a spell**: `scale_damage_to`'s spell-only statics
+  (Sulfuric Vapors, Pyromancer's Gauntlet's spell half, Benevolent Unicorn, Rem Karolus) took any off-battlefield
+  source with an identity; now gated on `scratch.resolving_source`. Disciples of the Inferno's noncreature bonus read a
+  left creature as noncreature (`offboard_source_is_creature`). The Gauntlet's planeswalker half meets a walker its own
+  loyalty cost killed.
+- ✅ `lki_clone` bakes computed colors (`color_override`, gated on `card_color_change_unscoped`); `offboard_source`
+  (LKI, else the card) backs `source_colors` / `source_has_color`, the shield refund color, source-filtered player
+  shields and Serra's Emissary's types. Bounce-self / exile-self costs stash `lki_clone` like sacrifice did.
+- ✅ **`ability_target_has_protection` returned false for any off-battlefield source**: Seal of Doom sacrificed at a
+  creature that gains protection from black in response destroyed it (CR 608.2b). Reads the LKI, both branches.
+- ✅ **Object colors = printed colors, not pips** (CR 105.2, 702.114a): protection's fallback, the spell protection /
+  hexproof-from-color cast gates, the multicolored and blue-or-black cast tallies (Veil of Summer, `CastProfile`),
+  discard tallies, Chrome Mox, Pit of Offerings, the legend-color mana, a cast-spell color trigger, mill color shares.
+  A devoid Touch of the Void couldn't target a pro-red creature. `bot.rs` / `view.rs` heuristics still read pips.
+- Tests `core_rules::cr_recent127` (six: CR 113.7a, 608.2h, 608.2b, 702.114a).
+- ✅ The same function's `ProtectionFromEachOpponent` / `ProtectionFromChosenPlayer` read the LKI's controller.
+- ✅ `player_protected_from_source` reads `offboard_source`; `ProtectionFromMatching` evaluates a left source's LKI.
+- OPEN: a rerouted combat hit's triggers still fire inline, not in the CR 510.2 batch.
+
 ## FIXED 2026-12-01 (Commander run, `modern_decks` fourteenth) — cast vs put onto the battlefield
 
 No seats; 6,366 as before. The paired-path lane, cast vs non-cast entry: a cast stamps ~40 fields on its card (alternative

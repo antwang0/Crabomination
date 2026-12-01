@@ -17287,6 +17287,8 @@ impl GameState {
             return false;
         };
         let src_is_creature = src.card_types().contains(&CardType::Creature);
+        // Who controlled it: the permanent, a left source's LKI, else the card.
+        let src_holder = self.battlefield_find(source).or(lki).or_else(|| self.find_card_anywhere(source));
         let src_mv = self
             .battlefield_find(source)
             .or(lki)
@@ -17333,17 +17335,18 @@ impl GameState {
             }
             Keyword::ProtectionFromCreatures => src_is_creature,
             Keyword::ProtectionFromCreatureType(ty) => src.subtypes().creature_types.contains(ty),
-            Keyword::ProtectionFromMatching(f) => {
-                self.evaluate_requirement_static(f, &Target::Permanent(source), tgt_controller, None)
-            }
+            Keyword::ProtectionFromMatching(f) => match lki {
+                Some(c) => self.evaluate_requirement_on_card(f, c, tgt_controller),
+                None => self.evaluate_requirement_static(f, &Target::Permanent(source), tgt_controller, None),
+            },
             Keyword::ProtectionFromEachOpponent => {
-                self.find_card_anywhere(source).is_some_and(|s| !self.same_team(s.controller, tgt_controller))
+                src_holder.is_some_and(|s| !self.same_team(s.controller, tgt_controller))
             }
             // True-Name Nemesis — the chosen player's sources.
             Keyword::ProtectionFromChosenPlayer => self
                 .battlefield_find(tgt.id)
                 .and_then(|c| c.chosen_player)
-                .is_some_and(|q| self.find_card_anywhere(source).is_some_and(|s| s.controller == q)),
+                .is_some_and(|q| src_holder.is_some_and(|s| s.controller == q)),
             Keyword::ProtectionFromManaValueExcept(n) => src_mv != *n,
             Keyword::ProtectionFromManaValueParity { odd } => (src_mv % 2 == 1) == *odd,
             Keyword::ProtectionFromMulticolored => src.colors.len() >= 2,
@@ -17399,7 +17402,8 @@ impl GameState {
                             Some(src),
                         )
                     } else {
-                        self.find_card_anywhere(src)
+                        // CR 113.7a — a left ability source as it last existed.
+                        self.offboard_source(src)
                             .is_some_and(|card| self.evaluate_requirement_on_card(filter, card, player))
                     }
                 }
