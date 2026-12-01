@@ -632,7 +632,7 @@ fn cruel_calculations_draws_per_milled_card() {
     assert_eq!(g.players[0].hand.len(), hand - 1 + 3);
 }
 
-/// CR 701.42a — a surveiled card is put into the graveyard from the library,
+/// CR 701.25a — a surveiled card is put into the graveyard from the library,
 /// so Cruel Calculations counts it. Bug fix (2026-11-16): only milled cards
 /// counted, and on FRA, where surveil is how cards leave a library, the card
 /// drew nothing.

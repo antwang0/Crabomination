@@ -450,7 +450,7 @@ pub enum Selector {
     /// Death). Empty if `subject` resolves to nothing.
     OtherCreaturesControlledByControllerOf(Box<Selector>),
     /// The controller's creature with the least toughness (first in battlefield
-    /// order on a tie); empty with none. Bolster (CR 701.21).
+    /// order on a tie); empty with none. Bolster (CR 701.39).
     LeastToughnessYouControl,
     /// The controller's creature with the greatest power (first on a tie); empty
     /// with none. Triumph of Gerrard (modeled non-targeted).
@@ -4940,7 +4940,7 @@ pub enum Effect {
     /// floating pool if it can, else runs `otherwise`. The mana sibling of
     /// `PayEnergyOrElse`.
     PayManaOrElse { mana_cost: crate::mana::ManaCost, otherwise: Box<Effect> },
-    /// CR 702.29 — echo's resolution half for a `wants_ui` controller ("sacrifice
+    /// CR 702.30 — echo's resolution half for a `wants_ui` controller ("sacrifice
     /// unless you pay"); `None` = discard echo. Mana echo auto-taps like
     /// `process_echo`.
     EchoPayOrSacrifice { mana_cost: Option<crate::mana::ManaCost> },
@@ -5118,11 +5118,11 @@ pub enum Effect {
     /// `lands` land cards are revealed, then put all revealed cards into
     /// that player's graveyard (Mind Grind, Consuming Aberration's trigger).
     MillUntilLands { who: Selector, lands: Value },
-    /// CR 701.13 — each resolved player mills one card at a time until a card
+    /// CR 701.17 — each resolved player mills one card at a time until a card
     /// matching `filter` or `max` cards have been milled, whichever comes
     /// first; the milled cards are `Selector::LastMoved` (Helm of Obedience).
     MillUntilMatching { who: Selector, filter: SelectionRequirement, max: Value },
-    /// CR 701.13 — `who` mills two, repeating while they share `axis`. Sphinx's
+    /// CR 701.17 — `who` mills two, repeating while they share `axis`. Sphinx's
     /// Tutelage; The Tale of Tamiyo draws per repeat.
     MillTwoRepeatSharing {
         who: Selector,
@@ -9288,7 +9288,7 @@ pub enum Effect {
     /// No-op without a back face.
     ///
     /// ⚠ No card builds this: it was written for a Pestilent Cauldron with
-    /// fabricated oracle text. The printed shape is Disturb (CR 702.145), a
+    /// fabricated oracle text. The printed shape is Disturb (CR 702.146), a
     /// keyword reaching `CastSpellBack` through `Keyword::Disturb(_)`. The flag
     /// stays as a capability; only this writer is orphaned.
     GrantCastBackFromGraveyard { what: Selector },
@@ -9550,14 +9550,14 @@ pub enum Effect {
         filter: SelectionRequirement,
         up_to: bool,
     },
-    /// CR 701.16 — sacrifice this effect's source, with death triggers (Ball
+    /// CR 701.21 — sacrifice this effect's source, with death triggers (Ball
     /// Lightning); a `Move` to the graveyard would skip `CreatureDied`.
     SacrificeSource,
     /// Exile this effect's source permanent (no death trigger). Used by
     /// temporary tokens exiled at the next end step (Manaform Hellkite's
     /// Dragon Illusion, Kari Zev's Ragavan-style temps).
     ExileSource,
-    /// CR 701.16 — sacrifice the specific permanents `what` names (each by its
+    /// CR 701.21 — sacrifice the specific permanents `what` names (each by its
     /// controller), unlike `Effect::Sacrifice`'s player choice: a delayed
     /// end-step sacrifice (Footsteps of the Goryo).
     SacrificePermanent { what: Selector },
@@ -10085,7 +10085,7 @@ pub enum Effect {
     ///
     /// [`facedown_noted_spell_definition`]: crate::card::facedown_noted_spell_definition
     PutFaceDownAsNotedSpell { what: Selector, on_hit: Box<Effect> },
-    /// CR 701.34 — the player manifests `count` cards from hand;
+    /// CR 701.40 — the player manifests `count` cards from hand;
     /// `controller_draws`: you draw one per manifest (Kozilek, the Broken
     /// Reality).
     ManifestFromHand { who: Selector, count: Value, controller_draws: bool },

@@ -2240,7 +2240,7 @@ impl GameState {
                     crate::effect::AttackingTokenCleanup::SacrificeAtEndOfCombat,
                 ));
             }
-            // CR 702.85a — Annihilator N as an Attacks trigger:
+            // CR 702.86a — Annihilator N as an Attacks trigger:
             // `Effect::Sacrifice { who: defender, count: N, filter: Any }`. For
             // a planeswalker attack the defender is its controller (CR 506.4a).
             let annihilator_n = dfacts.annihilator;
@@ -3124,7 +3124,7 @@ impl GameState {
             }
         }
 
-        // CR 702.110b — Menace: blocked by 2+ creatures or not at all. Counts
+        // CR 702.111b — Menace: blocked by 2+ creatures or not at all. Counts
         // the merged block set so multi-defender submissions compose.
         for (atk, reqs) in self.attacking.iter().zip(atk_reqs.iter()) {
             if reqs.menace {

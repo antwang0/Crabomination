@@ -12,7 +12,7 @@ use crate::game::GameState;
 use crate::game::types::{GameEvent, Target};
 
 impl GameState {
-    /// CR 701.19 — `p` is searching their library: the turn flag (Archive
+    /// CR 701.23 — `p` is searching their library: the turn flag (Archive
     /// Trap), the search event (Ob Nixilis) and Panglacial Wurm's offer, the
     /// same at every search resolver.
     pub(crate) fn note_library_searched(&mut self, p: usize, ctx: &EffectContext, events: &mut Vec<GameEvent>) {

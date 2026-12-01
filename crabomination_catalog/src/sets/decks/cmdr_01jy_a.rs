@@ -200,7 +200,7 @@ pub fn covenant_of_minds() -> CardDefinition {
                     distinct_powers: false,
                 }),
                 otherwise: Box::new(Effect::Seq(vec![
-                    // CR 701.13 — "put into your graveyard" isn't a mill.
+                    // CR 701.17 — "put into your graveyard" isn't a mill.
                     Effect::RevealTopMatchingToGraveyard { who: PlayerRef::You, count: Value::Const(3), filter: R::Any },
                     draw(5),
                 ])),
