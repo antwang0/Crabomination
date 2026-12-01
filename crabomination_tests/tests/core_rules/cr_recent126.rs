@@ -157,3 +157,30 @@ fn cr_400_7_a_countered_spells_cast_zone_doesnt_follow_it() {
     let p = g.battlefield_find(id).expect("reanimated");
     assert_eq!(p.counter_count(CounterType::MinusOneMinusOne), 0, "not cast from hand");
 }
+
+/// CR 113.7a / 702.15b / 702.2b — an ability whose source left the battlefield
+/// reads the keywords it last had, granted ones included: Mogg Fanatic wearing
+/// Basilisk Collar, sacrificed to ping a Grizzly Bears, kills it and gains 1.
+#[test]
+fn cr_113_7a_a_sacrificed_sources_granted_keywords_count() {
+    let mut g = two_player_game();
+    let fanatic = g.add_card_to_battlefield(0, catalog::mogg_fanatic());
+    g.clear_sickness(fanatic);
+    let collar = g.add_card_to_battlefield(0, catalog::basilisk_collar());
+    g.battlefield_find_mut(collar).unwrap().attached_to = Some(fanatic);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let life = g.players[0].life;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: fanatic,
+        ability_index: 0,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "deathtouch");
+    assert_eq!(g.players[0].life, life + 1, "lifelink");
+}

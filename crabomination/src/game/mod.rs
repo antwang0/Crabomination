@@ -18775,6 +18775,22 @@ impl GameState {
             d.card_types = cp.card_types().clone();
             d.subtypes = cp.subtypes().clone();
         }
+        // CR 113.7a / 608.2h — the damage keywords a grant gave it (Basilisk
+        // Collar's lifelink and deathtouch): an ability whose source left reads
+        // them off this snapshot. Gated: one computed read only when a grant
+        // of one of the four is in scope.
+        const DAMAGE_KWS: [Keyword; 4] = [Keyword::Lifelink, Keyword::Deathtouch, Keyword::Infect, Keyword::Wither];
+        if (!c.granted_keywords_eot.is_empty() || self.keyword_grant_in_scope(|k| DAMAGE_KWS.contains(k)))
+            && let Some(cp) = self.computed_permanent(c.id)
+        {
+            let gained: Vec<Keyword> = DAMAGE_KWS
+                .into_iter()
+                .filter(|k| cp.keywords().has_kw(k) && !snap.definition.keywords.has_kw(k))
+                .collect();
+            if !gained.is_empty() {
+                snap.definition_make_mut().keywords.extend(gained);
+            }
+        }
         if self.computed_is_creature(c) && !self.layer_reads_are_printed() {
             snap.power_bonus = snap.power_bonus.saturating_add(self.effective_power(c) - c.power());
             snap.toughness_bonus =
