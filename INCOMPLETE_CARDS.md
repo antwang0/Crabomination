@@ -2331,5 +2331,5 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Blood of the Martyr | "for each creature, the next time damage would be dealt to it this turn, you may have that damage dealt to you instead" | whole-turn rather than once per creature, and the "may" is never asked: taken for its controller's creatures, declined for the rest |
+| 🟡 Blood of the Martyr | "for each creature, the next time damage would be dealt to it this turn, you may have that damage dealt to you instead" | once per creature since 2026-12-01 (`TurnRegistries::martyr_redirects_spent`); the "may" is never asked: taken for its controller's creatures, declined for the rest, and a creature entering after it resolved is covered too |
 | 🟡 Martyrs of Korlis | "all damage that would be dealt to you by artifacts is dealt to this instead" (while untapped) | noncombat only: a combat hit from an artifact creature isn't moved (the funnel arm; the combat resolver's player branch never reads it) |

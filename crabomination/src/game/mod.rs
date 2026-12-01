@@ -1634,6 +1634,10 @@ pub struct TurnRegistries {
     /// cleared at cleanup.
     #[serde(default)]
     pub next_damage_redirect: Vec<DamageRedirect>,
+    /// Blood of the Martyr — creatures whose "next time damage would be dealt
+    /// to it this turn" redirect is spent (CR 614.9). Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) martyr_redirects_spent: Vec<CardId>,
     /// Taii Wakeen — per-seat bonus added to noncombat damage a source that
     /// seat controls deals this turn. Cleared at cleanup.
     #[serde(default)]

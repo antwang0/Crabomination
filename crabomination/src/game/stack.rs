@@ -5849,6 +5849,7 @@ impl GameState {
         self.block_tax_this_turn = 0;
         clear_cold!(self.damage_redirect_this_turn);
         clear_turn!(self.next_damage_redirect);
+        clear_turn!(self.martyr_redirects_spent);
         clear_turn!(self.turn_damage_redirect);
         clear_turn!(self.next_combat_damage_to_controller);
         clear_turn!(self.next_combat_damage_redirect);
