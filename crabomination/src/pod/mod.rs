@@ -38963,9 +38963,20 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
         Some(crate::game::Target::Permanent(t)) => g.battlefield_find(*t).map_or(0, GameState::token_multiplier_weight),
         _ => 0,
     };
-    weight > 0
-        && effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. }))
-        && i64::from(g.token_doubling_equivalents(seat)) + made * i64::from(weight) >= i64::from(POD_TOKEN_DOUBLER_CEILING)
+    if weight == 0 || !effect.any_nested(&|e| matches!(e, Effect::CreateTokenCopyOf { .. })) {
+        return false;
+    }
+    let ceiling = i64::from(POD_TOKEN_DOUBLER_CEILING);
+    let after = i64::from(g.token_doubling_equivalents(seat)) + made * i64::from(weight);
+    // CR 702.144a — a demonstrated copy resolves first, so the spell itself
+    // copies under every doubler that copy made: Replication Technique on a
+    // Mondrak beside a Sakashima-Mondrak went 2 → 6 → 11 doublings, and the
+    // eleven-Mondrak seat's probe never returned (8 seats, seed 30030 game 819).
+    let demonstrated = matches!(action, GameAction::CastSpell { .. })
+        && g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == card_id)).is_some_and(|c| {
+            c.definition.triggered_abilities.iter().any(|t| matches!(t.effect, Effect::Demonstrate))
+        });
+    after >= ceiling || demonstrated && after + (1i64 << after.clamp(0, 30)) * i64::from(weight) >= ceiling
 }
 
 /// `CRAB_POD_TRACE=<n>`: from action `n` on, every accepted action of a pod
@@ -47345,6 +47356,27 @@ mod tests {
         assert!(!token_blowup(&g, 0, &act), "one tripler: 2 + 3 x 2 = 8 doublings");
         g.add_card_to_battlefield(0, crate::catalog::anointed_procession());
         assert!(token_blowup(&g, 0, &act), "tripler + doubler: 3 + 6 x 2 = 15 doublings");
+    }
+
+    /// CR 702.144a / 614.13 — a demonstrated copy resolves first, so the spell
+    /// copies again under the doublers that copy made: Replication Technique on
+    /// a lone Mondrak goes 1 → 3 → 11 doublings (8 seats, seed 30030 game 819
+    /// reached eleven Mondraks). A Bear under the same Mondrak is two Bears.
+    #[test]
+    fn cr_702_144a_a_demonstrated_doubler_copy_counts_its_second_copy() {
+        let mut g = crate::game::multi_player_game(4);
+        let mondrak = g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let rt = g.add_card_to_hand(0, crate::catalog::replication_technique());
+        let act = |target| crate::game::GameAction::CastSpell {
+            card_id: rt,
+            target: Some(crate::game::Target::Permanent(target)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(!token_blowup(&g, 0, &act(bear)), "Bears are no doublers");
+        assert!(token_blowup(&g, 0, &act(mondrak)), "1 + 2 doublings, then 8 more Mondraks");
     }
 
     /// CR 614.13 — equipping Helm of the Host to a token multiplier is passed
