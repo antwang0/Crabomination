@@ -947,7 +947,7 @@ fn dominant_flip(mana: crate::mana::ManaCost) -> ActivatedAbility {
         mana_cost: mana,
         tap_cost: true,
         sorcery_speed: true,
-        effect: Effect::ExileSelfReturnTransformed,
+        effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
 }

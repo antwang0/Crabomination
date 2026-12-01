@@ -431,6 +431,28 @@ fn dominant_flip_returns_a_saga_creature_with_a_lore_counter() {
     assert!(shiva.definition.is_creature() && !shiva.definition.saga_chapters.is_empty());
 }
 
+/// CR 110.2a — the Dominants print "transformed under its OWNER's control": a
+/// Jill stolen by seat 1 and flipped by seat 1 comes back as seat 0's Shiva.
+#[test]
+fn a_stolen_dominant_flips_home_to_its_owner() {
+    let mut g = two_player_game();
+    g.active_player_idx = 1;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 1;
+    let jill = g.add_card_to_battlefield(1, catalog::jill_shivas_dominant());
+    g.battlefield_find_mut(jill).unwrap().owner = 0;
+    g.clear_sickness(jill);
+    g.players[1].mana_pool.add(Color::Blue, 5);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: jill, ability_index: 0,
+        target: None, additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("flip Jill");
+    drain_stack(&mut g);
+    let shiva = g.battlefield.iter().find(|c| c.definition.name == "Shiva, Warden of Ice").expect("flipped");
+    assert_eq!(shiva.controller, 0, "back under its owner's control");
+}
+
 /// CR 715.4 — a Saga creature is still sacrificed at its final chapter, so the
 /// cycle's last chapter resets itself front face up instead.
 #[test]
