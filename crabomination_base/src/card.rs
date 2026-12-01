@@ -4163,6 +4163,9 @@ pub enum SelectionRequirement {
     /// ("…with mana value equal to the number of coin counters on this" —
     /// Wishing Well).
     ManaValueEqualsCountersOnSource(CounterType),
+    /// Its "less than" sibling, read live (target legality included): "mana
+    /// value less than Nahiri's loyalty" (Nahiri, the Unforgiving).
+    ManaValueLessThanCountersOnSource(CounterType),
     /// True when the card's mana value has the given parity — odd when
     /// `odd: true`, even (incl. 0) otherwise. Extinction Event's "exile each
     /// creature with mana value of the chosen parity".
