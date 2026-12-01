@@ -784,7 +784,7 @@ fn panglacial_wurm_is_cast_from_the_library_mid_search() {
     assert!(g.battlefield_find(forest).is_some(), "the search still found the Forest");
 }
 
-/// CR 701.19 — every search resolver offers Panglacial Wurm, not only the
+/// CR 701.23 — every search resolver offers Panglacial Wurm, not only the
 /// generic one: Gaea's Balance's per-type search (`SearchEachBasicLandType`).
 #[test]
 fn panglacial_wurm_is_offered_by_every_search_resolver() {

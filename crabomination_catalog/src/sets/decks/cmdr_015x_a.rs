@@ -257,7 +257,7 @@ fn prowl_pursuit_vehicle() -> CardDefinition {
 /// artifact creature Robot; More Than Meets the Eye {2}{W}. Attacking, it
 /// exiles up to one other tapped creature or Vehicle, whose owner may play it
 /// while it stays exiled; a card played from among those draws you a card
-/// and converts Prowl (CR 701.28).
+/// and converts Prowl (CR 702.76).
 pub fn prowl_stoic_strategist() -> CardDefinition {
     let played = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::AnyPlayer).with_filter(Predicate::TriggerCardExiledWithSource),

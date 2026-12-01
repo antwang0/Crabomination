@@ -135,7 +135,7 @@ fn sifa_grent_drains_and_goads() {
     assert_eq!(g.players[1].life + g.players[2].life, 39);
 }
 
-/// CR 701.38 — Seifer goads a creature of the player he attacks.
+/// CR 701.15 — Seifer goads a creature of the player he attacks.
 #[test]
 fn seifer_goads_the_attacked_player() {
     let mut g = pod(3);

@@ -961,7 +961,7 @@ impl GameState {
 }
 
 impl GameState {
-    /// CR 701.15 — `c` would regenerate instead of being destroyed: a shield,
+    /// CR 701.19 — `c` would regenerate instead of being destroyed: a shield,
     /// or Mossbridge Troll's "if this creature would be destroyed, regenerate
     /// it" — unless it can't be regenerated this turn.
     pub(crate) fn has_regeneration(c: &CardInstance) -> bool {

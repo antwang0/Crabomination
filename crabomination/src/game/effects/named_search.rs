@@ -45,7 +45,7 @@ impl GameState {
             .max_by_key(|c| (c.3, std::cmp::Reverse(c.0.0)))
             .unwrap_or(&library[0])
             .0;
-        // CR 701.19b — a search for "a card" with no quality finds one.
+        // CR 701.23 — a search for "a card" with no quality finds one.
         let Some(picked) = self.ask_seat_cards_logged(
             &mut cursor,
             me,

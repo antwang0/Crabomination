@@ -1513,7 +1513,7 @@ fn geist_of_the_archives_scries_each_upkeep() {
     assert!(g.players[0].scry_batches_this_turn >= 1, "scried at upkeep");
 }
 
-/// CR 701.15 — Manor Skeleton regenerates out of a destroy.
+/// CR 701.19 — Manor Skeleton regenerates out of a destroy.
 #[test]
 fn manor_skeleton_regenerates() {
     let mut g = pod(2);

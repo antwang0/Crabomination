@@ -23,7 +23,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         let me = ctx.controller;
         let source = ctx.source.unwrap_or(CardId(0));
-        // CR 701.19 — a search: the locks and Aven Mindcensor's window apply.
+        // CR 701.23 — a search: the locks and Aven Mindcensor's window apply.
         if self.no_search_this_turn || self.player_search_locked_by_opponent(me) {
             return Ok(());
         }
