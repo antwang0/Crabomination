@@ -1019,14 +1019,14 @@ pub fn chandra_pyromaster() -> CardDefinition {
         vec![
             loyalty(
                 1,
-                Effect::Seq(vec![
+                Effect::OptionalTargets { min: 1, body: Box::new(Effect::Seq(vec![
                     Effect::DealDamage { to: player_or_walker(), amount: Value::ONE },
                     Effect::DealDamage {
-                        to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::ControlledByOpponent) },
+                        to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::SameControllerAsTargetSlot(0)) },
                         amount: Value::ONE,
                     },
                     Effect::GrantKeyword { what: Selector::Target(1), keyword: Keyword::CantBlock, duration: Duration::EndOfTurn },
-                ]),
+                ])) },
             ),
             loyalty(
                 0,

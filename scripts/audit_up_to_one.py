@@ -36,6 +36,12 @@ REVIEWED = {
     "Relic Crush": "min 1 of 2 already (\"target ... and up to one other\")",
     "Return to Dust": "min 1 of 2 already",
     "Fiery Annihilation": "the Equipment is attached to the first target",
+    "Earth Rumble": "the earthbend always hands you a fighter; slot 1 must stay required",
+    "Finale of Promise": "custom `FinaleOfPromise` resolver picks its own cards",
+    "Grub, Storied Matriarch": "`goblin_back` is already `OptionalTargets`",
+    "The Legend of Yangchen": "the back's airbend is `ApplyToTargets { min_targets: 0 }`",
+    "Yuna, Grand Summoner": "printed \"target creature\" (the scan matched another face)",
+    "The Everflowing Well": "in the cube pool (frozen for nets)",
 }
 
 

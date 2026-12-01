@@ -118,7 +118,7 @@ pub fn living_lectern() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             sac_cost: true,
             sorcery_speed: true,
-            effect: Effect::Seq(vec![
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::ONE,
@@ -129,7 +129,7 @@ pub fn living_lectern() -> CardDefinition {
                     ),
                     definition: std::sync::Arc::new(sorcerer_role()),
                 },
-            ]),
+            ])) },
             ..Default::default()
         }],
         ..Default::default()

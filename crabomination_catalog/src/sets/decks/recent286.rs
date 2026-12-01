@@ -576,7 +576,7 @@ pub fn blacksmiths_talent() -> CardDefinition {
                     EventScope::ActivePlayer,
                 )
                 .with_filter(Predicate::SourceClassLevelAtLeast(2)),
-                effect: Effect::Attach {
+                effect: Effect::OptionalTargets { min: 1, body: Box::new(Effect::Attach {
                     what: Selector::TargetFiltered {
                         slot: 0,
                         filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment)
@@ -586,7 +586,7 @@ pub fn blacksmiths_talent() -> CardDefinition {
                         slot: 1,
                         filter: R::Creature.and(R::ControlledByYou),
                     },
-                },
+                }) },
             },
         ],
         static_abilities: vec![

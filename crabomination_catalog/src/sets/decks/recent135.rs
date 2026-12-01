@@ -370,10 +370,10 @@ pub fn bespoke_battlegarb() -> CardDefinition {
             .with_filter(Predicate::CelebrationActive {
                 who: PlayerRef::You,
             }),
-            effect: Effect::Attach {
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Attach {
                 what: Selector::This,
                 to: target_filtered(R::Creature.and(R::ControlledByYou)),
-            },
+            }) },
         }],
         ..Default::default()
     }
@@ -633,10 +633,10 @@ pub fn protective_parents() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: Effect::CreateTokenAttachedTo {
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::CreateTokenAttachedTo {
                 target: target_filtered(R::Creature.and(R::ControlledByYou)),
                 definition: std::sync::Arc::new(young_hero_role()),
-            },
+            }) },
         }],
         ..Default::default()
     }

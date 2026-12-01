@@ -1007,9 +1007,12 @@ pub fn clive_ifrits_dominant() -> CardDefinition {
             saga_chapters: vec![
                 (
                     1,
-                    Effect::Fight {
-                        attacker: Selector::This,
-                        defender: target_filtered(R::Creature.and(R::OtherThanSource)),
+                    Effect::OptionalTargets {
+                        min: 0,
+                        body: Box::new(Effect::Fight {
+                            attacker: Selector::This,
+                            defender: target_filtered(R::Creature.and(R::OtherThanSource)),
+                        }),
                     },
                 ),
                 (2, brimstone.clone()),

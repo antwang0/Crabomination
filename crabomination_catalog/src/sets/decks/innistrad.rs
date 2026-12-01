@@ -1613,7 +1613,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
             ),
-            effect: Effect::BecomeCreature {
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::BecomeCreature {
                 what: target_filtered(
                     SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Blood)
                         .and(SelectionRequirement::ControlledByYou),
@@ -1623,7 +1623,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
                 creature_types: vec![CreatureType::Bat],
                 keywords: vec![Keyword::Flying, Keyword::Haste],
                 duration: Duration::Permanent,
-            },
+            }) },
         }],
         ..Default::default()
     };

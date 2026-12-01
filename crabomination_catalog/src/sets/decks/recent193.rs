@@ -99,7 +99,7 @@ pub fn clement_the_worrywort() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::ControlledByYou),
                 }),
-            effect: Effect::Move {
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Move {
                 what: Selector::TargetFiltered {
                     slot: 0,
                     filter: R::Creature
@@ -107,7 +107,7 @@ pub fn clement_the_worrywort() -> CardDefinition {
                         .and(R::ManaValueLessThanEventAmount),
                 },
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
+            }) },
         }],
         ..Default::default()
     }

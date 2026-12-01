@@ -159,10 +159,10 @@ pub fn torgaar_famine_incarnate() -> CardDefinition {
         additional_cast_cost: vec![AdditionalCastCost::SacrificeAnyNumber { filter: R::Creature }],
         self_cost_reduction_per_sacrificed: true,
         self_cost_reduction_per_sacrificed_amount: 2,
-        triggered_abilities: vec![etb(Effect::SetLifeTotal {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::SetLifeTotal {
             who: target_filtered(R::Player),
             amount: Value::DivDown(Box::new(Value::StartingLifeTotal), 2),
-        })],
+        }) })],
         ..legend("Torgaar, Famine Incarnate", cost(&[generic(6), b(), b()]), vec![CreatureType::Avatar], 7, 6)
     }
 }

@@ -272,12 +272,12 @@ pub fn fleeting_effigy() -> CardDefinition {
 /// counters. Whenever it or another creature you control dies, if it had
 /// counters, move its counters onto up to one target creature you control.
 pub fn host_of_the_hereafter() -> CardDefinition {
-    let move_counters = || Effect::MoveAllCounters {
+    let move_counters = || Effect::OptionalTargets { min: 0, body: Box::new(Effect::MoveAllCounters {
         from: Selector::TriggerSource,
         to: target_filtered(
             SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
         ),
-    };
+    }) };
     CardDefinition {
         name: "Host of the Hereafter",
         cost: cost(&[generic(2), b(), g()]),
