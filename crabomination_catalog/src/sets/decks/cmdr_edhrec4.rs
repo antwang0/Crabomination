@@ -2736,7 +2736,7 @@ pub fn plague_reaver() -> CardDefinition {
 }
 
 /// Exchange of Words — {1}{U}{U} Enchantment. Entering, exchange the text
-/// boxes of two target creatures.
+/// boxes of two target creatures for as long as it remains on the battlefield.
 pub fn exchange_of_words() -> CardDefinition {
     CardDefinition {
         name: "Exchange of Words",
@@ -2745,6 +2745,7 @@ pub fn exchange_of_words() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::ExchangeTextBoxes {
             a: target_filtered(R::Creature),
             b: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0)) },
+            while_source: true,
         })],
         ..Default::default()
     }

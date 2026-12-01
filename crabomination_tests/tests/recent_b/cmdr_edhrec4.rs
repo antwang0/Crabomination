@@ -1838,6 +1838,30 @@ fn exchange_of_words_swaps_text() {
     assert!(has_kw(&g, bear, Keyword::Flying) ^ has_kw(&g, angel, Keyword::Flying));
 }
 
+/// CR 611.2b — "for as long as this enchantment remains on the battlefield":
+/// the swap ends as Exchange of Words leaves, and a side that left first
+/// doesn't stop the other getting its own text back.
+#[test]
+fn exchange_of_words_ends_as_it_leaves() {
+    let mut g = pod(2);
+    let angel = ready(&mut g, 1, catalog::serra_angel());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let ex = g.add_card_to_hand(0, catalog::exchange_of_words());
+    flood(&mut g);
+    cast(&mut g, ex);
+    assert!(has_kw(&g, bear, Keyword::Flying) && !has_kw(&g, angel, Keyword::Flying), "swapped");
+    kill(&mut g, ex);
+    assert!(!has_kw(&g, bear, Keyword::Flying) && has_kw(&g, angel, Keyword::Flying), "swapped back");
+
+    let ex = g.add_card_to_hand(0, catalog::exchange_of_words());
+    cast(&mut g, ex);
+    assert!(!has_kw(&g, angel, Keyword::Flying));
+    kill(&mut g, bear);
+    assert!(!has_kw(&g, angel, Keyword::Flying), "the bear leaving ends nothing for the angel");
+    kill(&mut g, ex);
+    assert!(has_kw(&g, angel, Keyword::Flying), "its own text back");
+}
+
 /// Wrong Turn and Fateful Handoff give a creature away; Modify Memory swaps
 /// two opponents' creatures and draws three.
 #[test]

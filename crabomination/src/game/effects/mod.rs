@@ -42900,7 +42900,12 @@ impl GameState {
                 self.players[ctx.controller].next_spell_convoke_this_turn = true;
                 Ok(())
             }
-            Effect::ExchangeTextBoxes { a, b } => {
+            Effect::ExchangeTextBoxes { a, b, while_source } => {
+                // CR 611.2b — a "for as long as" duration that already ended.
+                let bound = ctx.source.filter(|s| self.battlefield_find(*s).is_some());
+                if *while_source && bound.is_none() {
+                    return Ok(());
+                }
                 let first = |g: &Self, s: &Selector| {
                     g.resolve_selector(s, ctx).into_iter().find_map(|e| match e {
                         EntityRef::Permanent(id) if g.battlefield_find(id).is_some() => Some(id),
@@ -42911,27 +42916,15 @@ impl GameState {
                 if a == b {
                     return Ok(());
                 }
-                let text = |g: &Self, id: CardId| {
-                    let d = &g.battlefield_find(id).expect("checked").definition;
-                    (
-                        d.keywords.clone(),
-                        d.static_abilities.clone(),
-                        d.activated_abilities.clone(),
-                        d.triggered_abilities.clone(),
-                        d.loyalty_abilities.clone(),
-                    )
-                };
-                let (ta, tb) = (text(self, a), text(self, b));
-                for (id, (kw, st, ac, tr, lo)) in [(a, tb), (b, ta)] {
-                    if let Some(c) = self.battlefield_find_mut(id) {
-                        let d = c.bake_grant();
-                        d.keywords = kw;
-                        d.static_abilities = st;
-                        d.activated_abilities = ac;
-                        d.triggered_abilities = tr;
-                        d.loyalty_abilities = lo;
-                    }
+                let (Some(ta), Some(tb)) = (self.text_box_of(a), self.text_box_of(b)) else { return Ok(()) };
+                if *while_source && let Some(source) = bound {
+                    self.text_exchanges.push(crate::game::text_exchange::TextExchange {
+                        source,
+                        sides: [Some((a, ta.clone())), Some((b, tb.clone()))],
+                    });
                 }
+                self.set_text_box(a, tb);
+                self.set_text_box(b, ta);
                 Ok(())
             }
             Effect::KeepUnspentColorManaThisTurn { who, color } => {
