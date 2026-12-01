@@ -3179,7 +3179,8 @@ pub(crate) fn cast_cost_scan(state: &crate::game::GameState) -> u32 {
                 }
                 SE::NamedSpellCantBeCast
                 | SE::OpponentsCantCastNamed
-                | SE::OpponentsCantCastNamesExiledWithSource => cast_static::NAME_LOCK,
+                | SE::OpponentsCantCastNamesExiledWithSource
+                | SE::PlayersCantCastNamesExiledWithSource => cast_static::NAME_LOCK,
                 SE::GrantAssistToSpells { .. } => cast_static::GRANT_ASSIST,
                 _ => 0,
             };
@@ -10520,6 +10521,7 @@ impl GameState {
                         crate::effect::StaticEffect::NamedSpellCantBeCast
                             | crate::effect::StaticEffect::OpponentsCantCastNamed
                             | crate::effect::StaticEffect::OpponentsCantCastNamesExiledWithSource
+                            | crate::effect::StaticEffect::PlayersCantCastNamesExiledWithSource
                     ))),
             "cast_cost_scan missed a name-lock static",
         );

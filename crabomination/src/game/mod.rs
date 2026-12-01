@@ -35766,6 +35766,7 @@ fn static_effect_to_effects(
             // battlefield-entry funnel; no layer effect.
             | StaticEffect::LandsCantEnterTheBattlefield
             | StaticEffect::OpponentsCantCastNamesExiledWithSource
+            | StaticEffect::PlayersCantCastNamesExiledWithSource
             // CreatureSpellsMayPayExtraForCounters — an additional-cost offer
             // read at cast time; no continuous-layer effect.
             | StaticEffect::CreatureSpellsMayPayExtraForCounters

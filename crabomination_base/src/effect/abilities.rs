@@ -3917,6 +3917,10 @@ pub enum StaticEffect {
     /// sharing a name with any card exiled with the source (`exiled_with`).
     /// The broad sibling of `OpponentsCantCastNamed`, which reads one name.
     OpponentsCantCastNamesExiledWithSource,
+    /// Exclusion Ritual — "Players can't cast spells with the same name as the
+    /// exiled card": [`Self::OpponentsCantCastNamesExiledWithSource`] binding
+    /// every player, its controller included.
+    PlayersCantCastNamesExiledWithSource,
     /// Chorus of the Conclave — "as an additional cost to cast creature
     /// spells, you may pay any amount of mana; that creature enters with that
     /// many additional +1/+1 counters."

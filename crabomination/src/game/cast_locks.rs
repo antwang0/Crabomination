@@ -57,14 +57,14 @@ impl GameState {
             return true;
         }
         // Circu, Dimir Lobotomist — an opponent of the caster controls a
-        // permanent, and a card exiled with it shares this spell's name.
+        // permanent, and a card exiled with it shares this spell's name;
+        // Exclusion Ritual binds every player, its controller included.
         if self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
-                matches!(
-                    sa.effect,
-                    crate::effect::StaticEffect::OpponentsCantCastNamesExiledWithSource
-                )
-            }) && !self.same_team(c.controller, p)
+            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                crate::effect::StaticEffect::OpponentsCantCastNamesExiledWithSource => !self.same_team(c.controller, p),
+                crate::effect::StaticEffect::PlayersCantCastNamesExiledWithSource => true,
+                _ => false,
+            })
                 && self
                     .exile
                     .iter()

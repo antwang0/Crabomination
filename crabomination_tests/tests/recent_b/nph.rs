@@ -643,6 +643,26 @@ fn exclusion_ritual_locks_the_name() {
     );
 }
 
+/// "Players can't cast" binds Exclusion Ritual's controller too, not only
+/// its opponents (Circu, Dimir Lobotomist's lock is the opponents-only one).
+#[test]
+fn exclusion_ritual_locks_its_controller_too() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let ritual = g.add_card_to_hand(0, catalog::exclusion_ritual());
+    cast(&mut g, 0, ritual, Some(Target::Permanent(bear)));
+    let mine = g.add_card_to_hand(0, catalog::grizzly_bears());
+    mana(&mut g, 0);
+    let r = g.perform_action(GameAction::CastSpell {
+        card_id: mine,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    });
+    assert!(r.is_err(), "the controller's own Grizzly Bears is locked out too");
+}
+
 /// Tormentor Exarch pumps or shrinks on arrival.
 #[test]
 fn tormentor_exarch_shrinks_on_the_second_mode() {
