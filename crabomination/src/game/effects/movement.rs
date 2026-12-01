@@ -803,7 +803,7 @@ impl GameState {
                         .computed_permanent(src)
                         .map(|cp| cp.colors)
                         .or_else(|| {
-                            self.find_card_anywhere(src).map(|c| c.definition.printed_color_set())
+                            self.offboard_source(src).map(|c| c.definition.printed_color_set())
                         })
                         .is_some_and(|cs| shield.gain_life_colors.iter().any(|c| cs.contains(c)));
                 if let Some(seat) = shield.gain_life_to.filter(|_| color_ok) {
@@ -891,7 +891,7 @@ impl GameState {
                     // by the time it deals damage; read the card wherever it
                     // is so "a source an opponent controls" sees it.
                     if self.battlefield_find(src).is_none() {
-                        if let Some(card) = self.find_card_anywhere(src) {
+                        if let Some(card) = self.offboard_source(src) {
                             return self.evaluate_requirement_on_card(filter, card, p);
                         }
                         // Mid-resolution the spell is in no zone: rebuild it
@@ -1828,7 +1828,7 @@ impl GameState {
                     .computed_permanent(src)
                     .map(|c| c.card_types().to_vec())
                     .or_else(|| {
-                        self.find_card_anywhere(src)
+                        self.offboard_source(src)
                             .map(|c| c.definition.card_types.clone())
                     })
                     .or_else(|| self.resolving_spell_def(src).map(|d| d.card_types.clone()))

@@ -154,3 +154,31 @@ fn cr_608_2b_protection_gained_in_response_stops_a_sacrificed_seal() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(bears).is_some(), "the ability fizzled");
 }
+
+/// CR 608.2b with CR 702.16b / 113.7a — True-Name Nemesis's protection from
+/// the chosen player stops an ability of a source that player controlled as
+/// it was sacrificed, even one they'd stolen (the graveyard card reads its
+/// owner).
+#[test]
+fn cr_608_2b_protection_from_a_player_reads_a_left_sources_controller() {
+    let mut g = two_player_game();
+    let tnn = g.add_card_to_battlefield(0, catalog::true_name_nemesis());
+    g.battlefield_find_mut(tnn).unwrap().chosen_player = None;
+    let fanatic = g.add_card_to_battlefield(0, catalog::mogg_fanatic());
+    g.battlefield_find_mut(fanatic).unwrap().controller = 1;
+    g.clear_sickness(fanatic);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: fanatic,
+        ability_index: 0,
+        target: Some(Target::Permanent(tnn)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("activate");
+    g.battlefield_find_mut(tnn).unwrap().chosen_player = Some(1);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(tnn).expect("alive").damage, 0, "fizzled");
+}
+

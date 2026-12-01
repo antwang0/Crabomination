@@ -11195,6 +11195,12 @@ impl GameState {
         }
     }
 
+    /// CR 113.7a — an off-battlefield damage source as the funnel reads it:
+    /// a left ability source's LKI, else the card wherever it is.
+    pub(crate) fn offboard_source(&self, id: crate::card::CardId) -> Option<&CardInstance> {
+        self.resolving_ability_card(id).or_else(|| self.find_card_anywhere(id))
+    }
+
     /// CR 113.7a / 608.2h — that source as it last existed: its
     /// leaves-the-battlefield snapshot, else the card where it is now.
     pub(crate) fn resolving_ability_card(&self, id: crate::card::CardId) -> Option<&CardInstance> {
