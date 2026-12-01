@@ -12083,6 +12083,9 @@ impl GameState {
         mut card: crate::card::CardInstance,
         events: &mut Vec<crate::game::GameEvent>,
     ) -> bool {
+        // CR 400.7 — how it was cast doesn't follow the card (a countered
+        // spell reanimated wasn't cast from anywhere).
+        card.forget_cast_history();
         // CR 702.183 — an Omen spell put into the graveyard from the stack
         // (countered, or fizzled on an illegal target) shuffles into its
         // owner's library instead.
