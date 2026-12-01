@@ -3136,6 +3136,19 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-01 (Commander run, `modern_decks` sixteenth) — guardrail; N-seat wording, no hot path touched
+
+Touched: `hand_visible_to` (views only), the name-lock walk in `cast_locks.rs` (one more match arm on a battlefield
+static scan that already ran), Booby Trap / The Borg Queen / Exclusion Ritual card data. None of the changed cards is in
+the `fixed` / cube / SOS / sealed pools. `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls at f11ba3288 — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 204.1 games/s (single run, box noise)
+pods             --pod-random 29980 / 29990 / 30000 x 2..8 x 1,000 (21,000 games): 0 panics, 0 stalls, 35 undecided
+                 (32 CR 104.4a draws, 3 token-board caps: Exalted Sunborn copies, Doubling Season Rabbits/Citizens)
+```
+
 ### 2026-12-01 (Commander run, `modern_decks` fifteenth) — guardrail; left-source identity, a PumpPTByValue memo
 
 Touched shared paths: `lki_clone` (every dying permanent) gains one `card_color_change_unscoped` walk; the layer

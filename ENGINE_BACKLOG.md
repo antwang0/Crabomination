@@ -619,6 +619,45 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-01 (Commander run, `modern_decks` sixteenth, `01WRuXc6yf`) — N-seat wording, The Borg Queen's exile
+
+No seats; 6,366 as before. Ran concurrently with the fifteenth (`01WRuXc5FB`).
+- ✅ **"Players play with their hands revealed"** (Revelation, Wandering Eye, Zur's Weirding) was Telepathy's one-way
+  `OpponentsPlayWithHandsRevealed`: the controller's hand stayed hidden and, at N > 2, opponents saw nothing of each
+  other's. `StaticEffect::PlayersPlayWithHandsRevealed`, read by `hand_visible_to` (views only — no bot read).
+- ✅ **Booby Trap at N > 2** fired on *any* opponent's named draw (`EventScope::OpponentControl`) and its static revealed
+  every opponent's hand: now `SamePlayer(Triggerer, ChosenPlayerOfSource)`, no static. The other "the chosen player"
+  printings (Sewer Nemesis, Black Vise, The Rack) already gate on the chosen seat; Jihad keeps "an opponent" (banned).
+- ✅ **Exclusion Ritual**'s "Players can't cast spells with the same name" was Circu's opponents-only lock: the
+  controller kept casting the exiled name. `StaticEffect::PlayersCantCastNamesExiledWithSource` (`cast_locks.rs`, the
+  `NAME_LOCK` scan bit). Found by a read-only class audit: oracle "players" / "each player" vs an `Opponent…` encoding,
+  over `scripts/.scryfall_cache.json` — 294 raw hits, all others hint-only or "each other player" (= opponents).
+- ✅ **The Borg Queen exiles** (CR 406.3): `RevealUntilCreatureAssimilate { exile }` — exile watchers (Laelia) see the
+  cards, the rest leave exile for the bottom at random. Gift of Perfection still reveals.
+- Tests `recent_b::cmdr_019y_t::players_play_with_their_hands_revealed_reveals_every_hand`,
+  `classic_sets::tmp::booby_trap_ignores_another_opponents_named_draw`, `recent_b::trek_borg::borg_queen_exiles_on_the_way_down`,
+  `recent_b::nph::exclusion_ritual_locks_its_controller_too`.
+- Read, not built: the rerouted-hit lead is closed — the plain path fires `fire_combat_damage_to_player_triggers` per
+  hit inside `deal_combat_damage_to_target` too, so both paths push inline (ordering only). Exchange of Words' reversal
+  needs a persistent (source, a, b) record (`GameState` is size-capped; `CardInstance` has one `chosen_permanent`);
+  Draugr's snow-as-any-type needs a snow-only CR 609.4b relaxation (the relaxed path folds every colored pip to generic).
+- `audit_panics`: 10 bare, all off the self-play path (compiled-asset `expect`s in `selfplay.rs`, `blunder.rs` puzzle
+  fixtures, `honest.rs`'s `CRAB_HONEST_POP` read).
+
+## The Commander NEXT's lines as `modern_decks` (sixteenth run) found them (moved verbatim, 2026-12-01)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown is safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (13 min cold). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~8 min run once built). ⚠ A pod block plus a test compile can OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`.
+3. **State (2026-12-01, `modern_decks` fifteenth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run took a left ability source's identity: the thirteenth's arm had made a sacrificed source a *spell* (Sulfuric Vapors, Gauntlet, Disciples of the Inferno); its LKI now carries computed colors; protection's resolution recheck read no source at all (Seal of Doom). Plus CR 105.2: object colors read off the cost's pips (devoid, color indicators) at ~15 sites. And a pod block that never returned: ~300 Improvised Arsenal copies, fixed by a per-gather `PumpPTByValue` memo. Detail: ENGINE_BACKLOG `modern_decks` fifteenth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~4 min on 4 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=0` finds a slow decision. **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** gdb `thread apply all bt` on the `pod-<first game>` worker.
+5. **Gates at the fifteenth's tip:** suite 29,884 / 0 / 14 strict; `--bench` 196,176 / 613.0 and cube / sos / sealed byte-identical, determinism + thread determinism ok; sweeps 29990 + 30000 + 30010 × 2..8 × 1,000 (21,000 games): 0 panics, 20 undecided (18 CR 104.4a draws, 2 board caps). Debug pods 30016 × 3..6 × 150 (`CRAB_ANSWER_LOG=strict`): clean, 1 draw. Workspace clippy (`--exclude crabomination_client --all-targets`, `-j 3`, 79 min warm after one fix) 0. **Next seed 30020.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-12-01 (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **The productive lane is still parallel paths that must agree.** Done: damage, spell vs ability source, cast vs put, a left source's identity (colors, spell-ness, protection recheck). Next pairs: the remaining per-object choices `leave_battlefield_state` keeps (`chosen_color`, `chosen_player`, `named_card`, `chosen_mode` — kept on purpose: a left source reads them off its card, and The Prismatic Piper's command-zone color must survive every zone; only a face-down entry that never re-asks could misread one, contrived); `bot.rs` / `view.rs` still read pips for colors (heuristic only). A rerouted hit's triggers push inline (ordering only, CR 603.3b). Method: a probe test per arm (`cr_recent127`).
+8. **Rules leads (prompting-seat or design-heavy):** Portal Manipulator at trigger time (ENGINE_BACKLOG ninth); an Aura token's host for a prompting seat; Exchange of Words' reversible swap; Draugr Necromancer's snow-as-any-color; Blood of the Martyr's per-creature "may" (headless takes only its controller's creatures, whole turn); `LOG_ARMS` is a curated 67 of 118 arms.
+9. **Residual lane:** `scripts/pod_residuals.py --rank` — the top rows are exposure-only (Battletide Alchemist, Obsidian Battle-Axe, Mikey & Don, Wonder Man). Real-play left: Divergent Equation (SOS pool), Exchange of Words, Draugr Necromancer. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`), `audit_seatless_ask` 0. `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads.
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` fifteenth).
+
 ## FIXED 2026-12-01 (Commander run, `modern_decks` fifteenth) — a left source's identity, object colors vs pips
 
 No seats; 6,366 as before. The paired-path lane, a left ability source vs a resolving spell vs a permanent (CR 113.7a,
