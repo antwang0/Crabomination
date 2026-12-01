@@ -6017,7 +6017,7 @@ impl GameState {
                         .hand
                         .iter()
                         .map(|c| {
-                            (c.id, c.definition.cost.colors(), c.definition.is_land())
+                            (c.id, c.definition.printed_colors(), c.definition.is_land())
                         })
                         .collect();
                     // Multicolored first so one gold card can cover two needs.
@@ -14822,7 +14822,7 @@ impl GameState {
                             .exile
                             .iter()
                             .find(|c| c.exiled_with == Some(source))
-                            .map(|c| c.definition.cost.colors())
+                            .map(|c| c.definition.printed_colors())
                             .unwrap_or_default();
                         if legal.is_empty() {
                             return Ok(()); // no imprint / colorless → no mana
@@ -14939,7 +14939,7 @@ impl GameState {
                                 && c.definition.supertypes.contains(&Supertype::Legendary)
                                 && (self.computed_is_creature(c) || self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
                         }) {
-                            for col in c.definition.cost.colors() {
+                            for col in c.definition.printed_colors() {
                                 if !legal.contains(&col) {
                                     legal.push(col);
                                 }
@@ -14994,7 +14994,7 @@ impl GameState {
                         let src = ctx.source.unwrap_or(CardId(0));
                         let mut legal: Vec<Color> = Vec::new();
                         for c in self.exile.iter().filter(|c| c.exiled_with == Some(src)) {
-                            for col in c.definition.cost.colors() {
+                            for col in c.definition.printed_colors() {
                                 if !legal.contains(&col) {
                                     legal.push(col);
                                 }
@@ -20395,11 +20395,11 @@ impl GameState {
                     Some(EntityRef::Card(id)) | Some(EntityRef::Permanent(id)) => self
                         .stack.iter().find_map(|si| match si {
                             StackItem::Spell { card, .. } if card.id == id => {
-                                Some(card.definition.cost.colors())
+                                Some(card.definition.printed_colors())
                             }
                             _ => None,
                         })
-                        .or_else(|| self.find_card_anywhere(id).map(|c| c.definition.cost.colors()))
+                        .or_else(|| self.find_card_anywhere(id).map(|c| c.definition.printed_colors()))
                         .unwrap_or_default(),
                     _ => Vec::new(),
                 };
@@ -48343,7 +48343,7 @@ impl GameState {
                     budget -= 1;
                     let card = self.players[p].library.remove(0);
                     if !card.definition.is_land() || axis == MillShareAxis::AnyColor {
-                        colors.push(card.definition.cost.colors());
+                        colors.push(card.definition.printed_colors());
                     }
                     types.push(card.definition.card_types.clone());
                     let cid = card.id;
@@ -48674,7 +48674,7 @@ impl GameState {
                 break;
             }
             let card = self.players[victim].library.remove(0);
-            if card.definition.cost.colors().contains(&color) {
+            if card.definition.printed_colors().contains(&color) {
                 matches += 1;
             }
             let cid = card.id;
@@ -49750,19 +49750,22 @@ impl GameState {
         if let Some(cp) = self.battlefield_find(src).and_then(|_| self.computed_permanent(src)) {
             return cp.colors.contains(color);
         }
-        self.find_card_anywhere(src)
+        self.resolving_ability_card(src)
+            .or_else(|| self.find_card_anywhere(src))
             .map(|c| c.definition.printed_color_set())
             .or_else(|| self.resolving_spell_def(src).map(|d| d.printed_color_set()))
             .is_some_and(|set| set.contains(color))
     }
 
-    /// A source's colors: computed on the battlefield, printed elsewhere
-    /// (a spell on the stack, a card in a zone).
+    /// A source's colors: computed on the battlefield, the LKI of a left
+    /// ability source, printed elsewhere (a spell on the stack, a card in a zone).
     pub(crate) fn source_colors(&self, src: CardId) -> Vec<Color> {
         if let Some(cp) = self.battlefield_find(src).and_then(|_| self.computed_permanent(src)) {
             return cp.colors.iter().collect();
         }
-        self.find_card_anywhere(src)
+        // CR 113.7a — an ability whose source left reads its LKI.
+        self.resolving_ability_card(src)
+            .or_else(|| self.find_card_anywhere(src))
             .map(|c| c.definition.printed_colors())
             .or_else(|| self.resolving_spell_def(src).map(|d| d.printed_colors()))
             .unwrap_or_default()

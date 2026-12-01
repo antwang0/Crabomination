@@ -2394,7 +2394,7 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 {
                     let targets_creature = target.is_some_and(|t| {
                         matches!(t, crate::game::Target::Permanent(id)
-                            if state.battlefield_find(*id).is_some_and(|c| c.definition.is_creature()))
+                            if state.battlefield_find(*id).is_some_and(|c| state.computed_is_creature(c)))
                     });
                     if targets_creature {
                         reduction += amount;
@@ -10193,7 +10193,7 @@ impl GameState {
     /// by the CR 608.2b resolution re-checks, so a Veil cast in response
     /// fizzles the spell.
     pub(crate) fn spell_color_hexproof_blocks(&self, card: &CardInstance, p: usize, target: &Target) -> bool {
-        let spell_colors = card.definition.cost.color_set();
+        let spell_colors = card.printed_color_set();
         match *target {
             Target::Permanent(cid) => self
                 .battlefield_find(cid)
@@ -10256,7 +10256,7 @@ impl GameState {
     /// fizzle) both read it, so the two can't drift.
     pub(crate) fn spell_protection_blocks(&self, card: &CardInstance, p: usize, cid: CardId) -> bool {
         let Some(target_card) = self.battlefield_find(cid) else { return false };
-        let spell_colors = card.definition.cost.color_set();
+        let spell_colors = card.printed_color_set();
         // Read computed keywords so granted protection (Mother of Runes,
         // Gods Willing) is honored, not just printed protection.
         let cp = self.computed_permanent(cid);
@@ -13391,7 +13391,7 @@ impl GameState {
             let mv = fdef.cost.with_x_value(x_value).cmc();
             me.greatest_is_mana_value_this_turn = me.greatest_is_mana_value_this_turn.max(mv);
         }
-        if fdef.cost.color_set().is_multicolored() {
+        if fdef.printed_color_set().is_multicolored() {
             me.multicolored_spells_cast_this_turn += 1;
         }
         if fdef.is_creature() {
@@ -13416,10 +13416,10 @@ impl GameState {
             me.non_phyrexian_spells_cast_this_game_turn += 1;
         }
         // Veil of Summer gate: note when a player casts a blue or black
-        // spell (color read off the printed mana cost). The full profile
+        // spell (its printed colors: CR 105.2, devoid). The full profile
         // (colors + cast half's types) backs the Trap alternative costs.
         {
-            let colors = fdef.cost.color_set();
+            let colors = fdef.printed_color_set();
             if colors.contains(crate::mana::Color::Blue)
                 || colors.contains(crate::mana::Color::Black)
             {
@@ -17210,25 +17210,31 @@ impl GameState {
         let Target::Permanent(tid) = target else {
             // Player target: only the turn-scoped hexproof-from-color grant
             // (Veil of Summer) applies — and only against opponents' abilities.
-            if let Target::Player(tp) = target {
-                let src_controller = self.battlefield_find(source).map(|c| c.controller);
-                if let Some(srcc) = src_controller
-                    && srcc != *tp
-                    && !self.players[*tp].hexproof_from_colors_this_turn.is_empty()
-                    && let Some(src) = self.computed_permanent(source)
-                {
-                    return self.players[*tp]
-                        .hexproof_from_colors_this_turn
-                        .iter()
-                        .any(|c| src.colors.contains(c));
+            // CR 113.7a — a source that left reads its LKI.
+            if let Target::Player(tp) = target
+                && !self.players[*tp].hexproof_from_colors_this_turn.is_empty()
+            {
+                let (srcc, colors) = match self.computed_permanent(source) {
+                    Some(cp) => (Some(cp.controller), cp.colors),
+                    None => match self.leaves_bf_lki.get(&source) {
+                        Some(c) => (Some(c.controller), c.printed_color_set()),
+                        None => (None, crate::mana::ColorSet::empty()),
+                    },
+                };
+                if srcc.is_some_and(|c| !self.same_team(c, *tp)) {
+                    return self.players[*tp].hexproof_from_colors_this_turn.iter().any(|c| colors.contains(c));
                 }
             }
             return false;
         };
         let Some(tgt) = self.computed_permanent(*tid) else { return false };
         let tgt_controller = tgt.controller;
+        // CR 113.7a / 608.2b — a source that left (Seal of Doom, sacrificed as
+        // the cost) is read as it last existed: its leaves-battlefield LKI.
+        let lki = self.battlefield_find(source).is_none().then(|| self.leaves_bf_lki.get(&source)).flatten();
         let src_is_opponent = self
             .battlefield_find(source)
+            .or(lki)
             .is_some_and(|c| !self.same_team(c.controller, tgt_controller));
         // CR 702.11d — "hexproof from activated and triggered abilities":
         // an opponent's ability simply can't target it (Volatile Stormdrake).
@@ -17274,10 +17280,16 @@ impl GameState {
         {
             return false;
         }
-        let Some(src) = self.computed_permanent(source) else { return false };
+        let Some(src) = self
+            .computed_permanent(source)
+            .or_else(|| lki.map(|c| std::sync::Arc::new(crate::game::layers::apply_layers_one(c, &[]))))
+        else {
+            return false;
+        };
         let src_is_creature = src.card_types().contains(&CardType::Creature);
         let src_mv = self
             .battlefield_find(source)
+            .or(lki)
             .map(|c| c.definition.cost.cmc())
             .unwrap_or(0);
         // Hexproof from [color] (printed or Veil's turn grant) blocks an
@@ -25281,7 +25293,7 @@ impl GameState {
         // — Magosi, the Waterveil). Paid after tap/mana/counter costs, so the
         // ability is already on its way to the stack when the source leaves.
         if ability.bounce_self_cost
-            && let Some(snap) = self.battlefield_find(card_id).cloned()
+            && let Some(snap) = self.battlefield_find(card_id).map(|c| self.lki_clone(c))
         {
             self.leaves_bf_lki.insert(card_id, snap);
             let mut evs = self.remove_from_battlefield_to_hand(card_id);
@@ -25958,7 +25970,7 @@ impl GameState {
             // counters (Lost Isle Calling's "a card for each verse counter")
             // sees the total it had when the cost was paid (CR 122.2 strips
             // them on the move).
-            if let Some(snap) = self.battlefield_find(card_id).cloned() {
+            if let Some(snap) = self.battlefield_find(card_id).map(|c| self.lki_clone(c)) {
                 self.leaves_bf_lki.insert(card_id, snap);
             }
             let ctx = crate::game::effects::EffectContext::for_spell(owner, None, 0, 0);

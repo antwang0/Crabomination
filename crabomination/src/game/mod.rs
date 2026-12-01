@@ -10552,9 +10552,11 @@ impl GameState {
         // Sulfuric Vapors — "if a [color] SPELL would deal damage to a
         // permanent or player". Recipient-agnostic, so it sits outside the
         // player-only block below; the source must be a resolving spell
-        // (no battlefield permanent behind it).
-        if source.is_some()
+        // (no battlefield permanent behind it). ⚠ `source_info`'s third arm is
+        // an ability whose source left (Mogg Fanatic, CR 113.7a) — not a spell.
+        if let Some(s) = source
             && source_cp.is_none()
+            && matches!(&self.scratch.resolving_source, Some((id, ..)) if *id == s)
             && let Some((_, spell_colors)) = &source_info
         {
             for c in &self.battlefield {
@@ -10592,14 +10594,19 @@ impl GameState {
             }
         }
         // Pyromancer's Gauntlet's planeswalker half: a `color` planeswalker
-        // its controller controls.
-        if let Some(cp) = source_cp.as_ref().filter(|cp| cp.card_types().contains(&crate::card::CardType::Planeswalker)) {
+        // its controller controls — CR 113.7a, or did as it left (a walker
+        // whose loyalty cost took its last counter).
+        let walker = match source_cp.as_ref() {
+            Some(cp) => cp.card_types().contains(&crate::card::CardType::Planeswalker),
+            None => source.and_then(|s| self.resolving_ability_card(s)).is_some_and(|c| c.definition.is_planeswalker()),
+        };
+        if walker && let Some((walker_ctrl, walker_colors)) = &source_info {
             for c in &self.battlefield {
                 for sa in &c.definition.static_abilities {
                     let Some(eff) = self.active_static(&sa.effect, c) else { continue };
                     if let StaticEffect::ColorSpellsAndPlaneswalkersYouControlDealExtraDamage { color, amount: bonus } = eff
-                        && c.controller == cp.controller
-                        && cp.colors.contains(color)
+                        && c.controller == *walker_ctrl
+                        && walker_colors.contains(color)
                     {
                         amount = amount.saturating_add(*bonus);
                     }
@@ -10749,9 +10756,7 @@ impl GameState {
                                     EntityRef::Card(_) => false,
                                 }
                                 && source_cp.as_ref().map_or_else(
-                                    || !matches!(&self.scratch.resolving_source,
-                                        Some((id, _, _, types)) if Some(*id) == source
-                                            && types.contains(&crate::card::CardType::Creature)),
+                                    || !source.is_some_and(|s| self.offboard_source_is_creature(s)),
                                     |cp| !cp.card_types().contains(&crate::card::CardType::Creature),
                                 ) =>
                         {
@@ -11178,6 +11183,15 @@ impl GameState {
         match self.scratch.resolving_ability_source {
             Some((sid, ctrl)) if sid == id => Some(ctrl),
             _ => None,
+        }
+    }
+
+    /// CR 113.7a — is the off-battlefield source `id` a creature: the
+    /// resolving spell's types, else a left source's LKI (Mogg Fanatic).
+    pub(crate) fn offboard_source_is_creature(&self, id: crate::card::CardId) -> bool {
+        match &self.scratch.resolving_source {
+            Some((sid, _, _, types)) if *sid == id => types.contains(&crate::card::CardType::Creature),
+            _ => self.resolving_ability_card(id).is_some_and(|c| c.definition.is_creature()),
         }
     }
 
@@ -16750,12 +16764,12 @@ impl GameState {
                     if !self.computed_is_creature(top) {
                         continue;
                     }
-                    let colors = top.definition.cost.colors();
+                    let colors = top.definition.printed_colors();
                     let ids: crate::game::layers::AffectedIds = self
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == card.controller && self.computed_is_creature(c))
-                        .filter(|c| c.definition.cost.colors().iter().any(|x| colors.contains(x)))
+                        .filter(|c| c.definition.printed_colors().iter().any(|x| colors.contains(x)))
                         .map(|c| c.id)
                         .collect();
                     if ids.is_empty() {
@@ -18791,6 +18805,14 @@ impl GameState {
                 snap.definition_make_mut().keywords.extend(gained);
             }
         }
+        // CR 113.7a / 608.2h — its colors too (Darkest Hour's black on a
+        // sacrificed Mogg Fanatic): protection and "a red source" read them.
+        if self.card_color_change_unscoped()
+            && let Some(cp) = self.computed_permanent(c.id)
+            && cp.colors != snap.printed_color_set()
+        {
+            snap.definition_make_mut().color_override = Some(cp.colors.to_vec());
+        }
         if self.computed_is_creature(c) && !self.layer_reads_are_printed() {
             snap.power_bonus = snap.power_bonus.saturating_add(self.effective_power(c) - c.power());
             snap.toughness_bonus =
@@ -19447,7 +19469,9 @@ impl GameState {
             });
         let src_colors: crate::mana::ColorSet = src_cp
             .map(|c| c.colors)
-            .unwrap_or_else(|| src_def.map(|d| d.cost.color_set()).unwrap_or_default());
+            // CR 105.2c / 702.114a — the printed colors (devoid, an indicator),
+            // not the cost's pips.
+            .unwrap_or_else(|| src_def.map(|d| d.printed_color_set()).unwrap_or_default());
         let src_is_creature = src_cp
             .map(|c| c.card_types().contains(&crate::card::CardType::Creature))
             .unwrap_or_else(|| match src_printed {
@@ -22084,8 +22108,9 @@ impl GameState {
         self.last_discarded_card_types = card.definition.card_types.len() as u32;
         self.last_discarded_creature_types =
             card.definition.subtypes.creature_types.clone();
-        self.last_discarded_was_multicolored = Some(card.definition.cost.distinct_colors() >= 2);
-        self.turn.last_discarded_colors = card.definition.cost.colors();
+        // CR 105.2 — the card's colors (an indicator, devoid), not its pips.
+        self.last_discarded_was_multicolored = Some(card.printed_color_set().len() >= 2);
+        self.turn.last_discarded_colors = card.definition.printed_colors();
         *self
             .scratch.cards_discarded_per_player_this_resolution
             .entry_or_default(p) += 1;
@@ -29132,7 +29157,8 @@ impl GameState {
         if !flash_loyalty_window && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if !self.battlefield[pos].definition.is_planeswalker() {
+        // CR 606.3 — a loyalty ability is a planeswalker's: its current types.
+        if !self.computed_has_card_type(&self.battlefield[pos], crate::card::CardType::Planeswalker) {
             return Err(GameError::InvalidTarget);
         }
         // The Immortal Sun — no player may activate loyalty abilities.
