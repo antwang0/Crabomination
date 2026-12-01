@@ -924,6 +924,7 @@ pub fn deadpool_trading_card() -> CardDefinition {
                 chosen: Box::new(Effect::ExchangeTextBoxes {
                     a: Selector::This,
                     b: Selector::SeparatedPile { chosen: true },
+                    while_source: false,
                 }),
                 other: Box::new(Effect::Noop),
             }),

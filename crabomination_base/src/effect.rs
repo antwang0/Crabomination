@@ -11760,8 +11760,10 @@ pub enum Effect {
     KeepUnspentColorManaThisTurn { who: PlayerRef, color: crate::mana::Color },
     /// CR 613.1c / 612 — Deadpool, Trading Card: `a` and `b` swap text boxes
     /// (keywords and abilities) while on the battlefield (CR 400.7). Name, types,
-    /// cost and P/T stay. No-op unless both are permanents.
-    ExchangeTextBoxes { a: Selector, b: Selector },
+    /// cost and P/T stay. No-op unless both are permanents. `while_source`:
+    /// "for as long as [the source] remains on the battlefield" (Exchange of
+    /// Words; CR 611.2b — nothing if it's already gone).
+    ExchangeTextBoxes { a: Selector, b: Selector, while_source: bool },
     /// For each of `keywords` a creature card in your graveyard has, a counter
     /// of it on a creature you control; then a +1/+1 counter on the source per
     /// counter placed (Kathril, Aspect Warper).

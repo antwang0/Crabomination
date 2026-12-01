@@ -204,6 +204,7 @@ mod quest_copy;
 mod discard_pick;
 mod growth_loop;
 mod drain_shortcut;
+mod text_exchange;
 mod mana_pips;
 mod venture_limit;
 mod craft_each;
@@ -1706,6 +1707,10 @@ pub struct ColdState {
     /// without it and falls back to the chosen permanent's current values.
     #[serde(skip)]
     pub(crate) attached_copy_models: Vec<(CardId, std::sync::Arc<crate::card::CardDefinition>)>,
+    /// Text-box exchanges bound to their source (Exchange of Words), undone
+    /// as it leaves (`text_exchange.rs`). A snapshot reloads without them.
+    #[serde(skip)]
+    pub(crate) text_exchanges: Vec<text_exchange::TextExchange>,
     /// Mana sources the auto-tapper is activating right now whose mana
     /// ability itself costs mana (Blood Celebrant's {B}, a Signet's {1}): such
     /// a source is never re-entered to pay its own cost — it recursed until

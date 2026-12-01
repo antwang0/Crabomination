@@ -2015,7 +2015,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 
 | Card | Residual | Why |
 |---|---|---|
-| 🟡 Exchange of Words | the text-box exchange outlasts the enchantment (it ends only as either creature leaves) | `ExchangeTextBoxes` bakes the swap into the two instances; a "for as long as this remains" duration needs a reversible layer-3 effect |
+| 🟡 Exchange of Words | the swap ends as the enchantment leaves (CR 611.2b, since 2026-12-01) but is baked, not a layer-3 effect: a snapshot reload forgets the record, and a grant baked onto a side mid-exchange is overwritten by the restore | `ColdState::text_exchanges` (`game/text_exchange.rs`, `#[serde(skip)]`) |
 | 🟡 Mikey & Don, Party Planners | "if you cast a creature spell this way" also counts a Mutant, Ninja or Turtle creature cast off the library top through another permission (Vizier of the Menagerie) | the extra counter keys on `R::WasCastFromLibrary`; an uncapped `PlayFromLibraryTop` cast records no granting source |
 | ~~Scuttlemutt~~ ✅ | fixed 2026-10-28: "the color or colors of your choice" is any nonempty set (`BecomeChosenColors`; Quickchange, Dream Coat, Govern the Guildless's forecast and Prismatic Lace share it) | — |
 | ~~Scrounging Bandar~~ ✅ | fixed 2026-10-27: `MoveAnyNumberOfCounters { kind: Some(+1/+1) }` asks only about +1/+1 counters (Bioshift shares it) | — |
