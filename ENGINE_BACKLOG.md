@@ -630,7 +630,8 @@ No seats; 6,366 as before. Residual-free decks 6,078 → 6,083.
   Found with gdb on a `profiling-fast` build (`thread apply all bt`, then `p (*self.stack.0.ptr.pointer).data.len`).
 - ✅ **How that seat got eleven Mondraks:** the pod's `token_blowup` gate priced Replication Technique on a Mondrak
   as one copy. A demonstrated copy resolves first (CR 702.144a), so the spell copies again under the doublers that copy
-  made: 1 → 3 → 11 doublings. The gate now adds the second copy (`pod::tests::cr_702_144a_*`).
+  made: 1 → 3 → 11 doublings. The gate now adds the second copy, and a payable conspire's too (Rally the Galadhrim,
+  CR 702.78a; `pod::tests::cr_702_144a_*`).
 - ✅ **Nishoba Brawler** (CR 613.8): `SelfBasePtFromValue` evaluated in the gather's phase one, where land types read
   printed; it now joins `PumpPTByValue` after `gather_partial::install`, so domain counts a gained basic type
   (Navigator's Compass). Test `recent_b::cmdr_scan7k_a::zar_ojanen_domain_package`.
