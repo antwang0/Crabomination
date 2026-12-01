@@ -879,7 +879,7 @@ pub fn keeper_of_the_dead() -> CardDefinition {
         Effect::Destroy {
             what: Selector::TargetFiltered {
                 slot: 1,
-                filter: R::Creature.and(R::HasColor(Color::Black).negate()),
+                filter: R::Creature.and(R::HasColor(Color::Black).negate()).and(R::SameControllerAsTargetSlot(0)),
             },
         },
     )

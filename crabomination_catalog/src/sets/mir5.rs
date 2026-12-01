@@ -867,7 +867,8 @@ pub fn delirium() -> CardDefinition {
             "Delirium",
             cost(&[generic(1), b(), r()]),
             Effect::Seq(vec![
-                Effect::Tap { what: target_filtered(R::Creature) },
+                // "that player" is the opponent whose turn it is.
+                Effect::Tap { what: target_filtered(R::Creature.and(R::ControlledByActivePlayer)) },
                 Effect::DealDamageEqualToPower {
                     source: Selector::Target(0),
                     target: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),

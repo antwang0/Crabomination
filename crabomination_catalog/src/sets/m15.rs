@@ -545,16 +545,23 @@ pub fn soul_of_innistrad() -> CardDefinition {
 }
 
 /// Soul of Shandalar — {4}{R}{R} 6/6 with first strike. {3}{R}{R}: 3 damage
-/// to a player or planeswalker.
+/// to a player or planeswalker and 3 to up to one creature of theirs.
 pub fn soul_of_shandalar() -> CardDefinition {
     soul(
         "Soul of Shandalar",
         cost(&[generic(4), r(), r()]),
         vec![Keyword::FirstStrike],
         cost(&[generic(3), r(), r()]),
-        Effect::DealDamage {
-            to: target_filtered(R::Player.or(R::Planeswalker)),
-            amount: Value::Const(3),
+        // CR 601.2c — the creature is "up to one" and is that player's.
+        Effect::OptionalTargets {
+            min: 1,
+            body: Box::new(Effect::Seq(vec![
+                Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(3) },
+                Effect::DealDamage {
+                    to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::SameControllerAsTargetSlot(0)) },
+                    amount: Value::Const(3),
+                },
+            ])),
         },
     )
 }

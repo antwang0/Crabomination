@@ -20639,20 +20639,19 @@ pub fn eldrazi_confluence() -> CardDefinition {
     }
 }
 
-/// Searing Blaze — {R}{R} Instant. 1 damage to target creature and 1 to
-/// its controller; 3 and 3 instead under landfall (approx: the player half
-/// is each opponent).
+/// Landfall's "if you had a land enter the battlefield under your control
+/// this turn" (a fetched land counts, not only a land drop): 3, else 1.
 fn landfall_3_else_1() -> Value {
     Value::IfPred {
-        pred: Box::new(Predicate::ValueAtLeast(
-            Value::LandsPlayedThisTurn(PlayerRef::You),
-            Value::ONE,
-        )),
+        pred: Box::new(Predicate::LandsEnteredThisTurnAtLeast { who: PlayerRef::You, at_least: 1 }),
         then: Box::new(Value::Const(3)),
         else_: Box::new(Value::ONE),
     }
 }
 
+/// Searing Blaze — {R}{R} instant: 1 to target player or planeswalker and 1 to
+/// target creature that player (or that planeswalker's controller) controls;
+/// landfall makes both halves 3.
 pub fn searing_blaze() -> CardDefinition {
     CardDefinition {
         name: "Searing Blaze",
@@ -20660,18 +20659,15 @@ pub fn searing_blaze() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::DealDamage {
-                to: target_filtered(SelectionRequirement::Creature),
+                to: target_filtered(SelectionRequirement::Player.or(SelectionRequirement::Planeswalker)),
                 amount: landfall_3_else_1(),
             },
-            // "and 1 damage to **target player or planeswalker**" — a second
-            // slot, and a flat 1: landfall raises only the creature's half.
             Effect::DealDamage {
                 to: Selector::TargetFiltered {
                     slot: 1,
-                    filter: SelectionRequirement::Player
-                        .or(SelectionRequirement::Planeswalker),
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::SameControllerAsTargetSlot(0)),
                 },
-                amount: Value::Const(1),
+                amount: landfall_3_else_1(),
             },
         ]),
         ..Default::default()
