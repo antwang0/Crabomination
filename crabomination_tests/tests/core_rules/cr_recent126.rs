@@ -184,3 +184,53 @@ fn cr_113_7a_a_sacrificed_sources_granted_keywords_count() {
     assert!(g.battlefield_find(bear).is_none(), "deathtouch");
     assert_eq!(g.players[0].life, life + 1, "lifelink");
 }
+
+/// Casts `id` for its alternative cost without resolving it, copies the spell
+/// once, and drains: the copy resolves first.
+fn alt_then_copy(g: &mut GameState, id: CardId) {
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: id,
+        pitch_card: None,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("alternative cast");
+    let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+    ctx.targets = vec![Target::Permanent(id)];
+    g.resolve_effect(&Effect::CopySpell { what: Selector::Target(0), count: crabomination::effect::Value::ONE }, &ctx)
+        .expect("copy");
+    drain_stack(g);
+}
+
+fn named(g: &GameState, name: &str) -> usize {
+    g.battlefield.iter().filter(|c| c.definition.name == name).count()
+}
+
+/// CR 707.10 / 702.74a — a copy copies the alternative cost: the token a
+/// copied evoked Mulldrifter becomes is sacrificed too.
+#[test]
+fn cr_707_10_a_copied_evoked_spell_is_evoked() {
+    let mut g = two_player_game();
+    for _ in 0..6 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let id = g.add_card_to_hand(0, catalog::mulldrifter());
+    mana(&mut g, Color::Blue, 1, 2);
+    alt_then_copy(&mut g, id);
+    assert_eq!(named(&g, "Mulldrifter"), 0, "card and token both sacrificed");
+}
+
+/// CR 707.10 / 702.109a — and a copied dashed spell's token has haste and
+/// leaves at the end step.
+#[test]
+fn cr_707_10_a_copied_dashed_spell_is_dashed() {
+    let mut g = two_player_game();
+    let id = g.add_card_to_hand(0, catalog::screamreach_brawler());
+    mana(&mut g, Color::Red, 1, 1);
+    alt_then_copy(&mut g, id);
+    assert_eq!(named(&g, "Screamreach Brawler"), 2);
+    end_step(&mut g);
+    assert_eq!(named(&g, "Screamreach Brawler"), 0, "both return (the token ceases to exist)");
+}
