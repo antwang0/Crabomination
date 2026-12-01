@@ -24,6 +24,12 @@
 //!      surface **stale comments** (says "omitted", but the code wires it, or
 //!      vice versa).
 //!
+//!   3. INLINE SCAN (`--inline`, add `--seated` for pod-deck cards only).
+//!      The same markers in `//` comments *inside* a factory body — where a
+//!      back face's or one ability's approximation lives (Ral, Leyline
+//!      Prodigy hid four that pass 2 never read). Historical notes ("was
+//!      dropped until …") hit too: triage, not a gate.
+//!
 //! Run: `cargo run -p crabomination --bin audit_incomplete`
 //!      `cargo run -p crabomination --bin audit_incomplete -- --comments-only`
 //!      `cargo run -p crabomination --bin audit_incomplete -- --structural-only`
@@ -215,6 +221,67 @@ fn run_comment_scan() {
     eprintln!();
 }
 
+/// Pass 3: marker comments inside each factory's brace-matched body.
+fn run_inline_scan(seated_only: bool) {
+    let root = catalog_src_dir();
+    let mut files = Vec::new();
+    collect_rs_files(&root, &mut files);
+    files.sort();
+    let seated: Option<String> = seated_only.then(|| {
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pod/decks.rs"))
+            .expect("pod/decks.rs")
+    });
+    let is_seated = |name: &str| {
+        seated.as_ref().is_none_or(|src| {
+            src.match_indices(name).any(|(i, _)| {
+                let b = src.as_bytes();
+                let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+                (i == 0 || !word(b[i - 1])) && b.get(i + name.len()).is_none_or(|&c| !word(c))
+            })
+        })
+    };
+    let mut hits = 0usize;
+    for file in &files {
+        let Ok(text) = std::fs::read_to_string(file) else { continue };
+        let lines: Vec<&str> = text.lines().collect();
+        let rel = file.strip_prefix(&root).unwrap_or(file).display().to_string();
+        let mut i = 0;
+        while i < lines.len() {
+            let Some(name) = lines[i].contains("-> CardDefinition").then(|| extract_fn_name(lines[i])).flatten()
+            else {
+                i += 1;
+                continue;
+            };
+            let mut depth = 0i32;
+            let mut opened = false;
+            let mut notes = Vec::new();
+            let mut j = i;
+            while j < lines.len() {
+                let t = lines[j].trim_start();
+                if t.starts_with("//") && !t.starts_with("///") && marker_hit(&t.to_lowercase()) {
+                    notes.push((j + 1, t.trim_start_matches('/').trim().to_string()));
+                }
+                let code = lines[j].split("//").next().unwrap_or("");
+                depth += code.matches('{').count() as i32 - code.matches('}').count() as i32;
+                opened |= code.contains('{');
+                j += 1;
+                if opened && depth <= 0 {
+                    break;
+                }
+            }
+            if !notes.is_empty() && is_seated(&name) {
+                for (line, note) in notes {
+                    hits += 1;
+                    let note: String = note.chars().take(110).collect();
+                    eprintln!("  {rel}:{line}  {name}()  — {note}");
+                }
+            }
+            i = j.max(i + 1);
+        }
+    }
+    eprintln!("\n{hits} inline marker comments{}.", if seated_only { " in seated cards" } else { "" });
+}
+
 /// Pull the function name out of a `pub fn name(...)` line, if present.
 fn extract_fn_name(line: &str) -> Option<String> {
     let rest = line.trim_start().strip_prefix("pub fn ")?;
@@ -226,6 +293,10 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let comments_only = args.iter().any(|a| a == "--comments-only");
     let structural_only = args.iter().any(|a| a == "--structural-only");
+    if args.iter().any(|a| a == "--inline") {
+        run_inline_scan(args.iter().any(|a| a == "--seated"));
+        return;
+    }
 
     // The serialized-tree walk recurses as deep as the catalog's deepest
     // effect: a debug build overflowed the 8 MiB main thread. `bot_ladder`'s
