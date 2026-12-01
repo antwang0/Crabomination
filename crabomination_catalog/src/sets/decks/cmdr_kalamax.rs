@@ -122,14 +122,19 @@ pub fn decoy_gambit() -> CardDefinition {
         "Decoy Gambit",
         cost(&[generic(2), u()]),
         Effect::ForEachOpponentTarget {
-            body: Box::new(Effect::PlayersMayAccept {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
-                description: "Let the caster draw a card to keep your creature?".into(),
-                on_accept: Box::new(Effect::Noop),
-                if_any: Box::new(draw(1)),
-                otherwise: Box::new(Effect::Move {
-                    what: target_filtered(R::Creature),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 15,
+                min_targets: 0,
+                filter: R::Creature.and(R::ControlledByOpponent),
+                effect: Box::new(Effect::PlayersMayAccept {
+                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    description: "Let the caster draw a card to keep your creature?".into(),
+                    on_accept: Box::new(Effect::Noop),
+                    if_any: Box::new(draw(1)),
+                    otherwise: Box::new(Effect::Move {
+                        what: Selector::Target(0),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    }),
                 }),
             }),
         },

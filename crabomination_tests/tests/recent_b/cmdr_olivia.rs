@@ -322,6 +322,28 @@ fn mass_mutiny_takes_one_from_each() {
     }
 }
 
+/// CR 601.2c — Decoy Gambit: "for each opponent, up to one target creature
+/// that player controls" — each opponent's creature is offered on its own (the
+/// spell once read only slot 0), and the caster's own creature is no target.
+#[test]
+fn decoy_gambit_offers_each_opponents_creature() {
+    let mut g = main_phase(4);
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(2, catalog::hill_giant());
+    let hand0 = g.players[0].hand.len();
+    let dg = g.add_card_to_hand(0, catalog::decoy_gambit());
+    assert!(cast_at(&mut g, dg, &[Target::Permanent(mine)]).is_err(), "not your own creature");
+    cast_at(&mut g, dg, &[Target::Permanent(a), Target::Permanent(b)]).expect("cast");
+    let bounced = [a, b].iter().filter(|&&id| g.battlefield_find(id).is_none()).count();
+    let drawn = g.players[0].hand.len() - hand0;
+    assert_eq!(bounced + drawn, 2, "each opponent's creature: bounced or a card drawn");
+    assert!(g.battlefield_find(mine).is_some());
+}
+
 /// Misfortune Teller: exiling a creature card makes a 2/2 Rogue (not a
 /// Treasure).
 #[test]
