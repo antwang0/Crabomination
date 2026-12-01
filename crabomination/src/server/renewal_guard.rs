@@ -68,6 +68,8 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
         Effect::CreateTokenCopyOf { .. } => true,
         Effect::Seq(steps) => steps.iter().any(makes_token_copy),
         Effect::If { then, else_, .. } => makes_token_copy(then) || makes_token_copy(else_),
+        // Lucy MacLean's "target player other than its controller creates a copy".
+        Effect::ApplyToTargets { effect, .. } => makes_token_copy(effect),
         _ => false,
     }
 }
@@ -111,21 +113,19 @@ pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) ->
 /// stops copying: past it, the copier is copying itself.
 const SELF_COPY_CAP: usize = 4;
 
-/// True when `body` makes a token copy and `source`'s controller already has
-/// [`SELF_COPY_CAP`] permanents named like `source`. Ondu Spiritdancer under
-/// Secret Arcade is an enchantment, so each token copy of it copies itself on
-/// its own "once each turn": 65 Ondus by the optional-loop cap, and every
-/// enchantment after that triggered each of them (seed 1515035 game 38, an
-/// action cap with 1,649 items on the stack).
+/// True when `body` makes a token copy and the battlefield already holds
+/// [`SELF_COPY_CAP`] permanents named like `source`, whoever controls them.
+/// Ondu Spiritdancer under Secret Arcade is an enchantment, so each token copy
+/// of it copies itself on its own "once each turn": 65 Ondus by the
+/// optional-loop cap, and every enchantment after that triggered each of them
+/// (seed 1515035 game 38, an action cap with 1,649 items on the stack). Lucy
+/// MacLean hands the copy to *another* player, whose Lucy copies back: counted
+/// per controller, the guard never tripped (147 Lucies, 3,737 stacked
+/// triggers; 2-seat pod seed 30200 game 538).
 pub(super) fn copier_has_copied_itself(state: &GameState, source: CardId, body: &Effect) -> bool {
     let Some(src) = state.battlefield.find_by_id(source) else { return false };
     makes_token_copy(body)
-        && state
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == src.controller && c.definition.name == src.definition.name)
-            .count()
-            >= SELF_COPY_CAP
+        && state.battlefield.iter().filter(|c| c.definition.name == src.definition.name).count() >= SELF_COPY_CAP
 }
 
 /// True when `seat`'s board is already overkill: at least
@@ -409,5 +409,21 @@ mod tests {
             g.add_card_to_battlefield(me, catalog::forest());
         }
         assert!(!optional_trigger_beneficial(&g, ondu, ask), "150 permanents: no more copies");
+    }
+
+    /// Lucy MacLean hands each copy to another player, whose Lucy copies back:
+    /// the guard counts Lucies on both sides (2-seat pod seed 30200 game 538,
+    /// an action cap with 3,737 stacked triggers).
+    #[test]
+    fn a_copier_that_gives_copies_away_stops_at_the_cap() {
+        use crate::server::bot::optional_trigger_beneficial;
+        let mut g = multi_player_game(2);
+        let ask = "Have another player copy that token?";
+        let lucy = g.add_card_to_battlefield(0, catalog::lucy_maclean_positively_armed());
+        assert!(optional_trigger_beneficial(&g, lucy, ask), "one Lucy copies");
+        for seat in [1, 1, 0] {
+            g.add_card_to_battlefield(seat, catalog::lucy_maclean_positively_armed());
+        }
+        assert!(!optional_trigger_beneficial(&g, lucy, ask), "two each: the loop is running");
     }
 }
