@@ -1809,7 +1809,7 @@ pub fn courier_bat() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::If {
             cond: Predicate::LifeGainedThisTurnAtLeast {
                 who: PlayerRef::You,
                 at_least: Value::Const(1),
@@ -1821,7 +1821,7 @@ pub fn courier_bat() -> CardDefinition {
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }) })],
         ..Default::default()
     }
 }

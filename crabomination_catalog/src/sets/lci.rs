@@ -2430,7 +2430,7 @@ pub fn mischievous_pup() -> CardDefinition {
         power: 3,
         toughness: 1,
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![etb(Effect::Move {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Move {
             what: Selector::TargetFiltered {
                 slot: 0,
                 filter: SelectionRequirement::Permanent
@@ -2438,7 +2438,7 @@ pub fn mischievous_pup() -> CardDefinition {
                     .and(SelectionRequirement::OtherThanSource),
             },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+        }) })],
         ..Default::default()
     }
 }

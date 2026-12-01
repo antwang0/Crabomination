@@ -4435,7 +4435,7 @@ pub fn meldweb_curator() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Move {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Move {
             what: target_filtered(
                 SelectionRequirement::HasCardType(CardType::Instant)
                     .or(SelectionRequirement::HasCardType(CardType::Sorcery))
@@ -4445,7 +4445,7 @@ pub fn meldweb_curator() -> CardDefinition {
                 who: PlayerRef::You,
                 pos: crate::effect::LibraryPosition::Top,
             },
-        })],
+        }) })],
         ..Default::default()
     }
 }
@@ -7085,7 +7085,7 @@ pub fn unctuss_retrofitter() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Toxic(1)],
-        triggered_abilities: vec![etb(Effect::BecomeCreature {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::BecomeCreature {
             what: target_filtered(
                 SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou),
             ),
@@ -7094,7 +7094,7 @@ pub fn unctuss_retrofitter() -> CardDefinition {
             creature_types: vec![],
             keywords: vec![],
             duration: Duration::Permanent,
-        })],
+        }) })],
         ..Default::default()
     }
 }

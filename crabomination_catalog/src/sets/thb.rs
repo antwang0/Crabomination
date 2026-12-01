@@ -5238,7 +5238,7 @@ pub fn shimmerwing_chimera() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::MayDo {
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::MayDo {
                 description: "Return another enchantment you control to hand?".into(),
                 body: Box::new(Effect::Move {
                     what: target_filtered(
@@ -5248,7 +5248,7 @@ pub fn shimmerwing_chimera() -> CardDefinition {
                     ),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 }),
-            },
+            }) },
         }],
         ..Default::default()
     }
