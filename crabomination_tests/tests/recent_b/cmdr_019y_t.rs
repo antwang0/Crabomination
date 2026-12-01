@@ -777,6 +777,20 @@ fn zurs_weirding_lets_others_bin_a_draw() {
     assert_eq!(g.players[0].hand.len(), hand + 1, "declined: drawn");
 }
 
+/// "Players play with their hands revealed" covers every hand, its
+/// controller's included, at N seats — not Telepathy's one-way reveal.
+#[test]
+fn players_play_with_their_hands_revealed_reveals_every_hand() {
+    for def in [catalog::zurs_weirding, catalog::wandering_eye, catalog::revelation] {
+        let mut g = pod(3);
+        assert!(!g.hand_visible_to(1, 2));
+        g.add_card_to_battlefield(0, def());
+        for (viewer, owner) in [(1, 0), (2, 0), (0, 1), (1, 2), (2, 1)] {
+            assert!(g.hand_visible_to(viewer, owner), "{} seat {viewer} sees {owner}", def().name);
+        }
+    }
+}
+
 /// CR 715 / 712 — The Dragon-Kami Reborn I exiles the Hill Giant face down
 /// with a hatching counter; III returns it as Dragon-Kami's Egg, and when the
 /// Egg dies the giant is cast for free (CR 118.9).

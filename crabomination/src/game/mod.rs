@@ -11210,9 +11210,8 @@ impl GameState {
     }
 
     /// True when `viewer` may see `owner`'s hand — either because they looked
-    /// at it earlier (`hands_revealed_to`) or because a live
-    /// `OpponentsPlayWithHandsRevealed` static they control covers it
-    /// (Telepathy).
+    /// at it earlier (`hands_revealed_to`) or because a live hand-reveal
+    /// static covers it (Telepathy, Enduring Renewal, Revelation).
     pub fn hand_visible_to(&self, viewer: usize, owner: usize) -> bool {
         if viewer == owner || self.hands_revealed_to.contains(&(viewer, owner)) {
             return true;
@@ -11222,10 +11221,12 @@ impl GameState {
             return true;
         }
         if self.battlefield.iter().any(|c| {
-            c.controller == owner
-                && c.definition.static_abilities.iter().any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::ControllerPlaysWithHandRevealed)
-                })
+            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                crate::effect::StaticEffect::ControllerPlaysWithHandRevealed => c.controller == owner,
+                // Revelation — every hand, the controller's own included.
+                crate::effect::StaticEffect::PlayersPlayWithHandsRevealed => true,
+                _ => false,
+            })
         }) {
             return true;
         }
@@ -35553,6 +35554,7 @@ fn static_effect_to_effects(
             // projection, the Cycling cost path, and `tap_for_mana`.
             | StaticEffect::OpponentsPlayWithHandsRevealed
             | StaticEffect::ControllerPlaysWithHandRevealed
+            | StaticEffect::PlayersPlayWithHandsRevealed
             | StaticEffect::CyclingCostReduction(_)
             | StaticEffect::FirstCyclingEachTurnFree
             | StaticEffect::CyclingFreeWhileHandAtLeast(_)

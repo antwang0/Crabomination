@@ -870,7 +870,7 @@ pub fn revelation() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Players play with their hands revealed.",
-            effect: StaticEffect::OpponentsPlayWithHandsRevealed,
+            effect: StaticEffect::PlayersPlayWithHandsRevealed,
         }],
         ..world("Revelation", cost(&[g()]))
     }
