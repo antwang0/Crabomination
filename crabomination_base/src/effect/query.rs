@@ -45,8 +45,12 @@ static IMPLICIT_OPPONENT_TARGET: SelectionRequirement = SelectionRequirement::Op
 
 /// `Some(&Player)` when `what` is `ControlledBy { who: Target(n) }` for `slot`.
 fn implicit_player_for_slot(what: &Selector, slot: u8) -> Option<&'static SelectionRequirement> {
-    matches!(what, Selector::ControlledBy { who: PlayerRef::Target(n), .. } if *n == slot)
-        .then_some(&IMPLICIT_PLAYER_TARGET)
+    matches!(
+        what,
+        Selector::ControlledBy { who: PlayerRef::Target(n), .. }
+            | Selector::OwnedBy { who: PlayerRef::Target(n), .. } if *n == slot
+    )
+    .then_some(&IMPLICIT_PLAYER_TARGET)
 }
 
 /// Slot-agnostic sibling of [`implicit_player_for_slot`] for the primary
@@ -56,10 +60,8 @@ fn implicit_player_if_controlled_by_target(
 ) -> Option<&'static SelectionRequirement> {
     matches!(
         what,
-        Selector::ControlledBy {
-            who: PlayerRef::Target(_),
-            ..
-        }
+        Selector::ControlledBy { who: PlayerRef::Target(_), .. }
+            | Selector::OwnedBy { who: PlayerRef::Target(_), .. }
     )
     .then_some(&IMPLICIT_PLAYER_TARGET)
 }
@@ -151,6 +153,7 @@ fn selector_player_ref(s: &Selector) -> Option<&PlayerRef> {
         | Selector::BottomOfLibrary { who, .. }
         | Selector::CardsInZone { who, .. }
         | Selector::ControlledBy { who, .. }
+        | Selector::OwnedBy { who, .. }
         | Selector::Player(who) => Some(who),
         _ => None,
     }

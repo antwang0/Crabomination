@@ -1856,6 +1856,20 @@ mod recent110 {
         assert!(g.battlefield_find(mox1).is_none() && g.battlefield_find(mox2).is_none());
         assert_eq!(g.players[1].hand.len(), 2);
         assert!(g.battlefield_find(mine).is_some(), "your artifacts stay");
+
+        // CR 108.3 — "artifacts target player OWNS": a stolen one goes back to
+        // its owner's hand; the target's borrowed one stays (it was a control
+        // approximation before).
+        let mut g = two_player_game();
+        let stolen = g.add_card_to_battlefield(0, catalog::chrome_mox());
+        g.battlefield_find_mut(stolen).unwrap().owner = 1;
+        let borrowed = g.add_card_to_battlefield(1, catalog::chrome_mox());
+        g.battlefield_find_mut(borrowed).unwrap().owner = 0;
+        let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Player(1)), 0, 0);
+        let events = g.resolve_effect(&eff, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&events);
+        assert!(g.players[1].hand.iter().any(|c| c.id == stolen), "owned, controlled elsewhere: bounced");
+        assert!(g.battlefield_find(borrowed).is_some(), "controlled, owned elsewhere: stays");
     }
 
     /// Slippery Scoundrel gains hexproof + unblockable with the city's blessing.
