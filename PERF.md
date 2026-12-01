@@ -3146,8 +3146,9 @@ None of the changed cards is in the `fixed` / cube / SOS / sealed pools. `releas
 ```
 --bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls at 50cdc0549 — identical; determinism ok, thread_determinism ok
                  (3 vs 1); 260.8 games/s (single run, box noise)
-pods             --pod-random 30030 / 30070 / 30080 / 30090 x 2..8 x 1,000 (28,000 games): 0 panics, 0 stalls, 23 undecided
-                 (15 CR 104.4a draws, 8 token-board caps). Before the drain bound, 30030 x 8 seats never returned (game 819)
+pods             --pod-random 30030 / 30070..30090 / 30120..30150 x 2..8 x 1,000 (56,000 games): 0 panics, 0 stalls,
+                 43 undecided (28 CR 104.4a draws, 15 token-board caps). Before the drain bound, 30030 x 8 seats never
+                 returned (game 819)
 ```
 
 ### 2026-12-01 (Commander run, `modern_decks` sixteenth) — guardrail; N-seat wording, no hot path touched
