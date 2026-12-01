@@ -766,7 +766,7 @@ pub fn blind_zealot() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::MaySacrificeSource {
                 description: "Sacrifice this to destroy that creature?".into(),
-                then: Box::new(Effect::Destroy { what: target_filtered(R::Creature) }),
+                then: Box::new(Effect::Destroy { what: target_filtered(R::Creature.and(R::ControlledByTriggerPlayer)) }),
                 else_: None,
             },
         }],

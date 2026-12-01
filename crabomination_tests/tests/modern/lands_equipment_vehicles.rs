@@ -957,37 +957,33 @@ fn thoughtseize_discards_nonland_and_costs_two_life() {
 }
 
 /// Searing Blaze deals 1 and 1 without a land drop; 3 and 3 under
-/// landfall.
+/// landfall — the player's half too (it once stayed 1). CR 601.2c: the
+/// creature must be the targeted player's.
 #[test]
 fn searing_blaze_burns_creature_and_player() {
     let mut g = two_player_game();
-    // The default bot profile aims a hostile player slot at an
-    // opponent (`EvalWeights::default()`); a bare test seat does not.
-    g.players[0].hostile_player_targets = true;
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let id = g.add_card_to_hand(0, catalog::searing_blaze());
-    g.players[0].mana_pool.add(Color::Red, 2);
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let cast = |g: &mut GameState, creature: CardId| {
+        let id = g.add_card_to_hand(0, catalog::searing_blaze());
+        g.players[0].mana_pool.add(Color::Red, 2);
+        let r = g.perform_action(GameAction::CastSpell {
+            card_id: id, target: Some(Target::Player(1)),
+            additional_targets: vec![Target::Permanent(creature)], mode: None, x_value: None,
+        });
+        drain_stack(g);
+        r
+    };
+    assert!(cast(&mut g, mine).is_err(), "your creature is not that player's");
     let p1_life = g.players[1].life;
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: Some(Target::Permanent(bear)),
-        additional_targets: vec![Target::Player(1)], mode: None, x_value: None,
-    }).expect("Searing Blaze castable for {R}{R}");
-    drain_stack(&mut g);
+    cast(&mut g, bear).expect("Searing Blaze castable for {R}{R}");
     assert!(g.battlefield.iter().any(|c| c.id == bear), "2/2 survives 1 damage");
     assert_eq!(g.players[1].life, p1_life - 1, "opp takes 1");
-    // Landfall: a land played this turn makes it 3 and 3.
     let mountain = g.add_card_to_hand(0, catalog::mountain());
     g.perform_action(GameAction::PlayLand(mountain)).expect("land drop");
-    let id = g.add_card_to_hand(0, catalog::searing_blaze());
-    g.players[0].mana_pool.add(Color::Red, 2);
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: Some(Target::Permanent(bear)),
-        additional_targets: vec![Target::Player(1)], mode: None, x_value: None,
-    }).expect("Searing Blaze castable for {R}{R}");
-    drain_stack(&mut g);
+    cast(&mut g, bear).expect("Searing Blaze castable for {R}{R}");
     assert!(!g.battlefield.iter().any(|c| c.id == bear), "2/2 dies to 3 damage under landfall");
-    // Landfall raises only the creature's half: the player still takes 1.
-    assert_eq!(g.players[1].life, p1_life - 2, "opp takes 1, then 1 again");
+    assert_eq!(g.players[1].life, p1_life - 4, "landfall: 3 to the player as well");
 }
 
 /// Inquisition of Kozilek makes an opponent discard a chosen nonland card
