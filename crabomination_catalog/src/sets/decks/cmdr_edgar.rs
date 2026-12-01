@@ -507,7 +507,7 @@ pub fn edgar_charmed_groom() -> CardDefinition {
     };
     legend(CardDefinition {
         static_abilities: vec![other_vampires_pump(1, 1, "Other Vampires you control get +1/+1.")],
-        triggered_abilities: vec![on_dies(Effect::ExileSelfReturnTransformed)],
+        triggered_abilities: vec![on_dies(Effect::ExileSelfReturnTransformedToOwner)],
         back_face: Some(Box::new(coffin)),
         ..creature(
             "Edgar, Charmed Groom",

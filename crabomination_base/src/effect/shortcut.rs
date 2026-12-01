@@ -2919,15 +2919,16 @@ pub fn scavenge(cost: crate::mana::ManaCost) -> ActivatedAbility {
 
 /// Craft (CR 702.167): "[cost], Exile this artifact, Exile `count` other
 /// [filter] from among permanents you control and/or [filter] cards from your
-/// graveyard: Return this card transformed. Activate only as a sorcery." Rides
-/// `ExileSelfReturnTransformed` plus `craft_exile_cost` (`count` 0 = "one or
-/// more"). The front face must carry a `back_face`.
+/// graveyard: Return this card transformed under its owner's control. Activate
+/// only as a sorcery." Rides `ExileSelfReturnTransformedToOwner` plus
+/// `craft_exile_cost` (`count` 0 = "one or more"). The front face must carry a
+/// `back_face`.
 pub fn craft(cost: crate::mana::ManaCost, filter: SelectionRequirement, count: u32) -> ActivatedAbility {
     ActivatedAbility {
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_cost: Some((filter, count)),
-        effect: Effect::ExileSelfReturnTransformed,
+        effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
 }
@@ -2939,7 +2940,7 @@ pub fn craft_each(cost: crate::mana::ManaCost, each: Vec<SelectionRequirement>) 
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_each: each,
-        effect: Effect::ExileSelfReturnTransformed,
+        effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
 }
@@ -2951,7 +2952,7 @@ pub fn craft_sharing_type(cost: crate::mana::ManaCost, count: u32) -> ActivatedA
         mana_cost: cost,
         sorcery_speed: true,
         craft_exile_sharing_type: Some(count),
-        effect: Effect::ExileSelfReturnTransformed,
+        effect: Effect::ExileSelfReturnTransformedToOwner,
         ..Default::default()
     }
 }

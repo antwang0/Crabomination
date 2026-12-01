@@ -1,6 +1,6 @@
 //! Craft (CR 702.167) — LCI transforming artifacts. Exercises the
 //! `craft_exile_cost` additional cost (exile N other objects) paired with
-//! `Effect::ExileSelfReturnTransformed`, plus the sorcery-speed restriction.
+//! `Effect::ExileSelfReturnTransformedToOwner`, plus the sorcery-speed restriction.
 
 use crabomination::catalog;
 use crabomination::game::*;

@@ -705,7 +705,7 @@ pub fn urabrask() -> CardDefinition {
                 Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You),
                 Value::Const(3),
             )),
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(saga)),

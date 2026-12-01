@@ -336,7 +336,7 @@ pub fn chandra_fire_of_kaladesh() -> CardDefinition {
             Effect::DealDamage { to: player_or_walker(), amount: Value::ONE },
             Effect::If {
                 cond: Predicate::ValueAtLeast(Value::DamageDealtBySourceThisTurn, Value::Const(3)),
-                then: Box::new(Effect::ExileSelfReturnTransformed),
+                then: Box::new(Effect::ExileSelfReturnTransformedToOwner),
                 else_: Box::new(Effect::Noop),
             },
         ]))],
@@ -722,7 +722,7 @@ pub fn jace_vryns_prodigy() -> CardDefinition {
             Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
             Effect::If {
                 cond: Predicate::ValueAtLeast(Value::GraveyardSizeOf(PlayerRef::You), Value::Const(5)),
-                then: Box::new(Effect::ExileSelfReturnTransformed),
+                then: Box::new(Effect::ExileSelfReturnTransformedToOwner),
                 else_: Box::new(Effect::Noop),
             },
         ]))],
@@ -971,7 +971,7 @@ pub fn liliana_heretical_healer() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken }),
             effect: Effect::Seq(vec![
-                Effect::ExileSelfReturnTransformed,
+                Effect::ExileSelfReturnTransformedToOwner,
                 make(PlayerRef::You, 1, token("Zombie", vec![Color::Black], vec![CreatureType::Zombie], 2, 2, vec![])),
             ]),
         }],

@@ -619,6 +619,31 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-01 (Commander run, `modern_decks` eighteenth, `01WRuXc32G`) — in-body approximations, owner's-control flips
+
+No seats; 6,366 as before. Ran beside the seventeenth's close.
+- ✅ **A blind spot in `audit_incomplete`:** its comment pass reads only the doc block above a factory, so an
+  approximation noted inside the body was invisible — Ral, Monsoon Mage (a seated commander) carried four on his back
+  face. New pass `audit_incomplete -- --inline --seated` (38 hits at its commit, most historical). Fixed from it:
+  Ral, Leyline Prodigy (ETB loyalty per IS cast, +1 until your next turn, −2 divided + gated draw, −8 IS only), Nivix,
+  Will, Tezzeret +1 (up to two), Sokka / Joshua (up to two), Search for Glory ({S} lifegain), Kaito +1 (not detain),
+  Nahiri 0 (MV cap — `SelectionRequirement::ManaValueLessThanCountersOnSource`, read live at targeting; the
+  `…SourceCounters` pair is concretized only at resolution and reads false before it), Cloud, Domri Rade (+1 leaves a
+  non-creature on top), Kusari-Gama (a second blocker is splashed), Multiple Choice (X=2 was `EachOpponent`; now one
+  `HostileOpponent`). Table in INCOMPLETE_CARDS "Inline approximations in seated cards".
+- ✅ **Hurkyl's Recall** read "owns" as "controls": `Selector::OwnedBy { who: Target(n) }` now names a player slot in
+  both target walkers (`selector_player_ref` and the two implicit-player helpers), the `ControlledBy` mirror.
+- ✅ **"Return it transformed under its OWNER's control"** (CR 110.2a) returned under the activator:
+  `Effect::ExileSelfReturnTransformedToOwner`, on 13 cards (Jace, Vryn's Prodigy; Ral; Chandra; Liliana; Sorin; Tamiyo;
+  Grist; Edgar; Biolume Egg; Urabrask; three FIN Dominant-flips) and the three craft helpers (CR 702.167a's reminder
+  says owner's). Sagas keep `ExileSelfReturnTransformed` ("under your control", 23 cards).
+- Open, recorded: Zaffai (SOS) and Jadzi (cube) are frozen-pool residuals; Back for Seconds, Salvation Swan, Song of
+  Freyalise (revoke at upkeep, not untap — `GrantActivatedAbilityToMatching` knows only EOT / permanent).
+- Tests: `modern::scam_znr_epic::ral_leyline_prodigy_abilities_as_printed`, `classic_sets::one::kaito_plus_one_stops_combat_not_abilities`,
+  `classic_sets::tla::discard_up_to_two_then_draw_that_many_etbs`, `classic_sets::gtc::gtc12_domri_rade_plus_one_leaves_a_noncreature_on_top`,
+  `classic_sets::chk2::kusari_gama_splashes_onto_a_second_blocker`, `stx::part_01::multiple_choice_x2_bounces_for_one_chosen_player`,
+  `recent_b::cmdr_esika::a_stolen_jace_flips_home_to_its_owner`, plus extended Hurkyl / Tezzeret / Nahiri / Search for Glory tests.
+
 ## FIXED 2026-12-01 (Commander run, `modern_decks` seventeenth, `01WRuXc3bC`) — an 8-seat stall, three narrowed rows
 
 No seats; 6,366 as before. Residual-free decks 6,078 → 6,083.

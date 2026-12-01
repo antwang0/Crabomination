@@ -53755,7 +53755,7 @@ pub fn sorin_of_house_markov() -> CardDefinition {
                     who: PlayerRef::You,
                     at_least: Value::Const(3),
                 }),
-                effect: Effect::ExileSelfReturnTransformed,
+                effect: Effect::ExileSelfReturnTransformedToOwner,
             },
         ],
         back_face: Some(Box::new(neonate)),
@@ -53909,7 +53909,7 @@ pub fn tamiyo_inquisitive_student() -> CardDefinition {
                     ))
                     // CR 603.3d — fire once even on a multi-card draw.
                     .once_per_turn(),
-                effect: Effect::ExileSelfReturnTransformed,
+                effect: Effect::ExileSelfReturnTransformedToOwner,
             },
         ],
         back_face: Some(Box::new(scholar)),
@@ -54110,7 +54110,7 @@ pub fn ral_monsoon_mage() -> CardDefinition {
                 count: Value::Const(1),
                 on_heads: Box::new(Effect::MayDo {
                     description: "Exile Ral and return him transformed?".into(),
-                    body: Box::new(Effect::ExileSelfReturnTransformed),
+                    body: Box::new(Effect::ExileSelfReturnTransformedToOwner),
                 }),
                 on_tails: Box::new(Effect::DealDamage {
                     to: Selector::You,
