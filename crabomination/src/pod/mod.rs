@@ -38968,13 +38968,16 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
     }
     let ceiling = i64::from(POD_TOKEN_DOUBLER_CEILING);
     let after = i64::from(g.token_doubling_equivalents(seat)) + made * i64::from(weight);
-    // CR 702.144a — a demonstrated copy resolves first, so the spell itself
-    // copies under every doubler that copy made: Replication Technique on a
-    // Mondrak beside a Sakashima-Mondrak went 2 → 6 → 11 doublings, and the
-    // eleven-Mondrak seat's probe never returned (8 seats, seed 30030 game 819).
+    // CR 702.144a / 702.78a — a demonstrated or conspired copy resolves first,
+    // so the spell itself copies under every doubler that copy made:
+    // Replication Technique on a Mondrak beside a Sakashima-Mondrak went 2 → 6
+    // → 11 doublings, and the eleven-Mondrak seat's probe never returned (8
+    // seats, seed 30030 game 819). Rally the Galadhrim's conspire is the same.
     let demonstrated = matches!(action, GameAction::CastSpell { .. })
         && g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == card_id)).is_some_and(|c| {
             c.definition.triggered_abilities.iter().any(|t| matches!(t.effect, Effect::Demonstrate))
+                || c.definition.keywords.contains(&crate::card::Keyword::Conspire)
+                    && g.battlefield.iter().filter(|p| p.controller == seat && !p.tapped && g.computed_is_creature(p)).count() >= 2
         });
     after >= ceiling || demonstrated && after + (1i64 << after.clamp(0, 30)) * i64::from(weight) >= ceiling
 }
@@ -47377,6 +47380,16 @@ mod tests {
         };
         assert!(!token_blowup(&g, 0, &act(bear)), "Bears are no doublers");
         assert!(token_blowup(&g, 0, &act(mondrak)), "1 + 2 doublings, then 8 more Mondraks");
+        let rally = g.add_card_to_hand(0, crate::catalog::rally_the_galadhrim());
+        g.add_card_to_battlefield(0, crate::catalog::grizzly_bears()); // two creatures to tap
+        let conspired = crate::game::GameAction::CastSpell {
+            card_id: rally,
+            target: Some(crate::game::Target::Permanent(mondrak)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &conspired), "CR 702.78a — a conspired copy compounds the same way");
     }
 
     /// CR 614.13 — equipping Helm of the Host to a token multiplier is passed
