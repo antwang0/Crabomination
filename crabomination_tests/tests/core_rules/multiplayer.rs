@@ -75,6 +75,22 @@ fn eliminated_player_is_skipped_in_turn_rotation() {
     assert_eq!(g.active_player_idx, 0, "3 → 0");
 }
 
+/// CR 103.8a / 103.8c (800.7) — only a two-player game's starting player skips
+/// the draw step of their first turn; in a multiplayer game nobody does.
+#[test]
+fn cr_103_8c_the_multiplayer_starting_player_draws_on_turn_one() {
+    for (seats, drawn) in [(2usize, 0usize), (4, 1)] {
+        let mut g = multi_player_game(seats);
+        g.add_card_to_library(0, catalog::forest());
+        g.turn_number = 1;
+        g.step = TurnStep::Upkeep;
+        let hand = g.players[0].hand.len();
+        g.advance_step(Vec::new()).expect("to the draw step");
+        assert_eq!(g.step, TurnStep::Draw);
+        assert_eq!(g.players[0].hand.len(), hand + drawn, "{seats} seats");
+    }
+}
+
 // ── Priority cycling ──────────────────────────────────────────────────────
 
 #[test]
