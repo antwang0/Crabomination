@@ -619,6 +619,47 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-01 (Commander run, `modern_decks` seventeenth, `01WRuXc3bC`) — an 8-seat stall, three narrowed rows
+
+No seats; 6,366 as before. Residual-free decks 6,078 → 6,083.
+- ✅ **A pod block that never returned** (seed 30030, 8 seats, game 819): seat 4's bot probe answered a trigger-order
+  ask whose batch pushed 92,678 triggers inside one action — `drain_trigger_queue_from` had no bound and every
+  `push_stack` scans the stack for its ability id (quadratic, RSS climbing past 2.7 GB). The drain now stops at
+  `recommend::MAX_STACK_ITEMS`, as the becomes-target fan-out already did; the driver ends such a game as a `BoardCap`.
+  The game now finishes in 10.7 s, decided. Test `recent_b::cmdr_urdragon::a_trigger_batch_stops_at_the_stack_bound`.
+  Found with gdb on a `profiling-fast` build (`thread apply all bt`, then `p (*self.stack.0.ptr.pointer).data.len`).
+- ✅ **How that seat got eleven Mondraks:** the pod's `token_blowup` gate priced Replication Technique on a Mondrak
+  as one copy. A demonstrated copy resolves first (CR 702.144a), so the spell copies again under the doublers that copy
+  made: 1 → 3 → 11 doublings. The gate now adds the second copy (`pod::tests::cr_702_144a_*`).
+- ✅ **Nishoba Brawler** (CR 613.8): `SelfBasePtFromValue` evaluated in the gather's phase one, where land types read
+  printed; it now joins `PumpPTByValue` after `gather_partial::install`, so domain counts a gained basic type
+  (Navigator's Compass). Test `recent_b::cmdr_scan7k_a::zar_ojanen_domain_package`.
+- ✅ **Exchange of Words** (CR 611.2b): the baked text-box swap outlasted the enchantment. `ExchangeTextBoxes {
+  while_source }` records each side's own text in `ColdState::text_exchanges` (`game/text_exchange.rs`); the source
+  leaving gives a remaining side its text back, a side that leaves first drops out. Still 🟡: a snapshot reload forgets
+  the record (`#[serde(skip)]`), and a grant baked onto a side mid-exchange is overwritten by the restore. Test
+  `recent_b::cmdr_edhrec4::exchange_of_words_ends_as_it_leaves`.
+- ✅ **Blood of the Martyr** (CR 614.9): "the next time damage would be dealt to it this turn" was whole-turn;
+  `TurnRegistries::martyr_redirects_spent`, read by the funnel and the combat router. The "may" is still the headless
+  answer (🟡). Test `core_rules::cr_recent75::cr_614_9_creature_damage_redirect_applies_once`.
+- Read, not built: Rootpath Purifier vs Blood Moon needs a game-aware `IsNonbasicLand` in the card-local layer matcher
+  (`layers.rs::requirement_matches_card` has no `GameState`); Draugr Necromancer's snow-as-any-color is unique in the
+  card pool (no shared primitive); the "whenever a player" vs `OpponentControl` trigger-scope class reads 0.
+
+## The Commander NEXT's lines as `modern_decks` (seventeenth run) found them (moved verbatim, 2026-12-01)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown is safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (13 min cold). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~8 min run once built). ⚠ A pod block plus a test compile can OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`.
+3. **State (2026-12-01, `modern_decks` sixteenth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run (beside the fifteenth): N-seat wording — "players play with their hands revealed" reveals every hand (Revelation, Wandering Eye, Zur's Weirding); Booby Trap watches only the chosen player; Exclusion Ritual's lock binds its controller; The Borg Queen exiles (CR 406.3). Detail: ENGINE_BACKLOG `modern_decks` sixteenth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~4 min on 4 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=1` dumps a capped board, `CRAB_POD_TRACE=0` finds a slow decision. **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** gdb `thread apply all bt` on the `pod-<first game>` worker.
+5. **Gates at the sixteenth's tip:** suite 29,887 / 0 / 14 strict; `--bench` 196,176 / 27.64 / 613.0 / 0 stalls byte-identical, determinism + thread determinism ok (the changed cards are in no 2-player pool); sweeps 29980 / 29990 / 30000 × 2..8 × 1,000 (21,000 games): 0 panics, 0 stalls, 35 undecided (32 CR 104.4a draws, 3 legal token-board caps). Workspace clippy (`-j 3`, 116 min) 0. **Next seed 30020** (the fifteenth took 30010).
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-12-01 (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **The productive lane is still parallel paths that must agree.** Done: damage, spell vs ability source, cast vs put, a left source's identity; the rerouted-hit lead is closed (both paths push inline). Open pairs: the per-object choices `leave_battlefield_state` keeps (`chosen_color`, `chosen_player`, `named_card`, `chosen_mode`; kept on purpose, probe only a face-down entry that never re-asks); `bot.rs` / `view.rs` pip-read colors (heuristic). A cheap class audit that paid this run: oracle "the chosen player" / "players" vs an `OpponentControl` / `Opponents…` encoding (`scripts/.scryfall_cache.json` has oracle text). Method: a probe test per arm.
+8. **Rules leads (prompting-seat or design-heavy):** Portal Manipulator at trigger time (ENGINE_BACKLOG ninth); an Aura token's host for a prompting seat; Exchange of Words' reversal (needs a persistent (source, a, b) record — `GameState` is size-capped); Draugr Necromancer's snow-as-any-type (a snow-only CR 609.4b relaxation); Blood of the Martyr's per-creature "may"; `LOG_ARMS` is a curated 67 of 118 arms.
+9. **Residual lane:** `scripts/pod_residuals.py --rank` — the top rows are exposure-only (Battletide Alchemist, Obsidian Battle-Axe, Mikey & Don, Wonder Man). Real-play left: Divergent Equation (SOS pool), Exchange of Words, Draugr Necromancer. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`), `audit_seatless_ask` 0. `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads. `audit_panics` 10 bare, none on the self-play path (compiled-asset `expect`s, puzzle fixtures, a diagnostic env read).
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` sixteenth).
+
 ## FIXED 2026-12-01 (Commander run, `modern_decks` sixteenth, `01WRuXc6yf`) — N-seat wording, The Borg Queen's exile
 
 No seats; 6,366 as before. Ran concurrently with the fifteenth (`01WRuXc5FB`).

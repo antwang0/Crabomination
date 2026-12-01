@@ -3136,6 +3136,20 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-01 (Commander run, `modern_decks` seventeenth) — guardrail; a trigger-drain bound, a phase-two static
+
+Touched shared paths: `drain_trigger_queue_from` (one `stack.len()` compare per queued trigger), the gather's phase-two
+install now also opens for `SelfBasePtFromValue` (only when such a static is on the board), `on_left_battlefield` (one
+empty-`Vec` check on `ColdState::text_exchanges`), the damage funnel's Blood of the Martyr arm (behind its player flag).
+None of the changed cards is in the `fixed` / cube / SOS / sealed pools. `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls at 50cdc0549 — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 260.8 games/s (single run, box noise)
+pods             --pod-random 30030 / 30070 / 30080 / 30090 x 2..8 x 1,000 (28,000 games): 0 panics, 0 stalls, 23 undecided
+                 (15 CR 104.4a draws, 8 token-board caps). Before the drain bound, 30030 x 8 seats never returned (game 819)
+```
+
 ### 2026-12-01 (Commander run, `modern_decks` sixteenth) — guardrail; N-seat wording, no hot path touched
 
 Touched: `hand_visible_to` (views only), the name-lock walk in `cast_locks.rs` (one more match arm on a battlefield
