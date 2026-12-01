@@ -5570,6 +5570,7 @@ impl GameState {
                 .any(|r| r.hit == recipient && r.source.is_none_or(|s| s == source))
                 || self.battlefield_find(recipient).is_some_and(|c| {
                     self.players.get(c.controller).is_some_and(|p| p.is_alive() && p.creature_damage_to_you_this_turn)
+                        && !self.turn.martyr_redirects_spent.contains(&recipient)
                 }))
     }
 
