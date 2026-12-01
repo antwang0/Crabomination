@@ -1531,6 +1531,28 @@ fn multiple_choice_fires_all_four_modes() {
         "X≥4 also runs the scry-1-draw-1 bullet");
 }
 
+/// Multiple Choice at X=2 with three seats: "you may choose a player" bounces
+/// for ONE player, not every opponent (it was `EachOpponent`).
+#[test]
+fn multiple_choice_x2_bounces_for_one_chosen_player() {
+    let mut g = crabomination::game::multi_player_game(3);
+    let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    let mc = g.add_card_to_hand(0, catalog::multiple_choice());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell {
+        card_id: mc, target: None, additional_targets: vec![], mode: None, x_value: Some(2),
+    })
+    .expect("X=2");
+    drain_stack(&mut g);
+    let gone = [a, b].iter().filter(|&&id| g.battlefield_find(id).is_none()).count();
+    assert_eq!(gone, 1, "one chosen player returned a creature");
+}
+
 /// Killian only reduces spells *you* cast — an opponent's Killian shouldn't
 /// hand the active player a freebie. Verify the controller gate in
 /// `cost_reduction_for_spell` by putting Killian under P1 and casting

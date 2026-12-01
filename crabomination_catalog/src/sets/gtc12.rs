@@ -6,7 +6,7 @@ use crate::card::{
     StaticAbility, Subtypes, Supertype, Value,
 };
 use crate::effect::shortcut::target_filtered;
-use crate::effect::{Effect, LoyaltyAbility, PlayerRef, Selector, StaticEffect};
+use crate::effect::{LookPick, Effect, LoyaltyAbility, PlayerRef, Selector, StaticEffect};
 use crate::mana::{cost, g, r, x};
 
 /// Clan Defiance — {X}{R}{G} Sorcery. Choose one or more: deal X to target
@@ -60,14 +60,15 @@ pub fn domri_rade() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 1,
                 // "Look at the top card; if it's a creature, you may put it into
-                // your hand." Modeled as reveal-take-if-creature (a non-creature
-                // is bottomed rather than left on top).
-                effect: Effect::RevealTopTakeMatchingToHand {
+                // your hand." Anything not taken stays on top.
+                effect: Effect::LookPickToHand(Box::new(LookPick {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    filter: R::Creature,
-                    distinct_powers: false,
-                },
+                    pick_filter: Some(R::Creature),
+                    optional: true,
+                    rest_on_top: true,
+                    ..Default::default()
+                })),
                 ..Default::default()
             },
             LoyaltyAbility {

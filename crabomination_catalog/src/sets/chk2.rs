@@ -1806,14 +1806,16 @@ pub fn kusari_gama() -> CardDefinition {
                 // itself cannot answer here: a `DealsCombatDamageToCreature`
                 // body resolves after the combat teardown, so the attack
                 // record the seat would be read from is already gone.
-                // ⚠ "Each **other** creature" is still approximated as the
-                // non-blocking ones, so a second, undamaged blocker is
-                // spared where the printed card splashes onto it.
+                // "Each **other** creature": every one but the damaged
+                // blocker, a second blocker included.
                 effect: Effect::DealDamage {
-                    to: Selector::ControlledBy {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
-                        filter: R::Creature.and(R::Not(Box::new(R::IsBlocking))),
-                    },
+                    to: Selector::Except(
+                        Box::new(Selector::ControlledBy {
+                            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                            filter: R::Creature,
+                        }),
+                        Box::new(Selector::Target(0)),
+                    ),
                     amount: Value::TriggerEventAmount,
                 },
             }],
