@@ -1536,6 +1536,38 @@ fn booby_trap_goes_off_on_the_named_draw() {
     assert!(g.battlefield_find(trap).is_none(), "and sacrificed itself");
 }
 
+/// Booby Trap at three seats: only the chosen opponent's draw sets it off
+/// ("when the chosen player draws a card with the chosen name").
+#[test]
+fn booby_trap_ignores_another_opponents_named_draw() {
+    let mut g = crabomination::game::multi_player_game(3);
+    for seat in [1, 2] {
+        g.add_card_to_library(seat, catalog::grizzly_bears());
+    }
+    let trap = g.add_card_to_hand(0, catalog::booby_trap());
+    g.players[0].mana_pool.add_colorless(6);
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Amount(0),
+        DecisionAnswer::NamedCard("Grizzly Bears".into()),
+    ]));
+    cast(&mut g, trap, None).expect("cast");
+    drain_stack(&mut g);
+    g.battlefield_find_mut(trap).unwrap().chosen_player = Some(1);
+
+    let mut events = vec![];
+    g.draw_one(2, &mut events);
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(trap).is_some(), "seat 2 isn't the chosen player");
+    assert_eq!(g.players[2].life, 20);
+
+    let mut events = vec![];
+    g.draw_one(1, &mut events);
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 10, "the chosen player's draw fired it");
+}
+
 // ── The set's last three ────────────────────────────────────────────────────
 
 /// Duplicity banks five cards on entry and swaps your hand for them each

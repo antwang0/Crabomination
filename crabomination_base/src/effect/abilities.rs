@@ -4469,10 +4469,12 @@ pub enum StaticEffect {
     /// or loyalty abilities" (Overwhelming Splendor). Read at the activation
     /// gate off an Aura attached to the activating player.
     EnchantedPlayerCantActivateNonManaAbilities,
-    /// "Your opponents play with their hands revealed" (Telepathy). Publishes
-    /// each opponent's hand to the controller through
-    /// `GameState.hands_revealed_to` while the source is on the battlefield.
+    /// "Your opponents play with their hands revealed" (Telepathy): the
+    /// controller sees each opponent's hand (`GameState::hand_visible_to`).
     OpponentsPlayWithHandsRevealed,
+    /// "Players play with their hands revealed" (Revelation, Wandering Eye,
+    /// Zur's Weirding): every player sees every hand, the controller's too.
+    PlayersPlayWithHandsRevealed,
     /// "Play with your hand revealed" (Enduring Renewal): every player sees
     /// the controller's hand while the source is on the battlefield.
     ControllerPlaysWithHandRevealed,

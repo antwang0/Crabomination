@@ -603,7 +603,7 @@ pub fn wandering_eye() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
             description: "Players play with their hands revealed.",
-            effect: StaticEffect::OpponentsPlayWithHandsRevealed,
+            effect: StaticEffect::PlayersPlayWithHandsRevealed,
         }],
         ..creature("Wandering Eye", cost(&[generic(2), u()]), vec![CreatureType::Illusion], 1, 3)
     }

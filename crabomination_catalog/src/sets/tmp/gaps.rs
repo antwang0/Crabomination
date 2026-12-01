@@ -993,8 +993,7 @@ pub fn magnetic_web() -> CardDefinition {
 /// Booby Trap — {6}. Name a card as it enters; when the chosen opponent draws
 /// it, the Trap goes off for 10.
 pub fn booby_trap() -> CardDefinition {
-    use crate::card::{EventKind, EventScope, EventSpec, StaticAbility};
-    use crate::effect::StaticEffect;
+    use crate::card::{EventKind, EventScope, EventSpec};
     CardDefinition {
         as_enters_effect: Some(Effect::Seq(vec![
             Effect::ChoosePlayerForSource { opponent: true },
@@ -1003,16 +1002,15 @@ pub fn booby_trap() -> CardDefinition {
                 restrict_to: Some(R::Not(Box::new(R::Land.and(R::IsBasicLand)))),
             },
         ])),
-        static_abilities: vec![StaticAbility {
-            description: "The chosen player reveals each card they draw.",
-            effect: StaticEffect::OpponentsPlayWithHandsRevealed,
-        }],
+        // "The chosen player reveals each card they draw" is informational:
+        // the trigger below reads the drawn card's name either way.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CardDrawn, EventScope::OpponentControl).with_filter(
-                Predicate::EntityMatchesAny {
-                    what: Selector::TriggerSource,
-                    filter: R::NamedBySource,
-                },
+                Predicate::All(vec![
+                    // Only the chosen opponent's draws, not every opponent's.
+                    Predicate::SamePlayer(PlayerRef::Triggerer, PlayerRef::ChosenPlayerOfSource),
+                    Predicate::EntityMatchesAny { what: Selector::TriggerSource, filter: R::NamedBySource },
+                ]),
             ),
             effect: Effect::Seq(vec![
                 Effect::SacrificeSelected { what: Selector::This },

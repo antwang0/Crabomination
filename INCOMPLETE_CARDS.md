@@ -2006,7 +2006,7 @@ library-exile event.
 | Psychic Purge | "when a spell or ability an opponent controls causes you to discard this, that player loses 5 life" is absent | `GameEvent::OpponentCausedYouToDiscard` doesn't carry the causing seat, and no `PlayerRef` names it |
 | The Raven's Warning | III "you may put a card you own from outside the game on top of your library" does nothing | no wish-to-library-top effect (`WishToLibrary` shuffles in); a Commander game has no sideboard, so the gap only shows in sideboarded play |
 | ~~Dawnhand Dissident~~ ✅ | fixed 2026-11-28: a prompting caster names the creature each of the three counters comes off (`ResumeContext::ActionCounterPick`) — `dawnhand_dissident_asks_a_prompting_seat_which_counters_to_remove` | — |
-| 🟡 Zur's Weirding | "players play with their hands revealed" covers its controller too; each other player decides whether to pay | the reveal is `OpponentsPlayWithHandsRevealed` (the controller's hand stays hidden); the pay-2-life question is asked inside the draw replacement, which has no stack item to suspend on, so a prompting seat gets the headless answer |
+| 🟡 Zur's Weirding | each other player decides whether to pay | the pay-2-life question is asked inside the draw replacement, which has no stack item to suspend on, so a prompting seat gets the headless answer |
 
 ### EDHREC average-deck seats (`decks::cmdr_edhrec3`, 2026-10-11 Commander run) — open residuals
 
