@@ -500,6 +500,39 @@ fn kusari_gama_splashes_onto_the_other_defenders() {
     assert_eq!(g.players[0].life, life + 2, "lifelink counted the bearer's 2, not the splash");
 }
 
+/// Kusari-Gama's splash is "each OTHER creature": a second blocker the bearer
+/// dealt nothing to is splashed too (it was spared as "non-blocking only").
+#[test]
+fn kusari_gama_splashes_onto_a_second_blocker() {
+    let mut g = two_player_game();
+    let gama = g.add_card_to_battlefield(0, catalog::kusari_gama());
+    let host = g.add_card_to_battlefield(0, catalog::child_of_night()); // 2/1
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let wall = g.add_card_to_battlefield(1, catalog::wall_of_stone()); // 0/8
+    g.clear_sickness(host);
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::Equip { equipment: gama, target: host }).expect("equip");
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: host,
+        target: AttackTarget::Player(1),
+    }]))
+    .expect("attack");
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::DeclareBlockers);
+    g.perform_action(GameAction::DeclareBlockers(vec![(bears, host), (wall, host)])).expect("block");
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    drain_stack(&mut g);
+    // The bearer's 2 went to one blocker; the splash hits the other.
+    let dmg = |g: &GameState, id| g.battlefield_find(id).map(|c| c.damage);
+    let (b, w) = (dmg(&g, bears), dmg(&g, wall));
+    assert!(
+        b.is_none_or(|d| d >= 2) && w.is_some_and(|d| d >= 2),
+        "both blockers took 2: bears {b:?}, wall {w:?}"
+    );
+}
+
 /// Oathkeeper exiles its host when the Equipment dies, and reanimates a Samurai
 /// host that dies while equipped.
 #[test]

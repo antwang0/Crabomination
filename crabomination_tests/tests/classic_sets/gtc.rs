@@ -1601,6 +1601,33 @@ fn gtc12_clan_defiance_modal_x_burn() {
     assert_eq!(g.players[1].life, opp_before - 3, "player took 3");
 }
 
+/// Domri Rade's +1 takes a creature off the top; anything else stays on top
+/// (it was bottomed).
+#[test]
+fn gtc12_domri_rade_plus_one_leaves_a_noncreature_on_top() {
+    for (creature, to_hand) in [(true, true), (false, false)] {
+        let mut g = two_player_game();
+        let domri = g.add_card_to_battlefield(0, catalog::domri_rade());
+        let top = if creature {
+            g.add_card_to_library(0, catalog::gutter_skulk())
+        } else {
+            g.add_card_to_library(0, catalog::forest())
+        };
+        g.add_card_to_library(0, catalog::island());
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::ActivateLoyaltyAbility {
+            card_id: domri, ability_index: 0, target: None, x_value: None,
+        }).expect("+1");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].hand.iter().any(|c| c.id == top), to_hand);
+        if !to_hand {
+            assert_eq!(g.players[0].library.first().map(|c| c.id), Some(top), "still on top");
+        }
+    }
+}
+
 /// Domri Rade's −2 makes your creature fight an enemy.
 #[test]
 fn gtc12_domri_rade_fight() {

@@ -515,6 +515,9 @@ Ral, Monsoon Mage — a seated commander — had four on his back face. New pass
 | Kaito, Dancing Shadow | +1 detain (locks abilities) | can't attack or block |
 | Nahiri, the Unforgiving | 0 had no MV cap | MV less than her loyalty (`ManaValueLessThanCountersOnSource`) |
 | Cloud, Ex-SOLDIER | ETB attach mandatory | up to one |
+| Domri Rade | +1 bottomed a non-creature | it stays on top (`LookPick::rest_on_top`) |
+| Kusari-Gama | splash spared a second blocker | each other creature that player controls |
+| Multiple Choice | X=2 bounced for every opponent (`EachOpponent`) | one chosen player (`HostileOpponent`) |
 
 Residue (open):
 - 🟡 **Zaffai and the Tempests** — the free IS cast is pre-picked at your first main. `ZeroAlternativeCostOncePerYourTurn { IS }` is the fix, but Zaffai is in the SOS pool (frozen for nets).

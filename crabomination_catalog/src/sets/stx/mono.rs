@@ -390,17 +390,17 @@ pub fn multiple_choice() -> CardDefinition {
             },
             // "If X is 2, you may choose a player. They return a creature
             // they control to its owner's hand." The chosen player picks
-            // their own creature (`PlayerReturnsPermanentsToHand`);
-            // approximation: the choose-a-player step defaults to the
-            // opponent (the overwhelmingly common pick in 1v1).
+            // their own creature (`PlayerReturnsPermanentsToHand`). ONE
+            // player — an opponent (`HostileOpponent`); choosing yourself is
+            // not offered. It was `EachOpponent`, every opponent at N > 2.
             Effect::If {
                 cond: x_is(2),
                 then: Box::new(Effect::MayDo {
                     description:
-                        "Have the opponent return a creature they control to its owner's hand?"
+                        "Have an opponent return a creature they control to its owner's hand?"
                             .into(),
                     body: Box::new(Effect::PlayerReturnsPermanentsToHand {
-                        who: PlayerRef::EachOpponent,
+                        who: PlayerRef::HostileOpponent,
                         count: Value::Const(1),
                         filter: SelectionRequirement::Creature,
                         up_to: false,
