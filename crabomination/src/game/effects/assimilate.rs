@@ -27,12 +27,14 @@ impl GameState {
     /// from the top of their library until a creature card; that card is
     /// assimilated (with `one_of_all`, only the best one among every player's
     /// hit — headless: greatest power, then mana value); the rest of each
-    /// reveal goes to the bottom in a random order (CR 401.4). The Queen's
-    /// "exiles" is read as a reveal: the cards end on the bottom either way.
+    /// reveal goes to the bottom in a random order (CR 401.4). With `exile`
+    /// (The Borg Queen) the cards are exiled first (CR 406.3: exile triggers
+    /// see them) and the rest leave exile for the bottom.
     pub(super) fn reveal_until_creature_assimilate(
         &mut self,
         who: &PlayerRef,
         one_of_all: bool,
+        exile: bool,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -59,6 +61,11 @@ impl GameState {
                 let c = &lib[i];
                 hits.push((seat, c.id, c.definition.power, c.definition.cost.cmc()));
             }
+            if exile {
+                for &id in &shown {
+                    self.move_card_to(id, &ZoneDest::Exile, ctx, events);
+                }
+            }
             reveals.push((seat, shown));
         }
         if one_of_all && hits.len() > 1 {
@@ -68,9 +75,31 @@ impl GameState {
         let ids: Vec<_> = hits.iter().map(|&(_, id, _, _)| id).collect();
         self.assimilate_ids(&ids, ctx, events)?;
         for (seat, shown) in reveals {
-            self.bottom_in_random_order(seat, &shown);
+            if exile {
+                self.exiled_to_bottom_in_random_order(seat, &shown, ctx, events);
+            } else {
+                self.bottom_in_random_order(seat, &shown);
+            }
         }
         Ok(())
+    }
+
+    /// The cards of `ids` still in exile go to the bottom of `seat`'s library
+    /// in a random order (a card that left exile meanwhile stays where it is).
+    fn exiled_to_bottom_in_random_order(
+        &mut self,
+        seat: usize,
+        ids: &[crate::card::CardId],
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) {
+        use rand::seq::SliceRandom;
+        let mut rest: Vec<_> = ids.iter().copied().filter(|id| self.exile.iter().any(|c| c.id == *id)).collect();
+        rest.shuffle(&mut self.rng.draw());
+        let dest = ZoneDest::Library { who: PlayerRef::Seat(seat), pos: crate::effect::LibraryPosition::Bottom };
+        for id in rest {
+            self.move_card_to(id, &dest, ctx, events);
+        }
     }
 
     fn assimilate_ids(

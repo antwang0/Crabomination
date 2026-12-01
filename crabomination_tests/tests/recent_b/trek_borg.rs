@@ -86,6 +86,27 @@ fn borg_queen_assimilates_the_first_creature_card_down() {
     assert_eq!((c.power, c.toughness), (6, 6));
 }
 
+/// CR 406.3 / 603.2c — The Borg Queen *exiles* down to the creature card:
+/// the owner's Laelia sees cards put into exile from their library, and the
+/// exiled noncreature cards end on the bottom, not in exile.
+#[test]
+fn borg_queen_exiles_on_the_way_down() {
+    let mut g = pod(2);
+    let laelia = g.add_card_to_battlefield(1, catalog::laelia_the_blade_reforged());
+    g.add_card_to_library(1, catalog::island());
+    g.add_card_to_library(1, catalog::lightning_bolt());
+    let giant = g.add_card_to_library(1, catalog::hill_giant());
+    g.add_card_to_library(1, catalog::forest());
+    let queen = g.add_card_to_hand(0, catalog::the_borg_queen());
+    flood(&mut g, 0);
+    cast(&mut g, queen, None);
+    drain_stack(&mut g);
+    assert_assimilated(&g, giant, 0);
+    assert!(g.exile.is_empty(), "the rest left exile for the bottom");
+    assert_eq!(g.players[1].library.len(), 3);
+    assert_eq!(g.battlefield_find(laelia).unwrap().counter_count(CounterType::PlusOnePlusOne), 1, "Laelia saw the exile");
+}
+
 /// CR 614.1c / 122.6 — an assimilated library card enters *with* its +1/+1
 /// counter (stamped before the move): Experiment One's evolve (CR 702.100a)
 /// sees a 2/2 Elves beside a 1/1.

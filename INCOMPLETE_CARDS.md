@@ -2265,7 +2265,7 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 | 🟡 Right of Vengeance | "whenever a creature deals combat damage to you" | a creature's damage to you during a combat damage step (a this-turn emblem can't hear the combat path's own `DealsCombatDamageToPlayer`), so a creature's noncombat ping in that step also triggers it |
 | 🟡 Martok, Hero of the Empire; Galvanizing Tenor | up to X targets | `CapTargetsAt` over a seven-slot ceiling, so an eight-seat game's seventh opponent is the most it can reach |
 | 🟡 Võx, Child of the Collective | undaunted counts opponents as the spell is cast | the count is fixed when the grant resolves (`GrantNextMatchingSpellUndauntedThisTurn`) |
-| 🟡 The Borg Queen | the opponent "exiles" cards until a creature | they are revealed (the rest go to the bottom either way; nothing sees them exiled) |
+| ~~The Borg Queen~~ ✅ | fixed 2026-12-01: the cards are exiled (exile triggers see them), the rest go from exile to the bottom (`RevealUntilCreatureAssimilate { exile }`) — `borg_queen_exiles_on_the_way_down`
 | ~~Shore Leave Planet~~ ✅ | fixed 2026-11-28: "a Robot artifact in addition" is written into the copiable values (`Effect::CopyExceptionAddTypes`, CR 707.9b) — `shore_leave_planet_copy_exceptions_are_copiable` | — |
 
 ## Star Trek EDHREC closers, third batch (2026-11-01, `01WRuXc3G1`)

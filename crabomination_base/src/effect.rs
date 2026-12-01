@@ -5191,9 +5191,10 @@ pub enum Effect {
     /// counter, an artifact creature whose only creature type is Borg.
     Assimilate { what: Selector },
     /// "Reveal until a creature card, assimilate it, the rest on the bottom at
-    /// random" (The Borg Queen); `one_of_all`: every `who` reveals and only one
-    /// card is assimilated (Gift of Perfection).
-    RevealUntilCreatureAssimilate { who: PlayerRef, one_of_all: bool },
+    /// random" (Gift of Perfection: `one_of_all`, every `who` reveals and only
+    /// one card is assimilated); `exile`: the cards are exiled, not revealed,
+    /// and the rest go from exile to the bottom (The Borg Queen).
+    RevealUntilCreatureAssimilate { who: PlayerRef, one_of_all: bool, #[serde(default)] exile: bool },
     /// Process — "you may put up to `count` cards an opponent owns from exile
     /// into their graveyard. If you do, [`then`]." On yes the oldest eligible
     /// cards move; none eligible or declined skips `then`, which reads the
