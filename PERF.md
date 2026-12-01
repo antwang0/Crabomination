@@ -3136,6 +3136,21 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-01 (Commander run, `modern_decks` fourteenth) — guardrail; cast history, LKI granted keywords
+
+Touched shared paths: `place_card_in_dest`, `route_to_graveyard`, `on_left_battlefield`, `forget_spell_choices` and
+`enter_as_new_object` each gain `forget_cast_history` (a ~40-field read probe; writes only on a card a cast stamped).
+`lki_clone` (every dying permanent) gains one `keyword_grant_in_scope` ask for four keywords. `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 613.0 / 0 stalls at a493fecec — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 293.6 games/s (single run, box noise)
+pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,268 / 882,986 — identical
+pods             --pod-random 29980 x 2..8 x 1,000 under ulimit -v 8 GB: 0 panics, 9 undecided (7 CR 104.4a draws,
+                 2 board caps: 818 Exalted Sunborn tokens, 727 Citizens under Doubling Season + Anointed Procession);
+                 wall 14 / 12 / 18 / 23 / 47 / 52 / 66 s
+```
+
 ### 2026-11-30 (Commander run, `modern_decks` thirteenth) — guardrail; off-battlefield ability sources, Martyrs in combat
 
 Touched shared paths: `continue_trigger_resolution_with_source_into` (every trigger / activated resolution) gains one
