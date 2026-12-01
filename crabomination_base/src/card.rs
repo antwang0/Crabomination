@@ -9231,6 +9231,54 @@ macro_rules! eot_wear_off_cold {
     };
 }
 
+/// Every field a cast stamps on its card — `CardInstance::forget_cast_history`'s
+/// list. `split_cast`, `cast_as_prototype` and `entered_by_cast` are reset by
+/// their own readers' paths.
+macro_rules! cast_history {
+    ($m:ident) => {
+        $m!(scalar kicked, false);
+        $m!(scalar kick_count, 0);
+        $m!(scalar squad_count, 0);
+        $m!(scalar cast_mana_spent, 0);
+        $m!(empty cast_mana_spent_by_color);
+        $m!(scalar cast_x_value, 0);
+        $m!(scalar cast_discarded_mana_value, None);
+        $m!(scalar bargained, false);
+        $m!(scalar bought_back, false);
+        $m!(scalar entwined, false);
+        $m!(scalar cast_condition_held, false);
+        $m!(scalar gift_promised, false);
+        $m!(scalar evoked, false);
+        $m!(scalar dashed, false);
+        $m!(scalar blitzed, false);
+        $m!(scalar warped, false);
+        $m!(scalar cast_converted, false);
+        $m!(scalar impending_counters, 0);
+        $m!(scalar cast_from_hand, false);
+        $m!(scalar cast_from_exile, false);
+        $m!(scalar cast_from_library, false);
+        $m!(scalar cast_from_graveyard, false);
+        $m!(scalar cast_from_suspend, false);
+        $m!(scalar cast_from_escape, false);
+        $m!(scalar cast_via_flashback, false);
+        $m!(scalar cast_via_mayhem, false);
+        $m!(scalar cast_via_madness, false);
+        $m!(scalar cast_via_waterbend, false);
+        $m!(scalar cast_collected_evidence, false);
+        $m!(scalar cast_with_treasure_mana, false);
+        $m!(scalar cast_treasure_mana, 0);
+        $m!(scalar cast_marked_mana, 0);
+        $m!(scalar cast_artifact_mana, 0);
+        $m!(scalar cast_desert_mana, 0);
+        $m!(scalar cast_snow_mana, 0);
+        $m!(scalar cast_snow_colors, 0);
+        $m!(scalar cast_creature_mana, 0);
+        $m!(scalar cast_bf_slots, 0);
+        $m!(empty kicked_options);
+        $m!(empty spree_modes);
+    };
+}
+
 macro_rules! eot_wear_off {
     ($m:ident) => {
         eot_wear_off_hot!($m);
@@ -12688,13 +12736,9 @@ impl CardInstance {
         }
         self.echo_paid = false;
         self.pre_effect_controller = None;
-        // A kicker / offspring payment belongs to the spell that paid it; a
-        // flickered or reanimated creature was not cast kicked (its ETB
-        // rider and an offspring copy do not fire again).
-        self.kicked = false;
-        if self.cast_condition_held {
-            self.cast_condition_held = false;
-        }
+        // A flickered or reanimated permanent was not cast: no kicker, X,
+        // mana spent or cast zone (its ETB riders read none).
+        self.forget_cast_history();
     }
 
     /// CR 702.175 — see `SelectionRequirement::PaidGrantedOffspring`. A card
@@ -12709,17 +12753,56 @@ impl CardInstance {
                 || self.kicked_options.contains(&GRANTED_OFFSPRING_OPTION))
     }
 
-    /// CR 400.7 — a spell's choices (kicked, how many times) and a may-play
-    /// permission name the old object; the card a zone change makes carries
-    /// neither. Guarded: a write unshares the CoW card.
+    /// CR 400.7 — a spell's cast history and a may-play permission name the
+    /// old object; the card a zone change makes carries neither. Guarded: a
+    /// write unshares the CoW card.
     pub fn forget_spell_choices(&mut self) {
-        if self.kicked || self.kick_count != 0 {
-            self.kicked = false;
-            self.kick_count = 0;
-        }
+        self.forget_cast_history();
         if self.may_play_until.is_some() {
             self.may_play_until = None;
         }
+    }
+
+    /// True if any `cast_history!` field holds a cast's stamp.
+    #[inline]
+    pub fn has_cast_history(&self) -> bool {
+        macro_rules! probe {
+            (scalar $f:ident, $v:expr) => {
+                if self.$f != $v {
+                    return true;
+                }
+            };
+            (empty $f:ident) => {
+                if !self.$f.is_empty() {
+                    return true;
+                }
+            };
+        }
+        cast_history!(probe);
+        false
+    }
+
+    /// CR 400.7 — how a spell was cast (alternative cost, X, mana spent, the
+    /// zone it came from) belongs to that spell and the permanent it became;
+    /// the card's next object has none. One list for every zone change but the
+    /// resolving spell's own entry (an evoked Mulldrifter regrown and
+    /// hard-cast was sacrificed again; a reanimated X permanent kept its X).
+    #[inline]
+    pub fn forget_cast_history(&mut self) {
+        if !self.has_cast_history() {
+            return;
+        }
+        macro_rules! reset {
+            (scalar $f:ident, $v:expr) => {
+                self.$f = $v;
+            };
+            (empty $f:ident) => {
+                if !self.$f.is_empty() {
+                    self.$f.clear();
+                }
+            };
+        }
+        cast_history!(reset);
     }
 
     /// Its ordinary counters (no keyword counters), saturating.
@@ -12838,7 +12921,7 @@ impl CardInstance {
             || !self.crewed_by.is_empty()
             || self.echo_paid
             || self.pre_effect_controller.is_some()
-            || self.kicked
+            || self.has_cast_history()
     }
 
     /// CR 400.7 — "until end of turn" effects on this card end as it leaves the

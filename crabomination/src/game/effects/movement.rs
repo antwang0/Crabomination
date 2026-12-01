@@ -3277,6 +3277,9 @@ impl GameState {
         // cast permission doesn't follow it (Silas Renn's grant rode a
         // Filigree Angel Sanctum Gargoyle returned to hand; fuzzed audit
         // pod, seed 3195549 game 14).
+        // CR 400.7 — so is every other zone's: how the card was last cast
+        // doesn't follow it (a reanimated X permanent has X = 0).
+        card.forget_cast_history();
         if matches!(intended, crate::card::Zone::Hand | crate::card::Zone::Library) {
             card.forget_spell_choices();
         }
@@ -3800,33 +3803,12 @@ impl GameState {
             }
             // …and so does how it got here: a reanimated permanent wasn't cast
             // from anywhere, so "if you didn't cast it from your hand" riders
-            // see the new object (Phage the Untouchable).
-            // Same shape as the four above: gate the run, then one
-            // `CardInstance::deref_mut` (each write is its own `Arc::make_mut`;
-            // reads are free).
-            if c.cast_from_hand
-                || c.cast_from_exile
-                || c.cast_from_library
-                || c.cast_from_graveyard
-                || c.cast_via_flashback
-                || c.cast_from_suspend
-                || c.cast_from_escape
-                || c.cast_via_madness
-                || c.put_onto_battlefield_by.is_some()
-                || c.bottom_on_leave_stack
-                || c.cast_treasure_mana > 0
-            {
+            // see the new object (Phage the Untouchable). Guarded reads first:
+            // each write is an `Arc::make_mut`.
+            c.forget_cast_history();
+            if c.put_onto_battlefield_by.is_some() || c.bottom_on_leave_stack {
                 let c = &mut **c;
                 c.bottom_on_leave_stack = false;
-                c.cast_treasure_mana = 0;
-                c.cast_from_hand = false;
-                c.cast_from_exile = false;
-                c.cast_from_library = false;
-                c.cast_from_graveyard = false;
-                c.cast_via_flashback = false;
-                c.cast_from_suspend = false;
-                c.cast_from_escape = false;
-                c.cast_via_madness = false;
                 c.put_onto_battlefield_by = None;
             }
         }
