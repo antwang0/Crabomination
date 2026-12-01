@@ -575,7 +575,8 @@ fn adventure_lonesome_unicorn_rider_in_need() {
             "the Unicorn itself prints vigilance");
 }
 
-/// Harvest Fear (Reaper of Night) makes the opponent discard two.
+/// Harvest Fear (Reaper of Night) makes the opponent discard two; it reads
+/// "target opponent", so the caster is no legal target.
 #[test]
 fn adventure_reaper_of_night_harvest_fear() {
     let mut g = two_player_game();
@@ -584,6 +585,10 @@ fn adventure_reaper_of_night_harvest_fear() {
     let id = g.add_card_to_hand(0, catalog::reaper_of_night());
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(3);
+    assert!(g.perform_action(GameAction::CastAdventure {
+        card_id: id, target: Some(Target::Player(0)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).is_err(), "not yourself");
     g.perform_action(GameAction::CastAdventure {
         card_id: id, target: Some(Target::Player(1)),
         additional_targets: vec![], mode: None, x_value: None,

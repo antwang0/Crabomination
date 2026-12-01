@@ -21929,10 +21929,6 @@ pub fn reaper_of_night() -> CardDefinition {
         },
         power: 4,
         toughness: 5,
-        // "Whenever Reaper of Night attacks, if defending player has two or
-        // fewer cards in hand, it gains flying until end of turn" — shipped as
-        // printed flying, and Harvest Fear's discard as a random one (the
-        // `cnt` audit column, 2026-09-10).
         triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::If {
             cond: Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::DefendingPlayer), Value::Const(2)),
             then: Box::new(Effect::GrantKeyword {
@@ -21947,7 +21943,7 @@ pub fn reaper_of_night() -> CardDefinition {
             cost: cost(&[generic(3), b()]),
             card_types: vec![CardType::Sorcery],
             effect: Effect::Discard {
-                who: target_filtered(SelectionRequirement::Player),
+                who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(2),
                 random: false,
             },
