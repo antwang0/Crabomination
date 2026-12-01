@@ -28191,6 +28191,14 @@ impl GameState {
         // instead of duplicating (and later fizzling on) the first pick.
         let mut picked_this_batch: Vec<(CardId, CardId)> = Vec::new();
         while let Some(mut pending) = iter.next() {
+            // Past the stack's item bound nothing more goes on: the game ends
+            // as a `BoardCap` at the next check, and every push scans the
+            // stack for its ability id, so a runaway batch is quadratic inside
+            // one action (an eleven-Mondrak seat's probe pushed 92,678
+            // triggers, 8 seats, `--seed 30030 --first 819`).
+            if self.stack.len() >= crate::recommend::MAX_STACK_ITEMS {
+                break;
+            }
             // Event-amount-relative target filters (Scrap Trawler's
             // "lesser mana value than that artifact") read this scratch
             // during legal-target enumeration below.

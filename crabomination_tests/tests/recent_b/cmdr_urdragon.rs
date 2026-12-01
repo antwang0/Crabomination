@@ -230,6 +230,26 @@ fn cr_603_3b_a_reckoner_board_stops_at_the_stack_bound() {
     assert!(g.stack.len() >= bound && g.stack.len() <= 5 * bound, "stack {} vs the bound {bound}", g.stack.len());
 }
 
+/// A runaway trigger batch stops going on the stack at the item bound: five
+/// Soul Wardens watching a thousand tokens enter is 5,000 triggers, and every
+/// push scans the stack (an eleven-Mondrak probe pushed 92,678 in one action,
+/// 8 seats, `--seed 30030 --first 819`). The game ends as a board cap.
+#[test]
+fn a_trigger_batch_stops_at_the_stack_bound() {
+    use crabomination::card::{CardType, TokenDefinition};
+    use crabomination::effect::{Effect, PlayerRef, Value};
+    let mut g = pod(2);
+    for _ in 0..5 {
+        g.add_card_to_battlefield(0, catalog::soul_warden());
+    }
+    let soldier = TokenDefinition { name: "Soldier".into(), power: 1, toughness: 1, card_types: vec![CardType::Creature], ..Default::default() };
+    let ctx = EffectContext::for_spell(1, None, 0, 0);
+    let mint = Effect::CreateToken { who: PlayerRef::You, count: Value::Const(1_000), definition: std::sync::Arc::new(soldier) };
+    let evs = g.resolve_effect(&mint, &ctx).expect("mint");
+    g.dispatch_triggers_for_events(&evs);
+    assert_eq!(g.stack.len(), crabomination::recommend::MAX_STACK_ITEMS);
+}
+
 /// Scion of the Ur-Dragon becomes a copy of a Dragon it bins.
 #[test]
 fn scion_of_the_ur_dragon_becomes_a_binned_dragon() {
