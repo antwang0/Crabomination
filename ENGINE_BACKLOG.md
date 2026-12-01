@@ -641,6 +641,8 @@ No seats; 6,366 as before. Ran concurrently with the fifteenth (`01WRuXc5FB`).
   hit inside `deal_combat_damage_to_target` too, so both paths push inline (ordering only). Exchange of Words' reversal
   needs a persistent (source, a, b) record (`GameState` is size-capped; `CardInstance` has one `chosen_permanent`);
   Draugr's snow-as-any-type needs a snow-only CR 609.4b relaxation (the relaxed path folds every colored pip to generic).
+- Gates: suite 29,887 / 0 / 14 strict (before the Exclusion Ritual commit; its tests re-run green); workspace clippy
+  (`--exclude crabomination_client --all-targets`, `-j 3`, 116 min) 0 at `085c9cad3`.
 - `audit_panics`: 10 bare, all off the self-play path (compiled-asset `expect`s in `selfplay.rs`, `blunder.rs` puzzle
   fixtures, `honest.rs`'s `CRAB_HONEST_POP` read).
 
