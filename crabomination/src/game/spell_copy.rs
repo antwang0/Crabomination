@@ -24,6 +24,15 @@ pub(crate) struct CastChoices {
     cast_collected_evidence: bool,
     /// A type chosen as a cost was paid (Celestial Reunion's behold).
     chosen_creature_type: Option<crate::card::CreatureType>,
+    /// The alternative cost paid (CR 702.74a evoke, 702.109a dash, 702.152a
+    /// blitz, warp, CR 702.176 impending, CR 701.28 converted): the copy's
+    /// token is sacrificed / returned / exiled as the card's permanent is.
+    evoked: bool,
+    dashed: bool,
+    blitzed: bool,
+    warped: bool,
+    cast_converted: bool,
+    impending_counters: u32,
 }
 
 impl CastChoices {
@@ -47,6 +56,12 @@ impl CastChoices {
             cast_discarded_mana_value: c.cast_discarded_mana_value,
             cast_collected_evidence: c.cast_collected_evidence,
             chosen_creature_type: c.chosen_creature_type,
+            evoked: c.evoked,
+            dashed: c.dashed,
+            blitzed: c.blitzed,
+            warped: c.warped,
+            cast_converted: c.cast_converted,
+            impending_counters: c.impending_counters,
         }
     }
 
@@ -68,6 +83,12 @@ impl CastChoices {
         c.cast_discarded_mana_value = self.cast_discarded_mana_value;
         c.cast_collected_evidence = self.cast_collected_evidence;
         c.chosen_creature_type = self.chosen_creature_type;
+        c.evoked = self.evoked;
+        c.dashed = self.dashed;
+        c.blitzed = self.blitzed;
+        c.warped = self.warped;
+        c.cast_converted = self.cast_converted;
+        c.impending_counters = self.impending_counters;
     }
 }
 
