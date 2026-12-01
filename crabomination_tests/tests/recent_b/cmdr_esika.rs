@@ -141,6 +141,35 @@ fn jace_flips_with_five_in_the_graveyard() {
     assert_eq!(pt(&g, bear), (0, 2), "still shrunk on the opponent's turn");
 }
 
+/// CR 110.2a — "return him … transformed under his OWNER's control": a Jace
+/// stolen by seat 1 and flipped by seat 1 comes back as seat 0's planeswalker
+/// (`ExileSelfReturnTransformedToOwner`; it returned under the activator).
+#[test]
+fn a_stolen_jace_flips_home_to_its_owner() {
+    let mut g = two_player_game();
+    g.active_player_idx = 1;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 1;
+    library(&mut g, 1, 3);
+    for _ in 0..5 {
+        g.add_card_to_graveyard(1, catalog::island());
+    }
+    let jace = g.add_card_to_battlefield(1, catalog::jace_vryns_prodigy());
+    g.battlefield_find_mut(jace).unwrap().owner = 0;
+    g.clear_sickness(jace);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: jace, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("{T}: loot");
+    drain_stack(&mut g);
+    let unbound = g
+        .battlefield
+        .iter()
+        .find(|c| c.definition.name == "Jace, Telepath Unbound")
+        .expect("flipped");
+    assert_eq!(unbound.controller, 0, "back under its owner's control");
+}
+
 /// Esika gives other legendary creatures vigilance and a mana ability; her
 /// back, The Prismatic Bridge, is cast for {W}{U}{B}{R}{G} (CR 712.9).
 #[test]

@@ -233,7 +233,7 @@ pub fn grist_voracious_larva() -> CardDefinition {
             effect: Effect::MayPay {
                 description: "Pay {G} to transform Grist?".into(),
                 mana_cost: cost(&[g()]),
-                body: Box::new(Effect::ExileSelfReturnTransformed),
+                body: Box::new(Effect::ExileSelfReturnTransformedToOwner),
                 else_: None,
             },
         }],

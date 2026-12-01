@@ -1273,7 +1273,7 @@ pub fn jecht_reluctant_guardian() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::MayDo {
                 description: "Transform Jecht?".into(),
-                body: Box::new(Effect::ExileSelfReturnTransformed),
+                body: Box::new(Effect::ExileSelfReturnTransformedToOwner),
             },
         }],
         back_face: Some(Box::new(CardDefinition {
@@ -1482,7 +1482,7 @@ pub fn crystal_fragments() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(5), w(), w()]),
             sorcery_speed: true,
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(CardDefinition {
@@ -1722,7 +1722,7 @@ pub fn terra_magical_adept() -> CardDefinition {
             mana_cost: cost(&[generic(4), r(), g()]),
             tap_cost: true,
             sorcery_speed: true,
-            effect: Effect::ExileSelfReturnTransformed,
+            effect: Effect::ExileSelfReturnTransformedToOwner,
             ..Default::default()
         }],
         back_face: Some(Box::new(CardDefinition {

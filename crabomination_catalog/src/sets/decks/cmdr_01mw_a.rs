@@ -1518,7 +1518,7 @@ pub fn biolume_egg() -> CardDefinition {
             etb(Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureSacrificed, EventScope::SelfSource),
-                effect: Effect::AtNextEndStep { body: Box::new(Effect::ExileSelfReturnTransformed) },
+                effect: Effect::AtNextEndStep { body: Box::new(Effect::ExileSelfReturnTransformedToOwner) },
             },
         ],
         back_face: Some(Box::new(serpent)),
