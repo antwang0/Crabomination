@@ -3149,6 +3149,8 @@ pools            --bench --decks cube / sos / sealed --games 150: 574,118 / 370,
 pods             --pod-random 29990 x 2..8 x 1,000 at 10e822086: the 4-seat block never returned (game 99, ~300
                  Improvised Arsenal copies, ~18 s a decision; killed at 786 s). At a9bd2dbb1: game 99 alone 32 s;
                  0 panics, 7 undecided (6 CR 104.4a draws, 1 board cap); wall 5 / 12 / 54 / 56 / 38 / 58 / 102 s
+                 30000: 0 panics, 8 undecided (all draws), wall 5 / 11 / 22 / 27 / 37 / 189 / 74 s (7-seat game 297: 138 s,
+                 see Perf candidates); 30010: 0 panics, 5 undecided (4 draws, 1 board cap), wall 7 / 12 / 19 / 29 / 60 / 76 / 101 s
 ```
 
 ### 2026-12-01 (Commander run, `modern_decks` fourteenth) — guardrail; cast history, LKI granted keywords
