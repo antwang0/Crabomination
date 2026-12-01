@@ -3136,6 +3136,20 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-01 (Commander run, `modern_decks` eighteenth) — guardrail; card fixes, one live requirement leaf
+
+Touched shared paths: the target walkers' player-slot list (`selector_player_ref` + `Selector::OwnedBy`, build-time
+reads), one new `SelectionRequirement` arm (`ManaValueLessThanCountersOnSource`, only on Nahiri), one new `Effect` arm
+sharing the transform-return body. None of the changed cards is in the `fixed` / cube / SOS / sealed pools.
+`release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls at 365ec8041 — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 284.4 / 275.8 games/s (two single runs, box noise)
+pods             --pod-random 30160 (at fc76bbed3) + 30170 (at the tip) x 2..8 x 1,000 (14,000 games): 0 panics,
+                 0 stalls, 9 undecided (4 CR 104.4a draws, 5 token-board caps)
+```
+
 ### 2026-12-01 (Commander run, `modern_decks` seventeenth) — guardrail; a trigger-drain bound, a phase-two static
 
 Touched shared paths: `drain_trigger_queue_from` (one `stack.len()` compare per queued trigger), the gather's phase-two
