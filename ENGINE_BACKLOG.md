@@ -634,7 +634,10 @@ change (`kicked` / `kick_count`, the `cast_from_*` group on leaving the battlefi
 - ✅ **An off-battlefield ability source's granted damage keywords** (the thirteenth's OPEN): `lki_clone` bakes lifelink,
   deathtouch, infect and wither a grant gave the permanent (Basilisk Collar on a sacrificed Mogg Fanatic), gated on
   `keyword_grant_in_scope` / an EOT grant.
-- Tests `core_rules::cr_recent126` (seven: CR 400.7, 702.74a, 702.109a, 702.152a, 107.3m, 601.2h, 113.7a).
+- ✅ **A copy of a spell copies its alternative cost** (CR 707.10): `CastChoices` carried kicker / bargain / gift but not
+  evoke, dash, blitz, warp, impending or converted — a copied evoked Mulldrifter's token stayed, a copied dashed
+  creature's token never left.
+- Tests `core_rules::cr_recent126` (nine: CR 400.7, 702.74a, 702.109a, 702.152a, 107.3m, 601.2h, 113.7a, 707.10).
 - OPEN (read, not built): granted *colors* of an off-battlefield source (`printed_colors()` in the funnel's protection /
   Sulfuric Vapors reads); `split_cast`, `cast_as_prototype`, `entered_by_cast` stay with their own paths (not in the list);
   a rerouted combat hit's triggers still fire inline, not in the CR 510.2 batch.
