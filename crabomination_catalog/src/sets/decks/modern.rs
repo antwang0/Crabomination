@@ -35619,13 +35619,13 @@ pub fn skyskipper_duo() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::ExileReturnNextEndStep {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnNextEndStep {
             what: target_filtered(
                 SelectionRequirement::Creature
                     .and(SelectionRequirement::ControlledByYou)
                     .and(SelectionRequirement::OtherThanSource),
             ),
-        })],
+        }) })],
         ..Default::default()
     }
 }
@@ -63205,12 +63205,12 @@ pub fn kogla_the_titan_ape() -> CardDefinition {
         power: 7,
         toughness: 6,
         triggered_abilities: vec![
-            etb(Effect::Fight {
+            etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Fight {
                 attacker: Selector::This,
                 defender: target_filtered(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
                 ),
-            }),
+            }) }),
             on_attack(Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::Artifact

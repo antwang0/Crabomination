@@ -64,7 +64,7 @@ pub fn azure_beastbinder() -> CardDefinition {
         keywords: vec![Keyword::Vigilance, Keyword::CantBeBlockedByPowerAtLeast(2)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
                 Effect::LoseAllAbilities {
                     what: target_filtered(
                         R::ControlledByOpponent
@@ -78,7 +78,7 @@ pub fn azure_beastbinder() -> CardDefinition {
                     toughness: Value::Const(2),
                     duration: Duration::UntilNextTurn,
                 },
-            ]),
+            ])) },
         }],
         ..Default::default()
     }

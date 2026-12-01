@@ -525,7 +525,20 @@ Residue (open):
 - 🟡 **Back for Seconds** — the two graveyard targets are auto-picked.
 - 🟡 **Salvation Swan** — "up to one target" is a required target (only declining a blink is lost).
 - 🟡 **Song of Freyalise** — the mana grant is revoked at your next upkeep, not as your turn begins.
-- 🟡 **Ral, Monsoon Mage** — returns transformed under the controller's, not the owner's, control.
+- ~~Ral, Monsoon Mage — returns transformed under the controller's control~~ ✅ `ExileSelfReturnTransformedToOwner` (13 cards + craft).
+
+**"Up to one target" shipped as a required target** (CR 601.2c; oracle scan over seated cards, 37 rows).
+`OptionalTargets { min: 0 }` lets a seat name no target, and lets the bot's pickers decline a hostile slot with only
+its own side legal (`declines_own_side_pick`) or a fight it can't win (`fight_pick`). Wrapped: Kogla (test
+`recent_b::cmdr_frodo::kogla_declines_a_fight_it_would_lose`), Mischievous Pup,
+Stickytongue Sentinel, Nurturing Pixie, Meldweb Curator, Courier Bat, Earth Kingdom Jailer, Unctus's Retrofitter,
+Skyskipper Duo, Shimmerwing Chimera, Azure Beastbinder. 🟡 Still required (multi-ability or multi-slot bodies, wrap by
+hand): Bespoke Battlegarb, Blacksmith's Talent, Bloodbat Summoner, Clement, Clive (chapter I fight), Earth Rumble,
+Finale of Promise, Ghostly Keybearer, Grub, Host of the Hereafter, Living Lectern, Oko the Ringleader, Protective
+Parents, Relic Crush (slot 1), Salvation Engine, Salvation Swan, The Legend of Yangchen, The Myriad Pools, The Triumph
+of Anax (slot 1), Veteran Ice Climber, Yuna. Kept required on purpose: Dreamdew Entrancer and Diregraf Scavenger —
+their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
+`OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 

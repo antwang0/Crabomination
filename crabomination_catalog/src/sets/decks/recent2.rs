@@ -1040,7 +1040,7 @@ pub fn stickytongue_sentinel() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::Move {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Move {
             what: Selector::TargetFiltered {
                 slot: 0,
                 filter: SelectionRequirement::Permanent
@@ -1048,7 +1048,7 @@ pub fn stickytongue_sentinel() -> CardDefinition {
                     .and(SelectionRequirement::OtherThanSource),
             },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+        }) })],
         ..Default::default()
     }
 }

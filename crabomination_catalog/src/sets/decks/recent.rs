@@ -5982,7 +5982,7 @@ pub fn nurturing_pixie() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::MayDo {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::MayDo {
             description: "Bounce a nonland permanent you control to grow the Pixie".into(),
             body: Box::new(Effect::Seq(vec![
                 Effect::Move {
@@ -6003,7 +6003,7 @@ pub fn nurturing_pixie() -> CardDefinition {
                     amount: Value::Const(1),
                 },
             ])),
-        })],
+        }) })],
         ..Default::default()
     }
 }

@@ -487,7 +487,7 @@ pub fn earth_kingdom_jailer() -> CardDefinition {
         subtypes: ally(&[CreatureType::Human, CreatureType::Soldier]),
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileUntilSourceLeaves {
             what: target_filtered(
                 SelectionRequirement::Artifact
                     .or(SelectionRequirement::Creature)
@@ -496,7 +496,7 @@ pub fn earth_kingdom_jailer() -> CardDefinition {
                     .and(SelectionRequirement::ManaValueAtLeast(3)),
             ),
             return_to: ExileReturnZone::Battlefield,
-        })],
+        }) })],
         ..Default::default()
     }
 }

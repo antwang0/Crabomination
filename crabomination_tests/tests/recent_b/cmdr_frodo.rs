@@ -311,6 +311,36 @@ fn apex_altisaur_declines_a_fight_it_cannot_win() {
     assert!(g.battlefield_find(alti).is_some_and(|c| c.damage == 0), "never fought Zetalpa");
 }
 
+/// CR 601.2c — Kogla's "fights UP TO ONE target creature you don't control"
+/// shipped as a required target: against only a Darksteel Colossus the 6/6
+/// had to fight and die. Optional, the bot declines.
+#[test]
+fn kogla_declines_a_fight_it_would_lose() {
+    use crabomination::decision::Decision;
+    use crabomination::server::bot::{Bot, HeuristicBot};
+    let mut g = main_phase(2);
+    g.players[0].wants_ui = true;
+    let colossus = g.add_card_to_battlefield(1, catalog::darksteel_colossus());
+    let kogla = g.add_card_to_hand(0, catalog::kogla_the_titan_ape());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell { card_id: kogla, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    for _ in 0..50 {
+        if let Some(p) = g.pending_decision.as_ref() {
+            assert!(matches!(p.decision, Decision::ChooseTarget { .. }), "{:?}", p.decision);
+            let seat = g.player_with_priority();
+            let a = HeuristicBot::new().next_action(&g, seat).expect("answer");
+            g.perform_action(a).expect("answer accepted");
+        } else if g.stack.is_empty() {
+            break;
+        } else {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+    }
+    assert!(g.battlefield_find(kogla).is_some_and(|c| c.damage == 0), "never fought the Colossus");
+    assert!(g.battlefield_find(colossus).is_some());
+}
+
 /// Landroval attack: two bears, split or together.
 fn landroval_attack(split: bool) -> (GameState, [CardId; 2]) {
     let mut g = main_phase(3);
