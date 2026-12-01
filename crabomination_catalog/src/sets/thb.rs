@@ -6121,7 +6121,7 @@ pub fn the_triumph_of_anax() -> CardDefinition {
             (3, pump()),
             (
                 4,
-                Effect::Fight {
+                Effect::OptionalTargets { min: 1, body: Box::new(Effect::Fight {
                     attacker: Selector::TargetFiltered {
                         slot: 0,
                         filter: SelectionRequirement::Creature
@@ -6132,7 +6132,7 @@ pub fn the_triumph_of_anax() -> CardDefinition {
                         filter: SelectionRequirement::Creature
                             .and(SelectionRequirement::ControlledByOpponent),
                     },
-                },
+                }) },
             ),
         ],
         ..Default::default()

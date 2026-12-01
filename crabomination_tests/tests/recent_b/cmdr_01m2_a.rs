@@ -613,6 +613,27 @@ fn chandra_heart_of_fire_ultimate_gathers_red_spells() {
     .expect("castable from exile this turn");
 }
 
+/// CR 601.2c — Chandra, Pyromaster's +1: the creature is "up to one" and is
+/// "that player's": with no opposing creature the +1 still activates, and
+/// aimed at seat 1 it can't hit seat 2's creature (it named any opponent's).
+#[test]
+fn chandra_pyromaster_plus_one_needs_no_creature_and_matches_the_player() {
+    use crabomination::game::types::Target;
+    let mut g = pod(3);
+    let pm = g.add_card_to_battlefield(0, catalog::chandra_pyromaster());
+    let life = g.players[1].life;
+    loyalty(&mut g, pm, 0, Some(Target::Player(1)), None);
+    assert_eq!(g.players[1].life, life - 1, "1 to the player");
+    let mut g = pod(3);
+    let pm = g.add_card_to_battlefield(0, catalog::chandra_pyromaster());
+    let bear = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    g.priority.player_with_priority = 0;
+    let r = g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: pm, ability_index: 0, target: Some(Target::Player(1)), x_value: None });
+    drain_stack(&mut g);
+    assert!(r.is_ok());
+    assert_eq!(g.battlefield_find(bear).map(|c| c.damage), Some(0), "seat 2's creature is not seat 1's");
+}
+
 /// Chandra, Pyromaster's −7 casts an exiled instant three times for free.
 #[test]
 fn chandra_pyromaster_ultimate_casts_three_copies() {

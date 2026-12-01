@@ -2276,10 +2276,10 @@ pub fn veteran_ice_climber() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Vigilance, Keyword::Unblockable],
-        triggered_abilities: vec![on_attack(Effect::Mill {
+        triggered_abilities: vec![on_attack(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Mill {
             who: Selector::Player(PlayerRef::Target(0)),
             amount: Value::PowerOf(Box::new(Selector::This)),
-        })],
+        }) })],
         ..Default::default()
     }
 }

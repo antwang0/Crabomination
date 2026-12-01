@@ -1753,12 +1753,12 @@ pub fn ghostly_keybearer() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::UnlockRoomDoor {
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::UnlockRoomDoor {
                 what: target_filtered(
                     SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Room)
                         .and(SelectionRequirement::ControlledByYou),
                 ),
-            },
+            }) },
         }],
         ..Default::default()
     }

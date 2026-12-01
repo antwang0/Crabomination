@@ -1304,19 +1304,24 @@ pub fn oko_the_ringleader() -> CardDefinition {
                 EventScope::YourControl,
             ),
             // "Except he has hexproof" rides as a separate EOT grant.
-            effect: Effect::Seq(vec![
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
                 Effect::BecomeCopyOfFor {
                     what: Selector::This,
                     source: target_filtered(R::Creature.and(R::ControlledByYou)),
                     duration: Duration::EndOfTurn,
                     non_legendary: false,
                 },
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Hexproof,
-                    duration: Duration::EndOfTurn,
+                // Hexproof only rides a copy: no target, no grant.
+                Effect::If {
+                    cond: Predicate::SelectorCountAtLeast { sel: Selector::Target(0), n: Value::ONE },
+                    then: Box::new(Effect::GrantKeyword {
+                        what: Selector::This,
+                        keyword: Keyword::Hexproof,
+                        duration: Duration::EndOfTurn,
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
-            ]),
+            ])) },
         }],
         loyalty_abilities: vec![
             crate::card::LoyaltyAbility {

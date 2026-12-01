@@ -813,6 +813,23 @@ mod recent136 {
         );
     }
 
+    /// CR 601.2c / 602.2b — "up to one other target creature": with no other
+    /// creature the Lectern still activates (it was a required slot) and draws.
+    #[test]
+    fn living_lectern_activates_with_no_other_creature() {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let lectern = g.add_card_to_battlefield(0, catalog::living_lectern());
+        g.add_card_to_library(0, catalog::grizzly_bears());
+        let hand_before = g.players[0].hand.len();
+        g.players[0].mana_pool.add_colorless(1);
+        g.clear_sickness(lectern);
+        activate(&mut g, lectern, 0, None);
+        assert_eq!(g.players[0].hand.len(), hand_before + 1, "drew a card");
+        assert!(!g.battlefield.iter().any(|c| c.definition.name == "Sorcerer"), "no Role minted");
+    }
+
     /// Stingblade Assassin destroys a creature that was dealt damage this turn.
     #[test]
     fn stingblade_kills_damaged_creature() {

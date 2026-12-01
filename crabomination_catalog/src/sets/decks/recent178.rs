@@ -117,9 +117,8 @@ pub fn salvation_swan() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::HasCreatureType(CreatureType::Bird)),
                 }),
-            // "Up to one target" is modeled as a single target (the trigger
-            // simply does nothing when you control no eligible nonflyer).
-            effect: Effect::Seq(vec![
+            // CR 601.2c — "up to one target": a seat may blink nothing.
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
                 Effect::Exile {
                     what: Selector::TargetFiltered {
                         slot: 0,
@@ -149,7 +148,7 @@ pub fn salvation_swan() -> CardDefinition {
                         else_: Box::new(Effect::Noop),
                     }),
                 },
-            ]),
+            ])) },
         }],
         ..Default::default()
     }

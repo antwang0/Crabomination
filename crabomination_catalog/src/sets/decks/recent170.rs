@@ -213,13 +213,13 @@ pub fn salvation_engine() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::Move {
+            effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Move {
                 what: target_filtered(R::Artifact.and(R::InYourGraveyard)),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: false,
                 },
-            },
+            }) },
         }],
         ..Default::default()
     }
