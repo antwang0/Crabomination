@@ -619,6 +619,44 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-01 (Commander run, `modern_decks` nineteenth, `01WRuXc4NF`) — oracle-vs-encoding slot scans
+
+No seats; 6,366 as before. Ran beside the eighteenth's clippy close (`f4f209776`).
+- ✅ **The four FIN Dominants** (Clive, Dion, Jill, Joshua) flip "under its owner's control": the shared `dominant_flip`
+  helper still used `ExileSelfReturnTransformed` — the eighteenth's sweep missed it because the flip is not in the
+  factory body. Test `classic_sets::fin2::a_stolen_dominant_flips_home_to_its_owner`.
+- ✅ **Decoy Gambit** read only `Target(0)` under `ForEachOpponentTarget` with an any-creature filter: one creature was
+  ever offered, and your own was legal. Now `ApplyToTargets { min 0 }` + `ControlledByOpponent`. Test
+  `recent_b::cmdr_olivia::decoy_gambit_offers_each_opponents_creature`.
+- ✅ **"Up to one target" as a required slot, 15 more seated cards** (INCOMPLETE_CARDS "Inline approximations"): Living
+  Lectern could not activate with no other creature; Chandra, Pyromaster's +1 could not activate with no opposing creature
+  and named any opponent's creature (now `SameControllerAsTargetSlot(0)`); Oko's hexproof rides only a copy. The
+  `audit_up_to_one.py` `REVIEWED` list gains the scan's six false positives. 🟡 The Myriad Pools stays required (cube pool).
+- ✅ **"Target creature that player controls" left unbound:** Searing Blaze (player slot first now; landfall makes the
+  player's half 3 as well — the old test asserted 1 against the Oracle; landfall reads `LandsEnteredThisTurnAtLeast`),
+  Soul of Shandalar (its creature half was dropped), Keeper of the Dead, Blind Zealot (`ControlledByTriggerPlayer`),
+  Delirium (`ControlledByActivePlayer`).
+- Clean scans (no finding): "for each opponent … target" outside a fan-out, "for each opponent" counts, "player to your
+  left/right", "target … an opponent controls / you don't control" filters, "target player" encoded as an opponent,
+  `audit_return_controller` 0.
+- Sweeps 30180 + 30190 × 2..8 × 1,000: 0 panics, 0 stalls, 8 undecided (5 draws, 3 board caps). Read: 30180 6-seat game
+  267 (8 Mondrak copies doubling Mycoloth's Saprolings / Zombies to 955 permanents) and game 379 (Iridescent Hornbeetle +
+  Hardened Scales + Branching Evolution to 994 Insects, held off by Ghostly Prison). Both are the backstop working.
+
+## The Commander NEXT's lines as `modern_decks` (nineteenth run) found them (moved verbatim, 2026-12-01)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown is safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (13 min cold). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~8 min run once built). ⚠ A pod block plus a test compile can OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`.
+3. **State (2026-12-01, `modern_decks` eighteenth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: seated cards' *in-body* approximations (`audit_incomplete -- --inline --seated`, new: Ral, Monsoon Mage's back face had four), "under its OWNER's control" flips (`ExileSelfReturnTransformedToOwner`, 13 cards + craft), `Selector::OwnedBy` as a player slot (Hurkyl's Recall), `ManaValueLessThanCountersOnSource` (Nahiri), "up to one target" as an optional slot on 11 seated cards (Kogla now declines a losing fight). Detail: ENGINE_BACKLOG `modern_decks` eighteenth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~5 min on 4 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>` dumps the board once past action n, `CRAB_POD_TRACE=0` traces every action. **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** the stuck worker is `pod-<first game of its chunk>` (chunk = games / threads); bisect the chunk with `--first F --games 40 --threads 1` under `timeout`, then gdb a `profiling-fast` build for symbols.
+5. **Gates at the eighteenth's tip:** suite 29,902 / 0 / 14 strict; `--bench` 196,176 / 27.64 / 613.0 / 0 stalls byte-identical, determinism + thread determinism ok (no changed card is in a 2-player pool); sweeps 30160 + 30170 × 2..8 × 1,000 (14,000 games): 0 panics, 0 stalls, 9 undecided (4 CR 104.4a draws, 5 board caps). Workspace clippy (`--exclude crabomination_client --all-targets`, `-j 3`, 91 min) 0 at `75b50f368`; release-fast check clean. **Next seed 30180.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-12-01 (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **The productive lane: oracle-vs-encoding class scans over seated cards** (Python over `scripts/.scryfall_cache.json` + brace-matched factory bodies + `pod/decks.rs` idents, vocab cards excluded). Paid this run: in-body approximation comments, "owner's control" returns, "up to one target". Open from them: 21 "up to one target" rows (INCOMPLETE_CARDS "Inline approximations"), the `--inline` list's historical notes. Still open from before: the per-object choices `leave_battlefield_state` keeps; `bot.rs` / `view.rs` pip-read colors. ⚠ An optional slot changes bot picks (`declines_own_side_pick`): keep a payoff self-target required (Dreamdew Entrancer).
+8. **Rules leads (prompting-seat or design-heavy):** Portal Manipulator at trigger time (ENGINE_BACKLOG ninth); an Aura token's host for a prompting seat; Exchange of Words as a true layer-3 effect (snapshot reload, mid-exchange grants); Draugr Necromancer's snow-as-any-type (a snow-only CR 609.4b relaxation); Blood of the Martyr's per-creature "may" for a prompting seat; `LOG_ARMS` is a curated 67 of 118 arms. 💡 The pod token gate is an estimate: demonstrate and a payable conspire are priced; any other way a doubler copy compounds inside one spell (storm, a copy trigger off another permanent, `CopySpellForEachOtherOpponent`) is the same class.
+9. **Residual lane:** `scripts/pod_residuals.py --rank` (exposure-only / prompting-seat at the top). Real-play left: Divergent Equation (SOS pool), Draugr Necromancer, Rootpath Purifier vs Blood Moon (`layers.rs` `CardMatch` has no `GameState`; a hot path — price it), Zaffai (SOS: `ZeroAlternativeCostOncePerYourTurn` is the fix) and Jadzi (cube) frozen, Song of Freyalise (`GrantActivatedAbilityToMatching` knows only EOT / permanent). ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`), `audit_seatless_ask` 0. `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads. `audit_panics` 10 bare, none on the self-play path (compiled-asset `expect`s, puzzle fixtures, a diagnostic env read).
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` eighteenth).
+
 ## FIXED 2026-12-01 (Commander run, `modern_decks` eighteenth, `01WRuXc32G`) — in-body approximations, owner's-control flips
 
 No seats; 6,366 as before. Ran beside the seventeenth's close.
