@@ -642,6 +642,8 @@ No seats; 6,366 as before. Residual-free decks 6,078 → 6,083.
 - ✅ **Blood of the Martyr** (CR 614.9): "the next time damage would be dealt to it this turn" was whole-turn;
   `TurnRegistries::martyr_redirects_spent`, read by the funnel and the combat router. The "may" is still the headless
   answer (🟡). Test `core_rules::cr_recent75::cr_614_9_creature_damage_redirect_applies_once`.
+- ✅ Tests now cite CR 903.4e (an adventure half's colors join the identity), CR 903.9c (the melded commander's
+  replacement) and CR 103.8a / 103.8c (only a two-player starting player skips the first draw).
 - Read, not built: Rootpath Purifier vs Blood Moon needs a game-aware `IsNonbasicLand` in the card-local layer matcher
   (`layers.rs::requirement_matches_card` has no `GameState`); Draugr Necromancer's snow-as-any-color is unique in the
   card pool (no shared primitive); the "whenever a player" vs `OpponentControl` trigger-scope class reads 0.
