@@ -564,9 +564,9 @@ pub fn hurkyls_recall() -> CardDefinition {
         name: "Hurkyl's Recall",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        // "owns" approximated as "controls".
+        // "Return all artifacts target player owns": a stolen one goes home.
         effect: Effect::Move {
-            what: Selector::ControlledBy {
+            what: Selector::OwnedBy {
                 who: PlayerRef::Target(0),
                 filter: SelectionRequirement::Artifact,
             },
