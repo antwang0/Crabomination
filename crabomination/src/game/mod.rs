@@ -159,6 +159,7 @@ mod entry_cost;
 mod entry_tally;
 // CR 120.3a — "damage doesn't cause you to lose life" (Archon of Coronation).
 mod damage_life;
+mod pump_value_memo;
 mod mana_burn;
 mod exile_triggers;
 mod declare_attackers_delayed;
@@ -18289,6 +18290,7 @@ impl GameState {
         // after layer 7b (a creature turned into a 1/1 Frog counts).
         let before = all_effects.len();
         if sa_open(sa_mask, gs::PUMP_PT_BY_VALUE) {
+            let mut memo = pump_value_memo::PumpValueMemo::default();
             for &(card, bits) in &sa_cards {
                 if !sa_open(bits, gs::PUMP_PT_BY_VALUE) {
                     continue;
@@ -18309,13 +18311,10 @@ impl GameState {
                     else {
                         continue;
                     };
-                    let ctx = crate::game::effects::EffectContext::for_ability(
-                        card.id,
-                        card.controller,
-                        None,
-                    );
-                    let (p, t) =
-                        (self.evaluate_value(power, &ctx), self.evaluate_value(toughness, &ctx));
+                    let (p, t) = memo.get_or(power, toughness, card.controller, || {
+                        let ctx = crate::game::effects::EffectContext::for_ability(card.id, card.controller, None);
+                        (self.evaluate_value(power, &ctx), self.evaluate_value(toughness, &ctx))
+                    });
                     if p == 0 && t == 0 {
                         continue;
                     }

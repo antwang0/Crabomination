@@ -182,3 +182,22 @@ fn cr_608_2b_protection_from_a_player_reads_a_left_sources_controller() {
     assert_eq!(g.battlefield_find(tnn).expect("alive").damage, 0, "fizzled");
 }
 
+/// CR 613.4c — Improvised Arsenal's "+1/+0 for each artifact you control" counts
+/// per controller; the gather shares one count among copies with one
+/// controller (pod seed 29990, 4 seats, game 99: ~300 copies at ~18 s a
+/// decision), never across controllers.
+#[test]
+fn cr_613_4c_shared_arsenal_counts_stay_per_controller() {
+    let mut g = two_player_game();
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    for (seat, host, n) in [(0, mine, 3), (1, theirs, 1)] {
+        for _ in 0..n {
+            let a = g.add_card_to_battlefield(seat, catalog::improvised_arsenal());
+            g.battlefield_find_mut(a).unwrap().attached_to = Some(host);
+        }
+    }
+    let power = |g: &GameState, id| g.computed_permanent(id).unwrap().power;
+    assert_eq!(power(&g, mine), 2 + 3 * 3, "three Arsenals, three artifacts");
+    assert_eq!(power(&g, theirs), 2 + 1, "one Arsenal, one artifact");
+}
