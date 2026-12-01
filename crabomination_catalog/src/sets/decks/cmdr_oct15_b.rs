@@ -2935,8 +2935,7 @@ pub fn navigators_compass() -> CardDefinition {
 }
 
 /// Nishoba Brawler — {1}{G} */3 trample Cat Warrior; power = your basic land
-/// types (domain). Residual: domain reads printed land types inside the layer
-/// pass, so a gained basic type doesn't count.
+/// types (domain), gained types included (CR 613.8, the gather's phase two).
 pub fn nishoba_brawler() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],

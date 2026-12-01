@@ -2109,7 +2109,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Mordor on the March | "exile a creature card from your graveyard" is a target (a hexproof-from-graveyard effect would stop it); each storm copy re-aims at another card | `CreateTokenCopyOf` + `Exile` + `DelayUntil` |
 | 🟡 Touch of Moonglove | the granted "a creature it damaged dies" trigger doesn't look back (CR 603.10a) when the pumped creature dies in the same event as its victim | `GrantTriggeredAbility { EndOfTurn }` |
 | 🟡 Ib Halfheart, Goblin Tactician | the blocked Goblin deals its 4 just before it is sacrificed (the blockers leave the block map with it), and only while it is still yours | `DealDamageFrom` + `SacrificeSelected` |
-| 🟡 Nishoba Brawler | domain counts printed land types while the layers compute (CR 613.8), so a basic type a land only gains (Navigator's Compass) doesn't raise its power | `SelfBasePtFromValue { DomainCount }` |
 | ~~Master Skald~~ ✅ | fixed 2026-10-28: the exiled creature card is the controller's pick (`MoveChosen`, a cost pick) | — |
 | 🟡 Lens of Clarity | the look-at-top half is `MayLookAtOwnLibraryTop`; looking at face-down creatures you don't control isn't surfaced to the seat's view | — |
 | 🟡 Jasmine Boreal of the Seven | an *attacker's* "no abilities" reads its printed card (an anthem's keyword doesn't disqualify it); the blocker side reads granted keywords and lose-all-abilities | `GrantKeyword { CantBeBlockedBy }` filtered `HasNoAbilities` |
