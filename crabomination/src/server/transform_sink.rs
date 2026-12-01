@@ -25,7 +25,7 @@ pub(super) fn pick_flip_to_saga(state: &GameState, seat: usize) -> Option<GameAc
             continue;
         }
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
-            if !matches!(ab.effect, Effect::ExileSelfReturnTransformed) {
+            if !matches!(ab.effect, Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnTransformedToOwner) {
                 continue;
             }
             let action = GameAction::ActivateAbility {
@@ -65,7 +65,7 @@ pub(super) fn pick_creature_upgrade_transform(state: &GameState, seat: usize) ->
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
             if ab.sac_cost
                 || ab.exhaust
-                || !(ability_transforms_self(&ab.effect) || matches!(ab.effect, Effect::ExileSelfReturnTransformed))
+                || !(ability_transforms_self(&ab.effect) || matches!(ab.effect, Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnTransformedToOwner))
             {
                 continue;
             }
@@ -101,7 +101,7 @@ pub(super) fn pick_craft_into_creature(state: &GameState, seat: usize) -> Option
             continue;
         }
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
-            if !matches!(ab.effect, Effect::ExileSelfReturnTransformed) {
+            if !matches!(ab.effect, Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnTransformedToOwner) {
                 continue;
             }
             // "Craft with one of each" or "craft with N [filter]" (Sunbird

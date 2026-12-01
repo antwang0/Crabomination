@@ -2477,7 +2477,9 @@ impl Effect {
             | Effect::CreatureDeathsDrainToughnessThisTurn => false,
             Effect::ReturnDistinctManaValuesFromGraveyard { who, .. } => player_has_target(who),
             Effect::AddCountersOfChosenKind { amount, .. } => value_has_target(amount),
-            Effect::ExileSelfReturnTransformed | Effect::ReturnSelfTransformedTappedToOwner => false,
+            Effect::ExileSelfReturnTransformed
+            | Effect::ExileSelfReturnTransformedToOwner
+            | Effect::ReturnSelfTransformedTappedToOwner => false,
             Effect::PutOnLibraryFromHand { who, count } => {
                 player_has_target(who) || value_has_target(count)
             }
