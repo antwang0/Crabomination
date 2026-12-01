@@ -54014,43 +54014,64 @@ pub fn ral_monsoon_mage() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Planeswalker],
         base_loyalty: 2,
+        // "Enters with an additional loyalty counter for each instant and
+        // sorcery spell you've cast this turn."
+        enters_with_counters: Some((
+            CounterType::Loyalty,
+            Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You),
+        )),
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                // "Until your next turn" cost break approximated for the turn.
-                effect: Effect::GrantNextInstantOrSorceryDiscountThisTurn {
-                    amount: Value::Const(1),
+                effect: Effect::SpellDiscountUntilYourNextTurn {
+                    who: PlayerRef::You,
+                    amount: 1,
+                    filter: is_or_sorcery.clone(),
                 },
                 ..Default::default()
             },
             LoyaltyAbility {
                 loyalty_cost: -2,
                 effect: Effect::Seq(vec![
-                    Effect::DealDamage {
-                        to: Selector::Target(0),
-                        amount: Value::Const(2),
+                    Effect::DealDamageDivided {
+                        retaliate_to_source: false,
+                        total: Value::Const(2),
+                        filter: SelectionRequirement::any_target(),
+                        max_targets: 2,
                     },
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::Const(1),
+                    Effect::If {
+                        cond: Predicate::SelectorExists(Selector::EachPermanent(
+                            SelectionRequirement::HasColor(Color::Blue)
+                                .and(SelectionRequirement::ControlledByYou)
+                                .and(SelectionRequirement::OtherThanSource),
+                        )),
+                        then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(1) }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ]),
                 ..Default::default()
             },
             LoyaltyAbility {
                 loyalty_cost: -8,
+                // Free casts of the instants and sorceries only, this turn.
                 effect: Effect::Seq(vec![
-                    Effect::ExileTopAndGrantMayPlay {
-                        who: PlayerRef::You,
-                        count: Value::Const(8),
-                        duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                        pay_any_color: false,
-                        max_mana_value: None,
-                        pay_own_cost: false,
-                        uncast_penalty: None,
+                    Effect::ExileTopOfLibrary {
+                        who: Selector::You,
+                        amount: Value::Const(8),
+                        link_to_source: false,
+                        face_down: false,
                     },
-                    // "You may CAST": an exiled land can't be played.
-                    Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
+                    Effect::GrantMayPlay {
+                        what: Selector::ExiledThisResolution { filter: is_or_sorcery.clone() },
+                        duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                        to_owner: false,
+                        exile_after: false,
+                        pay_own_cost: false,
+                        any_color: false,
+                    },
+                    Effect::RestrictMayPlayToCasting {
+                        what: Selector::ExiledThisResolution { filter: is_or_sorcery.clone() },
+                    },
                 ]),
                 ..Default::default()
             },

@@ -6437,20 +6437,20 @@ pub fn nahiri_the_unforgiving() -> CardDefinition {
                 ]),
                 ..Default::default()
             },
-            // (The "mana value less than Nahiri's loyalty" cap is dropped.)
+            // 0: mana value less than Nahiri's loyalty.
             LoyaltyAbility {
                 loyalty_cost: 0,
                 effect: Effect::Seq(vec![
                     Effect::CreateTokenCopyOf {
                         who: PlayerRef::You,
                         count: Value::ONE,
-                        source: target_filtered(SelectionRequirement::InYourGraveyard.and(
-                            SelectionRequirement::Creature.or(
-                                SelectionRequirement::HasArtifactSubtype(
-                                    ArtifactSubtype::Equipment,
-                                ),
-                            ),
-                        )),
+                        source: target_filtered(
+                            SelectionRequirement::InYourGraveyard
+                                .and(SelectionRequirement::Creature.or(
+                                    SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
+                                ))
+                                .and(SelectionRequirement::ManaValueLessThanCountersOnSource(CounterType::Loyalty)),
+                        ),
                         extra_creature_types: vec![],
                         extra_card_types: vec![],
                         override_pt: None,
@@ -6642,7 +6642,7 @@ pub fn kaya_intangible_slayer() -> CardDefinition {
 }
 
 /// Kaito, Dancing Shadow — {2}{U}{B}, loyalty 3. Combat damage from your
-/// creatures may bounce the dealer for double loyalty activations. +1: detain.
+/// creatures may bounce the dealer for double loyalty activations. +1: can't attack or block.
 /// 0: draw. −2: a deathtouch Drone whose exit drains 2.
 pub fn kaito_dancing_shadow() -> CardDefinition {
     CardDefinition {
@@ -6678,12 +6678,14 @@ pub fn kaito_dancing_shadow() -> CardDefinition {
             },
         }],
         loyalty_abilities: vec![
-            // Printed: "can't attack or block until your next turn" —
-            // modeled as detain (also locks abilities).
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Detain {
+                // "Can't attack or block until your next turn" — not detain:
+                // its activated abilities stay usable.
+                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::GrantKeywords {
                     what: target_filtered(SelectionRequirement::Creature),
+                    keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
+                    duration: Duration::UntilNextTurn,
                 }) },
                 ..Default::default()
             },

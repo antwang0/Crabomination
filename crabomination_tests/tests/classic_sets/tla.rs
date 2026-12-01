@@ -2667,6 +2667,30 @@ fn sokka_grows_on_lesson_cast() {
         "Sokka grew from the Lesson cast");
 }
 
+/// "When this enters, discard up to two cards, then draw that many": a
+/// three-card answer is capped at two. Sokka shipped as "any number", Joshua
+/// as a mandatory two-for-two.
+#[test]
+fn discard_up_to_two_then_draw_that_many_etbs() {
+    for f in [
+        catalog::sokka_bold_boomeranger as fn() -> crabomination::card::CardDefinition,
+        catalog::joshua_phoenixs_dominant,
+    ] {
+        let mut g = two_player_game();
+        let hand: Vec<_> = (0..3).map(|_| g.add_card_to_hand(0, catalog::island())).collect();
+        for _ in 0..3 {
+            g.add_card_to_library(0, catalog::forest());
+        }
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Discard(hand.clone()),
+        ]));
+        g.move_card_to_battlefield_for_test(0, f());
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].graveyard.len(), 2, "{}: discard capped at two", f().name);
+        assert_eq!(g.players[0].hand.len(), 3, "{}: one kept + two drawn", f().name);
+    }
+}
+
 /// Zuko's Conviction returns a gy creature to hand, or reanimates it if kicked.
 #[test]
 fn zukos_conviction_kicked_reanimates() {

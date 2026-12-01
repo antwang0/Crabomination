@@ -10460,6 +10460,23 @@ mod recent6 {
         assert_eq!(drakes, 1, "one 2/2 Drake");
     }
 
+    /// Tezzeret the Seeker +1 untaps up to TWO target artifacts (was one).
+    #[test]
+    fn tezzeret_plus_one_untaps_two_artifacts() {
+        let mut g = two_player_game();
+        let pw = g.add_card_to_battlefield(0, catalog::tezzeret_the_seeker());
+        let a = g.add_card_to_battlefield(0, catalog::sol_ring());
+        let b = g.add_card_to_battlefield(0, catalog::mind_stone());
+        for id in [a, b] {
+            g.battlefield_find_mut(id).unwrap().tapped = true;
+        }
+        g.perform_action(GameAction::ActivateLoyaltyAbility {
+            card_id: pw, ability_index: 0, target: Some(Target::Permanent(a)), x_value: None,
+        }).expect("+1");
+        drain_stack(&mut g);
+        assert!(!g.battlefield_find(a).unwrap().tapped && !g.battlefield_find(b).unwrap().tapped);
+    }
+
     /// Tezzeret the Seeker −X tutors an artifact onto the battlefield.
     #[test]
     fn tezzeret_minus_x_fetches_artifact() {

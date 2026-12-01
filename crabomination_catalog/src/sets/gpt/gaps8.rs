@@ -125,6 +125,8 @@ pub fn necromancers_magemark() -> CardDefinition {
 /// top card of your library; you may cast it until your next turn if it's an
 /// instant or sorcery.
 pub fn nivix_aerie_of_the_firemind() -> CardDefinition {
+    let is_or_sorcery = crate::card::SelectionRequirement::HasCardType(CardType::Instant)
+        .or(crate::card::SelectionRequirement::HasCardType(CardType::Sorcery));
     CardDefinition {
         name: "Nivix, Aerie of the Firemind",
         card_types: vec![CardType::Land],
@@ -140,18 +142,24 @@ pub fn nivix_aerie_of_the_firemind() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), u(), r()]),
                 tap_cost: true,
+                // "Until your next turn, you may cast it if it's an instant or
+                // sorcery spell": ends as the next turn begins, IS cards only.
                 effect: Effect::Seq(vec![
-                    Effect::ExileTopAndGrantMayPlay {
-                        who: PlayerRef::You,
-                        count: Value::ONE,
-                        duration: MayPlayDuration::EndOfControllersNextTurn,
-                        pay_any_color: false,
-                        max_mana_value: None,
-                        pay_own_cost: true,
-                        uncast_penalty: None,
+                    Effect::ExileTopOfLibrary {
+                        who: Selector::You,
+                        amount: Value::ONE,
+                        link_to_source: false,
+                        face_down: false,
                     },
-                    // "You may CAST": an exiled land can't be played.
-                    Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
+                    Effect::GrantMayPlay {
+                        what: Selector::ExiledThisResolution { filter: is_or_sorcery.clone() },
+                        duration: MayPlayDuration::UntilSeatsNextTurn { seat: 0 },
+                        to_owner: false,
+                        exile_after: false,
+                        pay_own_cost: true,
+                        any_color: false,
+                    },
+                    Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: is_or_sorcery } },
                 ]),
                 ..Default::default()
             },

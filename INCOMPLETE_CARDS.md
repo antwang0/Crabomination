@@ -496,6 +496,34 @@ on existing primitives. What each rounds off:
 | Najeela, the Blade-Blossom | an opponent's Warrior attacking asks the "you may" (its controller gets the token); the headless seat declines | nothing — a strategy choice, noted |
 | Balduvian Fallen (older) | "+1/+0 per {B}/{R} spent on cumulative upkeep" dropped | a `CumulativeUpkeepPaid` event carrying the spent colours |
 
+## Inline approximations in seated cards (2026-12-01, `modern_decks` seventeenth)
+
+`audit_incomplete`'s comment pass reads only the doc block above a factory; an
+approximation noted *inside* the body (a back face, one ability) was invisible.
+Ral, Monsoon Mage — a seated commander — had four on his back face. New pass:
+`audit_incomplete -- --inline --seated`. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Ral, Leyline Prodigy | base loyalty only; +1 one IS spell this turn; −2 one target, draw always; −8 any card free | +1 loyalty per IS cast this turn; +1 every IS until your next turn; −2 divided among one or two, draw only beside another blue permanent; −8 IS only |
+| Nivix, Aerie of the Firemind | any card, until the end of your next turn | IS only, until your next turn |
+| Will, Scholar of Frost | +1 mandatory target | up to one |
+| Hurkyl's Recall | artifacts target player controls | owns (`Selector::OwnedBy` now names a player slot) |
+| Tezzeret the Seeker | +1 untaps one | up to two |
+| Sokka / Joshua | discard any number / exactly two | up to two, draw that many |
+| Search for Glory | no lifegain | 1 life per {S} spent |
+| Kaito, Dancing Shadow | +1 detain (locks abilities) | can't attack or block |
+| Nahiri, the Unforgiving | 0 had no MV cap | MV less than her loyalty (`ManaValueLessThanCountersOnSource`) |
+| Cloud, Ex-SOLDIER | ETB attach mandatory | up to one |
+
+Residue (open):
+- 🟡 **Zaffai and the Tempests** — the free IS cast is pre-picked at your first main. `ZeroAlternativeCostOncePerYourTurn { IS }` is the fix, but Zaffai is in the SOS pool (frozen for nets).
+- 🟡 **Jadzi, Steward of Fate** — Oracle's Gift counters only the new Fractals; in the cube pool (frozen).
+- 🟡 **Back for Seconds** — the two graveyard targets are auto-picked.
+- 🟡 **Salvation Swan** — "up to one target" is a required target (only declining a blink is lost).
+- 🟡 **Song of Freyalise** — the mana grant is revoked at your next upkeep, not as your turn begins.
+- 🟡 **Ral, Monsoon Mage** — returns transformed under the controller's, not the owner's, control.
+
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 
 Fixed 2026-10-23: 27 cards that moved a card onto the battlefield and then put
