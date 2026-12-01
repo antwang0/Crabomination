@@ -2073,7 +2073,7 @@ pub fn exclusion_ritual() -> CardDefinition {
         })],
         static_abilities: vec![StaticAbility {
             description: "Players can't cast spells with the same name as the exiled card.",
-            effect: StaticEffect::OpponentsCantCastNamesExiledWithSource,
+            effect: StaticEffect::PlayersCantCastNamesExiledWithSource,
         }],
         ..Default::default()
     }
