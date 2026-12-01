@@ -3604,8 +3604,7 @@ fn quandrix_quickener_scries_and_untaps_target_land() {
 
 /// Search for Glory tutors a legendary card, a Saga, or a snow permanent. It
 /// shipped an invented scry and a creature/enchantment/planeswalker filter
-/// (oracle-verb audit, `gain_life` class); the {S}-spent lifegain stays
-/// unmodelled.
+/// (oracle-verb audit, `gain_life` class). It gains 1 life per {S} spent.
 #[test]
 fn search_for_glory_tutors_a_legendary_card_to_hand() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
@@ -3618,13 +3617,14 @@ fn search_for_glory_tutors_a_legendary_card_to_hand() {
         let lib_card = g.add_card_to_library(0, pick());
         let id = g.add_card_to_hand(0, catalog::search_for_glory());
         g.players[0].mana_pool.add(Color::White, 1);
-        g.players[0].mana_pool.add_colorless(2);
+        g.players[0].mana_pool.add_snow(Color::Green, 2);
         g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Search(Some(lib_card))]));
         g.perform_action(GameAction::CastSpell {
             card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
         }).expect("Search for Glory castable");
         drain_stack(&mut g);
         assert!(g.players[0].hand.iter().any(|c| c.id == lib_card), "{name} tutored into hand");
+        assert_eq!(g.players[0].life, 22, "two {{S}} spent: 2 life");
     }
 }
 

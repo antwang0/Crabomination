@@ -2044,15 +2044,14 @@ pub fn cloud_ex_soldier() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![
-            // "up to one target Equipment" is modeled as a required target
-            // (fizzles if you control no Equipment).
-            etb(Effect::Attach {
+            // "Attach up to one target Equipment you control to it."
+            etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::Attach {
                 what: target_filtered(
                     SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment)
                         .and(SelectionRequirement::ControlledByYou),
                 ),
                 to: Selector::This,
-            }),
+            }) }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: Effect::Seq(vec![

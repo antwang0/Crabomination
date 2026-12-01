@@ -702,7 +702,7 @@ fn is_costs_one_less() -> StaticAbility {
 }
 
 /// Will, Scholar of Frost — {4}{U} Will planeswalker (back of Rowan), 4 loyalty.
-/// IS spells you cast cost {1} less. +1: target creature has base 0/2 until your
+/// IS spells you cast cost {1} less. +1: up to one target creature has base 0/2 until your
 /// next turn. −3: draw two. −7: exile up to five target permanents; each one's
 /// controller creates a 4/4 blue and red Elemental (made as it is exiled, so
 /// it names the controller the permanent had).
@@ -721,12 +721,12 @@ fn will_scholar_of_frost() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::SetBasePT {
+                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::SetBasePT {
                     what: target_filtered(SelectionRequirement::Creature),
                     power: Value::Const(0),
                     toughness: Value::Const(2),
                     duration: Duration::UntilNextTurn,
-                },
+                }) },
                 ..Default::default()
             },
             LoyaltyAbility {

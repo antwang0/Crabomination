@@ -3318,6 +3318,29 @@ fn kaito_bounce_grants_double_loyalty() {
     assert!(zero(&mut g).is_err(), "third rejected");
 }
 
+/// Kaito's +1 is "can't attack or block until your next turn" — not detain:
+/// the creature's activated abilities still work.
+#[test]
+fn kaito_plus_one_stops_combat_not_abilities() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let kaito = g.add_card_to_battlefield(0, catalog::kaito_dancing_shadow());
+    let elf = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    g.clear_sickness(elf);
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateLoyaltyAbility {
+        card_id: kaito, ability_index: 0, target: Some(Target::Permanent(elf)), x_value: None,
+    }).expect("+1");
+    drain_stack(&mut g);
+    let kw = g.computed_permanent(elf).unwrap().keywords().to_vec();
+    assert!(kw.contains(&Keyword::CantAttack) && kw.contains(&Keyword::CantBlock));
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: elf, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+    }).expect("its mana ability is not locked");
+}
+
 /// Kaya −3 exiles an enchantment and leaves a 1/1 flying Spirit copy.
 #[test]
 fn kaya_minus_three_spirit_copy() {
@@ -3379,6 +3402,18 @@ fn nahiri_zero_copies_from_graveyard() {
         .expect("token copy");
     assert!(g.computed_permanent(copy.id).unwrap().keywords().contains(&Keyword::Haste));
     assert!(!g.players[0].graveyard.iter().any(|c| c.id == dead), "original exiled");
+
+    // "Mana value less than Nahiri's loyalty": a 5-drop at 5 loyalty is no
+    // legal target (the cap shipped dropped).
+    let mut g = two_player_game();
+    let nahiri = g.add_card_to_battlefield(0, catalog::nahiri_the_unforgiving());
+    let angel = g.add_card_to_graveyard(0, catalog::serra_angel());
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    assert_eq!(g.battlefield_find(nahiri).unwrap().counter_count(crabomination::card::CounterType::Loyalty), 5);
+    assert!(g.perform_action(GameAction::ActivateLoyaltyAbility {
+        card_id: nahiri, ability_index: 2, target: Some(Target::Permanent(angel)), x_value: None,
+    }).is_err(), "mana value 5 is not less than loyalty 5");
 }
 
 // ── ONE wave 6: Sun's Twilights + rares ──────────────────────────────────────

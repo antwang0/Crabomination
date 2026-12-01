@@ -1203,11 +1203,14 @@ pub fn joshua_phoenixs_dominant() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        // "Discard up to two, then draw that many" — modeled as the mandatory
-        // two-for-two loot; declining a smaller discard isn't expressible yet.
+        // "Discard up to two cards, then draw that many cards."
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            discard(Selector::You, 2, false),
-            draw(2),
+            Effect::DiscardAnyNumber {
+                who: Selector::You,
+                filter: crate::card::SelectionRequirement::Any,
+                max: Some(Value::Const(2)),
+            },
+            Effect::Draw { who: Selector::You, amount: Value::CardsDiscardedThisEffect },
         ]))],
         activated_abilities: vec![dominant_flip(cost(&[generic(3), r(), w()]))],
         back_face: Some(Box::new(CardDefinition {

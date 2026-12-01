@@ -4478,9 +4478,9 @@ pub fn sokka_bold_boomeranger() -> CardDefinition {
         power: 1,
         toughness: 1,
         triggered_abilities: vec![
-            // "Discard up to two" approximated as discard any number, draw that many.
+            // "Discard up to two cards, then draw that many cards."
             etb(Effect::Seq(vec![
-                Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any , max: None},
+                Effect::DiscardAnyNumber { who: Selector::You, filter: SelectionRequirement::Any, max: Some(Value::Const(2)) },
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::CardsDiscardedThisEffect,

@@ -396,7 +396,106 @@ fn ral_transforms_on_won_flip() {
         .iter()
         .find(|c| c.definition.name == "Ral, Leyline Prodigy")
         .expect("Ral flipped");
-    assert_eq!(flipped.counter_count(crabomination::card::CounterType::Loyalty), 2);
+    // 2 printed + 1 for the Bolt: "enters with an additional loyalty counter
+    // on him for each instant and sorcery spell you've cast this turn".
+    assert_eq!(flipped.counter_count(crabomination::card::CounterType::Loyalty), 3);
+}
+
+/// Ral, Leyline Prodigy as printed (a seated commander's back face): +1
+/// discounts every instant and sorcery until your next turn, not just one this
+/// turn; −2 divides its damage and draws only beside another blue permanent;
+/// −8 frees only the instants and sorceries it exiles.
+#[test]
+fn ral_leyline_prodigy_abilities_as_printed() {
+    use crabomination::card::CounterType;
+    let prodigy = || *catalog::ral_monsoon_mage().back_face.unwrap();
+    let to_turn_of = |g: &mut GameState, seat: usize| loop {
+        let ev = g.advance_step(Vec::new()).expect("step");
+        g.dispatch_triggers_for_events(&ev);
+        drain_stack(g);
+        if g.active_player_idx == seat && g.step == TurnStep::PreCombatMain {
+            break;
+        }
+    };
+    let cast_div = |g: &mut GameState, seat: usize| {
+        let div = g.add_card_to_hand(seat, catalog::divination());
+        g.priority.player_with_priority = seat;
+        g.perform_action(GameAction::CastSpell {
+            card_id: div, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+    };
+
+    // +1: every Divination this turn is discounted, not just the first.
+    let mut g = two_player_game();
+    for seat in 0..2 {
+        for _ in 0..8 {
+            g.add_card_to_library(seat, catalog::island());
+        }
+    }
+    let ral = g.add_card_to_battlefield(0, prodigy());
+    g.battlefield_find_mut(ral).unwrap().add_counters(CounterType::Loyalty, 2);
+    g.perform_action(GameAction::ActivateLoyaltyAbility {
+        x_value: None, card_id: ral, ability_index: 0, target: None,
+    }).expect("+1");
+    drain_stack(&mut g);
+    for _ in 0..2 {
+        g.players[0].mana_pool.add(Color::Blue, 1);
+        g.players[0].mana_pool.add_colorless(1);
+        cast_div(&mut g, 0).expect("{2}{U} for {1}{U} until your next turn");
+        drain_stack(&mut g);
+    }
+    // Still on during the opponent's turn: the opponent's spells are not
+    // discounted, and the effect ends as Ral's controller's next turn begins.
+    to_turn_of(&mut g, 1);
+    g.players[1].mana_pool.add(Color::Blue, 1);
+    g.players[1].mana_pool.add_colorless(1);
+    assert!(cast_div(&mut g, 1).is_err(), "only Ral's controller is discounted");
+    g.players[1].mana_pool.empty();
+    to_turn_of(&mut g, 0);
+    g.players[0].mana_pool.empty();
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    assert!(cast_div(&mut g, 0).is_err(), "the discount ended as your next turn began");
+
+    // −2: two damage divided among one or two targets; no draw without another
+    // blue permanent, a draw with one.
+    for blue_friend in [false, true] {
+        let mut g = two_player_game();
+        g.add_card_to_library(0, catalog::island());
+        let ral = g.add_card_to_battlefield(0, prodigy());
+        g.battlefield_find_mut(ral).unwrap().add_counters(CounterType::Loyalty, 2);
+        if blue_friend {
+            g.add_card_to_battlefield(0, catalog::merfolk_looter());
+        }
+        let a = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+        let b = g.add_card_to_battlefield(1, catalog::birds_of_paradise());
+        g.perform_action(GameAction::ActivateLoyaltyAbility {
+            x_value: None, card_id: ral, ability_index: 1, target: Some(Target::Permanent(a)),
+        }).expect("−2");
+        drain_stack(&mut g);
+        // "One or two targets": the auto-picker may add the bird as a second.
+        assert!(g.battlefield_find(a).is_none(), "the elf took its share");
+        let _ = b;
+        assert_eq!(g.players[0].hand.len(), usize::from(blue_friend), "draw only beside another blue permanent");
+    }
+
+    // −8: the exiled sorcery is free to cast this turn; the exiled creature
+    // card is not castable at all.
+    let mut g = two_player_game();
+    let ral = g.add_card_to_battlefield(0, prodigy());
+    g.battlefield_find_mut(ral).unwrap().add_counters(CounterType::Loyalty, 8);
+    let bear = g.add_card_to_library(0, catalog::grizzly_bears());
+    let div = g.add_card_to_library(0, catalog::divination());
+    for _ in 0..6 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.perform_action(GameAction::ActivateLoyaltyAbility {
+        x_value: None, card_id: ral, ability_index: 2, target: None,
+    }).expect("−8");
+    drain_stack(&mut g);
+    let exiled = |g: &GameState, id| g.exile.iter().find(|c| c.id == id).map(|c| c.may_play_until.is_some());
+    assert_eq!(exiled(&g, div), Some(true), "the sorcery may be cast");
+    assert_eq!(exiled(&g, bear), Some(false), "the creature card may not");
 }
 
 /// Emrakul, the World Anew steals target player's creatures on cast and

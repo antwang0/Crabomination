@@ -289,15 +289,15 @@ pub fn tezzeret_the_seeker() -> CardDefinition {
         },
         base_loyalty: 4,
         loyalty_abilities: vec![
-            // +1: untap up to one target artifact. (The printed "up to two
-            // target artifacts" is approximated as one — loyalty abilities carry
-            // a single target slot.)
+            // +1: untap up to two target artifacts.
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Untap {
-                    what: target_filtered(SelectionRequirement::Artifact),
-                    up_to: None,
-                }) },
+                effect: Effect::ApplyToTargets {
+                    max_targets: 2,
+                    min_targets: 0,
+                    filter: SelectionRequirement::Artifact,
+                    effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
+                },
                 ..Default::default()
             },
             LoyaltyAbility { condition: None,
