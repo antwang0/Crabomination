@@ -642,6 +642,8 @@ No seats; 6,366 as before. Ran beside the eighteenth's clippy close (`f4f209776`
 - Sweeps 30180 + 30190 × 2..8 × 1,000: 0 panics, 0 stalls, 8 undecided (5 draws, 3 board caps). Read: 30180 6-seat game
   267 (8 Mondrak copies doubling Mycoloth's Saprolings / Zombies to 955 permanents) and game 379 (Iridescent Hornbeetle +
   Hardened Scales + Branching Evolution to 994 Insects, held off by Ghostly Prison). Both are the backstop working.
+- ✅ Harvest Fear (Reaper of Night) took any player for "target opponent".
+- Gates: suite 29,906 / 0 / 14 strict; workspace clippy 0 (108 min); `--bench` 196,176 / 27.64 / 613.0 byte-identical.
 
 ## The Commander NEXT's lines as `modern_decks` (nineteenth run) found them (moved verbatim, 2026-12-01)
 
