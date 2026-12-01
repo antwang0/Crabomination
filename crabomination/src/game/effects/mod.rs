@@ -6859,8 +6859,8 @@ impl GameState {
             }
 
             Effect::Assimilate { what } => self.assimilate(what, ctx, events),
-            Effect::RevealUntilCreatureAssimilate { who, one_of_all } => {
-                self.reveal_until_creature_assimilate(who, *one_of_all, ctx, events)
+            Effect::RevealUntilCreatureAssimilate { who, one_of_all, exile } => {
+                self.reveal_until_creature_assimilate(who, *one_of_all, *exile, ctx, events)
             }
 
             Effect::PlayerMayCastFromHandFree { who, if_cast, else_ } => {

@@ -114,7 +114,7 @@ pub fn the_borg_queen() -> CardDefinition {
     let assimilate = || {
         Effect::Seq(vec![
             declare_target_opponent(),
-            Effect::RevealUntilCreatureAssimilate { who: PlayerRef::Target(0), one_of_all: false },
+            Effect::RevealUntilCreatureAssimilate { who: PlayerRef::Target(0), one_of_all: false, exile: true },
         ])
     };
     CardDefinition {
@@ -356,7 +356,7 @@ pub fn gift_of_perfection() -> CardDefinition {
         "Gift of Perfection",
         cost(&[generic(4), u()]),
         false,
-        Effect::RevealUntilCreatureAssimilate { who: PlayerRef::EachOpponent, one_of_all: true },
+        Effect::RevealUntilCreatureAssimilate { who: PlayerRef::EachOpponent, one_of_all: true, exile: false },
     )
 }
 
