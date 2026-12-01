@@ -42178,8 +42178,13 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileSelfReturnTransformed | Effect::ReturnSelfTransformedTappedToOwner => {
-                let to_owner = matches!(effect, Effect::ReturnSelfTransformedTappedToOwner);
+            Effect::ExileSelfReturnTransformed
+            | Effect::ExileSelfReturnTransformedToOwner
+            | Effect::ReturnSelfTransformedTappedToOwner => {
+                // The Ojer return comes from the graveyard, tapped; both
+                // `…ToOwner` arms land under the card's owner.
+                let tapped_from_gy = matches!(effect, Effect::ReturnSelfTransformedTappedToOwner);
+                let to_owner = tapped_from_gy || matches!(effect, Effect::ExileSelfReturnTransformedToOwner);
                 // CR 715.4 — exile this Saga (or lift the card out of a
                 // graveyard), then return it transformed under its
                 // controller's control. Routed through `place_card_in_dest`
@@ -42190,7 +42195,7 @@ impl GameState {
                 // chapter), but a graveyard-activated ability can also return
                 // the card transformed (Garland's "return this card from your
                 // graveyard to the battlefield transformed").
-                let on_bf = !to_owner && self.battlefield.find_by_id(id).is_some();
+                let on_bf = !tapped_from_gy && self.battlefield.find_by_id(id).is_some();
                 let has_back = self
                     .find_card_anywhere(id)
                     .is_some_and(|c| c.definition.back_face.is_some());
@@ -42240,7 +42245,7 @@ impl GameState {
                 self.place_card_in_dest(
                     card,
                     controller,
-                    &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: to_owner },
+                    &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: tapped_from_gy },
                     events,
                 );
                 Ok(())

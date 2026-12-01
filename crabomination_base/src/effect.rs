@@ -11292,6 +11292,10 @@ pub enum Effect {
     /// Mirror-Breaker III. With `from_graveyard`, returns it from a graveyard
     /// (Garland, Knight of Cornelia).
     ExileSelfReturnTransformed,
+    /// `ExileSelfReturnTransformed` "under its OWNER's control" (Jace, Vryn's
+    /// Prodigy; Ral, Monsoon Mage; the FIN Dominants): a stolen flipper goes
+    /// home as it returns (CR 110.2a); untapped, unlike the Ojer return.
+    ExileSelfReturnTransformedToOwner,
     /// LCI Ojer gods: "when this dies, return it tapped and transformed under
     /// its owner's control" — from the graveyard only, to the owner (CR 400.3),
     /// unlike `ExileSelfReturnTransformed`.

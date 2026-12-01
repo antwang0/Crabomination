@@ -7904,6 +7904,7 @@ impl CardDefinition {
                 e,
                 Effect::Transform { .. }
                     | Effect::ExileSelfReturnTransformed
+                    | Effect::ExileSelfReturnTransformedToOwner
                     | Effect::ReturnSelfTransformedTappedToOwner
                     | Effect::ReturnSelfTransformedAttached
                     | Effect::ReturnSelfTransformedAttachedTo { .. }

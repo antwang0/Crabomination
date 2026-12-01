@@ -3214,7 +3214,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         | Effect::PreventCombatDamageToMatchingThisTurn { .. } => "Prevent all damage",
         Effect::AdvanceClassLevel => "Level up",
         Effect::PutFromHandOntoBattlefield { .. } => "Put a card onto the battlefield",
-        Effect::ExileSelfReturnTransformed => "Exile, return transformed",
+        Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnTransformedToOwner => "Exile, return transformed",
         Effect::ReturnSelfTransformedTappedToOwner => "Return transformed",
         Effect::LookPickToHand { .. } => "Look and take a card",
         Effect::GrantProtectionFromChosenColor { .. }

@@ -13951,7 +13951,9 @@ fn effect_returns_self_to_battlefield(eff: &Effect) -> bool {
         // "Return this card from your graveyard to the battlefield transformed"
         // (Garland, Knight of Cornelia) — a self-reanimation like the plain
         // Move, just landing on the back face.
-        Effect::ExileSelfReturnTransformed | Effect::ExileSelfReturnFrontFace => true,
+        Effect::ExileSelfReturnTransformed
+        | Effect::ExileSelfReturnTransformedToOwner
+        | Effect::ExileSelfReturnFrontFace => true,
         Effect::Seq(v) => v.iter().any(effect_returns_self_to_battlefield),
         _ => false,
     }
