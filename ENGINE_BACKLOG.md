@@ -643,6 +643,11 @@ No seats; 6,366 as before. Ran beside the eighteenth's clippy close (`f4f209776`
   267 (8 Mondrak copies doubling Mycoloth's Saprolings / Zombies to 955 permanents) and game 379 (Iridescent Hornbeetle +
   Hardened Scales + Branching Evolution to 994 Insects, held off by Ghostly Prison). Both are the backstop working.
 - ✅ Harvest Fear (Reaper of Night) took any player for "target opponent".
+- ✅ **Bot: a copier that gives copies away** — Lucy MacLean hands each token copy to another player, whose Lucy copies
+  back; `copier_has_copied_itself` counted namesakes under the copier's controller only, and `makes_token_copy` did not
+  look inside `ApplyToTargets`: 147 Lucies, 3,737 stacked triggers, an action cap (2 seats, `--pod-decks 744,1183
+  --seed 30200 --first 538`). Both fixed; test `renewal_guard::a_copier_that_gives_copies_away_stops_at_the_cap`.
+  Sweep 30200 × 2..8 × 1,000 after it: 0 panics, 2 draws. `--bench` byte-identical after the bot change.
 - Gates: suite 29,906 / 0 / 14 strict; workspace clippy 0 (108 min); `--bench` 196,176 / 27.64 / 613.0 byte-identical.
 
 ## The Commander NEXT's lines as `modern_decks` (nineteenth run) found them (moved verbatim, 2026-12-01)
