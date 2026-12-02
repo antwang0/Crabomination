@@ -608,6 +608,9 @@ fn lost_in_the_maze_stuns_and_hides() {
     let mut g = two_player_game();
     let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let theirs = g.add_card_to_battlefield(1, catalog::savannah_lions());
+    // CR 115.1b — "tap X target creatures": hexproof can't be one (bug fix:
+    // was an untargeted pick).
+    let bogle = g.add_card_to_battlefield(1, catalog::slippery_bogle());
     let maze = g.add_card_to_hand(0, catalog::lost_in_the_maze());
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
@@ -624,6 +627,7 @@ fn lost_in_the_maze_stuns_and_hides() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(theirs).unwrap().tapped, "X=2 taps both creatures");
     assert!(g.battlefield_find(mine).unwrap().tapped);
+    assert!(!g.battlefield_find(bogle).unwrap().tapped, "hexproof isn't a target");
     // "Put a stun counter on each of those creatures you don't control."
     let stun = crabomination::card::CounterType::Stun;
     assert_eq!(g.battlefield_find(theirs).unwrap().counter_count(stun), 1, "theirs is stunned");
