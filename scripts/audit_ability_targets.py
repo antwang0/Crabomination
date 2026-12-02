@@ -92,7 +92,6 @@ REVIEWED = {
     ("The Abyss", "triggered"): "C: 'of their choice' destroy",
     ("Oath of Ghouls", "triggered"): "C: OathCatchUp",
     ("Oath of Scholars", "triggered"): "C: OathCatchUp",
-    ("Wave Elemental", "activated"): "'up to three target creatures': resolution pick (an activated fan-out needs the bot's additional_targets)",
     ("Mishra's Helix", "activated"): "'X target lands': resolution pick",
 }
 

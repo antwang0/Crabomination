@@ -3372,26 +3372,32 @@ mod recent {
         assert_eq!(g.players[0].hand.len(), hand_before + 1, "drew a card");
     }
 
-    /// Wave Elemental taps up to three non-flyers on sacrifice.
+    /// Wave Elemental taps up to three target non-flyers on sacrifice (CR
+    /// 115.1b: real slots — it was a resolution pick that ignored hexproof).
+    /// The bot's all-slots fill names the opponent's creatures, not its own.
     #[test]
     fn wave_elemental_taps_nonflyers() {
         let mut g = two_player_game();
         let elem = g.add_card_to_battlefield(0, catalog::wave_elemental());
         g.clear_sickness(elem);
+        let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
         let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-        // The "up to three" picks are made at resolution via a ChooseCards decision.
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![a, b])]));
+        let ab = catalog::wave_elemental().activated_abilities[0].effect.clone();
+        let (t, extra) = g.auto_targets_for_effect_all_slots_sourced(&ab, 0, None, Some(elem));
+        let picks: Vec<Target> = t.into_iter().chain(extra).collect();
+        assert!(!picks.contains(&Target::Permanent(mine)), "{picks:?}");
         g.players[0].mana_pool.add(Color::Blue, 1);
         g.perform_action(GameAction::ActivateAbility {
             card_id: elem,
             ability_index: 0,
-            target: None,
-            additional_targets: vec![],
+            target: Some(Target::Permanent(a)),
+            additional_targets: vec![Target::Permanent(b)],
             x_value: None, mode: None,
         }).expect("tap ability activates");
         drain_stack(&mut g);
         assert!(g.battlefield_find(a).unwrap().tapped && g.battlefield_find(b).unwrap().tapped);
+        assert!(!g.battlefield_find(mine).unwrap().tapped);
         assert!(g.battlefield_find(elem).is_none(), "Wave Elemental sacrificed");
     }
 
