@@ -2505,6 +2505,9 @@ fn hardlight_containment_exiles_opponent_creature() {
     let host = g.battlefield.iter().find(|c| c.controller == 0 && c.definition.name == "Melded Moxite").unwrap().id;
     resolve_aura_etb(&mut g, catalog::hardlight_containment(), host, theirs);
     assert!(g.battlefield_find(theirs).is_none(), "opponent creature exiled");
+    // "Enchanted permanent has ward {1}" (the static once was missing).
+    let kws = g.computed_permanent(host).unwrap().keywords().to_vec();
+    assert!(kws.iter().any(|k| matches!(k, crabomination::card::Keyword::Ward(_))), "{kws:?}");
 }
 
 /// Meltstrider's Resolve makes the enchanted creature fight an opposing creature.
