@@ -4499,9 +4499,6 @@ Shipped: `DynamicPt::CardTypesInControllerGraveyard` (Nethergoyf),
 - **Niko, Light of Hope** / **Valgavoth, Terror Eater** — Shard tokens +
   exile-and-copy; Ward—sacrifice-three + play-from-exile-paying-life. Both want
   several primitives; left for a focused pass.
-- **Winter, Misanthropic Guide** — the delirium "opponents' max hand size =
-  7 − card types" downside is dropped (needs a delirium-gated dynamic
-  `OpponentsMaxHandSizeReduced`); ward + symmetric upkeep draw ship.
 - **Fear of the Dark** — the "if defending player controls no Glimmer" gate on
   the menace/deathtouch grant is approximated as unconditional.
 

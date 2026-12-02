@@ -358,6 +358,10 @@ pub fn winter_misanthropic_guide() -> CardDefinition {
                 amount: Value::Const(2),
             },
         }],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Delirium — As long as there are four or more card types among cards in your graveyard, each opponent's maximum hand size is equal to seven minus the number of those card types.",
+            effect: crate::card::StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium,
+        }],
         ..Default::default()
     }
 }

@@ -308,6 +308,22 @@ mod recent52 {
         let _ = winter;
     }
 
+    /// CR 402.2 / 613.11 — Winter's delirium sets each opponent's maximum hand
+    /// size to seven minus the card types in Winter's controller's graveyard
+    /// (the static once was missing); below four types it does nothing.
+    #[test]
+    fn winter_delirium_caps_opponents_hand_size() {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::winter_misanthropic_guide());
+        g.add_card_to_graveyard(0, catalog::island());
+        g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        g.add_card_to_graveyard(0, catalog::lightning_bolt());
+        assert_eq!(g.effective_max_hand_size(1), Some(7), "three types: no delirium");
+        g.add_card_to_graveyard(0, catalog::sol_ring());
+        assert_eq!(g.effective_max_hand_size(1), Some(3));
+        assert_eq!(g.effective_max_hand_size(0), Some(7), "Winter's controller is untouched");
+    }
+
     #[test]
     fn cadaver_lab_unlock_returns_a_creature_from_graveyard() {
         let mut g = two_player_game();
