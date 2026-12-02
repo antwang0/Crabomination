@@ -391,11 +391,16 @@ fn daxos_toughness_tracks_white_devotion() {
 }
 
 /// Daxos gains 1 life when another creature you control enters or dies.
+/// Bug fix (2026-12-02): a land entering gained life too (no `Creature` filter).
 #[test]
 fn daxos_gains_on_other_creature_enter_and_death() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::daxos_blessed_by_the_sun());
     let life = g.players[0].life;
+    let land = g.add_card_to_battlefield(0, catalog::plains());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: land }]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life, "a land is not a creature");
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: bear }]);
     drain_stack(&mut g);
