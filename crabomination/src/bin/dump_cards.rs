@@ -447,7 +447,8 @@ fn main() {
         return;
     }
     // `--ability-targets`: `name\twhere\tslots\trequires\tnested` for every
-    // activated / triggered / loyalty ability; `nested` is any target selector
+    // instant / sorcery spell effect and activated / triggered / loyalty
+    // ability; `nested` is any target selector
     // anywhere in the tree (reflexive / modal bodies — `scripts/audit_ability_targets.py`).
     if args.iter().any(|a| a == "--ability-targets") {
         let mut seen: HashSet<String> = HashSet::default();
@@ -469,6 +470,9 @@ fn main() {
                     u8::from(nested)
                 );
             };
+            if def.is_instant() || def.is_sorcery() {
+                row("spell0".into(), &def.effect);
+            }
             def.activated_abilities.iter().enumerate().for_each(|(i, a)| row(format!("activated{i}"), &a.effect));
             def.triggered_abilities.iter().enumerate().for_each(|(i, t)| row(format!("triggered{i}"), &t.effect));
             def.loyalty_abilities.iter().enumerate().for_each(|(i, l)| row(format!("loyalty{i}"), &l.effect));

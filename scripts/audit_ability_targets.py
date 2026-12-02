@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Printed "target" in an activated / triggered / loyalty ability vs the
-encoded ability's target slots (CR 115.1b-d: those abilities target only
-when their text says "target").
+"""Printed "target" in an instant / sorcery or an activated / triggered /
+loyalty ability vs the encoded effect's target selectors (CR 115.1a-d: they
+target only when their text says "target"; `audit_target_counts.py` skips a
+spell with no slot at all).
 
 An ability printed with "target" but encoded untargeted ignores hexproof,
 shroud, protection and ward and never fizzles (CR 608.2b); one encoded with a
@@ -63,6 +64,24 @@ REVIEWED = {
     ("Candelabra of Tawnos", "activated"): "'X target lands': X of your lands (approximation)",
     ("Krosan Restorer", "activated"): "threshold 'up to three target lands': doc-commented auto-pick",
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
+    # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
+    **{(n, "spell"): G for n in (
+        "Afterlife from the Loam", "Aphetto Dredging", "Back for Seconds", "Command the Dreadhorde",
+        "Divergent Equation", "Fight On!", "Footbottom Feast", "Frantic Salvage", "Hazel's Nocturne",
+        "Nostalgic Dreams", "Return to the Ranks", "Reunion of the House", "Shred Memory", "Dead Revels",
+        "Macabre Waltz", "Piper's Melody", "Proclamation of Rebirth", "Restless Dreams", "Rydia's Return",
+        "Sanguine Indulgence")},
+    ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
+    ("Wildfire Howl", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
+    ("Cultural Exchange", "spell"): "two-player exchange approximation (ExchangeControlChoosing)",
+    ("Explosion of Riches", "spell"): "'target opponent chosen at random': RandomOpponent",
+    ("Fortune's Favor", "spell"): "C: the pile-splitting opponent",
+    ("Reversal of Fortune", "spell"): "C: target opponent reveals (custom effect)",
+    ("Paradoxical Outcome", "spell"): "'any number of target … you control': all of yours (approximation)",
+    ("Peek", "spell"): "'look at target player's hand' — the look is informational only",
+    ("Settle the Wreckage", "spell"): "the attackers are all one player's (CR 506.2); the player isn't targeted",
+    ("Turtle Tracks", "spell"): "'any number of target players may each search': you only (approximation)",
+    ("Darkpact", "spell"): "ante",
     # Unseated (whole-catalog run).
     ("Rag Dealer", "activated"): G,
     ("Griffnaut Tracker", "triggered"): G,
@@ -109,9 +128,11 @@ def classify(line):
     return None
 
 
-def printed(oracle):
-    """kind -> [has_target per printed line]."""
+def printed(oracle, spell=False):
+    """kind -> [has_target per printed line]; an instant / sorcery's
+    unclassified lines are its one "spell" entry."""
     out = defaultdict(list)
+    spell_body = []
     # Granted / token abilities in quotes belong to another object.
     oracle = re.sub(r"“[^”]*”|\"[^\"]*\"", "", oracle)
     # Modal bullets belong to the ability line above them.
@@ -128,6 +149,7 @@ def printed(oracle):
             continue
         kind = classify(line)
         if not kind:
+            spell_body.append(line)
             continue
         body = line.split(":", 1)[1] if kind != "triggered" else line
         # A reflexive "When you do" / delayed trigger's target is the
@@ -135,6 +157,11 @@ def printed(oracle):
         reflexive = bool(re.search(r"\bwhen you do\b|\bwhen (?:that|it) (?:dies|enters|leaves)", body, re.I))
         has = bool(TARGET.search(re.sub(NOT_OWN, "", body)))
         out[kind].append((has, reflexive))
+    if spell:
+        # A spell's own "target" — not a delayed / reflexive trigger's.
+        body = re.sub(r"\. When (?:you do|that|this|it)\b[^.]*", "", " ".join(spell_body))
+        body = re.sub(r"(?:Gift|Spree|Delve|Convoke|Suspend|Affinity)\b[^\n]*?(?=[A-Z])", "", body)
+        out["spell"].append((bool(TARGET.search(re.sub(NOT_OWN, "", body))), False))
     return out
 
 
@@ -158,8 +185,9 @@ def main():
         card = cache.get(name) or lower.get(name.lower())
         if not card or card.get("card_faces"):
             continue
-        pr = printed(oracle_of(card))
-        for kind in ("triggered", "activated", "loyalty"):
+        tl = card.get("type_line") or ""
+        pr = printed(oracle_of(card), spell="Instant" in tl or "Sorcery" in tl)
+        for kind in ("spell", "triggered", "activated", "loyalty"):
             p = pr.get(kind, [])
             e = kinds.get(kind, [])
             # Only compare classes whose ability counts agree: a mismatch in
