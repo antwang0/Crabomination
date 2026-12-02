@@ -1931,15 +1931,11 @@ fn project_permanent(
             .map(|c| c.subtypes().creature_types.clone())
             .unwrap_or_else(|| card.definition.subtypes.creature_types.clone()),
         lost_all_abilities: cp.is_some_and(|c| c.lost_all_abilities),
-        colors: cp.map(|c| c.colors.to_vec()).unwrap_or_else(|| {
-            let mut cs = card.definition.cost.colors();
-            for c in &card.definition.color_indicator {
-                if !cs.contains(c) {
-                    cs.push(*c);
-                }
-            }
-            cs
-        }),
+        // CR 105.2: off the battlefield the printed colour — `printed_color_set`
+        // also honours devoid and "is all colors" (pips + indicator alone did not).
+        colors: cp
+            .map(|c| c.colors.to_vec())
+            .unwrap_or_else(|| card.printed_color_set().to_vec()),
         // CR 700.9 — mirrors the engine's `R::IsModified` (eval.rs): counters,
         // an attached Equipment, or an Aura the controller controls.
         modified: card.counters.values().any(|&n| n > 0)
