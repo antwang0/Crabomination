@@ -14928,10 +14928,8 @@ one of its own reasons teaches the next run to ignore the word.**
   `GrantKeyword` anthems), Heart-Piercer Manticore ✅ (`MayDo` →
   `SacrificeAndRemember` → fling), Vizier of Many Faces ✅. Remaining: `fanatic_of_rhonas`
   is missing its real Eternalize {2}{G}{G} — upgrade it.
-- **Earthshaker Khenra's "≤ its power" filter is fixed at 2.** The ETB
-  can't-block uses `PowerAtMost(2)` (the printed power); the eternalized 4/4
-  token still reads 2. A source-relative `PowerAtMostSource` requirement would
-  make it exact.
+- ✅ *(2026-12-02, `modern_decks` twentieth)* Earthshaker Khenra's "≤ its power" reads
+  `PowerAtMostSourcePower` (found by `scripts/audit_pt_values.py`).
 
 - **Equip-granted triggers — general dispatch.** Skullclamp ✅ (the equipped
   creature's `CreatureDied` equip-grant is now collected on the death path in

@@ -160,6 +160,20 @@ fn akh_etb_and_pump_batch() {
         let cp = g.computed_permanent(bear).unwrap();
         assert!(cp.keywords().contains(&Keyword::CantBlock), "bear can't block this turn");
     }
+    // The bound is this creature's power, read live: a 2/1 can't reach a 3/3,
+    // a pumped (or eternalized 4/4) Khenra can.
+    {
+        let mut g = two_player_game();
+        let ogre = g.add_card_to_battlefield(1, catalog::hill_giant()); // 3/3
+        let khenra = g.add_card_to_battlefield(0, catalog::earthshaker_khenra());
+        g.fire_self_etb_triggers(khenra, 0);
+        drain_stack(&mut g);
+        assert!(!g.computed_permanent(ogre).unwrap().keywords().contains(&Keyword::CantBlock), "power 3 > 2");
+        g.battlefield_find_mut(khenra).unwrap().add_counters(crabomination::card::CounterType::PlusOnePlusOne, 2);
+        g.fire_self_etb_triggers(khenra, 0);
+        drain_stack(&mut g);
+        assert!(g.computed_permanent(ogre).unwrap().keywords().contains(&Keyword::CantBlock), "power 3 <= 4");
+    }
     // Sinuous Striker's {U}: +1/-1 pump resolves.
     {
         let mut g = two_player_game();

@@ -275,8 +275,8 @@ pub fn angel_of_sanctions() -> CardDefinition {
 }
 
 /// Earthshaker Khenra — {1}{R} 2/1 Jackal Warrior, Haste. ETB: target creature
-/// with power ≤ this creature's power can't block this turn. Eternalize
-/// {4}{R}{R}. (The "≤ its power" filter is fixed at the printed power 2.)
+/// with power ≤ this creature's power (read live: an eternalized 4/4 reaches
+/// power 4) can't block this turn. Eternalize {4}{R}{R}.
 pub fn earthshaker_khenra() -> CardDefinition {
     use crate::effect::Duration;
     use crate::mana::r;
@@ -291,7 +291,7 @@ pub fn earthshaker_khenra() -> CardDefinition {
     );
     c.triggered_abilities = vec![etb(Effect::GrantKeyword {
         what: target_filtered(
-            SelectionRequirement::Creature.and(SelectionRequirement::PowerAtMost(2)),
+            SelectionRequirement::Creature.and(SelectionRequirement::PowerAtMostSourcePower),
         ),
         keyword: Keyword::CantBlock,
         duration: Duration::EndOfTurn,
