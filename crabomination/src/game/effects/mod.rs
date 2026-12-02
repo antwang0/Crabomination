@@ -36665,7 +36665,9 @@ impl GameState {
                     source,
                     kind: crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn,
                     effect: (**body).clone(),
-                    target: None,
+                    // A player target narrows the watch to "that player" (Great
+                    // Train Heist's chosen opponent); none watches every player.
+                    target: ctx.targets.first().filter(|t| matches!(t, Target::Player(_))).cloned(),
                     bound_token: None,
                     bound_subject: None,
                     fires_once: false,

@@ -7181,6 +7181,7 @@ impl GameState {
                             dt.kind,
                             crate::game::types::DelayedKind::CreatureYouControlDealsCombatDamageThisTurn
                         )
+                        && !matches!(dt.target, Some(crate::game::types::Target::Player(p)) if p != damaged_player)
                 })
                 .cloned()
                 .collect();
