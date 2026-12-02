@@ -575,8 +575,10 @@ fn theros_artifact_bodies() {
 #[test]
 fn returned_centaur_etb_mills_four() {
     let mut g = two_player_game();
-    for _ in 0..8 { g.add_card_to_library(0, catalog::island()); }
-    let yard = g.players[0].graveyard.len();
+    for p in 0..2 {
+        for _ in 0..8 { g.add_card_to_library(p, catalog::island()); }
+    }
+    let yards = [g.players[0].graveyard.len(), g.players[1].graveyard.len()];
     let id = g.add_card_to_hand(0, catalog::returned_centaur());
     g.players[0].mana_pool.add_colorless(3);
     g.players[0].mana_pool.add(Color::Black, 1);
@@ -584,7 +586,9 @@ fn returned_centaur_etb_mills_four() {
         card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("Returned Centaur castable");
     drain_stack(&mut g);
-    assert_eq!(g.players[0].graveyard.len(), yard + 4, "ETB self-mills four");
+    // Bug fix: "target player mills four" was bound to you (CR 115.1b).
+    let milled = [g.players[0].graveyard.len() - yards[0], g.players[1].graveyard.len() - yards[1]];
+    assert_eq!(milled, [0, 4], "the auto-pick aims the mill at the opponent");
 }
 
 #[test]

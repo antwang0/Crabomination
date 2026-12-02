@@ -819,19 +819,19 @@ mod recent154 {
         assert!(g.players[0].hand.iter().any(|c| c.id == enc), "returned to hand");
     }
 
-    /// Eddymurk Crab's ETB taps up to two creatures.
+    /// Eddymurk Crab's ETB taps up to two *target* creatures (CR 115.1b) —
+    /// bug fix: it was an untargeted pick that tapped through hexproof.
     #[test]
     fn eddymurk_crab_taps_on_etb() {
         let mut g = two_player_game();
         let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
         let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-        g.decider = Box::new(crabomination::decision::ScriptedDecider::new(
-            [crabomination::decision::DecisionAnswer::Cards(vec![a, b])],
-        ));
+        let bogle = g.add_card_to_battlefield(1, catalog::slippery_bogle()); // hexproof
         g.move_card_to_battlefield_for_test(0, catalog::eddymurk_crab());
         drain_stack(&mut g);
         let tapped = [a, b].iter().filter(|&&id| g.battlefield_find(id).map(|c| c.tapped).unwrap_or(false)).count();
-        assert_eq!(tapped, 2, "ETB tapped the two chosen creatures");
+        assert_eq!(tapped, 2, "ETB tapped two creatures");
+        assert!(!g.battlefield_find(bogle).unwrap().tapped, "hexproof can't be targeted");
     }
 }
 

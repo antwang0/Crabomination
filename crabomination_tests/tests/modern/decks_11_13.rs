@@ -484,17 +484,23 @@ fn goblin_sledder_sacs_a_goblin_to_pump() {
     assert_eq!((s.power(), s.toughness()), (3, 3), "target got +1/+1");
 }
 
+/// Bug fix (printed "target" vs an untargeted encoding): Mogg Raider is
+/// "Sacrifice a Goblin: Target creature gets +1/+1" — it pumped only itself
+/// and ate any creature. CR 115.1b: the ability targets.
 #[test]
-fn mogg_raider_sacs_a_creature_to_grow() {
+fn mogg_raider_sacs_a_goblin_to_pump_a_target() {
     let mut g = two_player_game();
     let raider = g.add_card_to_battlefield(0, catalog::mogg_raider());
-    g.add_card_to_battlefield(0, catalog::grizzly_bears()); // sac fodder
+    let goblin = g.add_card_to_battlefield(0, catalog::goblin_guide());
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // not a Goblin
     g.perform_action(GameAction::ActivateAbility {
-        card_id: raider, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
-    }).expect("sac a creature");
+        card_id: raider, ability_index: 0, target: Some(Target::Permanent(bears)), additional_targets: Vec::new(), x_value: None, mode: None,
+    }).expect("sac a Goblin");
     drain_stack(&mut g);
-    let s = g.battlefield_find(raider).unwrap();
-    assert_eq!((s.power(), s.toughness()), (2, 2), "Mogg Raider grew +1/+1");
+    let s = g.battlefield_find(bears).expect("the Bears aren't Goblin fodder");
+    assert_eq!((s.power(), s.toughness()), (3, 3), "the target got +1/+1");
+    let goblins = [raider, goblin].iter().filter(|&&id| g.battlefield_find(id).is_some()).count();
+    assert_eq!(goblins, 1, "a Goblin paid the cost");
 }
 
 #[test]

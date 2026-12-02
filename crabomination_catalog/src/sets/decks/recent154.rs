@@ -157,11 +157,12 @@ pub fn eddymurk_crab() -> CardDefinition {
                 condition: Predicate::IsTurnOf(PlayerRef::You),
             },
         }],
-        triggered_abilities: vec![etb(Effect::TapUpToValue {
-            count: Value::Const(2),
+        // CR 115.1b — "up to two target creatures": real slots.
+        triggered_abilities: vec![etb(Effect::ApplyToTargets {
+            max_targets: 2,
+            min_targets: 0,
             filter: R::Creature,
-            skip_untap: false,
-            exact: false,
+            effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
         })],
         ..Default::default()
     }

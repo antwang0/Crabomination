@@ -3296,6 +3296,19 @@ mod recent {
         drain_stack(&mut g);
         let c = g.battlefield_find(oracle).unwrap();
         assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 3, "3 colors → 3 counters");
+        // Bug fix: "{1}, Remove four +1/+1 counters: Target player draws three
+        // cards" — the draw was bound to you (CR 115.1b: it targets).
+        g.battlefield_find_mut(oracle).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+        for _ in 0..3 {
+            g.add_card_to_library(1, catalog::grizzly_bears());
+        }
+        g.players[0].mana_pool.add_colorless(1);
+        let before = g.players[1].hand.len();
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: oracle, ability_index: 0, target: Some(Target::Player(1)), additional_targets: vec![], x_value: None, mode: None,
+        }).expect("activate");
+        drain_stack(&mut g);
+        assert_eq!(g.players[1].hand.len(), before + 3, "the targeted player drew three");
     }
 
     /// Skyreach Manta has flying and Sunburst (CR 702.44).
