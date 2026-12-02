@@ -3149,8 +3149,12 @@ cube             --a gang --b gang --games 200 --seed 7 --decks cube: 1,600 deci
 pods             --pod-random 30300 x 2..8 x 1,000: before the dedupe the 5-seat block never returned (game 483,
                  278 Transmutation Font tokens, ~20 s a decision; Perf candidates head); after: 0 panics, 0 stalls,
                  10 undecided (7 CR 104.4a draws, 2 board caps, 1 action cap), blocks 6 / 13 / 53 / 314 / 40 / 73 / 61 s;
-                 30310: 0 panics, 0 stalls, 3 undecided (3 draws); 30320: 0 / 0, 3 undecided (2 draws, 1 board cap)
+                 30310: 0 panics, 0 stalls, 3 undecided (3 draws); 30320: 0 / 0, 3 undecided (2 draws, 1 board cap);
+                 30330 at c25926329 (Reins of Power; --bench identical, thread_determinism ok there): 0 / 0,
+                 3 undecided (2 draws, 1 board cap)
 suite            29,927 / 0 / 14 skipped (CRAB_ANSWER_LOG=strict, precon pod test excluded), 366 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 3: 0 warnings, 73 min (at 95ceed8b4;
+                 the later Reins of Power commit: crabomination_catalog_sets3 0)
 ```
 
 ### 2026-12-02 (Commander run, `modern_decks` twenty-third) — guardrail; two cold-path engine branches

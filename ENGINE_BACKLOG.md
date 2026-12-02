@@ -649,7 +649,7 @@ No seats; 6,366 as before (Shai-Hulud still `not_legal` on 2026-12-02).
   unscoped `EachPermanent` — 3 rows, each scoped inside its helper.
 - Sweep 30300 × 2..8 × 1,000 at `9aa343396`: 0 panics, 0 stalls, 10 undecided (7 draws; board caps: 2 seats, 85 Ojer
   Taq under Sakashima, and one 6-seat game not read; 1 action cap, a 65-turn Mishra's Self-Replicator cast storm).
-  30310 + 30320: 0 panics, 0 stalls, 6 undecided (5 draws, 1 board cap).
+  30310 + 30320: 0 panics, 0 stalls, 6 undecided (5 draws, 1 board cap); 30330 at `c25926329`: 0 / 0, 3 undecided.
 - OPEN: Wave Elemental / Mishra's Helix (unseated) convert the same way as Krosan Restorer — the bot's
   `auto_targets_for_effect_all_slots_x` fills an activated `ApplyToTargets` (checked this run); Candelabra's X slots want
   `TargetsExactlyX` at an activated X.
