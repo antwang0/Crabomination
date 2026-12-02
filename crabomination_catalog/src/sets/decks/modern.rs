@@ -20617,7 +20617,7 @@ pub fn eldrazi_confluence() -> CardDefinition {
             modes: vec![
                 Effect::PumpPT {
                     what: target_filtered(SelectionRequirement::Creature),
-                    power: Value::Const(-3),
+                    power: Value::Const(3),
                     toughness: Value::Const(-3),
                     duration: Duration::EndOfTurn,
                 },

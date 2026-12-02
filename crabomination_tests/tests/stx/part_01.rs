@@ -5177,14 +5177,15 @@ fn tendrils_of_agony_storm_drain_scales() {
 
 // ── Quench ──────────────────────────────────────────────────────────────────
 
-/// Quench counters target spell unless its controller pays {1}.
-/// Without mana to pay, the spell is countered.
+/// Quench counters target spell unless its controller pays {2} (it once
+/// taxed {1}: a caster with one spare mana kept the spell). One spare
+/// mana is not enough.
 #[test]
 fn quench_counters_spell_when_opp_cant_pay() {
     let mut g = two_player_game();
     // P1 casts Lightning Bolt at P0 (mirror of the Whirlwind Denial test).
     let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
-    g.players[1].mana_pool.add(Color::Red, 1);
+    g.players[1].mana_pool.add(Color::Red, 2);
     g.active_player_idx = 1;
     g.priority.player_with_priority = 1;
     g.perform_action(GameAction::CastSpell {
@@ -5196,8 +5197,8 @@ fn quench_counters_spell_when_opp_cant_pay() {
     })
     .expect("Bolt castable for {R}");
 
-    // P0 responds with Quench targeting the bolt; P1 has no mana left
-    // to pay {1} → bolt is countered.
+    // P0 responds with Quench targeting the bolt; P1 has one mana left,
+    // short of {2} → bolt is countered.
     g.priority.player_with_priority = 0;
     let quench = g.add_card_to_hand(0, catalog::quench());
     g.players[0].mana_pool.add(Color::Blue, 1);
