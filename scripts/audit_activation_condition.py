@@ -15,10 +15,10 @@ import sys
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".scryfall_cache.json")
 # Read: the restriction is carried elsewhere — a graveyard-zone activation
-# (Glory, Loathsome Troll, Skyblade's Boon), a target filter that only exists
+# (Carrionette, Glory, Loathsome Troll, Skyblade's Boon), a target filter that only exists
 # after blocks (Trap Runner's `IsUnblocked`), a tap-the-host cost (Veteran's
 # Voice), a loyalty-ability gate (Jace, Reality Sculptor).
-REVIEWED = {"Glory", "Loathsome Troll", "Skyblade's Boon", "Trap Runner", "Veteran's Voice",
+REVIEWED = {"Carrionette", "Glory", "Loathsome Troll", "Skyblade's Boon", "Trap Runner", "Veteran's Voice",
             "Jace, Reality Sculptor"}
 
 
