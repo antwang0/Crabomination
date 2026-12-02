@@ -2210,6 +2210,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Graceful Takedown | every enchanted creature you control deals its damage untargeted (the printed "any number of target enchanted creatures" is all of them); the other creature is targeted | an any-number target slot |
 | 🟡 Quicksmith Rebel | as Quicksmith Spy: the artifact is chosen as it enters, not targeted | the same ETB target slot |
 | 🟡 Magma Pummeler | its "counters removed this way" trigger fires on any +1/+1 counter removal, not only the damage-prevention one | a prevention-sourced removal event |
+| 🟡 Spectral Searchlight | "choose a player" is always you — the mana ability (CR 605.1a) never offers another seat the mana | `AddMana { who: You }` |
 | 🟡 Turtle Tracks | only the caster searches ("any number of target players" — the caster would target themselves) | an any-number player target slot |
 | 🟡 Sacellum Godspeaker | always reveals every power-5+ creature card in hand | a reveal-count choice |
 | 🟡 Blessed Alliance | the untap mode untaps one target creature, not "up to two" | a multi-slot mode inside `ChooseModesCast` |
