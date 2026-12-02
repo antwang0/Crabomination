@@ -914,3 +914,18 @@ fn cr_614_1c_lotus_vale_sacrifices_two_untapped_lands_to_enter() {
     assert!(g.battlefield_find(vale).is_some_and(|c| !c.tapped), "the Vale entered");
     assert!(g.battlefield_find(a).is_none() && g.battlefield_find(b).is_none(), "both lands were sacrificed");
 }
+
+/// CR 205.3 / 613.1d — "This creature is the chosen type in addition to its
+/// other types": Metallic Mimic and Adaptive Automaton shipped naming a type
+/// without becoming it (Roaming Throne / Titan of Littjara already did).
+#[test]
+fn the_namer_is_the_chosen_type_too() {
+    for f in [catalog::metallic_mimic as Factory, catalog::adaptive_automaton] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let id = g.move_card_to_battlefield_for_test(0, f());
+        let chosen = g.battlefield_find(id).unwrap().chosen_creature_type.expect("named");
+        let cp = g.computed_permanent(id).unwrap();
+        assert!(cp.subtypes().creature_types.contains(&chosen), "{chosen:?}");
+    }
+}
