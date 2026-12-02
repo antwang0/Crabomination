@@ -3136,6 +3136,19 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-02 (Commander run, `modern_decks` twenty-second) — guardrail; card-data fixes only
+
+No engine code touched: trigger scope / filter / `or_battle` on five Commander-only cards and one activation `condition`
+(Battle-Scarred Survivalist, Securitron Squadron, Daxos, Angus Mackenzie, Bilbo — none in a 2-player pool). `release`,
+4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 277.4 games/s (one run, box noise; 289.2 last run)
+pods             --pod-random 30240 + 30250 x 2..8 x 1,000 at 2f25b4d43 (14,000 games): 0 panics, 0 stalls,
+                 10 undecided (7 CR 104.4a draws, 3 board caps)
+```
+
 ### 2026-12-02 (Commander run, `modern_decks` twenty-first) — guardrail; card-data fixes, one view fallback
 
 No hot path touched: static-list swaps on 13 cards (view-only statics), two added `MatchingAreChosenTypeToo` statics
