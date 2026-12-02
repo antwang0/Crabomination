@@ -224,3 +224,22 @@ fn a_player_only_combat_trigger_ignores_a_battle() {
     advance_to(&mut g, TurnStep::PostCombatMain);
     assert_eq!(g.players[0].hand.len(), hand, "no draw off a battle hit");
 }
+
+/// Bug fix (2026-12-02): Bilbo, Unexpected Adventurer prints "to a player or
+/// battle" (CR 310.6) but listened for players only.
+#[test]
+fn bilbo_reanimates_off_a_battle_hit() {
+    let mut g = two_player_game();
+    let (battle, _) = seeded_battle_and_attacker(&mut g, catalog::invasion_of_zendikar, 9);
+    let bilbo = g.add_card_to_battlefield(0, catalog::bilbo_unexpected_adventurer());
+    g.clear_sickness(bilbo);
+    let bears = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bilbo, target: AttackTarget::Battle(battle) }]))
+        .expect("attack your own Siege");
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::DeclareBlockers);
+    g.perform_action(GameAction::DeclareBlockers(vec![])).expect("no block");
+    advance_to(&mut g, TurnStep::PostCombatMain);
+    assert!(g.battlefield_find(bears).is_some(), "the Bears came back off the battle hit");
+}
