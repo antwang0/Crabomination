@@ -3151,7 +3151,8 @@ pods             --pod-random 30300 x 2..8 x 1,000: before the dedupe the 5-seat
                  10 undecided (7 CR 104.4a draws, 2 board caps, 1 action cap), blocks 6 / 13 / 53 / 314 / 40 / 73 / 61 s;
                  30310: 0 panics, 0 stalls, 3 undecided (3 draws); 30320: 0 / 0, 3 undecided (2 draws, 1 board cap);
                  30330 at c25926329 (Reins of Power; --bench identical, thread_determinism ok there): 0 / 0,
-                 3 undecided (2 draws, 1 board cap)
+                 3 undecided (2 draws, 1 board cap); 30340 + 30350: 0 / 0, 15 undecided (9 draws, 5 board caps,
+                 1 action cap: 8 seats, game 651, 1,044 turns, ~300 s — a mutual Platinum Angel lock)
 suite            29,927 / 0 / 14 skipped (CRAB_ANSWER_LOG=strict, precon pod test excluded), 366 s
 clippy           --workspace --exclude crabomination_client --all-targets -j 3: 0 warnings, 73 min (at 95ceed8b4;
                  the later Reins of Power commit: crabomination_catalog_sets3 0)

@@ -649,8 +649,15 @@ No seats; 6,366 as before (Shai-Hulud still `not_legal` on 2026-12-02).
   unscoped `EachPermanent` — 3 rows, each scoped inside its helper.
 - Sweep 30300 × 2..8 × 1,000 at `9aa343396`: 0 panics, 0 stalls, 10 undecided (7 draws; board caps: 2 seats, 85 Ojer
   Taq under Sakashima, and one 6-seat game not read; 1 action cap, a 65-turn Mishra's Self-Replicator cast storm).
-  30310 + 30320: 0 panics, 0 stalls, 6 undecided (5 draws, 1 board cap); 30330 at `c25926329`: 0 / 0, 3 undecided.
-- OPEN: Wave Elemental / Mishra's Helix (unseated) convert the same way as Krosan Restorer — the bot's
+  30310 + 30320: 0 panics, 0 stalls, 6 undecided (5 draws, 1 board cap); 30330 at `c25926329`: 0 / 0, 3 undecided;
+  30340 + 30350: 0 / 0, 15 undecided (9 draws, 5 board caps, 1 action cap).
+- OPEN (observation): seed 30340, 8 seats, game 651 (`--pod-decks 892,1516,471,4813,5308,6138,1755,1676 --first 651`)
+  ran 1,044 turns / 574,002 actions to the action cap (~300 s of the block): the last two seats both hold Platinum Angel
+  (one also Platinum Emperion), both libraries empty, p4 at −518,437 life. A real lock — but the board never repeats
+  (903 Zombie Druids from Mesmeric Orb + Out of the Tombs), so the no-progress watch never arms. A "no seat can lose"
+  detector (every living seat under a can't-lose static with nothing able to remove it) would end it as a draw early.
+- ✅ Wave Elemental (unseated) took the Krosan Restorer conversion: `ApplyToTargets { max 3, min 0 }`.
+- OPEN: Mishra's Helix (unseated) converts the same way as Krosan Restorer / Wave Elemental — the bot's
   `auto_targets_for_effect_all_slots_x` fills an activated `ApplyToTargets` (checked this run); Candelabra's X slots want
   `TargetsExactlyX` at an activated X.
 
