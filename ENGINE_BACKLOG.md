@@ -676,7 +676,8 @@ No seats; 6,366 as before (Dune still `not_legal` on 2026-12-02). Five new class
   Tolsimir, Midnight's Light (the Wolf forced-block trigger, `MustBlockTarget`).
 - ✅ **A keyword scan (printed "has/gains <keyword>" whose keyword the definition never names, and the inverse):**
   Skymarcher Aspirant had no ascend and an invented menace in place of its flying; Ephara, Ever-Sheltering (Invasion of
-  Theros' back) lacked lifelink + indestructible beside three other enchantments. Read and left: Cruel Deceiver
+  Theros' back) lacked lifelink + indestructible beside three other enchantments; Hardlight Containment lacked its
+  enchanted permanent's ward {1}. Read and left: Cruel Deceiver
   (deathtouch for "destroy what it damages") and Johan (vigilance for "attacking doesn't tap"), both documented.
   ⚠ Three unearth reminders (BRO printings) omit "It gains haste"; CR 702.84a (2026-11-06) still grants it — not a bug.
 - ✅ **Wrong numbers:** Quench taxed {1} (printed {2}); Eldrazi Confluence's pump mode was −3/−3 (printed +3/−3);
