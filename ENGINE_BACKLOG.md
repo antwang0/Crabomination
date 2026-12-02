@@ -619,6 +619,47 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-02 (Commander run, `modern_decks` twenty-first) — library-top visibility, chosen-type self, */N printed halves
+
+No seats; 6,366 as before. Three class scans over seated cards:
+- ✅ **"You may look at the top card of your library any time" was a public reveal** on 13 seated cards (Vizier of the
+  Menagerie, Crystal Skull, The Reality Chip, Errant and Giada, Hakoda, Mikey & Don, Assemble the Players, Fblthp Lost on
+  the Range, Sigarda Font of Blessings, Mm'menon, The Lunar Whale, Pearl Lake Warden, Wickerwing Effigy): they used
+  `TopOfLibraryRevealed` (CR 401.5, every seat's view) for the private `MayLookAtOwnLibraryTop`. Skill Borrower was the
+  inverse (prints "play with … revealed"). View-only: nothing in the engine, bot or encoding reads either static. Test
+  `recent_b::cmdr_seated_gaps::may_look_at_the_top_is_private_and_play_revealed_is_public` (3 seats).
+- ✅ **Metallic Mimic / Adaptive Automaton** named a type without becoming it (`MatchingAreChosenTypeToo { IsSource }`, as
+  Roaming Throne). Found by `scripts/audit_static_deficit.py` (printed static paragraphs vs `--shape`'s static count;
+  53 rows after a field-carried filter, all read; the rest bundle two paragraphs in one static or carry them in a field).
+- ✅ **CR 208.2: a */N creature's printed number** — Enigma Drake (*/4), Renata (*/3), Tymaret (2/*) stored 0, so every
+  off-battlefield P/T read (searches, graveyard filters) saw 0. Found by `verify_cards.py --json` (dump_cards' summary);
+  its other pod rows are split / Room combined MV (handled by the zone-face read) and keyword-name noise.
+- ✅ `CreatureType::Rigger` (Moriok Rigger lacked it). `view.rs`'s off-battlefield colour fallback read pips + indicator
+  only; now `printed_color_set` (devoid, "all colors").
+- Clean: loyalty costs (284 planeswalkers), battle defense, keyword numbers (crew / ward / toxic / afflict …), supertypes,
+  subtype spelling, the "chosen colour" self-statics.
+- Open (2-player bot, moves traces — price before taking): `bot.rs` land-pick / mulligan read `cost.colors()` and require
+  ALL of them, so a hybrid {G/W} pip reads as needing both colours.
+- Pods 30230 × 2..8 × 1,000: 0 panics, 0 stalls, 10 undecided (5 draws, 5 board caps). The Scryfall cache refresh surfaced
+  Federation Resupply's Beam me up (allow-listed as flashback, like its siblings).
+
+## The Commander NEXT's lines as `modern_decks` (twenty-first run) found them (moved verbatim, 2026-12-02)
+
+## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown is safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (13 min cold). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~8 min run once built). ⚠ A pod block plus a test compile can OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`.
+3. **State (2026-12-02, `modern_decks` twentieth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run (new class scans: missing printed abilities, wrong numbers): an engine double-application — a `PumpPT` static over a `HasName` filter took both the live and the `CardMatch` route (Brothers Yamazaki +4/+4; ratchet `no_filtered_pump_static_reaches_the_layers_twice`); ten seated cards regained a printed static or trigger (Winter's delirium hand-size cap — `OpponentsMaxHandSizeSevenMinusDelirium` —, Mindwhisker, Grim Flayer, Gnarlwood Dryad, Putrid Imp, Messenger Hawk, Brothers Yamazaki, Platypus-Bear, Benthic Biomancer, Tolsimir's Wolf block, Skymarcher Aspirant's ascend + flying, Ephara's lifelink/indestructible); Quench {2}, Eldrazi Confluence +3/−3, Earthshaker Khenra's live-power bound. Detail: ENGINE_BACKLOG `modern_decks` twentieth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~5 min on 4 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>` dumps the board once past action n, `CRAB_POD_TRACE=0` traces every action. **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** the stuck worker is `pod-<first game of its chunk>` (chunk = games / threads); bisect the chunk with `--first F --games 40 --threads 1` under `timeout`, then gdb a `profiling-fast` build for symbols.
+5. **Gates at the twentieth's tip:** suite 29,912 / 0 / 14 strict; `--bench` 196,176 / 27.64 / 613.0 / 0 stalls byte-identical, determinism + thread determinism ok (changed cube-pool cards: Khenra, Confluence, Gnarlwood Dryad, Benthic Biomancer — cube moves, `fixed` doesn't); sweeps 30210 × 2..8 + 30220 × 3/4/5/6/8 × 1,000 (12,000 games): 0 panics, 0 stalls, 10 undecided (5 CR 104.4a draws, 5 board caps — read: an Adrix and Nev ×18 Second Harvest board). **Next seed 30230.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-12-01 (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **The productive lane: oracle-vs-encoding class scans over seated cards** (`dump_cards --grep ""` + `dump_cards --pod`, oracle from `scripts/.scryfall_cache.json`). Paid this run: an "as long as" line on a card with no static (8 cards), printed "+N/+M" vs P/T pairs (`scripts/audit_pump_amounts.py`), printed "equal to its power" (`scripts/audit_pt_values.py`), "unless … pays {N}", a trigger-count deficit (Tolsimir). Clean: token / counter counts, keyword costs, activated-ability deficits, combat-vs-any damage triggers. Next: the same deficit idea for statics on cards that HAVE other statics (description-word matching was too lenient — match carriers instead); the per-object choices `leave_battlefield_state` keeps; `bot.rs` / `view.rs` pip-read colors.
+8. **Rules leads (prompting-seat or design-heavy):** Portal Manipulator at trigger time (ENGINE_BACKLOG ninth); an Aura token's host for a prompting seat; Exchange of Words as a true layer-3 effect (snapshot reload, mid-exchange grants); Draugr Necromancer's snow-as-any-type (a snow-only CR 609.4b relaxation); Blood of the Martyr's per-creature "may" for a prompting seat; `LOG_ARMS` is a curated 67 of 118 arms. 💡 The pod token gate is an estimate: demonstrate and a payable conspire are priced; any other way a doubler copy compounds inside one spell (storm, a copy trigger off another permanent, `CopySpellForEachOtherOpponent`) is the same class.
+9. **Residual lane:** `scripts/pod_residuals.py --rank` (exposure-only / prompting-seat at the top). Real-play left: Divergent Equation (SOS pool), Draugr Necromancer, Rootpath Purifier vs Blood Moon (`layers.rs` `CardMatch` has no `GameState`; a hot path — price it), Zaffai (SOS: `ZeroAlternativeCostOncePerYourTurn` is the fix) and Jadzi (cube) frozen, Song of Freyalise (`GrantActivatedAbilityToMatching` knows only EOT / permanent). ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+10. **Ratchets that must read clean:** `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two need `target/debug/dump_cards --grep "" > all.tsv`), `audit_seatless_ask` 0. `printed_type_line_reads_only_shrink` caps printed `is_creature()` reads. `audit_panics` 10 bare, none on the self-play path (compiled-asset `expect`s, puzzle fixtures, a diagnostic env read).
+11. **Earlier runs' NEXT lines** are in ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` twentieth).
+
+
 ## FIXED 2026-12-02 (Commander run, `modern_decks` twentieth, `01WRuXc4mZ`) — missing printed abilities, a double-applied name filter
 
 No seats; 6,366 as before (Dune still `not_legal` on 2026-12-02). Five new class scans over seated cards (oracle cache vs
