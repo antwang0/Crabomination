@@ -4342,7 +4342,7 @@ impl crate::game::GameState {
                 StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium
                     if !self.same_team(c.controller, player) && self.delirium_active(c.controller) =>
                 {
-                    let types = self.distinct_card_types_in_graveyard(c.controller) as usize;
+                    let types = self.distinct_card_types_in_graveyard(c.controller);
                     Some((c.battlefield_timestamp, 7usize.saturating_sub(types)))
                 }
                 StaticEffect::ChosenPlayerMaxHandSize(n) if c.chosen_player == Some(player) => {

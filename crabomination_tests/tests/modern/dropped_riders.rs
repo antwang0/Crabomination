@@ -2699,6 +2699,23 @@ fn search_filters_match_the_printed_card_types() {
     assert!(g.players[0].hand.iter().any(|c| c.id == aura), "an Aura card");
 }
 
+/// Ephara, Ever-Sheltering (Invasion of Theros' back) has lifelink and
+/// indestructible beside three OTHER enchantments (the static once was
+/// missing); it is an enchantment itself, so two others aren't enough.
+#[test]
+fn ephara_is_sheltered_by_three_other_enchantments() {
+    use crabomination::card::Keyword;
+    let mut g = main_phase();
+    let ephara = *catalog::invasion_of_theros().back_face.unwrap();
+    let id = g.add_card_to_battlefield(0, ephara);
+    let has = |g: &GameState, k| g.computed_permanent(id).unwrap().keywords().contains(&k);
+    g.add_card_to_battlefield(0, catalog::glorious_anthem());
+    g.add_card_to_battlefield(0, catalog::glorious_anthem());
+    assert!(!has(&g, Keyword::Indestructible), "two others");
+    g.add_card_to_battlefield(0, catalog::glorious_anthem());
+    assert!(has(&g, Keyword::Indestructible) && has(&g, Keyword::Lifelink));
+}
+
 /// "Target artifact, creature, or enchantment" is not "nonland permanent":
 /// Divine Gambit can't exile a planeswalker, Trickster Mage's "artifact,
 /// creature, or land" can't tap one either.

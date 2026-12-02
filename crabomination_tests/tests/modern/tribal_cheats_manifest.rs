@@ -1086,17 +1086,28 @@ fn stonybrook_banneret_reduces_merfolk_cost() {
     assert!(g.battlefield_find(merfolk).is_some());
 }
 
-/// Skymarcher Aspirant gains menace once you have the city's blessing.
+/// CR 702.131b — Skymarcher Aspirant has ascend (ten permanents grant the
+/// city's blessing) and flies with it (it once had menace and no ascend).
 #[test]
-fn skymarcher_aspirant_menace_with_blessing() {
+fn skymarcher_aspirant_ascends_and_flies() {
     use crabomination::card::Keyword;
     let mut g = two_player_game();
+    for _ in 0..8 {
+        g.add_card_to_battlefield(0, catalog::island());
+    }
     let asp = g.add_card_to_battlefield(0, catalog::skymarcher_aspirant());
-    assert!(!g.computed_permanent(asp).unwrap().keywords().contains(&Keyword::Menace),
-        "no menace without the blessing");
-    g.players[0].city_blessing = true;
-    assert!(g.computed_permanent(asp).unwrap().keywords().contains(&Keyword::Menace),
-        "menace with the city's blessing");
+    let kw = |g: &GameState, id| g.computed_permanent(id).unwrap().keywords().contains(&Keyword::Flying);
+    assert!(!kw(&g, asp), "no flying without the blessing");
+    // A second Aspirant, cast, is the tenth permanent and arms ascend.
+    let second = g.add_card_to_hand(0, catalog::skymarcher_aspirant());
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: second, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast");
+    drain_stack(&mut g);
+    assert!(g.players[0].city_blessing, "the tenth permanent ascends");
+    assert!(kw(&g, asp));
+    assert!(!g.computed_permanent(asp).unwrap().keywords().contains(&Keyword::Menace));
 }
 
 /// CR 702.24 — cumulative upkeep paid from the pool keeps Mystic Remora and

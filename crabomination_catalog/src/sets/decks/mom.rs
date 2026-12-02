@@ -229,7 +229,7 @@ pub fn invasion_of_ravnica() -> CardDefinition {
 
 /// Invasion of Theros // Ephara, Ever-Sheltering — {2}{W} Siege, defense 4.
 /// ETB: search your library for an Aura, God, or Demigod card to hand. Back: a 4/4 God that draws when another enchantment you
-/// control enters.
+/// control enters, with lifelink and indestructible beside three other enchantments.
 pub fn invasion_of_theros() -> CardDefinition {
     let ephara = CardDefinition {
         name: "Ephara, Ever-Sheltering",
@@ -252,6 +252,21 @@ pub fn invasion_of_theros() -> CardDefinition {
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::Const(1),
+            },
+        }],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Ephara has lifelink and indestructible as long as you control at least three other enchantments.",
+            effect: crate::card::StaticEffect::PumpSelfIf {
+                condition: Predicate::SelectorCountAtLeast {
+                    sel: Selector::ControlledBy {
+                        who: PlayerRef::You,
+                        filter: SelectionRequirement::Enchantment.and(SelectionRequirement::OtherThanSource),
+                    },
+                    n: Value::Const(3),
+                },
+                power: 0,
+                toughness: 0,
+                keywords: vec![Keyword::Lifelink, Keyword::Indestructible],
             },
         }],
         ..Default::default()
