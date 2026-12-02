@@ -882,15 +882,21 @@ pub fn great_train_heist() -> CardDefinition {
                         },
                     ]),
                 ),
+                // "Choose target opponent. Whenever a creature you control deals
+                // combat damage to that player this turn" — the zero draw only
+                // declares the slot (Curious Herd's shape); the watcher reads it.
                 mode(
                     cost(&[r()]),
-                    Effect::CreaturesYouControlDealingCombatDamageThisTurn {
-                        body: Box::new(Effect::CreateToken {
-                            who: PlayerRef::You,
-                            count: Value::ONE,
-                            definition: std::sync::Arc::new(crabomination_base::tokens::tapped_treasure_token()),
-                        }),
-                    },
+                    Effect::Seq(vec![
+                        Effect::Draw { who: target_filtered(R::OpponentPlayer), amount: Value::Const(0) },
+                        Effect::CreaturesYouControlDealingCombatDamageThisTurn {
+                            body: Box::new(Effect::CreateToken {
+                                who: PlayerRef::You,
+                                count: Value::ONE,
+                                definition: std::sync::Arc::new(crabomination_base::tokens::tapped_treasure_token()),
+                            }),
+                        },
+                    ]),
                 ),
             ],
         },

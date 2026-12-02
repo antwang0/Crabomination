@@ -601,6 +601,33 @@ fn great_train_heist_untaps_and_adds_a_combat() {
     assert_eq!(g.additional_combat_phases, 1);
 }
 
+/// Bug fix: "Choose target opponent. Whenever a creature you control deals
+/// combat damage to **that player** this turn, create a tapped Treasure" —
+/// the watcher paid out on damage to any player, wrong at N > 2 (CR 115.1).
+#[test]
+fn great_train_heist_treasures_only_off_the_chosen_opponent() {
+    let mut g = crabomination::game::multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let heist = g.add_card_to_hand(0, catalog::great_train_heist());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.perform_action(GameAction::CastSpellSpree {
+        card_id: heist, spree_modes: vec![2], target: Some(Target::Player(1)), additional_targets: vec![],
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    let treasures = |g: &GameState| g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == "Treasure").count();
+    g.fire_combat_damage_to_player_triggers(bear, 2, 2);
+    drain_stack(&mut g);
+    assert_eq!(treasures(&g), 0, "the other opponent wasn't chosen");
+    g.fire_combat_damage_to_player_triggers(bear, 1, 2);
+    drain_stack(&mut g);
+    assert_eq!(treasures(&g), 1, "the chosen opponent pays out");
+}
+
 /// Step Between Worlds refills both players and exiles itself.
 #[test]
 fn step_between_worlds_refills_and_exiles_itself() {
