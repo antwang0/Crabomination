@@ -9725,13 +9725,15 @@ pub fn wave_elemental() -> CardDefinition {
             mana_cost: cost(&[u()]),
             tap_cost: true,
             sac_cost: true,
-            effect: Effect::TapUpToValue {
-                count: Value::Const(3),
+            // CR 115.1b — "up to three target creatures": real slots, not a
+            // resolution pick (hexproof / protection apply, CR 608.2b).
+            effect: Effect::ApplyToTargets {
+                max_targets: 3,
+                min_targets: 0,
                 filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
                     SelectionRequirement::HasKeyword(Keyword::Flying),
                 ))),
-                skip_untap: false,
-                exact: false,
+                effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
             },
             ..Default::default()
         }],
