@@ -795,3 +795,26 @@ fn invasion_plans_moves_the_block_declaration_to_the_attacker() {
         Some(&[attacker][..])
     );
 }
+
+/// Reins of Power swaps exactly the two armies, untapped and hasty (CR
+/// 701.12a: an exchange is simultaneous). Its second `GainControl` read "the
+/// creatures you control" after the first had stolen the opponent's, so the
+/// caster handed both armies away; the untap and haste reached every seat.
+#[test]
+fn reins_of_power_swaps_only_the_two_armies() {
+    let mut g = multi_player_game(3);
+    let bears: Vec<CardId> = (0..3).map(|p| g.add_card_to_battlefield(p, catalog::grizzly_bears())).collect();
+    for &b in &bears {
+        g.battlefield_find_mut(b).unwrap().tapped = true;
+    }
+    let ctx = EffectContext::for_spell(0, Some(Target::Player(2)), 0, 0);
+    g.resolve_effect(&catalog::reins_of_power().effect, &ctx).expect("reins");
+    let ctrl = |g: &GameState, b: CardId| g.battlefield_find(b).unwrap().controller;
+    assert_eq!((ctrl(&g, bears[0]), ctrl(&g, bears[1]), ctrl(&g, bears[2])), (2, 1, 0));
+    for &b in &[bears[0], bears[2]] {
+        assert!(!g.battlefield_find(b).unwrap().tapped);
+        assert!(g.computed_permanent(b).unwrap().keywords().contains(&Keyword::Haste));
+    }
+    assert!(g.battlefield_find(bears[1]).unwrap().tapped, "the third seat's creature is untouched");
+    assert!(!g.computed_permanent(bears[1]).unwrap().keywords().contains(&Keyword::Haste));
+}

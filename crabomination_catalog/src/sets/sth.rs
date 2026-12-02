@@ -2059,33 +2059,30 @@ pub fn rebound() -> CardDefinition {
 }
 
 /// Reins of Power — {2}{U}{U} Instant. Swap armies with an opponent for the
-/// turn, untapped and hasty.
+/// turn, untapped and hasty. One `ForEach` over a snapshot of both armies, so
+/// the swap is simultaneous: a creature goes to whichever of the two players
+/// doesn't control it, and nobody else's creatures are touched.
 pub fn reins_of_power() -> CardDefinition {
+    let to = |p| Effect::GainControl { what: Selector::TriggerSource, to: Some(p), duration: Duration::EndOfTurn };
     CardDefinition {
         name: "Reins of Power",
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
-            Effect::Untap {
-                what: Selector::EachPermanent(R::Creature),
-                up_to: None,
-            },
-            Effect::GainControl {
-                what: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
-                to: Some(PlayerRef::You),
-                duration: Duration::EndOfTurn,
-            },
-            Effect::GainControl {
-                what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature },
-                to: Some(PlayerRef::Target(0)),
-                duration: Duration::EndOfTurn,
-            },
-            Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature),
-                keyword: Keyword::Haste,
-                duration: Duration::EndOfTurn,
-            },
-        ]),
+        effect: Effect::ForEach {
+            selector: Selector::Both(
+                Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature }),
+                Box::new(Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature }),
+            ),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Untap { what: Selector::TriggerSource, up_to: None },
+                Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::ControlledByYou },
+                    then: Box::new(to(PlayerRef::Target(0))),
+                    else_: Box::new(to(PlayerRef::You)),
+                },
+                Effect::GrantKeyword { what: Selector::TriggerSource, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+            ])),
+        },
         ..Default::default()
     }
 }
