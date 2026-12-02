@@ -3147,7 +3147,10 @@ Card fixes include two cube cards (Mogg Raider, Turnabout) — `fixed` holds nei
                  determinism ok, thread_determinism ok (3 vs 1); 226.8 / 249.2 games/s (single runs, box noise)
 cube             --a gang --b gang --games 200 --seed 7 --decks cube: 1,600 decided, 0 undecided
 pods             --pod-random 30270 x 2..8 x 1,000 at 7eb75142d: 0 panics, 0 stalls, 6 undecided
-                 (5 CR 104.4a draws, 1 board cap); 30280 at 6db5fc970: see the twenty-third's NEXT
+                 (5 CR 104.4a draws, 1 board cap); 30280 at 6db5fc970: 0 panics, 0 stalls, 6 undecided
+                 (4 draws, 2 board caps); its 7-seat block 165 s around one 270-turn game; 30290 at c50f795a1
+                 (final tip; --bench identical there too, 201.2 games/s): 0 panics, 0 stalls, 10 undecided
+                 (5 draws, 5 board caps)
 ```
 
 ### 2026-12-02 (Commander run, `modern_decks` twenty-second) — guardrail; card-data fixes only
