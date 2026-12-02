@@ -1779,20 +1779,29 @@ fn indentured_oaf_spares_red_creatures() {
 /// CR 605.1a — Spectral Searchlight's "choose a player" is not a target, so
 /// its ability is a mana ability: it adds the mana at once, with no stack
 /// item. It was encoded as a player target slot, which made it a stack
-/// ability the bot never tapped for mana.
+/// ability the bot never tapped for mana. Ruling 2005-10-01: you may choose
+/// yourself (a headless seat does).
 #[test]
 fn spectral_searchlight_is_a_mana_ability() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let tap = |g: &mut crabomination::game::GameState, light| {
+        g.perform_action(crabomination::game::GameAction::ActivateAbility {
+            card_id: light, ability_index: 0, target: None,
+            additional_targets: vec![], x_value: None, mode: None,
+        }).expect("tap for mana");
+        assert!(g.stack.is_empty(), "a mana ability doesn't use the stack");
+    };
     let mut g = two_player_game();
     let light = g.add_card_to_battlefield(0, catalog::spectral_searchlight());
-    g.clear_sickness(light);
     let ab = &g.battlefield_find(light).unwrap().definition.activated_abilities[0].effect;
     assert!(crabomination::game::actions::is_mana_ability_public(ab));
-    g.perform_action(crabomination::game::GameAction::ActivateAbility {
-        card_id: light, ability_index: 0, target: None,
-        additional_targets: vec![], x_value: None, mode: None,
-    }).expect("tap for mana");
-    assert!(g.stack.is_empty(), "a mana ability doesn't use the stack");
+    tap(&mut g, light);
     assert_eq!(g.players[0].mana_pool.total(), 1);
+    let mut g = two_player_game();
+    let light = g.add_card_to_battlefield(0, catalog::spectral_searchlight());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    tap(&mut g, light);
+    assert_eq!((g.players[0].mana_pool.total(), g.players[1].mana_pool.total()), (0, 1), "the chosen seat's mana");
 }
 
 /// Molten Sentry flips a coin as it enters: heads → 5/2 haste, tails → 2/5 defender.
