@@ -487,15 +487,11 @@ pub fn arasta_of_the_endless_web() -> CardDefinition {
 /// Toughness = devotion to white; another creature you control enters or
 /// dies → gain 1 life.
 pub fn daxos_blessed_by_the_sun() -> CardDefinition {
-    // CreatureDied resolves a graveyard card, where a battlefield `Creature`
-    // check would fail — OtherThanSource alone is the right filter for both
-    // (the entering side gates on creature entries via the event kind too).
-    let other_creature = |kind| TriggeredAbility {
+    // CreatureDied already means a creature (and its subject is a graveyard
+    // card); `EntersBattlefield` is every permanent, so that side adds `Creature`.
+    let other_creature = |kind, filter| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::YourControl).with_filter(
-            Predicate::EntityMatches {
-                what: Selector::TriggerSource,
-                filter: SelectionRequirement::OtherThanSource,
-            },
+            Predicate::EntityMatches { what: Selector::TriggerSource, filter },
         ),
         effect: Effect::GainLife {
             who: Selector::You,
@@ -517,8 +513,8 @@ pub fn daxos_blessed_by_the_sun() -> CardDefinition {
             base_p: 2,
         }),
         triggered_abilities: vec![
-            other_creature(EventKind::EntersBattlefield),
-            other_creature(EventKind::CreatureDied),
+            other_creature(EventKind::EntersBattlefield, SelectionRequirement::Creature.and(SelectionRequirement::OtherThanSource)),
+            other_creature(EventKind::CreatureDied, SelectionRequirement::OtherThanSource),
         ],
         ..Default::default()
     }
