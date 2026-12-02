@@ -6269,7 +6269,7 @@ fn pick_land_to_play(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
         state.players[seat].hand.iter().any(|c| {
             !c.definition.is_land()
                 && c.definition.cost.cmc() as usize <= mana
-                && c.definition.cost.colors().iter().all(|col| colors.contains(*col))
+                && c.definition.cost.colors_coverable_by(colors)
         })
     };
 
@@ -8816,11 +8816,7 @@ fn decide_mulligan(
         if c.definition.is_land() || c.definition.cost.cmc() as usize > lands + 1 {
             return false;
         }
-        let mut need = crate::mana::ColorSet::empty();
-        for col in c.definition.cost.colors() {
-            need.insert(col);
-        }
-        need.is_subset_of(producible)
+        c.definition.cost.colors_coverable_by(producible)
     });
     if !w.mull_quality {
         // The acceptable land band is written for seven cards. Reading it
@@ -8859,11 +8855,7 @@ fn decide_mulligan(
                 {
                     return false;
                 }
-                let mut need = crate::mana::ColorSet::empty();
-                for col in c.definition.cost.colors() {
-                    need.insert(col);
-                }
-                need.is_subset_of(producible)
+                c.definition.cost.colors_coverable_by(producible)
             })
             .count()
     };

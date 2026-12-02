@@ -463,6 +463,19 @@ impl ManaCost {
         result
     }
 
+    /// Whether sources of `have`'s colours cover every coloured pip: a hybrid
+    /// pip needs either half (CR 107.4e), not both as [`color_set`](Self::color_set) reads it.
+    pub fn colors_coverable_by(&self, have: ColorSet) -> bool {
+        self.symbols.iter().all(|s| match s {
+            ManaSymbol::Colored(c) | ManaSymbol::Phyrexian(c) => have.contains(*c),
+            ManaSymbol::Hybrid(a, b) | ManaSymbol::PhyrexianHybrid(a, b) => {
+                have.contains(*a) || have.contains(*b)
+            }
+            ManaSymbol::MonoHybrid(_, c) | ManaSymbol::ColorlessHybrid(c) => have.contains(*c),
+            _ => true,
+        })
+    }
+
     /// Return a copy of this cost with X symbols replaced by Generic(x_value).
     pub fn with_x_value(&self, x_value: u32) -> ManaCost {
         ManaCost {
@@ -2688,6 +2701,17 @@ mod tests;
 #[cfg(test)]
 mod hybrid_solver_tests {
     use super::*;
+
+    /// CR 107.4e — a hybrid pip is paid with either half: a Forest alone
+    /// covers {G/W}{G/W}; it does not cover {G}{W}.
+    #[test]
+    fn a_hybrid_pip_is_covered_by_either_half() {
+        let forest: ColorSet = [Color::Green].into_iter().collect();
+        let hyb = ManaCost { symbols: vec![hybrid(Color::Green, Color::White), hybrid(Color::Green, Color::White)] };
+        assert!(hyb.colors_coverable_by(forest));
+        let gw = ManaCost { symbols: vec![ManaSymbol::Colored(Color::Green), ManaSymbol::Colored(Color::White)] };
+        assert!(!gw.colors_coverable_by(forest));
+    }
 
     fn pool(colors: &[Color]) -> ManaPool {
         let mut p = ManaPool::default();
