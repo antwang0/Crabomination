@@ -1865,7 +1865,7 @@ pub fn quench() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::CounterUnlessPaid {
             what: target_filtered(SelectionRequirement::IsSpellOnStack),
-            mana_cost: cost(&[generic(1)]),
+            mana_cost: cost(&[generic(2)]),
             exile: false,
             extra_generic: None,
             if_paid: None,

@@ -1205,7 +1205,7 @@ fn eldrazi_confluence_chooses_scion_mode_three_times() {
     assert_eq!(scions, 3, "choose-three repeats the Scion mode for three tokens");
 }
 
-/// CR 700.2d / 601.2c — Eldrazi Confluence's -3/-3 and bounce instances each
+/// CR 700.2d / 601.2c — Eldrazi Confluence's +3/-3 and bounce instances each
 /// take their own target; the bounce returns to the moved card's owner.
 #[test]
 fn eldrazi_confluence_shrinks_one_and_bounces_another() {
@@ -1219,9 +1219,21 @@ fn eldrazi_confluence_shrinks_one_and_bounces_another() {
         additional_targets: vec![Target::Permanent(ring)], x_value: None,
     }).expect("shrink, Scion, bounce");
     drain_stack(&mut g);
-    assert!(g.battlefield_find(bear).is_none(), "the Bears die to -3/-3");
+    assert!(g.battlefield_find(bear).is_none(), "the Bears die to +3/-3");
     assert!(g.players[1].hand.iter().any(|c| c.id == ring), "Sol Ring back in its owner's hand");
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Eldrazi Scion").count(), 1);
+    // The first mode is +3/-3, not -3/-3 (it once shrank both): a 0/4 wall
+    // survives as a 3/1.
+    let wall = g.add_card_to_battlefield(0, catalog::wall_of_omens());
+    let id = g.add_card_to_hand(0, catalog::eldrazi_confluence());
+    g.players[0].mana_pool.add_colorless(4);
+    g.perform_action(GameAction::CastSpellSpree {
+        card_id: id, spree_modes: vec![0, 1, 1], target: Some(Target::Permanent(wall)),
+        additional_targets: vec![], x_value: None,
+    }).expect("pump, two Scions");
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(wall).expect("the wall survives");
+    assert_eq!((cp.power, cp.toughness), (3, 1));
 }
 
 
