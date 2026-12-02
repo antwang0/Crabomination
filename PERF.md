@@ -3136,6 +3136,20 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-02 (Commander run, `modern_decks` twenty-third) — guardrail; two cold-path engine branches
+
+Engine: a trigger's `TargetsExactlyX` caps / fills its auto-pick (`auto_extra_targets_for`, only on that wrapper), and
+the turn-scoped combat-damage watcher filters on a stored player target (`combat.rs`, one `matches!` per watcher).
+Card fixes include two cube cards (Mogg Raider, Turnabout) — `fixed` holds neither. `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical at 7eb75142d and 6db5fc970;
+                 determinism ok, thread_determinism ok (3 vs 1); 226.8 / 249.2 games/s (single runs, box noise)
+cube             --a gang --b gang --games 200 --seed 7 --decks cube: 1,600 decided, 0 undecided
+pods             --pod-random 30270 x 2..8 x 1,000 at 7eb75142d: 0 panics, 0 stalls, 6 undecided
+                 (5 CR 104.4a draws, 1 board cap); 30280 at 6db5fc970: see the twenty-third's NEXT
+```
+
 ### 2026-12-02 (Commander run, `modern_decks` twenty-second) — guardrail; card-data fixes only
 
 No engine code touched: trigger scope / filter / `or_battle` on five Commander-only cards and one activation `condition`
