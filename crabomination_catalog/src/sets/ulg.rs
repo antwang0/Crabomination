@@ -1407,8 +1407,10 @@ pub fn palinchron() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
+            // "Untap up to seven lands": the controller picks, so never an
+            // opponent's (the battlefield-order walk untapped theirs first).
             effect: Effect::Untap {
-                what: Selector::EachPermanent(R::Land.and(R::Tapped)),
+                what: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Tapped)),
                 up_to: Some(Value::Const(7)),
             },
         }],
