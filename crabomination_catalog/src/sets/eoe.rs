@@ -7112,7 +7112,7 @@ pub fn mmmenon_the_right_hand() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may cast artifact spells from the top of your library.",

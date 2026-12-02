@@ -3425,7 +3425,7 @@ pub fn crystal_skull_isu_spyglass() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may play historic lands and cast historic spells from the top of your library.",
@@ -3534,7 +3534,7 @@ pub fn the_reality_chip() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "As long as The Reality Chip is attached to a creature, you may play lands and cast spells from the top of your library.",
@@ -4415,7 +4415,7 @@ pub fn errant_and_giada() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Flash, Keyword::Flying],
         static_abilities: vec![
-            StaticAbility { description: "You may look at the top card of your library any time.", effect: StaticEffect::TopOfLibraryRevealed },
+            StaticAbility { description: "You may look at the top card of your library any time.", effect: StaticEffect::MayLookAtOwnLibraryTop },
             StaticAbility {
                 description: "You may cast spells with flash or flying from the top of your library.",
                 effect: StaticEffect::PlayFromLibraryTop {

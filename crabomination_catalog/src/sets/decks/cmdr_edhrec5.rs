@@ -447,7 +447,7 @@ pub fn mikey_don_party_planners() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may play lands and cast Mutant, Ninja, or Turtle spells from the top of your library.",
