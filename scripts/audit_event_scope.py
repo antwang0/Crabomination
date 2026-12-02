@@ -12,9 +12,10 @@ may decide the side). `--other` reads the self half instead: "whenever
 another creature … dies / enters / attacks" with no self-exclusion, and
 "whenever a creature you control …" whose every trigger excludes the source
 (a token copy of Securitron Squadron sees its own entry). `--types` reads the
-subject's type: "whenever an artifact / a land / an Elf … enters" whose
-enters-trigger filter never names it fires on every permanent (Daxos gained
-life off land drops).
+subject's type ("whenever an artifact / a land / an Elf … enters", "you cast
+a noncreature spell", "a Zombie you control dies / attacks"): a filter that
+never names it fires on every permanent (Daxos gained life off land drops).
+Read clean: Riku (modal = modes chosen), Vanquisher's Banner (chosen type).
 
     target/release-fast/dump_cards --grep "" > /tmp/all.tsv
     target/release-fast/dump_cards --pod > /tmp/pod.txt
@@ -166,31 +167,42 @@ def other_rows(name, oracle, dbg):
     return out
 
 
-ETB_TYPES = {"creature": "Creature", "artifact": "Artifact", "land": "Land", "enchantment": "Enchantment",
-             "planeswalker": "Planeswalker", "token": "IsToken", "equipment": "Equipment", "aura": "Aura",
-             "vehicle": "Vehicle"}
-ETB_SKIP = {"nontoken", "other", "nonland", "noncreature", "nonartifact", "legendary", "basic", "nonbasic",
-            "snow", "another", "permanent"}
+TYPE_WORDS = {"creature": "Creature", "artifact": "Artifact", "land": "Land", "enchantment": "Enchantment",
+              "planeswalker": "Planeswalker", "token": "Token", "equipment": "Equipment", "aura": "Aura",
+              "vehicle": "Vehicle", "instant": "Instant", "sorcery": "Sorcery", "noncreature": "Creature",
+              "nontoken": "Token", "multicolored": "Multicolor", "colorless": "Colorless", "legendary": "Legendary",
+              "historic": "Legendary", "white": "White", "blue": "Blue", "black": "Black", "red": "Red",
+              "green": "Green", "nonland": "Land", "nonartifact": "Artifact", "battle": "Battle",
+              "modified": "Modified|Counter|Equipped|Enchanted"}
+TYPE_SKIP = {"another", "other", "your", "first", "nonlegendary", "basic", "nonbasic", "snow", "permanent",
+             "modal", "nonred", "chosen"}
+TYPE_KINDS = [
+    ("EntersBattlefield", r"whenever (?:a|an|another|one or more(?: other)?) ((?:[a-z]+ ){1,3}?)"
+                          r"(?:you control |an opponent controls |)enters"),
+    ("SpellCast", r"whenever you cast (?:a|an|your first|another) ((?:[a-z]+ ){0,3}?)spell"),
+    ("CreatureDied|PermanentDied|CreatureOrArtifactDied",
+     r"whenever (?:a|an|another|one or more(?: other)?) ((?:[a-z]+ ){1,3}?)you control dies"),
+    ("Attacks", r"whenever (?:a|an|another|one or more(?: other)?) ((?:[a-z]+ ){1,3}?)you control attacks"),
+]
 
 
 def type_rows(name, oracle, dbg):
-    specs = [m.group(0) for m in re.finditer(
-        r"EventSpec \{ kind: EntersBattlefield, scope: (\w+), filter: (None|Some\(.{0,400})", dbg)]
-    specs = " ".join(x for x in specs if "scope: SelfSource" not in x)
-    if not specs:
-        return []
     out = []
-    for m in re.finditer(r"whenever (?:a|an|another|one or more(?: other)?) ((?:[a-z]+ ){1,3}?)"
-                         r"(?:you control |an opponent controls |)enters", oracle):
-        words = m.group(1).split()
-        if "or" in words:
+    for kind, pat in TYPE_KINDS:
+        specs = " ".join(m.group(0) for m in re.finditer(
+            r"EventSpec \{ kind: (?:" + kind + r")\b[^,]*, scope: (\w+), filter: (?:None|Some\(.{0,900}?or_battle)", dbg)
+            if "scope: SelfSource" not in m.group(0))
+        if not specs:
             continue
-        for w in (x if x.endswith("ss") or x == "plains" else x.rstrip("s") for x in words):
-            if w in ETB_SKIP:
+        for m in re.finditer(pat, oracle):
+            words = m.group(1).split()
+            if "or" in words or "and" in words:
                 continue
-            pat = ETB_TYPES[w] if w in ETB_TYPES else w.capitalize()
-            if not re.search(pat + r"\b", specs):
-                out.append(f"{name:45} {w:12} {m.group(0)}")
+            for w in (x if x.endswith("ss") or x == "plains" else x.rstrip("s") for x in words):
+                if w in TYPE_SKIP or (kind == "Attacks" and w == "creature"):
+                    continue
+                if not re.search(TYPE_WORDS.get(w, w.capitalize()), specs, re.I):
+                    out.append(f"{name:45} {kind.split('|')[0]:17} {w:12} {m.group(0)}")
     return out
 
 
@@ -220,7 +232,10 @@ def main():
         # Token / emblem / granted triggers quote their own text: drop quotes.
         oracle = re.sub(r"\"[^\"]*\"", "", oracle)
         if "--types" in sys.argv:
-            rows.extend(type_rows(name, oracle, dbg))
+            # Vanquisher's Banner: `TriggerObjectIsChosenType` alone would also
+            # take a Kindred noncreature spell (none seated).
+            if name != "Vanquisher's Banner":
+                rows.extend(type_rows(name, oracle, dbg))
             continue
         if "--other" in sys.argv:
             if name not in OTHER_REVIEWED:
