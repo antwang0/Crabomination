@@ -1776,24 +1776,23 @@ fn indentured_oaf_spares_red_creatures() {
     assert_eq!(g.battlefield_find(green).unwrap().damage, 2, "non-red takes it");
 }
 
-/// Spectral Searchlight adds a mana of any color to a chosen player's pool.
-///
-/// CR 605.1a — it **targets**, so it is not a mana ability and it uses the
-/// stack. The assert drains it for that reason; before the CR 605.1a rewrite
-/// of `is_mana_ability` the engine resolved it inline like a Forest.
+/// CR 605.1a — Spectral Searchlight's "choose a player" is not a target, so
+/// its ability is a mana ability: it adds the mana at once, with no stack
+/// item. It was encoded as a player target slot, which made it a stack
+/// ability the bot never tapped for mana.
 #[test]
-fn spectral_searchlight_ramps_a_chosen_player() {
-    use crabomination::game::types::Target;
+fn spectral_searchlight_is_a_mana_ability() {
     let mut g = two_player_game();
     let light = g.add_card_to_battlefield(0, catalog::spectral_searchlight());
     g.clear_sickness(light);
-    assert_eq!(g.players[1].mana_pool.total(), 0);
+    let ab = &g.battlefield_find(light).unwrap().definition.activated_abilities[0].effect;
+    assert!(crabomination::game::actions::is_mana_ability_public(ab));
     g.perform_action(crabomination::game::GameAction::ActivateAbility {
-        card_id: light, ability_index: 0, target: Some(Target::Player(1)),
+        card_id: light, ability_index: 0, target: None,
         additional_targets: vec![], x_value: None, mode: None,
-    }).expect("tap for a chosen player's mana");
-    drain_stack(&mut g);
-    assert_eq!(g.players[1].mana_pool.total(), 1, "the chosen player got a mana");
+    }).expect("tap for mana");
+    assert!(g.stack.is_empty(), "a mana ability doesn't use the stack");
+    assert_eq!(g.players[0].mana_pool.total(), 1);
 }
 
 /// Molten Sentry flips a coin as it enters: heads → 5/2 haste, tails → 2/5 defender.

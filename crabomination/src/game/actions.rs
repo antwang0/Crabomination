@@ -943,10 +943,10 @@ pub fn is_mana_ability_public(effect: &Effect) -> bool {
 /// The rule, not an allowlist of riders: anything may sit beside the mana if
 /// the ability doesn't target. The old allowlist turned 83 abilities on 55
 /// cards (painlands, City of Brass, Talismans, ...) into stack abilities the
-/// bot never tapped for mana. The five that stay non-mana are the five that
-/// target (Deathrite Shaman, Priest of Forgotten Gods, Witch Engine, Radiant
-/// Lotus, Spectral Searchlight); `core_rules::structural_audit` re-checks
-/// the catalog with those as the reviewed list.
+/// bot never tapped for mana. Those that stay non-mana target (Deathrite
+/// Shaman, Priest of Forgotten Gods, Witch Engine, Radiant Lotus, …);
+/// `core_rules::structural_audit` re-checks the catalog with those as the
+/// reviewed list.
 ///
 /// Loyalty abilities live in their own `CardDefinition` field and never reach
 /// this. CR 605.1a (2026-09-25 text) adds a fourth criterion: cost and effect

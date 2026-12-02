@@ -305,9 +305,9 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
     /// because they target (CR 605.1a). Deathrite Shaman exiles target land
     /// card from a graveyard; Priest of Forgotten Gods makes target players
     /// lose life; Witch Engine folds its "target opponent gains control"
-    /// trigger onto the ability. Radiant Lotus and Spectral Searchlight add
-    /// the mana to a *target player's* pool, which is the textbook example
-    /// of a mana-adding ability that is not a mana ability.
+    /// trigger onto the ability. Radiant Lotus adds the mana to a *target
+    /// player's* pool, the textbook mana-adding ability that is not a mana
+    /// ability (Spectral Searchlight's "choose a player" is no target).
     const REVIEWED_TARGETING_MANA: &[&str] = &[
         "Deathrite Shaman",
         // "Target player adds that much {C}" (Radiant Lotus's shape).
@@ -316,7 +316,6 @@ fn every_ability_that_could_add_mana_is_a_mana_ability() {
         "Radiant Lotus",
         // Alluring Eyes goads a target creature, then adds {R} (CR 605.1a).
         "Red Death, Shipwrecker",
-        "Spectral Searchlight",
         "Witch Engine",
     ];
 

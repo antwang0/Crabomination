@@ -56,7 +56,8 @@ pub fn indentured_oaf() -> CardDefinition {
 }
 
 /// Spectral Searchlight — {3} Artifact. {T}: Choose a player. That player adds
-/// one mana of any color they choose.
+/// one mana of any color they choose. "Choose" doesn't target, so this is a
+/// mana ability (CR 605.1a); the player is always you (INCOMPLETE_CARDS).
 pub fn spectral_searchlight() -> CardDefinition {
     CardDefinition {
         name: "Spectral Searchlight",
@@ -65,7 +66,7 @@ pub fn spectral_searchlight() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::AddMana {
-                who: PlayerRef::Target(0),
+                who: PlayerRef::You,
                 pool: ManaPayload::AnyOneColor(Value::ONE),
             },
             ..Default::default()
