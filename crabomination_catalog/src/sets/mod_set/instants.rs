@@ -903,15 +903,12 @@ pub fn vines_of_vastwood() -> CardDefinition {
 /// untap all lands target player controls."
 ///
 /// Wired as a `ChooseMode` with six modes — artifact tap/untap,
-/// creature tap/untap, land tap/untap — each operating against
-/// `EachPermanent` filtered by the type plus `ControlledByOpponent`.
-/// Turnabout actually picks any player; we collapse to "the
-/// opponent" since the typical use is locking down an opponent's
-/// board. AutoDecider picks mode 4 (tap all lands) — the canonical
-/// lock application.
+/// creature tap/untap, land tap/untap — over the permanents of that type
+/// **target player** controls (CR 115.1: one player, any seat — it was every
+/// opponent, wrong at N > 2). AutoDecider picks mode 4 (tap all lands).
 pub fn turnabout() -> CardDefinition {
     fn each_opp(req: SelectionRequirement) -> Selector {
-        Selector::EachPermanent(req.and(SelectionRequirement::ControlledByOpponent))
+        Selector::ControlledBy { who: PlayerRef::Target(0), filter: req }
     }
     CardDefinition {
         name: "Turnabout",

@@ -88,8 +88,18 @@ fn turbulent_dreams_bounces_x_permanents() {
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.add_card_to_hand(0, catalog::forest());
     let spell = g.add_card_to_hand(0, catalog::turbulent_dreams());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![victim])]));
-    cast_x(&mut g, 0, spell, None, Some(1));
+    // Bug fix: "X target nonland permanents" — targeted, so hexproof can't
+    // be one (CR 115.1); it was an untargeted pick.
+    let bogle = g.add_card_to_battlefield(1, catalog::slippery_bogle());
+    mana(&mut g, 0);
+    assert!(
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell, target: Some(Target::Permanent(bogle)), additional_targets: vec![], mode: None, x_value: Some(1),
+        })
+        .is_err(),
+        "hexproof isn't a legal target"
+    );
+    cast_x(&mut g, 0, spell, Some(Target::Permanent(victim)), Some(1));
     assert!(g.battlefield_find(victim).is_none(), "bounced");
     assert!(g.players[1].hand.iter().any(|c| c.id == victim));
 }

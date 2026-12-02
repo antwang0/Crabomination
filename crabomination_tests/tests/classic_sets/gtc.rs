@@ -1708,6 +1708,12 @@ fn gtc13_gridlock_taps_x() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(a).unwrap().tapped && g.battlefield_find(b).unwrap().tapped,
         "both targets tapped");
+    // Bug fix: the targets are real (CR 115.1) — a hexproof permanent can't be one.
+    let bogle = g.add_card_to_battlefield(1, catalog::slippery_bogle());
+    let again = g.add_card_to_hand(0, catalog::gridlock());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    assert!(g.cast_spell(again, Some(Target::Permanent(bogle)), vec![], None, Some(1)).is_err());
 }
 
 /// Thrull Parasite removes a counter from a target permanent.

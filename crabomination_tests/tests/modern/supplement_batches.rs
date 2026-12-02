@@ -2396,18 +2396,21 @@ fn dandan_attack_gate_reads_a_land_type_granted_by_layers() {
     assert!(r.is_ok(), "the enchanted Mountain is an Island, so Dandân may attack: {r:?}");
 }
 
+/// Bug fix: "…target player controls" — one targeted seat (CR 115.1); it
+/// hit every opponent, so a third player's lands were tapped too.
 #[test]
 fn turnabout_mode_four_taps_all_opponent_lands() {
-    let mut g = two_player_game();
+    let mut g = crabomination::game::multi_player_game(3);
     let m1 = g.add_card_to_battlefield(1, catalog::mountain());
     let m2 = g.add_card_to_battlefield(1, catalog::mountain());
     let i1 = g.add_card_to_battlefield(1, catalog::island());
+    let bystander = g.add_card_to_battlefield(2, catalog::island());
 
     let ta = g.add_card_to_hand(0, catalog::turnabout());
     g.players[0].mana_pool.add(Color::Blue, 2);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: ta, target: None, additional_targets: vec![], mode: Some(4), x_value: None,
+        card_id: ta, target: Some(Target::Player(1)), additional_targets: vec![], mode: Some(4), x_value: None,
     }).expect("Turnabout castable for {2}{U}{U}");
     drain_stack(&mut g);
 
@@ -2415,6 +2418,7 @@ fn turnabout_mode_four_taps_all_opponent_lands() {
         let card = g.battlefield.iter().find(|c| c.id == id).unwrap();
         assert!(card.tapped, "Land {:?} should be tapped after Turnabout mode 4", id);
     }
+    assert!(!g.battlefield_find(bystander).unwrap().tapped, "the other opponent's land is untouched");
 }
 
 #[test]
