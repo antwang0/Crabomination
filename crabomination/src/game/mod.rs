@@ -28725,6 +28725,9 @@ impl GameState {
         let mut distinct_controllers = false;
         // `OptionalTargets`' minimum: the slots from it on may stay empty.
         let mut optional_from = u8::MAX;
+        // CR 601.2c via 603.3d — "tap X target creatures" (`TargetsExactlyX`):
+        // X slots, filled past the hostile picks when the opponents run short.
+        let mut exact = false;
         loop {
             eff = match eff {
                 Effect::OptionalTargets { min, body } => {
@@ -28732,7 +28735,12 @@ impl GameState {
                     body
                 }
                 Effect::MayDo { body, .. } => body,
-                Effect::TargetsExactlyX { body } => body,
+                Effect::TargetsExactlyX { body } => {
+                    exact = true;
+                    let x = self.battlefield_find(source).map_or(0, |c| c.cast_x_value);
+                    cap = cap.min(x as usize);
+                    body
+                }
                 // A reflexive body's carried scratch (`same_filter_fan_out`'s note).
                 Effect::BindScratch { body, .. } => body,
                 Effect::ForEachOpponentTarget { body } => {
@@ -28886,6 +28894,17 @@ impl GameState {
         // your board takes it last, with room left.
         if let Some(t) = self.source_as_last_friendly_pick(eff, source, controller, &primary, &chosen, max) {
             chosen.push(t);
+        }
+        if exact && chosen.len() + 1 < max
+            && let Effect::ApplyToTargets { filter, .. } = eff
+        {
+            let more: Vec<Target> = self
+                .legal_targets_for_filter(filter, false, controller, Some(source))
+                .into_iter()
+                .filter(|t| matches!(t, Target::Permanent(c) if !avoid.contains(c)) && !chosen.contains(t))
+                .take(max - 1 - chosen.len())
+                .collect();
+            chosen.extend(more);
         }
         chosen
     }

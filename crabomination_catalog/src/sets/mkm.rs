@@ -678,24 +678,27 @@ pub fn lost_in_the_maze() -> CardDefinition {
         cost: cost(&[crate::mana::x(), u(), u()]),
         card_types: vec![CardType::Enchantment],
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::TapUpToValue {
-                count: Value::XFromCost,
+        // CR 115.1b — "tap X target creatures": X real slots. "Put a stun
+        // counter on each of those creatures you don't control" — your own
+        // stay stun-free.
+        triggered_abilities: vec![etb(Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
                 filter: SelectionRequirement::Creature,
-                skip_untap: false,
-                exact: true,
-            },
-            // "Put a stun counter on each of those creatures you don't
-            // control" — the ones you tapped of your own stay stun-free.
-            Effect::AddCounter {
-                what: Selector::MatchingAmong {
-                    inner: Box::new(Selector::LastMoved),
-                    filter: SelectionRequirement::ControlledByOpponent,
-                },
-                kind: CounterType::Stun,
-                amount: Value::ONE,
-            },
-        ]))],
+                effect: Box::new(Effect::Seq(vec![
+                    Effect::Tap { what: Selector::Target(0) },
+                    Effect::AddCounter {
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::Target(0)),
+                            filter: SelectionRequirement::ControlledByOpponent,
+                        },
+                        kind: CounterType::Stun,
+                        amount: Value::ONE,
+                    },
+                ])),
+            }),
+        })],
         static_abilities: vec![crate::card::StaticAbility {
             description: "Tapped creatures you control have hexproof.",
             effect: crate::effect::StaticEffect::AnthemForFilter {
