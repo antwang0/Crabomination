@@ -564,3 +564,18 @@ fn avoid_fate_counters_a_spell_aimed_at_your_board() {
     cast(&mut g, 0, fate, Some(Target::Permanent(bolt)));
     assert!(g.battlefield_find(bear).is_some(), "Bolt was countered");
 }
+
+/// Bug fix (2026-12-02): Angus Mackenzie's fog is "Activate only before the
+/// combat damage step" (CR 602.5b); it was activatable at any time.
+#[test]
+fn angus_mackenzie_fogs_only_before_combat_damage() {
+    let mut g = main_phase();
+    let angus = g.add_card_to_battlefield(0, catalog::angus_mackenzie());
+    g.clear_sickness(angus);
+    mana(&mut g, 0);
+    g.step = TurnStep::PostCombatMain;
+    let act = GameAction::ActivateAbility { card_id: angus, ability_index: 0, target: None, additional_targets: vec![], mode: None, x_value: None };
+    assert!(g.perform_action(act).is_err(), "after the combat damage step");
+    g.step = TurnStep::BeginCombat;
+    activate(&mut g, 0, angus, 0, None);
+}
