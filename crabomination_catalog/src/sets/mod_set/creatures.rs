@@ -160,9 +160,10 @@ pub fn cloudkin_seer() -> CardDefinition {
     }
 }
 
-/// Benthic Biomancer — {U}, 1/1 Merfolk Wizard. `{1}{U}: Adapt 1`
-/// (CR 702.108); "whenever this adapts, draw a card, then discard a card."
-/// The loot rides the same `If(no +1/+1 counter)` branch as the adapt.
+/// Benthic Biomancer — {U}, 1/1 Merfolk Wizard Mutant. `{1}{U}: Adapt 1`
+/// (CR 702.108); "whenever one or more +1/+1 counters are put on this
+/// creature, draw a card, then discard a card" — any source of counters, not
+/// only its own adapt.
 pub fn benthic_biomancer() -> CardDefinition {
     CardDefinition {
         name: "Benthic Biomancer",
@@ -175,35 +176,16 @@ pub fn benthic_biomancer() -> CardDefinition {
         power: 1,
         toughness: 1,
         activated_abilities: vec![ActivatedAbility {
-            energy_cost: 0,
-            discard_cost: None,
             mana_cost: cost(&[generic(1), u()]),
-            effect: Effect::If {
-                cond: crate::card::Predicate::Not(Box::new(
-                    crate::card::Predicate::EntityMatches {
-                        what: Selector::This,
-                        filter: SelectionRequirement::WithCounter(CounterType::PlusOnePlusOne),
-                    },
-                )),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::Const(1),
-                    },
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                    },
-                    Effect::Discard {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                        random: false,
-                    },
-                ])),
-                else_: Box::new(Effect::Noop),
-            },
+            effect: crate::effect::shortcut::adapt(1),
             ..Default::default()
+        }],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::CounterAdded(CounterType::PlusOnePlusOne), EventScope::SelfSource),
+            effect: Effect::Seq(vec![
+                Effect::Draw { who: Selector::You, amount: Value::Const(1) },
+                Effect::Discard { who: Selector::You, amount: Value::Const(1), random: false },
+            ]),
         }],
         ..Default::default()
     }
@@ -3155,7 +3137,8 @@ pub fn healers_hawk() -> CardDefinition {
     }
 }
 
-/// Gnarlwood Dryad — {G} 1/1 Dryad with Deathtouch.
+/// Gnarlwood Dryad — {G} 1/1 Dryad with Deathtouch. Delirium — +2/+2 as long
+/// as four or more card types are among cards in your graveyard.
 pub fn gnarlwood_dryad() -> CardDefinition {
     CardDefinition {
         name: "Gnarlwood Dryad",
@@ -3168,6 +3151,15 @@ pub fn gnarlwood_dryad() -> CardDefinition {
         power: 1,
         toughness: 1,
         keywords: vec![Keyword::Deathtouch],
+        static_abilities: vec![StaticAbility {
+            description: "Delirium — This creature gets +2/+2 as long as there are four or more card types among cards in your graveyard.",
+            effect: StaticEffect::PumpSelfIf {
+                condition: crate::effect::Predicate::DeliriumActive { who: PlayerRef::You },
+                power: 2,
+                toughness: 2,
+                keywords: vec![],
+            },
+        }],
         ..Default::default()
     }
 }

@@ -714,6 +714,22 @@ pub fn platypus_bear() -> CardDefinition {
             who: Selector::You,
             amount: Value::Const(2),
         })],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "As long as there is a Lesson card in your graveyard, this creature can attack as though it didn't have defender.",
+            effect: crate::card::StaticEffect::PumpSelfIf {
+                condition: Predicate::ValueAtLeast(
+                    Value::CountOf(Box::new(Selector::CardsInZone {
+                        who: PlayerRef::You,
+                        zone: crate::card::Zone::Graveyard,
+                        filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
+                    })),
+                    Value::ONE,
+                ),
+                power: 0,
+                toughness: 0,
+                keywords: vec![Keyword::AttacksAsThoughNoDefender],
+            },
+        }],
         ..Default::default()
     }
 }

@@ -2056,6 +2056,17 @@ fn benthic_biomancer_adapts_and_loots() {
     let b = g.battlefield_find(bio).unwrap();
     assert_eq!((b.power(), b.toughness()), (2, 2), "adapt 1 → 2/2");
     assert_eq!(g.players[0].hand.len(), hand_before, "draw(+1) + discard(-1) = net 0");
+    // Any +1/+1 counter loots, not only its own adapt (it once looted only
+    // inside the adapt branch).
+    g.add_card_to_library(0, catalog::island());
+    let gy = g.players[0].graveyard.len();
+    let growth = g.add_card_to_hand(0, catalog::battlegrowth());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: growth, target: Some(Target::Permanent(bio)), additional_targets: vec![], mode: None, x_value: None,
+    }).expect("Battlegrowth");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].graveyard.len(), gy + 2, "Battlegrowth + the loot's discard");
 }
 
 /// Chandra's Pyrohelix splits 2 damage among two players (1 each).

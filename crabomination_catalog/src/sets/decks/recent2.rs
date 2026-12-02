@@ -867,6 +867,8 @@ pub fn beastbond_outcaster() -> CardDefinition {
 }
 
 /// Mindwhisker — {2}{U} 3/2 Rat Wizard. At the beginning of your upkeep, surveil 1.
+/// Threshold — as long as seven or more cards are in your graveyard, creatures
+/// your opponents control get -1/-0.
 pub fn mindwhisker() -> CardDefinition {
     CardDefinition {
         name: "Mindwhisker",
@@ -886,6 +888,17 @@ pub fn mindwhisker() -> CardDefinition {
             effect: Effect::Surveil {
                 who: PlayerRef::You,
                 amount: Value::Const(1),
+            },
+        }],
+        static_abilities: vec![StaticAbility {
+            description: "Threshold — As long as there are seven or more cards in your graveyard, creatures your opponents control get -1/-0.",
+            effect: StaticEffect::WhileCondition {
+                condition: Predicate::ThresholdActive { who: PlayerRef::You },
+                inner: Box::new(StaticEffect::PumpPT {
+                    applies_to: Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent)),
+                    power: -1,
+                    toughness: 0,
+                }),
             },
         }],
         ..Default::default()

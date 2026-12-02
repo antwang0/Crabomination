@@ -3272,13 +3272,17 @@ fn cr_704_5j_legend_rule_keeps_one_same_name_legend() {
 #[test]
 fn cr_704_5j_brothers_yamazaki_pair_exempt() {
     let mut g = two_player_game();
-    g.add_card_to_battlefield(0, catalog::brothers_yamazaki());
+    let a = g.add_card_to_battlefield(0, catalog::brothers_yamazaki());
     g.add_card_to_battlefield(0, catalog::brothers_yamazaki());
     g.check_state_based_actions();
     assert_eq!(
         g.battlefield.iter().filter(|c| c.definition.name == "Brothers Yamazaki").count(),
         2, "exactly two Brothers Yamazaki coexist"
     );
+    // Each pumps the OTHER +2/+2 and grants it haste (the static once was missing).
+    let cp = g.computed_permanent(a).unwrap();
+    assert_eq!((cp.power, cp.toughness), (4, 3));
+    assert!(cp.keywords().contains(&crabomination::card::Keyword::Haste));
     // A third triggers the legend rule again (3 != 2, exception lapses).
     g.add_card_to_battlefield(0, catalog::brothers_yamazaki());
     g.check_state_based_actions();

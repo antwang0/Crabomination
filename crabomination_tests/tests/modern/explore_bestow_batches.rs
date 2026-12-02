@@ -701,6 +701,21 @@ fn keyword_bodies_have_correct_stats() {
     assert!(elem.keywords.contains(&Keyword::Haste));
 }
 
+/// Gnarlwood Dryad's delirium +2/+2 (it once shipped as a vanilla deathtouch
+/// 1/1): four card types in your graveyard make it a 3/3.
+#[test]
+fn gnarlwood_dryad_delirium_pumps() {
+    let mut g = two_player_game();
+    let dryad = g.add_card_to_battlefield(0, catalog::gnarlwood_dryad());
+    g.add_card_to_graveyard(0, catalog::island());
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    assert_eq!(g.computed_permanent(dryad).unwrap().power, 1, "three types: no delirium");
+    g.add_card_to_graveyard(0, catalog::sol_ring());
+    let cp = g.computed_permanent(dryad).unwrap();
+    assert_eq!((cp.power, cp.toughness), (3, 3));
+}
+
 // ── Filigree Familiar / Sporemound / vanilla bodies ──────────────────────────
 
 #[test]

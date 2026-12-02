@@ -7839,16 +7839,21 @@ mod recent2 {
         assert!(catalog::beastbond_outcaster().plot_cost.is_some());
     }
 
-    /// Mindwhisker surveils at the beginning of your upkeep.
+    /// Mindwhisker's threshold static (it once shipped without it): with seven
+    /// cards in your graveyard, opponents' creatures get -1/-0; yours don't.
     #[test]
-    fn mindwhisker_surveils_on_upkeep() {
-        let d = catalog::mindwhisker();
-        assert_eq!((d.power, d.toughness), (3, 2));
-        assert!(matches!(d.triggered_abilities[0].effect, Effect::Surveil { .. }));
-        assert!(matches!(
-            d.triggered_abilities[0].event.kind,
-            crabomination::card::EventKind::StepBegins(TurnStep::Upkeep)
-        ));
+    fn mindwhisker_threshold_shrinks_opponents_power() {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::mindwhisker());
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        for _ in 0..6 {
+            g.add_card_to_graveyard(0, catalog::island());
+        }
+        assert_eq!(g.computed_permanent(theirs).unwrap().power, 2, "six cards: no threshold");
+        g.add_card_to_graveyard(0, catalog::island());
+        assert_eq!(g.computed_permanent(theirs).unwrap().power, 1);
+        assert_eq!(g.computed_permanent(mine).unwrap().power, 2);
     }
 
     /// Tarrian's Soulcleaver grants vigilance and grows the equipped creature when
@@ -11626,6 +11631,13 @@ mod recent8 {
         g.players[0].mana_pool.add_colorless(1);
         cast(&mut g, id);
         assert_eq!(g.players[0].library.len(), lib - 2, "milled two");
+        // A Lesson in the graveyard lets it attack despite defender (the
+        // static once was missing).
+        let bear = g.battlefield.iter().find(|c| c.definition.name == "Platypus-Bear").unwrap().id;
+        let kw = crabomination::card::Keyword::AttacksAsThoughNoDefender;
+        assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&kw));
+        g.add_card_to_graveyard(0, catalog::expanded_anatomy());
+        assert!(g.computed_permanent(bear).unwrap().keywords().contains(&kw));
     }
 
     /// Compassionate Healer gains life and scrys when it becomes tapped.
@@ -12024,6 +12036,11 @@ mod recent10 {
         g.players[0].mana_pool.add_colorless(2);
         cast(&mut g, id);
         assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Clue"));
+        // +2/+0 once you've drawn two cards this turn (the static once was missing).
+        let hawk = g.battlefield.iter().find(|c| c.definition.name == "Messenger Hawk").unwrap().id;
+        assert_eq!(g.computed_permanent(hawk).unwrap().power, 1);
+        g.players[0].cards_drawn_this_turn = 2;
+        assert_eq!(g.computed_permanent(hawk).unwrap().power, 3);
     }
 
     /// Ostrich-Horse mills three and grabs a land.
