@@ -638,8 +638,12 @@ No seats; 6,366 as before. Three class scans over seated cards:
   only; now `printed_color_set` (devoid, "all colors").
 - Clean: loyalty costs (284 planeswalkers), battle defense, keyword numbers (crew / ward / toxic / afflict …), supertypes,
   subtype spelling, the "chosen colour" self-statics.
-- Open (2-player bot, moves traces — price before taking): `bot.rs` land-pick / mulligan read `cost.colors()` and require
-  ALL of them, so a hybrid {G/W} pip reads as needing both colours.
+- ✅ Bot: `bot.rs` land-pick (`enables_a_cast`) and mulligan (`has_early_play`, `castable_soon`) required every colour of
+  `cost.color_set()`, so a hybrid {G/W} pip read as needing both (CR 107.4e). `ManaCost::colors_coverable_by`. Golden
+  traces, the seeded pod table and `--bench` unmoved (196,176 byte-identical; `bench_ab.py` 8 pairs +9.8 % median, noise).
+- ✅ The cache refresh had added 132 seated cards no cache-reading audit had seen; the whole `scripts/audit_*.py` battery
+  re-run over them is clean (rows read: field-carried statics, ferocious, behold). `audit_target_opponent` gained a
+  Whiplash Wordsmith false positive (a helper-built prepare spell) — the script now reads that card's creature face.
 - Pods 30230 × 2..8 × 1,000: 0 panics, 0 stalls, 10 undecided (5 draws, 5 board caps). The Scryfall cache refresh surfaced
   Federation Resupply's Beam me up (allow-listed as flashback, like its siblings).
 
