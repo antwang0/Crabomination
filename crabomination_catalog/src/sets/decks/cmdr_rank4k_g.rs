@@ -302,14 +302,15 @@ pub fn what_must_be_done() -> CardDefinition {
 // ── Bilbo, Unexpected Adventurer ─────────────────────────────────────────────
 
 /// Bilbo, Unexpected Adventurer — {3}{W} legendary 2/2 Halfling Rogue; can't
-/// be blocked by creatures with power 3 or greater. Combat damage to a player:
+/// be blocked by creatures with power 3 or greater. Combat damage to a player
+/// or battle:
 /// put up to one target nonland permanent card with mana value 3 or less from
 /// a graveyard onto the battlefield under its owner's control.
 pub fn bilbo_unexpected_adventurer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CantBeBlockedBy(Box::new(R::PowerAtLeast(3)))],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource).or_battle(),
             effect: Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 0,
