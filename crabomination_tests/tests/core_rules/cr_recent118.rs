@@ -311,9 +311,19 @@ fn cr_115_3_x_target_slots_stop_at_x_and_never_repeat() {
 /// repeats were refused, the bot stopped casting By Force at all.
 #[test]
 fn cr_601_2c_destroy_x_targets_takes_exactly_x_and_a_bot_still_casts_it() {
+    for prompting in [false, true] {
+        destroy_x_targets_cast_by_a_bot(prompting);
+    }
+}
+
+/// The body above; `prompting` makes seat 0 a pod seat (`wants_ui`), whose
+/// cast fills its slots through the trigger fan-out (`auto_extra_targets_for`)
+/// — a "tap / destroy X target" spell still in hand has no stamped X there.
+fn destroy_x_targets_cast_by_a_bot(prompting: bool) {
     use crabomination::game::types::GameAction;
     use crabomination::server::bot::{Bot, HeuristicBot};
     let mut g = main_phase();
+    g.players[0].wants_ui = prompting;
     let rocks: Vec<_> = (0..3).map(|_| g.add_card_to_battlefield(1, catalog::sol_ring())).collect();
     let force = g.add_card_to_hand(0, catalog::by_force());
     for _ in 0..4 {
