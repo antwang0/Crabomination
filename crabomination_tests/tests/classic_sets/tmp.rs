@@ -1757,3 +1757,35 @@ fn spinal_graft_host_dies_when_targeted() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(mine).is_none(), "the host is destroyed on being targeted");
 }
+
+/// Bug fix: Knight of Dusk's "destroy target creature blocking this creature"
+/// was the first blocker of anything, untargeted. CR 115.1 / 509.1 — only a
+/// creature blocking the Knight is legal, and the pick is a target.
+#[test]
+fn knight_of_dusk_destroys_only_its_own_blocker() {
+    let mut g = two_player_game();
+    let knight = g.add_card_to_battlefield(0, catalog::knight_of_dusk());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let (x, y) = (g.add_card_to_battlefield(1, catalog::grizzly_bears()), g.add_card_to_battlefield(1, catalog::grizzly_bears()));
+    for id in [knight, bear] {
+        g.clear_sickness(id);
+    }
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.declare_attackers(vec![
+        Attack { attacker: knight, target: AttackTarget::Player(1) },
+        Attack { attacker: bear, target: AttackTarget::Player(1) },
+    ])
+    .expect("attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.perform_action(GameAction::DeclareBlockers(vec![(x, knight), (y, bear)])).expect("block");
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Black, 4);
+    assert!(activate(&mut g, knight, 0, Some(Target::Permanent(y))).is_err(), "blocks the Bears, not the Knight");
+    activate(&mut g, knight, 0, Some(Target::Permanent(x))).expect("its own blocker");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(x).is_none() && g.battlefield_find(y).is_some());
+}

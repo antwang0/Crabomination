@@ -670,8 +670,9 @@ pub fn godos_irregulars() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
+            // "Target creature blocking it" — targeted (CR 115.1).
             effect: Effect::DealDamage {
-                to: Selector::take(Selector::BlockingCreatures, Value::ONE),
+                to: crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Creature.and(crate::card::SelectionRequirement::IsBlocking).and(crate::card::SelectionRequirement::BlockingOrBlockedBySource)),
                 amount: Value::ONE,
             },
             ..Default::default()

@@ -448,12 +448,18 @@ pub fn flowstone_wyvern() -> CardDefinition {
     }
 }
 
-/// Flowstone Salamander — {3}{R}{R} 3/4 that pings its blockers.
+/// "Target creature blocking this creature" (CR 115.1, 509.1).
+fn blocking_this() -> Selector {
+    crate::effect::shortcut::target_filtered(crate::card::SelectionRequirement::Creature.and(crate::card::SelectionRequirement::IsBlocking).and(crate::card::SelectionRequirement::BlockingOrBlockedBySource))
+}
+
+/// Flowstone Salamander — {3}{R}{R} 3/4. "{R}: deals 1 damage to target
+/// creature blocking it."
 pub fn flowstone_salamander() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[r()]),
-            effect: deal(1, Selector::take(Selector::BlockingCreatures, Value::ONE)),
+            effect: deal(1, blocking_this()),
             ..Default::default()
         }],
         ..creature(
@@ -1086,13 +1092,15 @@ pub fn knight_of_dawn() -> CardDefinition {
     }
 }
 
-/// Knight of Dusk — {1}{B}{B} 2/2 that murders its blocker.
+/// Knight of Dusk — {1}{B}{B} 2/2. "{B}{B}: Destroy target creature blocking
+/// this creature" — targeted (CR 115.1; a blocker is never itself blocked,
+/// so `IsBlocking` ∧ `BlockingOrBlockedBySource` is "blocking this").
 pub fn knight_of_dusk() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b(), b()]),
             effect: Effect::Destroy {
-                what: Selector::take(Selector::BlockingCreatures, Value::ONE),
+                what: blocking_this(),
             },
             ..Default::default()
         }],
