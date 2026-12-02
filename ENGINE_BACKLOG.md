@@ -639,11 +639,17 @@ No seats; 6,366 as before (Shai-Hulud still `not_legal` on 2026-12-02).
   on the stack and the bot never tapped it for mana. Now `PlayerOfYourChoice` (Victory Chimes' seat ballot; the
   recipient names the color). Reviewed lists shrink: `structural_audit`'s targeting-mana list, the bare-slot ratchet
   57 → 56, `audit_ability_targets` REVIEWED (Krosan Restorer).
+- ✅ **Reins of Power** (seated): its second `GainControl` read "creatures you control" after the first had stolen the
+  opponent's, so the caster gave both armies away (`(2, 1, 2)` in the test's 3-seat board); untap and haste hit every
+  seat. Now one `ForEach` over a snapshot of both armies (CR 701.12a), test `sth::reins_of_power_swaps_only_the_two_armies`.
+  Found by an unscoped-`EachPermanent` scan (Untap / Tap / pump / keyword / counter / move / control verbs vs a printed
+  "you control"); a follow-up scan for two control changes in one body found only separate abilities.
 - Clean (one-off scans, not kept): `--both` over the whole catalog for "choose a player / opponent" encoded as a slot —
   only Searchlight and Backdraft (unseated; "choose a player who cast a sorcery"); `Selector::take` / `one_of` over an
   unscoped `EachPermanent` — 3 rows, each scoped inside its helper.
 - Sweep 30300 × 2..8 × 1,000 at `9aa343396`: 0 panics, 0 stalls, 10 undecided (7 draws; board caps: 2 seats, 85 Ojer
   Taq under Sakashima, and one 6-seat game not read; 1 action cap, a 65-turn Mishra's Self-Replicator cast storm).
+  30310 + 30320: 0 panics, 0 stalls, 6 undecided (5 draws, 1 board cap).
 - OPEN: Wave Elemental / Mishra's Helix (unseated) convert the same way as Krosan Restorer — the bot's
   `auto_targets_for_effect_all_slots_x` fills an activated `ApplyToTargets` (checked this run); Candelabra's X slots want
   `TargetsExactlyX` at an activated X.
