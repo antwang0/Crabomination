@@ -36183,6 +36183,7 @@ fn static_effect_to_effects(
             | StaticEffect::OpponentsMaxHandSizeReduced(_)
             | StaticEffect::ControllerMaxHandSize(_)
             | StaticEffect::ControllerMaxHandSizeFromSourceCounters(_)
+            | StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium
             | StaticEffect::ControllerMaxHandSizeIncreased(_)
             | StaticEffect::NamedSpellTax { .. }
             | StaticEffect::EnchantedPlayerNamedSpellTax { .. }

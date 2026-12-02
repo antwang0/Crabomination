@@ -846,6 +846,7 @@ fn card_has_hand_size_static(c: &CardInstance) -> bool {
                 | S::ControllerMaxHandSizeReduced(_)
                 | S::ControllerMaxHandSize(_)
                 | S::ControllerMaxHandSizeFromSourceCounters(_)
+                | S::OpponentsMaxHandSizeSevenMinusDelirium
                 | S::ChosenPlayerMaxHandSize(_)
                 | S::ControllerMaxHandSizeIncreased(_)
         )
