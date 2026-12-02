@@ -28736,9 +28736,13 @@ impl GameState {
                 }
                 Effect::MayDo { body, .. } => body,
                 Effect::TargetsExactlyX { body } => {
-                    exact = true;
-                    let x = self.battlefield_find(source).map_or(0, |c| c.cast_x_value);
-                    cap = cap.min(x as usize);
+                    // A trigger's source carries its stamped X; a spell still
+                    // in hand (the bot's cast-time fill) has none here, and
+                    // its resolution truncates to the paid X instead.
+                    if let Some(c) = self.battlefield_find(source) {
+                        exact = true;
+                        cap = cap.min(c.cast_x_value as usize);
+                    }
                     body
                 }
                 // A reflexive body's carried scratch (`same_filter_fan_out`'s note).
