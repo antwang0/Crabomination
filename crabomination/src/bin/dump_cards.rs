@@ -446,6 +446,35 @@ fn main() {
         }
         return;
     }
+    // `--ability-targets`: `name\twhere\tslots\trequires\tnested` for every
+    // activated / triggered / loyalty ability; `nested` is any target selector
+    // anywhere in the tree (reflexive / modal bodies — `scripts/audit_ability_targets.py`).
+    if args.iter().any(|a| a == "--ability-targets") {
+        let mut seen: HashSet<String> = HashSet::default();
+        for factory in factories {
+            let def = factory();
+            if !seen.insert(def.name.to_string()) {
+                continue;
+            }
+            let row = |w: String, e: &crabomination::effect::Effect| {
+                let dbg = format!("{e:?}");
+                let nested = dbg.contains("Target(")
+                    || dbg.contains("TargetFiltered")
+                    || e.any_nested(&|x| x.requires_target());
+                println!(
+                    "{}\t{w}\t{}\t{}\t{}",
+                    def.name,
+                    e.target_slot_count(),
+                    u8::from(e.requires_target()),
+                    u8::from(nested)
+                );
+            };
+            def.activated_abilities.iter().enumerate().for_each(|(i, a)| row(format!("activated{i}"), &a.effect));
+            def.triggered_abilities.iter().enumerate().for_each(|(i, t)| row(format!("triggered{i}"), &t.effect));
+            def.loyalty_abilities.iter().enumerate().for_each(|(i, l)| row(format!("loyalty{i}"), &l.effect));
+        }
+        return;
+    }
     // `--effects`: `name\twhere\tDebug(effect)`, one line per spell effect /
     // activated / triggered / loyalty ability — for per-ability scans
     // (`scripts/audit_slot_reuse.py`).
