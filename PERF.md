@@ -3136,6 +3136,19 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-02 (Commander run, `modern_decks` twenty-first) — guardrail; card-data fixes, one view fallback
+
+No hot path touched: static-list swaps on 13 cards (view-only statics), two added `MatchingAreChosenTypeToo` statics
+(Metallic Mimic / Adaptive Automaton, `decks::modern`), printed P/T on three */N cards, `CreatureType::Rigger`
+(appended). `release`, 4-core Xeon @ 2.10 GHz:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 289.2 games/s (one run, box noise)
+pods             --pod-random 30230 x 2..8 x 1,000 (7,000 games): 0 panics, 0 stalls, 10 undecided
+                 (5 CR 104.4a draws, 5 board caps); 2 seats 181 games/s .. 8 seats 14 games/s
+```
+
 ### 2026-12-01 (Commander run, `modern_decks` eighteenth) — guardrail; card fixes, one live requirement leaf
 
 Touched shared paths: the target walkers' player-slot list (`selector_player_ref` + `Selector::OwnedBy`, build-time
