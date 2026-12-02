@@ -48,6 +48,11 @@ for p in root.rglob('*.rs'):
             continue
         seen.add(nm)
         text = PAREN.sub('', oracle(e))
+        # A prepare spell built by a shared helper (`prepare_spell: Some(fn())`)
+        # is not in this body: read only the creature face (Whiplash Wordsmith).
+        faces = e.get('card_faces') or []
+        if faces and 'prepare_spell: Some(' in body and '::new(' not in body.split('prepare_spell')[1][:40]:
+            text = PAREN.sub('', faces[0].get('oracle_text') or '')
         if 'target opponent' not in text.lower() or (not PICKED and 'each opponent' in text.lower()):
             continue
         if FANOUT in body and not TARGET.search(body):
