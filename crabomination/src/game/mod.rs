@@ -36686,8 +36686,8 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         R::IsEquipped | R::EquippedByAtLeast(_) | R::EquippedByMatching(_) | R::AttachedByMatching(_) => 2,
         R::IsAttacking | R::IsAttackingYou | R::IsAttackingYouOrYourPlaneswalker | R::IsAttackingAnOpponent | R::IsAttackingOpponentPlayer | R::IsAttackingBattle | R::IsAttackingChosenPlayerOfSource | R::IsAttackingTriggerPlayer => 4,
         // Leaves that read other live state or the source (a blocker, an enchanted
-        // creature, the commander designation, a name, the source's choice). None
-        // is printed-only, so `affected_from_requirement` routes none of them;
+        // creature, the commander designation, the source's choice). None is
+        // printed-only, so `affected_from_requirement` routes none of them;
         // without this arm every `PumpPT` / `GrantKeyword` over one was dropped
         // whole (Song of Serenity, Shield of Kaldra, Hellspur Posse Boss, Radiant
         // Destiny — the ratchet below names the class).
@@ -36710,7 +36710,9 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::IsRingBearer
         | R::IsCommander
         | R::HasNoAbilities
-        | R::HasName(_)
+        // Not `HasName`: it is card-only (`layers::requirement_is_card_only`),
+        // so `CardMatch` routes it, and listing it here too applied a
+        // name-scoped `PumpPT` twice (Brothers Yamazaki was +4/+4).
         | R::IsSourceChosenCreatureType
         | R::HasChosenLandTypeOfSource
         | R::HasChosenPlaneswalkerTypeOfSource
@@ -37714,6 +37716,37 @@ mod dropped_static_ratchet {
         dropped.sort();
         dropped.dedup();
         assert!(dropped.is_empty(), "{} statics reach no layer:\n{}", dropped.len(), dropped.join("\n"));
+    }
+
+    /// CR 613.4c — the other side: a `PumpPT` filter BOTH routes take is
+    /// applied twice (the gather's live pass and the `CardMatch` static each
+    /// push one). `HasName` was in both, so Brothers Yamazaki pumped +4/+4.
+    #[test]
+    fn no_filtered_pump_static_reaches_the_layers_twice() {
+        use crate::effect::{Selector, StaticEffect as SE};
+        let mut twice = Vec::new();
+        for f in crate::card_registry::all_known_factories() {
+            let def = f();
+            for sa in &def.static_abilities {
+                let mut e = &sa.effect;
+                while let SE::WhileCondition { inner, .. }
+                | SE::WhileYourTurn { inner }
+                | SE::WhileNotYourTurn { inner } = e
+                {
+                    e = inner;
+                }
+                if let SE::PumpPT { applies_to: Selector::EachPermanent(req), .. }
+                | SE::PumpPTPerCounterOnSource { applies_to: Selector::EachPermanent(req), .. } = e
+                    && super::affected_from_requirement(req, 0).is_some()
+                    && super::requirement_needs_live_resolution(req)
+                {
+                    twice.push(format!("{} :: {req:?}", def.name));
+                }
+            }
+        }
+        twice.sort();
+        twice.dedup();
+        assert!(twice.is_empty(), "{} pumps reach the layers twice:\n{}", twice.len(), twice.join("\n"));
     }
 }
 
