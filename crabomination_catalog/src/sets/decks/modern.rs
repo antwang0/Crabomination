@@ -9539,8 +9539,8 @@ pub fn goblin_sledder() -> CardDefinition {
     }
 }
 
-/// Mogg Raider — {R} 1/1 Goblin. Sacrifice a creature: Mogg Raider gets
-/// +1/+1 until end of turn.
+/// Mogg Raider — {R} 1/1 Goblin. "Sacrifice a Goblin: Target creature gets
+/// +1/+1 until end of turn."
 pub fn mogg_raider() -> CardDefinition {
     use crate::card::ActivatedAbility;
     CardDefinition {
@@ -9557,13 +9557,13 @@ pub fn mogg_raider() -> CardDefinition {
             energy_cost: 0,
             discard_cost: None,
             effect: Effect::PumpPT {
-                what: Selector::This,
+                what: target_filtered(SelectionRequirement::Creature),
                 power: Value::Const(1),
                 toughness: Value::Const(1),
                 duration: Duration::EndOfTurn,
             },
             sac_other_may_be_source: true,
-            sac_other_filter: Some((SelectionRequirement::Creature, 1)),
+            sac_other_filter: Some((SelectionRequirement::HasCreatureType(CreatureType::Goblin), 1)),
             ..Default::default()
         }],
         ..Default::default()
@@ -61633,11 +61633,19 @@ pub fn archipelagore() -> CardDefinition {
         power: 7,
         toughness: 7,
         mutate: Some(cost(&[generic(5), u()])),
-        triggered_abilities: vec![on_mutate(Effect::TapUpToValue {
-            count: Value::MutateCount,
-            filter: SelectionRequirement::Creature,
-            skip_untap: true,
-            exact: false,
+        // CR 115.1b — "up to X target creatures": real slots, so hexproof /
+        // ward / protection apply (was an untargeted resolution pick).
+        triggered_abilities: vec![on_mutate(Effect::CapTargetsAt {
+            amount: Value::MutateCount,
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
+                filter: SelectionRequirement::Creature,
+                effect: Box::new(Effect::Seq(vec![
+                    Effect::Tap { what: Selector::Target(0) },
+                    Effect::SkipNextUntap { what: Selector::Target(0) },
+                ])),
+            }),
         })],
         ..Default::default()
     }

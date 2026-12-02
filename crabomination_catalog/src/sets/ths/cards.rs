@@ -513,8 +513,8 @@ pub fn asphodel_wanderer() -> CardDefinition {
     }
 }
 
-/// Returned Centaur — {3}{B} Creature — Zombie Centaur 2/4. ETB: put the
-/// top four cards of your library into your graveyard.
+/// Returned Centaur — {3}{B} Creature — Zombie Centaur 2/4. "When this
+/// creature enters, target player mills four cards."
 pub fn returned_centaur() -> CardDefinition {
     CardDefinition {
         name: "Returned Centaur",
@@ -527,7 +527,7 @@ pub fn returned_centaur() -> CardDefinition {
         power: 2,
         toughness: 4,
         triggered_abilities: vec![etb(Effect::Mill {
-            who: Selector::You,
+            who: target_filtered(SelectionRequirement::Player),
             amount: Value::Const(4),
         })],
         ..Default::default()

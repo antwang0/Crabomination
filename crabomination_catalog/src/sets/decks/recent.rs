@@ -9576,7 +9576,7 @@ pub fn etched_oracle() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             remove_counter_cost: Some((CounterType::PlusOnePlusOne, 4)),
             effect: Effect::Draw {
-                who: Selector::Player(PlayerRef::You),
+                who: target_filtered(SelectionRequirement::Player),
                 amount: Value::Const(3),
             },
             ..Default::default()
