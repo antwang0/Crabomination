@@ -21192,6 +21192,17 @@ is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
 
+### 2026-12-02 (`modern_decks` twenty-second) — `pick_sacrifice_value` clone-resolves every Food under Ygra (Commander only)
+
+`--commander --seats 2 --pod-decks 4068,322 --seed 30240 --first 63 --games 1 --threads 1`, `release-fast`
+(`2f25b4d43`): **23.2 s** for 2,389 actions (decided; The Tenth Doctor vs Ygra + Chatterfang, ~0.2 s an action through
+turn 25). Ygra makes every other creature a Food with "{2}, {T}, Sacrifice this artifact", so each Squirrel is a
+sacrifice candidate: 8 gdb samples, all `main_phase_sinks` → `pick_sacrifice_value` → `accept` /
+`evaluate_action_sequence` → `settle_to_quiescence` (SBA board scans, `compute_permanent_pass`, `mana_source_table`).
+Lead: skip a candidate whose source is indistinguishable from one already scored and refused (same definition, token,
+no counters / damage / attachments / per-object effects) — behaviour-preserving only if the signature is complete, so
+price the per-object-effect check before building it.
+
 ### 2026-12-01 (`modern_decks` fifteenth) — SBA's per-creature second layer pass inside sink sims (Commander only)
 
 `--commander --pod-random --seats 7 --seed 30000 --first 297 --games 1 --threads 1`, `release` (`a9bd2dbb1`):
@@ -21199,6 +21210,10 @@ is a `--bench` reading and none of it belongs in the Baseline.
 `settle_to_quiescence` → `check_state_based_actions_pass` → `compute_battlefield_creatures` →
 `compute_permanent_second_pass` → `affected_includes_gated`: a CR 613.8 gated effect re-runs pass two for every creature
 on every SBA pass of every sim step. Lead: price the gated-effect count on this board first (`CRAB_POD_TRACE=0`).
+Second sighting (`modern_decks` twenty-second, `release-fast` `2f25b4d43`): `--seats 7 --pod-decks
+5320,6023,5157,6216,5298,2678,279 --seed 30250 --first 869 --games 1` **150.1 s** for 12,791 actions (decided); 8 gdb
+samples split between `affected_includes_gated` ← `compute_permanent_second_pass` and a deep
+`requirement_matches_card_typed` recursion, both under `evaluate_requirement_static_hinted`.
 
 ### 2026-11-30 (`modern_decks` ninth) — a 2-seat 30 s decided game in the bot's main-phase sinks (Commander only)
 
