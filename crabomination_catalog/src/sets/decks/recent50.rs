@@ -26,6 +26,7 @@ pub fn enigma_drake() -> CardDefinition {
             creature_types: vec![CreatureType::Drake],
             ..Default::default()
         },
+        toughness: 4,
         keywords: vec![Keyword::Flying],
         dynamic_pt: Some(DynamicPt::InstantsSorceriesInControllerGraveyard { base_t: 4 }),
         ..Default::default()

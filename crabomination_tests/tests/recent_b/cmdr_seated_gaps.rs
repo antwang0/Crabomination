@@ -923,3 +923,20 @@ fn may_look_at_the_top_is_private_and_play_revealed_is_public() {
     g.add_card_to_battlefield(0, catalog::skill_borrower());
     assert_eq!(project(&g, 2).players[0].library.known_top.len(), 1, "Skill Borrower reveals to the table");
 }
+
+/// CR 208.2 — a */N creature's printed number holds in every zone: Enigma
+/// Drake (*/4), Renata (*/3) and Tymaret (2/*) read 0 for it off the battlefield.
+#[test]
+fn a_star_creatures_printed_half_holds_off_the_battlefield() {
+    use crabomination::card::SelectionRequirement as R;
+    let mut g = pod(2);
+    for (f, req) in [
+        (catalog::enigma_drake as fn() -> _, R::ToughnessAtLeast(4)),
+        (catalog::renata_called_to_the_hunt, R::ToughnessAtLeast(3)),
+        (catalog::tymaret_chosen_from_death, R::PowerAtLeast(2)),
+    ] {
+        let id = g.add_card_to_hand(0, f());
+        let card = g.find_card_anywhere(id).unwrap().clone();
+        assert!(g.evaluate_requirement_on_card(&req, &card, 0), "{}", card.definition.name);
+    }
+}

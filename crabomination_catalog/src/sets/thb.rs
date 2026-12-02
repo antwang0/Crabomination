@@ -2554,6 +2554,7 @@ pub fn tymaret_chosen_from_death() -> CardDefinition {
             creature_types: vec![CreatureType::Demigod],
             ..Default::default()
         },
+        power: 2,
         dynamic_pt: Some(DynamicPt::DevotionToToughness {
             color: Color::Black,
             base_p: 2,
@@ -3756,6 +3757,7 @@ pub fn renata_called_to_the_hunt() -> CardDefinition {
             creature_types: vec![CreatureType::Demigod],
             ..Default::default()
         },
+        toughness: 3,
         dynamic_pt: Some(DynamicPt::DevotionTo {
             color: Color::Green,
             base_t: 3,
