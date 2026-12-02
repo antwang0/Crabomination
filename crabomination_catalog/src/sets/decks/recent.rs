@@ -11714,8 +11714,8 @@ pub fn ollenbock_escort() -> CardDefinition {
 }
 
 /// Sigarda, Font of Blessings — {2}{G}{W} 4/4 Angel. Flying. Other permanents
-/// you control have hexproof. Play with the top card of your library revealed;
-/// you may cast Angel and Human spells from the top of your library.
+/// you control have hexproof. You may look at the top card of your library any
+/// time; you may cast Angel and Human spells from the top of your library.
 pub fn sigarda_font_of_blessings() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect, Supertype};
     CardDefinition {
@@ -11742,8 +11742,8 @@ pub fn sigarda_font_of_blessings() -> CardDefinition {
                 },
             },
             StaticAbility {
-                description: "Play with the top card of your library revealed.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                description: "You may look at the top card of your library any time.",
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may cast Angel and Human spells from the top of your library.",
@@ -11961,8 +11961,8 @@ pub fn geralf_visionary_stitcher() -> CardDefinition {
     }
 }
 
-/// Wickerwing Effigy — {3} 1/4 Artifact Creature — Scarecrow. Defender. Play
-/// with the top card of your library revealed; you may cast creature spells
+/// Wickerwing Effigy — {3} 1/4 Artifact Creature — Scarecrow. Defender. You
+/// may look at the top card of your library any time; you may cast creature spells
 /// from the top of your library. (The "cast creature becomes a 1/1 flying Bird"
 /// rider is omitted.)
 pub fn wickerwing_effigy() -> CardDefinition {
@@ -11980,8 +11980,8 @@ pub fn wickerwing_effigy() -> CardDefinition {
         keywords: vec![Keyword::Defender],
         static_abilities: vec![
             StaticAbility {
-                description: "Play with the top card of your library revealed.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                description: "You may look at the top card of your library any time.",
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may cast creature spells from the top of your library.",

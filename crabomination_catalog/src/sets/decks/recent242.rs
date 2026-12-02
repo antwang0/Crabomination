@@ -262,7 +262,7 @@ pub fn case_of_the_locked_hothouse() -> CardDefinition {
             solved_static: vec![
                 StaticAbility {
                     description: "Look at the top card of your library any time.",
-                    effect: StaticEffect::TopOfLibraryRevealed,
+                    effect: StaticEffect::MayLookAtOwnLibraryTop,
                 },
                 StaticAbility {
                     description: "You may play lands and cast creature and enchantment spells from the top of your library.",

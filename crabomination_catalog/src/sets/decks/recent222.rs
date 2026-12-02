@@ -22,7 +22,7 @@ pub fn vizier_of_the_menagerie() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may cast creature spells from the top of your library.",

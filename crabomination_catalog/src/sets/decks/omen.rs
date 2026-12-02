@@ -635,7 +635,7 @@ pub fn pearl_lake_warden() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may cast Pearl Lake Warden from the top of your library.",

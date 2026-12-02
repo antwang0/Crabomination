@@ -5351,7 +5351,7 @@ pub fn hakoda_selfless_commander() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may cast Ally spells from the top of your library.",

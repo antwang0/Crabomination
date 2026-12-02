@@ -1101,7 +1101,7 @@ pub fn fblthp_lost_on_the_range() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "You may look at the top card of your library any time.",
-                effect: StaticEffect::TopOfLibraryRevealed,
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
             },
             StaticAbility {
                 description: "You may plot nonland cards from the top of your library.",

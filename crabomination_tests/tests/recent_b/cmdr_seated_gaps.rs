@@ -886,3 +886,40 @@ fn assassins_trophy_ramps_the_destroyed_permanents_controller() {
     let forests = |p: usize| g.battlefield.iter().filter(|c| c.controller == p && c.definition.name == "Forest").count();
     assert_eq!((forests(0), forests(1)), (0, 1));
 }
+
+/// CR 401.5 vs "you may look at the top card of your library any time": the
+/// look is private, so an opponent's view must not carry the top card. These
+/// shipped as `TopOfLibraryRevealed` (a public reveal). Skill Borrower is the
+/// inverse: it prints "Play with the top card of your library revealed."
+#[test]
+fn may_look_at_the_top_is_private_and_play_revealed_is_public() {
+    use crabomination::server::view::project;
+    let lookers = [
+        catalog::vizier_of_the_menagerie,
+        catalog::crystal_skull_isu_spyglass,
+        catalog::the_reality_chip,
+        catalog::errant_and_giada,
+        catalog::hakoda_selfless_commander,
+        catalog::mikey_don_party_planners,
+        catalog::assemble_the_players,
+        catalog::fblthp_lost_on_the_range,
+        catalog::sigarda_font_of_blessings,
+        catalog::mmmenon_the_right_hand,
+        catalog::the_lunar_whale,
+        catalog::pearl_lake_warden,
+        catalog::wickerwing_effigy,
+    ];
+    for f in lookers {
+        let mut g = pod(3);
+        g.add_card_to_library(0, catalog::grizzly_bears());
+        let name = g.add_card_to_battlefield(0, f);
+        let name = g.battlefield_find(name).unwrap().definition.name.to_string();
+        assert_eq!(project(&g, 0).players[0].known_top.len(), 1, "{name}: owner may look");
+        assert!(project(&g, 1).players[0].known_top.is_empty(), "{name}: hidden from seat 1");
+        assert!(project(&g, 2).players[0].known_top.is_empty(), "{name}: hidden from seat 2");
+    }
+    let mut g = pod(3);
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::skill_borrower());
+    assert_eq!(project(&g, 2).players[0].known_top.len(), 1, "Skill Borrower reveals to the table");
+}

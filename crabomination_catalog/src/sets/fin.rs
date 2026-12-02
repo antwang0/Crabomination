@@ -8224,7 +8224,7 @@ pub fn the_lunar_whale() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Crew(1)],
         static_abilities: vec![StaticAbility {
             description: "You may look at the top card of your library any time.",
-            effect: StaticEffect::TopOfLibraryRevealed,
+            effect: StaticEffect::MayLookAtOwnLibraryTop,
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),

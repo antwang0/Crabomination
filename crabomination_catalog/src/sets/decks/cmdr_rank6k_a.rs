@@ -288,15 +288,14 @@ pub fn yoshimaru_scrappy_stray() -> CardDefinition {
 
 /// Skill Borrower — {2}{U} 1/3 Human Wizard artifact creature. As long as the
 /// top card of your library is an artifact or creature card, it has all that
-/// card's activated abilities. (Residual: the top card isn't revealed to the
-/// table; you may look at it.)
+/// card's activated abilities. Plays with the top card revealed (CR 401.5).
 pub fn skill_borrower() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         static_abilities: vec![
             StaticAbility {
-                description: "You may look at the top card of your library.",
-                effect: StaticEffect::MayLookAtOwnLibraryTop,
+                description: "Play with the top card of your library revealed.",
+                effect: StaticEffect::TopOfLibraryRevealed,
             },
             StaticAbility {
                 description: "As long as the top card of your library is an artifact or creature card, this creature has all activated abilities of that card.",
