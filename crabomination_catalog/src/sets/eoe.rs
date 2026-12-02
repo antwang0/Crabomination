@@ -6891,6 +6891,7 @@ pub fn cryoshatter() -> CardDefinition {
 
 /// Hardlight Containment — {W} Aura. Enchant artifact you control. When it
 /// enters, exile target creature an opponent controls until this Aura leaves.
+/// Enchanted permanent has ward {1}.
 pub fn hardlight_containment() -> CardDefinition {
     use crate::card::EnchantmentSubtype;
     CardDefinition {
@@ -6920,6 +6921,11 @@ pub fn hardlight_containment() -> CardDefinition {
             },
             return_to: crate::card::ExileReturnZone::Battlefield,
         })],
+        // "Enchanted permanent has ward {1}" (it once shipped without it).
+        equipped_bonus: Some(crate::card::EquipBonus {
+            keywords: vec![Keyword::Ward(crate::card::WardCost::generic(1))],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }
