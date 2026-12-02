@@ -14446,6 +14446,11 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
             .and_then(|h| state.battlefield_find(h))
             .filter(|h| h.controller == seat && h.definition.is_creature());
         if let Some(host) = moving_from {
+            // A granted Equipment (Dan Lewis, Bludgeon Brawl) carries only a
+            // flat "+N/+0": moved between our own creatures the total holds.
+            if !printed && !filtered_only {
+                continue;
+            }
             // One probe per interchangeable (Equipment, host) pair: an identical
             // copy leaving an identical host (whatever else it wears) changes the
             // side's total alike. ~50 Treasures equipped onto 72 Dwarf tokens
@@ -27491,6 +27496,26 @@ mod tests {
         assert_eq!(pick_equip(&g, 0), None, "moving a +2/+0 between our creatures never raises the side");
         let loose = g.add_card_to_battlefield(0, catalog::bonesplitter());
         assert_eq!(pick_equip(&g, 0), Some(GameAction::Equip { equipment: loose, target: wurm }));
+    }
+
+    /// A granted Equipment's flat "+1/+0" (Dan Lewis) moved between our own
+    /// creatures can't raise the side's total, so it stays put unprobed; an
+    /// unattached one is still equipped onto the biggest creature.
+    #[test]
+    fn pick_equip_leaves_a_granted_equipment_on_its_host() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.add_card_to_battlefield(0, catalog::dan_lewis());
+        let wurm = g.add_card_to_battlefield(0, catalog::craw_wurm());
+        let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let ring = g.add_card_to_battlefield(0, catalog::sol_ring());
+        g.battlefield_find_mut(ring).unwrap().attached_to = Some(bears);
+        g.players[0].mana_pool.add_colorless(20);
+        assert_eq!(pick_equip(&g, 0), None);
+        let stone = g.add_card_to_battlefield(0, catalog::mind_stone());
+        assert_eq!(pick_equip(&g, 0), Some(GameAction::Equip { equipment: stone, target: wurm }));
     }
 
     /// Bot activates a planeswalker's loyalty ability when one is
