@@ -1174,3 +1174,21 @@ fn master_skald_exiles_the_chosen_creature_card() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == bear));
     assert!(g.players[0].hand.iter().any(|c| c.id == ring));
 }
+
+/// Bug fix (2026-12-02, `audit_event_scope.py`): "whenever another creature
+/// dies" is any player's creature (CR 700.4), not `on_other_dies`'s "you
+/// control"; the printed "only once each turn" still holds.
+#[test]
+fn battle_scarred_survivalist_grows_off_an_opponents_creature_once_a_turn() {
+    let mut g = pod(3);
+    let me = ready(&mut g, 0, catalog::battle_scarred_survivalist());
+    let theirs = ready(&mut g, 2, catalog::grizzly_bears());
+    let others = ready(&mut g, 1, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    for id in [theirs, others] {
+        let evs = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![id]) }, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+    }
+    assert_eq!(plus(&g, me), 1, "an opponent's Bears counted; the second death this turn did not");
+}
