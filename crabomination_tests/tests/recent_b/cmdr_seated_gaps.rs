@@ -912,14 +912,14 @@ fn may_look_at_the_top_is_private_and_play_revealed_is_public() {
     for f in lookers {
         let mut g = pod(3);
         g.add_card_to_library(0, catalog::grizzly_bears());
-        let name = g.add_card_to_battlefield(0, f);
+        let name = g.add_card_to_battlefield(0, f());
         let name = g.battlefield_find(name).unwrap().definition.name.to_string();
-        assert_eq!(project(&g, 0).players[0].known_top.len(), 1, "{name}: owner may look");
-        assert!(project(&g, 1).players[0].known_top.is_empty(), "{name}: hidden from seat 1");
-        assert!(project(&g, 2).players[0].known_top.is_empty(), "{name}: hidden from seat 2");
+        assert_eq!(project(&g, 0).players[0].library.known_top.len(), 1, "{name}: owner may look");
+        assert!(project(&g, 1).players[0].library.known_top.is_empty(), "{name}: hidden from seat 1");
+        assert!(project(&g, 2).players[0].library.known_top.is_empty(), "{name}: hidden from seat 2");
     }
     let mut g = pod(3);
     g.add_card_to_library(0, catalog::grizzly_bears());
     g.add_card_to_battlefield(0, catalog::skill_borrower());
-    assert_eq!(project(&g, 2).players[0].known_top.len(), 1, "Skill Borrower reveals to the table");
+    assert_eq!(project(&g, 2).players[0].library.known_top.len(), 1, "Skill Borrower reveals to the table");
 }
