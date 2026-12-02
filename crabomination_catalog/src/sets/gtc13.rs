@@ -70,11 +70,14 @@ pub fn gridlock() -> CardDefinition {
         name: "Gridlock",
         cost: cost(&[x(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::TapUpToValue {
-            count: Value::XFromCost,
-            filter: R::Permanent.and(R::Not(Box::new(R::Land))),
-            skip_untap: false,
-            exact: true,
+        // CR 115.1 — X real target slots (was an untargeted pick through hexproof).
+        effect: Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
+                filter: R::Permanent.and(R::Not(Box::new(R::Land))),
+                effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
+            }),
         },
         ..Default::default()
     }

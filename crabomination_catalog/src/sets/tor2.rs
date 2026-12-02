@@ -152,12 +152,17 @@ pub fn turbulent_dreams() -> CardDefinition {
         "Turbulent Dreams",
         cost(&[u(), u()]),
         true,
-        Effect::MoveChosen {
-            from: Selector::EachPermanent(R::Nonland),
-            filter: None,
-            count: Value::XFromCost,
-            up_to: true,
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        // "Return X target nonland permanents" — X real slots (CR 115.1).
+        Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
+                filter: R::Nonland.and(R::Permanent),
+                effect: Box::new(Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                }),
+            }),
         },
     )
 }
