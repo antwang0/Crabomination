@@ -12542,15 +12542,15 @@ pub fn ashiok_nightmare_weaver() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -10,
-                // "…from **target player's** hand and graveyard" — one seat,
-                // and both halves are the same slot.
+                // "Exile all cards from all opponents' hands and graveyards" —
+                // every opponent, untargeted (was one targeted seat).
                 effect: Effect::Seq(vec![
                     Effect::ExilePlayerGraveyard {
-                        who: PlayerRef::Target(0),
+                        who: PlayerRef::EachOpponent,
                         filter: None,
                     },
                     Effect::ExileHand {
-                        who: PlayerRef::Target(0),
+                        who: PlayerRef::EachOpponent,
                     },
                 ]),
                 ..Default::default()

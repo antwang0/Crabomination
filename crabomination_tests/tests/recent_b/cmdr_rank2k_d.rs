@@ -214,3 +214,19 @@ fn viconia_returns_a_random_creature_card() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand + 1);
 }
+
+/// Bug fix: Glowspore Shaman's "you may put a land card from your graveyard on
+/// top" is untargeted and read after the mill — it was a trigger-time target,
+/// so a land the ETB itself milled could never be the one.
+#[test]
+fn glowspore_shaman_tops_a_land_it_just_milled() {
+    let mut g = pod(2);
+    for def in [catalog::grizzly_bears(), catalog::grizzly_bears(), catalog::forest()] {
+        g.add_card_to_library(0, def);
+    }
+    let forest = g.players[0].library.iter().find(|c| c.definition.name == "Forest").map(|c| c.id).unwrap();
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.move_card_to_battlefield_for_test(0, catalog::glowspore_shaman());
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].library.first().map(|c| c.id), Some(forest), "the milled Forest went back on top");
+}
