@@ -3136,6 +3136,21 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-02 (Commander run, `modern_decks` twenty-fourth) — guardrail; a pod-sink probe dedupe, card data
+
+Engine: `pick_generic_ability` probes one of each interchangeable copy (pods and `duel_sinks` seats only; `fixed` never
+reaches it). Card data: Palinchron, Krosan Restorer, Spectral Searchlight (none in a 2-player pool). `release`, 4-core
+Xeon @ 2.30 GHz, at `9aa343396`:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical; determinism ok, thread_determinism ok
+                 (3 vs 1); 341.9 games/s (one run, box noise)
+cube             --a gang --b gang --games 200 --seed 7 --decks cube: 1,600 decided, 0 undecided
+pods             --pod-random 30300 x 2..8 x 1,000: before the dedupe the 5-seat block never returned (game 483,
+                 278 Transmutation Font tokens, ~20 s a decision; Perf candidates head); after: 0 panics, 0 stalls,
+                 10 undecided (7 CR 104.4a draws, 2 board caps, 1 action cap), blocks 6 / 13 / 53 / 314 / 40 / 73 / 61 s
+```
+
 ### 2026-12-02 (Commander run, `modern_decks` twenty-third) — guardrail; two cold-path engine branches
 
 Engine: a trigger's `TargetsExactlyX` caps / fills its auto-pick (`auto_extra_targets_for`, only on that wrapper), and
@@ -21222,6 +21237,17 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-02 (`modern_decks` twenty-fourth) — a 1,000-permanent artifact board, one probe at ~1.5 s (Commander only)
+
+`--commander --pod-random --seats 5 --seed 30300 --first 483 --games 1 --threads 1`, `release` (`9aa343396`): **163 s**
+for 6,796 actions (decided turn 64, Mechanized Production). Brudiclad turned every token into a Transmutation Font (Dan
+Lewis makes each one Equipment; Academy Manufactor / Worldwalker Helm / Chishiro add four permanents per activation).
+Before `9aa343396` `pick_generic_ability` probed all 278 Fonts per decision (~20 s each; the block never returned); the
+dedupe made it one probe. What's left: 40 + 33 Font decisions take 60.6 + 29.3 s, 753 `SubmitDecision`s 56.6 s; gdb:
+`check_state_based_actions_pass` → `compute_permanents` → `compute_permanent_second_pass` → `affected_includes_gated`
+(the fifteenth's candidate below), and `eval_material` → `permanent_value_with` per permanent. The Ygra candidate below
+is the same dedupe for `pick_sacrifice_value`.
 
 ### 2026-12-02 (`modern_decks` twenty-second) — `pick_sacrifice_value` clone-resolves every Food under Ygra (Commander only)
 
