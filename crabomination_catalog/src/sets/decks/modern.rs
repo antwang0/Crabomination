@@ -36075,7 +36075,7 @@ pub fn mind_drill_assailant() -> CardDefinition {
 }
 
 /// Adaptive Automaton — {3} 2/2 Artifact Creature Construct. As it enters,
-/// choose a creature type. Other creatures you control of that type get +1/+1.
+/// choose a creature type; it is that type too. Other creatures you control of that type get +1/+1.
 pub fn adaptive_automaton() -> CardDefinition {
     use crate::card::StaticAbility;
     use crate::effect::StaticEffect;
@@ -36092,17 +36092,23 @@ pub fn adaptive_automaton() -> CardDefinition {
         as_enters_effect: Some(Effect::NameCreatureType {
             what: Selector::This,
         }),
-        static_abilities: vec![StaticAbility {
-            description: "Other creatures you control of the chosen type get +1/+1.",
-            effect: StaticEffect::AnthemForChosenType {
-                all_players: false,
-                power: 1,
-                toughness: 1,
-                exclude_source: true,
-                opponents: false,
-                per_counter: None,
+        static_abilities: vec![
+            StaticAbility {
+                description: "This creature is the chosen type in addition to its other types.",
+                effect: StaticEffect::MatchingAreChosenTypeToo { filter: SelectionRequirement::IsSource },
             },
-        }],
+            StaticAbility {
+                description: "Other creatures you control of the chosen type get +1/+1.",
+                effect: StaticEffect::AnthemForChosenType {
+                    all_players: false,
+                    power: 1,
+                    toughness: 1,
+                    exclude_source: true,
+                    opponents: false,
+                    per_counter: None,
+                },
+            },
+        ],
         ..Default::default()
     }
 }
@@ -36214,7 +36220,7 @@ pub fn drift_of_phantasms() -> CardDefinition {
 }
 
 /// Metallic Mimic — {2} 2/1 Artifact Creature Shapeshifter. As it enters,
-/// choose a creature type. Each other creature you control of that type enters
+/// choose a creature type; it is that type too. Each other creature you control of that type enters
 /// with an additional +1/+1 counter.
 pub fn metallic_mimic() -> CardDefinition {
     use crate::card::StaticAbility;
@@ -36232,12 +36238,16 @@ pub fn metallic_mimic() -> CardDefinition {
         as_enters_effect: Some(Effect::NameCreatureType {
             what: Selector::This,
         }),
-        static_abilities: vec![StaticAbility {
-            description: "Each other creature you control of the chosen type enters with an additional +1/+1 counter.",
-            effect: StaticEffect::ChosenTypeEntersWithCounter {
-                kind: CounterType::PlusOnePlusOne,
+        static_abilities: vec![
+            StaticAbility {
+                description: "This creature is the chosen type in addition to its other types.",
+                effect: StaticEffect::MatchingAreChosenTypeToo { filter: SelectionRequirement::IsSource },
             },
-        }],
+            StaticAbility {
+                description: "Each other creature you control of the chosen type enters with an additional +1/+1 counter.",
+                effect: StaticEffect::ChosenTypeEntersWithCounter { kind: CounterType::PlusOnePlusOne },
+            },
+        ],
         ..Default::default()
     }
 }
