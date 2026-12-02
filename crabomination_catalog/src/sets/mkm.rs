@@ -548,7 +548,7 @@ pub fn soul_search() -> CardDefinition {
 }
 
 /// Tolsimir, Midnight's Light — {2}{G}{W}{W} 3/2 lifelink that brings Voja and
-/// forces a block on an attacking Wolf.
+/// forces a block on an attacking Wolf (CR 509.1c) while Tolsimir attacks too.
 pub fn tolsimir_midnights_light() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
@@ -569,7 +569,24 @@ pub fn tolsimir_midnights_light() -> CardDefinition {
                 supertypes: vec![crate::card::Supertype::Legendary],
                 ..Default::default()
             }),
-        })],
+        }),
+        // "Whenever a Wolf you control attacks, if Tolsimir attacked this
+        // combat, target creature an opponent controls blocks that Wolf this
+        // combat if able."
+        TriggeredAbility {
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                .with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: SelectionRequirement::HasCreatureType(CreatureType::Wolf),
+                    },
+                    Predicate::EntityMatches { what: Selector::This, filter: SelectionRequirement::IsAttacking },
+                ])),
+            effect: Effect::MustBlockTarget {
+                blocker: target_filtered(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent)),
+                attacker: Selector::TriggerSource,
+            },
+        }],
         ..legend(
             "Tolsimir, Midnight's Light",
             cost(&[generic(2), g(), w(), w()]),
