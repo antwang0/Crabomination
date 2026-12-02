@@ -3146,7 +3146,8 @@ No engine code touched: trigger scope / filter / `or_battle` on five Commander-o
 --bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — identical; determinism ok, thread_determinism ok
                  (3 vs 1); 277.4 games/s (one run, box noise; 289.2 last run)
 pods             --pod-random 30240 + 30250 x 2..8 x 1,000 at 2f25b4d43 (14,000 games): 0 panics, 0 stalls,
-                 10 undecided (7 CR 104.4a draws, 3 board caps)
+                 10 undecided (7 CR 104.4a draws, 3 board caps); 30260 x 2..8 x 1,000 at the tip: 0 panics,
+                 0 stalls, 1 undecided (a draw)
 ```
 
 ### 2026-12-02 (Commander run, `modern_decks` twenty-first) — guardrail; card-data fixes, one view fallback
