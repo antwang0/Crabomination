@@ -768,6 +768,33 @@ fn tolsimir_brings_voja() {
     assert!(voja.definition.keywords.contains(&Keyword::Trample));
 }
 
+/// CR 509.1c — a Wolf attacking beside Tolsimir draws a forced block from an
+/// opponent's creature (the trigger once was missing); without Tolsimir in
+/// the attack it doesn't.
+#[test]
+fn tolsimir_forces_a_block_on_an_attacking_wolf() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    for with_tolsimir in [true, false] {
+        let mut g = two_player_game();
+        let tol = g.move_card_to_battlefield_for_test(0, catalog::tolsimir_midnights_light());
+        drain_stack(&mut g);
+        let voja = g.battlefield.iter().find(|c| c.definition.name == "Voja Fenstalker").unwrap().id;
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.clear_sickness(tol);
+        g.clear_sickness(voja);
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let mut attackers = vec![Attack { attacker: voja, target: AttackTarget::Player(1) }];
+        if with_tolsimir {
+            attackers.push(Attack { attacker: tol, target: AttackTarget::Player(1) });
+        }
+        g.perform_action(GameAction::DeclareAttackers(attackers)).expect("attack");
+        drain_stack(&mut g);
+        let forced = g.battlefield_find(bear).unwrap().must_block;
+        assert_eq!(forced, with_tolsimir.then_some(voja));
+    }
+}
+
 /// Officious Interrogation investigates once per creature the target controls.
 #[test]
 fn officious_interrogation_scales_with_their_board() {
