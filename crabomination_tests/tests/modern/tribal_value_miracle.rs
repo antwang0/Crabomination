@@ -2551,7 +2551,8 @@ fn ultramarines_honour_guard_anthems_other_creatures() {
 }
 
 /// Securitron Squadron's Squad token copy enters and gains a +1/+1 counter from
-/// Securitron's "creature token you control enters" trigger.
+/// each Securitron's "creature token you control enters" trigger — the
+/// original's and its own (2024-03-08 ruling).
 #[test]
 fn securitron_squadron_counters_its_squad_token() {
     let mut g = two_player_game();
@@ -2566,8 +2567,8 @@ fn securitron_squadron_counters_its_squad_token() {
     let token = g.battlefield.iter()
         .find(|c| c.is_token && c.definition.name == "Securitron Squadron")
         .expect("squad token");
-    assert_eq!(token.counter_count(CounterType::PlusOnePlusOne), 1,
-        "token gained a +1/+1 counter");
+    assert_eq!(token.counter_count(CounterType::PlusOnePlusOne), 2,
+        "a counter from the original and one from the token itself");
 }
 
 /// Powder Ganger's ETB destroys an artifact.
