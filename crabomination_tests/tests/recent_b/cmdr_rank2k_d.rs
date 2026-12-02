@@ -230,3 +230,21 @@ fn glowspore_shaman_tops_a_land_it_just_milled() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].library.first().map(|c| c.id), Some(forest), "the milled Forest went back on top");
 }
+
+/// CR 603.3d / 115.1b — "up to one target creature that player controls":
+/// with zero targets the trigger still resolves, so a creatureless opponent
+/// still loses the 1 life (a mandatory slot removed the whole trigger).
+#[test]
+fn persistent_constrictor_drains_a_creatureless_opponent() {
+    let mut g = pod(3);
+    ready(&mut g, 0, catalog::persistent_constrictor());
+    let bear = ready(&mut g, 2, catalog::grizzly_bears());
+    for seat in [1, 2] {
+        let life = g.players[seat].life;
+        g.active_player_idx = seat;
+        g.fire_step_triggers(TurnStep::Upkeep);
+        drain_stack(&mut g);
+        assert_eq!(g.players[seat].life, life - 1, "seat {seat} lost 1");
+    }
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::MinusOneMinusOne), 1);
+}
