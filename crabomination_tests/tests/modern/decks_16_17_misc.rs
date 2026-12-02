@@ -869,6 +869,32 @@ fn grim_flayer_combat_trigger_surveils() {
         "surveil should process library cards");
 }
 
+/// Grim Flayer's delirium and Putrid Imp's threshold (both statics once
+/// missing): Flayer is 4/4 with four card types in the graveyard, the Imp
+/// 2/2 and unable to block with seven cards.
+#[test]
+fn graveyard_gated_statics_flayer_and_imp() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let flayer = g.add_card_to_battlefield(0, catalog::grim_flayer());
+    let imp = g.add_card_to_battlefield(0, catalog::putrid_imp());
+    for def in [catalog::island(), catalog::grizzly_bears(), catalog::lightning_bolt()] {
+        g.add_card_to_graveyard(0, def);
+    }
+    assert_eq!(g.computed_permanent(flayer).unwrap().power, 2);
+    g.add_card_to_graveyard(0, catalog::sol_ring());
+    let cp = g.computed_permanent(flayer).unwrap();
+    assert_eq!((cp.power, cp.toughness), (4, 4));
+    let cp = g.computed_permanent(imp).unwrap();
+    assert_eq!(cp.power, 1, "four cards: no threshold");
+    for _ in 0..3 {
+        g.add_card_to_graveyard(0, catalog::island());
+    }
+    let cp = g.computed_permanent(imp).unwrap();
+    assert_eq!((cp.power, cp.toughness), (2, 2));
+    assert!(cp.keywords().contains(&Keyword::CantBlock));
+}
+
 #[test]
 fn fallen_shinobi_ninjutsu_swaps_in_for_an_unblocked_attacker() {
     use crabomination::game::types::Attack;

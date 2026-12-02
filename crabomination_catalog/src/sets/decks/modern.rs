@@ -1632,6 +1632,15 @@ pub fn putrid_imp() -> CardDefinition {
             from_hand: false,
             ..Default::default()
         }],
+        static_abilities: vec![StaticAbility {
+            description: "Threshold — As long as there are seven or more cards in your graveyard, this creature gets +1/+1 and can't block.",
+            effect: StaticEffect::PumpSelfIf {
+                condition: Predicate::ThresholdActive { who: PlayerRef::You },
+                power: 1,
+                toughness: 1,
+                keywords: vec![Keyword::CantBlock],
+            },
+        }],
         ..Default::default()
     }
 }
@@ -19735,6 +19744,15 @@ pub fn grim_flayer() -> CardDefinition {
             effect: Effect::Surveil {
                 who: PlayerRef::You,
                 amount: Value::Const(3),
+            },
+        }],
+        static_abilities: vec![StaticAbility {
+            description: "Delirium — This creature gets +2/+2 as long as there are four or more card types among cards in your graveyard.",
+            effect: StaticEffect::PumpSelfIf {
+                condition: Predicate::DeliriumActive { who: PlayerRef::You },
+                power: 2,
+                toughness: 2,
+                keywords: vec![],
             },
         }],
         ..Default::default()

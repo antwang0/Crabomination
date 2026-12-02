@@ -48,7 +48,8 @@ pub fn glider_kids() -> CardDefinition {
     }
 }
 
-/// Messenger Hawk — {2}{U/B} 1/2, Flying. When it enters, create a Clue.
+/// Messenger Hawk — {2}{U/B} 1/2, Flying. When it enters, create a Clue. +2/+0
+/// as long as you've drawn two or more cards this turn.
 pub fn messenger_hawk() -> CardDefinition {
     use crate::mana::{Color, cost, generic, hybrid};
     CardDefinition {
@@ -67,6 +68,15 @@ pub fn messenger_hawk() -> CardDefinition {
             count: Value::ONE,
             definition: std::sync::Arc::new(clue_token()),
         })],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "This creature gets +2/+0 as long as you've drawn two or more cards this turn.",
+            effect: crate::card::StaticEffect::PumpSelfIf {
+                condition: Predicate::ValueAtLeast(Value::CardsDrawnThisTurn(PlayerRef::You), Value::Const(2)),
+                power: 2,
+                toughness: 0,
+                keywords: vec![],
+            },
+        }],
         ..Default::default()
     }
 }

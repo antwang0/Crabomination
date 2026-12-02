@@ -4151,6 +4151,25 @@ pub fn brothers_yamazaki() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Bushido(1)],
         legend_pair_exempt: true,
+        static_abilities: {
+            let other = || {
+                Selector::EachPermanent(
+                    SelectionRequirement::Creature
+                        .and(SelectionRequirement::HasName("Brothers Yamazaki".into()))
+                        .and(SelectionRequirement::OtherThanSource),
+                )
+            };
+            vec![
+                StaticAbility {
+                    description: "Each other creature named Brothers Yamazaki gets +2/+2 and has haste.",
+                    effect: StaticEffect::PumpPT { applies_to: other(), power: 2, toughness: 2 },
+                },
+                StaticAbility {
+                    description: "Each other creature named Brothers Yamazaki gets +2/+2 and has haste.",
+                    effect: StaticEffect::GrantKeyword { applies_to: other(), keyword: Keyword::Haste },
+                },
+            ]
+        },
         ..Default::default()
     }
 }
