@@ -7371,7 +7371,7 @@ mod recent {
 }
 
 mod recent2 {
-    use crabomination::card::{CounterType, CreatureType, Effect, Keyword, StaticEffect};
+    use crabomination::card::{CounterType, CreatureType, Keyword, StaticEffect};
     use crabomination::catalog;
     use crabomination::game::types::{Attack, AttackTarget, TurnStep};
     use crabomination::game::*;

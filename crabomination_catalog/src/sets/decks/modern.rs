@@ -42352,17 +42352,20 @@ pub fn skymarcher_aspirant() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        static_abilities: vec![StaticAbility {
-            description: "As long as you have the city's blessing, this has menace.",
-            effect: StaticEffect::PumpSelfIf {
-                condition: Predicate::HasCityBlessing {
-                    who: PlayerRef::You,
+        // Ascend (CR 702.131b); it once shipped without ascend and with an
+        // invented menace in place of the printed flying.
+        static_abilities: vec![
+            StaticAbility { description: "Ascend", effect: StaticEffect::Ascend },
+            StaticAbility {
+                description: "This creature has flying as long as you have the city's blessing.",
+                effect: StaticEffect::PumpSelfIf {
+                    condition: Predicate::HasCityBlessing { who: PlayerRef::You },
+                    power: 0,
+                    toughness: 0,
+                    keywords: vec![Keyword::Flying],
                 },
-                power: 0,
-                toughness: 0,
-                keywords: vec![Keyword::Menace],
             },
-        }],
+        ],
         ..Default::default()
     }
 }
