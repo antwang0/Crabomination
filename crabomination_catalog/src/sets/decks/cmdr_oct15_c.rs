@@ -6,7 +6,7 @@ use crate::card::{
     EquipBonus, EventKind, EventScope, EventSpec, ExileReturnZone, Keyword, Predicate, SelectionRequirement as R,
     StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{etb, evolve, on_attack, on_other_dies, target_filtered};
+use crate::effect::shortcut::{etb, evolve, on_attack, target_filtered};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, SpendRestriction, b, cost, g, generic, hybrid, r, u, w, x};
@@ -345,12 +345,13 @@ pub fn general_chang_cold_warrior() -> CardDefinition {
 /// Battle-Scarred Survivalist — {1}{B} 1/1 menace Klingon Scout. Another
 /// creature dying puts a +1/+1 counter on it, once each turn.
 pub fn battle_scarred_survivalist() -> CardDefinition {
-    let mut grow = on_other_dies(Effect::AddCounter {
-        what: Selector::This,
-        kind: CounterType::PlusOnePlusOne,
-        amount: Value::ONE,
-    });
-    grow.event = grow.event.once_per_turn();
+    // Any player's creature (not `on_other_dies`, which is "you control").
+    let grow = TriggeredAbility {
+        event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
+            .with_filter(Predicate::Not(Box::new(Predicate::TriggerSourceIsSelf)))
+            .once_per_turn(),
+        effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+    };
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![grow],
