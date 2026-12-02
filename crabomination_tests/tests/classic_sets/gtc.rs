@@ -1716,6 +1716,31 @@ fn gtc13_gridlock_taps_x() {
     assert!(g.cast_spell(again, Some(Target::Permanent(bogle)), vec![], None, Some(1)).is_err());
 }
 
+/// Bug fix (printed "target" spells encoded as untargeted picks): each of
+/// these targets (CR 115.1) — a hexproof creature is an illegal pick, a
+/// plain one is tapped.
+#[test]
+fn printed_target_tap_spells_reject_hexproof() {
+    for (def, x) in [(catalog::sudden_storm(), None), (catalog::malicious_advice(), Some(1))] {
+        let mut g = two_player_game();
+        let bogle = g.add_card_to_battlefield(1, catalog::slippery_bogle());
+        let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let name = def.name;
+        let spell = g.add_card_to_hand(0, def);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        for c in [crabomination::mana::Color::Blue, crabomination::mana::Color::Black] {
+            g.players[0].mana_pool.add(c, 3);
+        }
+        g.players[0].mana_pool.add_colorless(3);
+        assert!(g.cast_spell(spell, Some(Target::Permanent(bogle)), vec![], None, x).is_err(), "{name}: hexproof");
+        g.cast_spell(spell, Some(Target::Permanent(bears)), vec![], None, x).expect(name);
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(bears).unwrap().tapped, "{name}");
+    }
+}
+
 /// Thrull Parasite removes a counter from a target permanent.
 #[test]
 fn gtc13_thrull_parasite_removes_counter() {

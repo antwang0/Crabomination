@@ -173,12 +173,14 @@ pub fn vengeful_dreams() -> CardDefinition {
         "Vengeful Dreams",
         cost(&[w(), w()]),
         false,
-        Effect::MoveChosen {
-            from: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
-            filter: None,
-            count: Value::XFromCost,
-            up_to: true,
-            to: ZoneDest::Exile,
+        // "Exile X target attacking creatures" (CR 115.1).
+        Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
+                filter: R::Creature.and(R::IsAttacking),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+            }),
         },
     )
 }

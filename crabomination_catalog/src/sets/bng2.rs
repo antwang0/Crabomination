@@ -911,11 +911,15 @@ pub fn sudden_storm() -> CardDefinition {
         cost(&[generic(3), u()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::TapUpToValue {
-                count: Value::Const(2),
+            // "Tap up to two target creatures" — real slots (CR 115.1).
+            Effect::ApplyToTargets {
+                max_targets: 2,
+                min_targets: 0,
                 filter: R::Creature,
-                skip_untap: true,
-                exact: false,
+                effect: Box::new(Effect::Seq(vec![
+                    Effect::Tap { what: Selector::Target(0) },
+                    Effect::SkipNextUntap { what: Selector::Target(0) },
+                ])),
             },
             Effect::Scry {
                 who: PlayerRef::You,

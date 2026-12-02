@@ -284,7 +284,7 @@ pub fn ancestral_vision() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Suspend(4, cost(&[u()]))],
         effect: Effect::Draw {
-            who: Selector::Player(PlayerRef::You),
+            who: crate::effect::shortcut::target_filtered(SelectionRequirement::Player),
             amount: Value::Const(3),
         },
         ..Default::default()
