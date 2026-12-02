@@ -3967,6 +3967,11 @@ pub enum StaticEffect {
     /// this" (Midnight Oil) — [`Self::ControllerMaxHandSize`] read off the
     /// source's live counter count.
     ControllerMaxHandSizeFromSourceCounters(crate::card::CounterType),
+    /// Delirium — "as long as there are four or more card types among cards
+    /// in your graveyard, each opponent's maximum hand size is equal to seven
+    /// minus the number of those card types" (Winter, Misanthropic Guide). A
+    /// set-to override, timestamp-ordered with the others (CR 613.11).
+    OpponentsMaxHandSizeSevenMinusDelirium,
     /// "Your maximum hand size is increased by N" (Minamo Scrollkeeper,
     /// Trusted Advisor). Copies stack; folded into `effective_max_hand_size`
     /// after any `ControllerMaxHandSize` override.
