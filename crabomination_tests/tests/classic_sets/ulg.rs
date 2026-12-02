@@ -670,10 +670,15 @@ fn scrapheap_gains_life_for_your_artifacts_and_enchantments() {
     assert_eq!(g.players[0].life, life + 1);
 }
 
-/// Palinchron untaps up to seven lands on entry.
+/// Palinchron untaps up to seven lands on entry — its controller's: the
+/// untargeted walk untapped an opponent's lands that sat earlier on the board.
 #[test]
 fn palinchron_untaps_seven_lands() {
     let mut g = two_player_game();
+    let theirs: Vec<_> = (0..3).map(|_| g.add_card_to_battlefield(1, catalog::island())).collect();
+    for &l in &theirs {
+        g.battlefield_find_mut(l).unwrap().tapped = true;
+    }
     for _ in 0..9 {
         let land = g.add_card_to_battlefield(0, catalog::island());
         g.battlefield_find_mut(land).unwrap().tapped = true;
@@ -683,6 +688,7 @@ fn palinchron_untaps_seven_lands() {
     drain_stack(&mut g);
     let untapped = g.battlefield.iter().filter(|c| c.definition.is_land() && !c.tapped).count();
     assert_eq!(untapped, 7);
+    assert!(theirs.iter().all(|&l| g.battlefield_find(l).unwrap().tapped), "the opponent's lands stay tapped");
 }
 
 /// Viashino Heretic blows up an artifact and burns for its mana value.

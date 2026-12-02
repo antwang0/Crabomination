@@ -1058,29 +1058,40 @@ mod recent290 {
         assert!(!g.battlefield_find(land).unwrap().tapped, "the target land is untapped");
     }
 
-    /// The threshold ability untaps up to three lands once seven cards sit in the
-    /// graveyard.
+    /// CR 115.1b — the threshold ability untaps up to three *target* lands once
+    /// seven cards sit in the graveyard. It was an untargeted walk that took the
+    /// first tapped lands on the board, an opponent's included; the bot's fill
+    /// names the activator's own tapped lands.
     #[test]
     fn krosan_restorer_threshold_untaps_three() {
         let mut g = two_player_game();
+        let theirs = g.add_card_to_battlefield(1, catalog::forest());
+        g.battlefield_find_mut(theirs).unwrap().tapped = true;
         let bill = g.add_card_to_battlefield(0, catalog::krosan_restorer());
         g.clear_sickness(bill);
         for _ in 0..7 {
             g.add_card_to_graveyard(0, catalog::grizzly_bears());
         }
-        let lands: Vec<_> = (0..3)
+        let lands: Vec<_> = (0..4)
             .map(|_| {
                 let l = g.add_card_to_battlefield(0, catalog::forest());
                 g.battlefield_find_mut(l).unwrap().tapped = true;
                 l
             })
             .collect();
+        let ab = g.battlefield_find(bill).unwrap().definition.activated_abilities[1].effect.clone();
+        let (target, extra) = g.auto_targets_for_effect_all_slots_sourced(&ab, 0, None, Some(bill));
+        let picks: Vec<Target> = target.into_iter().chain(extra).collect();
+        assert_eq!(picks.len(), 3, "three slots filled: {picks:?}");
+        assert!(picks.iter().all(|t| matches!(t, Target::Permanent(l) if lands.contains(l))), "{picks:?}");
         g.perform_action(GameAction::ActivateAbility {
-            card_id: bill, ability_index: 1, target: None,
-            additional_targets: vec![], x_value: None, mode: None,
+            card_id: bill, ability_index: 1, target: Some(picks[0].clone()),
+            additional_targets: picks[1..].to_vec(), x_value: None, mode: None,
         }).expect("threshold untap");
         drain_stack(&mut g);
-        assert!(lands.iter().all(|&l| !g.battlefield_find(l).unwrap().tapped), "three lands untapped");
+        let untapped = lands.iter().filter(|&&l| !g.battlefield_find(l).unwrap().tapped).count();
+        assert_eq!(untapped, 3, "exactly the three targets untap");
+        assert!(g.battlefield_find(theirs).unwrap().tapped, "the opponent's land stays tapped");
     }
 
     /// Vraska, the Silencer steals an opponent's dying creature as a tapped

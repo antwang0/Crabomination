@@ -21,7 +21,7 @@ use crate::mana::{b, cost, g, generic, r, u, w};
 
 /// Krosan Restorer — {2}{G} 1/2 Human Druid. {T}: Untap target land.
 /// Threshold — {T}: Untap up to three target lands (activate with 7+ cards in
-/// your graveyard). (The three-land version targets any lands, auto-picked.)
+/// your graveyard).
 pub fn krosan_restorer() -> CardDefinition {
     CardDefinition {
         name: "Krosan Restorer",
@@ -47,9 +47,13 @@ pub fn krosan_restorer() -> CardDefinition {
                 condition: Some(Predicate::ThresholdActive {
                     who: PlayerRef::You,
                 }),
-                effect: Effect::Untap {
-                    what: Selector::EachPermanent(R::Land),
-                    up_to: Some(Value::Const(3)),
+                // CR 115.1b — "up to three target lands": the untargeted
+                // `up_to` walk untapped the first tapped lands of any seat.
+                effect: Effect::ApplyToTargets {
+                    max_targets: 3,
+                    min_targets: 0,
+                    filter: R::Land,
+                    effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
                 },
                 ..Default::default()
             },

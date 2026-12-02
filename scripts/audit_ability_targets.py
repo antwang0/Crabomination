@@ -62,7 +62,6 @@ REVIEWED = {
     ("Weaver of Lies", "triggered"): "'any number of target' morphs: all of them (approximation)",
     ("Chong and Lily, Nomads", "triggered"): "'any number of target Sagas you control': all of yours",
     ("Candelabra of Tawnos", "activated"): "'X target lands': X of your lands (approximation)",
-    ("Krosan Restorer", "activated"): "threshold 'up to three target lands': doc-commented auto-pick",
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     **{(n, "spell"): G for n in (
