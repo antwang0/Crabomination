@@ -14373,6 +14373,15 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         .max_by_key(|c| cpow(c))
         .or_else(|| mine().max_by_key(|c| cpow(c)))
         .map(|c| c.id)?;
+    let side_power = |g: &GameState| -> i64 {
+        g.battlefield
+            .iter()
+            .filter(|c| c.controller == seat && c.definition.is_creature())
+            .map(|c| i64::from(g.computed_permanent(c.id).map_or(0, |cp| cp.power)))
+            .sum::<i64>()
+    };
+    let before = std::cell::OnceCell::new();
+    let mut refused = Vec::new();
     for eq in &state.battlefield {
         if eq.controller != seat {
             continue;
@@ -14419,16 +14428,22 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
             .attached_to
             .and_then(|h| state.battlefield_find(h))
             .filter(|h| h.controller == seat && h.definition.is_creature());
-        if moving_from.is_some() {
-            let side_power = |g: &GameState| -> i64 {
-                g.battlefield
-                    .iter()
-                    .filter(|c| c.controller == seat && c.definition.is_creature())
-                    .map(|c| i64::from(g.computed_permanent(c.id).map_or(0, |cp| cp.power)))
-                    .sum::<i64>()
-            };
-            let Some(after) = state.accept(action.clone()) else { continue };
-            if side_power(&after) <= side_power(state) {
+        if let Some(host) = moving_from {
+            // One probe per interchangeable (Equipment, host) pair: an identical
+            // copy leaving an identical host (whatever else it wears) changes the
+            // side's total alike. ~50 Treasures equipped onto 72 Dwarf tokens
+            // under Dan Lewis made each decision ~50 probes, 5-7 s (pod seed
+            // 30311, 6 seats, game 824).
+            let plain = |c: &crate::card::CardInstance| !c.face_down && c.counter_sum() == 0;
+            let key = (plain(eq) && plain(host))
+                .then(|| (eq.definition.name, eq.is_token, host.definition.name, host.is_token));
+            if key.as_ref().is_some_and(|k| refused.contains(k)) {
+                continue;
+            }
+            let before = *before.get_or_init(|| side_power(state));
+            let gains = state.accept(action.clone()).is_some_and(|after| side_power(&after) > before);
+            if !gains {
+                refused.extend(key);
                 continue;
             }
             return Some(action);
@@ -27438,6 +27453,27 @@ mod tests {
             !matches!(pick_equip(&g, 0), Some(GameAction::Equip { equipment, .. }) if equipment == arm),
             "moving the Arm onto the Wurm lowers the side's total",
         );
+    }
+
+    /// Identical Equipment on identical hosts share one refused probe (a
+    /// 6-seat pod spent 5-7 s a decision on ~50 Treasures under Dan Lewis);
+    /// the refusal is unchanged and a distinct move after them is still seen.
+    #[test]
+    fn pick_equip_probes_identical_pairs_once() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let wurm = g.add_card_to_battlefield(0, catalog::craw_wurm());
+        for _ in 0..3 {
+            let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            let blade = g.add_card_to_battlefield(0, catalog::bonesplitter());
+            g.battlefield_find_mut(blade).unwrap().attached_to = Some(bears);
+        }
+        g.players[0].mana_pool.add_colorless(20);
+        assert_eq!(pick_equip(&g, 0), None, "moving a +2/+0 between our creatures never raises the side");
+        let loose = g.add_card_to_battlefield(0, catalog::bonesplitter());
+        assert_eq!(pick_equip(&g, 0), Some(GameAction::Equip { equipment: loose, target: wurm }));
     }
 
     /// Bot activates a planeswalker's loyalty ability when one is
