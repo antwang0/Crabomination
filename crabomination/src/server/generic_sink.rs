@@ -38,18 +38,15 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
     let mut baseline: Option<i32> = None;
     let mut mana: Option<u32> = None;
     let mut best: Option<(i32, GameAction)> = None;
-    // One probe per printed card: interchangeable copies (no counters, not
-    // attached, not a creature) score alike. 278 Transmutation Font tokens
-    // (Brudiclad) made each decision 278 probes, ~20 s (pod seed 30300).
-    let mut probed: Vec<(&str, bool)> = Vec::new();
+    // One probe per printed card: interchangeable copies (no counters, not a
+    // creature, attached to the same host) score alike. 278 Transmutation
+    // Font tokens (Brudiclad; Equipment under Dan Lewis) made each decision
+    // 278 probes, ~20 s (pod seed 30300).
+    let mut probed: Vec<(&str, bool, Option<crate::card::CardId>)> = Vec::new();
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
-        let plain = !card.tapped
-            && !card.face_down
-            && card.attached_to.is_none()
-            && card.counter_sum() == 0
-            && !card.definition.is_creature();
+        let plain = !card.tapped && !card.face_down && card.counter_sum() == 0 && !card.definition.is_creature();
         if plain {
-            let key = (card.definition.name, card.is_token);
+            let key = (card.definition.name, card.is_token, card.attached_to);
             if probed.contains(&key) {
                 continue;
             }
