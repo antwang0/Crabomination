@@ -630,7 +630,9 @@ the reviewed list names each standing approximation (graveyard picks, another pl
   card), Eddymurk Crab, Archipelagore (`CapTargetsAt` + `ApplyToTargets`), Lost in the Maze (`TargetsExactlyX`), Etched
   Oracle and Returned Centaur ("target player" bound to you).
 - ✅ **Engine:** a trigger's `TargetsExactlyX` now caps the auto-pick at the stamped X and fills past the hostile picks
-  with any legal target (CR 601.2c via 603.3d) — "tap X target creatures" was "up to X".
+  with any legal target (CR 601.2c via 603.3d) — "tap X target creatures" was "up to X". Only for a source on the
+  battlefield: `auto_extra_targets_for` is also the bot's cast-time fill for a prompting seat (`bot.rs`), where a spell in
+  hand has no stamped X (`cr_601_2c_destroy_x_targets_…` now runs a prompting seat too).
 - ✅ **Spells** (`audit_target_counts.py` skips zero-slot spells): Turnabout ("…target player controls" hit every opponent —
   wrong at N > 2 — and could never untap yours; cube card), Gridlock, Turbulent Dreams, Vengeful Dreams, Malicious Advice,
   Sudden Storm, Ancestral Vision.
@@ -645,8 +647,11 @@ the reviewed list names each standing approximation (graveyard picks, another pl
   keeps its untargeted half with no target, CR 603.3d, test `persistent_constrictor_drains_a_creatureless_opponent`;
   "distribute among up to N" requires one anyway, CR 601.2d); printed "each / all opponents" vs a one-seat player
   target (every row event-bound).
-- OPEN (reviewed, not fixed): the blocker picks (Knight of Dusk, Flowstone Salamander, Godo's Irregulars — "target
-  creature blocking it"), Wave Elemental / Mishra's Helix / Candelabra / Krosan Restorer's threshold (an activated
+- ✅ "Target creature blocking this creature" (Knight of Dusk, Flowstone Salamander, Godo's Irregulars) took the first
+  blocker of any attacker, untargeted: now `IsBlocking ∧ BlockingOrBlockedBySource` (a blocker is never itself blocked).
+- Pods 30270 (at `7eb75142d`) + 30280 (at `6db5fc970`) + 30290 (at `c50f795a1`) × 2..8 × 1,000 (21,000 games): 0 panics,
+  0 stalls, 22 undecided (14 CR 104.4a draws, 8 board caps). The 30280 7-seat block ran 165 s around one 270-turn game (PERF's gated-pass row).
+- OPEN (reviewed, not fixed): Wave Elemental / Mishra's Helix / Candelabra / Krosan Restorer's threshold (an activated
   "up to N / X target" fan-out wants the bot's `additional_targets` checked first), Weaver of Lies / Chong and Lily /
   Paradoxical Outcome ("any number of target …": all), Turtle Tracks / Curse of Surveillance ("any number of target
   players"), Spectral Searchlight ("choose a player" encoded as a target).
