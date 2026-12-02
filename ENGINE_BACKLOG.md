@@ -619,6 +619,54 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-02 (Commander run, `modern_decks` twenty-third) — printed "target" vs untargeted encodings
+
+No seats; 6,366 as before (Dune still `not_legal` on 2026-12-02). New scan `scripts/audit_ability_targets.py` over
+`dump_cards --ability-targets` (per instant / sorcery effect and per activated / triggered / loyalty ability: slot count,
+`requires_target`, any target selector in the tree): a printed "target" with no target selector anywhere is an untargeted
+stand-in (CR 115.1a-d — hexproof / ward / protection bypassed, no CR 608.2b fizzle). Whole catalog and `--pod` gate at 0;
+the reviewed list names each standing approximation (graveyard picks, another player's choice, gift halves).
+- ✅ **Abilities:** Mogg Raider ("Sacrifice a Goblin: Target creature gets +1/+1" pumped itself off any creature; cube
+  card), Eddymurk Crab, Archipelagore (`CapTargetsAt` + `ApplyToTargets`), Lost in the Maze (`TargetsExactlyX`), Etched
+  Oracle and Returned Centaur ("target player" bound to you).
+- ✅ **Engine:** a trigger's `TargetsExactlyX` now caps the auto-pick at the stamped X and fills past the hostile picks
+  with any legal target (CR 601.2c via 603.3d) — "tap X target creatures" was "up to X".
+- ✅ **Spells** (`audit_target_counts.py` skips zero-slot spells): Turnabout ("…target player controls" hit every opponent —
+  wrong at N > 2 — and could never untap yours; cube card), Gridlock, Turbulent Dreams, Vengeful Dreams, Malicious Advice,
+  Sudden Storm, Ancestral Vision.
+- ✅ **Great Train Heist**'s "choose target opponent … combat damage to that player" paid out off any player: a
+  `CreaturesYouControlDealingCombatDamageThisTurn` watcher now keeps a player target in `DelayedTrigger::target` and
+  fires only for that seat (`combat.rs`); the mode declares its slot with Curious Herd's zero draw.
+- ✅ **Reverse direction** (an encoded slot the text doesn't print; `--both`): Ashiok, Nightmare Weaver's −10 exiled one
+  targeted seat's hand and graveyard, not every opponent's; Glowspore Shaman's untargeted "you may put a land card from
+  your graveyard on top" was a trigger-time target, so a land its own mill binned could never be chosen. The rest of
+  `--both` is the event-bound "that player / that creature" slot idiom (`audit_that_player.py`).
+- Clean (one-off scans, not kept): printed "up to N target" abilities vs a required slot 0 (36 seated rows — the trigger
+  keeps its untargeted half with no target, CR 603.3d, test `persistent_constrictor_drains_a_creatureless_opponent`;
+  "distribute among up to N" requires one anyway, CR 601.2d); printed "each / all opponents" vs a one-seat player
+  target (every row event-bound).
+- OPEN (reviewed, not fixed): the blocker picks (Knight of Dusk, Flowstone Salamander, Godo's Irregulars — "target
+  creature blocking it"), Wave Elemental / Mishra's Helix / Candelabra / Krosan Restorer's threshold (an activated
+  "up to N / X target" fan-out wants the bot's `additional_targets` checked first), Weaver of Lies / Chong and Lily /
+  Paradoxical Outcome ("any number of target …": all), Turtle Tracks / Curse of Surveillance ("any number of target
+  players"), Spectral Searchlight ("choose a player" encoded as a target).
+
+## The Commander NEXT's lines as `modern_decks` (twenty-third run) found them (moved verbatim, 2026-12-02)
+
+## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown and `scripts/*.py` are safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (13 min cold); `dump_cards` in the same profile is 7 s more and feeds every scan. `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`. ⚠ A pod block plus a test compile can OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`. `/usr/bin/time` is absent — time with `date +%s`.
+3. **State (2026-12-02, `modern_decks` twenty-second): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: `scripts/audit_event_scope.py` (trigger subject side / `--other` self / `--types` type) and `scripts/audit_activation_condition.py` (CR 602.5b) — five seated cards fixed: Battle-Scarred Survivalist (any player's creature dies), Securitron Squadron (a token sees its own entry), Daxos (creatures only, not land drops), Angus Mackenzie (fog only before combat damage), Bilbo, Unexpected Adventurer ("player or battle"). Detail: ENGINE_BACKLOG `modern_decks` twenty-second.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~5 min on 4 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>` dumps the board once past action n, `CRAB_POD_TRACE=0` traces every action (pipe it through a timestamping `python3 -c` to find the slow actions). **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** the stuck worker is `pod-<first game of its chunk>`; bisect with `--first F --games 40 --threads 1` under `timeout`, then `gdb -p <pid> -batch -ex "thread 2" -ex "bt 30"` (release-fast keeps symbols).
+5. **Gates at the twenty-second's tip:** suite 29,921 / 0 / 14 strict (29,920 at the full run + the Bilbo test); `--bench` 196,176 / 27.64 / 613.0 / 0 stalls byte-identical, determinism + thread determinism ok; sweeps 30240 + 30250 × 2..8 × 1,000 (14,000 games, at `2f25b4d43`): 0 panics, 0 stalls, 10 undecided (7 CR 104.4a draws, 3 board caps); sweep 30260 × 2..8 × 1,000 at the tip: 0 panics, 0 stalls, 1 undecided (a CR 104.4a draw); workspace clippy (`--exclude crabomination_client --all-targets`, `-j 3`, 87 min) 0. **Next seed 30270.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-12-02 (Shai-Hulud, twenty-first) (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **The class-scan lane is near its floor.** This run's 14 dimensions found 5 bugs (all in trigger subjects / activation windows); clean ones are listed in ENGINE_BACKLOG twenty-second so they aren't re-run. Untried: effect-side "target" vs "each" on triggered/activated abilities (`dump_cards --targets` reads spells only — extend it), token-copy self-reference ("a token copy of it would see itself", Wildwood Mentor), the per-object choices `leave_battlefield_state` keeps.
+8. **Rules leads (prompting-seat or design-heavy):** a name-override layer primitive (Honest Work's Humble Merchant; legend rule + name matching); the Equipment auto-attach scope (4 seated cards read only your creatures — needs a sim-backed "may attach?" before widening); Portal Manipulator at trigger time (ENGINE_BACKLOG ninth); Exchange of Words as a true layer-3 effect; Draugr Necromancer's snow-as-any-type; Blood of the Martyr's per-creature "may"; `LOG_ARMS` is a curated 67 of 118 arms. 💡 The pod token gate is an estimate (storm, copy triggers, `CopySpellForEachOtherOpponent` compound inside one spell).
+9. **Residual lane:** `scripts/pod_residuals.py --rank` (top: Battletide Alchemist, Obsidian Battle-Axe, Invasion of Ikoria, Mikey & Don — all prompting-seat or exposure-only). Real-play left: Divergent Equation (SOS pool), Draugr Necromancer, Rootpath Purifier vs Blood Moon (`layers.rs` `CardMatch` has no `GameState`; a hot path — price it), Zaffai (SOS) and Jadzi (cube) frozen, Song of Freyalise. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+10. **Ratchets that must read clean** (all at their floors this run): `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0 (the last two take `dump_cards --grep "" > all.tsv`), `audit_seatless_ask` 0; new: `audit_event_scope` 0 / `--other` 0 / `--types` 0, `audit_activation_condition` 0. `audit_panics` 10 bare, none on the self-play path.
+11. **Perf (Commander-only, filed not fixed):** PERF candidates head — Ygra's Food-sacrifice sims (23 s 2-seat game) and a second sighting of the gated pass-two (150 s 7-seat game). Earlier runs' NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest `modern_decks` twenty-second).
+
 ## FIXED 2026-12-02 (Commander run, `modern_decks` twenty-second) — trigger subjects: side, self, type; an activation window
 
 No seats; 6,366 as before. New scan `scripts/audit_event_scope.py` (printed trigger subject vs `EventSpec`), three modes,
