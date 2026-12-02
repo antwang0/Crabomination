@@ -38,7 +38,23 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
     let mut baseline: Option<i32> = None;
     let mut mana: Option<u32> = None;
     let mut best: Option<(i32, GameAction)> = None;
+    // One probe per printed card: interchangeable copies (no counters, not
+    // attached, not a creature) score alike. 278 Transmutation Font tokens
+    // (Brudiclad) made each decision 278 probes, ~20 s (pod seed 30300).
+    let mut probed: Vec<(&str, bool)> = Vec::new();
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
+        let plain = !card.tapped
+            && !card.face_down
+            && card.attached_to.is_none()
+            && card.counter_sum() == 0
+            && !card.definition.is_creature();
+        if plain {
+            let key = (card.definition.name, card.is_token);
+            if probed.contains(&key) {
+                continue;
+            }
+            probed.push(key);
+        }
         for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
             // A shape a generator above owns (they don't choose an X, so an
             // `{X}` one stays here), a mana ability, or one whose tap it
@@ -414,5 +430,25 @@ mod tests {
         g.players[0].mana_pool.add_colorless(5);
         let got = pick_generic_ability(&g, 0, &EvalWeights::default());
         assert!(matches!(got, Some(GameAction::ActivateAbility { card_id, .. }) if card_id == k), "got {got:?}");
+    }
+
+    /// Interchangeable copies are probed once (a 5-seat pod stalled on 278
+    /// Transmutation Font tokens, 278 probes a decision): the pick is still
+    /// the first untapped copy, as when every copy was probed.
+    #[test]
+    fn identical_copies_are_probed_once() {
+        let mut g = crate::game::two_player_game();
+        g.players[0].duel_sinks = true;
+        g.active_player_idx = 0;
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        let fs: Vec<_> = (0..4).map(|_| g.add_card_to_battlefield(0, crate::catalog::the_echoverse_fulcrum())).collect();
+        g.battlefield_find_mut(fs[0]).unwrap().tapped = true;
+        for _ in 0..3 {
+            g.add_card_to_battlefield(1, crate::catalog::serra_angel());
+        }
+        g.players[0].mana_pool.add_colorless(5);
+        let got = pick_generic_ability(&g, 0, &EvalWeights::default());
+        assert!(matches!(got, Some(GameAction::ActivateAbility { card_id, .. }) if card_id == fs[1]), "got {got:?}");
     }
 }
