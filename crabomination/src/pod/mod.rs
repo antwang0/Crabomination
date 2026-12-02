@@ -47419,12 +47419,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-11-23, `pick_sacrifice_value` scores a settled pass
-        // (`pass_baseline`) and skips end-of-turn-only gains: 43 91→87 turns,
-        // 4242 seat 3 → seat 1, 64→60 turns; 0xC0FFEE unmoved.
+        // Latest: 2026-12-02, Benthic Biomancer (Hanna, Tatyova) loots on any
+        // +1/+1 counter, not only its own adapt: 0xC0FFEE 54→55 turns, 43
+        // +3 actions; 4242 unmoved (bisected against Earthshaker Khenra's
+        // live-power bound, which moves nothing).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(2), 54, 2487),
-            (43, Some(0), 87, 4652),
+            (0xC0FFEE, Some(2), 55, 2645),
+            (43, Some(0), 87, 4655),
             (4242, Some(1), 60, 2926),
         ];
         let decks = rofellos_pod(4);
