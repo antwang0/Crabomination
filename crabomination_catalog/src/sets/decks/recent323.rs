@@ -488,7 +488,7 @@ pub fn moriok_rigger() -> CardDefinition {
             cost(&[generic(2), b()]),
             2,
             2,
-            vec![CreatureType::Human, CreatureType::Rogue],
+            vec![CreatureType::Human, CreatureType::Rogue, CreatureType::Rigger],
             vec![],
         )
     }

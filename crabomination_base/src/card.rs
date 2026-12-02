@@ -451,6 +451,8 @@ pub enum CreatureType {
     // Star Trek (Saru, Unthreatened; Giant Space Amoeba).
     Kelpien,
     Germ,
+    // Fifth Dawn (Moriok Rigger).
+    Rigger,
 }
 
 /// Land subtypes (basic land types + others).
