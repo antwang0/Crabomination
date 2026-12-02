@@ -211,15 +211,19 @@ pub fn galadriel_gift_giver() -> CardDefinition {
 }
 
 /// Glowspore Shaman — {B}{G} 3/1 Elf Shaman. Entering mills three; you may
-/// put a land card from your graveyard on top of your library.
+/// put a land card from your graveyard on top of your library — untargeted,
+/// picked after the mill, so a just-milled land qualifies.
 pub fn glowspore_shaman() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Mill { who: Selector::You, amount: Value::Const(3) },
             Effect::MayDo {
                 description: "Put a land card from your graveyard on top of your library?".into(),
-                body: Box::new(Effect::Move {
-                    what: target_filtered(R::Land.and(R::InYourGraveyard)),
+                body: Box::new(Effect::MoveChosen {
+                    from: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Land },
+                    filter: None,
+                    count: Value::Const(1),
+                    up_to: false,
                     to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
                 }),
             },

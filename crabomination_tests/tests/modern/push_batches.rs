@@ -1155,25 +1155,31 @@ fn ashiok_minus_x_reanimates_an_exiled_creature_as_a_nightmare() {
     );
 }
 
+/// Bug fix: "all opponents' hands and graveyards" took one targeted seat; in a
+/// pod every opponent loses both (CR 102.2 opponents, no target).
 #[test]
 fn ashiok_minus_ten_exiles_opponent_hands_and_graveyards() {
-    let mut g = two_player_game();
+    let mut g = crabomination::game::multi_player_game(3);
     let ashiok = g.add_card_to_battlefield(0, catalog::ashiok_nightmare_weaver());
     g.battlefield_find_mut(ashiok).unwrap()
         .counters.insert(crabomination::card::CounterType::Loyalty, 10);
     let in_hand = g.add_card_to_hand(1, catalog::island());
     let in_gy = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let third = g.add_card_to_hand(2, catalog::island());
+    let mine = g.add_card_to_hand(0, catalog::island());
 
     g.perform_action(GameAction::ActivateLoyaltyAbility {
         x_value: None,
         card_id: ashiok,
         ability_index: 2,
-        target: Some(Target::Player(1)),
+        target: None,
     }).expect("Ashiok -10");
     drain_stack(&mut g);
 
     assert!(g.exile.iter().any(|c| c.id == in_hand), "opponent hand exiled");
     assert!(g.exile.iter().any(|c| c.id == in_gy), "opponent graveyard exiled");
+    assert!(g.exile.iter().any(|c| c.id == third), "the other opponent's hand too");
+    assert!(g.players[0].hand.iter().any(|c| c.id == mine), "yours stays");
 }
 
 #[test]
