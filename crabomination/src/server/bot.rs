@@ -3796,11 +3796,14 @@ pub struct HeuristicBot {
     /// How this bot values the board. Ladder-selectable -- see
     /// [`EvalWeights`].
     weights: EvalWeights,
+    /// Pods: candidates already judged to start a loop this turn.
+    loop_memo: super::loop_hazard::LoopMemo,
 }
 
 impl HeuristicBot {
     pub fn new() -> Self {
         Self {
+            loop_memo: Default::default(),
             last_step_key: None,
             attackers_declared: false,
             blocks_declared: false,
@@ -3809,6 +3812,11 @@ impl HeuristicBot {
             optional_yes_this_step: 0,
             weights: EvalWeights::default(),
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn loop_memo(&self) -> &super::loop_hazard::LoopMemo {
+        &self.loop_memo
     }
 
     /// The scored bot piloted with a specific evaluation profile.
@@ -3900,7 +3908,12 @@ impl Bot for HeuristicBot {
     /// self-play caller adopts it instead of paying for a second execution
     /// of the same action (see [`Bot::next_action_settled`]).
     fn next_action_settled(&mut self, state: &GameState, seat: usize) -> Option<BotStep> {
-        let step = state.with_frozen_layers(|state| self.next_action_inner(state, seat))?;
+        let mut memo = std::mem::take(&mut self.loop_memo);
+        let step = super::loop_hazard::with_memo(&mut memo, state.turn_number, || {
+            state.with_frozen_layers(|state| self.next_action_inner(state, seat))
+        });
+        self.loop_memo = memo;
+        let step = step?;
         Some(
             if stacks_onto_own_activation(state, seat, &step.action)
                 || super::activation_cap::over_activation_cap(state, seat, &step.action)
@@ -12430,6 +12443,9 @@ fn main_phase_action_with(
                     }
                     break;
                 }
+                if loop_watch && super::loop_hazard::known_loop(state, seat, &a) {
+                    continue;
+                }
                 let settled = if !ok || loop_watch { GameState::accept_on(state, a.clone()) } else { None };
                 if loop_watch
                     && settled.as_ref().is_some_and(|g| {
@@ -12437,6 +12453,7 @@ fn main_phase_action_with(
                             || super::loop_hazard::sets_up_loop(state, g, seat, w)
                     })
                 {
+                    super::loop_hazard::note_loop(state, seat, &a);
                     continue;
                 }
                 if ok {

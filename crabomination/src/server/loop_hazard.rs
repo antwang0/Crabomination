@@ -185,6 +185,58 @@ thread_local! {
     static LOOKAHEAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// A bot's "this action loops" verdicts for the current turn, as
+/// `(turn, seat, action)`. A dropped candidate is offered again at every
+/// priority: a Second Harvest over ~240 Equipment tokens (Hammer of Nazahn)
+/// resolved into 480 triggers per probe, ~3.9 s, 131 times in one game (pod
+/// seed 30311, 6 seats, game 824 — 250 of its 570 s).
+#[derive(Clone, Debug, Default)]
+pub struct LoopMemo(Vec<(u32, usize, GameAction)>);
+
+impl LoopMemo {
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.0.len()
+    }
+}
+
+thread_local! {
+    /// The deciding bot's [`LoopMemo`], lent for one decision by [`with_memo`].
+    static MEMO: std::cell::RefCell<Option<LoopMemo>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Lend `memo` to the probes for one decision (the bot's own, so a verdict
+/// never crosses games or seats' bots); entries from an earlier turn drop.
+pub(super) fn with_memo<T>(memo: &mut LoopMemo, turn: u32, f: impl FnOnce() -> T) -> T {
+    memo.0.retain(|(t, _, _)| *t == turn);
+    let lent = MEMO.with(|m| m.replace(Some(std::mem::take(memo))));
+    let out = f();
+    *memo = MEMO.with(|m| std::mem::replace(&mut *m.borrow_mut(), lent)).unwrap_or_default();
+    out
+}
+
+/// Whether `seat`'s `action` was already judged a loop this turn. Not inside
+/// a lookahead: a hypothetical board's verdict is not the real one's.
+pub(super) fn known_loop(state: &GameState, seat: usize, action: &GameAction) -> bool {
+    !LOOKAHEAD.get()
+        && MEMO.with(|m| {
+            m.borrow()
+                .as_ref()
+                .is_some_and(|m| m.0.iter().any(|(t, s, a)| *t == state.turn_number && *s == seat && a == action))
+        })
+}
+
+/// Record that `seat`'s `action` loops this turn (outside lookaheads).
+pub(super) fn note_loop(state: &GameState, seat: usize, action: &GameAction) {
+    if !LOOKAHEAD.get() {
+        MEMO.with(|m| {
+            if let Some(m) = m.borrow_mut().as_mut() {
+                m.0.push((state.turn_number, seat, action.clone()));
+            }
+        });
+    }
+}
+
 /// Run `f` as a lookahead: [`entry_starts_loop`] stands down inside it.
 pub(super) fn in_lookahead<T>(f: impl FnOnce() -> T) -> T {
     let was = LOOKAHEAD.replace(true);
@@ -590,6 +642,29 @@ mod tests {
         assert_eq!(attacks(&g), 1, "an open board is attacked");
         g.combat_phases_this_turn = 13;
         assert_eq!(attacks(&g), 0, "the thirteenth combat is skipped");
+    }
+
+    /// CR 104.4b — a cast judged a loop is remembered for the turn, so the
+    /// next priority skips its probe (a Second Harvest cascade re-probed 131
+    /// times, 250 s of one pod game); a new turn probes again.
+    #[test]
+    fn a_loop_verdict_is_remembered_for_the_turn() {
+        use crate::server::bot::Bot as _;
+        use crate::server::bot::HeuristicBot;
+        let (mut g, room) = arcade_game();
+        g.set_room_door_unlocked(room, false, &mut Vec::new());
+        let tamer = g.add_card_to_hand(0, crate::catalog::gremlin_tamer());
+        g.players[0].mana_pool.add(Color::White, 1);
+        g.players[0].mana_pool.add(Color::Blue, 1);
+        let mut bot = HeuristicBot::new();
+        let casts_tamer = |a: Option<GameAction>| matches!(a, Some(GameAction::CastSpell { card_id, .. }) if card_id == tamer);
+        assert!(!casts_tamer(bot.next_action(&g, 0)));
+        assert_eq!(bot.loop_memo().len(), 1);
+        assert!(!casts_tamer(bot.next_action(&g, 0)), "the remembered verdict still drops the cast");
+        assert_eq!(bot.loop_memo().len(), 1, "no second probe, no second entry");
+        g.turn_number += 1;
+        bot.next_action(&g, 0);
+        assert_eq!(bot.loop_memo().len(), 1, "last turn's verdict is dropped, this turn's recorded");
     }
 
     /// CR 104.4b — March of the Machines beside Eloise, Nephalia Sleuth: every
