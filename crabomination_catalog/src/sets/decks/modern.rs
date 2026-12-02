@@ -40807,8 +40807,10 @@ pub fn securitron_squadron() -> CardDefinition {
         keywords: vec![Keyword::Vigilance, Keyword::Squad(cost(&[generic(3)]))],
         triggered_abilities: vec![
             crate::effect::shortcut::squad_etb(),
+            // `YourControl`, not `AnotherOfYours`: a token copy sees its own entry
+            // (2024-03-08 ruling).
             TriggeredAbility {
-                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours)
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::Creature.and(SelectionRequirement::IsToken),

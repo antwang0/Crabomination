@@ -399,3 +399,20 @@ fn cr_706_2_mr_house_rolls_a_die_per_treasure_mana_and_triggers_per_die() {
     assert_eq!(named(&g, 0, "Robot").len(), 2);
     assert_eq!(named(&g, 0, "Treasure").len(), 1);
 }
+
+/// Ruling (2024-03-08): Securitron Squadron squadded twice makes two token
+/// copies; each sees both tokens enter, itself included, and the original
+/// sees both — three +1/+1 counters on each token (it used `AnotherOfYours`).
+#[test]
+fn securitron_squadron_tokens_count_their_own_entry() {
+    let mut g = main_phase(2);
+    let card = g.add_card_to_hand(0, catalog::securitron_squadron());
+    flood(&mut g, 0);
+    act(&mut g, GameAction::CastSpellSquad { card_id: card, times: 2, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("squad twice");
+    let tokens: Vec<CardId> = named(&g, 0, "Securitron Squadron").into_iter().filter(|&id| id != card).collect();
+    assert_eq!(tokens.len(), 2);
+    for t in tokens {
+        assert_eq!(g.battlefield_find(t).unwrap().counter_count(CounterType::PlusOnePlusOne), 3);
+    }
+}

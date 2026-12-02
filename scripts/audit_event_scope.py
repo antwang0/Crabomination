@@ -8,7 +8,10 @@ dies", and the same for draws, life gain, discards, sacrifices and lands. At
 N > 2 a `YourControl` trigger printed "a player" misses most of the table,
 and an `AnyPlayer` trigger printed "an opponent" fires on its controller's
 own acts. A row whose trigger carries a filter is reported apart (the filter
-may decide the side).
+may decide the side). `--other` reads the self half instead: "whenever
+another creature … dies / enters / attacks" with no self-exclusion, and
+"whenever a creature you control …" whose every trigger excludes the source
+(a token copy of Securitron Squadron sees its own entry).
 
     target/release-fast/dump_cards --grep "" > /tmp/all.tsv
     target/release-fast/dump_cards --pod > /tmp/pod.txt
@@ -126,6 +129,40 @@ def printed_sides(oracle, phrases):
     return set(by_pos.values())
 
 
+EXCL = r"AnotherOfYours|OtherThanSource|TriggerSourceIsSelf|IsSource"
+# Read: the source can't be the printed subject (a land, an enchantment, a
+# non-Knight Wall …), its death ends the payoff, or the self-entry is handled
+# in another trigger (Denry Klin's ETB copies onto itself).
+OTHER_REVIEWED = {
+    "Brimstone Trebuchet", "Cathars' Crusade", "Cauldron of Essence", "Dark Prophecy",
+    "Denry Klin, Editor in Chief", "Gossip's Talent", "Impact Tremors", "Indebted Samurai",
+    "Kellan Joins Up", "Mm'menon, Uthros Exile", "Proper Burial", "Puresteel Paladin",
+    "Rakdos Joins Up", "Sarkhan, Dragon Ascendant", "Seraph Sanctuary", "Tinybones Joins Up",
+    # Open (not seated): a token copy of it would see its own entry.
+    "Wildwood Mentor",
+}
+
+
+def other_rows(name, oracle, dbg):
+    out = []
+    for kind, verb in [("CreatureDied|CreatureOrArtifactDied|PermanentDied", "dies"),
+                       ("EntersBattlefield", "enters"), ("Attacks", "attacks")]:
+        specs = [m.group(0) for m in re.finditer(
+            r"EventSpec \{ kind: (?:" + kind + r")\b[^,]*, scope: (\w+), filter: (None|Some\(.{0,300})", dbg)]
+        specs = [x for x in specs if "scope: SelfSource" not in x and "FromYourGraveyard" not in x]
+        if not specs:
+            continue
+        another = re.search(r"whenever another [a-z ]{0,40}?" + verb, oracle)
+        plain = re.search(r"whenever (?:a|an) (?!opponent)[a-z ]{0,40}?you control " + verb, oracle) \
+            and not re.search(r"whenever ~ or another", oracle)
+        excl = [bool(re.search(EXCL, x)) for x in specs]
+        if another and not plain and not any(excl):
+            out.append(f"{name:45} {kind.split('|')[0]:12} printed another, every trigger includes the source")
+        if plain and not another and all(excl):
+            out.append(f"{name:45} {kind.split('|')[0]:12} printed you control, every trigger excludes the source")
+    return out
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     if not args:
@@ -151,6 +188,10 @@ def main():
         oracle = oracle.replace(name, "~").lower()
         # Token / emblem / granted triggers quote their own text: drop quotes.
         oracle = re.sub(r"\"[^\"]*\"", "", oracle)
+        if "--other" in sys.argv:
+            if name not in OTHER_REVIEWED:
+                rows.extend(other_rows(name, oracle, dbg))
+            continue
         for kinds, phrases in CLASSES:
             printed = printed_sides(oracle, phrases)
             if not printed:
