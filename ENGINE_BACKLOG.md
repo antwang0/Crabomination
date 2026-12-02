@@ -633,6 +633,11 @@ No seats; 6,366 as before (Dune still `not_legal` on 2026-12-02). Five new class
   (+2/+2 and haste to the other), Platypus-Bear (attacks with a Lesson in the graveyard), Winter, Misanthropic Guide
   (`StaticEffect::OpponentsMaxHandSizeSevenMinusDelirium`, CR 402.2), Benthic Biomancer (loots on ANY +1/+1 counter),
   Tolsimir, Midnight's Light (the Wolf forced-block trigger, `MustBlockTarget`).
+- ✅ **A keyword scan (printed "has/gains <keyword>" whose keyword the definition never names, and the inverse):**
+  Skymarcher Aspirant had no ascend and an invented menace in place of its flying; Ephara, Ever-Sheltering (Invasion of
+  Theros' back) lacked lifelink + indestructible beside three other enchantments. Read and left: Cruel Deceiver
+  (deathtouch for "destroy what it damages") and Johan (vigilance for "attacking doesn't tap"), both documented.
+  ⚠ Three unearth reminders (BRO printings) omit "It gains haste"; CR 702.84a (2026-11-06) still grants it — not a bug.
 - ✅ **Wrong numbers:** Quench taxed {1} (printed {2}); Eldrazi Confluence's pump mode was −3/−3 (printed +3/−3);
   Earthshaker Khenra's can't-block bound was a fixed 2 (`PowerAtMostSourcePower` now — an eternalized 4/4 reaches 4).
 - New scripts: `scripts/audit_pt_values.py` (printed "equal to its power/toughness" vs P/T reads; 19 helper-hidden rows),
@@ -644,6 +649,10 @@ No seats; 6,366 as before (Dune still `not_legal` on 2026-12-02). Five new class
 - Read, left (documented approximations): Heliod's Punishment's task-counter timer (needs a "the granting Aura" selector
   and the layer-6 order against "loses all abilities"), Endless Whispers / Verdant Mastery / pile-splitters naming the
   first opponent rather than a chosen one.
+- Pods 30220 × 3/4/5/6/8 × 1,000: 0 panics, 0 stalls, 7 undecided (2 draws, 5 board caps). Read: game 899 (5 and 6
+  seats) is Irenicus's Vile Duplication on Adrix and Nev, then Second Harvest compounding the doublers to 18, then The
+  Notary Hobbits → 967 Halflings — real, the pod token gate doesn't price Second Harvest (the same class as line 8's
+  "compounds inside one spell").
 - Gates: TODO's Commander NEXT item 5. The seeded pod table (`cr_903_seeded_pod_outcomes_match_the_committed_table`)
   moved on Benthic Biomancer alone (bisected) and was re-blessed in `7c55e4a9c`. A full suite at the default thread
   count restarted the container (memory): `--test-threads 3` ran it in 13 min.
