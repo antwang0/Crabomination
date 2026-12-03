@@ -726,16 +726,16 @@ pub fn rashida_scalebane() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::GainLife {
-                    who: Selector::You,
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
-                },
                 Effect::DestroyNoRegen {
                     what: target_filtered(
                         R::Creature
                             .and(R::HasCreatureType(CreatureType::Dragon))
                             .and(R::IsAttacking.or(R::IsBlocking)),
                     ),
+                },
+                Effect::GainLife {
+                    who: Selector::You,
+                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
                 },
             ]),
             ..Default::default()

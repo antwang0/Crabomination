@@ -368,6 +368,19 @@ pub fn etb(effect: Effect) -> TriggeredAbility {
     }
 }
 
+/// CR 603.4 — an intervening "if": a trigger whose body is `If { cond, … }`
+/// also checks `cond` as the event happens (no trigger when false), not only
+/// on resolution. Composes with an existing filter.
+pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
+    if let Effect::If { cond, .. } = &t.effect {
+        t.event.filter = Some(match t.event.filter.take() {
+            Some(f) => Predicate::All(vec![f, cond.clone()]),
+            None => cond.clone(),
+        });
+    }
+    t
+}
+
 /// Raid (CR 702.108): "When this enters, if you attacked this turn, `body`."
 /// An ETB trigger gated on `Predicate::PlayerAttackedThisTurn { You }`.
 pub fn raid_etb(body: Effect) -> TriggeredAbility {

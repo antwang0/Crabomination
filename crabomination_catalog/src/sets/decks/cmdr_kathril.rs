@@ -147,12 +147,13 @@ pub fn ajani_unyielding() -> CardDefinition {
             LoyaltyAbility { condition: None,
                 loyalty_cost: -2,
                 x_cost: false,
+                // CR 608.2h — the exiled creature's last-known power.
                 effect: Effect::Seq(vec![
+                    Effect::Exile { what: target_filtered(R::Creature) },
                     Effect::GainLife {
                         who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                        amount: Value::PowerOf(Box::new(target_filtered(R::Creature))),
+                        amount: Value::PowerOf(Box::new(Selector::Target(0))),
                     },
-                    Effect::Exile { what: Selector::Target(0) },
                 ]),
             },
             LoyaltyAbility { condition: None,

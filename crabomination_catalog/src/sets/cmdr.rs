@@ -849,9 +849,9 @@ pub fn war_room() -> CardDefinition {
 /// identity. Equip commander {3}. Equip {5}." (EDHREC 478.)
 ///
 /// CR 903.4 read as a **protection set**: the keyword resolves against the
-/// raw identity at check time, so it tracks a commander that changes zones and
-/// it is empty — protection from all five colours — for a seat with no
-/// commander at all. Its own keyword rather than a `ProtectionFromMatching`
+/// raw identity at check time, so it tracks a commander that changes zones; a
+/// colourless commander's is all five colours, and a seat with no commander
+/// gets none (2020-11-10 ruling; `outside_commander_identity`). Its own keyword rather than a `ProtectionFromMatching`
 /// filter because the protected set is the identity's *complement*, which no
 /// `SelectionRequirement` can name.
 ///

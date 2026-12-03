@@ -6064,17 +6064,16 @@ pub fn terashis_grasp() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         subtypes: arcane(),
         effect: Effect::Seq(vec![
-            // Gain first so the mana value is read while the permanent is
-            // still on the battlefield.
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
-            },
+            // CR 608.2h — the mana value is the destroyed permanent's last-known.
             Effect::Destroy {
                 what: target_filtered(
                     SelectionRequirement::HasCardType(CardType::Artifact)
                         .or(SelectionRequirement::HasCardType(CardType::Enchantment)),
                 ),
+            },
+            Effect::GainLife {
+                who: Selector::You,
+                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

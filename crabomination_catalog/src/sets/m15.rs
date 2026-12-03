@@ -2498,12 +2498,12 @@ pub fn garruk_apex_predator() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -3,
                 effect: Effect::Seq(vec![
+                    Effect::Destroy {
+                        what: target_filtered(R::Creature),
+                    },
                     Effect::GainLife {
                         who: Selector::You,
                         amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
-                    },
-                    Effect::Destroy {
-                        what: target_filtered(R::Creature),
                     },
                 ]),
                 ..Default::default()

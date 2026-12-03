@@ -539,12 +539,12 @@ pub fn devour_in_shadow() -> CardDefinition {
         cost(&[b(), b()]),
         false,
         Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(target_filtered(R::Creature))),
-            },
             Effect::DestroyNoRegen {
                 what: target_filtered(R::Creature),
+            },
+            Effect::LoseLife {
+                who: Selector::You,
+                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
             },
         ]),
     )

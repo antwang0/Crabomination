@@ -9777,7 +9777,7 @@ pub fn palace_sentinels() -> CardDefinition {
 /// may search your library for a Plains and put it onto the battlefield.
 pub fn knight_of_the_white_orchid() -> CardDefinition {
     use crate::card::LandType;
-    use crate::effect::shortcut::etb;
+    use crate::effect::shortcut::{etb, intervening_if};
     CardDefinition {
         name: "Knight of the White Orchid",
         cost: cost(&[w(), w()]),
@@ -9789,7 +9789,8 @@ pub fn knight_of_the_white_orchid() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::FirstStrike],
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 603.4 — checked as it enters, too (the 2008-10-01 ruling).
+        triggered_abilities: vec![intervening_if(etb(Effect::If {
             cond: Predicate::OpponentControlsMoreLandsThanYou,
             then: Box::new(Effect::MayDo {
                 description: "Search for a Plains".into(),
@@ -9804,7 +9805,7 @@ pub fn knight_of_the_white_orchid() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -23498,22 +23499,22 @@ pub fn seal_of_removal() -> CardDefinition {
 }
 
 /// Vendetta — {B} Instant. "Destroy target nonblack creature. You lose life
-/// equal to that creature's toughness." (Toughness captured before destroy.)
+/// equal to that creature's toughness." (Its last-known toughness.)
 pub fn vendetta() -> CardDefinition {
     CardDefinition {
         name: "Vendetta",
         cost: cost(&[b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::You,
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
-            },
             Effect::DestroyNoRegen {
                 what: target_filtered(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::HasColor(Color::Black).negate()),
                 ),
+            },
+            Effect::LoseLife {
+                who: Selector::You,
+                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -29356,16 +29357,16 @@ pub fn condemn() -> CardDefinition {
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::GainLife {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
-            },
             Effect::Move {
                 what: target_filtered(SelectionRequirement::IsAttacking),
                 to: ZoneDest::Library {
                     who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
                     pos: crate::effect::LibraryPosition::Bottom,
                 },
+            },
+            Effect::GainLife {
+                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()
@@ -39587,10 +39588,10 @@ pub fn noxious_gearhulk() -> CardDefinition {
         power: 5,
         toughness: 4,
         keywords: vec![Keyword::Menace],
-        // "You may destroy **another** target creature; if you do, gain life
-        // equal to its toughness." The target is bound to slot 0 by the
-        // Destroy selector; GainLife reads its toughness before it leaves,
-        // which is why it is sequenced first.
+        // "You may destroy **another** target creature. If a creature is
+        // destroyed this way, you gain life equal to its toughness" — its
+        // last-known toughness (CR 608.2h), and nothing when it survives
+        // (indestructible, regenerated).
         //
         // Two things the older shape dropped: the "may" (a board where the
         // only other creature is yours forced you to kill it — a trigger's
@@ -39600,15 +39601,19 @@ pub fn noxious_gearhulk() -> CardDefinition {
             description: "Destroy another target creature and gain life equal to its toughness?"
                 .into(),
             body: Box::new(Effect::Seq(vec![
-                Effect::GainLife {
-                    who: Selector::You,
-                    amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
-                },
                 Effect::Destroy {
                     what: target_filtered(
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::OtherThanSource),
                     ),
+                },
+                Effect::If {
+                    cond: Predicate::ValueAtLeast(Value::PermanentsDestroyedThisResolution, Value::ONE),
+                    then: Box::new(Effect::GainLife {
+                        who: Selector::You,
+                        amount: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ])),
         })],
@@ -66480,16 +66485,16 @@ pub fn feed_the_swarm() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
-            },
             Effect::Destroy {
                 what: Selector::TargetFiltered {
                     slot: 0,
                     filter: SelectionRequirement::ControlledByOpponent
                         .and(SelectionRequirement::Creature.or(SelectionRequirement::Enchantment)),
                 },
+            },
+            Effect::LoseLife {
+                who: Selector::You,
+                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

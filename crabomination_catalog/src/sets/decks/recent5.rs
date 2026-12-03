@@ -369,7 +369,9 @@ pub fn garruks_uprising() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![
-            TriggeredAbility {
+            // CR 603.4 — an intervening "if": checked as it triggers (the
+            // 2024-11-08 ruling) and again on resolution.
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: Effect::If {
                     cond: Predicate::SelectorCountAtLeast {
@@ -382,7 +384,7 @@ pub fn garruks_uprising() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {

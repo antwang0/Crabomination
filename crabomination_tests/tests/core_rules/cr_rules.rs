@@ -11573,6 +11573,130 @@ fn swords_to_plowshares_controller_gains_power_in_life() {
         "its controller gains life equal to its power (4)");
 }
 
+/// Swords to Plowshares — the 2022-12-08 ruling: the life gained is the
+/// creature's last-known power (counters included), and the exile comes
+/// first: a Rampaging Ferocidon ("players can't gain life") is gone by the
+/// time its controller gains.
+#[test]
+fn swords_to_plowshares_reads_last_known_power_after_the_exile() {
+    let mut g = two_player_game();
+    let rex = g.add_card_to_battlefield(1, catalog::rampaging_ferocidon()); // 3/3
+    g.battlefield_find_mut(rex).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
+    let id = g.add_card_to_hand(0, catalog::swords_to_plowshares());
+    g.players[0].mana_pool.add(Color::White, 1);
+    let p1 = g.players[1].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: Some(Target::Permanent(rex)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("StP castable");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == rex), "Ferocidon exiled");
+    assert_eq!(g.players[1].life, p1 + 5, "its controller gains its last-known power (3 + 2 counters)");
+}
+
+/// CR 608.2h — a removal spell that reads its target after removing it uses
+/// the target's last-known information: Vendetta's loss is the destroyed
+/// creature's toughness with its counters (it used to read before the destroy,
+/// and before 2026-12-03 an after-read saw only the printed toughness).
+#[test]
+fn cr_608_2h_vendetta_reads_the_destroyed_creatures_last_known_toughness() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+    let id = g.add_card_to_hand(0, catalog::vendetta());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    let life = g.players[0].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: Some(Target::Permanent(bear)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("Vendetta castable");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "the Bears are destroyed");
+    assert_eq!(g.players[0].life, life - 5, "2 printed + 3 counters");
+}
+
+/// Noxious Gearhulk — "If a creature is destroyed this way, you gain life
+/// equal to its toughness": an indestructible target survives, so no life.
+#[test]
+fn noxious_gearhulk_gains_only_when_its_target_is_destroyed() {
+    use crabomination::effect::Effect;
+    use crabomination::game::effects::EffectContext;
+    let def = catalog::noxious_gearhulk();
+    let Effect::MayDo { body, .. } = &def.triggered_abilities[0].effect else { panic!("a may") };
+    let mut g = two_player_game();
+    let src = g.add_card_to_battlefield(0, catalog::noxious_gearhulk());
+    let run = |g: &mut GameState, victim| {
+        let ctx = EffectContext {
+            targets: vec![Target::Permanent(victim)],
+            ..EffectContext::for_ability(src, 0, None)
+        };
+        let life = g.players[0].life;
+        g.resolve_effect(body, &ctx).unwrap();
+        g.players[0].life - life
+    };
+    let myr = g.add_card_to_battlefield(1, catalog::darksteel_myr());
+    assert_eq!(run(&mut g, myr), 0, "indestructible: nothing destroyed this way");
+    assert!(g.battlefield_find(myr).is_some());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    assert_eq!(run(&mut g, bear), 3, "its last-known toughness");
+}
+
+/// Reanimate — 2025-09-19 rulings: the life loss comes after the creature is
+/// on the battlefield (Platinum Emperion's "your life total can't change"
+/// applies to it), and its amount is the graveyard card's mana value.
+#[test]
+fn reanimate_loses_life_after_the_creature_enters() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    let emp = g.add_card_to_graveyard(1, catalog::platinum_emperion());
+    let id = g.add_card_to_hand(0, catalog::reanimate());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    let life = g.players[0].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: Some(Target::Permanent(emp)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("Reanimate castable");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(emp).is_some_and(|c| c.controller == 0), "Emperion is yours");
+    assert_eq!(g.players[0].life, life, "Emperion stops the loss that follows it");
+
+    // A Clone entering as a copy of a 6-drop costs the Clone's 4.
+    g.remove_to_graveyard_with_triggers(emp);
+    let wurm = g.add_card_to_battlefield(1, catalog::craw_wurm());
+    let clone = g.add_card_to_graveyard(0, catalog::clone_card());
+    let id = g.add_card_to_hand(0, catalog::reanimate());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    let life = g.players[0].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: Some(Target::Permanent(clone)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("Reanimate castable");
+    drain_stack(&mut g);
+    let copy = g.battlefield_find(clone).expect("Clone reanimated");
+    assert_eq!(copy.definition.name, g.battlefield_find(wurm).unwrap().definition.name, "it copied the Wurm");
+    assert_eq!(g.players[0].life, life - 4, "the graveyard card's mana value, not the copy's");
+}
+
+/// Garruk's Uprising — CR 603.4 / the 2024-11-08 ruling: with no power-4
+/// creature as it enters, the draw doesn't trigger, even if one arrives
+/// before the trigger would have resolved.
+#[test]
+fn cr_603_4_garruks_uprising_checks_its_if_as_it_triggers() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    let id = g.add_card_to_hand(0, catalog::garruks_uprising());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("Uprising castable");
+    g.perform_action(GameAction::PassPriority).unwrap();
+    g.perform_action(GameAction::PassPriority).unwrap();
+    assert!(g.battlefield_find(id).is_some(), "Uprising resolved");
+    assert!(g.stack.is_empty(), "no draw trigger without a power-4 creature");
+}
+
 /// Teferi's Protection (audit fix): the life-lock drops both loss and
 /// gain this turn, and the spell exiles itself on resolution.
 #[test]
