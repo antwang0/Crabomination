@@ -631,6 +631,13 @@ No seats; 6,366 as before. Ran beside the twenty-sixth (same day; it pushed its 
   side-fixed walk named every permanent you control. `TurnFaceDown` / `TurnFaceDownAs` join
   `permanent_slot_is_hostile`, so Weaver's trigger fill spares the bot's own morphs. (Checked, not changed: a hostile
   optional trigger fan-out already stops at the other side — Eddymurk Crab taps only the opponent's.)
+- ✅ **Graveyard "any number of target" cards:** Iname, Life Aspect (a seated commander — "you may exile it; if you
+  do" now gates on it still being in the graveyard, per the 2021-06-18 ruling, so a commander sent home returns
+  nothing), Nethroi (6 seats) and Reunion of the House (5) with the new `SlotsTotalPowerAtMost` (appended; the power
+  sibling of `SlotsTotalManaValueAtMost`). Engine: the trigger fan-out peels `If { else: Noop }`; the mutate trigger
+  push fills its extra slots (it filled slot 0 only — any multi-target mutate trigger named one target); the bot reads
+  "you may exile it. If you do, …" on a card already in a graveyard as no self-cost (Iname's bot never took it).
+  `Effect::ReturnGraveyardCreaturesUpToTotalPower` is now unused (kept: no encoding churn).
 - ✅ **Stale doc:** Zilortha (Invasion of Ikoria) called its "you may" always taken; the granted
   `AssignsDamageAsThoughUnblocked` asks per blocked attacker (CR 510.1c). Residual-free decks 6,085 → 6,092.
 - Read, not bugs: 30390 / 8 / 662's action cap (the twenty-sixth's Necron loop) is Out of the Tombs replacing Canoptek
