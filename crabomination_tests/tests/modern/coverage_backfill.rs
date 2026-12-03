@@ -53,25 +53,38 @@ fn chalice_of_the_void_counters_matching_mana_value_spell() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == bolt), "bolt countered to graveyard");
 }
 
+/// CR 601.2c — "{X}, {T}: Untap / Tap X target lands" (Candelabra of Tawnos,
+/// Mishra's Helix): X real slots on any seat's lands, and X = 2 with one
+/// target is rejected.
 #[test]
-fn candelabra_of_tawnos_untaps_up_to_x_lands() {
-    let mut g = two_player_game();
-    let cand = g.add_card_to_battlefield(0, catalog::candelabra_of_tawnos());
-    g.clear_sickness(cand);
-    // Two tapped Forests on the battlefield.
-    let f1 = g.add_card_to_battlefield(0, catalog::forest());
-    let f2 = g.add_card_to_battlefield(0, catalog::forest());
-    for id in [f1, f2] {
-        if let Some(c) = g.battlefield.iter_mut().find(|c| c.id == id) { c.tapped = true; }
+fn candelabra_and_helix_take_exactly_x_target_lands() {
+    for (def, start_tapped) in [
+        (catalog::candelabra_of_tawnos as fn() -> _, true),
+        (catalog::mishras_helix as fn() -> _, false),
+    ] {
+        let mut g = two_player_game();
+        let src = g.add_card_to_battlefield(0, def());
+        g.clear_sickness(src);
+        let mine = g.add_card_to_battlefield(0, catalog::forest());
+        let theirs = g.add_card_to_battlefield(1, catalog::island());
+        for id in [mine, theirs] {
+            g.battlefield_find_mut(id).unwrap().tapped = start_tapped;
+        }
+        g.players[0].mana_pool.add_colorless(2);
+        let act = |target, additional_targets| GameAction::ActivateAbility {
+            card_id: src, ability_index: 0, target, additional_targets, x_value: Some(2), mode: None,
+        };
+        assert!(
+            g.perform_action(act(Some(Target::Permanent(mine)), vec![])).is_err(),
+            "X = 2 needs two targets",
+        );
+        g.perform_action(act(Some(Target::Permanent(mine)), vec![Target::Permanent(theirs)]))
+            .expect("two target lands, one an opponent's");
+        drain_stack(&mut g);
+        for id in [mine, theirs] {
+            assert_eq!(g.battlefield_find(id).unwrap().tapped, !start_tapped);
+        }
     }
-    g.players[0].mana_pool.add_colorless(2); // for {X} = 2
-    g.perform_action(GameAction::ActivateAbility {
-        card_id: cand, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: Some(2), mode: None,
-    }).expect("Candelabra activates with X=2");
-    drain_stack(&mut g);
-    assert!([f1, f2].iter().all(|id|
-        g.battlefield.iter().find(|c| c.id == *id).map(|c| !c.tapped).unwrap_or(false)),
-        "both lands untapped by Candelabra");
 }
 
 /// Basking Broodscale is a printed 2/2 with no ETB at all: it adapts for

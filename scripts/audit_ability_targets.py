@@ -61,7 +61,6 @@ REVIEWED = {
     ("Portal Manipulator", "triggered"): "ENGINE_BACKLOG: trigger-time redirect (Commander NEXT rules leads)",
     ("Weaver of Lies", "triggered"): "'any number of target' morphs: all of them (approximation)",
     ("Chong and Lily, Nomads", "triggered"): "'any number of target Sagas you control': all of yours",
-    ("Candelabra of Tawnos", "activated"): "'X target lands': X of your lands (approximation)",
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     **{(n, "spell"): G for n in (
@@ -92,7 +91,6 @@ REVIEWED = {
     ("The Abyss", "triggered"): "C: 'of their choice' destroy",
     ("Oath of Ghouls", "triggered"): "C: OathCatchUp",
     ("Oath of Scholars", "triggered"): "C: OathCatchUp",
-    ("Mishra's Helix", "activated"): "'X target lands': resolution pick",
 }
 
 TARGET = re.compile(r"\btargets?\b(?! you\b)", re.I)

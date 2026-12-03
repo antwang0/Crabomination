@@ -1225,11 +1225,14 @@ pub fn mishras_helix() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[x()]),
             tap_cost: true,
-            effect: Effect::TapUpToValue {
-                count: Value::XFromCost,
-                filter: R::Land,
-                skip_untap: false,
-                exact: true,
+            // CR 601.2c — "X target lands": X real slots (hexproof applies).
+            effect: Effect::TargetsExactlyX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 10,
+                    min_targets: 0,
+                    filter: R::Land,
+                    effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
+                }),
             },
             ..Default::default()
         }],
