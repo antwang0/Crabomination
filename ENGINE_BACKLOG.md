@@ -619,6 +619,63 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-03 (Commander run, `modern_decks` twenty-ninth) — removed targets' LKI, intervening ifs, a kept-mana OOM
+
+No seats; 6,366 as before (Shai-Hulud still `not_legal` on 2026-12-03). Source: a Scryfall rulings pass over the ~150
+most-seated cards (`scripts/rulings.py`; the earlier passes had read four), then the pod smoke test.
+- ✅ **CR 608.2h for a resolution's targets** (`GameState::note_target_lki` at the four battlefield exits — generic move,
+  graveyard, hand, exile — read by `target_lki` in `PowerOf` / `ToughnessOf` / `ManaValueOf`): a removal spell can read
+  its target after removing it. 14 seated cards had sequenced the life change *first* to dodge the missing LKI, so a
+  lifegain trigger or "players can't gain life" on the removed creature saw it (Swords to Plowshares on a Rampaging
+  Ferocidon gained nothing). Now oracle order: Swords, Vendetta, Condemn, Feed the Swarm, Solitude, Terashi's Grasp,
+  Garruk Apex Predator −3, Rashida, Luminate Primordial, Devour in Shadow, Captain Marvel, Ajani Unyielding −2, Emeritus
+  of Truce (SOS). Noxious Gearhulk gains only if the creature was destroyed (`PermanentsDestroyedThisResolution`).
+  Still gain-first (graveyard / hand targets, no LKI involved): Lagonna-Band Storyteller, Healing Technique, Razor
+  Hippogriff, Niambi.
+- ✅ **Reanimate** (844 seats): the life loss follows the creature's arrival (2025-09-19 rulings: Platinum Emperion
+  applies; a lethal loss ends the game before ETBs resolve), at the graveyard card's mana value (`WithX`), so a
+  reanimated Clone copying a 6-drop costs 4.
+- ✅ **CR 603.4 intervening ifs** — `shortcut::intervening_if` lifts a trigger's top-level `If` condition into its
+  fire-time filter too. `scripts/audit_intervening_if.py` (over `dump_cards --trigger-events`) found 195 seated rows.
+  Wrapped: Garruk's Uprising and Knight of the White Orchid (self-ETB, by hand, tested) and 66 step-begins triggers by
+  script (Felidar Sovereign and friends; their conditions are board state at a step start, read in the context Emeria
+  and Land Tax already use). ⚠ **Self-ETB is not safe in bulk:** a scripted pass over 71 self-ETB rows broke Thieving
+  Skydiver (kicker {X}: `SpellWasKicked` + X ≥ 1 read false at fire time) and Thousand-Faced Shadow (ninjutsu's
+  "entered attacking": not yet attacking when the ETB fires) — reverted; wrap those one at a time with a test. OPEN: the
+  7 step rows the script skipped (Ana / Ceta Sanctuary, Callow Jushi, Cunning Bandit, Cryptolith Fragment, Curious
+  Obsession, Tovolar — pushed or helper-built triggers), the self-ETB rows, and attacks (15) / spell cast (11) / dies (7).
+  Seeded-pod goldens moved by actions only (fewer passes over no-op triggers).
+- ✅ **Kept-mana pip ceiling** (pod seed 30520, 7 seats, game 328: a 4.8 GB event vector; pre-existing): Klauth's "mana
+  equal to the total power of attacking creatures" and the `AddManaKeptThisTurn*` helpers sized their per-pip loops
+  from `evaluate_value` × the Mana Reflection multiplier, bypassing `mana_pip_count`; `mana_pips_multiplied` clamps the
+  product to `SCALE_CEILING`.
+- Doc: Commander's Plate with no commander grants no protection (2020-11-10 ruling; the code already did).
+- Read clean in the rulings pass: Jeska's Will / Deflecting Swat / Fierce Guardianship ("any commander"), Exotic Orchard
+  / Fellwar Stone (opponents' Orchards one level down), Urza's Saga's {0}/{1} cost, Esper Sentinel, Mana Drain,
+  Assassin's Trophy, Swan Song, Land Tax, Emeria, War Room.
+- OPEN — **slow lock, not a rules defect**: `--pod-random` seed 30530, 4 seats, game 538 (decks in the sweep log): two
+  surviving seats each control Herald of Eternal Dawn ("you can't lose … your opponents can't win"), libraries empty,
+  p0 at −2.9 M life, 89 Avacyn copies and 243 Angels. Neither seat can ever win while both Heralds stay; the board grows
+  toward the board cap at a few ms an action and more (layers in SBA, PERF's fifteenth candidate). The turn watch's
+  life clamp is positive-only (`fingerprint_head`), but clamping −2.9 M alone wouldn't settle a growing board.
+  Candidate: a "no seat can win" stop when every living seat is under another living seat's "opponents can't win".
+
+## The Commander NEXT's lines as `modern_decks` (twenty-ninth run) found them (moved verbatim, 2026-12-03)
+
+## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown and `scripts/*.py` are safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (16 min cold, 9 warm for an engine-only change); `--bench` reads only `--decks fixed`, so a cube card fix also wants `--a gang --b gang --games 200 --decks cube`. `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`. ⚠ Pods and a compile OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`. Fresh container: install nextest + mold (CLAUDE.md), the cold test build is ~6 min. The foreground tool timeout is 10 min: background anything longer.
+3. **State (2026-12-03, `modern_decks` twenty-eighth, beside the twenty-seventh's Iname / Nethroi tail): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: Library of Leng (10 seats, SOS pool) skips a cost or cleanup discard (2004 ruling: costs aren't effects — every cost / rule discard site calls `discard_card_not_effect`) and its top-of-library move is a per-card may (headless: top only what an opponent made you discard; Nephalia Academy shares the ask); Hama's exiled card is waterbent (`ExiledWithThisCastByWaterbend`, artifacts and creatures tap for {1}; residual-free decks 6,092 → 6,095); Victimize's rulings pinned. Detail: ENGINE_BACKLOG `modern_decks` twenty-eighth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~5-10 min on 3 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>` dumps the board once past action n, `CRAB_POD_TRACE=0` traces every action (stderr; pipe through a timestamping `python3 -c` to find the slow actions). **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** `/proc/<pid>/task/*/comm` names the stuck worker `pod-<first game of its chunk>`; bisect with `--first F --games 40 --threads 1` under `timeout` (4 in parallel), then `gdb -p <pid> -batch -ex "thread apply all bt 25"`.
+5. **Gates at the twenty-eighth's tip:** `--bench` 196,176 / 27.64 / 613.0 / 0 stalls — workload identical, determinism ok; cube 200: 1,598 + 2 draws (as base); sos 200: 1,000 decided (Leng's behavior changed, intended); sweeps 30460 / 30470 + 30480 / 30490 (`CRAB_ANSWER_LOG=strict`) + 30500 × 2..8 × 1,000 (35,000 games) and 1,200 targeted Hama / Leng pods: 0 panics, 0 stalls, ~29 undecided (draws + board caps; 30460/3/697's cap is a legal Second Harvest × 107 Verdant Krakens × Beorn's Hospitality landfall storm); suite 29,940 / 0 / 14 strict; clippy 0 (one `type_complexity` from the total-power budget fixed; 75 min). **Next seed 30520.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-12-02 (Shai-Hulud, twenty-fourth) (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **The copy dedupe now has a key type** (`copy_key::CopyKey`, creatures included): 40-odd sinks dry-run per own permanent (census: a `for … in state.battlefield.iter()` with `accept(` / `would_accept(` / `evaluate_action_outcome(` in `server/`); apply it where a slow-game gdb sample names one, not blind. This run's slowest pod games (~35 s) sample `affected_includes_gated` (PERF's fifteenth candidate, third sighting) — a layers hot path, so a perf run, not a Commander one. 💡 **"No seat can progress" locks** reach the action cap (30370 / 8 / game 145: Omen Machine + empty libraries + Magus of the Moat, 5,163 turns; the twenty-fourth's Platinum Angel lock) because a +1/+1 counter or a life loss keeps CR 104.4's digest moving.
+8. **Reviewed-not-fixed targeting rows** (`audit_ability_targets.py` REVIEWED): the "any number … : all" rows are closed (twenty-seventh). Left: graveyard targets as resolution picks (~30 rows, fizzle-only difference); C-rows (another player's choice) and gift halves are standing approximations.
+9. **Rules leads (prompting-seat or design-heavy):** a name-override layer primitive (Honest Work); the Equipment auto-attach scope (4 seated cards, needs a sim-backed "may attach?"); Portal Manipulator at trigger time; Exchange of Words as a true layer-3 effect; Draugr Necromancer's snow-as-any-type; Blood of the Martyr's per-creature "may"; `LOG_ARMS` is a curated 67 of 118 arms.
+10. **Residual lane:** `scripts/pod_residuals.py --rank` (top rows prompting-seat or exposure-only). Real-play left: Divergent Equation (SOS), Draugr Necromancer (snow-as-any-type has no pip for "colored or snow"; 3 seats), Rootpath Purifier vs Blood Moon (`layers.rs` `CardMatch` has no `GameState`; a hot path), Zaffai (SOS) and Jadzi (cube) frozen, Song of Freyalise. ⚠ `audit_dropped_may.py` is mostly false positives on seated cards (resolvers like `MayExileFromYourGraveyard`, `RevealTopToHandLoseLifeRepeat` carry the choice) — read the def before believing a row. 💡 A rulings pass (`scripts/rulings.py`) over the most-seated cards found Leng; Esper Sentinel, Feed the Swarm, Path of Ancestry, Victimize read clean. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+11. **Ratchets that must read clean** (all at their floors, re-read this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0 / `--other` 0 / `--types` 0, `audit_activation_condition` 0 (dumps: `target/debug/dump_cards --grep ""` / `--pod` / `--ability-targets`). Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest twenty-seventh). Perf (Commander-only, filed): PERF candidates head.
+
 ## FIXED 2026-12-03 (Commander run, `modern_decks` twenty-eighth) — Library of Leng's cost discards and its may
 
 No seats; 6,366 as before. Ran beside the twenty-seventh's Iname / Nethroi / Reunion tail (`1530e34e8`).
