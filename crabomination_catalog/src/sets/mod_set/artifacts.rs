@@ -1726,8 +1726,9 @@ pub fn scrap_trawler() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
+        // Any artifact, not only a creature: `PermanentDied` (a Mind Stone dying counts).
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::Artifact,
