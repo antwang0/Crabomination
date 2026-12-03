@@ -141,7 +141,7 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
-        let n = self.evaluate_value(amount, ctx).max(0) as u32 * self.mana_production_multiplier.max(1);
+        let n = self.mana_pips_multiplied(amount, ctx);
         if n == 0 {
             return Ok(());
         }
@@ -163,10 +163,9 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
-        let n = self.evaluate_value(amount, ctx).max(0) as u32;
-        let mult = self.mana_production_multiplier.max(1);
+        let n = self.mana_pips_multiplied(amount, ctx);
         let legal = [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green];
-        for _ in 0..(n * mult) {
+        for _ in 0..n {
             let color = self.chosen_mana_color(p, &legal, ctx.source);
             // "Spend this mana only to cast spells."
             let only = crate::mana::SpendRestriction::SpellsOnly;
@@ -191,9 +190,8 @@ impl GameState {
         if colors.is_empty() {
             return Ok(());
         }
-        let n = self.evaluate_value(amount, ctx).max(0) as u32;
-        let mult = self.mana_production_multiplier.max(1);
-        for _ in 0..(n * mult) {
+        let n = self.mana_pips_multiplied(amount, ctx);
+        for _ in 0..n {
             let color = self.chosen_mana_color(p, colors, ctx.source);
             self.players[p].mana_pool.add(color, 1);
             self.players[p].kept_mana_this_turn.add(color, 1);
@@ -211,7 +209,7 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
-        let n = (self.evaluate_value(amount, ctx).max(0) as u32) * self.mana_production_multiplier.max(1);
+        let n = self.mana_pips_multiplied(amount, ctx);
         if n == 0 {
             return Ok(());
         }

@@ -15344,9 +15344,8 @@ impl GameState {
             }
             Effect::AddManaKeptThisTurnCount { who, color, amount } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
-                let n = self.mana_pip_count(amount, ctx);
-                let mult = self.mana_production_multiplier.max(1);
-                for _ in 0..(n * mult) {
+                let n = self.mana_pips_multiplied(amount, ctx);
+                for _ in 0..n {
                     self.players[p].mana_pool.add(*color, 1);
                     self.players[p].kept_mana_this_turn.add(*color, 1);
                     events.push(GameEvent::ManaAdded { player: p, color: *color, source: ctx.source });
