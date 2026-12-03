@@ -87,21 +87,27 @@ pub fn animate_dead() -> CardDefinition {
         },
         equipped_bonus: Some(crate::card::EquipBonus { power: -1, ..Default::default() }),
         triggered_abilities: vec![
-            TriggeredAbility {
+            // CR 603.4 — "if it's on the battlefield": gone in response, nothing
+            // returns (2016-06-08 ruling).
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-                effect: Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::TargetFiltered {
-                            slot: 0,
-                            // "Enchant creature card in **a** graveyard" —
-                            // either one, and never a battlefield permanent.
-                            filter: SelectionRequirement::Creature.from_any_graveyard(),
+                effect: Effect::If {
+                    cond: crate::card::Predicate::SourceOnBattlefield,
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: Selector::TargetFiltered {
+                                slot: 0,
+                                // "Enchant creature card in **a** graveyard" —
+                                // either one, and never a battlefield permanent.
+                                filter: SelectionRequirement::Creature.from_any_graveyard(),
+                            },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                         },
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    },
-                    Effect::Attach { what: Selector::This, to: Selector::LastMoved },
-                ]),
-            },
+                        Effect::Attach { what: Selector::This, to: Selector::LastMoved },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::PermanentLeavesBattlefield,

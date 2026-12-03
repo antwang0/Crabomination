@@ -1066,13 +1066,14 @@ pub fn sevinnes_reclamation() -> CardDefinition {
             // spell and may choose a new target for the copy." — **one**
             // copy. It shipped as two, which is the Commander 2019 printing
             // nobody plays; the Oracle text is one.
-            // (Predicate::CastFromGraveyard reads `EffectContext.cast_from_hand`,
-            // which is false for Flashback casts → graveyard cast → copy.)
+            // The stack entry is popped by now, so the copy comes from the
+            // resolution snapshot (`MayCopyThisSpell`); the copy wasn't cast
+            // from a graveyard, so it doesn't copy itself (2019-08-23 ruling).
             Effect::If {
                 cond: Predicate::CastFromGraveyard,
-                then: Box::new(Effect::CopySpell {
-                    what: Selector::This,
-                    count: Value::Const(1),
+                then: Box::new(Effect::MayCopyThisSpell {
+                    who: PlayerRef::You,
+                    cost: crate::effect::ChainCopyCost::Free,
                 }),
                 else_: Box::new(Effect::Noop),
             },

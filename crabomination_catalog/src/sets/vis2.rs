@@ -899,13 +899,18 @@ pub fn necromancy() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::InGraveyard)),
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                },
-                Effect::Attach { what: Selector::This, to: Selector::LastMoved },
-            ])),
+            // CR 603.4 — "if it's on the battlefield".
+            crate::effect::shortcut::intervening_if(etb(Effect::If {
+                cond: crate::card::Predicate::SourceOnBattlefield,
+                then: Box::new(Effect::Seq(vec![
+                    Effect::Move {
+                        what: target_filtered(R::Creature.and(R::InGraveyard)),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
+                    Effect::Attach { what: Selector::This, to: Selector::LastMoved },
+                ])),
+                else_: Box::new(Effect::Noop),
+            })),
             TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::PermanentLeavesBattlefield,

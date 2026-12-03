@@ -267,16 +267,19 @@ fn deep_analysis_draws_two() {
     assert_eq!(g.players[0].hand.len(), hand_before + 1, "cast(-1) + draw(+2) = net +1");
 }
 
+/// Oracle: "create a Food token or a Treasure token" — one, chosen.
 #[test]
-fn tireless_provisioner_creates_treasure_on_landfall() {
-    let mut g = two_player_game();
-    let _prov = g.add_card_to_battlefield(0, catalog::tireless_provisioner());
-    let land_id = g.add_card_to_hand(0, catalog::forest());
-    g.perform_action(GameAction::PlayLand(land_id)).expect("play land");
-    drain_stack(&mut g);
-
-    let treasures: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Treasure").collect();
-    assert!(!treasures.is_empty(), "Treasure token created on landfall");
+fn tireless_provisioner_makes_a_food_or_a_treasure_on_landfall() {
+    for (mode, made) in [(0, "Food"), (1, "Treasure")] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::tireless_provisioner());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(mode)]));
+        let land_id = g.add_card_to_hand(0, catalog::forest());
+        g.perform_action(GameAction::PlayLand(land_id)).expect("play land");
+        drain_stack(&mut g);
+        let names: Vec<_> = g.battlefield.iter().filter(|c| c.is_token).map(|c| c.definition.name).collect();
+        assert_eq!(names, vec![made]);
+    }
 }
 
 #[test]

@@ -1749,6 +1749,36 @@ fn sevinnes_reclamation_returns_low_mv_permanent_from_graveyard() {
     );
 }
 
+/// Oracle + 2019-08-23 ruling: cast from a graveyard, it may copy itself
+/// (the stack entry is gone by then — the copy comes from the resolution
+/// snapshot) and the copy picks a new target; the copy wasn't cast from a
+/// graveyard, so it doesn't copy again.
+#[test]
+fn sevinnes_reclamation_flashback_copies_once_onto_a_new_target() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let elk = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let third = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let id = g.add_card_to_graveyard(0, catalog::sevinnes_reclamation());
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Bool(true),
+        DecisionAnswer::Target(Target::Permanent(elk)),
+        DecisionAnswer::Bool(true),
+        DecisionAnswer::Target(Target::Permanent(third)),
+    ]));
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    g.perform_action(GameAction::CastFlashback {
+        card_id: id, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("flashback {4}{W}");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "the original returned its target");
+    assert!(g.battlefield_find(elk).is_some(), "the copy returned a new target");
+    assert!(g.battlefield_find(third).is_none(), "the copy made no copy of its own");
+}
+
 #[test]
 fn sevinnes_reclamation_rejects_high_mv_target() {
     // MV-cap is 3 — a 4-MV target like Serra Angel should not be a legal target.

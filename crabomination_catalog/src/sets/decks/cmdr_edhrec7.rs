@@ -1010,16 +1010,21 @@ pub fn dance_of_the_dead() -> CardDefinition {
             StaticEffect::PreventUntap { applies_to: danced() },
         )],
         triggered_abilities: vec![
-            TriggeredAbility {
+            // CR 603.4 — "if it's on the battlefield".
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-                effect: Effect::Seq(vec![
-                    Effect::Move {
-                        what: target_filtered(R::Creature.from_any_graveyard()),
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                    },
-                    Effect::Attach { what: Selector::This, to: Selector::LastMoved },
-                ]),
-            },
+                effect: Effect::If {
+                    cond: Predicate::SourceOnBattlefield,
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: target_filtered(R::Creature.from_any_graveyard()),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                        },
+                        Effect::Attach { what: Selector::This, to: Selector::LastMoved },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),
                 effect: Effect::SacrificeSelected { what: danced() },

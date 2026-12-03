@@ -510,10 +510,10 @@ pub fn archmage_emeritus() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![magecraft(Effect::Draw {
+        triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(Effect::Draw {
             who: Selector::You,
             amount: Value::Const(1),
-        })],
+        }))],
         ..Default::default()
     }
 }

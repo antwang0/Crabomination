@@ -12,6 +12,12 @@ use crabomination::TurnStep;
 /// Bolt, then Reverberate copying it: returns how many of `name` seat 0 has.
 fn bolt_and_copy(listener: crabomination::card::CardDefinition, name: &str) -> usize {
     let mut g = two_player_game();
+    bolt_and_copy_into(&mut g, listener);
+    g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == name).count()
+}
+
+/// Seat 0 casts Bolt at seat 1, then Reverberate copying it, beside `listener`.
+fn bolt_and_copy_into(g: &mut GameState, listener: crabomination::card::CardDefinition) {
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
     g.step = TurnStep::PreCombatMain;
@@ -36,9 +42,8 @@ fn bolt_and_copy(listener: crabomination::card::CardDefinition, name: &str) -> u
         x_value: None,
     })
     .expect("Reverberate");
-    drain_stack(&mut g);
+    drain_stack(g);
     assert_eq!(g.players[1].life, 14, "the Bolt and its copy both hit");
-    g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == name).count()
 }
 
 #[test]
@@ -51,6 +56,43 @@ fn cr_707_10_magecraft_fires_for_a_copy() {
 fn cr_707_10_a_cast_trigger_ignores_the_copy() {
     // "Whenever you cast an instant or sorcery spell": the two casts only.
     assert_eq!(bolt_and_copy(catalog::young_pyromancer(), "Elemental"), 2);
+}
+
+/// CR 707.10 — Archmage Emeritus is Magecraft ("cast or copy", 2021-04-16
+/// ruling): Bolt and Reverberate cast, plus the copy, draw three.
+#[test]
+fn cr_707_10_archmage_emeritus_draws_for_a_copy() {
+    let mut g = two_player_game();
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let before = g.players[0].library.len();
+    bolt_and_copy_into(&mut g, catalog::archmage_emeritus());
+    assert_eq!(before - g.players[0].library.len(), 3);
+}
+
+/// CR 305.1 — Emry's "you may cast target artifact card" is no land drop
+/// (2019-10-04 ruling): an artifact land in the graveyard can't be played.
+#[test]
+fn cr_305_1_emry_cannot_play_an_artifact_land() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let emry = g.add_card_to_battlefield(0, catalog::emry_lurker_of_the_loch());
+    g.clear_sickness(emry);
+    let land = g.add_card_to_graveyard(0, catalog::seat_of_the_synod());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: emry,
+        ability_index: 0,
+        target: Some(Target::Permanent(land)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Emry");
+    drain_stack(&mut g);
+    assert!(g.perform_action(GameAction::PlayLand(land)).is_err(), "cast-only permission");
 }
 
 /// CR 603.2 — "Whenever THIS creature becomes the target of a spell or

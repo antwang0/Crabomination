@@ -409,22 +409,23 @@ pub fn guardian_project() -> CardDefinition {
         name: "Guardian Project",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                .with_filter(Predicate::All(vec![
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(
-                            Box::new(SelectionRequirement::IsToken),
-                        )),
-                    },
-                    Predicate::TriggerSourceNameUniqueAmongYourCreatures,
-                ])),
-            effect: Effect::Draw {
-                who: Selector::You,
-                amount: Value::ONE,
+        // CR 603.4 — the name check is made as it enters and again on
+        // resolution (2019-01-25 rulings: killed in response, its own card in
+        // your graveyard shares the name).
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: SelectionRequirement::Creature
+                        .and(SelectionRequirement::Not(Box::new(SelectionRequirement::IsToken))),
+                },
+            ),
+            effect: Effect::If {
+                cond: Predicate::TriggerSourceNameUniqueAmongYourCreatures,
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

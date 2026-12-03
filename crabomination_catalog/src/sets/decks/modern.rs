@@ -18483,10 +18483,9 @@ pub fn carnage_interpreter() -> CardDefinition {
     }
 }
 
-/// Tireless Provisioner — {2}{G} Creature 3/2 Elf Druid.
-/// Whenever a land enters under your control, create a Treasure token.
-///
-/// Landfall → Treasure.
+/// Tireless Provisioner — {2}{G} Creature 3/2 Elf Scout.
+/// Landfall — Whenever a land you control enters, create a Food token or a
+/// Treasure token.
 pub fn tireless_provisioner() -> CardDefinition {
     CardDefinition {
         name: "Tireless Provisioner",
@@ -18500,11 +18499,18 @@ pub fn tireless_provisioner() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
-            effect: Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::Const(1),
-                definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
-            },
+            effect: Effect::ChooseMode(vec![
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::Const(1),
+                    definition: std::sync::Arc::new(crabomination_base::tokens::food_token()),
+                },
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::Const(1),
+                    definition: std::sync::Arc::new(crate::game::effects::treasure_token()),
+                },
+            ]),
         }],
         ..Default::default()
     }
@@ -51147,15 +51153,11 @@ pub fn chord_of_calling() -> CardDefinition {
 }
 
 /// Shadowspear — {1} Legendary Equipment. +1/+1, trample, lifelink; {1}:
-/// creatures your opponents control lose hexproof and indestructible until
+/// permanents your opponents control lose hexproof and indestructible until
 /// end of turn. Equip {2}.
 pub fn shadowspear() -> CardDefinition {
     use crate::card::EquipBonus;
-    let opp_creatures = || {
-        Selector::EachPermanent(
-            SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-        )
-    };
+    let opp_permanents = || Selector::EachPermanent(SelectionRequirement::ControlledByOpponent);
     CardDefinition {
         name: "Shadowspear",
         cost: cost(&[generic(1)]),
@@ -51176,11 +51178,11 @@ pub fn shadowspear() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             effect: Effect::Seq(vec![
                 Effect::LoseKeyword { duration: Duration::EndOfTurn,
-                    what: opp_creatures(),
+                    what: opp_permanents(),
                     keyword: Keyword::Hexproof,
                 },
                 Effect::LoseKeyword { duration: Duration::EndOfTurn,
-                    what: opp_creatures(),
+                    what: opp_permanents(),
                     keyword: Keyword::Indestructible,
                 },
             ]),
@@ -57852,16 +57854,20 @@ pub fn emry_lurker_of_the_loch() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::GrantMayPlay {
-                what: target_filtered(
-                    SelectionRequirement::Artifact.and(SelectionRequirement::InYourGraveyard),
-                ),
-                duration: MayPlayDuration::EndOfThisTurn,
-                to_owner: false,
-                exile_after: false,
-                pay_own_cost: true,
-                any_color: false,
-            },
+            // "cast", not "play": an artifact land can't be played (2019-10-04 ruling).
+            effect: Effect::Seq(vec![
+                Effect::GrantMayPlay {
+                    what: target_filtered(
+                        SelectionRequirement::Artifact.and(SelectionRequirement::InYourGraveyard),
+                    ),
+                    duration: MayPlayDuration::EndOfThisTurn,
+                    to_owner: false,
+                    exile_after: false,
+                    pay_own_cost: true,
+                    any_color: false,
+                },
+                Effect::GrantedCastOnly { what: Selector::Target(0) },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

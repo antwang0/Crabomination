@@ -516,6 +516,15 @@ fn guardian_project_skips_a_repeated_name() {
     assert!(g.players[0].hand.is_empty(), "a Bears is in the graveyard");
     enter(&mut g, catalog::hill_giant());
     assert_eq!(g.players[0].hand.len(), 1);
+    // CR 603.4 — rechecked on resolution (2019-01-25 ruling): a Serra Angel
+    // killed in response is a same-named card in the graveyard, so no card.
+    let angel = g.add_card_to_battlefield(0, catalog::serra_angel());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: angel }]);
+    assert_eq!(g.stack.len(), 1, "unique as it entered");
+    let mut ev = Vec::new();
+    g.destroy_permanent(angel, false, &mut ev);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 1, "no second card");
 }
 
 /// Pteramander — "{1} less to activate for each instant and sorcery card in
