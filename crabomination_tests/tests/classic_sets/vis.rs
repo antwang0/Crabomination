@@ -1676,6 +1676,26 @@ fn animate_dead_attaches_and_reclaims() {
     assert!(g.battlefield_find(dead).is_none());
 }
 
+/// CR 603.4 — "if it's on the battlefield" (2016-06-08 ruling): Animate Dead
+/// destroyed with its enters trigger on the stack returns nothing.
+#[test]
+fn animate_dead_removed_in_response_returns_nothing() {
+    let mut g = two_player_game();
+    let dead = g.add_card_to_graveyard(1, catalog::hill_giant());
+    let aura = g.add_card_to_hand(0, catalog::animate_dead());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, aura, None).expect("cast");
+    g.resolve_top_of_stack().expect("the Aura resolves");
+    assert_eq!(g.stack.len(), 1, "its enters trigger waits");
+    let mut events = Vec::new();
+    g.destroy_permanent(aura, false, &mut events);
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(dead).is_none());
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == dead), "still in the graveyard");
+}
+
 /// Undiscovered Paradise bounces itself as you untap.
 #[test]
 fn undiscovered_paradise_bounces_at_untap() {

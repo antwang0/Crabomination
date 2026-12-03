@@ -1341,6 +1341,8 @@ fn shadowspear_activation_strips_hexproof_and_indestructible_until_eot() {
     let troll = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.battlefield_find_mut(troll).unwrap().granted_keywords_eot.push(Keyword::Hexproof);
     g.battlefield_find_mut(troll).unwrap().granted_keywords_eot.push(Keyword::Indestructible);
+    // "Permanents", not creatures (Oracle; 2020-01-24 ruling): an indestructible artifact too.
+    let ingot = g.add_card_to_battlefield(1, catalog::darksteel_ingot());
     let ability = catalog::shadowspear().activated_abilities[0].effect.clone();
     let ctx = crabomination::game::effects::EffectContext::for_ability(spear, 0, None);
     let _ = g.resolve_effect(&ability, &ctx).unwrap();
@@ -1348,6 +1350,7 @@ fn shadowspear_activation_strips_hexproof_and_indestructible_until_eot() {
     assert!(!c.has_keyword(&Keyword::Hexproof), "hexproof stripped");
     assert!(!c.has_keyword(&Keyword::Indestructible), "indestructible stripped");
     assert!(!c.is_indestructible(), "destroyable for the turn");
+    assert!(!g.battlefield_find(ingot).unwrap().has_keyword(&Keyword::Indestructible), "noncreature too");
 }
 
 #[test]
