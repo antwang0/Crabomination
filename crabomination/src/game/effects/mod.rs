@@ -14933,14 +14933,19 @@ impl GameState {
                     ManaPayload::AnyColorAmongLegendaries => {
                         // Mox Amber — union of colors among legendary
                         // creatures/planeswalkers you control; no mana if none.
-                        use crate::card::Supertype;
+                        // Colors and supertypes are the layer-computed ones.
+                        use crate::card::{CardType, Supertype};
                         let mut legal: Vec<Color> = Vec::new();
-                        for c in self.battlefield.iter().filter(|c| {
-                            c.controller == p
-                                && c.definition.supertypes.contains(&Supertype::Legendary)
-                                && (self.computed_is_creature(c) || self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
-                        }) {
-                            for col in c.definition.printed_colors() {
+                        let ids: Vec<_> = self.battlefield.iter().filter(|c| c.controller == p).map(|c| c.id).collect();
+                        for id in ids {
+                            let Some(cp) = self.computed_permanent(id) else { continue };
+                            if !cp.supertypes().contains(&Supertype::Legendary)
+                                || !(cp.card_types().contains(&CardType::Creature)
+                                    || cp.card_types().contains(&CardType::Planeswalker))
+                            {
+                                continue;
+                            }
+                            for col in cp.colors.iter() {
                                 if !legal.contains(&col) {
                                     legal.push(col);
                                 }
@@ -27624,11 +27629,11 @@ impl GameState {
                 self.look_top_five_dig_for_life(ctx, events, effect);
                 Ok(())
             }
-            Effect::SacrificeAllButOnePerType { who, include_land } => {
-                self.each_player_keeps_one_per_type(who, *include_land, false, ctx, events, effect)
+            Effect::SacrificeAllButOnePerType { who, include_land, every_type } => {
+                self.each_player_keeps_one_per_type(who, *include_land, *every_type, false, ctx, events, effect)
             }
             Effect::SacrificeAllButOnePerTypeYouChoose { who } => {
-                self.each_player_keeps_one_per_type(who, false, true, ctx, events, effect)
+                self.each_player_keeps_one_per_type(who, false, false, true, ctx, events, effect)
             }
 
             Effect::EachPlayerKeepsOneSacrificeRest { who, filter, destroy, bounce } => {

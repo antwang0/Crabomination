@@ -2775,7 +2775,7 @@ fn liliana_dreadhorde_draws_on_death_and_makes_zombies() {
     g.dispatch_triggers_for_events(&death);
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand + 1, "drew on the creature's death");
-    // +1 makes two 2/2 black Zombies.
+    // +1 makes one 2/2 black Zombie (Oracle; it had shipped making two).
     let lili = g.battlefield.iter().find(|c| c.definition.name == "Liliana, Dreadhorde General").unwrap().id;
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
@@ -2783,7 +2783,7 @@ fn liliana_dreadhorde_draws_on_death_and_makes_zombies() {
     g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: lili, ability_index: 0, target: None, x_value: None }).expect("+1");
     drain_stack(&mut g);
     let zombies = g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.name == "Zombie" && c.definition.power == 2).count();
-    assert_eq!(zombies, 2, "two Zombie tokens");
+    assert_eq!(zombies, 1, "one Zombie token");
 }
 
 /// Liliana's −4 makes each player sacrifice two creatures.
@@ -2801,6 +2801,24 @@ fn liliana_dreadhorde_minus_four_sacrifices_two_each() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.is_creature()).count(), 1, "player 0 sacrificed two of three");
     assert_eq!(g.battlefield.iter().filter(|c| c.controller == 1 && c.definition.is_creature()).count(), 1, "player 1 sacrificed two of three");
+}
+
+/// Liliana's −9: "a permanent they control of each permanent type" — lands
+/// included (ruling 2024-01-12), so an opponent keeps one land, one creature.
+#[test]
+fn liliana_dreadhorde_minus_nine_counts_lands() {
+    let mut g = two_player_game();
+    let lili = g.add_card_to_battlefield(0, catalog::liliana_dreadhorde_general());
+    g.battlefield_find_mut(lili).unwrap().add_counters(CounterType::Loyalty, 9);
+    for _ in 0..3 { g.add_card_to_battlefield(1, catalog::forest()); }
+    for _ in 0..2 { g.add_card_to_battlefield(1, catalog::grizzly_bears()); }
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: lili, ability_index: 2, target: None, x_value: None }).expect("-9");
+    drain_stack(&mut g);
+    let left = |name: &str| g.battlefield.iter().filter(|c| c.controller == 1 && c.definition.name == name).count();
+    assert_eq!((left("Forest"), left("Grizzly Bears")), (1, 1));
 }
 
 /// Chandra, Fire Artisan pings when combat damage removes her loyalty.

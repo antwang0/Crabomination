@@ -2248,22 +2248,34 @@ pub fn spark_double() -> CardDefinition {
             // resolution rather than fixed here.
             extra_triggered: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-                effect: Effect::If {
-                    cond: crate::effect::Predicate::EntityMatches {
-                        what: Selector::This,
-                        filter: SelectionRequirement::Planeswalker,
+                // Ruling 2019-05-03: a planeswalker creature (Gideon
+                // Blackblade on your turn) gets both counters.
+                effect: Effect::Seq(vec![
+                    Effect::If {
+                        cond: crate::effect::Predicate::EntityMatches {
+                            what: Selector::This,
+                            filter: SelectionRequirement::Planeswalker,
+                        },
+                        then: Box::new(Effect::AddCounter {
+                            what: Selector::This,
+                            kind: CounterType::Loyalty,
+                            amount: Value::Const(1),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
-                    then: Box::new(Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::Loyalty,
-                        amount: Value::Const(1),
-                    }),
-                    else_: Box::new(Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::Const(1),
-                    }),
-                },
+                    Effect::If {
+                        cond: crate::effect::Predicate::EntityMatches {
+                            what: Selector::This,
+                            filter: SelectionRequirement::Creature,
+                        },
+                        then: Box::new(Effect::AddCounter {
+                            what: Selector::This,
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::Const(1),
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ]),
             }],
             ..Default::default()
         }),

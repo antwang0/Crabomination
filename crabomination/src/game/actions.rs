@@ -3112,7 +3112,7 @@ fn self_cost_reduction_from_card(
         let greatest = state
             .battlefield
             .iter()
-            .filter(|c| c.controller == caster && c.definition.is_creature())
+            .filter(|c| c.controller == caster && state.computed_is_creature(c))
             .map(|c| state.effective_power_on(c).max(0) as u32)
             .max()
             .unwrap_or(0);
@@ -3122,7 +3122,8 @@ fn self_cost_reduction_from_card(
         let total: u32 = state
             .battlefield
             .iter()
-            .filter(|c| c.controller == caster && c.definition.is_creature())
+            // Computed types: an animated manland counts (Ghalta).
+            .filter(|c| c.controller == caster && state.computed_is_creature(c))
             // A power saturates at `i32::MAX`, so a board of two such
             // creatures overflows a plain `sum()`.
             .fold(0u32, |a, c| a.saturating_add(state.effective_power_on(c).max(0) as u32));

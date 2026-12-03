@@ -4,7 +4,7 @@
 //! `Predicate::TriggerObjectIsChosenType` event gate. Tests in
 //! `tests/recent84.rs`.
 
-use crate::card::{CardDefinition, CardType, CounterType, StaticAbility, StaticEffect};
+use crate::card::{CardDefinition, CardType, CounterType, SelectionRequirement, StaticAbility, StaticEffect};
 use crate::effect::shortcut::draw;
 use crate::effect::{
     Effect, EventKind, EventScope, EventSpec, Predicate, Selector, TriggeredAbility, Value,
@@ -31,8 +31,12 @@ pub fn kindred_discovery() -> CardDefinition {
         as_enters_effect: Some(choose_type()),
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                    .with_filter(of_chosen_type()),
+                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
+                    Predicate::All(vec![
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::Creature },
+                        of_chosen_type(),
+                    ]),
+                ),
                 effect: draw(1),
             },
             TriggeredAbility {

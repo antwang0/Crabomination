@@ -642,13 +642,12 @@ pub fn selvala_heart_of_the_wilds() -> CardDefinition {
                     filter: R::Creature.and(R::OtherThanSource),
                 }),
             // "may draw a card if its power is greater …" is checked as the
-            // ability resolves, not as it triggers (2016-08-23 ruling).
-            // ⚠ `HasGreatestPowerAmongAllCreatures` lets a tie through; the
-            // ruling's tie draws nothing.
+            // ability resolves, not as it triggers (2016-08-23 ruling); a tie
+            // draws nothing (strict).
             effect: Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::HasGreatestPowerAmongAllCreatures,
+                    filter: R::HasGreaterPowerThanEachOtherCreature,
                 },
                 then: Box::new(Effect::MayDoBy {
                     who: PlayerRef::Triggerer,

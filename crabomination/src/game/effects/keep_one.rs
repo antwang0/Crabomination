@@ -259,7 +259,7 @@ impl GameState {
     /// keep: by that player, or (Tragic Arrogance, `you_choose`) by the
     /// resolving controller. A permanent of two types may be chosen as both
     /// (the 2015/2016 rulings); lands are never chosen nor sacrificed unless
-    /// `include_land` (Cataclysm). Every other permanent of theirs goes at
+    /// `include_land` (Cataclysm) or `every_type` (all six permanent types). Every other permanent of theirs goes at
     /// once (CR 608.2c). Headless: a chooser keeps its own highest mana value
     /// of each type, a fresh permanent where it can; it spares an opponent's
     /// lowest, reusing one already spared where it can.
@@ -267,13 +267,25 @@ impl GameState {
         &mut self,
         who: &Selector,
         include_land: bool,
+        every_type: bool,
         you_choose: bool,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
         effect: &Effect,
     ) -> Result<(), GameError> {
         use crate::card::CardType;
-        let types: &[CardType] = if include_land {
+        // CR 110.4 — every permanent type (Liliana, Dreadhorde General).
+        let include_land = include_land || every_type;
+        let types: &[CardType] = if every_type {
+            &[
+                CardType::Artifact,
+                CardType::Battle,
+                CardType::Creature,
+                CardType::Enchantment,
+                CardType::Land,
+                CardType::Planeswalker,
+            ]
+        } else if include_land {
             &[CardType::Artifact, CardType::Creature, CardType::Enchantment, CardType::Land]
         } else {
             &[CardType::Artifact, CardType::Creature, CardType::Enchantment, CardType::Planeswalker]

@@ -5339,7 +5339,7 @@ pub fn liliana_dreadhorde_general() -> CardDefinition {
                 loyalty_cost: 1,
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
-                    count: Value::Const(2),
+                    count: Value::ONE,
                     definition: std::sync::Arc::new(zombie()),
                 },
                 ..Default::default()
@@ -5355,9 +5355,11 @@ pub fn liliana_dreadhorde_general() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -9,
+                // Ruling 2024-01-12: every permanent type, lands included.
                 effect: Effect::SacrificeAllButOnePerType {
                     who: Selector::Player(PlayerRef::EachOpponent),
-                    include_land: false,
+                    include_land: true,
+                    every_type: true,
                 },
                 ..Default::default()
             },

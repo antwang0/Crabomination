@@ -4455,6 +4455,9 @@ pub enum SelectionRequirement {
     /// other creature's (any controller). Ties pass. Gates Getaway Glamer's
     /// "destroy target creature if no other creature has greater power."
     HasGreatestPowerAmongAllCreatures,
+    /// "its power is greater than each other creature's power" (Selvala,
+    /// Heart of the Wilds): the strict form — a tie fails (2014-05-29 ruling).
+    HasGreaterPowerThanEachOtherCreature,
     /// The candidate matches `inner` and no other battlefield permanent
     /// matching `inner` has greater computed power, across controllers —
     /// "the greatest power among creatures your opponents control"

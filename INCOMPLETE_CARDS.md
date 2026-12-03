@@ -312,7 +312,7 @@ commit sources off the Equipment does not count as the creature's.
 
 ### 8. No copy-token / "you may choose new targets on the copy" primitive
 Quandrix Snapcaster · Prismari Maestro · Echocasting Symposium · Lorehold Tomb Robber ·
-Spark Double (no planeswalker-copy) · Prismari, the Inspiration · Mirror Image (legendary-strip).
+Prismari, the Inspiration · Mirror Image (legendary-strip).
 
 ### 9. No type/color rewrite on existing permanents (layers 4–5)
 **Largely solved** — `Effect::BecomeCreatureType` (one-shot layer-4 set-types) +
@@ -540,6 +540,36 @@ Pyromaster's +1 (slot 1, now "that player's" creature — the +1 couldn't activa
 Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Entrancer and Diregraf Scavenger —
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
+
+## Rulings pass over pod seat ranks 451-650 (2026-12-03, `modern_decks` thirty-first)
+
+Five read-only agents, 200 cards. Fixed (tests in `modern::rulings_pass`, Liliana in `classic_sets::war`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Aetherflux Reservoir | every player's spells (`StormCount`+1) | spells **you've** cast |
+| Gemstone Caverns | luck counter removed on first use | the counter stays; every tap is any color |
+| Vanquisher's Banner / Kindred Discovery | any spell / permanent of the type | **creature** spell / creature |
+| Bolas's Citadel | ten *other* permanents | may sacrifice itself (2019-05-03) |
+| Ghalta, Primal Hunger (and the greatest-power reducer) | printed creatures | computed (animated manlands) |
+| Spark Double | one counter on a planeswalker creature | both (2019-05-03) |
+| Nettlecyst | Germ token typed Phyrexian only | Phyrexian Germ |
+| Liliana, Dreadhorde General | +1 two Zombies; −9 kept every land | one; every permanent type incl. lands (`every_type`) |
+| Secret Rendezvous | any target player | target opponent |
+| Kenrith's Transformation | kept other card types | Creature only |
+| Jace, Wielder of Mysteries | +1 no draw; −8 no win check | both |
+| Thassa's Oracle | all X back on top | up to one on top, rest bottomed at random |
+| Birgi, God of Storytelling | {R} emptied at step end | kept until end of turn |
+| Selvala, Heart of the Wilds | ties drew | strictly greater (new `R::HasGreaterPowerThanEachOtherCreature`) |
+| Curiosity / Keen Sense / Ophidian Eye | the host's controller's trigger | the Aura's (CR 603.3a) |
+| Mox Amber | printed colors / supertypes | computed |
+
+Residue (🟡, not fixed): **Birgi** — "creatures can boast twice" missing (no boast-count primitive). **Chandra, Torch
+of Defiance** first +1 — the exiled card stays castable all turn and the 2 damage waits for the end step (ruling
+2026-08-21: cast during resolution or take 2 now). **Cut a Deal** — draws per opponent, not per opponent who drew.
+**Gitaxian Probe** — opponent-only target (self is legal; matters only under hexproof opponents). **The Fire Crystal**
+— the token copy gets haste of its own (harmless while the Crystal stays). **Selvala** — the power check isn't
+rechecked on resolution (the ruling compares then, with LKI).
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 

@@ -258,8 +258,9 @@ pub fn secret_rendezvous() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(3),
             },
+            // "target opponent" — not yourself.
             Effect::Draw {
-                who: Selector::Player(PlayerRef::Target(0)),
+                who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(3),
             },
         ]),
