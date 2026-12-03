@@ -131,15 +131,29 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
                 vec![None]
             };
             let mut probes = 0;
-            for x in xs {
+            // Every X past an "X target …" ability's legal-target count is the
+            // same activation ([`aim_x_activation`]).
+            let mut last_x: Option<u32> = None;
+            for mut x in xs {
                 if probes == if exact_x { 6 } else { 3 } {
                     break;
                 }
                 let (target, additional_targets) = if ab.effect.requires_target() {
-                    match state.auto_targets_for_effect_all_slots_x(&ab.effect, seat, None, false, Some(card.id), x) {
-                        (Some(t), extra) => (Some(t), extra),
-                        (None, _) => continue,
+                    let aimed = match x {
+                        Some(want) => aim_x_activation(state, seat, card.id, &ab.effect, want).map(|(n, t, extra)| {
+                            x = Some(n);
+                            (t, extra)
+                        }),
+                        None => match state.auto_targets_for_effect_all_slots_x(&ab.effect, seat, None, false, Some(card.id), None) {
+                            (Some(t), extra) => Some((t, extra)),
+                            (None, _) => None,
+                        },
+                    };
+                    let Some((t, extra)) = aimed else { continue };
+                    if x.is_some() && std::mem::replace(&mut last_x, x) == x {
+                        continue;
                     }
+                    (Some(t), extra)
                 } else {
                     (None, Vec::new())
                 };
@@ -214,6 +228,21 @@ pub(super) fn ability_is_temporary(e: &Effect) -> bool {
     }
 }
 
+/// Slots for an `{X}` activation asked at `want`. "X target …" (CR 601.2c,
+/// `TargetsExactlyX`) needs exactly X targets, so X becomes the count the fill
+/// found: X = 6 over two legal lands was a rejected activation (Orcish Settlers).
+pub(super) fn aim_x_activation(
+    state: &GameState,
+    seat: usize,
+    source: crate::card::CardId,
+    effect: &Effect,
+    want: u32,
+) -> Option<(u32, Target, Vec<Target>)> {
+    let (t, extra) = state.auto_targets_for_effect_all_slots_x(effect, seat, None, false, Some(source), Some(want));
+    let x = if matches!(effect, Effect::TargetsExactlyX { .. }) { 1 + extra.len() as u32 } else { want };
+    Some((x, t?, extra))
+}
+
 /// A sweep whose filter reads the ability's X ("destroy each nonland permanent
 /// with mana value X").
 fn sweeps_by_x(e: &Effect) -> bool {
@@ -250,6 +279,30 @@ mod tests {
             "got {got:?}"
         );
         let _ = bears;
+    }
+
+    /// CR 601.2c — "{X}{X}{R}, {T}, sacrifice: destroy X target lands"
+    /// (Orcish Settlers): asked at X = 6 with two lands on the board, the aim
+    /// pays X = 2 and the activation is legal.
+    #[test]
+    fn exactly_x_activation_pays_for_the_targets_it_found() {
+        let mut g = crate::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PostCombatMain;
+        g.priority.player_with_priority = 0;
+        let settlers = g.add_card_to_battlefield(0, crate::catalog::orcish_settlers());
+        g.clear_sickness(settlers);
+        g.add_card_to_battlefield(1, crate::catalog::forest());
+        g.add_card_to_battlefield(2, crate::catalog::island());
+        g.players[0].mana_pool.add(crate::mana::Color::Red, 1);
+        g.players[0].mana_pool.add_colorless(12);
+        let effect = g.battlefield_find(settlers).unwrap().definition.activated_abilities[0].effect.clone();
+        let (x, target, additional_targets) = aim_x_activation(&g, 0, settlers, &effect, 6).expect("aimed");
+        assert_eq!((x, additional_targets.len()), (2, 1));
+        let action = GameAction::ActivateAbility {
+            card_id: settlers, ability_index: 0, target: Some(target), additional_targets, x_value: Some(x), mode: None,
+        };
+        assert!(g.accept(action).is_some(), "X = 2 over the two lands is legal");
     }
 
     /// The Echoverse Fulcrum's "{5}, {T}, exile it: destroy all creatures"
