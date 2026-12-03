@@ -7292,6 +7292,18 @@ fn cr_614_16_winding_constrictor_boosts_poison() {
     assert_eq!(g.players[1].poison_counters, 6, "AddCounter path also boosts: +3 more");
 }
 
+/// CR 614.16 — Doubling Season doubles counters put "on a permanent you
+/// control": poison its controller gets is not doubled.
+#[test]
+fn cr_614_16_doubling_season_does_not_double_poison() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::doubling_season());
+    let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+    g.resolve_effect(&Effect::AddPoison { who: Selector::Player(PlayerRef::Seat(1)), amount: Value::Const(2) }, &ctx).unwrap();
+    assert_eq!(g.players[1].poison_counters, 2);
+}
+
 /// CR 614.16 — Winding Constrictor's permanent half reads "an artifact or
 /// creature you control": a noncreature artifact gets that many plus one,
 /// both from an effect and as it enters with counters (CR 614.1c); a land
