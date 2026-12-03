@@ -3150,7 +3150,7 @@ pods             --pod-random 30360..30363 (13c842081), 30430 / 30440 / 30450 (f
                  games): 0 panics, 0 stalls, 21 undecided (13 draws, 7 board caps, 1 action cap); blocks 5-11 / 11-32 /
                  17-28 / 28-55 / 40-96 / 58-85 / 74-108 s by seats
 suite            29,935 / 0 / 14 (CRAB_ANSWER_LOG=strict, precon pod test excluded), 483 s
-clippy           CLIPPY_PENDING
+clippy           --workspace --exclude crabomination_client --all-targets -j 3: 0 warnings, 106 min (at f01ba5dcc)
 ```
 
 ### 2026-12-03 (Commander run, `modern_decks` twenty-sixth) — guardrail; an X-target aim, gift player slots, a creature-copy dedupe
