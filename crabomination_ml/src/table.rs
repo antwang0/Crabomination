@@ -1107,7 +1107,11 @@ mod tests {
         };
         let train: Vec<TableRow> = (0..256).map(|_| make(&mut rng)).collect();
         let held: Vec<TableRow> = (0..64).map(|_| make(&mut rng)).collect();
+        // The init draw is per-process entropy on CPU unless reseeded: this
+        // test failed at 0.31 recall under a loaded suite (twenty-fifth run).
+        let _guard = crate::tests::TRAIN_SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let mut t = TableTrainer::new(&cfg, 1e-2).expect("trainer");
+        crate::tests::reseed_params(&t.varmap, &t.dev, 17);
         let refs: Vec<&TableRow> = train.iter().collect();
         for _ in 0..100 {
             for chunk in refs.chunks(64) {
