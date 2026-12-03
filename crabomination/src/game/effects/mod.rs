@@ -48228,13 +48228,16 @@ impl GameState {
             .battlefield
             .iter()
             .map(|c| {
+                // CR 701.34a — a chosen permanent gets one more of *each* kind
+                // it has (2023-02-04 ruling), so the choice is per permanent:
+                // take it when more of its kinds are wanted than not.
                 let friendly = c.controller == proliferating;
                 let kinds: Vec<CounterType> = c.counters.iter()
-                    .filter(|(_, n)| **n > 0)
-                    .filter(|(k, _)| !k.is_designation() && proliferate_wants(**k, friendly))
+                    .filter(|(k, n)| **n > 0 && !k.is_designation())
                     .map(|(k, _)| *k)
                     .collect();
-                (c.id, kinds)
+                let wanted = kinds.iter().filter(|k| proliferate_wants(**k, friendly)).count();
+                (c.id, if 2 * wanted > kinds.len() { kinds } else { Vec::new() })
             })
             .filter(|(_, kinds)| !kinds.is_empty())
             .collect();
