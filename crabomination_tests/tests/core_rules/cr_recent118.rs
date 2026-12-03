@@ -1935,6 +1935,23 @@ fn a_saturated_mana_amount_makes_a_bounded_pool() {
     assert!(events.len() <= 10_001);
 }
 
+/// Regression (7-seat `--pod-random` seed 30520, game 328: a 4.8 GB
+/// allocation): Klauth's "mana equal to the total power of attacking creatures"
+/// and the other kept-mana adders skipped `mana_pip_count`; under Mana
+/// Reflection the multiplier joins the same ceiling.
+#[test]
+fn a_saturated_kept_mana_amount_makes_a_bounded_pool() {
+    let mut g = main_phase();
+    let klauth = g.add_card_to_battlefield(0, catalog::klauth_unrivaled_ancient());
+    let body = catalog::klauth_unrivaled_ancient().triggered_abilities[0].effect.clone();
+    let Effect::AddManaKeptThisTurnAnyColors { who, .. } = body else { panic!("Klauth's attack trigger") };
+    let eff = Effect::AddManaKeptThisTurnAnyColors { who, amount: crabomination::effect::Value::Const(i32::MAX) };
+    let events = g.resolve_effect(&eff, &EffectContext::for_ability(klauth, 0, None)).expect("resolves");
+    let total = g.players[0].mana_pool.restricted_total();
+    assert!(total > 0 && total <= 10_000, "{total}");
+    assert!(events.len() <= 10_001);
+}
+
 /// CR 702.139 — Revolt's "a permanent left the battlefield under your control
 /// this turn" sees a bounce through the generic move route (Unsummon), not
 /// only the dedicated hand / graveyard / exile funnels; so does the creature

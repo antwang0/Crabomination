@@ -15,4 +15,14 @@ impl GameState {
     pub(crate) fn mana_pip_count(&self, v: &Value, ctx: &EffectContext) -> u32 {
         self.evaluate_value(v, ctx).clamp(0, crate::player::SCALE_CEILING) as u32
     }
+
+    /// [`Self::mana_pip_count`] times the mana-production multiplier (CR
+    /// 701.10f — Mana Reflection), held to the same ceiling: Klauth's "mana
+    /// equal to the total power of attacking creatures" walked one pip at a
+    /// time past it (a 4.8 GB event vector, pod seed 30520, 7 seats, game 328).
+    pub(crate) fn mana_pips_multiplied(&self, v: &Value, ctx: &EffectContext) -> u32 {
+        self.mana_pip_count(v, ctx)
+            .saturating_mul(self.mana_production_multiplier.max(1))
+            .min(crate::player::SCALE_CEILING as u32)
+    }
 }
