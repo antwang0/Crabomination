@@ -3488,6 +3488,7 @@ impl GameState {
             clear_scratch!(self.cards_sacrificed_this_resolution);
             clear_scratch!(self.first_sacrificed_types);
             clear_scratch!(self.sacrificed_lki_this_resolution);
+            clear_scratch!(self.target_lki_this_resolution);
             clear_opt_scratch!(self.named_card_this_resolution);
             clear_opt_scratch!(self.token_replacement_pick);
             clear_opt_scratch!(self.mirrormind_active);

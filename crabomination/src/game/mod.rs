@@ -2735,6 +2735,12 @@ pub struct ResolutionScratch {
     /// Archfiend) still count after a later seat was asked.
     #[serde(skip)]
     pub(crate) sacrificed_lki_this_resolution: Vec<CardInstance>,
+    /// CR 608.2h — each of this resolution's targets that left the
+    /// battlefield during it, as it last existed: "exile target creature; its
+    /// controller gains life equal to its power" (Swords to Plowshares) reads
+    /// the exiled creature's last-known power. Stashed by `note_target_lki`.
+    #[serde(skip)]
+    pub(crate) target_lki_this_resolution: Vec<CardInstance>,
     /// A sacrificed TOKEN's creature types and changeling, beside its id
     /// (CR 608.2h): it is gone by the time a cost-paid spell resolves
     /// (Endemic Plague). A nontoken is still read from its graveyard, so only
@@ -18761,6 +18767,28 @@ impl GameState {
     /// object being read as LKI (the resolving trigger's source or its dead
     /// subject) and is off the battlefield. Backs `Value::PowerOf`/`ToughnessOf`
     /// of a just-died creature.
+    /// CR 608.2h — stash `id`'s last-known information if it is one of the
+    /// resolving item's targets and is about to leave the battlefield.
+    pub(crate) fn note_target_lki(&mut self, id: CardId) {
+        if !self.scratch.resolution_targets.contains(&id)
+            || self.scratch.target_lki_this_resolution.iter().any(|c| c.id == id)
+        {
+            return;
+        }
+        if let Some(snap) = self.battlefield_find(id).map(|c| self.lki_clone(c)) {
+            self.scratch.target_lki_this_resolution.push(snap);
+        }
+    }
+
+    /// The last-known form of a resolution target that has left the
+    /// battlefield (`note_target_lki`); `None` while it is still there.
+    pub(crate) fn target_lki(&self, cid: CardId) -> Option<&CardInstance> {
+        if self.scratch.target_lki_this_resolution.is_empty() || self.battlefield_find(cid).is_some() {
+            return None;
+        }
+        self.scratch.target_lki_this_resolution.iter().find(|c| c.id == cid)
+    }
+
     pub(crate) fn lki_snapshot(&self, cid: CardId) -> Option<&CardInstance> {
         if self.battlefield_find(cid).is_some() {
             return None;

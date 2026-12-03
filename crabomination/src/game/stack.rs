@@ -9015,6 +9015,7 @@ impl GameState {
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
+        self.note_target_lki(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
             self.remove_from_combat(id);
@@ -9349,6 +9350,7 @@ impl GameState {
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
+        self.note_target_lki(id);
         let Some(mut card) = self.battlefield.take_by_id(id) else {
             return events;
         };
@@ -9396,6 +9398,7 @@ impl GameState {
         // A creature leaving, read before it goes (CR 608.2h last-known
         // information): an animated land counts (Tale of Momo).
         let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
+        self.note_target_lki(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             // CR 400.7 / 607 — the permanent's old exile links (a card cast
             // out of an exile pile) are not the new exile's.
