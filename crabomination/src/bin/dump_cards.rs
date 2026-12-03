@@ -505,6 +505,22 @@ fn main() {
         }
         return;
     }
+    // `--trigger-events`: `name\ttriggeredI\tDebug(event)\tDebug(effect)` —
+    // the event carries the fire-time filter (CR 603.4 intervening "if":
+    // `scripts/audit_intervening_if.py`).
+    if args.iter().any(|a| a == "--trigger-events") {
+        let mut seen: HashSet<String> = HashSet::default();
+        for factory in factories {
+            let def = factory();
+            if !seen.insert(def.name.to_string()) {
+                continue;
+            }
+            for (i, t) in def.triggered_abilities.iter().enumerate() {
+                println!("{}\ttriggered{i}\t{:?}\t{:?}", def.name, t.event, t.effect);
+            }
+        }
+        return;
+    }
     // `--activated`: `name\tindex\ttap\tuntap\tsac\tsorcery\tonce\tlife\tmv`
     // per printed activated ability (the card's own, not a token's) —
     // `scripts/audit_activated_costs.py` reads the cost flags against the oracle.
