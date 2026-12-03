@@ -6515,6 +6515,17 @@ fn is_sacrifice_then_payoff(body: &Effect) -> bool {
         )
 }
 
+/// `[exile this, payoff…]` (through an `If` gate): the payoff, else `None`.
+fn self_exile_then_payoff(body: &Effect) -> Option<&[Effect]> {
+    use crate::effect::{Selector, ZoneDest};
+    match body {
+        Effect::If { then, else_, .. } if matches!(**else_, Effect::Noop) => self_exile_then_payoff(then),
+        Effect::Seq(v) if v.len() > 1
+            && matches!(v[0], Effect::Move { what: Selector::This, to: ZoneDest::Exile }) => Some(&v[1..]),
+        _ => None,
+    }
+}
+
 /// Does `seat` have a permanent it can feed a sacrifice payoff without giving
 /// up the payoff's own source — a token, or more than one creature?
 fn sacrifice_fodder_available(state: &GameState, seat: usize) -> bool {
@@ -6826,6 +6837,13 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     // token is a clean win. Read off the body's shape, not off the prompt:
     // the branch used to be `description.starts_with("Exploit")`, one rename
     // away from silently reverting every exploiter to a blanket decline.
+    // "You may exile it. If you do, …" on a card already in a graveyard (Iname,
+    // Life Aspect's death trigger) spends a dead card, not a permanent.
+    if let Some(rest) = body.and_then(self_exile_then_payoff)
+        && state.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == source))
+    {
+        return !rest.iter().any(effect_imposes_self_cost);
+    }
     if body.is_some_and(is_sacrifice_then_payoff) {
         if let Some(ctrl) = state.battlefield.find_by_id(source).map(|c| c.controller) {
             return sacrifice_fodder_available(state, ctrl);

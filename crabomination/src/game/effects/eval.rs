@@ -5034,6 +5034,23 @@ impl GameState {
         mv(target).saturating_add(others) <= cap
     }
 
+    /// [`Self::slots_total_mana_value_ok`] over power: a permanent's computed
+    /// power, a card elsewhere its printed power (negative counts as 0).
+    pub(crate) fn slots_total_power_ok(&self, cap: u32, target: &Target, slots: &[Option<Target>]) -> bool {
+        let others = slots.iter().flatten().filter(|t| *t != target).map(|t| self.slot_power(t)).fold(0u32, u32::saturating_add);
+        self.slot_power(target).saturating_add(others) <= cap
+    }
+
+    /// A target's power for a total-power budget.
+    pub(crate) fn slot_power(&self, t: &Target) -> u32 {
+        let Target::Permanent(id) = t else { return 0 };
+        let p = match self.computed_permanent(*id) {
+            Some(cp) => cp.power,
+            None => self.find_card_anywhere(*id).map_or(0, |c| c.definition.power),
+        };
+        p.max(0) as u32
+    }
+
     pub(crate) fn cross_slot_targets_ok(
         &self,
         req: &SelectionRequirement,
@@ -5047,6 +5064,7 @@ impl GameState {
                     && self.cross_slot_targets_ok(b, target, slots)
             }
             R::SlotsTotalManaValueAtMost(cap) => self.slots_total_mana_value_ok(*cap, target, slots),
+            R::SlotsTotalPowerAtMost(cap) => self.slots_total_power_ok(*cap, target, slots),
             R::TargetsTakeDistinctTypeSlots(types) => self.targets_take_distinct_type_slots(types, target, slots),
             // No source here: the X form is concretized by every caller
             // that has one (`resolve_x`); unresolved, only its own MV counts.
@@ -5994,6 +6012,7 @@ impl GameState {
             R::SlotsTotalManaValueAtMost(cap) => {
                 self.slots_total_mana_value_ok(*cap, target, &self.target_slots_scratch)
             }
+            R::SlotsTotalPowerAtMost(cap) => self.slots_total_power_ok(*cap, target, &self.target_slots_scratch),
             R::TargetsTakeDistinctTypeSlots(types) => {
                 self.targets_take_distinct_type_slots(types, target, &self.target_slots_scratch)
             }
@@ -7839,6 +7858,7 @@ impl GameState {
             R::Any => true,
             // No slots in scope: the candidate's own mana value is the floor.
             R::SlotsTotalManaValueAtMost(cap) => card.definition.cost.cmc() <= *cap,
+            R::SlotsTotalPowerAtMost(cap) => card.definition.power.max(0) as u32 <= *cap,
             R::SlotsTotalManaValueAtMostX => false,
             // No slots in scope: the card alone takes a type it has.
             R::TargetsTakeDistinctTypeSlots(types) => types.iter().any(|t| card.definition.card_types.contains(t)),

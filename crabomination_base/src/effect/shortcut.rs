@@ -741,6 +741,22 @@ pub fn evolve_then(rider: Effect) -> TriggeredAbility {
     t
 }
 
+/// CR 601.2c — "return any number of target creature cards with total power
+/// `cap` or less from your graveyard to the battlefield" (Reunion of the House,
+/// Nethroi).
+pub fn return_targets_total_power(cap: u32) -> Effect {
+    use crate::card::SelectionRequirement as R;
+    Effect::ApplyToTargets {
+        max_targets: 16,
+        min_targets: 0,
+        filter: R::Creature.and(R::InYourGraveyard).and(R::SlotsTotalPowerAtMost(cap)),
+        effect: Box::new(Effect::Move {
+            what: Selector::Target(0),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+        }),
+    }
+}
+
 /// "Whenever [event], you may [body]. Do this only once each turn." The use
 /// is spent when the "may" is taken, not when the trigger fires — a declined
 /// copy leaves the turn's one for a later trigger (Donal, Ondu Spiritdancer,
