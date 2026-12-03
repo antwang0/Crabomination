@@ -3708,6 +3708,21 @@ impl Effect {
         }
     }
 
+    /// Is `slot` one of "return any number of target permanents you control to
+    /// their owners' hands" (Paradoxical Outcome)? The auto-picker fills it with
+    /// cheap permanents only: recasting is the price of each return.
+    pub fn slot_bounces_own_to_hand(&self, slot: u8, mode: Option<usize>) -> bool {
+        fn returns_target(e: &Effect) -> bool {
+            match e {
+                Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(_) } => true,
+                Effect::Seq(v) => v.iter().any(returns_target),
+                _ => false,
+            }
+        }
+        matches!(self.slot_owner(slot, mode), Some(Effect::ApplyToTargets { max_targets, filter, effect, .. })
+            if *max_targets > 1 && filter.excludes_opponents_side() && returns_target(effect))
+    }
+
     /// Is player slot `slot` a gift — the named player may take a free copy of
     /// a spell (Parnesse), or each of "any number of target players" searches
     /// for a land, gains life or draws (Turtle Tracks, Hunters' Feast)? An

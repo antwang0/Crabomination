@@ -1342,6 +1342,9 @@ impl GameState {
                     // nothing when the opponent has no nonland permanent.
                     let optional =
                         slot >= eff.min_targets_in_mode(mode).unwrap_or(u8::MAX);
+                    // "Return any number of target permanents you control"
+                    // (Paradoxical Outcome): only what is cheap to recast.
+                    let cheap_only = optional && eff.slot_bounces_own_to_hand(slot, mode);
                     // Within a rank, the biggest body wins.
                     // A plain loop, not a `filter().filter().map().min()` chain, which
                     // pays adapter forwarding per permanent per slot (PERF (-78)'s test
@@ -1350,6 +1353,7 @@ impl GameState {
                     for c in self.battlefield.iter() {
                         if already_picked.contains(&c.id)
                             || (per_opponent && picked_controllers.contains(&c.controller))
+                            || (cheap_only && c.definition.cost.cmc() > 2)
                             || !is_legal_bf(c)
                         {
                             continue;
