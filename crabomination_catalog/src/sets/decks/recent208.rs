@@ -83,7 +83,7 @@ pub fn storm_fleet_spy() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
@@ -92,7 +92,7 @@ pub fn storm_fleet_spy() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

@@ -97,7 +97,7 @@ pub fn ash_party_crasher() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::CelebrationActive {
                 who: PlayerRef::You,
             },
@@ -107,7 +107,7 @@ pub fn ash_party_crasher() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

@@ -328,7 +328,7 @@ pub fn moraug_fury_of_akoum() -> CardDefinition {
             description: "Each creature you control gets +1/+0 for each time it has attacked this turn.",
             effect: StaticEffect::PumpPowerPerTimesAttackedThisTurn { applies_to: yours(R::Creature), per_power: 1 },
         }],
-        triggered_abilities: vec![landfall(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(landfall(Effect::If {
             cond: Predicate::YourMainPhase,
             then: Box::new(Effect::Seq(vec![
                 Effect::AdditionalCombatPhaseAfterMain { count: Value::ONE },
@@ -337,7 +337,7 @@ pub fn moraug_fury_of_akoum() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..legendary(creature(
             "Moraug, Fury of Akoum",
             cost(&[generic(4), r(), r()]),

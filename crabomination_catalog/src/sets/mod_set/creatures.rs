@@ -7866,7 +7866,7 @@ pub fn wingmate_roc() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
-            crate::effect::shortcut::raid_etb(Effect::CreateToken {
+            crate::effect::shortcut::intervening_if(crate::effect::shortcut::raid_etb(Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(white_token(
@@ -7876,7 +7876,7 @@ pub fn wingmate_roc() -> CardDefinition {
                     vec![CreatureType::Bird],
                     vec![Keyword::Flying],
                 )),
-            }),
+            })),
             crate::effect::shortcut::on_attack(Effect::GainLife {
                 who: Selector::You,
                 amount: Value::CountOf(Box::new(Selector::EachPermanent(

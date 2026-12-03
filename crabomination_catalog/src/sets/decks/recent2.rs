@@ -847,7 +847,7 @@ pub fn beastbond_outcaster() -> CardDefinition {
         power: 3,
         toughness: 3,
         plot_cost: Some(cost(&[generic(1), g()])),
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     SelectionRequirement::Creature
@@ -861,7 +861,7 @@ pub fn beastbond_outcaster() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

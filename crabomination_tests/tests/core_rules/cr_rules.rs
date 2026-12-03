@@ -11830,6 +11830,25 @@ fn cr_603_4_garruks_uprising_checks_its_if_as_it_triggers() {
     assert!(g.stack.is_empty(), "no draw trigger without a power-4 creature");
 }
 
+/// CR 603.4 — ability-word intervening ifs ("Lieutenant — At the beginning
+/// of combat on your turn, if you control your commander, …"; "Survival — …
+/// if this creature is tapped, …") are checked as the step begins: with the
+/// condition false, nothing goes on the stack.
+#[test]
+fn cr_603_4_ability_word_intervening_ifs_gate_the_step_trigger() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    g.add_card_to_battlefield(0, catalog::loyal_subordinate());
+    let kona = g.add_card_to_battlefield(0, catalog::kona_rescue_beastie());
+    let mut saw = Vec::new();
+    while g.step != TurnStep::PostCombatMain {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+        saw.push((g.step, g.stack.len()));
+    }
+    assert!(saw.iter().all(|(_, n)| *n == 0), "no commander, untapped Kona: no triggers ({saw:?})");
+    assert!(g.battlefield_find(kona).is_some());
+}
+
 /// Teferi's Protection (audit fix): the life-lock drops both loss and
 /// gain this turn, and the spell exiles itself on resolution.
 #[test]

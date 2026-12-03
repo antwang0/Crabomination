@@ -314,7 +314,7 @@ pub fn high_flying_ace() -> CardDefinition {
 /// you attacked this turn: 2 damage to any target.
 pub fn storm_fleet_pyromancer() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![raid_etb(Effect::DealDamage { to: target_any(), amount: Value::Const(2) })],
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(raid_etb(Effect::DealDamage { to: target_any(), amount: Value::Const(2) }))],
         ..creature(
             "Storm Fleet Pyromancer",
             cost(&[generic(4), r()]),

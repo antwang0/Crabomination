@@ -597,7 +597,7 @@ pub fn opal_lake_gatekeepers() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Vedalken, CreatureType::Soldier]),
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: two_gates(),
             then: Box::new(Effect::MayDo {
                 description: "draw a card?".into(),
@@ -607,7 +607,7 @@ pub fn opal_lake_gatekeepers() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -645,14 +645,14 @@ pub fn saruli_gatekeepers() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Elf, CreatureType::Warrior]),
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: two_gates(),
             then: Box::new(Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Const(7),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

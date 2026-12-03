@@ -374,6 +374,9 @@ pub fn etb(effect: Effect) -> TriggeredAbility {
 pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
     if let Effect::If { cond, .. } = &t.effect {
         t.event.filter = Some(match t.event.filter.take() {
+            // Idempotent: a builder that already wrapped (`raid_etb`) stays as is.
+            Some(f) if f == *cond => f,
+            Some(Predicate::All(v)) if v.last() == Some(cond) => Predicate::All(v),
             Some(f) => Predicate::All(vec![f, cond.clone()]),
             None => cond.clone(),
         });
@@ -384,11 +387,11 @@ pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
 /// Raid (CR 702.108): "When this enters, if you attacked this turn, `body`."
 /// An ETB trigger gated on `Predicate::PlayerAttackedThisTurn { You }`.
 pub fn raid_etb(body: Effect) -> TriggeredAbility {
-    etb(Effect::If {
+    intervening_if(etb(Effect::If {
         cond: Predicate::PlayerAttackedThisTurn { who: PlayerRef::You },
         then: Box::new(body),
         else_: Box::new(Effect::Noop),
-    })
+    }))
 }
 pub fn on_attack(effect: Effect) -> TriggeredAbility {
     TriggeredAbility {
@@ -442,11 +445,11 @@ pub fn valiant(effect: Effect) -> TriggeredAbility {
 /// +1/+1 counter if Revolt" as an ETB add-counter (the counter lands
 /// just after the creature enters rather than as a true ETB replacement).
 pub fn revolt_etb(body: Effect) -> TriggeredAbility {
-    etb(Effect::If {
+    intervening_if(etb(Effect::If {
         cond: Predicate::RevoltActive { who: PlayerRef::You },
         then: Box::new(body),
         else_: Box::new(Effect::Noop),
-    })
+    }))
 }
 /// "Revolt — this enters with `n` counters if ..." as an `enters_with_counters`
 /// value (CR 614.12 — a replacement, not a trigger): `n` while revolt is

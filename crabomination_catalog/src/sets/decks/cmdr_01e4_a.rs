@@ -8006,8 +8006,8 @@ pub fn wildwood_tracker() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![
-            on_attack(gated()),
-            TriggeredAbility { event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource), effect: gated() },
+            crate::effect::shortcut::intervening_if(on_attack(gated())),
+            crate::effect::shortcut::intervening_if(TriggeredAbility { event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource), effect: gated() }),
         ],
         ..creature("Wildwood Tracker", cost(&[g()]), vec![CreatureType::Elf, CreatureType::Warrior], 1, 1)
     }

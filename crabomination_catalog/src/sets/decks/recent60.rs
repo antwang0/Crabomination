@@ -76,7 +76,7 @@ pub fn loyal_warhound() -> CardDefinition {
         power: 3,
         toughness: 1,
         keywords: vec![Keyword::Vigilance],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::OpponentControlsMoreLandsThanYou,
             then: Box::new(Effect::Search {
                 who: PlayerRef::You,
@@ -87,7 +87,7 @@ pub fn loyal_warhound() -> CardDefinition {
                 },
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

@@ -503,7 +503,7 @@ pub fn scout_the_wilderness() -> CardDefinition {
 /// turn, you may draw a card; if you do, discard a card.
 pub fn shipwreck_looter() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![raid_etb(Effect::MayDo {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(raid_etb(Effect::MayDo {
             description: "Draw a card, then discard a card?".into(),
             body: Box::new(Effect::Seq(vec![
                 Effect::Draw {
@@ -516,7 +516,7 @@ pub fn shipwreck_looter() -> CardDefinition {
                     random: false,
                 },
             ])),
-        })],
+        }))],
         ..creature(
             "Shipwreck Looter",
             cost(&[generic(1), u()]),

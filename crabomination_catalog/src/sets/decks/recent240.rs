@@ -194,14 +194,14 @@ pub fn veteran_survivor() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![survival(Effect::ApplyToTargets {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(survival(Effect::ApplyToTargets {
             max_targets: 1,
             min_targets: 0,
             filter: R::InGraveyard,
             effect: Box::new(Effect::ExileWithSource {
                 what: Selector::Target(0),
             }),
-        })],
+        }))],
         static_abilities: vec![StaticAbility {
             description: "While 3+ cards exiled with this, it gets +3/+3 and has hexproof.",
             effect: StaticEffect::PumpTeamIf {

@@ -345,7 +345,7 @@ pub fn loyal_subordinate() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         // CR 207.2c lieutenant — the "if you control your commander" gate is
         // the body's `If` (no intervening-if field on `TriggeredAbility`).
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::YourControl,
@@ -358,7 +358,7 @@ pub fn loyal_subordinate() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..creature("Loyal Subordinate", cost(&[generic(2), b()]), vec![CreatureType::Zombie], 3, 1)
     }
 }

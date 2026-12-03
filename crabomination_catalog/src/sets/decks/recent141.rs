@@ -28,7 +28,7 @@ pub fn lady_of_laughter() -> CardDefinition {
         power: 4,
         toughness: 5,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::ActivePlayer,
@@ -40,7 +40,7 @@ pub fn lady_of_laughter() -> CardDefinition {
                 then: Box::new(draw(1)),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -355,7 +355,7 @@ pub fn raging_battle_mouse() -> CardDefinition {
                 amount: 1,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
@@ -372,7 +372,7 @@ pub fn raging_battle_mouse() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

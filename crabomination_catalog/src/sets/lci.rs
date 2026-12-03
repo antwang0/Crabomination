@@ -801,7 +801,7 @@ pub fn coati_scavenger() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::DescendActive {
                 who: PlayerRef::You,
                 count: 4,
@@ -811,7 +811,7 @@ pub fn coati_scavenger() -> CardDefinition {
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -2696,7 +2696,7 @@ pub fn malamet_veteran() -> CardDefinition {
         power: 5,
         toughness: 4,
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::DescendActive {
                 who: PlayerRef::You,
                 count: 4,
@@ -2707,7 +2707,7 @@ pub fn malamet_veteran() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

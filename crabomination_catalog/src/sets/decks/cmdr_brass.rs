@@ -354,7 +354,7 @@ pub fn don_andres_the_renegade() -> CardDefinition {
 pub fn fathom_fleet_captain() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: yours(pirate().and(R::NotToken).and(R::OtherThanSource)),
                 n: Value::ONE,
@@ -373,7 +373,7 @@ pub fn fathom_fleet_captain() -> CardDefinition {
                 else_: None,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Fathom Fleet Captain",
             cost(&[generic(1), b()]),

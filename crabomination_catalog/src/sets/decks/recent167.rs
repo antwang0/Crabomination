@@ -751,11 +751,11 @@ pub fn ticket_tortoise() -> CardDefinition {
         power: 3,
         toughness: 1,
         keywords: vec![Keyword::Defender],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::OpponentControlsMoreLandsThanYou,
             then: Box::new(crate::effect::shortcut::mint_treasures(1)),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

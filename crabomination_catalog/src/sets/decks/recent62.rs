@@ -156,7 +156,7 @@ pub fn deadeye_harpooner() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::RevoltActive {
                 who: PlayerRef::You,
             },
@@ -164,7 +164,7 @@ pub fn deadeye_harpooner() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::Tapped).and(R::ControlledByOpponent)),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

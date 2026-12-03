@@ -25,7 +25,7 @@ pub fn mine_raider() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     R::IsOutlaw.and(R::ControlledByYou).and(R::OtherThanSource),
@@ -38,7 +38,7 @@ pub fn mine_raider() -> CardDefinition {
                 definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

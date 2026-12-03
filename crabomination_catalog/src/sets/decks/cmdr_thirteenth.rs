@@ -1010,11 +1010,11 @@ pub fn tardis() -> CardDefinition {
         power: 2,
         toughness: 4,
         keywords: vec![Keyword::Flying, Keyword::Crew(2)],
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::SelectorExists(Selector::EachPermanent(yours(R::HasCreatureType(CreatureType::TimeLord)))),
             then: Box::new(Effect::Seq(vec![cascade_next_spell(), may_planeswalk()])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

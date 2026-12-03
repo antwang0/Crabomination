@@ -609,7 +609,7 @@ pub fn elegy_acolyte() -> CardDefinition {
                 .once_per_batch(),
                 effect: draw_lose(),
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(crate::game::TurnStep::End),
                     EventScope::ActivePlayer,
@@ -635,7 +635,7 @@ pub fn elegy_acolyte() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -1705,7 +1705,7 @@ pub fn insatiable_skittermaw() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -1721,7 +1721,7 @@ pub fn insatiable_skittermaw() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -4870,7 +4870,7 @@ pub fn sunstar_expansionist() -> CardDefinition {
         power: 2,
         toughness: 3,
         triggered_abilities: vec![
-            etb(Effect::If {
+            crate::effect::shortcut::intervening_if(etb(Effect::If {
                 cond: Predicate::OpponentControlsMoreLandsThanYou,
                 then: Box::new(Effect::CreateToken {
                     who: PlayerRef::You,
@@ -4878,7 +4878,7 @@ pub fn sunstar_expansionist() -> CardDefinition {
                     definition: std::sync::Arc::new(lander_token()),
                 }),
                 else_: Box::new(Effect::Noop),
-            }),
+            })),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
@@ -5337,7 +5337,7 @@ pub fn voidforged_titan() -> CardDefinition {
         },
         power: 5,
         toughness: 4,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -5358,7 +5358,7 @@ pub fn voidforged_titan() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -5444,7 +5444,7 @@ pub fn hylderblade() -> CardDefinition {
             toughness: 1,
             ..Default::default()
         }),
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -5461,7 +5461,7 @@ pub fn hylderblade() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -7834,7 +7834,7 @@ pub fn alpharael_stonechosen() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Ward(WardCost::DiscardRandom(1))],
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::VoidActive {
                 who: PlayerRef::You,
             },
@@ -7843,7 +7843,7 @@ pub fn alpharael_stonechosen() -> CardDefinition {
                 rounded_up: true,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
