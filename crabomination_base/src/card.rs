@@ -4510,6 +4510,10 @@ pub enum SelectionRequirement {
     And(Box<SelectionRequirement>, Box<SelectionRequirement>),
     Or(Box<SelectionRequirement>, Box<SelectionRequirement>),
     Not(Box<SelectionRequirement>),
+    /// The player the effect's source is attached to, as a player target — a
+    /// Curse's "target players other than that player" is
+    /// `Player.and(Not(SourceEnchantedPlayer))` (Curse of Surveillance).
+    SourceEnchantedPlayer,
 }
 
 impl SelectionRequirement {

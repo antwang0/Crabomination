@@ -3709,14 +3709,30 @@ impl Effect {
     }
 
     /// Is player slot `slot` a gift — the named player may take a free copy of
-    /// a spell (Parnesse)? An optional gift slot is one the auto-picker leaves
-    /// empty rather than hand an opponent the upside.
+    /// a spell (Parnesse), or each of "any number of target players" searches
+    /// for a land, gains life or draws (Turtle Tracks, Hunters' Feast)? An
+    /// optional gift slot is one the auto-picker leaves empty rather than hand
+    /// an opponent the upside.
     pub fn player_slot_is_gift(&self, slot: u8) -> bool {
+        fn names(sel: &Selector, slot: u8) -> bool {
+            matches!(sel, Selector::Target(n) | Selector::Player(PlayerRef::Target(n)) if *n == slot)
+        }
         fn walk(e: &Effect, slot: u8, found: &mut bool) {
-            if let Effect::CopySpellForPlayer { who: PlayerRef::Target(n), .. } = e
-                && *n == slot
-            {
-                *found = true;
+            match e {
+                Effect::CopySpellForPlayer { who: PlayerRef::Target(n), .. } if *n == slot => *found = true,
+                // Every slot of a player fan-out binds its body's `Target(0)`.
+                Effect::ApplyToTargets { max_targets, filter, effect, .. }
+                    if slot < *max_targets && filter.is_player_only() =>
+                {
+                    // Wheel and Deal's "discard, then draw seven" is no gift.
+                    let mut gift = false;
+                    walk(effect, 0, &mut gift);
+                    *found |= gift && !effect.player_slot_is_hostile(0, None);
+                    return;
+                }
+                Effect::Search { who: PlayerRef::Target(n), .. } if *n == slot => *found = true,
+                Effect::GainLife { who, .. } | Effect::Draw { who, .. } if names(who, slot) => *found = true,
+                _ => {}
             }
             e.for_each_inner(&mut |i| walk(i, slot, found));
         }

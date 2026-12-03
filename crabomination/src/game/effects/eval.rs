@@ -5789,6 +5789,7 @@ impl GameState {
             R::OpponentPlayer
             | R::YouPlayer
             | R::SourceOwnerPlayer
+            | R::SourceEnchantedPlayer
             | R::TriggerPlayer
             | R::PlayerAttackedThisTurn
             | R::PlayerAttackedYouLastTurn => Some(false),
@@ -5941,6 +5942,8 @@ impl GameState {
             }
             R::SourceOwnerPlayer => matches!(target, Target::Player(p)
                 if source.and_then(|s| self.find_card_owner(s)) == Some(*p)),
+            R::SourceEnchantedPlayer => matches!(target, Target::Player(p)
+                if source.and_then(|s| self.battlefield_find(s)).and_then(|c| c.attached_to_player) == Some(*p)),
             R::OpponentTallyDiffers { what, by, fewer } => {
                 let Target::Player(p) = target else { return false };
                 if self.same_team(*p, controller) {
@@ -7851,6 +7854,7 @@ impl GameState {
             | R::OpponentPlayer
             | R::YouPlayer
             | R::SourceOwnerPlayer
+            | R::SourceEnchantedPlayer
             | R::TriggerPlayer
             | R::OpponentTallyDiffers { .. }
             | R::PlayerAttackedThisTurn

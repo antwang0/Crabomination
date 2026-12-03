@@ -457,9 +457,12 @@ impl GameState {
         if accepts_player && !gathers {
             let player_primary = Target::Player(primary_player);
             if player_ok(&player_primary) { return Some(player_primary); }
+            // An optional gift slot ("any number of target players each
+            // draw", Curse of Surveillance) is left empty, not given away.
             if prefer_friendly {
                 let player_secondary = Target::Player(secondary_player);
-                if player_ok(&player_secondary) { return Some(player_secondary); }
+                let gift = || eff.player_slot_is_gift(0) && eff.target_slot_optional(0, None);
+                if player_ok(&player_secondary) && !gift() { return Some(player_secondary); }
             } else if let Some(t) = self
                 .living_seats()
                 .filter(|&p| p != primary_player && p != controller && !self.same_team(p, controller))
