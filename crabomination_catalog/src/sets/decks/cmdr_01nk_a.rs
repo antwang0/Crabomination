@@ -280,7 +280,7 @@ pub fn sphere_of_annihilation() -> CardDefinition {
             effect: Effect::Seq(vec![
                 exile_small(Selector::EachPermanent(doomed())),
                 exile_small(Selector::EachMatching { zone: ZoneRef::Graveyard(PlayerRef::EachPlayer), filter: doomed() }),
-                Effect::Exile { what: Selector::This },
+                Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
             ]),
         }],
         ..Default::default()
@@ -958,7 +958,7 @@ pub fn fraying_line() -> CardDefinition {
                         other: Box::new(Effect::Noop),
                     }),
                     else_: Some(Box::new(Effect::Seq(vec![
-                        Effect::Exile { what: Selector::This },
+                        Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
                         Effect::Exile { what: Selector::EachPermanent(R::Creature.and(roped().negate())) },
                         Effect::RemoveCounter {
                             what: Selector::EachPermanent(R::Creature.and(roped())),

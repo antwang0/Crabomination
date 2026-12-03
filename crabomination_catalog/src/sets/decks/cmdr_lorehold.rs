@@ -173,15 +173,23 @@ pub fn archaeomancers_map() -> CardDefinition {
                         ),
                     ]),
                 ),
-                effect: Effect::PutFromHandOntoBattlefield {
-                    who: PlayerRef::You,
-                    filter: R::Land,
-                    count: Value::ONE,
-                    tapped: false,
-                    haste: false,
-                    sacrifice_eot: false,
-                    return_eot: false,
-                    then: None,
+                // CR 603.4 — rechecked on resolution (2021-04-16 ruling).
+                effect: Effect::If {
+                    cond: Predicate::ValueAtLeast(
+                        lands_of(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                        Value::Sum(vec![lands_of(PlayerRef::You), Value::ONE]),
+                    ),
+                    then: Box::new(Effect::PutFromHandOntoBattlefield {
+                        who: PlayerRef::You,
+                        filter: R::Land,
+                        count: Value::ONE,
+                        tapped: false,
+                        haste: false,
+                        sacrifice_eot: false,
+                        return_eot: false,
+                        then: None,
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             },
         ],

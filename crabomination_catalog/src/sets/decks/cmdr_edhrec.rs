@@ -8430,7 +8430,7 @@ pub fn mangara_of_corondor() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::Exile { what: target_filtered(R::Permanent) },
-                Effect::Exile { what: Selector::This },
+                Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
             ]),
             ..Default::default()
         }],

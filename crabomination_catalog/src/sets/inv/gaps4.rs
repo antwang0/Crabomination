@@ -482,7 +482,7 @@ pub fn hunting_kavu() -> CardDefinition {
             mana_cost: cost(&[generic(1), r(), g()]),
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::Exile { what: Selector::This },
+                Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
                 Effect::Exile {
                     what: target_filtered(
                         R::Creature

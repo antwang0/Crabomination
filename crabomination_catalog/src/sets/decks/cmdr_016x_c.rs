@@ -617,7 +617,7 @@ pub fn gideon_the_oathsworn() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -9,
                 effect: Effect::Seq(vec![
-                    Effect::Exile { what: Selector::This },
+                    Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
                     Effect::Exile { what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)) },
                 ]),
                 ..Default::default()

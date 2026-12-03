@@ -7123,7 +7123,7 @@ pub fn mmmenon_the_right_hand() -> CardDefinition {
             StaticAbility {
                 description: "You may cast artifact spells from the top of your library.",
                 effect: StaticEffect::PlayFromLibraryTop {
-                    filter: SelectionRequirement::Artifact,
+                    filter: SelectionRequirement::Artifact.and(SelectionRequirement::Nonland),
                 },
             },
             StaticAbility {
