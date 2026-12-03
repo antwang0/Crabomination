@@ -2163,6 +2163,10 @@ pub enum StaticEffect {
     /// CR 702.51). Read by the may-play cast path only, which taps the
     /// fewest untapped creatures that make the cost payable.
     ExileCastSpellsHaveConvoke { filter: crate::card::SelectionRequirement },
+    /// "You may cast the exiled card by waterbending {X} rather than paying its
+    /// mana cost" (Hama, the Bloodbender, CR 701.67): a cast of a card exiled
+    /// with this may tap your untapped artifacts and creatures for its generic.
+    ExiledWithThisCastByWaterbend,
     /// "You may spend [color] mana as though it were mana of any color to pay
     /// the activation costs of this creature's abilities" (Quicksilver
     /// Elemental, CR 609.4b) — every ability it has, printed or gained.

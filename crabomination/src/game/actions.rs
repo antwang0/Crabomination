@@ -10081,10 +10081,12 @@ impl GameState {
     }
 
     /// CR 702.51 — Party Thrasher's "noncreature spells you cast from exile
-    /// have convoke": when mana alone can't pay `cost`, tap the fewest of
-    /// `p`'s untapped creatures (weakest first) that make it payable, each
-    /// paying a pip of its color or {1}. `None` (nothing tapped) when no such
-    /// static covers the card or no set of creatures is enough.
+    /// have convoke", and CR 701.67 — Hama's "cast the exiled card by
+    /// waterbending {X}": when mana alone can't pay `cost`, tap the fewest of
+    /// `p`'s untapped helpers (weakest first) that make it payable. A convoke
+    /// creature pays a pip of its color or {1}; a waterbend helper (an artifact
+    /// or creature) pays {1}. `None` (nothing tapped) when no such static covers
+    /// the card or no set of helpers is enough.
     fn pay_exile_cast_with_convoke(
         &mut self,
         p: usize,
@@ -10093,7 +10095,7 @@ impl GameState {
         forced_only: bool,
     ) -> Option<PaymentReceipt> {
         let card = self.exile.iter().find(|c| c.id == card_id)?;
-        let granted = self.battlefield.iter().any(|c| {
+        let convoke = self.battlefield.iter().any(|c| {
             c.controller == p
                 && c.definition.static_abilities.iter().any(|sa| match self.active_static_where(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::ExileCastSpellsHaveConvoke { .. })) {
                     Some(crate::effect::StaticEffect::ExileCastSpellsHaveConvoke { filter }) => {
@@ -10102,21 +10104,36 @@ impl GameState {
                     _ => false,
                 })
         });
-        if !granted {
+        let waterbend = card.exiled_with.is_some_and(|src| {
+            self.battlefield_find(src).is_some_and(|c| {
+                c.controller == p
+                    && c.definition.static_abilities.iter().any(|sa| {
+                        matches!(sa.effect, crate::effect::StaticEffect::ExiledWithThisCastByWaterbend)
+                    })
+            })
+        });
+        if !convoke && !waterbend {
             return None;
         }
         let mut helpers: Vec<(i32, CardId)> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == p && !c.tapped && self.permanent_is_creature(c.id))
+            .filter(|c| {
+                c.controller == p
+                    && !c.tapped
+                    && (self.permanent_is_creature(c.id) || (waterbend && self.computed_permanent(c.id).is_some_and(|cp| cp.card_types().contains(&crate::card::CardType::Artifact))))
+            })
             .map(|c| (self.computed_permanent(c.id).map_or(0, |cp| cp.power), c.id))
             .collect();
         helpers.sort();
         for k in 1..=helpers.len().min(cost.cmc() as usize) {
             let snapshot = self.snapshot_payment_state(p);
             for &(_, cid) in &helpers[..k] {
-                let colors: Vec<crate::mana::Color> =
-                    self.computed_permanent(cid).map(|cp| cp.colors.to_vec()).unwrap_or_default();
+                let colors: Vec<crate::mana::Color> = if convoke && self.permanent_is_creature(cid) {
+                    self.computed_permanent(cid).map(|cp| cp.colors.to_vec()).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
                 if let Some(c) = self.battlefield.find_by_id_mut(cid) {
                     c.tapped = true;
                 }
@@ -10127,8 +10144,8 @@ impl GameState {
             }
             match self.try_pay_with_auto_tap_mode(p, cost, forced_only) {
                 Ok(mut receipt) => {
-                    // The convoke taps are taps (CR 702.51): "becomes tapped"
-                    // triggers see them.
+                    // The convoke and waterbend taps are taps (CR 702.51,
+                    // 701.67): "becomes tapped" triggers see them.
                     for &(_, cid) in &helpers[..k] {
                         receipt.auto_events.push(GameEvent::PermanentTapped { card_id: cid, actor: None, as_attacker: false });
                     }
