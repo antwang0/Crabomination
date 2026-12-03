@@ -3136,6 +3136,23 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-03 (Commander run, `modern_decks` twenty-seventh) — guardrail; "any number of target" fan-outs
+
+Engine: `slot_bounces_own_to_hand` (asked per optional slot in the all-slots picker; one tree walk); `TurnFaceDown(As)`
+in `permanent_slot_is_hostile`. Card data: Chong and Lily, Paradoxical Outcome (cube), Weaver of Lies. `release`,
+4-core Xeon @ 2.10 GHz, base `13c842081`, tip `f01ba5dcc`:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — workload identical to the base; determinism ok;
+                 252.6 games/s single run (no A/B: no hot-path change)
+cube             --a gang --b gang --games 200 --decks cube: 1,598 decided + 2 draws, as the base
+pods             --pod-random 30360..30363 (13c842081), 30430 / 30440 / 30450 (f01ba5dcc) x 2..8 x 1,000 (49,000
+                 games): 0 panics, 0 stalls, 21 undecided (13 draws, 7 board caps, 1 action cap); blocks 5-11 / 11-32 /
+                 17-28 / 28-55 / 40-96 / 58-85 / 74-108 s by seats
+suite            29,935 / 0 / 14 (CRAB_ANSWER_LOG=strict, precon pod test excluded), 483 s
+clippy           CLIPPY_PENDING
+```
+
 ### 2026-12-03 (Commander run, `modern_decks` twenty-sixth) — guardrail; an X-target aim, gift player slots, a creature-copy dedupe
 
 Engine: `aim_x_activation` (both bot X walks; the ability arms are off by default, the sink is pods / `duel_sinks`);
