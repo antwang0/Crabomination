@@ -129,7 +129,7 @@ pub fn embermaw_hellion() -> CardDefinition {
 /// Creatures you control have trample.
 pub fn ajanis_anguish() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::DealDamage { to: target_filtered(R::Any), amount: Value::XFromCost })],
+        triggered_abilities: vec![etb(Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::XFromCost })],
         static_abilities: vec![StaticAbility {
             description: "Creatures you control have trample.",
             effect: StaticEffect::GrantKeyword { applies_to: yours(R::Creature), keyword: Keyword::Trample },

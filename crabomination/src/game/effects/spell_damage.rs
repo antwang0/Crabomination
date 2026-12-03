@@ -139,6 +139,7 @@ impl GameState {
             self.push_stack(
                 crate::game::TriggerPush::new(listener, caster, effect)
                     .target(Some(to.clone()))
+                    .target_bound(true)
                     .trigger_source(Some(EntityRef::Card(src)))
                     .trigger_player(match to {
                         Target::Player(p) => Some(p),

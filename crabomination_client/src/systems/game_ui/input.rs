@@ -1155,8 +1155,7 @@ pub fn handle_game_input(
             && !targeting.active
             && let Some((game_id, owner)) = hovered_bf.iter().next()
             && owner.0 == your_seat
-            && let Some(perm) = cv.battlefield.iter().find(|c| c.id == game_id.0)
-            && !perm.tapped
+            && let Some(perm) = mana_tap_pick(cv, game_id.0)
         {
             let mana_abilities: Vec<&crabomination::net::AbilityView> = perm
                 .abilities
@@ -1396,6 +1395,35 @@ fn build_pending_cast(
     }
 }
 
+/// The permanent a click on `clicked` taps for mana: `clicked` itself when
+/// it's untapped, else — for a land — an untapped land of the same name you
+/// control. Same-name lands are drawn as one fanned pile
+/// (`back_row_group_info_from_view`), so the card under the pointer is
+/// whichever sliver it lands on, often an already-tapped one, and the click
+/// did nothing: tapping lands out of a stack meant aiming at a strip a few
+/// pixels wide. Any untapped land of the pile makes the same mana, so the
+/// click takes the top-most one (the battlefield's last, drawn on top).
+pub(crate) fn mana_tap_pick(
+    cv: &crabomination::net::ClientView,
+    clicked: CardId,
+) -> Option<&crabomination::net::PermanentView> {
+    let perm = cv.battlefield.iter().find(|c| c.id == clicked)?;
+    if !perm.tapped {
+        return Some(perm);
+    }
+    if !perm.is_land() {
+        return None;
+    }
+    cv.battlefield.iter().rev().find(|c| {
+        c.is_land()
+            && !c.tapped
+            && c.name == perm.name
+            && c.owner == perm.owner
+            && c.controller == cv.your_seat
+            && c.abilities.iter().any(|a| a.is_mana)
+    })
+}
+
 /// Does right-clicking this permanent open the ability menu? True for a
 /// non-mana activated ability, a planeswalker's loyalty abilities (CR 606
 /// — these live in their own list, and a walker often has *no* activated
@@ -1526,6 +1554,10 @@ fn cancel_targeting(targeting: &mut TargetingState, legal: &mut crate::game::Leg
     targeting.pending_reinforce = false;
     legal.permanents.clear();
     legal.players.clear();
+    // The set is gone, so it no longer speaks for the next pick. Left `true`,
+    // an ability or graveyard target armed later (never enumerated) read as
+    // "enumerated and empty", and no player panel lit up to be clicked.
+    legal.enumerated = false;
     legal.source_name.clear();
     legal.description.clear();
     legal.declinable = false;
@@ -1581,5 +1613,35 @@ mod conspire_tests {
         // Convoke takes any number.
         state.open(spell, HelperMechanic::Convoke, vec![(a, "A".into())], None);
         assert!(state.ready());
+    }
+}
+
+#[cfg(test)]
+mod mana_tap_pick_tests {
+    use super::*;
+    use crabomination::catalog;
+
+    /// A click on a tapped land in a same-name pile taps an untapped one of
+    /// that pile instead of doing nothing; an untapped land is tapped as
+    /// clicked; a pile with nothing untapped, a different land, or an
+    /// opponent's land is never picked.
+    #[test]
+    fn a_click_on_a_tapped_land_in_a_pile_taps_an_untapped_one() {
+        let mut g = crabomination::game::two_player_game();
+        let a = g.add_card_to_battlefield(0, catalog::forest());
+        let b = g.add_card_to_battlefield(0, catalog::forest());
+        let island = g.add_card_to_battlefield(0, catalog::island());
+        g.add_card_to_battlefield(1, catalog::forest());
+        for id in [a, island] {
+            g.battlefield_find_mut(id).unwrap().tapped = true;
+        }
+        let cv = crabomination::server::view::project(&g, 0);
+        assert_eq!(mana_tap_pick(&cv, a).map(|p| p.id), Some(b), "the pile's untapped Forest");
+        assert_eq!(mana_tap_pick(&cv, b).map(|p| p.id), Some(b), "an untapped land is itself");
+        assert!(mana_tap_pick(&cv, island).is_none(), "no untapped Island, and a Forest won't do");
+
+        g.battlefield_find_mut(b).unwrap().tapped = true;
+        let cv = crabomination::server::view::project(&g, 0);
+        assert!(mana_tap_pick(&cv, a).is_none(), "the opponent's Forest isn't yours to tap");
     }
 }

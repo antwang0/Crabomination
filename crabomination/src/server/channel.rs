@@ -73,6 +73,13 @@ pub(super) fn pick_channel(state: &GameState, seat: usize, w: &EvalWeights) -> O
 pub(super) fn pick_hand_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     use crate::effect::{Effect, Value};
     use crate::game::types::Target;
+    if w.rating_fixes & super::bot::RF_ABILITY != 0
+        && state.players.len() == 2
+        && state.stack.is_empty()
+        && let Some(a) = pick_hand_destroy(state, seat)
+    {
+        return Some(a);
+    }
     if !w.hand_abilities || state.players.len() != 2 || !state.stack.is_empty() {
         return None;
     }
@@ -119,6 +126,66 @@ pub(super) fn pick_hand_ability(state: &GameState, seat: usize, w: &EvalWeights)
     }
     if w.hand_abilities_wide {
         return pick_combat_hand_damage(state, seat);
+    }
+    None
+}
+
+/// [`super::bot::RF_ABILITY`], duels: "{cost}, discard this card: destroy
+/// target [filter]" (Sureshot Sower's {3}{G}: destroy target creature with
+/// flying) at the opponent's best creature it fits, when that creature is
+/// worth more than the card's own body: mana value 3+ or power 3+, and more
+/// mana value than the card. The Sower was cast as a 3/1 every time, Lyra on
+/// the other side or not (0 uses in 215 chances).
+///
+/// Timing: any step of the opponent's turn (it is instant speed); on our own
+/// turn only in a main phase, and only if the cost leaves mana for the
+/// cheapest other castable card. The first version fired in our own upkeep
+/// and draw step (112 of 129 uses) and stranded a payable spell 55 times.
+pub(super) fn pick_hand_destroy(state: &GameState, seat: usize) -> Option<GameAction> {
+    use crate::effect::{Effect, Selector};
+    use crate::game::types::{Target, TurnStep};
+    let own_turn = state.active_player_idx == seat;
+    if own_turn && !matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) {
+        return None;
+    }
+    let budget = super::bot::mana_upper_bound(state, seat);
+    for c in state.players[seat].hand.iter().filter(|c| !c.definition.is_land()) {
+        let reserve = super::bot::own_turn_spell_reserve(state, seat, Some(c.id));
+        for (idx, ab) in c.definition.activated_abilities.iter().enumerate() {
+            if !(ab.from_hand && ab.discard_self_cost) || ab.mana_cost.cmc() + reserve > budget {
+                continue;
+            }
+            let (Effect::Destroy { what: Selector::TargetFiltered { filter, .. } }
+            | Effect::DestroyNoRegen { what: Selector::TargetFiltered { filter, .. } }) = &ab.effect
+            else {
+                continue;
+            };
+            let own_mv = c.definition.cost.cmc();
+            let victim = state
+                .battlefield
+                .iter()
+                .filter(|p| p.controller != seat && state.computed_is_creature(p))
+                .filter(|p| state.evaluate_requirement_static(filter, &Target::Permanent(p.id), seat, Some(c.id)))
+                .filter_map(|p| {
+                    let cp = state.computed_permanent(p.id)?;
+                    let mv = p.definition.cost.cmc();
+                    ((mv >= 3 || cp.power >= 3) && (mv > own_mv || p.is_token && cp.power >= 3))
+                        .then_some((p.id, (cp.power + cp.toughness, mv)))
+                })
+                .max_by_key(|&(id, size)| (size, std::cmp::Reverse(id)));
+            let Some((victim, _)) = victim else { continue };
+            let action = GameAction::ActivateAbility {
+                card_id: c.id,
+                ability_index: idx,
+                target: Some(Target::Permanent(victim)),
+                additional_targets: Vec::new(),
+                x_value: None,
+                mode: None,
+            };
+            if state.would_accept(action.clone()) {
+                return Some(action);
+            }
+        }
     }
     None
 }

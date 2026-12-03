@@ -38,6 +38,8 @@ impl Plugin for LobbyUiPlugin {
                     update_lobby_chat,
                     update_format_label,
                     update_bot_controls_visibility,
+                    rebuild_bot_seats,
+                    handle_bot_seat_buttons,
                     update_deck_controls_visibility,
                     handle_lobby_buttons,
                     handle_lobby_deck_buttons,
@@ -113,6 +115,21 @@ struct LobbyAddBotButton;
 struct LobbyRemoveBotButton;
 #[derive(Component)]
 struct LobbyStartButton;
+/// Container whose children are the per-bot-seat rows (kind, who runs it),
+/// rebuilt when the lobby changes.
+#[derive(Component)]
+struct LobbyBotSeatsPanel;
+#[derive(Component)]
+struct LobbyBotSeatRow;
+/// Cycles bot seat `.0`'s kind.
+#[derive(Component)]
+struct LobbyBotKindButton(usize);
+/// Moves bot seat `slot` to this machine (`run_here`) or the server.
+#[derive(Component)]
+struct LobbyBotRunButton {
+    slot: usize,
+    run_here: bool,
+}
 /// Row holding the deck controls; shown to every member of a Commander lobby.
 #[derive(Component)]
 struct LobbyDeckControls;
@@ -340,6 +357,13 @@ fn spawn_lobby_browser(
                             b.spawn((Text::new("Start (fill w/ bots)"), tf(13.0), TextColor(theme::TEXT_PRIMARY)));
                         });
                 });
+
+                // Bot seats: each one's kind and where it runs (rows rebuilt
+                // by `rebuild_bot_seats`).
+                p.spawn((
+                    Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(6.0), ..default() },
+                    LobbyBotSeatsPanel,
+                ));
 
                 // Deck controls — any member of a Commander lobby can play
                 // their own list (toggled by `update_deck_controls_visibility`).
@@ -691,6 +715,113 @@ fn update_deck_controls_visibility(
         .is_some_and(|(info, _)| info.format == crabomination::net::LobbyFormat::Commander);
     if let Ok(mut node) = q.single_mut() {
         node.display = if commander { Display::Flex } else { Display::None };
+    }
+}
+
+/// What this member may do with a lobby's bot seats: whether it is the host
+/// (the first human seat), and its own seat.
+fn bot_rights(info: &crabomination::net::LobbyInfo, my_slot: usize) -> (bool, usize) {
+    let host_slot = (0..info.capacity).find(|i| !info.bot_seats.iter().any(|b| b.slot == *i)).unwrap_or(0);
+    (my_slot == host_slot, my_slot)
+}
+
+/// One line per bot seat: "Seat 2 · Standard bot · runs on the server",
+/// with the buttons this member may use — the host on any bot seat, anyone
+/// else on one the server runs or they run (the server's rule,
+/// `LobbyManager::configure_bot`).
+fn rebuild_bot_seats(
+    mut commands: Commands,
+    ui_fonts: Res<UiFonts>,
+    lobby: Res<LobbyState>,
+    panel_q: Query<Entity, With<LobbyBotSeatsPanel>>,
+    rows_q: Query<Entity, With<LobbyBotSeatRow>>,
+) {
+    if !lobby.is_changed() {
+        return;
+    }
+    let Ok(panel) = panel_q.single() else { return };
+    for row in &rows_q {
+        commands.entity(row).despawn();
+    }
+    let Some((info, my_slot)) = &lobby.joined else { return };
+    let (host, me) = bot_rights(info, *my_slot);
+    // The browser build can't run bots (`bot_runner`).
+    let can_run_here = info.volunteer_bots && cfg!(not(target_arch = "wasm32"));
+    let tf = |size: f32| ui_fonts.tf(size);
+    commands.entity(panel).with_children(|panel| {
+        for bot in &info.bot_seats {
+            let mine = bot.runner == Some(me);
+            let runs_on = match (&bot.runner, &bot.runner_name) {
+                (None, _) => "runs on the server".to_string(),
+                (Some(_), _) if mine => "runs on your machine".to_string(),
+                (Some(_), Some(name)) => format!("runs on {name}'s machine"),
+                (Some(_), None) => "runs on a player's machine".to_string(),
+            };
+            let may = host || bot.runner.is_none() || mine;
+            panel
+                .spawn((
+                    Node {
+                        flex_direction: FlexDirection::Row,
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(8.0),
+                        ..default()
+                    },
+                    LobbyBotSeatRow,
+                ))
+                .with_children(|row| {
+                    row.spawn((
+                        Text::new(format!("Seat {} · {} bot · {runs_on}", bot.slot + 1, bot.kind.label())),
+                        tf(13.0),
+                        TextColor(theme::TEXT_PRIMARY),
+                    ));
+                    // Kind: only on a bot this member runs or the server does,
+                    // so a change never takes it off another player's machine.
+                    if may && (bot.runner.is_none() || mine) {
+                        button(row, &tf, theme::FIELD_BG, LobbyBotKindButton(bot.slot)).with_children(|b| {
+                            b.spawn((Text::new("Change Bot"), tf(12.0), TextColor(theme::TEXT_PRIMARY)));
+                        });
+                    }
+                    if may && !mine && can_run_here {
+                        button(row, &tf, theme::BUTTON_INFO_BG, LobbyBotRunButton { slot: bot.slot, run_here: true })
+                            .with_children(|b| {
+                                b.spawn((Text::new("Run It Here"), tf(12.0), TextColor(theme::TEXT_PRIMARY)));
+                            });
+                    }
+                    if may && bot.runner.is_some() && info.server_bots {
+                        button(row, &tf, theme::BUTTON_NEUTRAL_BG, LobbyBotRunButton { slot: bot.slot, run_here: false })
+                            .with_children(|b| {
+                                b.spawn((Text::new("Run on Server"), tf(12.0), TextColor(theme::TEXT_PRIMARY)));
+                            });
+                    }
+                });
+        }
+    });
+}
+
+/// "Change Bot" steps the seat to the next kind where it already runs; "Run
+/// It Here" / "Run on Server" move it, keeping its kind.
+fn handle_bot_seat_buttons(
+    outbox: Option<Res<NetOutbox>>,
+    lobby: Res<LobbyState>,
+    kind_q: Query<(&Interaction, &LobbyBotKindButton), Changed<Interaction>>,
+    run_q: Query<(&Interaction, &LobbyBotRunButton), Changed<Interaction>>,
+) {
+    let (Some(o), Some((info, my_slot))) = (outbox, &lobby.joined) else { return };
+    let seat = |slot: usize| info.bot_seats.iter().find(|b| b.slot == slot);
+    for (interaction, btn) in &kind_q {
+        if *interaction == Interaction::Pressed
+            && let Some(bot) = seat(btn.0)
+        {
+            let run_here = bot.runner == Some(*my_slot);
+            o.submit_msg(ClientMsg::ConfigureBot { slot: bot.slot, kind: bot.kind.next(), run_here });
+        }
+    }
+    for (interaction, btn) in &run_q {
+        if *interaction == Interaction::Pressed
+            && let Some(bot) = seat(btn.slot)
+        {
+            o.submit_msg(ClientMsg::ConfigureBot { slot: bot.slot, kind: bot.kind, run_here: btn.run_here });
+        }
     }
 }
 

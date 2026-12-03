@@ -98,7 +98,9 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
             // a manland's animation. Shivan Dragon pumped 119 times after
             // combat or at an end step in 80 self-play games (cube, FRA, SOS,
             // 2026-10-29).
-            if ability_is_temporary(&ab.effect) {
+            if ability_is_temporary(&ab.effect)
+                || (w.rating_fixes & super::bot::RF_ABILITY != 0 && grants_temporary_trigger(&ab.effect))
+            {
                 continue;
             }
             let cmc = ab.mana_cost.cmc();
@@ -241,6 +243,19 @@ pub(super) fn aim_x_activation(
     let (t, extra) = state.auto_targets_for_effect_all_slots_x(effect, seat, None, false, Some(source), Some(want));
     let x = if matches!(effect, Effect::TargetsExactlyX { .. }) { 1 + extra.len() as u32 } else { want };
     Some((x, t?, extra))
+}
+
+/// [`super::bot::RF_ABILITY`]: an until-end-of-turn granted trigger (Lyra,
+/// Tolarian Archangel's "this turn its combat damage to a player draws
+/// two"), which the evaluator scores as permanent; all 36 activations came
+/// after combat, where it does nothing.
+pub(super) fn grants_temporary_trigger(e: &Effect) -> bool {
+    use crate::effect::Duration::{EndOfCombat, EndOfTurn};
+    match e {
+        Effect::GrantTriggeredAbility { duration: EndOfTurn | EndOfCombat, .. } => true,
+        Effect::Seq(v) => !v.is_empty() && v.iter().all(|e| grants_temporary_trigger(e) || ability_is_temporary(e)),
+        _ => false,
+    }
 }
 
 /// A sweep whose filter reads the ability's X ("destroy each nonland permanent

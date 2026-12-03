@@ -31,6 +31,9 @@ pub struct SuggestedMove {
     /// What the game looked like when it was asked: a suggestion for a
     /// position that has moved on is stale.
     asked_in: Option<(u32, usize, crabomination::game::TurnStep)>,
+    /// The card last pinged, so a streamed leader that changes card pings
+    /// the new one once.
+    pinged: Option<CardId>,
 }
 
 impl SuggestedMove {
@@ -45,10 +48,27 @@ impl SuggestedMove {
         };
     }
 
+    /// A streamed partial answer (`ServerMsg::HintProgress`): the search's
+    /// leader so far, shown while it keeps thinking. Ignored once the final
+    /// answer is in or when nothing was asked.
+    pub fn progress(&mut self, label: &str, card: Option<CardId>, win: f32, runner_up: Option<(String, f32)>, done: u32, budget: u32) {
+        if !self.waiting {
+            return;
+        }
+        let pct = |w: f32| (w.clamp(0.0, 1.0) * 100.0).round() as i32;
+        let mut text = format!("Thinking ({done}/{budget}): {label} — {}%", pct(win));
+        if let Some((r, rw)) = runner_up {
+            text.push_str(&format!(" · next best: {r} — {}%", pct(rw)));
+        }
+        self.text = text;
+        self.card = card;
+    }
+
     fn clear(&mut self) {
         self.waiting = false;
         self.text.clear();
         self.card = None;
+        self.pinged = None;
     }
 }
 
@@ -101,11 +121,14 @@ pub fn sync_hint_banner(
     if !hint.text.is_empty() && !hint.waiting && (moved_on || now - hint.at > SHOW_SECS) {
         hint.clear();
     }
+    // Ping the suggested card: the answer's, and a streamed leader's each
+    // time it changes card.
     if hint.is_changed()
-        && !hint.waiting
         && let Some(card) = hint.card
+        && (!hint.waiting || hint.pinged != Some(card))
     {
         ping.ping(card, now);
+        hint.pinged = Some(card);
     }
     match (hint.text.is_empty(), banner.iter().next()) {
         (true, Some(e)) => commands.entity(e).despawn(),

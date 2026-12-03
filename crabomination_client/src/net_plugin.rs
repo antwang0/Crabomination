@@ -234,6 +234,10 @@ pub(crate) fn cast_action_target_mut(
         | GameAction::CastSpellBack { target, .. }
         | GameAction::CastPrepareSpell { target, .. }
         | GameAction::CastFlashback { target, .. }
+        | GameAction::CastMayhem { target, .. }
+        | GameAction::CastHarmonize { target, .. }
+        | GameAction::CastRetrace { target, .. }
+        | GameAction::CastEscape { target, .. }
         | GameAction::ActivateAbility { target, .. }
         | GameAction::ActivateLoyaltyAbility { target, .. } => Some(target),
         _ => None,
@@ -515,6 +519,9 @@ pub fn poll_net(
             ServerMsg::UndoMark { id } => takeback.heard.push(crate::systems::takeback::Heard::Mark(id)),
             ServerMsg::UndoPoints(points) => takeback.points = points,
             ServerMsg::Hint { label, card, note } => hint.receive(label, card, note, time.elapsed_secs()),
+            ServerMsg::HintProgress { label, card, win, runner_up, done, budget } => {
+                hint.progress(&label, card, win, runner_up, done, budget);
+            }
             ServerMsg::Chat { seat, name, text } => {
                 chat.0.push((seat, name, text));
                 // The drainers only run in Lobby/InGame; don't let the inbox
@@ -610,6 +617,22 @@ pub fn poll_net(
             }
             ServerMsg::SpectatableList { matches } => {
                 lobby.spectatable = matches;
+            }
+            // A bot seat this client volunteered to run must act
+            // (`bot_runner`). With no live link the server times it out and
+            // plays the move itself.
+            ServerMsg::BotTurn { seat, request, kind, format, rewound, state } => {
+                if let Some(o) = &outbox {
+                    crate::bot_runner::submit(crate::bot_runner::BotTurn {
+                        seat,
+                        request,
+                        kind,
+                        format,
+                        rewound,
+                        state,
+                        reply: o.0.clone(),
+                    });
+                }
             }
         }
     }

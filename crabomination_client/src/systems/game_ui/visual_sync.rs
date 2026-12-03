@@ -1035,17 +1035,25 @@ pub fn sync_game_visuals(
                         },
                     ))
                     .with_children(|parent| {
-                        parent.spawn((
-                            Mesh3d(card_mesh.clone()),
-                            MeshMaterial3d(back_mat.clone()),
-                            Transform::from_xyz(0.0, 0.0, CARD_THICKNESS / 2.0),
-                        ));
-                        parent.spawn((
-                            Mesh3d(card_mesh.clone()),
-                            MeshMaterial3d(back_mat.clone()),
-                            Transform::from_xyz(0.0, 0.0, -CARD_THICKNESS / 2.0)
-                                .with_rotation(Quat::from_rotation_y(PI)),
-                        ));
+                        // Pointer observers: a click on an opponent's hand
+                        // fan picks that player (`mirror_opponent_hand_hover`).
+                        parent
+                            .spawn((
+                                Mesh3d(card_mesh.clone()),
+                                MeshMaterial3d(back_mat.clone()),
+                                Transform::from_xyz(0.0, 0.0, CARD_THICKNESS / 2.0),
+                            ))
+                            .observe(crate::card::on_opponent_hand_over)
+                            .observe(crate::card::on_opponent_hand_out);
+                        parent
+                            .spawn((
+                                Mesh3d(card_mesh.clone()),
+                                MeshMaterial3d(back_mat.clone()),
+                                Transform::from_xyz(0.0, 0.0, -CARD_THICKNESS / 2.0)
+                                    .with_rotation(Quat::from_rotation_y(PI)),
+                            ))
+                            .observe(crate::card::on_opponent_hand_over)
+                            .observe(crate::card::on_opponent_hand_out);
                     });
             }
         }

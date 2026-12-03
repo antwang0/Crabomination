@@ -2376,7 +2376,10 @@ impl GameState {
                     }
                     self.push_stack(
                         TriggerPush::new(src, defender, effect)
+                            // The attacking player, bound (Coveted Jewel's
+                            // "that creature's controller"), not targeted.
                             .target(Some(Target::Player(p)))
+                            .target_bound(true)
                             // Bind the attacking creature as the trigger source so
                             // "those creatures get -1/-0" (Sabotage Strategist) can
                             // address it via `Selector::TriggerSource`.
@@ -2486,6 +2489,7 @@ impl GameState {
                     self.push_stack(
                         TriggerPush::new(*src, *ctrl, effect.clone())
                             .target(Some(Target::Player(p)))
+                            .target_bound(true)
                             .trigger_source(Some(crate::game::effects::EntityRef::Player(d)))
                             .build(),
                     );
@@ -2524,6 +2528,7 @@ impl GameState {
                 self.push_stack(
                     TriggerPush::new(src, ctrl, effect)
                         .target(Some(Target::Player(p)))
+                        .target_bound(true)
                         .trigger_source(subject)
                         .build(),
                 );
@@ -7465,6 +7470,7 @@ impl GameState {
             self.push_stack(
                 TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                     .target(Some(Target::Player(owner)))
+                    .target_bound(true)
                     .build(),
             );
         }
@@ -8277,6 +8283,7 @@ impl GameState {
                 self.push_stack(
                     TriggerPush::new(trig_source, controller, effect.clone())
                         .target(target.clone())
+                        .target_bound(!picked)
                         .additional_targets(additional.clone())
                         .mode(mode)
                         .trigger_source(dealer)
@@ -8292,6 +8299,9 @@ impl GameState {
             self.push_stack(
                 TriggerPush::new(trig_source, controller, effect)
                     .target(target)
+                    // Unpicked, slot 0 is the damaged player or permanent
+                    // ("that player"), bound rather than targeted.
+                    .target_bound(!picked)
                     .additional_targets(additional)
                     .mode(mode)
                     .trigger_source(dealer)

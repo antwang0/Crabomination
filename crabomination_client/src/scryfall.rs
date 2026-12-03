@@ -239,6 +239,19 @@ pub fn card_back_face_asset_path(name: &str) -> String {
     format!("cards/{file}")
 }
 
+/// Queue the art for every card dealt into a match this client runs, so a
+/// card's image is usually on disk before it is drawn. Downloads behind
+/// anything already on screen; a remote match's cards download as they are
+/// shown instead, since the client never sees the decks.
+pub fn want_match_art(state: &crabomination::game::GameState) {
+    let players = state.players.iter().flat_map(|p| {
+        p.library.iter().chain(&p.hand).chain(&p.graveyard).chain(p.command.iter()).chain(p.sideboard.iter())
+    });
+    for card in players.chain(&state.battlefield).chain(&state.exile) {
+        crabomination_art::note_definition_wanted(&card.definition);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -309,7 +309,7 @@ const DIGESTS: &[(u64, Option<usize>, u32, usize, u64)] = &[
     // seed 4 keeps its winner and runs shorter (24 -> 22, 580 -> 541);
     // seed 5 keeps its winner and races faster (9 -> 7, 223 -> 181).
     // Seeds 2 and 3 and the full committed trace are untouched.
-    (1, Some(1), 24, 589, 0x6694_967e_96b1_ccbd),
+    (1, Some(1), 24, 576, 0x792f_cda5_8a1d_9738),
     // Re-blessed Aug 2026 for the CR 510.4/510.5 combat-damage fix: the step
     // loop used to skip a whole attacker/blocker pairing whenever the attacker
     // dealt no damage in that step, so a first striker that failed to kill its
@@ -330,7 +330,7 @@ const DIGESTS: &[(u64, Option<usize>, u32, usize, u64)] = &[
     // turn count, same action count — only the digest moves, and the filter
     // is sound by measurement (zero cases where `could_pay_cost` accepts a
     // cost the budget rejects, over 21 pool/seed configurations).
-    (2, Some(1), 18, 434, 0x9b44_e2cd_0954_bb3e),
+    (2, Some(1), 18, 427, 0xd956_f1d0_61b5_c27c),
     // Re-blessed 2026-08-26 for the combat-planner legality fixes: the block
     // planner used to assemble batches `declare_blockers` rejects (a landwalk
     // it could not see, a gang pass that skipped the pair gate, menace read
@@ -362,7 +362,7 @@ const DIGESTS: &[(u64, Option<usize>, u32, usize, u64)] = &[
     // line let the skies deck win the long game; seed 4 keeps its winner
     // and ends two turns sooner (22 -> 20, 541 -> 504). Seeds 1, 2 and 5
     // are untouched; the full committed trace moves.
-    (3, Some(1), 42, 892, 0xe769_6fe0_33fa_5e35),
+    (3, Some(1), 42, 885, 0x9579_6edc_7e2a_fff0),
     // Re-blessed 2026-08-22 for the slot-walk targeting fix: the filtered
     // auto-target path used to take the first legal permanent in
     // battlefield order, so Swords to Plowshares ("target creature", an
@@ -371,14 +371,18 @@ const DIGESTS: &[(u64, Option<usize>, u32, usize, u64)] = &[
     // ordering, and seed 4's game ends in two fewer actions (330 -> 328).
     // Same winner, same turn count; seeds 1, 2, 3 and 5 are untouched,
     // which is what a targeting fix rather than a rules change looks like.
-    (4, Some(1), 18, 462, 0x0650_2a57_9f97_ec5c),
+    (4, Some(1), 18, 450, 0x053e_ebbd_5620_c2b5),
     // Re-blessed 2026-10-06 (CR 704.3 — the loss SBAs no longer run inside a
     // mid-resolution sweep): seed 5's lethal spell finishes resolving and
     // reaches its owner's graveyard before the real sweep ends the game,
     // where the game used to end inside its resolution with the card on
     // nowhere. Same winner, turns and actions; the final line's graveyard
     // count is the only change. Seeds 1-4 untouched.
-    (5, Some(0), 9, 235, 0x185c_50ad_d0e8_fa9a),
+    (5, Some(0), 9, 229, 0xd27e_a1a9_34a8_d254),
+    // Re-blessed 2026-11-29 (CR 509.1): in a duel the defender declares
+    // blockers before anyone has priority in the declare blockers step, so
+    // the attacker's pass ahead of the declaration is gone — one action
+    // fewer per blocked combat. Every winner and turn count is unchanged.
 ];
 
 #[test]

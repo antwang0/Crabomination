@@ -1065,6 +1065,67 @@ pub fn color_index(c: ManaColor) -> usize {
 /// payer (`GameState::mana_source_self_harm`).
 const LETHAL_TAP_WINDOW: i32 = 3;
 
+/// What the forced-only (hand-paying) payment does once the forced coloured
+/// pips are tapped — `GameState::payment_requires_manual_choice`'s answer.
+enum ManualTapCheck {
+    /// Two payments would tap different sources: the player picks.
+    Ask,
+    /// No choice: auto-tap the cost as a bot would.
+    Auto,
+    /// No choice, and the one payment taps these sources.
+    AutoFrom(crate::fxhash::HashSet<CardId>),
+}
+
+/// `GameState::hybrid_tap_plan`'s search: every count vector over the unit
+/// groups (`counts[g]` units whose mana fits mask `masks[g]`) that sums to
+/// the pips owed and meets every Hall bound `(union of pip masks, pips with
+/// those masks)`, i.e. every way to assign the units to the pips.
+struct PaymentWalk<'a> {
+    masks: &'a [u8],
+    counts: &'a [u32],
+    halls: &'a [(u8, u32)],
+}
+
+impl PaymentWalk<'_> {
+    /// Fill `chosen[g..]` with `left` more units and hand each complete
+    /// payment to `visit`. `Break(true)` = `visit` returned true (it has its
+    /// answer); `Break(false)` = `budget` nodes spent.
+    fn run(
+        &self,
+        g: usize,
+        left: u32,
+        chosen: &mut [u32],
+        budget: &mut u32,
+        visit: &mut dyn FnMut(&[u32]) -> bool,
+    ) -> std::ops::ControlFlow<bool> {
+        use std::ops::ControlFlow;
+        if *budget == 0 {
+            return ControlFlow::Break(false);
+        }
+        *budget -= 1;
+        // Prune: a Hall set even the undecided groups can't supply.
+        for &(u, d) in self.halls {
+            let have: u32 = (0..self.masks.len())
+                .filter(|&i| self.masks[i] & u != 0)
+                .map(|i| if i < g { chosen[i] } else { self.counts[i] })
+                .sum();
+            if have < d {
+                return ControlFlow::Continue(());
+            }
+        }
+        if g == self.masks.len() {
+            return if left == 0 && visit(chosen) { ControlFlow::Break(true) } else { ControlFlow::Continue(()) };
+        }
+        let room: u32 = self.counts[g + 1..].iter().sum();
+        for take in (left.saturating_sub(room)..=self.counts[g].min(left)).rev() {
+            chosen[g] = take;
+            self.run(g + 1, left - take, chosen, budget, visit)?;
+        }
+        chosen[g] = 0;
+        ControlFlow::Continue(())
+    }
+}
+
 /// What `pool` still lacks to pay `cost`: per-colour pips (WUBRG) and
 /// generic mana. Hybrid pips count against their first colour, Phyrexian
 /// ones are left to life, `{C}` short of colorless is counted as generic.
@@ -6180,6 +6241,7 @@ impl GameState {
                     self.push_stack(
                         TriggerPush::new(aboleth, copier, crate::game::probing_telepathy::probing_telepathy_trigger())
                             .target(fire)
+                            .target_bound(true)
                             .build(),
                     );
                 }
@@ -12300,7 +12362,22 @@ impl GameState {
                     .map(|c| (*id, c.definition.cost.cmc()))
             })
             .collect();
-        ranked.sort_by_key(|(_, cmc)| *cmc);
+        // `Player::gy_value_picks`: by what the card is still worth, not by
+        // mana value — an X spell is mana value 0-1 in a graveyard (Guiding
+        // Hydra), and a card with a graveyard ability is still live.
+        if self.players[player].gy_value_picks {
+            let worth = |id: CardId| {
+                self.players[player].graveyard.iter().find(|c| c.id == id).map_or(0, |c| {
+                    let def = &c.definition;
+                    let live = def.cost.has_x() || def.activated_abilities.iter().any(|a| a.from_graveyard);
+                    let rated = crate::card_ratings::rated_score(def.name).unwrap_or(def.cost.cmc() as i32 + 4);
+                    i32::from(live) * 1_000 + rated
+                })
+            };
+            ranked.sort_by_key(|(id, cmc)| (worth(*id), *cmc));
+        } else {
+            ranked.sort_by_key(|(_, cmc)| *cmc);
+        }
         ranked.into_iter().take(count).map(|(id, _)| id).collect()
     }
 
@@ -13827,9 +13904,12 @@ impl GameState {
                     what: Selector::Target(0),
                     cost: ward_cost,
                 };
+                // CR 702.21a — "counter that spell or ability": bound, not
+                // targeted.
                 self.push_stack(
                     TriggerPush::new(perm_id, ward_controller, effect)
                         .target(Some(Target::Permanent(target_for_trigger)))
+                        .target_bound(true)
                         .build(),
                 );
             }
@@ -13858,6 +13938,7 @@ impl GameState {
             self.push_stack(
                 TriggerPush::new(source, pl, Effect::CounterUnless { what: Selector::Target(0), cost })
                     .target(Some(Target::Permanent(target_for_trigger)))
+                    .target_bound(true)
                     .build(),
             );
         }
@@ -13904,6 +13985,7 @@ impl GameState {
                 Effect::CounterSpellOrAbility { what: crate::effect::Selector::Target(0) },
             )
             .target(Some(Target::Permanent(target_for_trigger)))
+            .target_bound(true)
             .build(),
         );
     }
@@ -14375,6 +14457,57 @@ impl GameState {
         false
     }
 
+    /// CR 601.2c — slot 0 of a graveyard cast whose target lives off the
+    /// battlefield ("return target creature card from your graveyard",
+    /// Generous Revival's flashback). The client's cursor can't pick a
+    /// graveyard or exile card, so it sends the cast targetless; a prompting
+    /// caster picks here through a `ChooseCards` modal, as `cast_spell` does
+    /// for a hand cast (suspend + clean replay: nothing is paid yet).
+    /// `replay` rebuilds the action; the answer fills its slot 0
+    /// (`CastSlot0TargetPick`). `Ok(true)` if it suspended; no candidate
+    /// refuses the cast. Without it every such flashback was refused with
+    /// `SelectionRequirementViolated` (client report, 2026-12-02: "there's
+    /// still no way to cast flashback").
+    fn pose_offboard_graveyard_cast_target(
+        &mut self,
+        card_id: CardId,
+        target: &Option<Target>,
+        mode: Option<usize>,
+        x_value: Option<u32>,
+        replay: impl FnOnce() -> GameAction,
+    ) -> Result<bool, GameError> {
+        let p = self.priority.player_with_priority;
+        if target.is_some() || !self.seat_prompts(p) {
+            return Ok(false);
+        }
+        let Some((filter, source_name)) = self.find_card_anywhere(card_id).and_then(|card| {
+            card.definition
+                .effect
+                .target_filter_for_slot_in_mode(0, mode)
+                .filter(|f| f.mentions_offboard_zone())
+                .map(|f| (f.resolve_x(x_value.unwrap_or(0)), card.definition.name.to_string()))
+        }) else {
+            return Ok(false);
+        };
+        let candidates = self.offboard_target_candidates(&filter, p, card_id);
+        if candidates.is_empty() {
+            return Err(GameError::SelectionRequirementViolated);
+        }
+        self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+            decision: crate::decision::Decision::ChooseCards {
+                source: card_id,
+                prompt: format!("{source_name}{}", crate::decision::OFFBOARD_TARGET_PROMPT_SUFFIX),
+                candidates,
+                min: 1,
+                max: 1,
+                eligible: None,
+                value: PickValue::Cost,
+            },
+            resume: crate::game::types::ResumeContext::CastSlot0TargetPick { caster: p, action: Box::new(replay()) },
+        }));
+        Ok(true)
+    }
+
     /// Cast a spell from the graveyard using its Flashback cost.
     pub(crate) fn cast_flashback(
         &mut self,
@@ -14538,6 +14671,17 @@ impl GameState {
             }
         }
 
+        // A graveyard/exile target the cursor couldn't pick (Generous
+        // Revival). Mayhem rides this path too; replaying it as
+        // `CastFlashback` lands back here and re-derives the route.
+        if additional_targets.is_empty() {
+            let extra = additional_targets.clone();
+            if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || {
+                GameAction::CastFlashback { card_id, target: None, additional_targets: extra, mode, x_value }
+            })? {
+                return Ok(vec![]);
+            }
+        }
         // CR 601.2c — a required target must be announced.
         if target.is_none()
             && additional_targets.is_empty()
@@ -14729,6 +14873,17 @@ impl GameState {
             0
         };
 
+        // A graveyard/exile target the cursor couldn't pick.
+        if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || GameAction::CastHarmonize {
+            card_id,
+            tap_creature,
+            target: None,
+            additional_targets: additional_targets.clone(),
+            mode,
+            x_value,
+        })? {
+            return Ok(vec![]);
+        }
         if let Some(ref tgt) = target {
             self.check_target_legality(tgt, p)?;
         }
@@ -14869,6 +15024,16 @@ impl GameState {
             .find(|c| c.definition.is_land())
             .map(|c| c.id)
             .ok_or(GameError::SelectionRequirementViolated)?;
+        // A graveyard/exile target the cursor couldn't pick.
+        if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || GameAction::CastRetrace {
+            card_id,
+            target: None,
+            additional_targets: additional_targets.clone(),
+            mode,
+            x_value,
+        })? {
+            return Ok(vec![]);
+        }
         if let Some(ref tgt) = target {
             self.check_target_legality(tgt, p)?;
         }
@@ -14935,6 +15100,7 @@ impl GameState {
     ) -> Result<Vec<GameEvent>, GameError> {
         let p = self.priority.player_with_priority;
         self.zone_cast_lock(p, card_id)?;
+        let raw_exile_cards = exile_cards;
         let graveyard_pos = self.players[p]
             .graveyard
             .iter()
@@ -14982,6 +15148,17 @@ impl GameState {
             })
         {
             return Err(GameError::SelectionRequirementViolated);
+        }
+        // A graveyard/exile target the cursor couldn't pick.
+        if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || GameAction::CastEscape {
+            card_id,
+            exile_cards: raw_exile_cards.to_vec(),
+            target: None,
+            additional_targets: additional_targets.clone(),
+            mode,
+            x_value,
+        })? {
+            return Ok(vec![]);
         }
         if let Some(ref tgt) = target {
             self.check_target_legality(tgt, p)?;
@@ -18739,28 +18916,41 @@ impl GameState {
             };
             // With the colored pips covered, does the remaining (generic)
             // part still involve a genuine choice of which source to tap?
-            if self.payment_requires_manual_choice(payer, cost, kind) {
+            let only = match self.payment_requires_manual_choice(payer, cost, kind) {
                 // Leave the forced colored mana floating; the player taps
                 // the ambiguous remainder, then the cast completes.
-                return Err(GameError::ManualTapRequired { cost: cost.summary() });
-            }
+                ManualTapCheck::Ask => return Err(GameError::ManualTapRequired { cost: cost.summary() }),
+                ManualTapCheck::Auto => None,
+                ManualTapCheck::AutoFrom(ids) => Some(ids),
+            };
             // No remaining choice — finish auto-tapping and pay. The bot
             // branch below passes the cast's source filter and converge
             // preference; the human branch dropped both, so a `wants_converge`
             // cast auto-tapped a dual land for whichever colour its first mana
-            // ability happened to list.
-            let mut more = self.auto_tap_for_cost_filtered(
-                payer,
-                cost,
-                kind.creature_mana_only,
-                kind.wants_converge,
-            );
+            // ability happened to list. A hybrid plan names its sources
+            // (`hybrid_tap_plan` declines converge and creature-only casts).
+            let mut more = match &only {
+                None => self.auto_tap_for_cost_filtered(
+                    payer,
+                    cost,
+                    kind.creature_mana_only,
+                    kind.wants_converge,
+                ),
+                Some(ids) => self.auto_tap_for_cost_only(payer, cost, ids),
+            };
             events.append(&mut more);
             let pool_after_auto_tap = self.players[payer].mana_pool.clone();
             return match self.players[payer].mana_pool.pay_for_spell(cost, kind) {
                 Ok(side_effects) => {
                     crate::game::pay_census::record(line!(), cost, None);
                     Ok(PaymentReceipt { auto_events: events, side_effects, pool_before: pool_after_auto_tap })
+                }
+                // The plan found the one payment but the greedy tapper
+                // couldn't route the pips onto those sources: hand the
+                // (payable) cost to the player rather than refuse it.
+                Err(_) if only.is_some() => {
+                    self.restore_payment_state(payer, snapshot);
+                    Err(GameError::ManualTapRequired { cost: cost.summary() })
                 }
                 Err(e) => {
                     crate::game::pay_census::record_kind(line!(), cost, kind, Some(&e));
@@ -19062,25 +19252,23 @@ impl GameState {
     }
 
     /// Does paying `cost` for `player` involve a *genuine* choice of which
-    /// mana sources to tap — one the engine shouldn't make for them? True only
-    /// when affordable from untapped sources AND different taps leave
+    /// mana sources to tap — one the engine shouldn't make for them? `Ask`
+    /// only when affordable from untapped sources AND different taps leave
     /// different mana. Forced coloured pips and interchangeable sources
-    /// aren't choices; hybrid costs use the conservative "any relevant source
-    /// remains" check. Consulted only on the forced-only (human) path;
+    /// aren't choices. Consulted only on the forced-only (human) path;
     /// `pay()` stays the source of truth.
     fn payment_requires_manual_choice(
         &self,
         player: usize,
         cost: &crate::mana::ManaCost,
         kind: &crate::mana::SpellKind,
-    ) -> bool {
-        use crate::mana::{Color, ManaSymbol};
-        use crate::fxhash::{HashMap, HashSet};
+    ) -> ManualTapCheck {
+        use crate::mana::ManaSymbol;
         // A from-hand mana source (Elvish Spirit Guide) is invisible to the
         // auto-tapper but a real payment option — its presence alone makes
         // the payment a manual choice.
         if self.hand_mana_source_could_pay(player, cost) {
-            return true;
+            return ManualTapCheck::Ask;
         }
         // CR 601.2g — a converge cast's payoff *is* the colours spent, so
         // which half of a dual pays is the caster's call. When a multi-colour
@@ -19088,19 +19276,247 @@ impl GameState {
         // and stays quiet (Snarl Song tapped Forum of Amity for white
         // unasked). An unforced dual is covered by the held-back rules.
         if kind.wants_converge && self.forced_multicolor_source_exists(player, cost, kind) {
-            return true;
+            return ManualTapCheck::Ask;
         }
-        // Hybrids keep the simpler conservative behaviour.
-        if cost
-            .symbols
-            .iter()
-            .any(|s| {
-                matches!(s, ManaSymbol::Hybrid(_, _) | ManaSymbol::MonoHybrid(_, _) | ManaSymbol::ColorlessHybrid(_))
-            })
-        {
-            return self.untapped_relevant_source_exists(player, cost);
+        if cost.symbols.iter().any(|s| {
+            matches!(s, ManaSymbol::Hybrid(_, _) | ManaSymbol::MonoHybrid(_, _) | ManaSymbol::ColorlessHybrid(_))
+        }) {
+            return self.hybrid_tap_plan(player, cost, kind);
         }
+        if self.source_choice_exists(player, cost) {
+            ManualTapCheck::Ask
+        } else {
+            ManualTapCheck::Auto
+        }
+    }
 
+    /// CR 601.2g / 107.4e — [`payment_requires_manual_choice`] for a cost
+    /// with hybrid pips, which the per-colour reservation in
+    /// [`source_choice_exists`] can't model (a `{W/B}` pip has no one colour
+    /// to reserve for). Every way the untapped sources and floating mana can
+    /// pay is enumerated as a count per *group* of interchangeable units
+    /// (same permanent kind, colours, cost rank and self-harm; floating mana
+    /// is one group per colour), checked by Hall's condition over the pips'
+    /// acceptable-mana masks. Payments that spend less floating mana than
+    /// another are dropped (floating mana empties anyway). One payment left
+    /// is `AutoFrom` its sources; two that tap different groups are `Ask`.
+    ///
+    /// Before this, any hybrid pip returned `Ask` whenever an untapped source
+    /// could have helped: Orzhov Guildmage over exactly a Plains and a Swamp
+    /// asked the player to tap both, and an unpayable hybrid cost was posed
+    /// as "tap mana" instead of refused (client report, 2026-12-01). What the
+    /// model can't see (multi-mana and X-sized sources, mana abilities that
+    /// cost mana, {S} pips, converge and creature-only casts, an outsized
+    /// board) keeps that conservative check.
+    ///
+    /// Phyrexian pips are left out, as the auto-tapper leaves them: floating
+    /// mana of their colour pays them, else life (CR 107.4f).
+    ///
+    /// [`payment_requires_manual_choice`]: Self::payment_requires_manual_choice
+    /// [`source_choice_exists`]: Self::source_choice_exists
+    fn hybrid_tap_plan(
+        &self,
+        player: usize,
+        cost: &crate::mana::ManaCost,
+        kind: &crate::mana::SpellKind,
+    ) -> ManualTapCheck {
+        use crate::mana::ManaSymbol as S;
+        const C_BIT: u8 = 1 << 5;
+        const ANY: u8 = 0x3F;
+        const POOL: u8 = u8::MAX;
+        // Search nodes before giving up (a Commander board of many distinct
+        // sources and a long cost); ordinary boards take tens.
+        const NODE_BUDGET: u32 = 50_000;
+        let bit = |c: ManaColor| 1u8 << color_index(c);
+        let conservative = || {
+            if self.untapped_relevant_source_exists(player, cost) {
+                ManualTapCheck::Ask
+            } else {
+                ManualTapCheck::Auto
+            }
+        };
+        if kind.creature_mana_only || kind.wants_converge {
+            return conservative();
+        }
+        // Each pip as the mask of mana that pays it; {n/C} pips are resolved
+        // per enumeration below (one {C} or n generic).
+        let mut fixed: SmallVec<[u8; 16]> = SmallVec::new();
+        let mut monos: SmallVec<[(u32, u8); 4]> = SmallVec::new();
+        for s in &cost.symbols {
+            match *s {
+                S::Colored(c) => fixed.push(bit(c)),
+                S::Generic(n) => fixed.extend((0..n).map(|_| ANY)),
+                S::Colorless(n) => fixed.extend((0..n).map(|_| C_BIT)),
+                S::Hybrid(a, b) => fixed.push(bit(a) | bit(b)),
+                S::ColorlessHybrid(c) => fixed.push(bit(c) | C_BIT),
+                S::MonoHybrid(n, c) => monos.push((n, bit(c))),
+                S::Phyrexian(_) | S::PhyrexianHybrid(_, _) => {}
+                S::Snow | S::X => return conservative(),
+            }
+        }
+        if monos.len() > 6 || fixed.len() > 16 {
+            return conservative();
+        }
+        let wanted = fixed.iter().chain(monos.iter().map(|(_, m)| m)).fold(0u8, |acc, m| acc | m)
+            | if monos.is_empty() { 0 } else { ANY };
+
+        // Units, grouped: `(kind, mask, rank, harms)` → count and members.
+        type Key = (u8, u8, u8, bool);
+        let mut keys: SmallVec<[Key; 16]> = SmallVec::new();
+        let mut counts: SmallVec<[u32; 16]> = SmallVec::new();
+        let mut members: SmallVec<[SmallVec<[CardId; 4]>; 16]> = SmallVec::new();
+        let pool = &self.players[player].mana_pool;
+        for c in ManaColor::ALL {
+            if pool.amount(c) > 0 {
+                keys.push((POOL, bit(c), 0, false));
+                counts.push(pool.amount(c));
+                members.push(SmallVec::new());
+            }
+        }
+        if pool.colorless_amount() > 0 {
+            keys.push((POOL, C_BIT, 0, false));
+            counts.push(pool.colorless_amount());
+            members.push(SmallVec::new());
+        }
+        let pool_groups = keys.len();
+        let sources = self.mana_source_table(player, false, None);
+        for s in sources.iter() {
+            let Some(card) = self.source_card(s) else { continue };
+            let abilities = &card.definition.activated_abilities;
+            let first = abilities.get(s.first_idx);
+            let makes_colorless =
+                first.map_or(s.colors.is_empty(), |a| crate::game::mana_shape::mana_ability_output(&a.effect).2);
+            let mut mask = if makes_colorless { C_BIT } else { 0 };
+            for c in s.colors.iter() {
+                mask |= bit(c);
+            }
+            if mask & wanted == 0 {
+                continue; // can't pay any pip: holding it back is no choice
+            }
+            let blind = s.x_idx.is_some()
+                || std::iter::once(s.first_idx)
+                    .chain(s.colors.iter().map(|c| s.color_idx[color_index(c)]))
+                    .filter_map(|i| abilities.get(i))
+                    .any(|a| {
+                        !a.mana_cost.symbols.is_empty()
+                            || crate::game::mana_shape::mana_ability_output(&a.effect).0 > 1
+                    });
+            if blind {
+                return conservative();
+            }
+            let key = (source_kind(card), mask, s.rank, self.mana_source_self_harm(s) > 0);
+            match keys.iter().position(|k| *k == key) {
+                Some(g) => {
+                    counts[g] += 1;
+                    members[g].push(s.id);
+                }
+                None => {
+                    keys.push(key);
+                    counts.push(1);
+                    members.push(smallvec::smallvec![s.id]);
+                }
+            }
+        }
+        drop(sources);
+        let pool_total: u32 = counts[..pool_groups].iter().sum();
+
+        // Best floating-mana use seen, and the distinct source vectors at it
+        // (two is enough to answer).
+        let mut best_pool: Option<u32> = None;
+        let mut found: SmallVec<[SmallVec<[u32; 16]>; 2]> = SmallVec::new();
+        let mut budget = NODE_BUDGET;
+        let group_masks: SmallVec<[u8; 16]> = keys.iter().map(|k| k.1).collect();
+        for resolution in 0..(1u32 << monos.len()) {
+            let mut pips = fixed.clone();
+            for (i, (n, m)) in monos.iter().enumerate() {
+                if resolution & (1 << i) != 0 {
+                    pips.push(*m);
+                } else {
+                    pips.extend((0..*n).map(|_| ANY));
+                }
+            }
+            let need = pips.len() as u32;
+            // Hall's condition: every set of restrictive pip masks needs at
+            // least as many chosen units able to pay one of them.
+            let mut masks: SmallVec<[(u8, u32); 8]> = SmallVec::new();
+            for &m in pips.iter().filter(|m| **m != ANY) {
+                match masks.iter_mut().find(|(k, _)| *k == m) {
+                    Some((_, n)) => *n += 1,
+                    None => masks.push((m, 1)),
+                }
+            }
+            if masks.len() > 6 {
+                return conservative();
+            }
+            let halls: SmallVec<[(u8, u32); 64]> = (1u32..(1 << masks.len()))
+                .map(|sub| {
+                    masks
+                        .iter()
+                        .enumerate()
+                        .filter(|(i, _)| sub & (1 << i) != 0)
+                        .fold((0u8, 0u32), |(u, d), (_, &(m, n))| (u | m, d + n))
+                })
+                .collect();
+            let mut chosen: SmallVec<[u32; 16]> = smallvec::smallvec![0; counts.len()];
+            let pool_cap = pool_total.min(need);
+            let mut visit = |v: &[u32]| -> bool {
+                let used: u32 = v[..pool_groups].iter().sum();
+                let tapped: SmallVec<[u32; 16]> = v[pool_groups..].iter().copied().collect();
+                match best_pool {
+                    Some(b) if used < b => {}
+                    Some(b) if used == b => {
+                        if found.len() < 2 && !found.contains(&tapped) {
+                            found.push(tapped);
+                        }
+                    }
+                    _ => {
+                        best_pool = Some(used);
+                        found.clear();
+                        found.push(tapped);
+                    }
+                }
+                // Two payments at the most floating mana any can spend: done.
+                found.len() >= 2 && best_pool == Some(pool_cap)
+            };
+            let walk = PaymentWalk { masks: &group_masks, counts: &counts, halls: &halls };
+            match walk.run(0, need, &mut chosen, &mut budget, &mut visit) {
+                std::ops::ControlFlow::Continue(()) => {}
+                std::ops::ControlFlow::Break(true) => return ManualTapCheck::Ask,
+                std::ops::ControlFlow::Break(false) => return conservative(),
+            }
+        }
+        match found.len() {
+            0 => {
+                // No payment the model sees. If the real payer finds one, the
+                // model is blind to it: let the player tap. Otherwise this is
+                // a refusal, which the auto-tap that follows reports.
+                let mut probe = self.clone();
+                let snap = probe.snapshot_payment_state(player);
+                if probe.try_pay_after_snapshot_mode(player, cost, snap, false, kind, None).is_ok() {
+                    ManualTapCheck::Ask
+                } else {
+                    ManualTapCheck::Auto
+                }
+            }
+            1 => {
+                let mut ids = crate::fxhash::HashSet::default();
+                for (g, &n) in found[0].iter().enumerate() {
+                    ids.extend(members[pool_groups + g].iter().take(n as usize).copied());
+                }
+                ManualTapCheck::AutoFrom(ids)
+            }
+            _ => ManualTapCheck::Ask,
+        }
+    }
+
+    /// [`payment_requires_manual_choice`] for a cost without hybrid pips:
+    /// reserve sources per coloured pip, then ask whether the generic part
+    /// holds back a source of a different kind.
+    ///
+    /// [`payment_requires_manual_choice`]: Self::payment_requires_manual_choice
+    fn source_choice_exists(&self, player: usize, cost: &crate::mana::ManaCost) -> bool {
+        use crate::mana::{Color, ManaSymbol};
+        use crate::fxhash::{HashMap, HashSet};
         // Colored requirement per colour + generic (folding {C} in as
         // generic — payable from any source for the choice analysis).
         let mut need: HashMap<Color, u32> = HashMap::default();
@@ -20017,6 +20433,26 @@ impl GameState {
         } else {
             SmallVec::new()
         };
+        // `RF_MANA` (a bot seat's rating fix): a generic pip skips a source
+        // that is the last untapped producer of a colour some other hand
+        // card's pips need (Memory Trap {2}{W} tapped the lone Swamp and
+        // stranded Theorix Metamage {2}{U/B}: 165 turns in 3,000 games).
+        // Hybrid pips are flexible and don't count.
+        let hand_need: crate::mana::ColorSet = if generic_to_tap > 0
+            && self.players[player].rating_fixes & crate::server::bot::RF_AUTOTAP != 0
+        {
+            let mut need = crate::mana::ColorSet::empty();
+            for c in self.players[player].hand.iter().filter(|c| !c.definition.is_land()) {
+                for sym in &c.definition.cost.symbols {
+                    if let ManaSymbol::Colored(col) = sym {
+                        need.insert(*col);
+                    }
+                }
+            }
+            need
+        } else {
+            crate::mana::ColorSet::empty()
+        };
         for _ in 0..generic_to_tap {
             // Controller, not owner, as in the coloured-pip loop. Under
             // `diverse`, a source that can make a colour not yet spent
@@ -20066,10 +20502,18 @@ impl GameState {
                         None => s.first_idx,
                     };
                     let unsnowy = snow_short > 0 && !self.source_card(s).is_some_and(|c| c.definition.is_snow());
-                    (unsnowy, fresh.is_none(), rarity, s.rank, std::cmp::Reverse(keep), s.id, idx, fresh)
+                    let last_of_needed = !hand_need.is_empty()
+                        && ManaColor::ALL.into_iter().any(|c| {
+                            hand_need.contains(c)
+                                && s.colors.contains(c)
+                                && !sources.iter().enumerate().any(|(j, o)| {
+                                    j != i && o.colors.contains(c) && !self.source_card(o).is_some_and(|c| c.tapped)
+                                })
+                        });
+                    (unsnowy, fresh.is_none(), rarity, last_of_needed, s.rank, std::cmp::Reverse(keep), s.id, idx, fresh)
                 })
-                .min_by_key(|&(unsnowy, stale, rarity, rank, keep, ..)| (unsnowy, stale, rarity, rank, keep))
-                .map(|(unsnowy, _, _, _, _, id, idx, fresh)| (unsnowy, id, idx, fresh));
+                .min_by_key(|&(unsnowy, stale, rarity, last, rank, keep, ..)| (unsnowy, stale, rarity, last, rank, keep))
+                .map(|(unsnowy, _, _, _, _, _, id, idx, fresh)| (unsnowy, id, idx, fresh));
             let Some((unsnowy, id, idx, fresh)) = source else { break };
             if !unsnowy {
                 snow_short = snow_short.saturating_sub(1);

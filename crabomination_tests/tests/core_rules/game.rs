@@ -8803,21 +8803,20 @@ fn declining_to_block_still_leaves_a_pre_damage_window() {
     while g.step != TurnStep::DeclareBlockers {
         g.perform_action(GameAction::PassPriority).expect("pass");
     }
-    // The active player passes, handing the defender the blocking window.
-    g.perform_action(GameAction::PassPriority).expect("ap pass");
+    // CR 509.1 — declaring blockers comes before anyone has priority, so
+    // in a duel the step opens on the defender.
     assert_eq!(g.player_with_priority(), 0);
 
-    // A bare pass here is the second pass of the round: the step ends.
+    // A bare pass declares no blocks (it used to be the round's second pass,
+    // ending the step): the window survives either way.
     let mut bare = g.clone();
     bare.perform_action(GameAction::PassPriority).expect("bare pass");
-    assert_eq!(
-        bare.step,
-        TurnStep::CombatDamage,
-        "a bare pass skips the response window entirely",
-    );
+    assert!(bare.blockers_declared(), "the pass is a declaration of no blocks");
+    assert_eq!(bare.step, TurnStep::DeclareBlockers);
+    assert_eq!(bare.player_with_priority(), 1, "CR 509.4 — active player first");
 
-    // The explicit empty declaration keeps it: priority restarts with the
-    // active player, and comes back to the defender still pre-damage.
+    // The explicit empty declaration: priority restarts with the active
+    // player, and comes back to the defender still pre-damage.
     g.perform_action(GameAction::DeclareBlockers(vec![])).expect("declare no blocks");
     assert!(g.blockers_declared(), "declaration recorded");
     assert_eq!(g.step, TurnStep::DeclareBlockers);

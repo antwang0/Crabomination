@@ -171,7 +171,7 @@ pub fn draw_attachment_tethers(
 /// camera, for use as the live endpoint of the target-drag arrow. `None` when
 /// there's no cursor in the window or the ray runs parallel to / away from the
 /// plane.
-fn cursor_on_plane(
+pub(crate) fn cursor_on_plane(
     plane_y: f32,
     windows: &Query<&Window, With<PrimaryWindow>>,
     camera_q: &Query<(&Camera, &GlobalTransform), With<MainCamera>>,
@@ -282,15 +282,24 @@ pub fn draw_legal_target_rings(
     // `legal.permanents` (callers that opted out, or filters the client
     // evaluator can't pin down) draws nothing — the cursor falls back to
     // the older "highlight everything clickable" behaviour.
-    if !targeting.active || legal.permanents.is_empty() {
+    if !targeting.active || (legal.permanents.is_empty() && legal.players.is_empty()) {
         return;
     }
-    if view.0.is_none() {
-        return;
-    }
+    let Some(cv) = view.0.as_ref() else { return };
     // The ring breathes in and out.
     let pulse = motion.pulse(0.55 + 0.45 * (time.elapsed_secs() * 4.0).sin().abs());
     let colour = Color::srgba(1.0, 0.84, 0.1, pulse);
+    // A legal opponent gets a ring on their hand fan — where the aiming
+    // arrow snaps, and clickable as that player (`mirror_opponent_hand_hover`).
+    // Their HUD panel pulses too, but it sits in a corner, away from the
+    // table the player is looking at.
+    let n_seats = cv.players.len();
+    for &seat in legal.players.iter().filter(|s| **s != cv.your_seat && **s < n_seats) {
+        let mut at = player_hand_anchor(seat, cv.your_seat, n_seats);
+        at.y = crate::systems::kb_cursor::RING_Y;
+        let key = ArrowKey::new(Cue::LegalTarget, End::Seat(seat), End::Seat(seat));
+        arrows.ring(key, at, crate::systems::kb_cursor::LEGAL_PLAYER_RING_RADIUS, Vec3::Y, colour);
+    }
     let spots = board.spots();
     for &id in &legal.permanents {
         let key = ArrowKey::new(Cue::LegalTarget, End::Card(id), End::Card(id));

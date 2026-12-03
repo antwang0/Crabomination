@@ -279,6 +279,11 @@ pub enum HandCastVariant {
     /// CR 702.34 — a targeted flashback cast from the graveyard. Armed by the
     /// graveyard browser's tile click, not the hand menu.
     Flashback,
+    /// CR 702.187 / Harmonize / CR 702.81 — the other targeted graveyard
+    /// casts the browser and the cast strip arm, like `Flashback`.
+    Mayhem,
+    Harmonize,
+    Retrace,
 }
 
 impl HandCastVariant {
@@ -293,6 +298,9 @@ impl HandCastVariant {
             Self::Plotted => "Cast (plotted)",
             Self::CommandZone => "Cast from the command zone",
             Self::Flashback => "Cast with Flashback",
+            Self::Mayhem => "Cast with Mayhem",
+            Self::Harmonize => "Cast with Harmonize",
+            Self::Retrace => "Cast with Retrace",
         }
     }
 
@@ -337,6 +345,16 @@ impl HandCastVariant {
                 pitch_card: None,
             },
             Self::Flashback => A::CastFlashback { card_id, target, additional_targets, mode, x_value },
+            Self::Mayhem => A::CastMayhem { card_id, target, additional_targets, mode, x_value },
+            Self::Harmonize => A::CastHarmonize {
+                card_id,
+                tap_creature: None,
+                target,
+                additional_targets,
+                mode,
+                x_value,
+            },
+            Self::Retrace => A::CastRetrace { card_id, target, additional_targets, mode, x_value },
         }
     }
 }

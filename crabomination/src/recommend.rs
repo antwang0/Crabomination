@@ -2322,6 +2322,16 @@ fn play_one_game_traced(
             Pilot::Mcts(cfg) => cfg.weights.color_fixing,
             _ => false,
         };
+        g.players[seat].gy_value_picks = match pilot {
+            Pilot::Scored(w) | Pilot::Policy(w) => w.rating_fixes & crate::server::bot::RF_GRAVEYARD != 0,
+            Pilot::Mcts(cfg) => cfg.weights.rating_fixes & crate::server::bot::RF_GRAVEYARD != 0,
+            _ => false,
+        };
+        g.players[seat].rating_fixes = match pilot {
+            Pilot::Scored(w) | Pilot::Policy(w) => w.rating_fixes,
+            Pilot::Mcts(cfg) => cfg.weights.rating_fixes,
+            Pilot::Uniform => 0,
+        };
     }
     let mut seeded = shuffle_rng;
     for seat in 0..2 {
@@ -2587,11 +2597,12 @@ fn board_snapshot(g: &GameState) -> String {
                     .collect()
                 });
                 format!(
-                    "{}={} {pw}/{tg}{}{flags}{}",
+                    "{}={} {pw}/{tg}{}{flags}{}{}",
                     c.id.0,
                     c.definition.name,
                     if flags.is_empty() { "" } else { " " },
-                    if kw.is_empty() { String::new() } else { format!(" k:{kw}") }
+                    if kw.is_empty() { String::new() } else { format!(" k:{kw}") },
+                    snap_counters(c)
                 )
             })
             .collect();
@@ -2602,8 +2613,34 @@ fn board_snapshot(g: &GameState) -> String {
             hand.join("; "),
             crt.join("; ")
         );
+        // `CRAB_SNAP_GY=1`: the graveyard and noncreature permanents too, for
+        // audits of graveyard picks and activated abilities.
+        if snap_gy() {
+            let gy: Vec<String> = p.graveyard.iter().map(|c| format!("{}={}", c.id.0, c.definition.name)).collect();
+            out += &format!(" gy [{}]", gy.join("; "));
+            // Noncreature nonland permanents (artifacts, enchantments,
+            // planeswalkers) as `id=name` + T(apped) + counters.
+            let oth: Vec<String> = g
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == i && !c.definition.is_land() && !g.computed_is_creature(c))
+                .map(|c| format!("{}={}{}{}", c.id.0, c.definition.name, if c.tapped { " T" } else { "" }, snap_counters(c)))
+                .collect();
+            out += &format!(" oth [{}]", oth.join("; "));
+        }
     }
     out
+}
+
+/// ` c:Kind=n,…` for a permanent's counters (empty when it has none).
+fn snap_counters(c: &crate::card::CardInstance) -> String {
+    let parts: Vec<String> = c.counters.iter().filter(|(_, n)| **n > 0).map(|(ct, n)| format!("{ct:?}={n}")).collect();
+    if parts.is_empty() { String::new() } else { format!(" c:{}", parts.join(",")) }
+}
+
+fn snap_gy() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("CRAB_SNAP_GY").is_some_and(|v| v != "0"))
 }
 
 /// `# pN hand|library|graveyard: id=name, …` for every seat — the dump's

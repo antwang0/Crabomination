@@ -1823,6 +1823,7 @@ mod tests {
             mayhem_cost: None,
             harmonize_cost: None,
             scavenge_cost: None,
+            abilities: vec![],
         }
     }
 

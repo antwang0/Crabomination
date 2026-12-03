@@ -1483,7 +1483,23 @@ fn gauntlet(paths: &[String], pilot: Pilot, field_pilot: Pilot, field: usize, pa
             main
         })
         .collect();
-    let rows = field_rows(&lists, pilot, field_pilot, field, pairs, seed, threads);
+    let labelled = field_rows_labelled(&lists, pilot, field_pilot, field, pairs, seed, threads);
+    // `CRAB_GAUNTLET_ROWS=FILE`: one TSV row per opponent (its label, then
+    // wins/losses per list) for breakdowns by opponent colours.
+    if let Ok(path) = std::env::var("CRAB_GAUNTLET_ROWS") {
+        let mut tsv = String::from("opponent");
+        for p in paths {
+            tsv += &format!("\t{p} wins\t{p} losses");
+        }
+        for (label, r) in &labelled {
+            tsv += &format!("\n{label}");
+            for (w, l) in r {
+                tsv += &format!("\t{w}\t{l}");
+            }
+        }
+        std::fs::write(&path, tsv + "\n").expect("write CRAB_GAUNTLET_ROWS");
+    }
+    let rows: Vec<Vec<(u32, u32)>> = labelled.into_iter().map(|r| r.1).collect();
     println!("{field} opponents x {pairs} seat-swapped pairs, seed {seed}; opponent-level 95% intervals");
     for (d, path) in paths.iter().enumerate() {
         let (m, h) = field_share(&rows, d);
@@ -1576,6 +1592,32 @@ const FRA_SEALED_PAIR_GAMES: [(&str, f64); 10] = [
 /// main-decked Flourishing Grapple on the user's pool, ML_NOTES); `--field-mix
 /// best` there is the old every-pool's-best field. Every other mode keeps
 /// the old default, so the card ratings stay comparable until a re-rate.
+/// `CRAB_FIELD_EXTRA=FILE`: cards added to each field opponent's pool before
+/// it builds (an auction's winnings). One line per opponent, card names
+/// separated by `|`; opponent `j` takes line `j % lines` (a blank line adds
+/// nothing).
+fn field_extra() -> Option<&'static [Vec<Factory>]> {
+    static EXTRA: std::sync::OnceLock<Option<Vec<Vec<Factory>>>> = std::sync::OnceLock::new();
+    EXTRA
+        .get_or_init(|| {
+            let path = std::env::var("CRAB_FIELD_EXTRA").ok()?;
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+            let lines: Vec<Vec<Factory>> = text
+                .lines()
+                .map(|l| {
+                    let list: String = l.split('|').filter(|n| !n.trim().is_empty()).map(|n| format!("1 {}\n", n.trim())).collect();
+                    let parsed = crabomination::decklist::parse_decklist(&list);
+                    for u in &parsed.unknown {
+                        eprintln!("{path}: not in the catalog: {:?}", u.name);
+                    }
+                    parsed.main
+                })
+                .collect();
+            (!lines.is_empty()).then_some(lines)
+        })
+        .as_deref()
+}
+
 fn field_mix() -> Option<&'static [f64]> {
     static MIX: std::sync::OnceLock<Option<Vec<f64>>> = std::sync::OnceLock::new();
     MIX.get_or_init(|| {
@@ -1630,7 +1672,10 @@ fn field_mix() -> Option<&'static [f64]> {
 fn field_opponent(packs: &crabomination::fra_mode::FraPacks, seed: u64, j: usize) -> (String, Vec<Factory>) {
     let salt = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (j as u64).wrapping_mul(0xD6E8_FEB8_6659_FD93);
     let mut rng = StdRng::seed_from_u64(salt);
-    let pool: Vec<Factory> = (0..6).flat_map(|_| packs.roll(&mut rng)).collect();
+    let mut pool: Vec<Factory> = (0..6).flat_map(|_| packs.roll(&mut rng)).collect();
+    if let Some(extra) = field_extra() {
+        pool.extend_from_slice(&extra[j % extra.len()]);
+    }
     let mut opp = Vec::new();
     if let Some(w) = field_mix() {
         let mut pick = StdRng::seed_from_u64(salt ^ 0xC010_0B5E).random_range(0.0..w.iter().sum::<f64>());
@@ -1982,6 +2027,16 @@ fn pilot_named(name: &str) -> Pilot {
             other => other,
         };
     }
+    // `<pilot>+rf:<names>` (or `+rf:all`): the 2026-11-26 rating fixes
+    // (`EvalWeights::rating_fixes`) on top of the pilot.
+    if let Some((base, names)) = name.rsplit_once("+rf:") {
+        let m = crabomination::server::bot::rating_fix_mask(names).unwrap_or_else(|| panic!("unknown rating fix in {name}"));
+        return match pilot_named(base) {
+            Pilot::Scored(w) => Pilot::Scored(EvalWeights { rating_fixes: m, ..w }),
+            Pilot::Mcts(c) => Pilot::Mcts(crabomination::server::MctsConfig { weights: EvalWeights { rating_fixes: m, ..c.weights }, ..c }),
+            other => other,
+        };
+    }
     if let Some(base) = name.strip_suffix("+cfix") {
         return match pilot_named(base) {
             Pilot::Scored(w) => Pilot::Scored(EvalWeights { color_fixing: true, ..w }),
@@ -1995,8 +2050,20 @@ fn pilot_named(name: &str) -> Pilot {
             load_net();
             Pilot::Scored(EvalWeights::net_on_default())
         }
+        // `fra-fixes` on the CRAB_NET value net (bot_ladder `net67-fixes`;
+        // CRAB_NET=nets/fra-champion.safetensors for the FRA net).
+        "net67-fixes" => {
+            load_net();
+            Pilot::Scored(EvalWeights::net_on_default().with_fra_fixes())
+        }
         "burn-arms" => Pilot::Scored(EvalWeights::burn_creature_arms_on()),
         "fra-fixes" => Pilot::Scored(EvalWeights::fra_fixes_on()),
+        // 2026-11-26 rating fixes on top of `fra-fixes` (bot_ladder has the
+        // same name): `fixes+rf:discard,aim` or `fixes+rf:all`.
+        p if p.starts_with("fixes+rf:") => Pilot::Scored(EvalWeights {
+            rating_fixes: crabomination::server::bot::rating_fix_mask(&p[9..]).expect("unknown rating fix"),
+            ..EvalWeights::fra_fixes_on()
+        }),
         // The 2026-11-22 Phase 3 policy flags together (bot_ladder `fixes+p3`).
         "fixes+p3" => Pilot::Scored(EvalWeights {
             hand_abilities_wide: true,
@@ -2026,7 +2093,7 @@ fn pilot_named(name: &str) -> Pilot {
             },
             ..crabomination::server::MctsConfig::default()
         }),
-        other => panic!("pilot {other}: dflt, burn-arms, fra-fixes, net67, mcts-dflt-256, mcts-burn-256 or mcts-fixes-256"),
+        other => panic!("pilot {other}: dflt, burn-arms, fra-fixes, net67, net67-fixes, mcts-dflt-256, mcts-burn-256 or mcts-fixes-256"),
     }
 }
 

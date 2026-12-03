@@ -250,9 +250,18 @@ pub struct DeckPile {
 /// `CardHovered` onto: `kb_cursor::apply_keyboard_selection` places the
 /// selection here and `handle_game_input`'s `hovered_target_zone` query
 /// reads it to submit the Player target. Mouse clicks are submitted from
-/// the 2-D panel instead (`poll_player_chip_clicks`).
+/// the 2-D panel instead (`poll_player_chip_clicks`) — or from the player's
+/// face-down hand fan, which `mirror_opponent_hand_hover` maps onto this
+/// marker (the targeting arrow already points there).
 #[derive(Component)]
 pub struct PlayerTargetZone(pub usize);
+
+/// Marker: the pointer is over this face-down [`OpponentHandCard`] (set by
+/// its meshes' observers). `mirror_opponent_hand_hover` turns it into a
+/// hover of the owner's [`PlayerTargetZone`], so a click on an opponent's
+/// hand fan targets (or attacks) that player.
+#[derive(Component)]
+pub struct OpponentHandPointer;
 
 /// One-shot combat "strike" offset for a battlefield attacker. Inserted by
 /// `update_combat_lurch_targets` the instant the attacker stops attacking

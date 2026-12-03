@@ -24,6 +24,15 @@ pub fn update_hint(
         return;
     }
     if targeting.active {
+        // Say where a player target is clicked: nothing on the table looks
+        // like a player, so "click on a target" left them guessing.
+        let opponent_legal = legal_targets.enumerated
+            && legal_targets.players.iter().any(|s| *s != cv.your_seat);
+        let player_tip = if opponent_legal {
+            " To target a player, click their portrait or their hand."
+        } else {
+            ""
+        };
         let (msg, hint_color, hint_size) = if targeting.pending_decision_target {
             let src = if legal_targets.source_name.is_empty() {
                 "A triggered ability".to_string()
@@ -37,13 +46,13 @@ pub fn update_hint(
             };
             let skip = if legal_targets.declinable { " Esc skips it." } else { "" };
             (
-                format!("⚡ {src}: {body}. Click / Enter on a highlighted target.{skip}"),
+                format!("⚡ {src}: {body}. Click / Enter on a highlighted target.{player_tip}{skip}"),
                 theme::ACCENT_BLUE,
                 15.0_f32,
             )
         } else if legal_targets.description.is_empty() {
             (
-                "Click / Enter on a target. Tab,← → select. Esc cancels.".to_string(),
+                format!("Click / Enter on a target.{player_tip} Tab,← → select. Esc cancels."),
                 theme::ACCENT_GOLD,
                 13.0_f32,
             )
@@ -52,8 +61,8 @@ pub fn update_hint(
             // player which half of a multi-target spell they are aiming.
             (
                 format!(
-                    "🎯 {}: {}. Click / Enter on a target. Tab,← → select. Esc cancels.",
-                    legal_targets.source_name, legal_targets.description,
+                    "🎯 {}: {}. Click / Enter on a target.{} Tab,← → select. Esc cancels.",
+                    legal_targets.source_name, legal_targets.description, player_tip,
                 ),
                 theme::ACCENT_GOLD,
                 13.0_f32,

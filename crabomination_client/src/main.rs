@@ -22,6 +22,7 @@ use bevy::camera::Hdr;
 use bevy::{anti_alias::smaa::Smaa, prelude::*};
 
 mod audit;
+mod bot_runner;
 mod card;
 mod config;
 mod debug_export;
@@ -137,23 +138,6 @@ fn main() {
         .find_map(|w| (w[0] == "--play").then(|| menu::MatchFormat::from_cli(&w[1])))
         .flatten();
 
-    // Preload card images for every card the player could possibly see
-    // (`crabomination_art::SpecSet` says which, and why all of them). Native
-    // only: the browser has no prefetch.
-    #[cfg(not(target_arch = "wasm32"))]
-    let specs = {
-        let mut spec_set = crabomination_art::SpecSet::default();
-        let demo = crabomination::demo::build_demo_state();
-        for player in &demo.players {
-            for card in player.library.iter().chain(&player.hand).chain(&player.graveyard) {
-                spec_set.visit(&card.definition);
-            }
-        }
-        for factory in crabomination::catalog::all_known_factories() {
-            spec_set.visit(&factory());
-        }
-        spec_set.into_specs()
-    };
     // Resolve once: a relative `asset_dir` is anchored to a fixed location
     // (crate source dir in debug, exe dir in release) so the prefetch cache
     // and Bevy's asset root agree regardless of the working directory.
@@ -176,8 +160,10 @@ fn main() {
     // beside it: fetch it again with them (`TokenArtFace`).
     #[cfg(not(target_arch = "wasm32"))]
     crabomination_art::purge_token_art_without_face(&asset_dir, crabomination_art::TOKEN_NAMES);
-    // Card-art prefetch runs on a background thread — launch never blocks
-    // on the network. Missing images render as name placeholders (see
+    // Card art downloads on demand, on background threads: only images a
+    // match puts on screen (`scryfall::card_asset_path`) or deals
+    // (`scryfall::want_match_art`), never the whole catalog — that is
+    // `fill_art`'s job. Missing images render as name placeholders (see
     // `CardPlaceholderReader`) and hot-swap to real art as downloads land
     // (`reload_completed_images`); the menu shows live progress.
     let image_prefetch = scryfall::ImagePrefetch::default();
@@ -185,10 +171,20 @@ fn main() {
     {
         let progress = image_prefetch.clone();
         let dir = asset_dir.clone();
-        // Cards the app renders jump this queue as they are asked for
-        // (`scryfall::card_asset_path`), so a match never waits on unrelated art.
         std::thread::spawn(move || {
-            crabomination_art::ensure_card_images_with_progress(&specs, &dir, &progress);
+            // The catalog walk is the lookup table from a requested filename
+            // to how Scryfall serves it (`crabomination_art::SpecSet`).
+            let mut spec_set = crabomination_art::SpecSet::default();
+            let demo = crabomination::demo::build_demo_state();
+            for player in &demo.players {
+                for card in player.library.iter().chain(&player.hand).chain(&player.graveyard) {
+                    spec_set.visit(&card.definition);
+                }
+            }
+            for factory in crabomination::catalog::all_known_factories() {
+                spec_set.visit(&factory());
+            }
+            crabomination_art::serve_requested_images(spec_set.into_specs(), &dir, &progress);
         });
     }
     // Browser: no prefetch — card art loads over HTTP through the asset
@@ -562,7 +558,12 @@ fn main() {
         // before `handle_game_input` reads it as a fallback for clicks.
         .add_systems(
             Update,
-            (systems::kb_cursor::drop_kb_selection_on_mouse, systems::kb_cursor::handle_keyboard_cursor_input)
+            (
+                systems::kb_cursor::drop_kb_selection_on_mouse,
+                systems::kb_cursor::handle_keyboard_cursor_input,
+                // A click on an opponent's hand fan targets that player.
+                systems::kb_cursor::mirror_opponent_hand_hover,
+            )
                 .chain()
                 .before(handle_game_input)
                 .run_if(in_state(AppState::InGame)),
@@ -922,6 +923,16 @@ fn main() {
             Update,
             (graveyard_card_hover_name, graveyard_recast_click)
                 .after(graveyard_browser)
+                .run_if(in_state(AppState::InGame)),
+        )
+        // One-click casts from the viewer's graveyard, and the pile's
+        // castable ring (`ClientView::castable_graveyard`).
+        .add_systems(
+            Update,
+            (
+                systems::graveyard_casts::sync_graveyard_cast_strip.after(graveyard_browser),
+                systems::graveyard_casts::update_graveyard_castable_glow,
+            )
                 .run_if(in_state(AppState::InGame)),
         )
         .add_systems(

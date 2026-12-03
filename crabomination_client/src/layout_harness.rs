@@ -932,6 +932,7 @@ pub fn fire_impacts_for_screenshot(
                 mayhem_cost: None,
                 harmonize_cost: None,
                 scavenge_cost: None,
+                abilities: vec![],
             });
         }
         events.0.push(E::CreatureDied { card_id: id });

@@ -135,6 +135,35 @@ fn threat_damage(e: &Effect) -> Option<i32> {
     }
 }
 
+/// [`RF_DUEL_SHIELD`](super::bot::RF_DUEL_SHIELD): `seat`'s last card in hand
+/// is a land it has no use for, and a shield ability that discards a card as
+/// a cost (Liliana the Faultless) could still need it — so the land stays in
+/// hand. True with six lands already in play, exactly one card in hand, and a
+/// nontoken creature or planeswalker other than the shield's source to
+/// protect. With Liliana out the bot played its last card as a seventh-plus
+/// land 104 times in the 2026-11-28 traces, and 17 removal spells then went
+/// unanswered for want of a discard.
+pub(super) fn holds_last_card_for_shield(state: &GameState, seat: usize) -> bool {
+    if state.players[seat].hand.len() != 1 {
+        return false;
+    }
+    let mine = || state.battlefield.iter().filter(|c| c.controller == seat);
+    if mine().filter(|c| c.definition.is_land()).count() < 6 {
+        return false;
+    }
+    mine().any(|src| {
+        src.definition.activated_abilities.iter().any(|ab| {
+            ab.discard_cost.is_some()
+                && shield(&ab.effect)
+                    .is_some_and(|(_, who)| matches!(who, Selector::Target(_) | Selector::TargetFiltered { .. }))
+        }) && mine().any(|c| {
+            c.id != src.id
+                && !c.is_token
+                && (c.definition.is_creature() || c.definition.card_types.contains(&crate::card::CardType::Planeswalker))
+        })
+    })
+}
+
 /// A protective activation that saves one of `seat`'s permanents from the
 /// opponent's removal on top of the stack, if one is accepted.
 ///
@@ -149,13 +178,35 @@ pub(super) fn pick_keyword_shield(state: &GameState, seat: usize, duel: bool) ->
         return None;
     }
     let (effect, target, owner) = match state.stack.last()? {
-        StackItem::Spell { card, target, caster, .. } => (&card.definition.effect, target.as_ref(), *caster),
+        // In a duel the spell is read as cast: a modal spell by its chosen
+        // mode (Surgical Precision's destroy: 6 of the 9 removal spells
+        // Liliana the Faultless let through in the 2026-11-28 traces) and an
+        // "up to N targets" wrapper by its body (Awaken the Inferno). The pod
+        // picker is unchanged.
+        StackItem::Spell { card, target, caster, mode, .. } => {
+            let mut effect = &card.definition.effect;
+            while duel {
+                effect = match effect {
+                    Effect::ChooseMode(modes) => match mode.and_then(|m| modes.get(m)) {
+                        Some(e) => e,
+                        None => break,
+                    },
+                    Effect::OptionalTargets { body, .. } => body,
+                    _ => break,
+                };
+            }
+            (effect, target.as_ref(), *caster)
+        }
         StackItem::Trigger { effect, target, controller, .. } => (&**effect, target.as_ref(), *controller),
     };
     if state.same_team(owner, seat) {
         return None;
     }
-    let threat = threat(effect)?;
+    // An opponent's Aura aimed at one of ours (Infinite Coursework) is
+    // removal that hexproof fizzles; duel path only.
+    let hostile_aura = duel
+        && matches!(effect, Effect::Attach { what: Selector::This, to: Selector::Target(_) | Selector::TargetFiltered { .. } });
+    let threat = if hostile_aura { Threat::TargetedOther } else { threat(effect)? };
     let victim: Option<CardId> = match (threat, target) {
         (Threat::Sweep, _) => None,
         (_, Some(Target::Permanent(id))) if state.battlefield_find(*id).is_some_and(|c| c.controller == seat) => Some(*id),
@@ -466,7 +517,7 @@ mod tests {
             matches!(a, Some(GameAction::ActivateAbility { card_id, target: Some(Target::Permanent(t)), .. })
                 if *card_id == liliana && *t == wurm)
         };
-        let off = EvalWeights::fra_fixes_on();
+        let off = EvalWeights::fra_fixes_pre_rf();
         let on = EvalWeights { rating_fixes: RF_DUEL_SHIELD, ..off };
 
         let (mut g, liliana, wurm) = board(Some(crate::catalog::murder));
@@ -480,10 +531,54 @@ mod tests {
         assert!(g.battlefield_find(wurm).is_some(), "the Murder lost its target");
         assert!(g.players[0].hand.is_empty(), "the discard was paid");
 
+        // A modal spell in its destroy mode is removal too.
+        let (mut g, liliana, wurm) = board(None);
+        let spell = g.add_card_to_hand(1, crate::catalog::surgical_precision());
+        g.players[1].mana_pool.add(Color::White, 2);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell, target: Some(Target::Permanent(wurm)), additional_targets: vec![], mode: Some(0), x_value: None,
+        })
+        .expect("Surgical Precision");
+        g.priority.player_with_priority = 0;
+        let a = pick_keyword_shield(&g, 0, true);
+        assert!(shields(&a, liliana, wurm), "on: hexproof in answer to a modal destroy, got {a:?}");
+
+        // So are an "up to N targets" spell and an opponent's Aura.
+        for (def, mana) in [
+            (crate::catalog::awaken_the_inferno as fn() -> crate::card::CardDefinition, Color::Red),
+            (crate::catalog::infinite_coursework, Color::Blue),
+        ] {
+            let (mut g, liliana, wurm) = board(None);
+            let spell = g.add_card_to_hand(1, def());
+            g.players[1].mana_pool.add(mana, 5);
+            g.priority.player_with_priority = 1;
+            g.perform_action(GameAction::CastSpell {
+                card_id: spell, target: Some(Target::Permanent(wurm)), additional_targets: vec![], mode: None, x_value: None,
+            })
+            .expect("cast");
+            g.priority.player_with_priority = 0;
+            let a = pick_keyword_shield(&g, 0, true);
+            assert!(shields(&a, liliana, wurm), "on: hexproof in answer to {}, got {a:?}", def().name);
+            assert!(pick_keyword_shield(&g, 0, false).is_none());
+        }
+
         let (g, liliana, wurm) = board(Some(crate::catalog::shock));
         assert!(pick_keyword_shield(&g, 0, true).is_none(), "2 damage leaves a 6/4 alive");
         let a = HeuristicBot::with_weights(on).next_action(&g, 0);
         assert!(!shields(&a, liliana, wurm), "got {a:?}");
+
+        // The last card in hand is kept for the discard once lands are plentiful.
+        let (mut g, _, _) = board(None);
+        g.active_player_idx = 0;
+        assert!(!holds_last_card_for_shield(&g, 0), "no lands yet: the land is played");
+        for _ in 0..6 {
+            g.add_card_to_battlefield(0, crate::catalog::island());
+        }
+        assert!(holds_last_card_for_shield(&g, 0));
+        let plays_land = |w: EvalWeights| matches!(HeuristicBot::with_weights(w).next_action(&g, 0), Some(GameAction::PlayLand(_)));
+        assert!(plays_land(off), "off: the seventh land is played");
+        assert!(!plays_land(on), "on: the last card is held");
 
         let (g, liliana, wurm) = board(None);
         assert!(pick_keyword_shield(&g, 0, true).is_none(), "nothing on the stack");

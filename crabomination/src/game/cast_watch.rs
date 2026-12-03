@@ -39,6 +39,7 @@ impl GameState {
                     self.push_stack(
                         TriggerPush::new(dt.source, dt.controller, dt.effect)
                             .target(dt.target)
+                            .target_bound(true)
                             .trigger_source(Some(EntityRef::Card(card)))
                             .build(),
                     );

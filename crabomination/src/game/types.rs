@@ -3299,6 +3299,15 @@ pub enum StackItem {
         /// by resolution it is a new object and "it" finds nothing (Tinybones).
         #[serde(default)]
         ts_in_gy: bool,
+        /// Slot 0 holds a referent bound as the ability went on the stack —
+        /// the spell or ability a Ward trigger counters (CR 702.21a), the
+        /// attacking player, a delayed trigger's captured object — not a
+        /// target chosen for it (CR 115.1, 603.3d). Resolution reads it
+        /// exactly as before; only the client view tells the two apart, so
+        /// no targeting arrow points at a binding. Set by
+        /// [`TriggerPush::target_bound`].
+        #[serde(default)]
+        target_bound: bool,
     },
 }
 
@@ -3333,6 +3342,7 @@ pub struct TriggerPush {
     activated: bool,
     trigger_player: Option<usize>,
     mana_spent_by_color: Vec<(crate::mana::Color, u32)>,
+    target_bound: bool,
 }
 
 impl TriggerPush {
@@ -3353,6 +3363,7 @@ impl TriggerPush {
             activated: false,
             trigger_player: None,
             mana_spent_by_color: Vec::new(),
+            target_bound: false,
         }
     }
     /// The player the firing event named (the damaged seat for a combat-damage
@@ -3368,6 +3379,14 @@ impl TriggerPush {
     }
     pub fn target(mut self, t: Option<Target>) -> Self {
         self.target = t;
+        self
+    }
+    /// Mark slot 0 as a binding, not a chosen target
+    /// (`StackItem::Trigger::target_bound`): the push site put the event's or
+    /// registration's referent there itself (Ward's "that spell", "that
+    /// player", a delayed trigger's captured object). Resolution is unchanged.
+    pub fn target_bound(mut self, bound: bool) -> Self {
+        self.target_bound = bound;
         self
     }
     pub fn additional_targets(mut self, t: Vec<Target>) -> Self {
@@ -3436,6 +3455,7 @@ impl TriggerPush {
             ability_id: 0,
             bf_slots: 0,
             ts_in_gy: false,
+            target_bound: self.target_bound,
         }
     }
 }

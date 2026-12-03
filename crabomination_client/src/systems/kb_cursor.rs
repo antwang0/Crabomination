@@ -382,6 +382,99 @@ pub fn apply_keyboard_selection(
     }
 }
 
+/// Radius of the ring on a legal opponent (`draw_legal_target_rings`), which
+/// is also the clickable area around their hand anchor.
+pub(crate) const LEGAL_PLAYER_RING_RADIUS: f32 = crate::card::CARD_WIDTH;
+/// Height the ring is drawn at.
+pub(crate) const RING_Y: f32 = 0.2;
+
+/// Mirror the pointer over an opponent's face-down hand fan onto that
+/// seat's [`PlayerTargetZone`], as `CardHovered` + `PointerHovered`, so
+/// every flow that reads a hovered zone (spell / ability / decision
+/// targeting, an attacker's defender pick, the target arrow's snap) takes a
+/// click on the hand as a click on the player.
+///
+/// The 2-D HUD panel was the only mouse affordance for a player target, but
+/// the aiming arrow snaps to the hand fan (`player_hand_anchor`), so the
+/// natural click — where the arrow points — landed on nothing ("it's hard
+/// to target an opponent"). Runs before `handle_game_input`; a zone the
+/// keyboard cursor holds keeps its `CardHovered`.
+///
+/// The pulsing ring `draw_legal_target_rings` puts on a legal opponent
+/// counts too: it lies on the table in front of their hand, so a click
+/// inside it hit bare table and did nothing ("the circle to select an enemy
+/// player is not clickable"). A card under the pointer still wins — the
+/// input handler tries permanents before player zones — and the pointer over
+/// any HUD node counts as off the table.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+pub fn mirror_opponent_hand_hover(
+    mut commands: Commands,
+    view: Res<CurrentView>,
+    targeting: Res<crate::game::TargetingState>,
+    legal: Res<crate::game::LegalTargets>,
+    attacking: Res<crate::game::AttackingState>,
+    windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
+    camera_q: Query<(&Camera, &GlobalTransform), With<crate::MainCamera>>,
+    hover_map: Option<Res<bevy::picking::hover::HoverMap>>,
+    ui_nodes: Query<(), With<ComputedNode>>,
+    hands: Query<&crate::card::OpponentHandCard, With<crate::card::OpponentHandPointer>>,
+    zones: Query<(
+        Entity,
+        &PlayerTargetZone,
+        Has<crate::card::CardHovered>,
+        Has<crate::card::PointerHovered>,
+        Has<KeyboardSelected>,
+    )>,
+) {
+    let over_ui = || {
+        hover_map
+            .iter()
+            .flat_map(|m| m.values())
+            .flat_map(|hits| hits.keys())
+            .any(|e| ui_nodes.contains(*e))
+    };
+    let in_ring = || -> Option<usize> {
+        let cv = view.0.as_ref()?;
+        // The seats a click on the table in front of a hand can pick: a
+        // legal player target, or — choosing where the last attacker goes —
+        // an attackable player (the plan's defender ring sits there too).
+        let seats: Vec<usize> = if targeting.active && legal.enumerated {
+            legal.players.iter().copied().collect()
+        } else if cv.step == crabomination::game::TurnStep::DeclareAttackers
+            && cv.declares_attacks(cv.your_seat)
+            && cv.priority == cv.your_seat
+            && attacking.last_added.is_some()
+        {
+            cv.attackable_players.iter().copied().filter(|s| *s != cv.active_player).collect()
+        } else {
+            return None;
+        };
+        if seats.is_empty() || over_ui() {
+            return None;
+        }
+        let at = crate::systems::gizmos::cursor_on_plane(RING_Y, &windows, &camera_q)?;
+        let n = cv.players.len();
+        seats.into_iter().filter(|s| *s != cv.your_seat && *s < n).find(|s| {
+            let c = crate::card::layout::player_hand_anchor(*s, cv.your_seat, n);
+            Vec2::new(at.x - c.x, at.z - c.z).length() <= LEGAL_PLAYER_RING_RADIUS
+        })
+    };
+    let over: Option<usize> = hands.iter().next().map(|h| h.owner).or_else(in_ring);
+    for (e, zone, hovered, pointer, kb) in &zones {
+        if over == Some(zone.0) {
+            if !hovered || !pointer {
+                commands.entity(e).insert((crate::card::CardHovered, crate::card::PointerHovered));
+            }
+        } else if pointer {
+            let mut ec = commands.entity(e);
+            ec.remove::<crate::card::PointerHovered>();
+            if !kb {
+                ec.remove::<crate::card::CardHovered>();
+            }
+        }
+    }
+}
+
 /// Mirror `KeyboardSelected` → `CardHovered` so the existing hover
 /// highlight + hand-card lift react to keyboard selection without
 /// modification.

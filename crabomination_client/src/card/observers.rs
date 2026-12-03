@@ -1,6 +1,24 @@
 use bevy::prelude::*;
 
-use super::components::{BattlefieldCard, CardHoverLift, CardHovered, HandCard, PointerHovered, BF_HOVER_LIFT, HOVER_LIFT_AMOUNT};
+use super::components::{BattlefieldCard, CardHoverLift, CardHovered, HandCard, OpponentHandPointer, PointerHovered, BF_HOVER_LIFT, HOVER_LIFT_AMOUNT};
+
+/// Pointer onto a mesh of a face-down opponent hand card: mark the card
+/// (its parent) as under the pointer.
+pub fn on_opponent_hand_over(ev: On<PointerOver>, parents: Query<&ChildOf>, mut commands: Commands) {
+    if let Ok(child_of) = parents.get(ev.entity)
+        && let Ok(mut ec) = commands.get_entity(child_of.parent())
+    {
+        ec.try_insert(OpponentHandPointer);
+    }
+}
+
+pub fn on_opponent_hand_out(ev: On<PointerOut>, parents: Query<&ChildOf>, mut commands: Commands) {
+    if let Ok(child_of) = parents.get(ev.entity)
+        && let Ok(mut ec) = commands.get_entity(child_of.parent())
+    {
+        ec.try_remove::<OpponentHandPointer>();
+    }
+}
 
 pub fn on_card_over(
     ev: On<PointerOver>,

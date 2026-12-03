@@ -190,6 +190,8 @@ pub fn start_game(template: &GameState, w: &super::bot::EvalWeights, seed: u64) 
         p.duel_sinks = w.duel_sinks;
         p.tap_timing = w.tap_timing;
         p.color_fixing = w.color_fixing;
+        p.gy_value_picks = w.rating_fixes & super::bot::RF_GRAVEYARD != 0;
+        p.rating_fixes = w.rating_fixes;
     }
     let mut rng = StdRng::seed_from_u64(seed);
     for seat in 0..2 {

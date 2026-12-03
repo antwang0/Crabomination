@@ -25,6 +25,134 @@ because two exhaustive counter-label matches were never updated.
 Shipped rows were dropped in the same pass unless they carried an open
 residual; bodies are otherwise verbatim.
 
+## UI ideas from a second screenshot read (2026-11-27) — open
+
+38 harness screens captured offscreen at the tip (`scripts/client_shot.sh`,
+debug build) and read against this file and TODO; each idea below was
+grepped for in both and in `crabomination_client/src` first. "Seen" = in a
+screenshot, "read" = in the code; nothing here was played by hand.
+
+**One crash, found on the way**
+- **A directly launched debug client overflows its match thread's stack.**
+  `--layout-fixture 4 --viewer-out` aborts 3/3 (`thread '<unknown>' has
+  overflowed its stack`, exit 134) and captures fine with
+  `RUST_MIN_STACK=33554432`. The client starts every local match with a plain
+  `std::thread::spawn` (`menu.rs:1999`, `:2139`, `:2244`, `:2264`,
+  `game_over.rs:672` / `:684`): 2 MB, where `server::ENGINE_STACK_BYTES`
+  (32 MB) is "the stack every thread that resolves effects is built with".
+  `cargo run` hides it (`.cargo/config.toml` sets `RUST_MIN_STACK`); the
+  screenshot scripts and a shipped binary don't. Fix: `thread::Builder::
+  new().stack_size(ENGINE_STACK_BYTES)` at those sites.
+
+- **Counterspell is "castable" with nothing to counter.** Seen: its green
+  ring on an empty stack in the plain duel fixture. Run (a throwaway test,
+  not kept): two Islands, Counterspell in hand, empty stack, own main phase →
+  `castable_hand_cards` contains it (a Bolt with no red source is correctly
+  absent). `affordances.rs` says a targeted spell with no legal target is
+  rejected (CR 601.2c); for this one the probe cast is accepted. Not
+  root-caused — an engine item. It also feeds `has_instant_play`, so with
+  {U}{U} open the client stops at every window (next entry).
+
+**A. Flow of play**
+- **Opponent-turn stops.** Read (`auto_advance.rs`): a window auto-passes only
+  when `!has_instant_play`, so one castable instant or payable ability stops
+  the game at every priority window of the opponent's turn — up to ten
+  Spaces a turn with a Bolt and a Mountain. `N` passes through their spells
+  too; `E` is a single pass on their turn. Wanted: default stops with a play
+  available = something on the stack, attackers declared at you, their end
+  step (the phase chart still overrides); and a "pass until something
+  happens" key that keeps stopping for their spells.
+- **Every prompt names the card that asks.** Seen: "Scry 3", "Choose a
+  color", "Discard 1 card" with no source. Read: `DecisionWire::ChooseColor`
+  has a `source` the modal doesn't print; `Scry` / `Discard` /
+  `SearchLibrary` carry none. A source on `PendingDecisionView` + its
+  thumbnail in the modal header.
+- **Look at the board under a prompt.** Seen: the scry / search / order
+  modals cover both creature rows; nothing hides them (no hold-to-peek key in
+  `decision_ui` / `modal_keys`). Hold a key to fade the modal. Same family:
+  the discard / put-back banner sits over the viewer's creature row while the
+  pick is in the hand below — dock it above the hand.
+- **Library search: filter and group.** Read: `card_pick` scrolls a flat
+  grid. A 99-card search wants a type-to-filter box and choosable cards
+  first (unchoosable ones folded away, not dimmed in place).
+- **Scry / surveil / order by drag.** Seen: per-tile ← → buttons and a
+  click-to-toggle "Top" caption. Two rows (top, bottom) and drag between.
+- **Remember a trigger order.** No "always this order" for the same set of
+  sources (grep: nothing stores one).
+- **Ask for attention.** No `request_user_attention` anywhere: a bot search
+  or a remote player ends while the window is behind another and nothing
+  says it is your move (the YourTurn sound cue is the only signal).
+
+**B. Reading the table**
+- **HUD chips explain themselves on hover.** Seen: "⬯7/7 ▤60 ↟4 ⌧2 ☣3/10";
+  F1 legends the six colours, not the glyphs. `player_stats.rs` has no
+  tooltip. One line each ("Hand 7, maximum 7").
+- **"Why not?" on a hand card with no ring.** Hover says what the card is,
+  not why it can't be cast now (short {U}, sorcery timing, no legal target).
+  The engine's rejection of the same cast carries the reason; today it only
+  reaches the log, raw, after a click.
+- **Far-side cards upright (option).** Seen: every opponent permanent is
+  drawn rotated 180°, so its name and text are upside down until hovered.
+  A "cards face me" setting, as Arena does; table realism stays the default.
+- **What happened on their turn.** No recap anywhere (grep): at the start
+  of your turn, three lines — played, cast, attacked, life change — from the
+  events the log already has. The log itself is half "Step → …" lines in a
+  bot pod (seen), which is the event-filter ⏳ below.
+- **Pods: follow the active seat.** Keys 1-6 move the camera; nothing moves
+  it for you. Option: lean toward the active opponent's board on their
+  turn, home on yours. And once you're out (seen): your empty quarter stays
+  reserved — refit to the seats left.
+- **A place for the player as a target.** Seen (`--combat plan`): attack
+  arrows end on a ring floating over the opponent's back-row lands.
+
+**C. Getting into a game**
+- **Modern is one matchup.** Read: `build_demo_state()` — BRG combo vs
+  Goryo's Vengeance, every game, unless a decklist is imported. A duel deck
+  picker like Commander's (stock lists + Your Decks, and the bot's deck).
+- **Sealed: open a pool and build it.** Read: Sealed deals two generated
+  decks (`CRAB_SEALED_DECK` is the only way to bring one). The draft
+  deckbuilder on a six-pack pool, starting from the learned builder's list
+  (`sealed_opponent_build`) with a "Suggest" button.
+- **Opponent strength.** Read (`menu/bots.rs`): one pilot, env vars only.
+  Random, heuristic and the net search all exist; the menu needs the
+  dial (TODO's "Multiple Difficulty Levels" predates the bots).
+- **Deck picker rows.** Seen: text only, "(GU)" where the client has mana
+  pips, long names wrap and clip ("Zndrsplt/Okaun"). Pips, sort by power /
+  colour filter, and a side pane: commander art, Oracle text, curve, the 99.
+- **Drop a decklist on the window.** The import is a typed path field (C
+  above: no space, ':' or '~'). Bevy's `FileDragAndDrop`; no hits today.
+- **Continue.** Leaving a local game loses it. The state export / load the
+  dev row has ("Load Latest Debug State") as an autosave + "Continue".
+- **The menu shows no cards.** Seen: a 600 px text panel on black at every
+  window size, with the card art already on disk.
+
+**D. Learning and review**
+- **Puzzles keep score.** Read: nothing is stored; seen: the banner is the
+  benchmark's id ("vanilla 0/4 vs a 2/2"). Solved ticks, Next / Retry,
+  written titles, groups by theme (lethal, hold the answer, blocks).
+- **Win chance over the game.** The game-over screen lists turning points as
+  text; `life_graph` draws life. The same graph for `win_estimate`, each
+  turning point a dot — and the way into the Replay scrubber ⏳.
+- **Spectate controls.** Bot vs Bot has no pause, step or speed (grep).
+- **Log: copy / save / search.** None; with the event filter ⏳.
+- **Draft.** Seen: pick help is a "#12" in small type at the card's foot,
+  picks live on another tab, the footer is "0:0 1:0 2:0" text. A grade
+  chip, a picks column by mana value beside the pack, bars for the curve.
+
+**E. Polish**
+- **One settings panel.** Seen: the in-game Esc panel has speed, quality,
+  UI size, take-backs; sound volume, reduced motion, the win meter and the
+  shortcuts list are main-menu only.
+- **Body text.** Seen: Mirano Extended Light at 12-14 px for the log, hints
+  and prompts, and inactive phase names in dim grey on dark. A regular-weight
+  text face for body copy; Mirano for titles.
+- **Small windows.** Seen at 1280x720: the hint panel's last line runs off
+  the bottom edge; a duel hand shows its top half only; in a pod the P/T
+  chips are as big as the cards (chips don't scale with card size).
+- **Mulligan prompt.** "Mulligan N — keep this hand?" could count lands /
+  spells and say play or draw.
+- **Raw ids in the log.** Seen: "Bot 1 drew #197" (with D's raw-text items).
+
 ## Code audit, ten areas (2026-11-23) — open (five fixed)
 
 ✅ Fixed the same day: the trample split, the keyboard selection eating

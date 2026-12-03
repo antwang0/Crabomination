@@ -5075,6 +5075,10 @@ impl Effect {
             // negated count is a debuff, so the pump wants an opponent's
             // creature. It read as a friendly pump and aimed at its own.
             Value::Negate(inner) => !Self::value_is_non_negative(inner),
+            // "-X" as `Times(Const(-1), X)` (Yuriko, Hope from the Shadows'
+            // -X/-0 shrank its own creatures 26 of 39 times): the sign of a
+            // product is the product of the signs.
+            Value::Times(a, b) => Self::value_is_non_negative(a) == Self::value_is_non_negative(b),
             // Dynamic values (`SacrificedPower`, `XFromCost`, etc.) are always
             // ≥ 0 in practice.
             _ => true,

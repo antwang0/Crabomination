@@ -22,7 +22,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::game::GameState;
-use crate::net::{ClientMsg, LobbyFormat, LobbyInfo, ServerMsg, SpectatableInfo};
+use crate::net::{BotKind, ClientMsg, LobbyBotInfo, LobbyFormat, LobbyInfo, ServerMsg, SpectatableInfo};
 
 use super::{
     run_match_reconnectable_spectatable, MatchOutcome, MctsBot, MctsConfig,
@@ -75,6 +75,64 @@ fn default_bot(seats: usize, format: crate::net::LobbyFormat) -> Box<dyn super::
         cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes();
     }
     Box::new(MctsBot::new(cfg))
+}
+
+/// The bot of `kind` for a seat of a `seats`-seat `format` match: what plays
+/// a bot seat, on the server or on the client that volunteered to run it
+/// (`remote_bot`), so a seat plays the same wherever it runs — given the same
+/// nets loaded there.
+pub fn build_bot(kind: BotKind, seats: usize, format: LobbyFormat) -> Box<dyn super::Bot> {
+    match kind {
+        BotKind::Standard => default_bot(seats, format),
+        BotKind::Heuristic => Box::new(super::HeuristicBot::new()),
+        // `default_bot`'s search without the policy net's move list. The
+        // net leaf reads only duels (`net_eval::net_for_state`), so a pod
+        // searches on the material count.
+        BotKind::Search => {
+            let mut weights = super::EvalWeights::net_on_default();
+            if format == LobbyFormat::Cube {
+                weights = weights.with_fra_fixes();
+            }
+            Box::new(MctsBot::new(MctsConfig { iterations: 256, horizon_turns: 3, weights, ..MctsConfig::default() }))
+        }
+    }
+}
+
+/// Who may run a lobby's bot seats. Read from the environment by
+/// [`serve_lobbies`]; [`LobbyManager::new`] allows both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BotPolicy {
+    /// The server runs bot seats itself (`CRAB_SERVER_BOTS`, default on).
+    /// Off, every bot seat runs on a player's client: the host's unless
+    /// another member volunteers.
+    pub server: bool,
+    /// Players may run bot seats on their own machines
+    /// (`CRAB_VOLUNTEER_BOTS`, default on).
+    pub volunteers: bool,
+}
+
+impl Default for BotPolicy {
+    fn default() -> Self {
+        Self { server: true, volunteers: true }
+    }
+}
+
+impl BotPolicy {
+    /// `CRAB_SERVER_BOTS=0` / `CRAB_VOLUNTEER_BOTS=0` turn either off. With
+    /// both off a lobby can have no bot seats at all.
+    pub fn from_env() -> Self {
+        let on = |key: &str| std::env::var(key).map_or(true, |v| v.trim() != "0");
+        Self { server: on("CRAB_SERVER_BOTS"), volunteers: on("CRAB_VOLUNTEER_BOTS") }
+    }
+
+    /// Who runs a new bot seat `host` adds: the server, or else the host.
+    fn runner_for_new(self, host: ConnId) -> Result<Option<ConnId>, &'static str> {
+        match (self.server, self.volunteers) {
+            (true, _) => Ok(None),
+            (false, true) => Ok(Some(host)),
+            (false, false) => Err("this server runs no bots and doesn't let players run them"),
+        }
+    }
 }
 
 /// Callback invoked when a lobby-started match finishes, with its gamemode,
@@ -159,7 +217,8 @@ enum Slot {
     /// `deck`: the Commander list this player submitted
     /// (`ClientMsg::SetLobbyDeck`); `None` plays the seat's stock pod deck.
     Human { conn: ConnId, name: String, deck: Option<LobbyDeck> },
-    Bot,
+    /// `runner`: the member whose client runs it; `None`: the server.
+    Bot { kind: BotKind, runner: Option<ConnId> },
 }
 
 /// A validated Commander list submitted for one lobby seat.
@@ -201,7 +260,7 @@ impl Lobby {
         self.seats.iter().filter(|s| matches!(s, Slot::Human { .. })).count()
     }
     fn bot_count(&self) -> usize {
-        self.seats.iter().filter(|s| matches!(s, Slot::Bot)).count()
+        self.seats.iter().filter(|s| matches!(s, Slot::Bot { .. })).count()
     }
     /// The human connections seated here, in seat order.
     fn members(&self) -> Vec<ConnId> {
@@ -209,7 +268,7 @@ impl Lobby {
             .iter()
             .filter_map(|s| match s {
                 Slot::Human { conn, .. } => Some(*conn),
-                Slot::Bot => None,
+                Slot::Bot { .. } => None,
             })
             .collect()
     }
@@ -219,12 +278,32 @@ impl Lobby {
             .iter()
             .filter_map(|s| match s {
                 Slot::Human { name, .. } => Some(name.clone()),
-                Slot::Bot => None,
+                Slot::Bot { .. } => None,
             })
             .collect()
     }
-    fn info(&self) -> LobbyInfo {
+    fn info(&self, policy: BotPolicy) -> LobbyInfo {
         let member_names = self.member_names();
+        let seat_of = |runner: ConnId| {
+            self.seats.iter().position(|s| matches!(s, Slot::Human { conn, .. } if *conn == runner))
+        };
+        let bot_seats = self
+            .seats
+            .iter()
+            .enumerate()
+            .filter_map(|(slot, s)| match s {
+                Slot::Bot { kind, runner } => Some(LobbyBotInfo {
+                    slot,
+                    kind: *kind,
+                    runner: runner.and_then(seat_of),
+                    runner_name: runner.and_then(seat_of).and_then(|i| match &self.seats[i] {
+                        Slot::Human { name, .. } => Some(name.clone()),
+                        Slot::Bot { .. } => None,
+                    }),
+                }),
+                Slot::Human { .. } => None,
+            })
+            .collect();
         let host_name = member_names.first().cloned().unwrap_or_default();
         LobbyInfo {
             id: self.id,
@@ -240,9 +319,12 @@ impl Lobby {
                 .iter()
                 .filter_map(|s| match s {
                     Slot::Human { deck, .. } => Some(deck.as_ref().map(|d| d.label.clone())),
-                    Slot::Bot => None,
+                    Slot::Bot { .. } => None,
                 })
                 .collect(),
+            bot_seats,
+            server_bots: policy.server,
+            volunteer_bots: policy.volunteers,
         }
     }
 
@@ -283,7 +365,7 @@ fn seat_names(lobby: &Lobby) -> Vec<String> {
         .enumerate()
         .map(|(i, s)| match s {
             Slot::Human { name, .. } => name.clone(),
-            Slot::Bot => {
+            Slot::Bot { .. } => {
                 bots += 1;
                 match stock.as_ref().and_then(|d| d.get(i)) {
                     Some(deck) => format!("Bot {bots}: {}", deck.name),
@@ -297,7 +379,11 @@ fn seat_names(lobby: &Lobby) -> Vec<String> {
 /// A seat in a filled lobby, ready to become a match occupant.
 pub enum SeatSpec {
     Human(ConnId),
-    Bot,
+    /// A bot the server runs.
+    Bot(BotKind),
+    /// A bot `runner`'s client runs (`remote_bot`); `runner` is a `Human`
+    /// seat of the same match.
+    RemoteBot { kind: BotKind, runner: ConnId },
 }
 
 /// A filled lobby ready to become a match: the gamemode, pre-built state, and
@@ -310,6 +396,9 @@ pub struct StartMatch {
     /// One label per seat, in seat order: a human's display name or "Bot".
     /// Surfaced to spectators in [`crate::net::SpectatableInfo`].
     pub seat_labels: Vec<String>,
+    /// Who may run bots: a remote bot whose runner drops falls back to its
+    /// own kind on the server only if the server runs bots.
+    pub bot_policy: BotPolicy,
 }
 
 /// Result of applying one command: messages to deliver, plus an optional match
@@ -348,6 +437,8 @@ pub struct LobbyManager {
     /// (the sliding-window flood gate behind [`Self::note_command`]).
     conn_cmd_times: HashMap<ConnId, Vec<Instant>>,
     next_id: u64,
+    /// Who may run bot seats.
+    pub bot_policy: BotPolicy,
 }
 
 impl LobbyManager {
@@ -397,6 +488,7 @@ impl LobbyManager {
             ClientMsg::StartLobby => self.start_lobby(conn),
             ClientMsg::LeaveLobby => self.leave(conn),
             ClientMsg::SetLobbyDeck { decklist } => self.set_deck(conn, &decklist),
+            ClientMsg::ConfigureBot { slot, kind, run_here } => self.configure_bot(conn, slot, kind, run_here),
             // `Resume` / spectate commands are handled by the driver (they need
             // the channel + running-match registry, not lobby state); they
             // never reach the manager. Game traffic from a browsing connection
@@ -411,6 +503,7 @@ impl LobbyManager {
             | ClientMsg::RequestUndo { .. }
             | ClientMsg::RespondUndo { .. }
             | ClientMsg::RequestHint
+            | ClientMsg::BotAnswer { .. }
             | ClientMsg::Debug(_) => LobbyOutcome::default(),
         }
     }
@@ -501,7 +594,14 @@ impl LobbyManager {
             out.send(conn, ServerMsg::LobbyError { message: "lobby is full".into() });
             return out;
         }
-        lobby.seats.push(Slot::Bot);
+        let runner = match self.bot_policy.runner_for_new(conn) {
+            Ok(runner) => runner,
+            Err(message) => {
+                out.send(conn, ServerMsg::LobbyError { message: message.into() });
+                return out;
+            }
+        };
+        lobby.seats.push(Slot::Bot { kind: BotKind::default(), runner });
         self.notify_members(lobby_id, &mut out);
         self.push_browser_list(&mut out);
         out
@@ -538,7 +638,7 @@ impl LobbyManager {
         let mut out = LobbyOutcome::default();
         let Some(lobby_id) = self.host_lobby(conn, &mut out) else { return out };
         let lobby = self.lobbies.iter_mut().find(|l| l.id == lobby_id).unwrap();
-        if let Some(pos) = lobby.seats.iter().rposition(|s| matches!(s, Slot::Bot)) {
+        if let Some(pos) = lobby.seats.iter().rposition(|s| matches!(s, Slot::Bot { .. })) {
             lobby.seats.remove(pos);
             self.notify_members(lobby_id, &mut out);
             self.push_browser_list(&mut out);
@@ -551,10 +651,65 @@ impl LobbyManager {
         let mut out = LobbyOutcome::default();
         let Some(lobby_id) = self.host_lobby(conn, &mut out) else { return out };
         let lobby = self.lobbies.iter_mut().find(|l| l.id == lobby_id).unwrap();
-        while lobby.seats.len() < lobby.capacity() {
-            lobby.seats.push(Slot::Bot);
+        if lobby.seats.len() < lobby.capacity() {
+            let runner = match self.bot_policy.runner_for_new(conn) {
+                Ok(runner) => runner,
+                Err(message) => {
+                    out.send(conn, ServerMsg::LobbyError { message: format!("{message}: fill the seats with players") });
+                    return out;
+                }
+            };
+            while lobby.seats.len() < lobby.capacity() {
+                lobby.seats.push(Slot::Bot { kind: BotKind::default(), runner });
+            }
         }
         self.maybe_start(lobby_id, &mut out);
+        self.push_browser_list(&mut out);
+        out
+    }
+
+    /// `ConfigureBot`: set bot seat `slot`'s kind, and run it on `conn`'s
+    /// machine (`run_here`) or the server's. The host may change any bot
+    /// seat; another member only one the server runs or they run.
+    fn configure_bot(&mut self, conn: ConnId, slot: usize, kind: BotKind, run_here: bool) -> LobbyOutcome {
+        let mut out = LobbyOutcome::default();
+        let error = |out: &mut LobbyOutcome, message: &str| {
+            out.send(conn, ServerMsg::LobbyError { message: message.into() });
+        };
+        let Some(&lobby_id) = self.conn_lobby.get(&conn) else {
+            error(&mut out, "not in a lobby");
+            return out;
+        };
+        let host = self.is_host(conn, lobby_id);
+        let policy = self.bot_policy;
+        let lobby = self.lobbies.iter_mut().find(|l| l.id == lobby_id).expect("conn_lobby names a live lobby");
+        let Some(Slot::Bot { kind: seat_kind, runner }) = lobby.seats.get_mut(slot) else {
+            error(&mut out, "that seat is not a bot");
+            return out;
+        };
+        if !host && runner.is_some_and(|r| r != conn) {
+            error(&mut out, "another player runs that bot");
+            return out;
+        }
+        let new_runner = if run_here {
+            if !policy.volunteers {
+                error(&mut out, "this server doesn't let players run bots");
+                return out;
+            }
+            Some(conn)
+        } else if policy.server {
+            None
+        } else if host {
+            // Nobody else to hand it to: it stays with whoever runs it, or
+            // comes to the host.
+            Some(runner.unwrap_or(conn))
+        } else {
+            error(&mut out, "this server runs no bots: someone must run it");
+            return out;
+        };
+        *seat_kind = kind;
+        *runner = new_runner;
+        self.notify_members(lobby_id, &mut out);
         self.push_browser_list(&mut out);
         out
     }
@@ -629,7 +784,7 @@ impl LobbyManager {
     /// is the host, slot 0) survives joins, leaves and bot add/remove.
     fn notify_members(&self, lobby_id: u64, out: &mut LobbyOutcome) {
         let Some(lobby) = self.lobbies.iter().find(|l| l.id == lobby_id) else { return };
-        let info = lobby.info();
+        let info = lobby.info(self.bot_policy);
         for (i, slot) in lobby.seats.iter().enumerate() {
             if let Slot::Human { conn, .. } = slot {
                 out.send(*conn, ServerMsg::LobbyJoined { lobby: info.clone(), your_slot: i });
@@ -696,7 +851,8 @@ impl LobbyManager {
             .iter()
             .map(|s| match s {
                 Slot::Human { conn, .. } => SeatSpec::Human(*conn),
-                Slot::Bot => SeatSpec::Bot,
+                Slot::Bot { kind, runner: None } => SeatSpec::Bot(*kind),
+                Slot::Bot { kind, runner: Some(runner) } => SeatSpec::RemoteBot { kind: *kind, runner: *runner },
             })
             .collect();
         let seat_labels = seat_names(&lobby);
@@ -707,7 +863,7 @@ impl LobbyManager {
         for (p, name) in state.players.iter_mut().zip(&seat_labels) {
             p.name = name.clone();
         }
-        out.start = Some(StartMatch { format, state, seats, seat_labels });
+        out.start = Some(StartMatch { format, state, seats, seat_labels, bot_policy: self.bot_policy });
     }
 
     /// Remove `conn` from whatever lobby it's in. Notifies the remaining human
@@ -723,6 +879,16 @@ impl LobbyManager {
         if self.lobbies[idx].human_count() == 0 {
             self.lobbies.remove(idx);
         } else {
+            // The bots the leaver ran go to the server, or to the (new) host
+            // when the server runs none.
+            let heir = (!self.bot_policy.server).then(|| self.lobbies[idx].members()[0]);
+            for s in &mut self.lobbies[idx].seats {
+                if let Slot::Bot { runner, .. } = s
+                    && *runner == Some(conn)
+                {
+                    *runner = heir;
+                }
+            }
             // Seats shifted — re-send each remaining member their new slot
             // (this also transfers the host to the new seat 0).
             self.notify_members(lobby_id, &mut out);
@@ -732,7 +898,7 @@ impl LobbyManager {
 
     fn lobby_list_msg(&self) -> ServerMsg {
         ServerMsg::LobbyList {
-            lobbies: self.lobbies.iter().map(|l| l.info()).collect(),
+            lobbies: self.lobbies.iter().map(|l| l.info(self.bot_policy)).collect(),
         }
     }
 
@@ -771,6 +937,7 @@ pub fn serve_lobbies<G: Send + 'static>(
     on_match_end: MatchEndHook,
 ) {
     let mut mgr = LobbyManager::new();
+    mgr.bot_policy = BotPolicy::from_env();
     let mut channels: HashMap<ConnId, (SeatChannel, G)> = HashMap::default();
     // Live resume tokens → the running match's reattach channel + seat.
     let mut registry: HashMap<String, ResumeTarget> = HashMap::default();
@@ -1005,7 +1172,7 @@ fn apply<G: Send + 'static>(
         // spawn (their seat would just disconnect immediately otherwise).
         let all_present = start.seats.iter().all(|s| match s {
             SeatSpec::Human(id) => channels.contains_key(id),
-            SeatSpec::Bot => true,
+            SeatSpec::Bot(_) | SeatSpec::RemoteBot { .. } => true,
         });
         if !all_present {
             return;
@@ -1033,8 +1200,32 @@ fn apply<G: Send + 'static>(
                     guards.push(guard);
                     humans += 1;
                 }
-                SeatSpec::Bot => {
-                    occupants.push(SeatOccupant::Bot(default_bot(start.seats.len(), start.format)));
+                SeatSpec::Bot(kind) => {
+                    occupants.push(SeatOccupant::Bot(build_bot(*kind, start.seats.len(), start.format)));
+                    bots += 1;
+                }
+                SeatSpec::RemoteBot { kind, runner } => {
+                    let n = start.seats.len();
+                    let runner_seat = start
+                        .seats
+                        .iter()
+                        .position(|s| matches!(s, SeatSpec::Human(c) if c == runner))
+                        .unwrap_or(usize::MAX);
+                    // When the runner can't answer the server plays the seat:
+                    // as the same bot if it runs bots, else the heuristic.
+                    let (fallback, flags) = if start.bot_policy.server {
+                        (build_bot(*kind, n, start.format), None)
+                    } else {
+                        let heuristic: Box<dyn super::Bot> = Box::new(super::HeuristicBot::new());
+                        (heuristic, Some(build_bot(*kind, n, start.format)))
+                    };
+                    occupants.push(SeatOccupant::RemoteBot(super::RemoteBot::new(
+                        *kind,
+                        start.format,
+                        runner_seat,
+                        fallback,
+                        flags,
+                    )));
                     bots += 1;
                 }
             }
@@ -1217,7 +1408,7 @@ mod tests {
         let start = out.start.expect("the host starting begins the match");
         assert_eq!(start.seats.len(), 2);
         assert!(matches!(start.seats[0], SeatSpec::Human(ConnId(1))));
-        assert!(matches!(start.seats[1], SeatSpec::Bot));
+        assert!(matches!(start.seats[1], SeatSpec::Bot(_)));
         assert!(m.lobbies.is_empty());
     }
 
@@ -1429,6 +1620,88 @@ mod tests {
         assert!(start.state.players.iter().all(|p| p.life == 40 && p.library.len() >= 97));
     }
 
+    /// The lobby as `conn` was last told it.
+    fn info_for(out: &LobbyOutcome, conn: ConnId) -> LobbyInfo {
+        out.sends
+            .iter()
+            .rev()
+            .find_map(|(c, msg)| match msg {
+                ServerMsg::LobbyJoined { lobby, .. } if *c == conn => Some(lobby.clone()),
+                _ => None,
+            })
+            .expect("the member is re-notified")
+    }
+
+    /// A member may run a server bot or their own; the host any. A leaver's
+    /// bots go back to the server, and a started match carries who runs
+    /// which.
+    #[test]
+    fn bot_seats_run_where_their_members_put_them() {
+        let mut m = LobbyManager::new();
+        for c in 1..=2 {
+            m.register(ConnId(c));
+        }
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander });
+        m.handle(ConnId(1), ClientMsg::AddBotToLobby);
+        m.handle(ConnId(1), ClientMsg::AddBotToLobby);
+        let joined = m.handle(ConnId(2), ClientMsg::JoinLobby { lobby_id: 0 });
+        let info = info_for(&joined, ConnId(2));
+        assert!(info.server_bots && info.volunteer_bots);
+        assert_eq!(info.bot_seats.iter().map(|b| (b.slot, b.runner)).collect::<Vec<_>>(), [(1, None), (2, None)]);
+
+        // Member 2 (seat 3) runs seat 1 as the heuristic; the host keeps seat 2.
+        let out = m.handle(ConnId(2), ClientMsg::ConfigureBot { slot: 1, kind: BotKind::Heuristic, run_here: true });
+        let bot = info_for(&out, ConnId(1)).bot_seats[0].clone();
+        assert_eq!((bot.kind, bot.runner, bot.runner_name.as_deref()), (BotKind::Heuristic, Some(3), Some("Player")));
+        m.handle(ConnId(1), ClientMsg::ConfigureBot { slot: 2, kind: BotKind::Search, run_here: true });
+        let theirs = m.handle(ConnId(2), ClientMsg::ConfigureBot { slot: 2, kind: BotKind::Standard, run_here: true });
+        assert_eq!(lobby_error(&theirs).as_deref(), Some("another player runs that bot"));
+        let human = m.handle(ConnId(2), ClientMsg::ConfigureBot { slot: 0, kind: BotKind::Standard, run_here: true });
+        assert_eq!(lobby_error(&human).as_deref(), Some("that seat is not a bot"));
+
+        // Member 2 leaves: seat 1 is the server's again.
+        let left = m.handle(ConnId(2), ClientMsg::LeaveLobby);
+        let seats = info_for(&left, ConnId(1)).bot_seats;
+        assert_eq!(seats.iter().map(|b| (b.kind, b.runner)).collect::<Vec<_>>(), [(BotKind::Heuristic, None), (BotKind::Search, Some(0))]);
+
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("host start");
+        let specs: Vec<String> = start
+            .seats
+            .iter()
+            .map(|s| match s {
+                SeatSpec::Human(c) => format!("human {}", c.0),
+                SeatSpec::Bot(kind) => format!("server {}", kind.label()),
+                SeatSpec::RemoteBot { kind, runner } => format!("{} on {}", kind.label(), runner.0),
+            })
+            .collect();
+        assert_eq!(specs, ["human 1", "server Heuristic", "Search on 1", "server Standard"]);
+    }
+
+    /// `CRAB_SERVER_BOTS=0`: every bot seat runs on a player's client — the
+    /// host's when added or filled, and nobody can hand one to the server.
+    /// With volunteering off too, there are no bot seats.
+    #[test]
+    fn a_server_without_bots_puts_them_on_the_host() {
+        let mut m = LobbyManager::new();
+        m.bot_policy = BotPolicy { server: false, volunteers: true };
+        m.register(ConnId(1));
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "edh".into(), format: LobbyFormat::Commander });
+        let out = m.handle(ConnId(1), ClientMsg::AddBotToLobby);
+        assert_eq!(info_for(&out, ConnId(1)).bot_seats[0].runner, Some(0));
+        let out = m.handle(ConnId(1), ClientMsg::ConfigureBot { slot: 1, kind: BotKind::Heuristic, run_here: false });
+        assert_eq!(info_for(&out, ConnId(1)).bot_seats[0].runner, Some(0), "stays with the host");
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby).start.expect("host start");
+        assert!(start.seats[1..].iter().all(|s| matches!(s, SeatSpec::RemoteBot { runner: ConnId(1), .. })));
+
+        let mut m = LobbyManager::new();
+        m.bot_policy = BotPolicy { server: false, volunteers: false };
+        m.register(ConnId(1));
+        m.handle(ConnId(1), ClientMsg::CreateLobby { name: "duel".into(), format: LobbyFormat::Modern });
+        assert!(lobby_error(&m.handle(ConnId(1), ClientMsg::AddBotToLobby)).is_some());
+        let start = m.handle(ConnId(1), ClientMsg::StartLobby);
+        assert!(start.start.is_none() && lobby_error(&start).is_some());
+    }
+
     #[test]
     fn only_a_commander_lobby_takes_a_submitted_deck() {
         let mut m = LobbyManager::new();
@@ -1459,7 +1732,7 @@ mod tests {
         let start = out.start.expect("host start fills + starts");
         assert_eq!(start.seats.len(), 4);
         assert!(matches!(start.seats[0], SeatSpec::Human(ConnId(1))));
-        assert!(start.seats[1..].iter().all(|s| matches!(s, SeatSpec::Bot)));
+        assert!(start.seats[1..].iter().all(|s| matches!(s, SeatSpec::Bot(_))));
         let _ = id;
     }
 

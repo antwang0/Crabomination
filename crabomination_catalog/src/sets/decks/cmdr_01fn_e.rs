@@ -412,7 +412,7 @@ pub fn clockwork_hydra() -> CardDefinition {
         cond: Predicate::ValueAtLeast(Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne }, Value::ONE),
         then: Box::new(Effect::Seq(vec![
             Effect::RemoveCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-            Effect::DealDamage { to: target_filtered(R::Any), amount: Value::ONE },
+            Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::ONE },
         ])),
         else_: Box::new(Effect::Noop),
     };

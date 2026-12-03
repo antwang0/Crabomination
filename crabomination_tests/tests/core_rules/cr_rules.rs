@@ -1323,6 +1323,7 @@ fn cr_608_2b_trigger_with_illegal_target_fizzles() {
         converged_value: 0,
         trigger_source: None,
         ts_in_gy: false,
+        target_bound: false,
         mana_spent: 0,
         event_amount: 0,
         trigger_player: None,
@@ -5197,6 +5198,82 @@ fn cr_702_34_no_grant_no_flashback() {
         card_id: bolt, target: Some(Target::Player(1)),
         additional_targets: vec![], mode: None, x_value: None,
     }).is_err(), "no flashback grant → not castable");
+}
+
+/// CR 702.34a — `ClientView::castable_graveyard` lists a graveyard card
+/// exactly when its graveyard cast would be accepted: Think Twice once its
+/// flashback {2}{U} is payable, never a Bolt with no flashback, and never in
+/// another seat's view. Drives the client's one-click "cast from graveyard"
+/// strip, the pile's castable ring, and auto-pass holding the window.
+#[test]
+fn cr_702_34a_view_castable_graveyard_tracks_flashback_cost() {
+    let mut g = two_player_game();
+    let tt = g.add_card_to_graveyard(0, catalog::think_twice());
+    g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    let view = crabomination::server::view::project(&g, 0);
+    assert!(view.castable_graveyard.is_empty(), "nothing to pay with");
+
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    let view = crabomination::server::view::project(&g, 0);
+    assert!(view.castable_graveyard.is_empty(), "two mana can't pay {{2}}{{U}}");
+
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    let view = crabomination::server::view::project(&g, 0);
+    assert_eq!(view.castable_graveyard, vec![tt]);
+    assert!(crabomination::server::view::project(&g, 1).castable_graveyard.is_empty());
+}
+
+/// CR 702.34a / 601.2c — a flashback whose target is a graveyard card
+/// (Generous Revival: "return target creature card with mana value 3 or less
+/// from your graveyard"). The client's cursor can't pick a graveyard card, so
+/// it sends the cast targetless; a hand-paying seat now picks through a
+/// `ChooseCards` modal, as a hand cast does. Bug (client report, 2026-12-02,
+/// "there's still no way to cast flashback"): the flashback path had no such
+/// pick and refused the cast with `SelectionRequirementViolated`, though the
+/// view's dry-run (which auto-targets) lit the card as castable.
+#[test]
+fn cr_702_34a_flashback_with_a_graveyard_target_asks_for_it() {
+    let mut g = two_player_game();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    let plains: Vec<_> = (0..5).map(|_| g.add_card_to_battlefield(0, catalog::plains())).collect();
+    for c in g.battlefield.iter_mut() {
+        c.tapped = false;
+    }
+    let bears = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let revival = g.add_card_to_graveyard(0, catalog::generous_revival());
+    let cast = |target| GameAction::CastFlashback {
+        card_id: revival, target, additional_targets: vec![], mode: None, x_value: None,
+    };
+    assert_eq!(crabomination::server::view::project(&g, 0).castable_graveyard, vec![revival]);
+
+    g.perform_action(cast(None)).expect("the targetless cast suspends for the pick");
+    match &g.pending_decision.as_ref().expect("a target pick is pending").decision {
+        crabomination::decision::Decision::ChooseCards { candidates, .. } => {
+            assert_eq!(candidates.iter().map(|(id, _)| *id).collect::<Vec<_>>(), vec![bears]);
+        }
+        other => panic!("expected ChooseCards, got {other:?}"),
+    }
+    // The answer replays the cast with the target bound; five Plains pay
+    // {4}{W} only one way, so it goes on the stack.
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(vec![bears]))).expect("pick the Bears");
+    assert!(plains.iter().all(|p| g.battlefield_find(*p).is_some_and(|c| c.tapped)), "the Plains paid");
+    drain_stack(&mut g);
+    let back = g.battlefield_find(bears).expect("the Bears returned");
+    assert_eq!(back.counters.get(&CounterType::PlusOnePlusOne).copied(), Some(1), "with the extra counter");
+    assert!(g.exile.iter().any(|c| c.id == revival), "flashback exiles the spell");
+
+    // Nothing to return: refused up front, no empty modal.
+    let mut g = two_player_game();
+    g.players[0].wants_ui = true;
+    g.players[0].mana_pool.add(Color::White, 5);
+    let revival = g.add_card_to_graveyard(0, catalog::generous_revival());
+    assert!(g.perform_action(GameAction::CastFlashback {
+        card_id: revival, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).is_err());
+    assert!(g.pending_decision.is_none());
 }
 
 // ── CR 702.147 — Decayed ──────────────────────────────────────────────────────

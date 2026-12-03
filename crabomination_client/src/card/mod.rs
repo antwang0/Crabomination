@@ -17,7 +17,7 @@ pub use components::{
     CommandZoneCard, DeckPile, DrawCardAnimation, ExilePile,
     FlippedFace,
     FrontFaceMesh, GameCardId, GraveyardPile, HandCard, HandSlideAnimation, HandZoom,
-    MdfcFlipAnimation, OpponentHandCard, PileHovered, PlayCardAnimation,
+    MdfcFlipAnimation, OpponentHandCard, OpponentHandPointer, PileHovered, PlayCardAnimation,
     PlayerTargetZone, RevealPeekAnimation,
     ReturnToDeckAnimation, ReturnToHandAnimation, SendToGraveyardAnimation,
     StackCard, SwapFrontMaterial, TapAnimation, TapState,
@@ -32,4 +32,5 @@ pub use mesh::{
     create_border_mesh, create_rounded_rect_mesh, BORDER_WIDTH, CORNER_RADIUS, DYING_BORDER_WIDTH,
     HOVER_BORDER_WIDTH,
 };
+pub use observers::{on_opponent_hand_out, on_opponent_hand_over};
 pub use spawn::{card_back_face_material, card_front_material, init_shared_assets, spawn_single_card};

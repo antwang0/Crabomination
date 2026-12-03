@@ -6,7 +6,9 @@
 //!
 //!     cargo run -p crabomination_art --bin fill_art -- <assets dir>
 //!
-//! The same prefetch the native client runs at launch: existing files are
+//! The native client downloads only the art its matches show; pointing this
+//! at its asset dir (`crabomination_client/assets` by default) fetches the
+//! whole catalog up front instead, e.g. for offline play. Existing files are
 //! skipped and cards Scryfall has no art for are remembered in
 //! `cards/.unavailable.txt`, so a rerun fetches only what is new or failed
 //! transiently. Interrupting it is safe (each image is written whole).

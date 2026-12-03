@@ -1681,7 +1681,8 @@ fn update_download_progress(
     let total = prefetch.total.load(Ordering::Relaxed);
     let done = prefetch.done.load(Ordering::Relaxed);
     let finished = prefetch.finished.load(Ordering::Relaxed);
-    let label = if finished || total == 0 {
+    // `done == total` too: the on-demand downloader never finishes, it idles.
+    let label = if finished || done >= total {
         String::new()
     } else if prefetch.converting.load(Ordering::Relaxed) {
         format!("Converting cached card art to JPEG…  {done}/{total} (once only)")
@@ -1995,6 +1996,7 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
         state
     };
     honest_for(format, &state);
+    crate::scryfall::want_match_art(&state);
     let occupants = local_occupants(server_seat, &state, format.is_limited());
     std::thread::spawn(move || {
         run_match_full(state, occupants, vec![], Some(sink_for_match));
@@ -2132,6 +2134,7 @@ fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
     for (i, p) in state.players.iter_mut().enumerate() {
         p.name = format!("Bot {}", i + 1);
     }
+    crate::scryfall::want_match_art(&state);
     let n_seats = state.players.len();
     let occupants: Vec<SeatOccupant> = (0..n_seats)
         .map(|_| SeatOccupant::Bot(Box::new(HeuristicBot::new())))
@@ -2195,6 +2198,7 @@ fn spawn_host_lan(world: &mut World, port: u16, format: MatchFormat) -> std::io:
             }
         };
         let mut state = format.build_state();
+        crate::scryfall::want_match_art(&state);
         let occupants = host_lan_seats(&mut state, &host_name, server_seat0, server_seat1);
         run_match(state, occupants);
         eprintln!("host: match ended");
@@ -2251,6 +2255,7 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
 /// Run `state` as a live local match with the human in `viewer_seat` and a
 /// HeuristicBot in every other seat (a restored pod keeps all its seats).
 fn spawn_restored_state(world: &mut World, state: GameState, viewer_seat: usize) {
+    crate::scryfall::want_match_art(&state);
     let (server_seat, ClientChannel { tx, rx }) = seat_pair();
     let sink: SnapshotSink = Arc::new(Mutex::new(SnapshotSinkState::default()));
     let sink_for_match = Arc::clone(&sink);

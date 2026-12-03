@@ -1674,6 +1674,17 @@ pub struct PlayerData {
     /// from `EvalWeights::color_fixing`; off is the ladder control.
     #[serde(default)]
     pub color_fixing: bool,
+    /// An "exile N cards from your graveyard" cost the engine picks for a bot
+    /// seat spends the least *valuable* cards (`card_ratings`), keeping X
+    /// spells and cards with a graveyard ability, instead of the lowest mana
+    /// values. Pushed from `RF_GRAVEYARD`; off is the ladder control.
+    #[serde(default)]
+    pub gy_value_picks: bool,
+    /// The seat's `EvalWeights::rating_fixes` mask, for the bits the engine
+    /// reads on a bot seat's behalf (`RF_TRIGGER_MODE`). Pushed with the
+    /// other seat flags; 0 is the ladder control.
+    #[serde(default)]
+    pub rating_fixes: u32,
     /// CR 705.3 — Krark's Thumb coin-flip advantage: `Effect::FlipCoin` does
     /// `1 + N` flips and the flipper wins if any is heads (each Thumb lets
     /// you ignore one flip). Meant to stack additively across Thumbs once
@@ -2070,6 +2081,8 @@ impl Player {
             duel_sinks: false,
             tap_timing: false,
             color_fixing: false,
+            gy_value_picks: false,
+            rating_fixes: 0,
             manual_mana: false,
             coin_flip_advantage: 0,
             flipped_coin_this_turn: false,
