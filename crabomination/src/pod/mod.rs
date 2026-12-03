@@ -11,6 +11,7 @@
 pub mod decks;
 mod controlled;
 pub(crate) mod fuzz;
+mod no_win;
 pub mod power;
 mod power_table;
 
@@ -39274,6 +39275,7 @@ pub(crate) fn play_pod_game_observed(
     let (diag_floor, mut diag_said) = (crate::recommend::cap_diag_floor().flatten(), false);
     let trace_from = pod_trace_from();
     let mut repeats = RepeatGuard::default();
+    let mut no_win = no_win::NoWinWatch::default();
     #[cfg(debug_assertions)]
     let mut last_turn: Option<(u32, usize, Option<usize>)> = None;
     // Each permanent's controller as the last action left it (CR 302.6's check).
@@ -39302,6 +39304,11 @@ pub(crate) fn play_pod_game_observed(
     while stop_reason(&g, spent(actions, plays, pass_streak), max_actions, stale).is_none() {
         if let Some(o) = observe.as_mut() {
             o(&g);
+        }
+        // No seat can win (every living seat can't lose): spend the budget.
+        if no_win.locked(&g) {
+            plays = max_actions;
+            continue;
         }
         let mut any = false;
         for (seat, bot) in bots.iter_mut().enumerate() {
