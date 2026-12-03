@@ -45570,7 +45570,7 @@ pub fn mystic_forge() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "You may cast artifact spells and colorless spells from the top of your library.",
             effect: StaticEffect::PlayFromLibraryTop {
-                filter: SelectionRequirement::Artifact.or(SelectionRequirement::Colorless),
+                filter: SelectionRequirement::Artifact.or(SelectionRequirement::Colorless).and(SelectionRequirement::Nonland),
             },
         }],
         activated_abilities: vec![ActivatedAbility {
@@ -48177,12 +48177,23 @@ pub fn valakut_the_molten_pinnacle() -> CardDefinition {
                         n: Value::Const(6),
                     },
                 ])),
-            effect: Effect::MayDo {
-                description: "Deal 3 damage to any target?".into(),
-                body: Box::new(Effect::DealDamage {
-                    to: target_filtered(SelectionRequirement::any_target()),
-                    amount: Value::Const(3),
+            // CR 603.4 — rechecked on resolution (2009-10-01 ruling).
+            effect: Effect::If {
+                cond: Predicate::SelectorCountAtLeast {
+                    sel: Selector::EachPermanent(
+                        SelectionRequirement::HasLandType(LandType::Mountain)
+                            .and(SelectionRequirement::ControlledByYou),
+                    ),
+                    n: Value::Const(6),
+                },
+                then: Box::new(Effect::MayDo {
+                    description: "Deal 3 damage to any target?".into(),
+                    body: Box::new(Effect::DealDamage {
+                        to: target_filtered(SelectionRequirement::any_target()),
+                        amount: Value::Const(3),
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         activated_abilities: vec![crate::catalog::sets::tap_add(Color::Red)],

@@ -1374,7 +1374,7 @@ pub fn ghostly_flicker() -> CardDefinition {
             max_targets: 2,
             min_targets: 2,
             filter: R::Artifact.or(R::Creature).or(R::Land).and(R::ControlledByYou),
-            effect: Box::new(Effect::ExileAndReturnToOwner { what: Selector::Target(0) }),
+            effect: Box::new(Effect::ExileAndReturnUnderYourControl { what: Selector::Target(0) }),
         },
     )
 }

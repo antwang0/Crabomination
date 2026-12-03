@@ -1440,7 +1440,7 @@ pub fn midnight_clock() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::ShuffleHandAndGraveyardIntoLibrary { who: PlayerRef::You },
                     Effect::Draw { who: Selector::You, amount: Value::Const(7) },
-                    Effect::Exile { what: Selector::This },
+                    Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
                 ]),
             },
         ],
