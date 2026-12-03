@@ -11644,10 +11644,8 @@ fn cast_candidates_all<'a>(
                         if !ab.effect.requires_target() {
                             return Some((x, None, vec![]));
                         }
-                        let (t, extras) = state.auto_targets_for_effect_all_slots_x(
-                            &ab.effect, seat, None, false, Some(c.id), Some(x),
-                        );
-                        t.map(|t| (x, Some(t), extras))
+                        super::generic_sink::aim_x_activation(state, seat, c.id, &ab.effect, x)
+                            .map(|(x, t, extras)| (x, Some(t), extras))
                     });
                     if let Some((x, target, additional_targets)) = aimed {
                         ability_cands.push((
