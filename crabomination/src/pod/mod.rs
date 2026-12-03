@@ -40683,11 +40683,32 @@ mod tests {
     /// additional cost (Dusk Mangler, CR 601.2b), a trigger that works while
     /// suspended (Nihilith, CR 702.62b) — so a four-seat pod with each must
     /// finish.
+    ///
+    /// The full sweep is `#[ignore]`d (6,138 seats: about 25 minutes debug on
+    /// the default suite's cores, 2026-12-02); run it whenever seats are added
+    /// or a pod-bot change lands: `cargo nextest run -p crabomination --lib
+    /// --run-ignored only -E 'test(cr_903_5a_the_official_precon_seats_play_pod_games)'`
+    /// (`--cargo-profile overflow` and `CRAB_SEAT_SHARD` as before). The
+    /// default suite plays a fixed sample instead
+    /// (`cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games`).
     #[test]
+    #[ignore = "the full sweep: run with --run-ignored (see the doc comment)"]
     fn cr_903_5a_the_official_precon_seats_play_pod_games() {
+        play_precon_seats(false);
+    }
+
+    /// The default suite's slice of the sweep above: every 16th seat plus the
+    /// newest 48, about 430 games (each seat entry names the rule it was added
+    /// for, so the newest are the ones most likely to break). `CRAB_SEAT` or
+    /// `CRAB_SEAT_SHARD` selects from the whole table instead.
+    #[test]
+    fn cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games() {
+        play_precon_seats(true);
+    }
+
+    fn play_precon_seats(sample: bool) {
         let field = target_decks();
-        // One seeded game a seat: this is the suite's long pole (three a seat
-        // took it to 55 minutes).
+        // One seeded game a seat (three a seat took the sweep to 55 minutes).
         let seats: &[(&str, &[u64])] = &[
             ("Teval", &[0x7E7A1_u64]),
             ("N'ghathrod", &[0xC1B]),
@@ -47039,10 +47060,13 @@ mod tests {
             Some((i.parse::<usize>().ok()?, n.parse::<usize>().ok()?.max(1)))
         });
         let only = std::env::var("CRAB_SEAT").ok();
+        let sample = sample && shard.is_none() && only.is_none();
+        let total: usize = seats.iter().map(|(_, seeds)| seeds.len()).sum();
         let jobs: Vec<(&str, u64)> = seats
             .iter()
             .flat_map(|(name, seeds)| seeds.iter().map(move |&seed| (*name, seed)))
             .enumerate()
+            .filter(|(k, _)| !sample || k % 16 == 0 || k + 48 >= total)
             .filter(|(k, _)| shard.is_none_or(|(i, n)| k % n == i))
             .filter(|(_, (name, _))| only.as_deref().is_none_or(|p| p.split('|').any(|q| name.starts_with(q))))
             .map(|(_, j)| j)

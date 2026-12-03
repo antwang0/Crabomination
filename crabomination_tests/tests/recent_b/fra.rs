@@ -524,6 +524,46 @@ fn desperate_futurescribe_rewards_a_surveil() {
     }
 }
 
+/// Desperate Futurescribe reads a surveil a prompting (human) seat answered
+/// mid-resolution of a real spell, and gives only the pump without one — the
+/// path the client takes (2026-12-02 report; the test above runs the surveil
+/// effect directly, bot-answered).
+#[test]
+fn desperate_futurescribe_sees_a_human_surveil() {
+    use crabomination::decision::Decision;
+    for surveil in [false, true] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::desperate_futurescribe());
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        if surveil {
+            g.players[0].wants_ui = true;
+            let c = g.add_card_to_hand(0, catalog::consider());
+            flood(&mut g, 0);
+            g.perform_action(GameAction::CastSpell {
+                card_id: c,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("cast Consider");
+            drain_stack(&mut g);
+            let pd = g.pending_decision.as_ref().expect("the surveil is the human's");
+            let Decision::Scry { cards, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+            let bottom = cards.iter().map(|(id, _)| *id).collect();
+            g.perform_action(GameAction::SubmitDecision(DecisionAnswer::ScryOrder { kept_top: vec![], bottom }))
+                .expect("answer the surveil");
+            drain_stack(&mut g);
+            assert!(g.pending_decision.is_none(), "{:?}", g.pending_decision.as_ref().map(|p| &p.decision));
+            g.players[0].wants_ui = false;
+        }
+        to_step(&mut g, TurnStep::BeginCombat);
+        let counters = g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne);
+        assert_eq!(counters, u32::from(surveil), "surveil {surveil}");
+        assert_eq!(power(&g, bear), 3, "surveil {surveil}: a counter or the pump, never both");
+    }
+}
+
 /// Grim Repriser comes back only after an opponent took noncombat damage.
 #[test]
 fn grim_repriser_returns_after_noncombat_damage() {

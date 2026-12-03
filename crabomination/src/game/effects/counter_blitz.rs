@@ -70,7 +70,7 @@ impl GameState {
         let candidates: Vec<(CardId, String, bool)> = self
             .battlefield
             .iter()
-            .filter(|c| c.id != source && (!c.counters.is_empty() || !c.keyword_counters.is_empty()))
+            .filter(|c| c.id != source && c.has_any_counter())
             .filter(|c| self.evaluate_requirement_on_card(filter, c, seat))
             .map(|c| (c.id, c.definition.name.to_string(), !self.same_team(c.controller, seat)))
             .collect();

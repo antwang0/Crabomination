@@ -477,6 +477,22 @@ fn mabel_removes_three_counters() {
     assert_eq!(g.battlefield_find(big).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
 }
 
+/// Bug fix (2026-12-02): Mabel removes counters, never the prepared
+/// designation (CR 723), which the engine keeps in the counter map.
+#[test]
+fn mabel_leaves_the_prepared_designation() {
+    let mut g = pod(2);
+    let prep = ready(&mut g, 1, catalog::abigale_poet_laureate());
+    let c = g.battlefield.iter_mut().find(|c| c.id == prep).unwrap();
+    c.counters.insert(CounterType::Prepared, 1);
+    c.counters.insert(CounterType::PlusOnePlusOne, 1);
+    let m = g.add_card_to_hand(0, catalog::mabel_bitter_recluse());
+    cast(&mut g, m, None);
+    let c = g.battlefield_find(prep).unwrap();
+    assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 0, "the real counter goes");
+    assert_eq!(c.counter_count(CounterType::Prepared), 1, "prepared is not a counter");
+}
+
 /// CR 702.193 — Marvel Boy counts a power-up activation (and the creature
 /// that entered before it) as a +1/+1 counter each; another seat's power-up
 /// doesn't count.

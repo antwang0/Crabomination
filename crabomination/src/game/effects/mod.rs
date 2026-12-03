@@ -21185,7 +21185,7 @@ impl GameState {
                         && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         let ctrl = c.controller;
-                        let first = c.counters.iter().find(|(_, n)| **n > 0).map(|(k, _)| *k);
+                        let first = c.counters.iter().find(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| *k);
                         if let Some(kind) = first {
                             let removed = c.remove_counters(kind, 1);
                             if removed > 0 {
@@ -21215,7 +21215,7 @@ impl GameState {
                             let mut oil_removed = false;
                             let mut taken = 0u32;
                             let mut kinds: Vec<CounterType> =
-                                c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| *k).collect();
+                                c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| *k).collect();
                             // Helpful-to-remove kinds first (stable: printed order within).
                             kinds.sort_by_key(|k| k.is_harmful() != friendly);
                             if *only_helpful {
@@ -21396,8 +21396,13 @@ impl GameState {
                         && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         let kinds: Vec<(crate::card::CounterType, u32)> =
-                            c.counters.iter().map(|(k, v)| (*k, *v)).collect();
+                            c.counters.iter().filter(|(k, _)| !k.is_designation()).map(|(k, v)| (*k, *v)).collect();
+                        // Prepared is a designation, not a counter (CR 723).
+                        let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         c.counters.clear();
+                        if let Some(n) = prepared {
+                            c.counters.insert(crate::card::CounterType::Prepared, n);
+                        }
                         // CR 122.1b — keyword counters are counters too.
                         c.keyword_counters.clear();
                         for (kind, count) in kinds {
@@ -21576,6 +21581,10 @@ impl GameState {
                     let stun_stays = self.stun_locked_on(src);
                     let (taken, taken_kw) = if let Some(c) = self.battlefield_find_mut(src) {
                         let mut taken = std::mem::take(&mut c.counters);
+                        // Prepared is a designation, not a counter (CR 723): it stays.
+                        if let Some(n) = taken.remove(&crate::card::CounterType::Prepared) {
+                            c.counters.insert(crate::card::CounterType::Prepared, n);
+                        }
                         // Fear of Sleep Paralysis — the stun counters stay put.
                         if stun_stays && let Some(&n) = taken.get(&crate::card::CounterType::Stun) {
                             taken.remove(&crate::card::CounterType::Stun);
@@ -27002,6 +27011,46 @@ impl GameState {
                 } else {
                     Vec::new()
                 };
+                // "Its owner puts it on their choice of the top or bottom of
+                // their library" (Plan for All Outcomes, Swat Away; Deem
+                // Inferior's second-from-the-top or bottom): a
+                // prompting OWNER — not the controller — is asked, every
+                // question before any move. Headless seats keep `OwnerChoice`
+                // and `place_card_in_dest`'s seat-blind decider. Bug fix
+                // 2026-12-02: a human owner was never asked.
+                let mut owner_tops: Vec<(CardId, bool)> = Vec::new();
+                use crate::effect::LibraryPosition as LP;
+                let second = matches!(to, ZoneDest::Library { pos: LP::SecondFromTopOrBottom, .. });
+                if let ZoneDest::Library { pos: LP::OwnerChoice | LP::SecondFromTopOrBottom, .. } = to {
+                    let mut cursor = 0;
+                    for ent in &ents {
+                        let (EntityRef::Permanent(c) | EntityRef::Card(c)) = *ent else { continue };
+                        let Some((owner, name)) =
+                            self.find_card_anywhere(c).map(|x| (x.owner, x.definition.name.to_string()))
+                        else {
+                            continue;
+                        };
+                        if !self.seat_prompts(owner) {
+                            continue;
+                        }
+                        let Some(top) = self.ask_seat_bool(
+                            &mut cursor,
+                            owner,
+                            if second {
+                                format!("Put {name} second from the top of your library? (No: the bottom)")
+                            } else {
+                                format!("Put {name} on top of your library? (No: the bottom)")
+                            },
+                            c,
+                            effect,
+                            crate::decision::OptionalKind::Neutral,
+                        ) else {
+                            return Ok(());
+                        };
+                        owner_tops.push((c, top));
+                    }
+                    self.clear_answer_log();
+                }
                 for ent in ents {
                     let cid = match ent {
                         EntityRef::Permanent(c) | EntityRef::Card(c) => c,
@@ -27011,6 +27060,19 @@ impl GameState {
                     if aura == Some(None) {
                         continue;
                     }
+                    let fixed;
+                    let to = match (to, owner_tops.iter().find(|(id, _)| *id == cid)) {
+                        (ZoneDest::Library { who, .. }, Some(&(_, yes))) => {
+                            let pos = match (yes, second) {
+                                (false, _) => LP::Bottom,
+                                (true, false) => LP::Top,
+                                (true, true) => LP::FromTop(1),
+                            };
+                            fixed = ZoneDest::Library { who: who.clone(), pos };
+                            &fixed
+                        }
+                        _ => to,
+                    };
                     // CR 608.2 — a targeted spell leaves the stack (`game/move_spell.rs`).
                     if self.move_stack_spell(cid, to, ctx, events) {
                         continue;
@@ -29301,7 +29363,11 @@ impl GameState {
                     if let Some(c) = self.battlefield_find_mut(cid) {
                         removed += c.counter_sum();
                         removed += c.keyword_counters.len() as u32;
+                        let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
                         c.counters.clear();
+                        if let Some(n) = prepared {
+                            c.counters.insert(crate::card::CounterType::Prepared, n);
+                        }
                         c.keyword_counters.clear();
                     }
                 }
@@ -41565,7 +41631,7 @@ impl GameState {
                     .filter(|c| c.controller == p && c.total_counters() > 0)
                     .filter(|c| self.evaluate_requirement_static_on(filter, c, p, ctx.source))
                     .flat_map(|c| {
-                        c.counters.iter().filter(|(_, n)| **n > 0).map(move |(k, _)| (rank(*k), c.power(), c.id, *k))
+                        c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(move |(k, _)| (rank(*k), c.power(), c.id, *k))
                     })
                     .min_by_key(|(r, pw, _, _)| (*r, *pw));
                 let Some((_, _, cid, kind)) = pick else { return Ok(()) };
@@ -48165,7 +48231,7 @@ impl GameState {
                 let friendly = c.controller == proliferating;
                 let kinds: Vec<CounterType> = c.counters.iter()
                     .filter(|(_, n)| **n > 0)
-                    .filter(|(k, _)| proliferate_wants(**k, friendly))
+                    .filter(|(k, _)| !k.is_designation() && proliferate_wants(**k, friendly))
                     .map(|(k, _)| *k)
                     .collect();
                 (c.id, kinds)

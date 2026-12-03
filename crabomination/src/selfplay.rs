@@ -1327,17 +1327,22 @@ mod tests {
         use crate::fra_mode::SealedSet;
         let mut changed = 0;
         for (set, value) in [(SealedSet::Fra, fra_deck_value()), (SealedSet::Sos, sos_deck_value())] {
-            for seed in 0..12u64 {
+            // Four pools a set (12 took this test to 232 s debug, 2026-12-02),
+            // and the arm is pinned on the first: it rebuilds the deck the
+            // long way, so each pin doubles a pool's cost.
+            for seed in 0..4u64 {
                 let pool = sealed_pool_of(set, seed, SEALED_PACKS);
                 assert!(sealed_deck_policy().covers(&pool), "{set:?} pool {seed}");
                 let deck = sealed_opponent_build(&pool, 16, seed, ColorSet::empty());
-                let opts = sealed_valued_opts();
-                assert_eq!(deck, sealed_deck_policy().build_valued_with(&pool, value, 16, &mut StdRng::seed_from_u64(seed ^ 3), &opts));
+                if seed == 0 {
+                    let opts = sealed_valued_opts();
+                    assert_eq!(deck, sealed_deck_policy().build_valued_with(&pool, value, 16, &mut StdRng::seed_from_u64(seed ^ 3), &opts));
+                }
                 assert_eq!(deck.len(), 40);
                 changed += usize::from(deck != rated_sealed_build(&pool, 16, seed));
             }
         }
-        assert!(changed > 12, "the learned builder moves most decks, not {changed} of 24");
+        assert!(changed > 4, "the learned builder moves most decks, not {changed} of 8");
         let pool = sealed_pool_of(SealedSet::Fra, 3, SEALED_PACKS);
         let mut wg = ColorSet::empty();
         wg.insert(crate::mana::Color::White);

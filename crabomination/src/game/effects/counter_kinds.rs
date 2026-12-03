@@ -48,7 +48,7 @@ impl GameState {
     fn counter_kinds_on(&self, id: CardId) -> Vec<CounterKind> {
         let Some(c) = self.battlefield_find(id) else { return Vec::new() };
         let mut kinds: Vec<CounterKind> =
-            c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| CounterKind::Plain(*k)).collect();
+            c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| CounterKind::Plain(*k)).collect();
         kinds.extend(c.keyword_counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| CounterKind::Keyword(k.clone())));
         kinds
     }
@@ -237,7 +237,7 @@ impl GameState {
         let Some(src) = self.permanents_of(from, ctx).into_iter().next() else { return };
         let Some(c) = self.battlefield_find(src) else { return };
         let mut counts: Vec<(CounterKind, u32)> =
-            c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (CounterKind::Plain(*k), *n)).collect();
+            c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, n)| (CounterKind::Plain(*k), *n)).collect();
         counts.extend(c.keyword_counters.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (CounterKind::Keyword(k.clone()), *n)));
         for dst in self.permanents_of(to, ctx) {
             for (kind, n) in &counts {
