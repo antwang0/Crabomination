@@ -619,6 +619,33 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirty-first) — rulings pass over seat ranks 451-850, two bug classes
+
+No seats; 6,366 as before. Ten read-only agents over pod seat ranks 451-850 (~400 cards; ~1 real bug per 13 cards,
+down from 1 per 8 at the top ranks). Card table: INCOMPLETE_CARDS "Rulings pass over pod seat ranks 451-850".
+Overlap: the concurrent `029aad319` (ranks ~420-560) fixed Citadel / Curiosity / Birgi / Aetherflux / Jace / Selvala
+in parallel — **claim the band before launching agents**.
+- ✅ Engine: Mox Amber reads computed colors / supertypes; the total / greatest-power self cost reducers read
+  computed creature types (Ghalta + manlands); `SacrificeAllButOnePerType.every_type` (Liliana's −9, CR 110.4);
+  `R::HasGreaterPowerThanEachOtherCreature` (Selvala, strict); `Effect::AttackIfAbleThisTurn` (Bident of Thassa,
+  a turn rule on Rowan's clock); `ChosenTypeSpellCostReduction.any_caster` (Urza's Incubator); the post-copy loyalty
+  reseed adds to `EntersAsCopy.extra_counters` (Spark Double enters with both counters, CR 614.1c).
+- ✅ **Class: 49 wraths were `ForEach { EachPermanent, Destroy(TriggerSource) }`** — invisible to the bot's sweep
+  readers (`keyword_shield`, `modal_wipe`, `mode_life` match `Destroy { EachPermanent }` only) and to McCoy's
+  simultaneous-destroy shed. Rewritten; `structural_audit::no_wrath_is_a_for_each_of_single_destroys` gates it.
+  💡 The same shape for `Exile` / `Bounce` / `Tap` sweeps is unaudited.
+- ✅ **Class: 15 "Phyrexian Germ" tokens lacked the Germ type** (`structural_audit::every_phyrexian_germ_token_is_a_germ`;
+  CreateToken only — living-weapon builders that mint elsewhere aren't walked).
+- ✅ CR 603.4: `shortcut::renown` is an intervening if (every renown card); Naomi, Curious Obsession, Glitch
+  Interpreter, Scab-Clan Berserker, Servant of the Stinger, So Shiny, Ray of Frost, Howl of the Hunt, Runaway Steam-Kin.
+- OPEN (read, not fixed): Chandra, Torch of Defiance's first +1 (cast during resolution or take 2 now — needs a
+  resolution-time cast offer); Cut a Deal (per opponent who drew); Expressive Iteration (the exile / bottom split is
+  library order, not a choice); Birgi's boast-twice; Helm of the Host's token haste is EOT; Gitaxian Probe opponent-
+  only; The Ozolith's leave half is a static (×2 only via non-legendary copies — negligible) and its combat trigger has
+  no intervening "if it has counters"; Fact or Fiction's pile split is a fixed rule.
+- ⚠ The two intermediate commits `da0591e25` / `b02f339bb` (a conflicted rebase) leave `modern::rulings_pass` unparsable;
+  `9415b1e8a` repairs it — skip them in a bisect of the `modern` binary.
+
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirtieth) — rulings pass over seat ranks 151-450, intervening ifs
 
 No seats; 6,366 as before. Source: a Scryfall rulings pass (`scripts/rulings.py`) over pod seat ranks 151-450
