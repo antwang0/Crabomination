@@ -117,19 +117,25 @@ pub fn curse_of_shaken_faith() -> CardDefinition {
 }
 
 /// Curse of Surveillance — {4}{U}. At the beginning of enchanted player's
-/// upkeep, you draw a card per Curse attached to them (the "any number of
-/// target players other than that player" is you).
+/// upkeep, any number of target players other than that player each draw a
+/// card per Curse attached to that player (CR 115.1).
 pub fn curse_of_surveillance() -> CardDefinition {
-    let mut c = curse(
+    curse(
         "Curse of Surveillance",
         cost(&[generic(4), u()]),
-        vec![at_enchanted_players(TurnStep::Upkeep, Effect::Draw { who: Selector::You, amount: curses_on_enchanted() })],
-    );
-    c.triggered_abilities[0].event = c.triggered_abilities[0].event.clone().with_filter(Predicate::All(vec![
-        Predicate::IsTurnOf(PlayerRef::EnchantedPlayer),
-        Predicate::Not(Box::new(Predicate::SamePlayer(PlayerRef::You, PlayerRef::EnchantedPlayer))),
-    ]));
-    c
+        vec![at_enchanted_players(
+            TurnStep::Upkeep,
+            Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
+                filter: R::Player.and(R::Not(Box::new(R::SourceEnchantedPlayer))),
+                effect: Box::new(Effect::Draw {
+                    who: Selector::Player(PlayerRef::Target(0)),
+                    amount: curses_on_enchanted(),
+                }),
+            },
+        )],
+    )
 }
 
 /// Torment of Scarabs — {3}{B}. At the beginning of enchanted player's

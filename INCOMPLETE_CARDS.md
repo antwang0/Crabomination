@@ -2185,7 +2185,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Magical Hack | the basic-land-type text change can target a permanent only, not a spell on the stack | `Effect::ReplaceBasicLandType` |
 | 🟡 Bloodfeather Phoenix | only an instant or sorcery's damage to an *opponent* returns it — damage to a battle doesn't | `FromYourGraveyardSourceDamagedOpponent` + `dealt_by` |
 | ~~Curse of Shaken Faith~~ ✅ | fixed 2026-10-30: a second trigger on `SpellCopied` by the enchanted player (any copy, first spell or not) | — |
-| 🟡 Curse of Surveillance | "any number of target players other than that player" is only you | `Draw { who: You }` |
+| ~~Curse of Surveillance~~ ✅ | fixed 2026-12-03: `ApplyToTargets` over `Player ∧ ¬SourceEnchantedPlayer`; the bot feeds only friendly seats (`player_slot_is_gift`) | — |
 | 🟡 The Unluckiest Planeswalker | the +1's Gremlin rides your next Aura spell this turn, not the spending of that specific mana | `OnYourNextSpellMatchingThisTurn` |
 | 🟡 Winter's Chill | paying only {1} prevents the creature's combat damage for the turn, not only this combat | `PreventAllCombatDamageInvolving` (Maze of Ith's turn-scoped shield) |
 | 🟡 Rimewind Cryomancer | "target activated ability" is a permanent with an ability on the stack and no triggered one there | `HasAbilityOnStack ∧ ¬HasTriggeredAbilityOnStack` |
@@ -2210,7 +2210,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Graceful Takedown | every enchanted creature you control deals its damage untargeted (the printed "any number of target enchanted creatures" is all of them); the other creature is targeted | an any-number target slot |
 | 🟡 Quicksmith Rebel | as Quicksmith Spy: the artifact is chosen as it enters, not targeted | the same ETB target slot |
 | 🟡 Magma Pummeler | its "counters removed this way" trigger fires on any +1/+1 counter removal, not only the damage-prevention one | a prevention-sourced removal event |
-| 🟡 Turtle Tracks | only the caster searches ("any number of target players" — the caster would target themselves) | an any-number player target slot |
+| ~~Turtle Tracks~~ ✅ | fixed 2026-12-03: any number of target players each search (`ApplyToTargets` over players); the bot names only friendly seats | — |
 | 🟡 Sacellum Godspeaker | always reveals every power-5+ creature card in hand | a reveal-count choice |
 | 🟡 Blessed Alliance | the untap mode untaps one target creature, not "up to two" | a multi-slot mode inside `ChooseModesCast` |
 | 🟡 Vedalken Squirrel-Whacker | the d6 exchange is never asked: every seat (a human's too) takes the headless rule — a 1 or 2 traded for a base stat of 5+ — inside `roll_one_die` | a seat-routed ask outside an effect |
@@ -2277,9 +2277,9 @@ Forgotten Gods (79 seats), Brago, King Eternal (39 — and it is now a legal tar
 2020-11-10 ruling), Hollow Marauder, Thraben Charm, Officious Interrogation. **Open, by seats:** Command the Dreadhorde 8 (the resolver owns the graveyard walk, `audit_target_zone`'s one exemption);
 Iname, Life Aspect 7; Paradoxical Outcome 6; Nethroi, Apex of Death 6 and Reunion of the House 5
 (total power 10 or less — needs `SlotsTotalManaValueAtMost`'s power sibling); Ral Zarek, Guest Lecturer 5 (the
-one row `audit_target_opponent` still prints, 2-player pool); Portal Manipulator 4; Curse of Surveillance 2;
+one row `audit_target_opponent` still prints, 2-player pool); Portal Manipulator 4;
 Chong and Lily, Nomads 2; Frantic Salvage 2; Bone Harvest 2; Tocasia, Dig Site Mentor 1; Graceful Takedown 1;
-Turtle Tracks 1; Drafna's Restoration 1; Cabal Conditioning 1; Weaver of Lies / Reward the Faithful / Piper's
+Drafna's Restoration 1; Cabal Conditioning 1; Weaver of Lies / Reward the Faithful / Piper's
 Melody / Embolden 0.
 
 ## "Target player [acts]" modelled without a player target (2026-10-26)
