@@ -2222,7 +2222,7 @@ pub fn knight_of_autumn() -> CardDefinition {
 /// Spark Double — {3}{U}, 0/0 Illusion. "You may have Spark Double enter as a
 /// copy of a creature or planeswalker you control, except it enters with an
 /// additional +1/+1 counter (creature) or loyalty counter (planeswalker), and
-/// it isn't legendary." The extra counter rides an appended ETB trigger.
+/// it isn't legendary." The extra counters are placed as it enters.
 pub fn spark_double() -> CardDefinition {
     use crate::card::{CounterType, EntersAsCopy};
     CardDefinition {
@@ -2243,40 +2243,13 @@ pub fn spark_double() -> CardDefinition {
                 .and(SelectionRequirement::ControlledByYou),
             non_legendary: true,
             // "...an additional +1/+1 counter if it's a creature, an
-            // additional loyalty counter if it's a planeswalker." The kind
-            // depends on what it turned into, so it is read off the copy at
-            // resolution rather than fixed here.
-            extra_triggered: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-                // Ruling 2019-05-03: a planeswalker creature (Gideon
-                // Blackblade on your turn) gets both counters.
-                effect: Effect::Seq(vec![
-                    Effect::If {
-                        cond: crate::effect::Predicate::EntityMatches {
-                            what: Selector::This,
-                            filter: SelectionRequirement::Planeswalker,
-                        },
-                        then: Box::new(Effect::AddCounter {
-                            what: Selector::This,
-                            kind: CounterType::Loyalty,
-                            amount: Value::Const(1),
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    },
-                    Effect::If {
-                        cond: crate::effect::Predicate::EntityMatches {
-                            what: Selector::This,
-                            filter: SelectionRequirement::Creature,
-                        },
-                        then: Box::new(Effect::AddCounter {
-                            what: Selector::This,
-                            kind: CounterType::PlusOnePlusOne,
-                            amount: Value::Const(1),
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    },
-                ]),
-            }],
+            // additional loyalty counter if it's a planeswalker" — placed as
+            // it enters (CR 614.1c), both on a planeswalker creature
+            // (2019-05-03: Gideon Blackblade on your turn).
+            extra_counters: vec![
+                (SelectionRequirement::Creature, CounterType::PlusOnePlusOne, 1),
+                (SelectionRequirement::Planeswalker, CounterType::Loyalty, 1),
+            ],
             ..Default::default()
         }),
         ..Default::default()

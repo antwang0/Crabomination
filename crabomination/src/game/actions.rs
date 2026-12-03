@@ -2647,8 +2647,8 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 {
                     reduction += amount;
                 }
-                StaticEffect::ChosenTypeSpellCostReduction { amount }
-                    if src.controller == caster
+                StaticEffect::ChosenTypeSpellCostReduction { amount, any_caster }
+                    if (*any_caster || src.controller == caster)
                         && card.definition.is_creature()
                         && src.chosen_creature_type.is_some_and(|ct| {
                             card.has_keyword(&crate::card::Keyword::Changeling)
@@ -6002,8 +6002,8 @@ impl GameState {
     /// copier (Spark Double) that becomes a planeswalker or battle would land
     /// with none and die to SBA. Like
     /// [`reapply_enters_tapped_after_copy`](Self::reapply_enters_tapped_after_copy),
-    /// re-decide against the copied characteristics. Overwrites a copier's
-    /// own seeding with the copied value (CR 707.2).
+    /// re-decide against the copied characteristics. Seeds the copied value
+    /// (CR 707.2) on top of the copy replacement's extra loyalty only.
     pub(crate) fn reseed_entering_counters_after_copy(&mut self, card_id: CardId) {
         use crate::card::CounterType;
         let Some(c) = self.battlefield_find(card_id) else { return };
@@ -6024,8 +6024,11 @@ impl GameState {
         let loyalty = loyalty.map(|n| self.scaled_counter_count_on(card_id, CounterType::Loyalty, n));
         let defense = defense.map(|n| self.scaled_counter_count_on(card_id, CounterType::Defense, n));
         if let Some(c) = self.battlefield_find_mut(card_id) {
+            // Added to, not overwriting, the copy replacement's own extra
+            // loyalty (Spark Double's "an additional loyalty counter").
             if let Some(n) = loyalty {
-                c.counters.insert(CounterType::Loyalty, n);
+                let extra = c.counter_count(CounterType::Loyalty);
+                c.counters.insert(CounterType::Loyalty, n.saturating_add(extra));
             }
             if let Some(n) = defense {
                 c.counters.insert(CounterType::Defense, n);

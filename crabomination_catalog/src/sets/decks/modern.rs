@@ -7413,9 +7413,14 @@ pub fn cruel_celebrant() -> CardDefinition {
         power: 1,
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
-            // "this or another creature you control dies" — YourControl fires
-            // for its own death too (CR 603.10a self-death funnel).
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl),
+            // "this or another creature or planeswalker you control dies" —
+            // YourControl fires for its own death too (CR 603.10a).
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
+                crate::effect::Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
+                },
+            ),
             effect: Effect::Drain {
                 from: Selector::Player(PlayerRef::EachOpponent),
                 to: Selector::You,
@@ -28309,7 +28314,7 @@ pub fn batterskull() -> CardDefinition {
         card_types: vec![CardType::Creature],
         colors: vec![Color::Black],
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Phyrexian],
+            creature_types: vec![CreatureType::Phyrexian, CreatureType::Germ],
             ..Default::default()
         },
         ..Default::default()
@@ -43791,7 +43796,20 @@ pub fn rite_of_flame() -> CardDefinition {
         name: "Rite of Flame",
         cost: cost(&[r()]),
         card_types: vec![CardType::Sorcery],
-        effect: crate::effect::shortcut::add_mana(vec![Color::Red, Color::Red]),
+        // "Add {R}{R}, then add {R} for each card named Rite of Flame in each
+        // graveyard" (this one is still on the stack).
+        effect: Effect::AddMana {
+            who: PlayerRef::You,
+            pool: ManaPayload::OfColor(
+                Color::Red,
+                Value::Sum(vec![
+                    Value::Const(2),
+                    Value::CardsInAllGraveyardsMatching {
+                        filter: SelectionRequirement::HasName("Rite of Flame".to_string()),
+                    },
+                ]),
+            ),
+        },
         ..Default::default()
     }
 }
@@ -47184,7 +47202,7 @@ pub fn kaldra_compleat() -> CardDefinition {
         card_types: vec![CardType::Creature],
         colors: vec![Color::Black],
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Phyrexian],
+            creature_types: vec![CreatureType::Phyrexian, CreatureType::Germ],
             ..Default::default()
         },
         ..Default::default()
@@ -50610,21 +50628,22 @@ pub fn lightning_skelemental() -> CardDefinition {
 
 /// One Urza's Tron land: taps for 1 (or `full` with the other two pieces
 /// out — the count gate ORs `Min(count,1)` per other piece).
-/// `land_types` carries the printed "Urza's <piece>" subtypes; the mana
-/// arithmetic below keys on the two *names*, not on them. Both are wanted —
-/// the subtypes are what "Urza's land"-matters cards and `HasLandType` see.
+/// "If you control an Urza's Mine and an Urza's Power-Plant" names the land
+/// *subtypes* (an Urza's Mine under Spreading Seas is no longer one), so the
+/// count reads `HasLandType`, not the card names.
 fn tron_land(
     name: &'static str,
-    other_a: &'static str,
-    other_b: &'static str,
+    other_a: crate::card::LandType,
+    other_b: crate::card::LandType,
     piece_type: crate::card::LandType,
     full: i32,
 ) -> CardDefinition {
     use crate::card::ActivatedAbility;
-    let piece = |n: &str| {
+    let piece = |t: crate::card::LandType| {
         Value::Min(
             Box::new(Value::count(Selector::EachPermanent(
-                SelectionRequirement::HasName(n.to_string())
+                SelectionRequirement::HasLandType(crate::card::LandType::Urza)
+                    .and(SelectionRequirement::HasLandType(t))
                     .and(SelectionRequirement::ControlledByYou),
             ))),
             Box::new(Value::Const(1)),
@@ -50656,17 +50675,20 @@ fn tron_land(
 
 /// Urza's Tower — Land. {T}: Add {C} ({C}{C}{C} with Mine + Power Plant).
 pub fn urzas_tower() -> CardDefinition {
-    tron_land("Urza's Tower", "Urza's Mine", "Urza's Power Plant", crate::card::LandType::Tower, 3)
+    use crate::card::LandType as L;
+    tron_land("Urza's Tower", L::Mine, L::PowerPlant, L::Tower, 3)
 }
 
 /// Urza's Mine — Land. {T}: Add {C} ({C}{C} with Tower + Power Plant).
 pub fn urzas_mine() -> CardDefinition {
-    tron_land("Urza's Mine", "Urza's Tower", "Urza's Power Plant", crate::card::LandType::Mine, 2)
+    use crate::card::LandType as L;
+    tron_land("Urza's Mine", L::Tower, L::PowerPlant, L::Mine, 2)
 }
 
 /// Urza's Power Plant — Land. {T}: Add {C} ({C}{C} with Tower + Mine).
 pub fn urzas_power_plant() -> CardDefinition {
-    tron_land("Urza's Power Plant", "Urza's Tower", "Urza's Mine", crate::card::LandType::PowerPlant, 2)
+    use crate::card::LandType as L;
+    tron_land("Urza's Power Plant", L::Tower, L::Mine, L::PowerPlant, 2)
 }
 
 /// Eldrazi Temple — Land. {T}: Add {C}; {T}: Add {C}{C}, Eldrazi creature

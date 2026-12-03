@@ -464,10 +464,11 @@ pub fn hydroelectric_specimen() -> CardDefinition {
             description: "Change the target of an instant or sorcery to Hydroelectric Specimen?"
                 .into(),
             body: Box::new(Effect::RedirectSpellTargetToSelf {
+                // "...instant or sorcery spell with a single target".
                 what: target_filtered(
-                    R::IsSpellOnStack.and(
-                        R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-                    ),
+                    R::IsSpellOnStack
+                        .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))
+                        .and(R::SpellWithSingleTarget),
                 ),
             }),
         })],

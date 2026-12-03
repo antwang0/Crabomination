@@ -202,7 +202,8 @@ pub fn runaway_steam_kin() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — "if this creature has fewer than three +1/+1 counters".
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::CastSpellMatches(R::HasColor(Color::Red))),
             effect: Effect::If {
@@ -221,7 +222,7 @@ pub fn runaway_steam_kin() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             remove_counter_cost: Some((CounterType::PlusOnePlusOne, 3)),
             effect: Effect::AddMana {

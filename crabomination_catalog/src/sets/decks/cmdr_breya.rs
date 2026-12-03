@@ -299,14 +299,13 @@ pub fn grip_of_phyresis() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::ONE,
-                definition: token(
-                    "Phyrexian Germ",
-                    vec![CardType::Creature],
-                    CreatureType::Phyrexian,
-                    Some(Color::Black),
-                    (0, 0),
-                    vec![],
-                ),
+                definition: Arc::new(TokenDefinition {
+                    subtypes: Subtypes {
+                        creature_types: vec![CreatureType::Phyrexian, CreatureType::Germ],
+                        ..Default::default()
+                    },
+                    ..(*token("Phyrexian Germ", vec![CardType::Creature], CreatureType::Phyrexian, Some(Color::Black), (0, 0), vec![])).clone()
+                }),
             },
             Effect::Attach { what: Selector::Target(0), to: Selector::LastCreatedToken },
         ]),

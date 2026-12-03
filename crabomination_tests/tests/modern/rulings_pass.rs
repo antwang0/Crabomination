@@ -238,71 +238,6 @@ fn craterhoof_grants_trample() {
 }
 
 /// Bolas's Citadel may be one of the ten sacrificed permanents (2019-05-03).
-
-/// Mox Amber reads the legendaries' current colors (CR 613 layer 5): a blue
-/// legend under Shifting Sky (red) taps the Mox for {R}, not {U}.
-#[test]
-fn mox_amber_reads_computed_colors() {
-    let mut g = main_phase();
-    let mox = g.add_card_to_battlefield(0, catalog::mox_amber());
-    g.add_card_to_battlefield(0, catalog::svyelun_of_sea_and_sky());
-    let sky = g.add_card_to_battlefield(0, catalog::shifting_sky());
-    g.battlefield_find_mut(sky).unwrap().chosen_color = Some(Color::Red);
-    activate(&mut g, mox, 0, None).expect("Mox Amber");
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].mana_pool.amount(Color::Red), 1);
-    assert_eq!(g.players[0].mana_pool.amount(Color::Blue), 0);
-}
-
-// ── The rulings pass over pod seat ranks 451-650 ────────────────────────────
-
-fn cast(g: &mut GameState, card_id: CardId, target: Option<Target>) -> Result<Vec<GameEvent>, GameError> {
-    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None })
-}
-
-/// Gemstone Caverns: "If it has a luck counter on it, instead add one mana
-/// of any color" — the counter stays, so every tap is colored.
-#[test]
-fn gemstone_caverns_keeps_its_luck_counter() {
-    let mut g = main_phase();
-    let cave = g.add_card_to_battlefield(0, catalog::gemstone_caverns());
-    g.battlefield_find_mut(cave).unwrap().add_counters(crabomination::card::CounterType::Charge, 1);
-    for _ in 0..2 {
-        g.battlefield_find_mut(cave).unwrap().tapped = false;
-        activate(&mut g, cave, 1, None).expect("tap for a color");
-        drain_stack(&mut g);
-    }
-    assert_eq!(g.players[0].mana_pool.total(), 2);
-    assert_eq!(g.players[0].mana_pool.colorless_amount(), 0, "both colored");
-}
-
-/// Vanquisher's Banner: "whenever you cast a creature spell of the chosen
-/// type" — a Kindred Faerie enchantment (Bitterblossom) draws nothing.
-#[test]
-fn vanquishers_banner_ignores_kindred_noncreature_spells() {
-    let mut g = main_phase();
-    let banner = g.add_card_to_battlefield(0, catalog::vanquishers_banner());
-    g.battlefield_find_mut(banner).unwrap().chosen_creature_type = Some(crabomination::card::CreatureType::Faerie);
-    for _ in 0..3 {
-        g.add_card_to_library(0, catalog::island());
-    }
-    let hand = g.players[0].hand.len();
-    let bb = g.add_card_to_hand(0, catalog::bitterblossom());
-    g.players[0].mana_pool.add(Color::Black, 1);
-    g.players[0].mana_pool.add_colorless(1);
-    cast(&mut g, bb, None).expect("Bitterblossom");
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), hand, "no draw for a noncreature spell");
-    let sprite = g.add_card_to_hand(0, catalog::spellstutter_sprite());
-    g.players[0].mana_pool.add(Color::Blue, 1);
-    g.players[0].mana_pool.add_colorless(1);
-    cast(&mut g, sprite, None).expect("Spellstutter Sprite");
-    drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), hand + 1, "a Faerie creature spell draws");
-}
-
-/// Bolas's Citadel "may be one of the permanents you sacrifice" (2019-05-03):
-/// nine others plus the Citadel pay the cost.
 #[test]
 fn bolass_citadel_can_sacrifice_itself() {
     let mut g = main_phase();
@@ -399,13 +334,68 @@ fn jace_wielder_draws_on_plus_one_and_wins_on_minus_eight() {
         .expect("-8");
     drain_stack(&mut g2);
     assert_eq!(g2.game_over, Some(Some(0)), "seven drawn, library empty: you win");
+}
 
-        g.add_card_to_battlefield(0, catalog::ornithopter());
-    }
-    activate(&mut g, citadel, 0, None).expect("ten nonland permanents, the Citadel included");
+/// Mox Amber reads the legendaries' current colors (CR 613 layer 5): a blue
+/// legend under Shifting Sky (red) taps the Mox for {R}, not {U}.
+#[test]
+fn mox_amber_reads_computed_colors() {
+    let mut g = main_phase();
+    let mox = g.add_card_to_battlefield(0, catalog::mox_amber());
+    g.add_card_to_battlefield(0, catalog::svyelun_of_sea_and_sky());
+    let sky = g.add_card_to_battlefield(0, catalog::shifting_sky());
+    g.battlefield_find_mut(sky).unwrap().chosen_color = Some(Color::Red);
+    activate(&mut g, mox, 0, None).expect("Mox Amber");
     drain_stack(&mut g);
-    assert_eq!(g.players[1].life, 10);
-    assert!(g.battlefield_find(citadel).is_none());
+    assert_eq!(g.players[0].mana_pool.amount(Color::Red), 1);
+    assert_eq!(g.players[0].mana_pool.amount(Color::Blue), 0);
+}
+
+// ── The rulings pass over pod seat ranks 451-650 ────────────────────────────
+
+fn cast(g: &mut GameState, card_id: CardId, target: Option<Target>) -> Result<Vec<GameEvent>, GameError> {
+    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None })
+}
+
+/// Gemstone Caverns: "If it has a luck counter on it, instead add one mana
+/// of any color" — the counter stays, so every tap is colored.
+#[test]
+fn gemstone_caverns_keeps_its_luck_counter() {
+    let mut g = main_phase();
+    let cave = g.add_card_to_battlefield(0, catalog::gemstone_caverns());
+    g.battlefield_find_mut(cave).unwrap().add_counters(crabomination::card::CounterType::Charge, 1);
+    for _ in 0..2 {
+        g.battlefield_find_mut(cave).unwrap().tapped = false;
+        activate(&mut g, cave, 1, None).expect("tap for a color");
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.players[0].mana_pool.total(), 2);
+    assert_eq!(g.players[0].mana_pool.colorless_amount(), 0, "both colored");
+}
+
+/// Vanquisher's Banner: "whenever you cast a creature spell of the chosen
+/// type" — a Kindred Faerie enchantment (Bitterblossom) draws nothing.
+#[test]
+fn vanquishers_banner_ignores_kindred_noncreature_spells() {
+    let mut g = main_phase();
+    let banner = g.add_card_to_battlefield(0, catalog::vanquishers_banner());
+    g.battlefield_find_mut(banner).unwrap().chosen_creature_type = Some(crabomination::card::CreatureType::Faerie);
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let hand = g.players[0].hand.len();
+    let bb = g.add_card_to_hand(0, catalog::bitterblossom());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, bb, None).expect("Bitterblossom");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand, "no draw for a noncreature spell");
+    let sprite = g.add_card_to_hand(0, catalog::spellstutter_sprite());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, sprite, None).expect("Spellstutter Sprite");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 1, "a Faerie creature spell draws");
 }
 
 /// Ghalta: "the total power of creatures you control" reads computed types —
@@ -554,4 +544,124 @@ fn ray_of_frost_does_not_trigger_on_a_nonred_creature() {
     g.resolve_top_of_stack().expect("the Aura resolves");
     assert!(g.stack.is_empty(), "no trigger");
     assert_eq!(g.battlefield_find(ray).and_then(|c| c.attached_to), Some(bear));
+}
+
+/// Spark Double "enters with" its counter (CR 614.1c), not via a trigger: a
+/// copy of Walking Ballista (0/0) survives state-based actions as a 1/1.
+#[test]
+fn spark_double_copy_of_a_zero_zero_survives() {
+    let mut g = main_phase();
+    let ballista = g.add_card_to_battlefield(0, catalog::walking_ballista());
+    g.battlefield_find_mut(ballista).unwrap().add_counters(crabomination::card::CounterType::PlusOnePlusOne, 2);
+    let sd = g.add_card_to_hand(0, catalog::spark_double());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    cast(&mut g, sd, None).expect("Spark Double");
+    drain_stack(&mut g);
+    let copy = g.battlefield_find(sd).expect("survived as a 1/1");
+    assert_eq!(copy.counter_count(crabomination::card::CounterType::PlusOnePlusOne), 1);
+}
+
+// ── The rulings pass over pod seat ranks 651-850 ────────────────────────────
+
+/// Force of Negation: "If that spell is countered this way, exile it instead
+/// of putting it into its owner's graveyard."
+#[test]
+fn force_of_negation_exiles_what_it_counters() {
+    let mut g = main_phase();
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.priority.player_with_priority = 1;
+    g.players[1].mana_pool.add(Color::Red, 1);
+    cast(&mut g, bolt, Some(Target::Player(0))).expect("Bolt");
+    let fon = g.add_card_to_hand(0, catalog::force_of_negation());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, fon, Some(Target::Permanent(bolt))).expect("Force of Negation");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == bolt));
+    assert_eq!(g.players[0].life, 20);
+}
+
+/// Millikin: "{T}, Mill a card: Add {C}" — the mill is a cost, so an empty
+/// library can't pay it.
+#[test]
+fn millikin_cannot_mill_an_empty_library() {
+    let mut g = main_phase();
+    g.players[0].library.clear();
+    let m = g.add_card_to_battlefield(0, catalog::millikin());
+    g.clear_sickness(m);
+    assert!(activate(&mut g, m, 0, None).is_err());
+}
+
+/// Imp's Mischief: "target spell with a single target" — a targetless spell
+/// isn't one.
+#[test]
+fn imps_mischief_needs_a_single_target_spell() {
+    let mut g = main_phase();
+    let thopter = g.add_card_to_hand(1, catalog::ornithopter());
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    cast(&mut g, thopter, None).expect("Ornithopter");
+    let imp = g.add_card_to_hand(0, catalog::imps_mischief());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    assert!(cast(&mut g, imp, Some(Target::Permanent(thopter))).is_err());
+}
+
+/// Rite of Flame: "then add {R} for each card named Rite of Flame in each
+/// graveyard" — one in the opponent's graveyard makes it {R}{R}{R}.
+#[test]
+fn rite_of_flame_counts_every_graveyard() {
+    let mut g = main_phase();
+    g.add_card_to_graveyard(1, catalog::rite_of_flame());
+    let rite = g.add_card_to_hand(0, catalog::rite_of_flame());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    cast(&mut g, rite, None).expect("Rite of Flame");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.amount(Color::Red), 3);
+}
+
+/// Cruel Celebrant: "Whenever this creature or another creature or
+/// planeswalker you control dies" — a planeswalker's death drains too.
+#[test]
+fn cruel_celebrant_sees_a_planeswalker_die() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::cruel_celebrant());
+    let jace = g.add_card_to_battlefield(0, catalog::jace_beleren());
+    let mut ev = Vec::new();
+    g.destroy_permanent(jace, false, &mut ev);
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!((g.players[0].life, g.players[1].life), (21, 19));
+}
+
+/// Runaway Steam-Kin: CR 603.4 — "if this creature has fewer than three
+/// +1/+1 counters": at three, a red spell triggers nothing.
+#[test]
+fn runaway_steam_kin_does_not_trigger_at_three_counters() {
+    let mut g = main_phase();
+    let kin = g.add_card_to_battlefield(0, catalog::runaway_steam_kin());
+    g.battlefield_find_mut(kin).unwrap().add_counters(crabomination::card::CounterType::PlusOnePlusOne, 3);
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    cast(&mut g, bolt, Some(Target::Player(1))).expect("Bolt");
+    assert_eq!(g.stack.len(), 1, "only the Bolt");
+}
+
+/// Urza's Incubator: "Creature spells of the chosen type cost {2} less" —
+/// everyone's, not only its controller's (unlike Herald's Horn).
+#[test]
+fn urzas_incubator_discounts_every_player() {
+    let mut g = main_phase();
+    let inc = g.add_card_to_battlefield(0, catalog::urzas_incubator());
+    g.battlefield_find_mut(inc).unwrap().chosen_creature_type = Some(crabomination::card::CreatureType::Giant);
+    let giant = g.add_card_to_hand(1, catalog::hill_giant());
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.players[1].mana_pool.add_colorless(1);
+    cast(&mut g, giant, None).expect("Hill Giant for {1}{R}");
 }

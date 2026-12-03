@@ -131,7 +131,7 @@ pub fn gathering_stone() -> CardDefinition {
         }),
         static_abilities: vec![StaticAbility {
             description: "Spells you cast of the chosen type cost {1} less to cast.",
-            effect: StaticEffect::ChosenTypeSpellCostReduction { amount: 1 },
+            effect: StaticEffect::ChosenTypeSpellCostReduction { amount: 1, any_caster: false },
         }],
         triggered_abilities: vec![
             TriggeredAbility {

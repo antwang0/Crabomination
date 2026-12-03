@@ -182,7 +182,7 @@ pub fn ekthi_contaminator_priest() -> CardDefinition {
         name: "Phyrexian Germ".into(),
         card_types: vec![CardType::Creature],
         colors: vec![Color::Black],
-        subtypes: Subtypes { creature_types: vec![CreatureType::Phyrexian], ..Default::default() },
+        subtypes: Subtypes { creature_types: vec![CreatureType::Phyrexian, CreatureType::Germ], ..Default::default() },
         ..Default::default()
     };
     let living_weapon = TriggeredAbility {

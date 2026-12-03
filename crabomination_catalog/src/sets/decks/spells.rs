@@ -323,8 +323,10 @@ pub fn force_of_negation() -> CardDefinition {
         name: "Force of Negation",
         cost: cost(&[generic(1), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::CounterSpell {
+        // "If that spell is countered this way, exile it instead."
+        effect: Effect::CounterSpellToZone {
             what: target_filtered(SelectionRequirement::Noncreature),
+            zone: crate::effect::CounteredSpellZone::Exile,
         },
         alternative_cost: Some(AlternativeCost {
             awaken: false,

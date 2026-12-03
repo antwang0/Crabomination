@@ -177,6 +177,12 @@ pub fn millikin() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            // "{T}, Mill a card" — the mill is a cost (so not a mana ability,
+            // CR 605.1a): no library, no activation.
+            condition: Some(crate::effect::Predicate::ValueAtLeast(
+                Value::LibrarySizeOf(PlayerRef::You),
+                Value::ONE,
+            )),
             effect: Effect::Seq(vec![
                 Effect::Mill { who: Selector::You, amount: Value::ONE },
                 Effect::AddMana {

@@ -541,9 +541,10 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
-## Rulings pass over pod seat ranks 451-650 (2026-12-03, `modern_decks` thirty-first)
+## Rulings pass over pod seat ranks 451-850 (2026-12-03, `modern_decks` thirty-first)
 
-Five read-only agents, 200 cards. Fixed (tests in `modern::rulings_pass`, Liliana in `classic_sets::war`):
+Ten read-only agents, 400 cards (Citadel, Curiosity, Birgi, Aetherflux, Jace and Selvala's resolution check landed
+concurrently in `029aad319`). Fixed (tests in `modern::rulings_pass`, Liliana in `classic_sets::war`):
 
 | Card | Was | Printed |
 |---|---|---|
@@ -563,13 +564,29 @@ Five read-only agents, 200 cards. Fixed (tests in `modern::rulings_pass`, Lilian
 | Selvala, Heart of the Wilds | ties drew | strictly greater (new `R::HasGreaterPowerThanEachOtherCreature`) |
 | Curiosity / Keen Sense / Ophidian Eye | the host's controller's trigger | the Aura's (CR 603.3a) |
 | Mox Amber | printed colors / supertypes | computed |
+| Spark Double | extra counter by an ETB trigger (a 0/0 copy died first) | `EntersAsCopy.extra_counters` (CR 614.1c) |
+| every "Phyrexian Germ" token (15 defs) | Phyrexian only | Phyrexian Germ (`structural_audit` gate) |
+| Force of Negation | countered spell to the graveyard | exiled |
+| Mizzix's Mastery | to the graveyard | exiled on resolution |
+| Millikin | activatable with an empty library | the mill is a cost (activation gated; still not a mana ability) |
+| Imp's Mischief / Hydroelectric Specimen | any spell | a spell with a single target |
+| Rite of Flame | flat {R}{R} | +{R} per Rite of Flame in each graveyard |
+| Cruel Celebrant | creatures only | creature or planeswalker |
+| Runaway Steam-Kin | counter check at resolution only | intervening if (CR 603.4) |
+| Urza's Tower / Mine / Power Plant | counted the other pieces by name | by subtype (`HasLandType`) |
+| Urza's Incubator | its controller's spells only | everyone's (`any_caster`) |
+| Combustible Gearhulk | any player targetable | target opponent |
+| 49 wraths (Supreme Verdict, Damnation, …) | `ForEach` single destroys | one `Destroy { EachPermanent }` (`structural_audit` gate) |
+| renown (all), Naomi, Curious Obsession, Glitch Interpreter, Scab-Clan Berserker, Servant of the Stinger, So Shiny, Ray of Frost, Howl of the Hunt | "if" read at resolution only | intervening if (CR 603.4) |
+| Bident of Thassa | `MustAttack` on the creatures present | a turn rule (`AttackIfAbleThisTurn`) |
 
 Residue (🟡, not fixed): **Birgi** — "creatures can boast twice" missing (no boast-count primitive). **Chandra, Torch
 of Defiance** first +1 — the exiled card stays castable all turn and the 2 damage waits for the end step (ruling
 2026-08-21: cast during resolution or take 2 now). **Cut a Deal** — draws per opponent, not per opponent who drew.
 **Gitaxian Probe** — opponent-only target (self is legal; matters only under hexproof opponents). **The Fire Crystal**
-— the token copy gets haste of its own (harmless while the Crystal stays). **Selvala** — the power check isn't
-rechecked on resolution (the ruling compares then, with LKI).
+— the token copy gets haste of its own (harmless while the Crystal stays). **Expressive Iteration** — which of the
+two unpicked cards is exiled and which bottomed follows library order, not a choice. **Helm of the Host** — the token's
+haste is EOT, not indefinite (no permanent grant `Duration`).
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 

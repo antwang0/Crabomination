@@ -180,6 +180,8 @@ pub fn mizzixs_mastery() -> CardDefinition {
         name: "Mizzix's Mastery",
         cost: cost(&[generic(3), r()]),
         card_types: vec![CardType::Sorcery],
+        // "Exile Mizzix's Mastery." — both the normal and the overload cast.
+        exile_on_resolve: true,
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(is_filter.clone().and(SelectionRequirement::InYourGraveyard)),

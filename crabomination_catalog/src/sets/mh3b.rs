@@ -17,7 +17,7 @@ fn germ() -> TokenDefinition {
         card_types: vec![CardType::Creature],
         colors: vec![Color::Black],
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Phyrexian],
+            creature_types: vec![CreatureType::Phyrexian, CreatureType::Germ],
             ..Default::default()
         },
         ..Default::default()
