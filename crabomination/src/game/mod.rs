@@ -31083,18 +31083,20 @@ impl GameState {
                 let mut events = vec![];
                 // CR 701.23 — a searched library is shuffled whether or not anything was
                 // found (declines included); safe first, since the pick is extracted by id.
-                // Library destinations with `pos: Top` are exempt (Goblin Recruiter's
-                // "shuffle, then put them on top": a chained single search's shuffle would
-                // bury earlier picks); Long-Term Plans ("third from the top") must still
-                // shuffle before placing.
+                // Library destinations with `pos: Top` inside an N-pick batch are
+                // exempt (Goblin Recruiter's "shuffle, then put them on top": a later
+                // pick's shuffle would bury earlier picks). A single search to the top
+                // shuffles first (Mystical / Vampiric Tutor: "then shuffle and put that
+                // card on top", one action — 2016-06-08 ruling).
                 if include_library
-                    && !matches!(
-                        to,
-                        crate::effect::ZoneDest::Library {
-                            pos: crate::effect::LibraryPosition::Top,
-                            ..
-                        }
-                    )
+                    && (self.search_batch == crate::game::search_batch::SearchBatch::Idle
+                        || !matches!(
+                            to,
+                            crate::effect::ZoneDest::Library {
+                                pos: crate::effect::LibraryPosition::Top,
+                                ..
+                            }
+                        ))
                 {
                     self.shuffle_library(player, &mut events);
                 }
