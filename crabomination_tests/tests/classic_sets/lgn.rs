@@ -734,18 +734,22 @@ fn unstable_hulk_swings_then_skips_your_turn() {
     assert_eq!(g.players[0].skip_turns, 1);
 }
 
-/// Weaver of Lies hides every *other* morph creature when it flips.
+/// CR 115.1 — Weaver of Lies turns any number of *other* target morph
+/// creatures face down when it flips; the bot's fill names the opponent's,
+/// not its own.
 #[test]
 fn weaver_of_lies_hides_the_other_morphs() {
     let mut g = main_phase();
     let weaver = g.add_card_to_battlefield(0, catalog::weaver_of_lies());
     let other = g.add_card_to_battlefield(1, catalog::branchsnap_lorian());
+    let mine = g.add_card_to_battlefield(0, catalog::branchsnap_lorian());
     g.battlefield.iter_mut().find(|c| c.id == weaver).unwrap().turn_face_down();
     mana(&mut g, 0);
     g.perform_action(GameAction::TurnFaceUp { card_id: weaver }).expect("unmorph");
     drain_stack(&mut g);
     assert!(g.battlefield_find(other).unwrap().face_down, "the opposing morph went down");
     assert!(!g.battlefield_find(weaver).unwrap().face_down, "but not the Weaver itself");
+    assert!(!g.battlefield_find(mine).unwrap().face_down, "nor the bot's own morph");
 }
 
 /// Elvish Soultiller shuffles a whole tribe back out of your graveyard.

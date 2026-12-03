@@ -58,7 +58,6 @@ REVIEWED = {
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",
     ("Psychic Battle", "triggered"): "'the target or targets remain unchanged' is about other spells",
     ("Portal Manipulator", "triggered"): "ENGINE_BACKLOG: trigger-time redirect (Commander NEXT rules leads)",
-    ("Weaver of Lies", "triggered"): "'any number of target' morphs: all of them (approximation)",
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     **{(n, "spell"): G for n in (
