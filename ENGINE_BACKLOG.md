@@ -650,8 +650,10 @@ No seats; 6,366 as before (Shai-Hulud still `not_legal` on 2026-12-03).
   ran 5,163 turns to the action cap (14 s): Omen Machine ("players can't draw") on six empty libraries, Magus of the Moat
   holding every attacker, and Innkeeper's Talent's +1/+1 counter each turn keeps CR 104.4's digest moving — the same
   shape as the twenty-fourth's Platinum Angel lock. A "no seat can progress" detector would end both.
-- Sweeps 30360 / 30370 at `ff415f39b`, 30380 / 30390 at `c9c1a140c`, 30400 at `13c842081` (× 2..8 × 1,000, 35,000 games): 0 panics, 0 stalls,
-  25 undecided (17 CR 104.4a draws, 6 board caps, 2 action caps). Slowest game 35 s (gdb: `affected_includes_gated` —
+- Sweeps 30360 / 30370 at `ff415f39b`, 30380 / 30390 at `c9c1a140c`, 30400..30420 at `13c842081` (× 2..8 × 1,000, 49,000
+  games): 0 panics, 0 stalls, 33 undecided (22 CR 104.4a draws, 9 board caps, 2 action caps; 30410 / 30420's three caps
+  read: a mass bounce left a seat 72 cards before its cleanup, Anointed Procession Warriors, a Mindskinner + Syr Konrad +
+  Zellix mill engine). Slowest game 35 s (gdb: `affected_includes_gated` —
   PERF's fifteenth candidate, third sighting).
 
 ## The Commander NEXT's lines as `modern_decks` (twenty-sixth run) found them (moved verbatim, 2026-12-03)
