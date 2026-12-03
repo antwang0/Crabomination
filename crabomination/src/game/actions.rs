@@ -12718,7 +12718,7 @@ impl GameState {
                 A::DiscardRandom { count } => {
                     for _ in 0..*count {
                         let Some(cid) = self.players[p].hand.first().map(|c| c.id) else { break };
-                        self.discard_card(p, cid, &mut events);
+                        self.discard_card_not_effect(p, cid, &mut events);
                     }
                 }
                 A::Discard { count, filter } => {
@@ -12754,7 +12754,7 @@ impl GameState {
                         chosen_ids.push(id);
                     }
                     for id in chosen_ids {
-                        self.discard_card(p, id, &mut events);
+                        self.discard_card_not_effect(p, id, &mut events);
                     }
                 }
                 A::ReturnToHand { filter, count, .. } => {
@@ -14880,7 +14880,7 @@ impl GameState {
         // Discard the land as the additional cost (routes through the
         // central discard path so discard-matters triggers fire).
         let mut events = Vec::new();
-        self.discard_card(p, land_in_hand, &mut events);
+        self.discard_card_not_effect(p, land_in_hand, &mut events);
 
         // Lift the card from the graveyard and cast it normally — no
         // `cast_via_flashback`, so it returns to the graveyard on
@@ -16383,7 +16383,7 @@ impl GameState {
         // Discard the alt-cost picks (CR 601.2b), firing the normal discard
         // events so "whenever you discard" payoffs see them.
         for did in std::mem::take(&mut discard_picks) {
-            self.discard_card(p, did, &mut auto_events);
+            self.discard_card_not_effect(p, did, &mut auto_events);
         }
 
         // Exile the pitch card from hand if required.
@@ -25702,7 +25702,7 @@ impl GameState {
                 .iter()
                 .find(|c| c.id == cid)
                 .map(|c| c.definition.cost.cmc());
-            if self.discard_card(p, cid, events) {
+            if self.discard_card_not_effect(p, cid, events) {
                 discarded_for_cost += 1;
             }
             discarded_for_cost_mv = discarded_for_cost_mv.max(mv);
@@ -25743,7 +25743,7 @@ impl GameState {
             let hand: Vec<CardId> = self.players[p].hand.iter().map(|c| c.id).collect();
             let mut dumped = 0u32;
             for cid in hand {
-                if self.discard_card(p, cid, events) {
+                if self.discard_card_not_effect(p, cid, events) {
                     dumped += 1;
                 }
             }
@@ -26004,7 +26004,7 @@ impl GameState {
         // payments succeed but before the effect resolves.
         if ability.discard_self_cost && source_in_hand {
             let owner = source_owner;
-            self.discard_card(owner, card_id, events);
+            self.discard_card_not_effect(owner, card_id, events);
         }
 
         // Mana abilities resolve immediately (no stack, no priority reset).
