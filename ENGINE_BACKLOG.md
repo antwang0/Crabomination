@@ -619,6 +619,73 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirtieth) — rulings pass over seat ranks 151-450, intervening ifs
+
+No seats; 6,366 as before. Source: a Scryfall rulings pass (`scripts/rulings.py`) over pod seat ranks 151-450
+(ranked by `pod/decks.rs` deck counts, basics excluded; the twenty-ninth read the top ~150), then the intervening-if
+audit with its two blind spots fixed.
+- ✅ Engine: **CR 701.34a** proliferate is per permanent (every kind or none; 2023-02-04); **CR 614.16** counter
+  doublers don't double a player's poison (all `DoubleCounters` cards say "permanent"); **CR 701.23** a single search to
+  the top shuffles first (Mystical / Vampiric / Worldly / Enlightened Tutor; the exemption is batch-only now);
+  **CR 118.6** a granted escape cost is unpayable on a card with no mana cost (Underworld Breach); Grand Abolisher reads
+  computed types (animated manlands); `PermanentDied` carries the dying card's mana value (`event_amount_for`);
+  `Effect::ExileAndReturnUnderYourControl` (Conjurer's Closet, Ghostly Flicker).
+- ✅ Cards: Archmage Emeritus (copies draw), Emry (cast-only), Shadowspear (permanents), Animate Dead / Necromancy /
+  Dance of the Dead ("if it's on the battlefield"), Sevinne's Reclamation (the flashback copy happens —
+  `MayCopyThisSpell`), Tireless Provisioner (Food or Treasure), Guardian Project, Scrap Trawler (any artifact), Mystic
+  Forge + Mm'menon (no lands off the top), Valakut + Archaeomancer's Map (resolution recheck), Mangara of Corondor /
+  Hunting Kavu / Gideon the Oathsworn / Midnight Clock / Sphere of Annihilation / Fraying Line (self-exile only while
+  on the battlefield). Tests: `modern::rulings_pass`, the cited `core_rules` rows.
+- ✅ **CR 603.4, ~70 more rows.** `audit_intervening_if.py` missed ability-word triggers ("Lieutenant — At …, if") and
+  read a nested spec's `filter: None` as the top-level one. Now 134 seated rows before this run's wraps; wrapped the
+  board-state ones (Lieutenant trio, Survival via its helper, `raid_etb` / `revolt_etb`, EOE warp-or-leave end steps,
+  Gates / lands / "control another X" ETBs, own-board attack rows). `intervening_if` is idempotent.
+- OPEN — intervening ifs left (one at a time, each with a test — fire-time context differs): kicked / "if you cast it" /
+  prowl / surge / sneak / web-slinging self-ETBs (~35; Thieving Skydiver's X shape), defending-player attack rows
+  (Reaper of Night, Robber of the Rich), Mangara the Diplomat, Suppressor Skyguard, dies-with-counters (Ambitious
+  Augmenter, Basri's Lieutenant, Ochre Jelly, Deathknell Berserker), mana-spent cast rows (Boromir, Vexing Bauble,
+  Drowner of Truth, Tokka & Rahzar), Callow Jushi / Cunning Bandit / Curious Obsession (pushed triggers).
+- ✅/OPEN — **the reverse class** (Valakut, Archaeomancer's Map): an event trigger whose intervening if lives only in
+  `EventSpec.filter`, with no `Effect::If` body, is never rechecked on resolution (only `fire_step_triggers` sets
+  `PendingTriggerPush.intervening_if`). `audit_intervening_if.py --recheck` (added concurrently by `47bae363a`; this run's `--filter-only` merged into it) lists ~409 seated rows; most are
+  immutable once true ("if you cast it", kicked, mana spent, "you attacked this turn") and need no recheck. New
+  `shortcut::recheck_filter` (the filter becomes an `If` body too; only for filters with no `TriggerSource` part —
+  event identity must not be rechecked) on 50 board-state rows (Bloodhall Priest, Blizzard Strix, the Hedge-Mages,
+  Vraska the Cutting Glare, Sigarda Champion of Light, Ishkanah, Redemption Choir, Headless Specter, …). Check after a
+  wrap: `dump_cards --trigger-events`, an `If` body whose cond names `TriggerSource` (Adaptive Training Post and
+  Archivist of Gondor were reverted for that). OPEN: the rest of the 409 — rows whose "if" shares the filter with an
+  event-identity part need the part split by hand (Field of the Dead, Genesis Chamber, Crown of Gondor, Hulkling).
+- ✅ **Archivist of Oghma** no longer triggers on your own Bribery: a search of another seat's library
+  (`SearchPickedBy`) is no one searching "their library" — no `PlayerSearchedLibrary`, no `searched_library_this_turn`
+  (Ob Nixilis Unshackled, Archive Trap read the same wording).
+- OPEN (read, not fixed): **Bident of Thassa** grants `MustAttack` to the creatures present at resolution, not a turn-long rule
+  (late hasty creatures escape, Humility strips it); **The Ozolith** feeds only the first Ozolith and its leave half is
+  a static, not a trigger; **Supreme Verdict** destroys one at a time (`ForEach`), missing the batched-destroy path
+  Dr. McCoy's replacement reads; **Mox Amber** reads printed colors / supertypes. Always-right "may" dropped
+  (not fixed, no bot decision lost): Tireless Tracker, Rampaging Baloths.
+- Sweeps at the run's mid tip `bf9b156cd` (release, `CRAB_ANSWER_LOG=strict`): 30560 / 30570 × 2..8 × 1,000 —
+  14,000 games, **0 panics, 0 stalls**, 9 undecided (6 draws, 2 board caps, 1 more draw). `--bench` 193,642 / 27.64 /
+  605.1 / 0 stalls — workload byte-identical to the twenty-ninth, `determinism ok`, `thread_determinism ok (3 vs 1)`.
+- Read clean (≈130 cards): see the run's agent reports; notable — Doubling Season tokens/loyalty, Panharmonicon,
+  Teferi's Protection, The One Ring, Luxury Suite (living opponents only), Smothering Tithe, Rhystic Study, Dockside,
+  Chrome Mox, Goldspan Dragon, Underworld Breach's other rulings.
+
+## The Commander NEXT's lines as `modern_decks` (thirtieth run) found them (moved verbatim, 2026-12-03)
+
+## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown and `scripts/*.py` are safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (16 min cold, 10-12 warm; copy a built target dir to seed a second one); `--bench` reads only `--decks fixed`, so a cube card fix also wants `--a gang --b gang --games 200 --decks cube`. `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`. ⚠ Pods and a compile OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient goes in `ResolutionScratch`. Fresh container: install nextest + mold (CLAUDE.md), the cold test build is ~25 min with the ML crates.
+3. **State (2026-12-03, `modern_decks` twenty-ninth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: CR 608.2h LKI for a resolution's removed targets (`note_target_lki`) put 14 seated removal-then-life cards in oracle order (Swords, Vendetta, Condemn, Feed the Swarm, Solitude, …); Reanimate loses life after entry; CR 603.4 intervening ifs (`shortcut::intervening_if`) on 68 seated triggers (step-begins + two self-ETBs); a pre-existing 4.8 GB kept-mana allocation (Klauth) fixed. Detail: ENGINE_BACKLOG `modern_decks` twenty-ninth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~5-10 min on 3 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>` dumps the board once past action n, `CRAB_POD_TRACE=0` traces every action. **rc 134 with "memory allocation of N bytes failed" is a runaway collection:** bisect `--first F --games N --threads 1` in 4 parallel quarters under `ulimit -v 3000000`, then read the backtrace (release binaries keep symbols). **A block that never returns:** `/proc/<pid>/task/*/comm` names the worker `pod-<first game of its chunk>`; bisect under `timeout`, `gdb -p <pid> -batch -ex "thread apply all bt 25"`.
+5. **Gates at the twenty-ninth's tip `7f8d389e3`:** `--bench` 193,642 / 27.64 / 605.1 / 0 stalls, determinism ok — moved from 196,176 by the concurrent `b546e30ad..2dab176df`, not this run (identical at `8d34de160`; A/B noise); cube 200: 1,598 + 2 draws; sos 200: 1,000 decided; sweeps 30520..30550 × 2..8 × 1,000: 0 panics after the Klauth fix, ~25 undecided (draws, board caps), 30530 / 4 / 538 a 756 s two-Herald lock; suite 29,997 / 0 / 14 strict; clippy: PERF's twenty-ninth row. **Next seed 30560.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. Shai-Hulud (Dune) still `not_legal` on 2026-12-03 (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **Intervening-if rest:** `scripts/audit_intervening_if.py` (over `target/debug/dump_cards --trigger-events`, `--pod` list) — ~70 self-ETB rows (⚠ not in bulk: kicker-X and ninjutsu's entered-attacking read false at fire time — one at a time, with a test), 7 skipped step rows, ~35 attack / cast / dies rows. 💡 **The rulings pass pays:** `scripts/rulings.py` over the next ~150 most-seated cards (rank by `pod/decks.rs` counts; this run read the top ~150).
+8. 💡 **"No seat can win" locks** run long, not forever: seed 30530 / 4 / game 538 (two Heralds of Eternal Dawn, a growing Angel board, p0 at −2.9 M) — ENGINE_BACKLOG twenty-ninth OPEN has the shape and a candidate stop; also 30370 / 8 / 145 (Omen Machine) and the twenty-fourth's Platinum Angel lock. Slow-game layers cost is PERF's fifteenth candidate.
+9. **Rules leads (prompting-seat or design-heavy):** a name-override layer primitive (Honest Work); the Equipment auto-attach scope; Portal Manipulator at trigger time; Exchange of Words as a true layer-3 effect; Draugr Necromancer's snow-as-any-type (needs a "colored or snow" pip in the payment solver); Rootpath Purifier vs Blood Moon (a supertype leaf in the layer second pass); Blood of the Martyr's per-creature "may"; `GrantActivatedAbilityToMatching` treats any duration but EOT as permanent (Song of Freyalise works around it).
+10. **Residual lane:** `scripts/pod_residuals.py --rank` (top rows prompting-seat or exposure-only; 6,095 / 6,366 residual-free). ⚠ Before wrapping a shipped effect in `Seq` / `WithX`, grep `server/` for a top-level `matches!` on its variant — 60+ bot walkers descend `Seq` but not `WithX`.
+11. **Ratchets that must read clean** (all at their floors, re-read this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0 (dumps: `target/debug/dump_cards --grep ""` / `--pod` / `--ability-targets` / `--trigger-events`). Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest twenty-ninth).
+
 ## FIXED 2026-12-03 (Commander run, `modern_decks` twenty-ninth) — removed targets' LKI, intervening ifs, a kept-mana OOM
 
 No seats; 6,366 as before (Shai-Hulud still `not_legal` on 2026-12-03). Source: a Scryfall rulings pass over the ~150
