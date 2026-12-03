@@ -3181,6 +3181,28 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-03 (Commander run, `modern_decks` twenty-ninth) — guardrail; removed targets' LKI, intervening ifs
+
+Engine: `note_target_lki` at the four battlefield exits (a `resolution_targets` scan; a snapshot only for a target),
+`target_lki` read after the battlefield miss in `PowerOf` / `ToughnessOf` / `ManaValueOf`; `mana_pips_multiplied`.
+Card data: 14 removal-then-life cards reordered, Reanimate, 68 intervening-if wraps. `release`, 4-core Xeon @ 2.30 GHz:
+
+```
+--bench          at 8d34de160 (this run's engine + card changes, before the concurrent sessions' commits):
+                 decisions 196,176 / 27.64 / 613.0 / 0 stalls — workload identical to the twenty-eighth; determinism ok
+                 bench_ab.py base 2da0fd1fd vs 8d34de160, 8 pairs: paired median -1.25 %, sd 7.94 (noise)
+                 at the tip 7f8d389e3: 193,642 / 27.64 / 605.1 / 0 stalls, determinism ok — moved by the concurrent
+                 b546e30ad..2dab176df (none of this run's touched cards is in `--decks fixed`)
+cube             --a gang --b gang --games 200 --decks cube: 1,598 decided + 2 draws (at 8d34de160 and the tip)
+sos              --a gang --b gang --games 200 --decks sos: 1,000 decided (Emeritus of Truce reordered)
+pods             --pod-random x 2..8 x 1,000: 30520 at 2da0fd1fd+LKI (7 seats aborted: a 4.8 GB kept-mana vector, fixed
+                 8d34de160, re-run clean), 30530 / 30540 at 8d34de160 (30530 x 4 seats killed at game 538, the
+                 two-Herald lock, 756 s alone — Perf candidates), 30550 at the tip: 0 panics, 0 OOM after the fix,
+                 25 undecided of ~27,000 (draws and board caps); blocks 5-9 / 10-20 / 15-20 / 24-31 / 36-53 / 53-79 /
+                 62-77 s by seats
+suite            29,997 / 0 / 14 at the tip (CRAB_ANSWER_LOG=strict, precon pod test excluded)
+```
+
 ### 2026-12-03 (Commander run, `modern_decks` twenty-eighth) — guardrail; Library of Leng's cost discards
 
 Engine: `discard_card_not_effect` (a scratch flag swapped around `discard_card` at cost / cleanup sites only) and a
@@ -21373,6 +21395,15 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-03 (`modern_decks` twenty-ninth) — a two-Herald lock: 756 s for one 4-seat game (Commander only)
+
+`--commander --pod-random --seats 4 --seed 30530 --first 538 --games 1 --threads 1`, `release` (`8d34de160`): **756 s**,
+ends at a cap (undecided). Two seats each hold Herald of Eternal Dawn (no seat can ever win), libraries empty; ~17,000
+actions in the first 60 s, then slowing as the Angel board grows (480 permanents at turn 240: 89 Avacyn copies, 243
+Angels). The one gdb sample: `check_state_based_actions_pass` → `compute_battlefield_creatures` →
+`compute_permanent_gated` → `compute_permanent_second_pass` → `Keyword::eq` — the fifteenth candidate's layers path.
+Rules side (a "no seat can win" stop) in ENGINE_BACKLOG twenty-ninth.
 
 ### 2026-12-02 (`modern_decks` twenty-fifth) — Dan Lewis again: 99 s left on game 824; an 8-seat `settle_loop` (Commander only)
 
