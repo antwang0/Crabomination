@@ -38656,6 +38656,24 @@ pub fn target_decks() -> Vec<PodDeck> {
             commanders: decks::LIVAAN_30_COMMANDERS,
             main: decks::LIVAAN_30_MAIN,
         },
+        // Seat 6367: Paul Atreides, Ducal Heir's EDHREC average deck. `--pod-decks 6367`.
+        PodDeck {
+            name: "Paul Atreides, Ducal Heir (W)",
+            commanders: decks::PAUL_ATREIDES_COMMANDERS,
+            main: decks::PAUL_ATREIDES_MAIN,
+        },
+        // Seat 6368: Reverend Mother Jessica's EDHREC average deck. `--pod-decks 6368`.
+        PodDeck {
+            name: "Reverend Mother Jessica (U)",
+            commanders: decks::REVEREND_MOTHER_JESSICA_COMMANDERS,
+            main: decks::REVEREND_MOTHER_JESSICA_MAIN,
+        },
+        // Seat 6369: Mohiam, Imperial Truthsayer's EDHREC average deck. `--pod-decks 6369`.
+        PodDeck {
+            name: "Mohiam, Imperial Truthsayer (UB)",
+            commanders: decks::MOHIAM_COMMANDERS,
+            main: decks::MOHIAM_MAIN,
+        },
     ]
 }
 
@@ -47053,6 +47071,9 @@ mod tests {
             ("The Sixth Doctor and Rose Tyler", &[0x22DC]),
             ("The First Doctor and Rose Noble", &[0x22DD]),
             ("Livaan, Cultist of Tiamat and Faceless One", &[0x22DE]),
+            ("Paul Atreides, Ducal Heir", &[0x22DF]),
+            ("Reverend Mother Jessica", &[0x22E0]),
+            ("Mohiam, Imperial Truthsayer", &[0x22E1]),
         ];
         // One work item per (seat, seed), pulled by a worker per core (this
         // test is the suite's long pole); every game is seeded, so order

@@ -621,7 +621,11 @@ planner choices.
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirty-first) — rulings pass over seat ranks 451-850, two bug classes
 
-No seats; 6,366 as before. Ten read-only agents over pod seat ranks 451-850 (~400 cards; ~1 real bug per 13 cards,
+Three seats (6,366 → 6,369): Paul Atreides, Ducal Heir, Reverend Mother Jessica and Mohiam, Imperial Truthsayer — the
+Dune singles Scryfall now lists as Commander-legal (Irulan, Shaddam, Chani still `not_legal`; Shai-Hulud legal, no EDHREC
+average). Sweeps (release, `--pod-random`): 30580 and 30590 × 2..8 × 1,000 — 14,000 games, 0 panics, 0 stalls, 11
+undecided (8 draws, 3 board caps); the new seats 600 games, all decided. `--bench` 194,419 / 27.64 / 605.1, workload
+byte-identical. Ten read-only agents over pod seat ranks 451-850 (~400 cards; ~1 real bug per 13 cards,
 down from 1 per 8 at the top ranks). Card table: INCOMPLETE_CARDS "Rulings pass over pod seat ranks 451-850".
 Overlap: the concurrent `029aad319` (ranks ~420-560) fixed Citadel / Curiosity / Birgi / Aetherflux / Jace / Selvala
 in parallel — **claim the band before launching agents**.
@@ -645,6 +649,22 @@ in parallel — **claim the band before launching agents**.
   no intervening "if it has counters"; Fact or Fiction's pile split is a fixed rule.
 - ⚠ The two intermediate commits `da0591e25` / `b02f339bb` (a conflicted rebase) leave `modern::rulings_pass` unparsable;
   `9415b1e8a` repairs it — skip them in a bisect of the `modern` binary.
+
+## The Commander NEXT's lines as `modern_decks` (thirty-first run) found them (moved verbatim, 2026-12-03)
+
+## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown and `scripts/*.py` are safe; a sweep on a *copied* release binary is safe to edit beside, not to compile beside). `cargo build --release -p crabomination --bin bot_ladder` is ~13 min warm in the main tree; `--bench` reads only `--decks fixed`. `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~25 min; the pod-sample test alone is ~24 min debug). ⚠ Pods and a compile OOM the box (15 GB): sweeps under `ulimit -v 8000000`. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped: a new transient goes in `ResolutionScratch`. Fresh container: install nextest + mold (CLAUDE.md); cold test build ~6 min.
+3. **State (2026-12-03, `modern_decks` thirtieth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: a Scryfall rulings pass over pod seat ranks 151-450 (six read-only agents, ~180 cards) → 6 engine fixes (per-permanent proliferate, no poison doubling, tutor-to-top shuffles, no-mana-cost escape, Abolisher computed types, Bribery isn't "their library") + ~25 card fixes; CR 603.4 intervening ifs on ~70 more rows (the audit's two blind spots fixed) and `shortcut::recheck_filter` for the reverse class on 50. Detail: ENGINE_BACKLOG `modern_decks` thirtieth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); 2..8 × 1,000 is ~8 min on 3 threads (`/tmp`-style driver: loop seats, `tail -25`). A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>`, `CRAB_POD_TRACE=0`. rc 134 "memory allocation failed" = runaway collection (bisect under `ulimit -v 3000000`); a block that never returns = stall (`/proc/<pid>/task/*/comm` → `pod-<first>`; `gdb -p`).
+5. **Gates:** `--bench` 193,642 / 27.64 / 605.1 / 0 stalls, byte-identical, determinism ok (3 vs 1); sweeps 30560 / 30570 × 2..8 × 1,000: 0 panics, 0 stalls, 9 undecided (0.06 %); suite and clippy: ENGINE_BACKLOG thirtieth. **Next seed 30580.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. Shai-Hulud (Dune) `not_legal` on 2026-12-03 (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth).
+7. 💡 **The rulings pass keeps paying (~1 real bug per 8 cards).** Next band: seat ranks 451-650 (`/tmp` ranking: count each factory ident across `&[CardFactory]` arrays in `pod/decks.rs`, drop basics). Agents read-only; brief them on "cast vs play", "permanent vs creature", "under your control", intervening ifs, multiplayer wording — those found most.
+8. 💡 **Intervening-if rest:** `scripts/audit_intervening_if.py` (default: 134 → ~65 rows left, all fire-time-context rows: kicked / cast / prowl / defending player / dies-with-counters / mana spent — one at a time with a test); `--recheck` (the filter-only mirror, ~409 rows → ~360 after `recheck_filter`; split event identity from the "if" by hand). Open list in ENGINE_BACKLOG thirtieth.
+9. **Rules leads (read, not fixed):** Bident of Thassa as a turn-long rule, The Ozolith ×2 / as a trigger, Supreme Verdict's batched destroy, Mox Amber's computed colors; from earlier: name-override layer (Honest Work), Equipment auto-attach scope, Exchange of Words layer 3, Draugr Necromancer snow pips, Rootpath Purifier vs Blood Moon.
+10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
+11. **Ratchets that must read clean** (unchanged floors): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirtieth).
 
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirtieth) — rulings pass over seat ranks 151-450, intervening ifs
 

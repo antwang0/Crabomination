@@ -178938,3 +178938,86 @@ pub const LIVAAN_30_MAIN: &[CardFactory] = &[
     mountain, mountain, mountain, mountain, mountain, mountain, mountain, mountain, mountain,
     mountain, mountain,
 ];
+
+pub const PAUL_ATREIDES_COMMANDERS: &[CardFactory] = &[paul_atreides_ducal_heir];
+
+/// **Paul Atreides, Ducal Heir**'s EDHREC average deck, card for card:
+/// 72 nonbasic cards + 27 Plains = 99.
+/// Paul Atreides, Ducal Heir (EDHREC, fetched 2026-12-03).
+pub const PAUL_ATREIDES_MAIN: &[CardFactory] = &[
+    arcane_signet, halo_fountain, lightning_greaves, marble_diamond, mind_stone,
+    oketras_monument, pearl_medallion, skullclamp, sol_ring, sting_the_glinting_dagger,
+    swiftfoot_boots, the_ozolith, abandoned_air_temple, castle_ardenvale, emeria_the_sky_ruin,
+    karns_bastion, minas_tirith, nykthos_shrine_to_nyx, war_room, abzan_falconer,
+    adeline_resplendent_cathar, agent_bishop_man_in_black, ainok_bond_kin, basris_lieutenant,
+    brigone_soldier_of_meletis, cosmogrand_zenith, deanna_troi_psychic_counsel, drumbellower,
+    dusk_legion_duelist, enduring_innocence, envoy_of_the_ancestors, esper_sentinel,
+    generous_pup, grateful_apparition, guiding_hydra, hopeful_initiate,
+    laezel_vlaakiths_champion, loyal_warhound, luminarch_aspirant, mentor_of_the_meek,
+    metastatic_evangel, mikaeus_the_lunarch, odric_master_tactician, scholar_of_new_horizons,
+    sun_titan, weathered_wayfarer, welcoming_vampire, yoshimaru_beloved_companion,
+    cathars_crusade, felidar_retreat, flowering_of_the_white_tree, land_tax,
+    resourceful_defense, sigardas_summons, tocasias_welcome, akromas_will, clever_concealment,
+    flare_of_fortitude, flawless_maneuver, generous_gift, grand_crescendo, path_to_exile,
+    secure_the_wastes, stroke_of_midnight, swords_to_plowshares, unbreakable_formation,
+    elspeth_storm_slayer, austere_command, cut_a_deal, damning_verdict, practiced_offense,
+    requisition_raid,
+    // Basics
+    plains, plains, plains, plains, plains, plains, plains, plains, plains, plains, plains,
+    plains, plains, plains, plains, plains, plains, plains, plains, plains, plains, plains,
+    plains, plains, plains, plains, plains,
+];
+
+pub const REVEREND_MOTHER_JESSICA_COMMANDERS: &[CardFactory] = &[reverend_mother_jessica];
+
+/// **Reverend Mother Jessica**'s EDHREC average deck, card for card:
+/// 70 nonbasic cards + 29 Islands = 99.
+/// Reverend Mother Jessica (EDHREC, fetched 2026-12-03).
+pub const REVEREND_MOTHER_JESSICA_MAIN: &[CardFactory] = &[
+    arcane_signet, benders_waterskin, commanders_plate, fellwar_stone, lightning_greaves,
+    midnight_clock, mind_stone, sapphire_medallion, shadowspear, sol_ring, swiftfoot_boots,
+    sword_of_the_animist, thought_vessel, wizards_staff, minamo_school_at_waters_edge,
+    mystic_sanctuary, otawara_soaring_city, reliquary_tower, rogues_passage, war_room,
+    archmage_emeritus, archmage_of_runes, eluge_the_shoreless_sea, geist_of_saint_thalia,
+    hermes_overseer_of_elpis, hullbreaker_horror, hydroelectric_specimen, kitsa_otterball_elite,
+    ojer_pakpatiq_deepest_epoch, talrand_sky_summoner, triton_wavebreaker,
+    valeria_richards_precocious, amphibian_downpour, anthropological_mission, aqueous_form,
+    combat_research, kang_dynasty, propaganda, verity_circle, aetherize,
+    an_offer_you_cant_refuse, arcane_denial, brainstorm, consider, counterspell, frantic_search,
+    high_tide, into_the_flood_maw, leap, negate, opt, pongify, rapid_hybridization,
+    reality_shift, shadow_rift, sink_into_stupor, slip_out_the_back, snap, swan_song,
+    the_theorist_jace_beleren, artful_dodge, distortion_strike, enter_the_enigma, flow_state,
+    gitaxian_probe, ponder, preordain, pym_particles, slip_through_space, stock_up,
+    // Basics
+    island, island, island, island, island, island, island, island, island, island, island,
+    island, island, island, island, island, island, island, island, island, island, island,
+    island, island, island, island, island, island, island,
+];
+
+pub const MOHIAM_COMMANDERS: &[CardFactory] = &[mohiam_imperial_truthsayer];
+
+/// **Mohiam, Imperial Truthsayer**'s EDHREC average deck, card for card:
+/// 81 nonbasic cards + 10 Islands + 8 Swamps = 99.
+/// Mohiam, Imperial Truthsayer (EDHREC, fetched 2026-12-03).
+pub const MOHIAM_MAIN: &[CardFactory] = &[
+    arcane_signet, codex_shredder, dimir_signet, fellwar_stone, ghoulcallers_bell,
+    lantern_of_insight, lightning_greaves, mind_stone, pyxis_of_pandemonium, scroll_rack,
+    senseis_divining_top, sol_ring, talisman_of_dominance, vexing_bauble, wand_of_denial,
+    academy_ruins, bojuka_bog, choked_estuary, command_tower, drowned_catacomb, gloomlake_verge,
+    halimar_depths, morphic_pool, otawara_soaring_city, polluted_delta, shipwreck_marsh,
+    sunken_hollow, sunken_ruins, undercity_sewers, underground_river, urzas_saga, watery_grave,
+    ancient_cellarspawn, archfiend_of_despair, archon_of_cruelty, baleful_strix,
+    bloodthirsty_conqueror, fblthp_lost_on_the_range, ghostly_pilferer, gogo_master_of_mimicry,
+    gray_merchant_of_asphodel, gul_dukat_colonial_prefect, keen_duelist, loki_god_of_mischief,
+    shard_of_the_nightbringer, the_reality_chip, trinket_mage, twilight_prophet,
+    valgavoth_terror_eater, wizened_snitches, baneful_omen, counterbalance, exquisite_blood,
+    field_of_dreams, minds_dilation, one_with_the_multiverse, propaganda,
+    an_offer_you_cant_refuse, arcane_denial, brainstorm, brainsurge, counterspell, dark_ritual,
+    deadly_rollick, lim_duls_vault, mana_drain, memory_lapse, nix, sink_into_stupor, swan_song,
+    jace_the_mind_sculptor, breach_the_multiverse, diabolic_vision, dream_harvest,
+    feed_the_swarm, ponder, portent, profane_transfusion, reanimate, scheming_symmetry,
+    toxic_deluge,
+    // Basics
+    island, island, island, island, island, island, island, island, island, island, swamp,
+    swamp, swamp, swamp, swamp, swamp, swamp, swamp,
+];
