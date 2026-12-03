@@ -186,7 +186,8 @@ pub fn snake_umbra() -> CardDefinition {
 /// card." At your end step, if you didn't attack, sacrifice this Aura.
 pub fn curious_obsession() -> CardDefinition {
     let mut c = draw_aura("Curious Obsession", &[u()], 1, vec![]);
-    c.triggered_abilities = vec![TriggeredAbility {
+    // CR 603.4 — "if you didn't attack with a creature this turn".
+    c.triggered_abilities = vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
         event: EventSpec::new(
             EventKind::StepBegins(TurnStep::End),
             EventScope::ActivePlayer,
@@ -200,7 +201,7 @@ pub fn curious_obsession() -> CardDefinition {
             }),
             else_: Box::new(Effect::Noop),
         },
-    }];
+    })];
     c
 }
 

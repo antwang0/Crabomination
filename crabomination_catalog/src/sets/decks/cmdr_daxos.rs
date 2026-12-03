@@ -103,10 +103,7 @@ pub fn deadly_tempest() -> CardDefinition {
         cost: cost(&[generic(4), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ForEach {
-                selector: Selector::EachPermanent(R::Creature),
-                body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
             Effect::EachPlayerDoes {
                 who: PlayerRef::EachPlayer,
                 body: Box::new(Effect::LoseLife {

@@ -11447,6 +11447,10 @@ pub enum Effect {
     /// controls attacks if able" (Rowan Kenrith's +2): a requirement on the
     /// player, so a creature they get later is bound too.
     AttackIfAbleDuringTheirNextTurn { who: Selector },
+    /// CR 508.1d — "creatures [who] controls attack this turn if able"
+    /// (Bident of Thassa): binds the active `who` for the rest of this turn,
+    /// creatures that arrive later included (a rule, not a layer effect).
+    AttackIfAbleThisTurn { who: Selector },
     /// CR 508.1d — "up to one target creature an opponent controls attacks [this]
     /// next turn if able" (Gideon, Battle-Forged +2): one-creature
     /// `LureCreaturesToSourceNextTurn`, on `creature_attack_lures`.

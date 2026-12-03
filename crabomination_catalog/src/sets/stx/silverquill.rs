@@ -222,12 +222,7 @@ pub fn killian_ink_duelist() -> CardDefinition {
 /// which of their own nonland permanents to save) before the sweep.
 pub fn devastating_mastery() -> CardDefinition {
     use crate::card::AlternativeCost;
-    let sweep = || Effect::ForEach {
-        selector: Selector::EachPermanent(SelectionRequirement::Nonland),
-        body: Box::new(Effect::Destroy {
-            what: Selector::TriggerSource,
-        }),
-    };
+    let sweep = || Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Nonland) };
     CardDefinition {
         name: "Devastating Mastery",
         cost: cost(&[generic(2), w(), w(), w(), w()]),

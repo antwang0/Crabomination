@@ -579,12 +579,7 @@ pub fn jokulhaups() -> CardDefinition {
         name: "Jökulhaups",
         cost: cost(&[generic(4), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(R::Creature.or(R::Artifact).or(R::Land)),
-            body: Box::new(Effect::DestroyNoRegen {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Creature.or(R::Artifact).or(R::Land)) },
         ..Default::default()
     }
 }

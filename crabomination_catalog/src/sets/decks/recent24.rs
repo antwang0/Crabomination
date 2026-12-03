@@ -307,12 +307,7 @@ pub fn spectacular_pileup() -> CardDefinition {
                 what: Selector::EachPermanent(creature_or_vehicle()),
                 keyword: Keyword::Indestructible,
             },
-            Effect::ForEach {
-                selector: Selector::EachPermanent(creature_or_vehicle()),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(creature_or_vehicle()) },
         ]),
         ..Default::default()
     }

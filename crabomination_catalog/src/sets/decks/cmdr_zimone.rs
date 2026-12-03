@@ -261,7 +261,8 @@ pub fn giggling_skitterspike() -> CardDefinition {
 pub fn glitch_interpreter() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            etb(Effect::If {
+            // CR 603.4 — "if you control no face-down permanents".
+            crate::effect::shortcut::intervening_if(etb(Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: R::FaceDown,
@@ -271,7 +272,7 @@ pub fn glitch_interpreter() -> CardDefinition {
                     manifest_dread(),
                 ])),
                 else_: Box::new(Effect::Seq(vec![])),
-            }),
+            })),
             TriggeredAbility {
                 event: EventSpec {
                     once_per_batch: true,

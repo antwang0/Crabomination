@@ -5653,12 +5653,7 @@ pub fn cleanfall() -> CardDefinition {
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Sorcery],
         subtypes: arcane(),
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Enchantment),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Enchantment) },
         ..Default::default()
     }
 }

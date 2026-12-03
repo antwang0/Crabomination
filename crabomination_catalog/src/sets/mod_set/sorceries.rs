@@ -147,14 +147,7 @@ pub fn vandalblast() -> CardDefinition {
             exile_from_graveyard_count: 0,
             return_to_hand: None,
             sacrifice_permanents: None,
-            effect_override: Some(Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByOpponent),
-                ),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            }),
+            effect_override: Some(Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByOpponent),) }),
             dash: false,
             blitz: false,
             flash: false,
@@ -443,12 +436,7 @@ pub fn boil() -> CardDefinition {
         name: "Boil",
         cost: cost(&[generic(3), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::HasLandType(LandType::Island)),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::HasLandType(LandType::Island)) },
         ..Default::default()
     }
 }

@@ -329,12 +329,7 @@ pub fn cacophony_unleashed() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::If {
                 cond: Predicate::SourceWasCast,
-                then: Box::new(Effect::ForEach {
-                    selector: Selector::EachPermanent(
-                        R::Creature.and(R::Not(Box::new(R::Enchantment))),
-                    ),
-                    body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-                }),
+                then: Box::new(Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::Enchantment))),) }),
                 else_: Box::new(Effect::Noop),
             }),
             constellation(Effect::Seq(vec![

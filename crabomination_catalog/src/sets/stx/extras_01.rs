@@ -472,25 +472,11 @@ pub fn crux_of_fate() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
             // Mode 0: destroy each Dragon.
-            Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::HasCreatureType(CreatureType::Dragon)),
-                ),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature
+                        .and(SelectionRequirement::HasCreatureType(CreatureType::Dragon)),) },
             // Mode 1: destroy each non-Dragon creature.
-            Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::HasCreatureType(CreatureType::Dragon).negate()),
-                ),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature
+                        .and(SelectionRequirement::HasCreatureType(CreatureType::Dragon).negate()),) },
         ]),
         ..Default::default()
     }

@@ -1305,10 +1305,7 @@ pub fn ark_of_blight() -> CardDefinition {
 pub fn decree_of_annihilation() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Cycling(cost(&[generic(5), r(), r()]))],
-        triggered_abilities: vec![on_cycle(Effect::ForEach {
-            selector: Selector::EachPermanent(R::Land),
-            body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-        })],
+        triggered_abilities: vec![on_cycle(Effect::Destroy { what: Selector::EachPermanent(R::Land) })],
         ..sorcery(
             "Decree of Annihilation",
             cost(&[generic(8), r(), r()]),
@@ -1353,10 +1350,7 @@ pub fn decree_of_pain() -> CardDefinition {
             cost(&[generic(6), b(), b()]),
             Effect::Seq(vec![
                 draw_per_creature(),
-                Effect::ForEach {
-                    selector: Selector::EachPermanent(R::Creature),
-                    body: Box::new(Effect::DestroyNoRegen { what: Selector::TriggerSource }),
-                },
+                Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Creature) },
             ]),
         )
     }

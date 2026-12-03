@@ -303,7 +303,8 @@ pub fn so_shiny() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 603.4 — "if you control a token".
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::EntityMatches {
                 what: Selector::EachPermanent(R::IsToken.and(R::ControlledByYou)),
                 filter: R::Any,
@@ -318,7 +319,7 @@ pub fn so_shiny() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature doesn't untap during its controller's untap step.",
             effect: StaticEffect::PreventUntap {

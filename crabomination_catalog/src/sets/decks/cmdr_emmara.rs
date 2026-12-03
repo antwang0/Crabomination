@@ -122,10 +122,7 @@ pub fn citywide_bust() -> CardDefinition {
         name: "Citywide Bust",
         cost: cost(&[generic(1), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(R::Creature.and(R::ToughnessAtLeast(4))),
-            body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::ToughnessAtLeast(4))) },
         ..Default::default()
     }
 }

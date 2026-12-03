@@ -2166,3 +2166,32 @@ fn for_each_opponent_targets_reach_every_opponent_of_an_eight_seat_pod() {
     bad.dedup();
     assert!(bad.is_empty(), "a per-opponent target ceiling below seven: {bad:?}");
 }
+
+/// "Destroy all X" is one simultaneous destroy (CR 608.2c, `Effect::Destroy`
+/// over `EachPermanent`), not a `ForEach` of single destroys: the bot's sweep
+/// readers (`keyword_shield`, `modal_wipe`, `mode_life`) and Dr. McCoy's
+/// replacement match only the former. 49 wraths had shipped as the latter.
+#[test]
+fn no_wrath_is_a_for_each_of_single_destroys() {
+    use crabomination::card::{CardDefinition, Selector};
+    use crabomination::effect::Effect;
+    fn bad(e: &Effect) -> bool {
+        e.any_nested(&|e| {
+            matches!(e, Effect::ForEach { selector: Selector::EachPermanent(_), body }
+                if matches!(**body, Effect::Destroy { what: Selector::TriggerSource }
+                    | Effect::DestroyNoRegen { what: Selector::TriggerSource }))
+        })
+    }
+    fn walk(d: &CardDefinition) -> bool {
+        bad(&d.effect)
+            || d.triggered_abilities.iter().any(|t| bad(&t.effect))
+            || d.activated_abilities.iter().any(|a| bad(&a.effect))
+            || d.loyalty_abilities.iter().any(|a| bad(&a.effect))
+            || d.back_face.as_deref().is_some_and(walk)
+    }
+    let mut hits: Vec<&'static str> =
+        all_known_factories().into_iter().map(|f| f()).filter(walk).map(|d| d.name).collect();
+    hits.sort();
+    hits.dedup();
+    assert!(hits.is_empty(), "write these as Effect::Destroy {{ what: EachPermanent(..) }}: {hits:?}");
+}

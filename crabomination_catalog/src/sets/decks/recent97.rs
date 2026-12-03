@@ -460,11 +460,12 @@ pub fn naomi_pillar_of_order() -> CardDefinition {
         power: 4,
         toughness: 4,
         triggered_abilities: vec![
-            etb(make_token.clone()),
-            TriggeredAbility {
+            // CR 603.4 — "if you control an artifact and an enchantment".
+            crate::effect::shortcut::intervening_if(etb(make_token.clone())),
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
                 effect: make_token,
-            },
+            }),
         ],
         ..Default::default()
     }

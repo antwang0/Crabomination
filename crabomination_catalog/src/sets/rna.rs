@@ -2975,12 +2975,7 @@ pub fn kayas_wrath() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::count(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
             },
-            Effect::ForEach {
-                selector: Selector::EachPermanent(R::Creature),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
         ]),
         ..Default::default()
     }

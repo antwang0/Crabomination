@@ -2306,8 +2306,9 @@ pub fn renown(n: i32) -> TriggeredAbility {
     use crate::card::{CounterType, EventKind, EventScope, EventSpec};
     // CR 702.112 — "if it isn't renowned, put N +1/+1 counters on it and it
     // becomes renowned." Gated on the real `renowned` flag (not a counter
-    // heuristic) so unrelated +1/+1 counters don't suppress it.
-    TriggeredAbility {
+    // heuristic) so unrelated +1/+1 counters don't suppress it. An
+    // intervening "if" (CR 603.4): a renowned creature triggers nothing.
+    intervening_if(TriggeredAbility {
         event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
         effect: Effect::If {
             cond: Predicate::Not(Box::new(Predicate::SourceIsRenowned)),
@@ -2321,7 +2322,7 @@ pub fn renown(n: i32) -> TriggeredAbility {
             ])),
             else_: Box::new(Effect::Noop),
         },
-    }
+    })
 }
 
 /// Poisonous N (CR 702.70): "Whenever this creature deals combat damage

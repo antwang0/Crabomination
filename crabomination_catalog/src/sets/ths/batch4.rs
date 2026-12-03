@@ -511,11 +511,8 @@ pub fn bident_of_thassa() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
             tap_cost: true,
-            effect: Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent)),
-                keyword: Keyword::MustAttack,
-                duration: Duration::EndOfTurn,
-            },
+            // A rule for the turn: creatures that arrive later attack too.
+            effect: Effect::AttackIfAbleThisTurn { who: Selector::Player(PlayerRef::EachOpponent) },
             ..Default::default()
         }],
         ..Default::default()

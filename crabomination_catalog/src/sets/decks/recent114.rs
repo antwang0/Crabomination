@@ -829,14 +829,7 @@ pub fn tranquil_grove() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g(), g()]),
-            effect: Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Enchantment.and(SelectionRequirement::OtherThanSource),
-                ),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Enchantment.and(SelectionRequirement::OtherThanSource),) },
             ..Default::default()
         }],
         ..Default::default()
@@ -1091,14 +1084,9 @@ pub fn serene_heart() -> CardDefinition {
         name: "Serene Heart",
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::HasEnchantmentSubtype(
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::HasEnchantmentSubtype(
                 EnchantmentSubtype::Aura,
-            )),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+            )) },
         ..Default::default()
     }
 }
@@ -1110,14 +1098,9 @@ pub fn winds_of_rath() -> CardDefinition {
         name: "Winds of Rath",
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature.and(
+        effect: Effect::DestroyNoRegen { what: Selector::EachPermanent(SelectionRequirement::Creature.and(
                 SelectionRequirement::Not(Box::new(SelectionRequirement::IsEnchanted)),
-            )),
-            body: Box::new(Effect::DestroyNoRegen {
-                what: Selector::TriggerSource,
-            }),
-        },
+            )) },
         ..Default::default()
     }
 }
@@ -1130,24 +1113,14 @@ pub fn calming_verse() -> CardDefinition {
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Enchantment.and(SelectionRequirement::ControlledByYou.negate()),
-                ),
-                body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Enchantment.and(SelectionRequirement::ControlledByYou.negate()),) },
             Effect::If {
                 cond: Predicate::SelectorExists(Selector::EachPermanent(
                     SelectionRequirement::Land
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::Untapped),
                 )),
-                then: Box::new(Effect::ForEach {
-                    selector: Selector::EachPermanent(
-                        SelectionRequirement::Enchantment.and(SelectionRequirement::ControlledByYou),
-                    ),
-                    body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-                }),
+                then: Box::new(Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Enchantment.and(SelectionRequirement::ControlledByYou),) }),
                 else_: Box::new(Effect::Noop),
             },
         ]),

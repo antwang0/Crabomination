@@ -1337,12 +1337,7 @@ pub fn withering_curse() -> CardDefinition {
                 who: PlayerRef::You,
                 at_least: Value::Const(1),
             },
-            then: Box::new(Effect::ForEach {
-                selector: Selector::EachPermanent(SelectionRequirement::Creature),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            }),
+            then: Box::new(Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) }),
             else_: Box::new(Effect::ForEach {
                 selector: Selector::EachPermanent(SelectionRequirement::Creature),
                 body: Box::new(Effect::PumpPT {
