@@ -619,6 +619,45 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## FIXED 2026-12-02 (Commander run, `modern_decks` twenty-fifth) — a second never-returning pod block: Dan Lewis Equipment, a re-probed cascade
+
+No seats; 6,366 as before. Seeds 30311-30319 (30310 overlaps the twenty-fourth's).
+- ✅ **Pod stall (seed 30311, 6 seats, game 824 — `--first 824 --games 1`):** under Dan Lewis every noncreature artifact
+  (~50 Treasures / Foods / Clues, signets, Meteorites) is Equipment, worn by 72 Dwarf Berserker tokens; `pick_equip`
+  dry-ran moving each off its host per decision (5-7 s a priority pass; one chunk ran 9+ min and was killed). A granted
+  Equipment (`granted_equipment`'s flat +N/+0) moved between your own creatures is no longer probed — the side's total
+  can't rise; printed Equipment probes once per (Equipment, host) key (name, token, counterless, face up)
+  (`pick_equip_leaves_a_granted_equipment_on_its_host`, `pick_equip_probes_identical_pairs_once`).
+- ✅ **Loop-hazard re-probes:** the same game spent 250 of its 570 s on one Second Harvest cast (~240 Equipment tokens
+  × Hammer of Nazahn → 480 triggers; ~3.9 s a probe, judged a CR 104.4b loop) — dropped, offered again at the next
+  priority, probed again, 131 times. `HeuristicBot` now keeps this turn's (turn, seat, action) Loop verdicts
+  (`loop_hazard::LoopMemo`, lent per decision, never read inside a lookahead; `a_loop_verdict_is_remembered_for_the_turn`).
+  Game 824: 570 → 314 → 99 s, the same 7,107 actions; the 6-seat block 153 s.
+- Read, not bugs: 30312 / 8 seats / game 836's action cap is a legal trigger storm in its last three turns (Elesh Norn,
+  Mother of Machines doubling 17 Suture Priests' and Charming Princes' triggers over 274 Soldier tokens; cap at 38,300
+  actions, turn 87). 30319 / 8 seats / game 748 (130 s, decided): gdb all in the outcome lookahead's `settle_loop` —
+  the board-size candidate in PERF, not a new class.
+- Sweeps 30310..30319 × 2..8 × 1,000 (70,000 games; 30310-30316 at `95ceed8b4`, the 30311 6-seat re-run and
+  30317-30319 at `ece660ac8`): 0 panics, 1 stall (above), 47 undecided (36 CR 104.4a draws, 10 board caps, 1 action cap).
+- OPEN: the Hammer of Nazahn "may attach that Equipment" is declined on every Dan Lewis token (the bot's optional-trigger
+  sim reads a flat +1/+0 as no gain) — the "Equipment auto-attach scope" lead in NEXT.
+
+## The Commander NEXT's lines as `modern_decks` (twenty-fifth run) found them (moved verbatim, 2026-12-02)
+
+## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown and `scripts/*.py` are safe). Release in a scratchpad `git worktree` with its own `CARGO_TARGET_DIR` (16 min cold, 9 warm for an engine-only change); `--bench` reads only `--decks fixed`, so a cube card fix also wants `--a gang --b gang --games 200 --decks cube`. `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`. ⚠ Pods and a compile OOM the box (15 GB): sweeps under `ulimit -v 8000000`, never beside a build. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped (`cow::tests::game_state_stays_small`): a new transient flag goes in `ResolutionScratch`. Fresh container: install nextest + mold (CLAUDE.md), the cold test build is ~6 min. The foreground tool timeout is 10 min: background anything longer.
+3. **State (2026-12-02, `modern_decks` twenty-fourth): 6,366 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run: a **never-returning pod block** (seed 30300, 5 seats, game 483: 278 Transmutation Font tokens, `pick_generic_ability` probed each — now one probe per interchangeable copy); Palinchron / Krosan Restorer untapped any seat's lands (battlefield order); Spectral Searchlight is a mana ability (`PlayerOfYourChoice`, CR 605.1a); Reins of Power gave both armies away (sequential `GainControl`) and untapped / hasted every seat's creatures. Detail: ENGINE_BACKLOG `modern_decks` twenty-fourth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); a whole 2..8 × 1,000 block is ~5-10 min on 3 threads. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>` dumps the board once past action n, `CRAB_POD_TRACE=0` traces every action (stderr; pipe through a timestamping `python3 -c` to find the slow actions). **rc 137 is memory:** bisect `--first F --games 25` under `ulimit -v 3000000`. **A block that never returns is a stall:** `/proc/<pid>/task/*/comm` names the stuck worker `pod-<first game of its chunk>`; bisect with `--first F --games 40 --threads 1` under `timeout` (4 in parallel), then `gdb -p <pid> -batch -ex "thread apply all bt 25"`.
+5. **Gates at the twenty-fourth's tips `9aa343396` / `c25926329`:** `--bench` 196,176 / 27.64 / 613.0 / 0 stalls byte-identical, determinism + thread determinism ok; cube 1,600 decided; sweeps 30300 + 30310 + 30320 × 2..8 × 1,000 (after the dedupe) + 30330 at `c25926329` + 30340 / 30350 (42,000 games): 0 panics, 0 stalls, 34 undecided (23 CR 104.4a draws, 9 board caps, 2 action caps — one a 1,044-turn mutual Platinum Angel lock, ENGINE_BACKLOG twenty-fourth); `--bench` identical at `c25926329`; suite 29,927 / 0 / 14 strict; workspace clippy 0 (73 min). **Next seed 30360.**
+6. **Next decks: the legal singles lane is closed** — new seats wait for a new set. The Dune cards were still `not_legal` on 2026-12-02 (Shai-Hulud, twenty-fourth) (recheck; a flip seats the six slugs in ENGINE_BACKLOG eighth). Recipe ENGINE_BACKLOG `01WRuXc3os`.
+7. 💡 **Fresh seeds still find stalls** — the twenty-third's three sweeps were clean and 30300 hung on a board nobody had built. Sweep two or three new seeds before card work. 💡 **The same-copy dedupe has one more home:** PERF's Ygra `pick_sacrifice_value` candidate (creatures, so the signature needs damage / per-object effects; that sink runs in duels, so check `--bench`).
+8. **Reviewed-not-fixed targeting rows** (`audit_ability_targets.py` REVIEWED): Mishra's Helix converts like Krosan Restorer / Wave Elemental (done; the bot's all-slots fill takes an activated `ApplyToTargets`); Candelabra wants `TargetsExactlyX` at an activated X; "any number of target …" encoded as all (Weaver of Lies, Chong and Lily, Paradoxical Outcome, Turtle Tracks, Curse of Surveillance) — each needs a bot pick that isn't "all" or "every friendly seat"; graveyard targets as resolution picks (~30 rows, fizzle-only difference).
+9. **Rules leads (prompting-seat or design-heavy):** a name-override layer primitive (Honest Work); the Equipment auto-attach scope (4 seated cards, needs a sim-backed "may attach?"); Portal Manipulator at trigger time; Exchange of Words as a true layer-3 effect; Draugr Necromancer's snow-as-any-type; Blood of the Martyr's per-creature "may"; `LOG_ARMS` is a curated 67 of 118 arms.
+10. **Residual lane:** `scripts/pod_residuals.py --rank` (top rows prompting-seat or exposure-only). Real-play left: Divergent Equation (SOS), Draugr Necromancer, Rootpath Purifier vs Blood Moon (`layers.rs` `CardMatch` has no `GameState`; a hot path), Zaffai (SOS) and Jadzi (cube) frozen, Song of Freyalise. ⚠ Before wrapping a shipped effect in `Seq`, grep `server/` for a top-level `matches!` on its variant.
+11. **Ratchets that must read clean** (all at their floors): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1 (Ral Zarek, SOS), `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0 / `--other` 0 / `--types` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest twenty-fourth). Perf (Commander-only, filed): PERF candidates head.
+
 ## FIXED 2026-12-02 (Commander run, `modern_decks` twenty-fourth) — a never-returning pod block, battlefield-order untaps, a mana ability
 
 No seats; 6,366 as before (Shai-Hulud still `not_legal` on 2026-12-02).

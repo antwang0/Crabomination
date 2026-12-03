@@ -3136,6 +3136,26 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-02 (Commander run, `modern_decks` twenty-fifth) — guardrail; `pick_equip` probe skips, a loop-verdict memo
+
+Engine: `pick_equip` skips the move probe for a granted Equipment and dedupes printed ones per (Equipment, host) — this
+sink runs in duels too; the loop-hazard memo is pods only (a seat with commanders) plus one TLS swap per bot decision.
+`release`, 4-core Xeon @ 2.10 GHz, at `ece660ac8` (rebased to `ff415f39b`; the rebase adds card data outside `fixed`):
+
+```
+--bench          decisions 193,639 / 27.64 / 613.0 / 0 stalls — workload identical; determinism ok,
+                 thread_determinism ok (3 vs 1); 315.9 games/s (one run, quiet box; -1.3 % vs the 2.30 GHz row, noise)
+cube             --a gang --b gang --games 200 --seed 7 --decks cube: 1,600 decided, 0 undecided
+pods             --pod-random 30310..30319 x 2..8 x 1,000 (70,000 games): 0 panics; 1 stall (30311, 6 seats, game 824:
+                 one chunk 9+ min, killed) fixed; 47 undecided (36 draws, 10 board caps, 1 action cap). Game 824
+                 alone (profiling-fast, --threads 1): 570 s -> 314 s (loop memo) -> 99 s (pick_equip), 7,107 actions
+                 each time; the 6-seat 30311 block 153 s. 30317-30319 blocks 8 / 18 / 28 / 54 / 69 / 90 / 122 s,
+                 6 / 13 / 23 / 42 / 46 / 51 / 95 s, 9 / 18 / 28 / 43 / 60 / 86 / 212 s
+suite            29,930 / 1 / 14 (CRAB_ANSWER_LOG=strict, precon pod test excluded), 413 s — the 1 a flaky ML test
+                 (TODO "ML — defects"), passes alone 3/3
+clippy           pending (the first run died with the container at ~25 min; re-run below if filled)
+```
+
 ### 2026-12-02 (Commander run, `modern_decks` twenty-fourth) — guardrail; a pod-sink probe dedupe, card data
 
 Engine: `pick_generic_ability` probes one of each interchangeable copy (pods and `duel_sinks` seats only; `fixed` never
@@ -21244,6 +21264,15 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-02 (`modern_decks` twenty-fifth) — Dan Lewis again: 99 s left on game 824; an 8-seat `settle_loop` (Commander only)
+
+`--commander --pod-random --seats 6 --seed 30311 --first 824 --games 1 --threads 1`, `profiling-fast` (`ece660ac8`):
+**98.6 s** for 7,107 actions (decided, turn 59; was a never-returning block — ENGINE_BACKLOG twenty-fifth). Before the
+fixes: 28 / 29 gdb samples in `loop_hazard::resolve_probe_inner` (131 Loop probes at ~1.9 s, 250 s), then 21 / 28 in
+`pick_equip`'s move probe. Not re-sampled after. Second sighting of the outcome-lookahead cost: `--seats 8 --seed 30319
+--first 748 --games 1` **130 s** for 8,486 actions (decided); 18 / 18 gdb samples `pinned_or_outcome` →
+`evaluate_action_sequence` → `settle_to_quiescence` → `settle_loop` → `dry_run(PassPriority)`.
 
 ### 2026-12-02 (`modern_decks` twenty-fourth) — a 1,000-permanent artifact board, one probe at ~1.5 s (Commander only)
 
