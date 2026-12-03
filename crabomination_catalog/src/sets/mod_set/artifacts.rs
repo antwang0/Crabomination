@@ -1542,7 +1542,8 @@ pub fn aetherflux_reservoir() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
             effect: Effect::GainLife {
                 who: Selector::You,
-                amount: Value::Sum(vec![Value::StormCount, Value::Const(1)]),
+                // "each spell YOU'VE cast this turn" — not the table's storm count.
+                amount: Value::SpellsCastThisTurn(PlayerRef::You),
             },
         }],
         activated_abilities: vec![ActivatedAbility {

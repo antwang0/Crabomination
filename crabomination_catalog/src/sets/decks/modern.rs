@@ -42220,7 +42220,9 @@ fn aura_damage_draw(name: &'static str, mana: ManaCost) -> CardDefinition {
             what: Selector::This,
             to: target_filtered(SelectionRequirement::Creature),
         },
+        // "You" / "an opponent" are the Aura's controller's (2011-09-22 ruling).
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource)
                     .with_filter(crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer }),
@@ -50406,18 +50408,24 @@ pub fn jace_wielder_of_mysteries() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility { condition: None,
                 loyalty_cost: 1,
-                effect: Effect::Mill {
-                    who: target_filtered(SelectionRequirement::Player),
-                    amount: Value::Const(2),
-                },
+                effect: Effect::Seq(vec![
+                    Effect::Mill { who: target_filtered(SelectionRequirement::Player), amount: Value::Const(2) },
+                    Effect::Draw { who: Selector::You, amount: Value::Const(1) },
+                ]),
                 x_cost: false,
             },
             LoyaltyAbility { condition: None,
                 loyalty_cost: -8,
-                effect: Effect::Draw {
-                    who: Selector::You,
-                    amount: Value::Const(7),
-                },
+                // "Then if your library has no cards in it, you win" — even with
+                // Jace gone (2019-05-03 ruling).
+                effect: Effect::Seq(vec![
+                    Effect::Draw { who: Selector::You, amount: Value::Const(7) },
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(Value::Const(0), Value::LibrarySizeOf(PlayerRef::You)),
+                        then: Box::new(Effect::WinGame { who: PlayerRef::You }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ]),
                 x_cost: false,
             },
         ],

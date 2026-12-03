@@ -219,3 +219,119 @@ fn bloodhall_priest_rechecks_an_empty_hand_on_resolution() {
     drain_stack(&mut g);
     assert_eq!((g.players[0].life, g.players[1].life), (20, 20), "a card in hand on resolution");
 }
+
+/// Craterhoof Behemoth: "creatures you control gain trample and get +X/+X".
+#[test]
+fn craterhoof_grants_trample() {
+    use crabomination::card::Keyword;
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let hoof = g.add_card_to_hand(0, catalog::craterhoof_behemoth());
+    g.players[0].mana_pool.add(Color::Green, 3);
+    g.players[0].mana_pool.add_colorless(5);
+    g.perform_action(GameAction::CastSpell { card_id: hoof, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Craterhoof");
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(bear).unwrap();
+    assert!(cp.keywords().contains(&Keyword::Trample));
+    assert_eq!(cp.power, 4, "+2/+2 for two creatures");
+}
+
+/// Bolas's Citadel may be one of the ten sacrificed permanents (2019-05-03).
+#[test]
+fn bolass_citadel_can_sacrifice_itself() {
+    let mut g = main_phase();
+    let citadel = g.add_card_to_battlefield(0, catalog::bolass_citadel());
+    for _ in 0..9 {
+        g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    }
+    activate(&mut g, citadel, 0, None).expect("nine others and itself");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 10);
+    assert!(g.battlefield_find(citadel).is_none(), "the Citadel went too");
+}
+
+/// Curiosity: "you" and "an opponent" are the Aura's controller's
+/// (2011-09-22, 2023-09-01 rulings): on an opponent's creature that hits you,
+/// nobody draws.
+#[test]
+fn curiosity_reads_its_own_controller() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = main_phase();
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::curiosity());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(theirs);
+    for p in 0..2 {
+        g.add_card_to_library(p, catalog::island());
+    }
+    let hands = (g.players[0].hand.len(), g.players[1].hand.len());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    let ctx = crabomination::game::effects::EffectContext::for_ability(theirs, 1, None);
+    let mut ev = Vec::new();
+    let hit = Effect::DealDamage { to: Selector::Player(PlayerRef::Seat(0)), amount: Value::ONE };
+    ev.extend(g.resolve_effect(&hit, &ctx).unwrap());
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 19, "the Bears hit the Aura's controller");
+    assert_eq!((g.players[0].hand.len(), g.players[1].hand.len()), hands, "no one draws");
+}
+
+/// Birgi: "you don't lose this mana as steps and phases end".
+#[test]
+fn birgi_mana_survives_a_step() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::birgi_god_of_storytelling());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell { card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("Bolt");
+    drain_stack(&mut g);
+    g.empty_mana_pools();
+    assert_eq!(g.players[0].mana_pool.total(), 1, "Birgi's {{R}} kept");
+}
+
+/// Aetherflux Reservoir: "1 life for each spell you've cast this turn" — an
+/// opponent's spells don't count.
+#[test]
+fn aetherflux_counts_only_your_spells() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::aetherflux_reservoir());
+    let theirs = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell { card_id: theirs, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("their Bolt");
+    g.priority.player_with_priority = 0;
+    let mine = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell { card_id: mine, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("my Bolt");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 21, "one spell of mine");
+}
+
+/// Jace, Wielder of Mysteries: +1 mills two and draws a card; −8 draws seven
+/// "then if your library has no cards in it, you win" (2019-05-03 rulings).
+#[test]
+fn jace_wielder_draws_on_plus_one_and_wins_on_minus_eight() {
+    let mut g = main_phase();
+    let jace = g.add_card_to_battlefield(0, catalog::jace_wielder_of_mysteries());
+    for _ in 0..10 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let hand = g.players[0].hand.len();
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: jace, ability_index: 0, target: Some(Target::Player(0)), x_value: None })
+        .expect("+1");
+    drain_stack(&mut g);
+    assert_eq!((g.players[0].hand.len(), g.players[0].library.len()), (hand + 1, 7));
+    let mut g2 = main_phase();
+    let jace = g2.add_card_to_battlefield(0, catalog::jace_wielder_of_mysteries());
+    g2.battlefield_find_mut(jace).unwrap().add_counters(crabomination::card::CounterType::Loyalty, 8);
+    for _ in 0..7 {
+        g2.add_card_to_library(0, catalog::island());
+    }
+    g2.perform_action(GameAction::ActivateLoyaltyAbility { card_id: jace, ability_index: 1, target: None, x_value: None })
+        .expect("-8");
+    drain_stack(&mut g2);
+    assert_eq!(g2.game_over, Some(Some(0)), "seven drawn, library empty: you win");
+}
