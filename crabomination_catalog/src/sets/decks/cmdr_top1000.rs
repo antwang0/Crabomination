@@ -169,7 +169,8 @@ pub fn imps_mischief() -> CardDefinition {
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack) },
+            // "target spell with a single target".
+            Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack.and(R::SpellWithSingleTarget)) },
             Effect::LoseLife { who: Selector::You, amount: Value::ManaValueOf(Box::new(Selector::Target(0))) },
         ]),
         ..Default::default()

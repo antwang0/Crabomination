@@ -2195,3 +2195,25 @@ fn no_wrath_is_a_for_each_of_single_destroys() {
     hits.dedup();
     assert!(hits.is_empty(), "write these as Effect::Destroy {{ what: EachPermanent(..) }}: {hits:?}");
 }
+
+/// Every "Phyrexian Germ" token is a Phyrexian **Germ** (living weapon, CR
+/// 702.92a); sixteen defs had shipped typed Phyrexian only.
+#[test]
+fn every_phyrexian_germ_token_is_a_germ() {
+    use crabomination::card::{CreatureType, TokenDefinition};
+    use crabomination::effect::Effect;
+    fn bad(t: &TokenDefinition) -> bool {
+        t.name == "Phyrexian Germ" && !t.subtypes.creature_types.contains(&CreatureType::Germ)
+    }
+    let mut hits: Vec<&'static str> = Vec::new();
+    for f in all_known_factories() {
+        let d = f();
+        let mut effects: Vec<&Effect> = vec![&d.effect];
+        effects.extend(d.triggered_abilities.iter().map(|t| &t.effect));
+        effects.extend(d.activated_abilities.iter().map(|a| &a.effect));
+        if effects.iter().any(|e| e.any_nested(&|e| matches!(e, Effect::CreateToken { definition, .. } if bad(definition)))) {
+            hits.push(d.name);
+        }
+    }
+    assert!(hits.is_empty(), "{hits:?}");
+}

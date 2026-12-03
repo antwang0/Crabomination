@@ -3087,8 +3087,13 @@ pub enum StaticEffect {
     /// generic-only cost reduction keyed to the source permanent's
     /// `chosen_creature_type` (set at ETB via `Effect::NameCreatureType`).
     /// Applied in `cost_reduction_for_spell_zoned`; Changeling spells qualify.
-    /// Urza's Incubator ({2}), Herald's Horn ({1}).
-    ChosenTypeSpellCostReduction { amount: u32 },
+    /// Herald's Horn ({1}); `any_caster`: every player's (Urza's Incubator,
+    /// "Creature spells of the chosen type cost {2} less").
+    ChosenTypeSpellCostReduction {
+        amount: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        any_caster: bool,
+    },
     /// "Each spell you cast costs {1} less to cast for each of the chosen
     /// colors it is" (Seal of the Guildpact) — generic only, keyed to the
     /// source's `chosen_colors` (`Effect::ChooseTwoColorsForSource`).

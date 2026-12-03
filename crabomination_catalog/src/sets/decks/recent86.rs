@@ -16,6 +16,7 @@ fn incubator(
     mana: &[crate::mana::ManaSymbol],
     types: Vec<CardType>,
     amount: u32,
+    any_caster: bool,
 ) -> CardDefinition {
     CardDefinition {
         name,
@@ -26,8 +27,8 @@ fn incubator(
         // the card in the graveyard (CR 400.7; audit pod seed 16100460 game 5).
         as_enters_effect: Some(Effect::NameCreatureType { what: Selector::This }),
         static_abilities: vec![StaticAbility {
-            description: "Creature spells you cast of the chosen type cost less.",
-            effect: StaticEffect::ChosenTypeSpellCostReduction { amount },
+            description: "Creature spells of the chosen type cost less.",
+            effect: StaticEffect::ChosenTypeSpellCostReduction { amount, any_caster },
         }],
         ..Default::default()
     }
@@ -41,6 +42,7 @@ pub fn urzas_incubator() -> CardDefinition {
         &[generic(3)],
         vec![CardType::Artifact],
         2,
+        true,
     )
 }
 
@@ -54,7 +56,7 @@ pub fn heralds_horn() -> CardDefinition {
     use crate::effect::{PlayerRef, ZoneDest};
     use crate::game::types::TurnStep;
     let top = || Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE };
-    let mut horn = incubator("Herald's Horn", &[generic(3)], vec![CardType::Artifact], 1);
+    let mut horn = incubator("Herald's Horn", &[generic(3)], vec![CardType::Artifact], 1, false);
     horn.triggered_abilities.push(TriggeredAbility {
         event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
         effect: Effect::If {

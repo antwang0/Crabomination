@@ -271,8 +271,9 @@ pub fn combustible_gearhulk() -> CardDefinition {
             if_any: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(3) }),
             otherwise: Box::new(Effect::Seq(vec![
                 Effect::Mill { who: Selector::You, amount: Value::Const(3) },
+                // Slot 0's filter: "target opponent", never yourself.
                 Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::Target(0)),
+                    to: crate::effect::shortcut::target_filtered(R::OpponentPlayer),
                     amount: Value::TotalManaValueOf(Box::new(Selector::LastMoved)),
                 },
             ])),
