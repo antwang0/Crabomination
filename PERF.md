@@ -3153,7 +3153,7 @@ pods             --pod-random 30310..30319 x 2..8 x 1,000 (70,000 games): 0 pani
                  6 / 13 / 23 / 42 / 46 / 51 / 95 s, 9 / 18 / 28 / 43 / 60 / 86 / 212 s
 suite            29,930 / 1 / 14 (CRAB_ANSWER_LOG=strict, precon pod test excluded), 413 s — the 1 a flaky ML test
                  (TODO "ML — defects"), passes alone 3/3
-clippy           pending (the first run died with the container at ~25 min; re-run below if filled)
+clippy           --workspace --exclude crabomination_client --all-targets -j 2: 0 warnings, 79.5 min (at a9656ed7f)
 ```
 
 ### 2026-12-02 (Commander run, `modern_decks` twenty-fourth) — guardrail; a pod-sink probe dedupe, card data
