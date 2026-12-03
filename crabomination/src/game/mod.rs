@@ -28929,7 +28929,8 @@ impl GameState {
                 Target::Player(_) => 0,
             };
             let power = |t: &Target| self.slot_power(t);
-            let budgets: [(Option<u32>, &dyn Fn(&Target) -> u32); 2] =
+            type Measure<'m> = &'m dyn Fn(&Target) -> u32;
+            let budgets: [(Option<u32>, Measure); 2] =
                 [(filter.slots_total_mana_value_cap(x), &mv), (filter.slots_total_power_cap(), &power)];
             for (cap, measure) in budgets {
                 let Some(cap) = cap else { continue };
