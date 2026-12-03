@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` twenty-seventh (2026-12-03): **no new seats; residual-free decks 6,085 → 6,092 / 6,366** — Zilortha's "you may" was already the per-attacker ask (stale doc); Chong and Lily, Paradoxical Outcome and Weaver of Lies target "any number of" (ENGINE_BACKLOG `modern_decks` twenty-seventh).
+
 Commander run `modern_decks` seventeenth (2026-12-01): **no new seats; residual-free decks 6,078 → 6,083 / 6,366** — Nishoba Brawler's domain sees a gained basic type (CR 613.8); Exchange of Words' swap ends with it and Blood of the Martyr is once per creature (both rows narrowed, still 🟡); an 8-seat pod stall fixed at the trigger drain (ENGINE_BACKLOG `modern_decks` seventeenth).
 
 Commander run `modern_decks` eleventh (2026-11-30): **no new seats; residual-free decks 6,075 → 6,078 / 6,366** — "a spell / source you controlled" reads the damage log (Aegar's three decks; Kumano's Etching and Shelob fixed beside it), and combat damage now feeds the per-source damage tallies (Dragon Cultist, Case of the Burning Masks, Chandra, Fire of Kaladesh, Reverse Polarity, The Fallen) (ENGINE_BACKLOG `modern_decks` eleventh).
