@@ -22896,16 +22896,20 @@ impl GameState {
         // enchantments (mana abilities included). Lands and other permanents
         // are unaffected.
         {
+            // Computed types (an animated manland is a creature); asked last,
+            // after the cheap "is there an Abolisher" walk.
             let active = self.active_player_idx;
-            let src_is_ace = !source_in_gy
-                && !source_in_hand
-                && bf_src!().is_some_and(|c| {
-                    self.computed_has_card_type(c, crate::card::CardType::Artifact)
-                        || c.definition.card_types.contains(&crate::card::CardType::Creature)
-                        || c.definition.card_types.contains(&crate::card::CardType::Enchantment)
-                });
-            if src_is_ace
-                && p != active
+            let src_is_ace = || {
+                !source_in_gy
+                    && !source_in_hand
+                    && bf_src!().is_some_and(|c| {
+                        use crate::card::CardType;
+                        [CardType::Artifact, CardType::Creature, CardType::Enchantment]
+                            .into_iter()
+                            .any(|t| self.computed_has_card_type(c, t))
+                    })
+            };
+            if p != active
                 && !self.same_team(p, active)
                 && self.battlefield.iter().any(|c| {
                     c.controller == active
@@ -22916,6 +22920,7 @@ impl GameState {
                             )
                         })
                 })
+                && src_is_ace()
             {
                 return Err(GameError::AbilitySuppressedByNamedCard);
             }
