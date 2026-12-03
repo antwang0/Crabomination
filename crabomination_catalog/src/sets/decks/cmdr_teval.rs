@@ -1361,7 +1361,7 @@ pub fn conjurers_closet() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![your_end_step(Effect::OptionalTargets {
             min: 0,
-            body: Box::new(Effect::ExileAndReturnToOwner {
+            body: Box::new(Effect::ExileAndReturnUnderYourControl {
                 what: target_filtered(R::Creature.and(R::ControlledByYou)),
             }),
         })],

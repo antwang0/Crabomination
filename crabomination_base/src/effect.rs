@@ -11260,6 +11260,9 @@ pub enum Effect {
     /// `exiled_with`, held references) still matches. Harmless for friendly
     /// self-blinks; a card blinking to *break* such a link needs a fresh id.
     ExileAndReturnToOwner { what: Selector },
+    /// [`Effect::ExileAndReturnToOwner`] returning under the resolving
+    /// controller's control instead ("…under your control": Conjurer's Closet).
+    ExileAndReturnUnderYourControl { what: Selector },
     /// CR 120.4a — `amount` damage to `to`, excess to `excess_to`, split before
     /// the event so the creature takes exactly lethal (marked damage and
     /// deathtouch counted). `condition` gates the rider (Ram Through's trample);

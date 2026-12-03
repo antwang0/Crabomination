@@ -2787,7 +2787,8 @@ impl Effect {
             Effect::SwapTappedState { what } => sel_has_target(what),
             Effect::ExileAllCopiesOfTargetName { what }
             | Effect::ExileTokensSharingNameWith { what, .. }
-            | Effect::ExileAndReturnToOwner { what } => sel_has_target(what),
+            | Effect::ExileAndReturnToOwner { what }
+            | Effect::ExileAndReturnUnderYourControl { what } => sel_has_target(what),
             Effect::RedirectNextDamageBackAtSource { what, to } => {
                 sel_has_target(what) || sel_has_target(to)
             }
@@ -5530,6 +5531,7 @@ impl Effect {
                 | Effect::ExileTokensSharingNameWith { what, .. }
                 | Effect::DestroyAllSharingNameWith { what }
                 | Effect::ExileAndReturnToOwner { what }
+                | Effect::ExileAndReturnUnderYourControl { what }
                 | Effect::ReselectAttackTarget { what, .. } => sel_find(what, slot),
                 Effect::RedirectNextDamageBackAtSource { what, to } => {
                     sel_find(what, slot).or_else(|| sel_find(to, slot))
