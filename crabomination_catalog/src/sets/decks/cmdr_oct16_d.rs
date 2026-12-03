@@ -2528,10 +2528,10 @@ pub fn woodwork_prodigy() -> CardDefinition {
     let unprepared = Predicate::Not(Box::new(Predicate::SourceHasCountersAtLeast { counter: CounterType::Prepared, n: 1 }));
     CardDefinition {
         prepare_spell: Some(soul_tether()),
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl).with_filter(unprepared.clone()),
             effect: Effect::If { cond: unprepared, then: Box::new(counters_of(CounterType::Prepared)), else_: Box::new(Effect::Noop) },
-        }],
+        })],
         ..creature("Woodwork Prodigy", cost(&[generic(2), hybrid(Color::Red, Color::Green)]), vec![CreatureType::Cat, CreatureType::Druid], 3, 3)
     }
 }

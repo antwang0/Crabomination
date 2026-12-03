@@ -823,7 +823,7 @@ pub fn darigaaz_reincarnated() -> CardDefinition {
             description: "If Darigaaz would die, instead exile it with three egg counters on it.",
             effect: SE::SelfDiesToExileWithCounters { counter: CounterType::Egg, count: 3 },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec {
                 zone: crate::effect::TriggerZone::WhileExiled,
                 ..EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl).with_filter(eggs())
@@ -846,7 +846,7 @@ pub fn darigaaz_reincarnated() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..legend(creature(
             "Darigaaz Reincarnated",
             cost(&[generic(4), b(), r(), g()]),

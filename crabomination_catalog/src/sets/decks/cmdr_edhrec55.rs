@@ -187,7 +187,7 @@ pub fn visions_of_phyrexia() -> CardDefinition {
                     uncast_penalty: None,
                 },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                     .with_filter(didnt_play()),
                 effect: Effect::If {
@@ -199,7 +199,7 @@ pub fn visions_of_phyrexia() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

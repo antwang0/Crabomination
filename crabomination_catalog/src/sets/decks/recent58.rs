@@ -47,7 +47,7 @@ pub fn squad_commander() -> CardDefinition {
                 count: Value::PartyCount,
                 definition: std::sync::Arc::new(kor_warrior()),
             }),
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::BeginCombat),
                     EventScope::ActivePlayer,
@@ -69,7 +69,7 @@ pub fn squad_commander() -> CardDefinition {
                     ])),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

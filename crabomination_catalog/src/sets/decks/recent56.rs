@@ -396,7 +396,7 @@ pub fn griffin_aerie() -> CardDefinition {
         name: "Griffin Aerie",
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::ActivePlayer,
@@ -413,7 +413,7 @@ pub fn griffin_aerie() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -478,7 +478,7 @@ pub fn crested_sunmare() -> CardDefinition {
                 keyword: Keyword::Indestructible,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::LifeGainedThisTurnAtLeast {
@@ -492,7 +492,7 @@ pub fn crested_sunmare() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -640,7 +640,7 @@ pub fn valkyrie_harbinger() -> CardDefinition {
         power: 4,
         toughness: 5,
         keywords: vec![Keyword::Flying, Keyword::Lifelink],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::LifeGainedThisTurnAtLeast {
@@ -654,7 +654,7 @@ pub fn valkyrie_harbinger() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -686,7 +686,7 @@ pub fn regal_bloodlord() -> CardDefinition {
         power: 2,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::LifeGainedThisTurnAtLeast {
@@ -700,7 +700,7 @@ pub fn regal_bloodlord() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

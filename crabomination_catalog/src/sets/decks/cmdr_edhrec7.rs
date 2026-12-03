@@ -152,14 +152,14 @@ pub fn fateful_showdown() -> CardDefinition {
 pub fn denethor_ruling_steward() -> CardDefinition {
     let died = || Predicate::CreaturesDiedThisTurnAtLeast { who: PlayerRef::You, at_least: Value::ONE };
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(died()),
             effect: Effect::If {
                 cond: died(),
                 then: Box::new(make(1, token("Human Soldier", 1, 1, Color::White, vec![CreatureType::Human, CreatureType::Soldier]))),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             sac_other_filter: Some((R::Creature, 1)),
@@ -681,7 +681,7 @@ pub fn the_ten_rings() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Artifact],
         static_abilities: vec![static_ab("Your maximum hand size is ten.", StaticEffect::ControllerMaxHandSize(10))],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(short()),
             effect: Effect::If {
                 cond: short(),
@@ -691,7 +691,7 @@ pub fn the_ten_rings() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -849,10 +849,10 @@ pub fn avengers_assemble() -> CardDefinition {
             "Heroes you control get +2/+2.",
             StaticEffect::PumpPT { applies_to: Selector::EachPermanent(hero().and(R::ControlledByYou)), power: 2, toughness: 2 },
         )],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer).with_filter(assembled()),
             effect: Effect::If { cond: assembled(), then: Box::new(draw(1)), else_: Box::new(Effect::Noop) },
-        }],
+        })],
         ..Default::default()
     }
 }

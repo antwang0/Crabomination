@@ -7258,7 +7258,7 @@ pub fn lunar_convocation() -> CardDefinition {
         cost: cost(&[w(), b()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(crate::game::TurnStep::End),
                     EventScope::ActivePlayer,
@@ -7274,8 +7274,8 @@ pub fn lunar_convocation() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(crate::game::TurnStep::End),
                     EventScope::ActivePlayer,
@@ -7297,7 +7297,7 @@ pub fn lunar_convocation() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         // "{1}{B}, Pay 2 life: Draw a card." The third ability, absent until
         // `audit_oracle_verbs.py` named the verb; it is also what makes the
@@ -13162,7 +13162,7 @@ pub fn toolcraft_exemplar() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
@@ -13188,7 +13188,7 @@ pub fn toolcraft_exemplar() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

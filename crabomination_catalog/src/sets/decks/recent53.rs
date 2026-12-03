@@ -84,7 +84,7 @@ pub fn leonin_vanguard() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
@@ -111,7 +111,7 @@ pub fn leonin_vanguard() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -176,7 +176,7 @@ pub fn throne_warden() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::YourControl,
@@ -192,7 +192,7 @@ pub fn throne_warden() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -229,7 +229,7 @@ pub fn skyline_despot() -> CardDefinition {
             etb(Effect::BecomeMonarch {
                 who: PlayerRef::You,
             }),
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::YourControl,
@@ -245,7 +245,7 @@ pub fn skyline_despot() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -274,7 +274,7 @@ pub fn keeper_of_keys() -> CardDefinition {
             etb(Effect::BecomeMonarch {
                 who: PlayerRef::You,
             }),
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::YourControl,
@@ -290,7 +290,7 @@ pub fn keeper_of_keys() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -546,7 +546,7 @@ pub fn angelic_accord() -> CardDefinition {
         name: "Angelic Accord",
         cost: cost(&[generic(3), w()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
             effect: Effect::If {
                 cond: Predicate::LifeGainedThisTurnAtLeast {
@@ -560,7 +560,7 @@ pub fn angelic_accord() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

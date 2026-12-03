@@ -2819,7 +2819,7 @@ pub fn nessian_hornbeetle() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::BeginCombat),
                 EventScope::YourControl,
@@ -2841,7 +2841,7 @@ pub fn nessian_hornbeetle() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -5833,7 +5833,7 @@ pub fn furious_rise() -> CardDefinition {
         name: "Furious Rise",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::YourControl,
@@ -5858,7 +5858,7 @@ pub fn furious_rise() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

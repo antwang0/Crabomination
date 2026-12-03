@@ -3906,7 +3906,7 @@ pub fn silversmote_ghoul() -> CardDefinition {
         },
         power: 3,
         toughness: 1,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::FromYourGraveyard,
@@ -3925,7 +3925,7 @@ pub fn silversmote_ghoul() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b()]),
             sac_cost: true,
@@ -9413,7 +9413,7 @@ pub fn felidar_sovereign() -> CardDefinition {
         power: 4,
         toughness: 6,
         keywords: vec![Keyword::Vigilance, Keyword::Lifelink],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
@@ -9425,7 +9425,7 @@ pub fn felidar_sovereign() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -9438,7 +9438,7 @@ pub fn test_of_endurance() -> CardDefinition {
         name: "Test of Endurance",
         cost: cost(&[generic(2), w(), w()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
@@ -9450,7 +9450,7 @@ pub fn test_of_endurance() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

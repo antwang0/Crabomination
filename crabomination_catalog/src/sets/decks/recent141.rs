@@ -101,7 +101,7 @@ pub fn ingenious_prodigy() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Skulk],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::ActivePlayer,
@@ -124,7 +124,7 @@ pub fn ingenious_prodigy() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

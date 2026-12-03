@@ -207,7 +207,7 @@ pub fn syr_carah_the_bold() -> CardDefinition {
 pub fn sarevok_deathbringer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::ChooseABackground],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
                 .with_filter(Predicate::NoPermanentLeftBattlefieldThisTurn),
             effect: Effect::If {
@@ -218,7 +218,7 @@ pub fn sarevok_deathbringer() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..legend("Sarevok, Deathbringer", cost(&[generic(3), b()]), vec![CreatureType::Human, CreatureType::Knight], 3, 4)
     }
 }

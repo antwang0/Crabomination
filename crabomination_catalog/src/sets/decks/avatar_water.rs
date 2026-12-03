@@ -388,7 +388,7 @@ pub fn katara_bending_prodigy() -> CardDefinition {
         },
         power: 2,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::ActivePlayer,
@@ -405,7 +405,7 @@ pub fn katara_bending_prodigy() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ManaCost::new(vec![ManaSymbol::Generic(6)]),
             waterbend: true,

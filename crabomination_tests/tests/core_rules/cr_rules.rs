@@ -11719,6 +11719,24 @@ fn noxious_gearhulk_gains_only_when_its_target_is_destroyed() {
     assert_eq!(run(&mut g, bear), 3, "its last-known toughness");
 }
 
+/// CR 603.4 — an upkeep trigger's intervening "if" is checked as the step
+/// begins: Felidar Sovereign at 39 life puts nothing on the stack, so gaining
+/// a life in response can't win (the ability never triggered).
+#[test]
+fn cr_603_4_felidar_sovereign_does_not_trigger_below_forty() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::felidar_sovereign());
+    g.players[0].life = 39;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    assert!(g.stack.is_empty(), "no trigger below 40 life");
+    g.players[0].life = 40;
+    drain_stack(&mut g);
+    assert!(!g.is_game_over(), "gaining afterwards wins nothing");
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert!(g.is_game_over(), "at 40 it triggers and wins");
+}
+
 /// Reanimate — 2025-09-19 rulings: the life loss comes after the creature is
 /// on the battlefield (Platinum Emperion's "your life total can't change"
 /// applies to it), and its amount is the graveyard card's mana value.

@@ -157,7 +157,7 @@ pub fn agent_of_treachery() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![
             etb(Effect::GainControl { what: target_filtered(R::Permanent), to: None, duration: Duration::Permanent }),
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 // CR 603.4 — checked as it triggers and again as it resolves.
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                     .with_filter(three_stolen()),
@@ -166,7 +166,7 @@ pub fn agent_of_treachery() -> CardDefinition {
                     then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(3) }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -7353,7 +7353,7 @@ pub fn elanor_gardner() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![
             etb(mint(crabomination_base::tokens::food_token(), Value::ONE)),
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 // CR 603.4 — checked as it triggers and again as it resolves.
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                     .with_filter(sacrificed_food()),
@@ -7369,7 +7369,7 @@ pub fn elanor_gardner() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

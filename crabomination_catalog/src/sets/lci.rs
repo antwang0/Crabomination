@@ -5008,7 +5008,7 @@ pub fn corpses_of_the_lost() -> CardDefinition {
                 count: Value::Const(1),
                 definition: std::sync::Arc::new(skeleton_pirate),
             }),
-            // "At the beginning of your end step, if you descended this turn,
+            crate::effect::shortcut::intervening_if(// "At the beginning of your end step, if you descended this turn,
             // you may pay 1 life. If you do, return this enchantment to its
             // owner's hand." It shipped minting an invented 1/1 Skeleton.
             TriggeredAbility {
@@ -5032,7 +5032,7 @@ pub fn corpses_of_the_lost() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -5107,7 +5107,7 @@ pub fn broodrage_mycoid() -> CardDefinition {
         },
         power: 4,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::ActivePlayer,
@@ -5135,7 +5135,7 @@ pub fn broodrage_mycoid() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

@@ -2361,10 +2361,10 @@ pub fn nightpack_ambusher() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
         static_abilities: vec![other_wolfish_get(1, 1)],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(quiet()),
             effect: Effect::If { cond: quiet(), then: Box::new(make(1, wolf_token())), else_: Box::new(Effect::Noop) },
-        }],
+        })],
         ..creature("Nightpack Ambusher", cost(&[generic(2), g(), g()]), vec![CreatureType::Wolf], 4, 4)
     }
 }

@@ -295,7 +295,7 @@ pub fn hellkite_tyrant() -> CardDefinition {
                     duration: Duration::Permanent,
                 },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                     EventScope::YourControl,
@@ -310,7 +310,7 @@ pub fn hellkite_tyrant() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

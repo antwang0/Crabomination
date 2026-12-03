@@ -1491,10 +1491,10 @@ pub fn barren_glory() -> CardDefinition {
         name: "Barren Glory",
         cost: cost(&[generic(4), w(), w()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl).with_filter(bare.clone()),
             effect: Effect::If { cond: bare, then: Box::new(Effect::WinGame { who: PlayerRef::You }), else_: Box::new(Effect::Noop) },
-        }],
+        })],
         ..Default::default()
     }
 }
