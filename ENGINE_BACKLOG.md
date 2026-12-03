@@ -658,6 +658,18 @@ audit with its two blind spots fixed.
 - ✅ **Archivist of Oghma** no longer triggers on your own Bribery: a search of another seat's library
   (`SearchPickedBy`) is no one searching "their library" — no `PlayerSearchedLibrary`, no `searched_library_this_turn`
   (Ob Nixilis Unshackled, Archive Trap read the same wording).
+- ✅ **Third band (seat ranks ~420-560, three agents, ~100 cards):** Craterhoof grants trample; Bolas's Citadel may
+  sacrifice itself (2019-05-03); Curiosity / Keen Sense / Ophidian Eye read the Aura's controller
+  (`triggers_on_equipment`, 2011-09-22); Birgi's {R} is kept through steps; Aetherflux Reservoir counts only your
+  spells (`SpellsCastThisTurn(You)`, was the table's storm count); Jace, Wielder of Mysteries +1 draws and −8 wins on
+  an empty library even with Jace gone (2019-05-03); Selvala's power check moved to resolution (2016-08-23).
+  Read, not fixed: **Spark Double**'s extra counter is an ETB trigger, not "enters with" (a 0/0-with-counters copy
+  dies first; use `EntersAsCopy.extra_counters`); **Selvala** lets a power tie draw (`HasGreatestPowerAmongAllCreatures`
+  is tie-permissive — a strict sibling is needed); **Cut a Deal** counts opponents, not opponents who drew; **Helm of
+  the Host**'s haste is EOT, not indefinite (no permanent `Duration`); every "Phyrexian Germ" token lacks the Germ
+  type (16 defs); Colossus Hammer's flying removal vs a later flying grant (CR 613.7e timestamp — unchecked).
+  Agents' false positives, checked: Ophiomancer and Keeper of the Accord are step triggers, already rechecked by
+  `fire_step_triggers`.
 - OPEN (read, not fixed): **Bident of Thassa** grants `MustAttack` to the creatures present at resolution, not a turn-long rule
   (late hasty creatures escape, Humility strips it); **The Ozolith** feeds only the first Ozolith and its leave half is
   a static, not a trigger; **Supreme Verdict** destroys one at a time (`ForEach`), missing the batched-destroy path
