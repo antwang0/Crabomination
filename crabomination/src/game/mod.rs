@@ -33434,7 +33434,9 @@ impl GameState {
             // on the definition (PERF `(-348)`).
             // A sacrifice reads the same: "with lesser mana value" than the
             // sacrificed creature (Riveteers Ascendancy).
-            GameEvent::CreatureDied { card_id } | GameEvent::CreatureSacrificed { card_id, .. } => self
+            GameEvent::CreatureDied { card_id }
+            | GameEvent::CreatureSacrificed { card_id, .. }
+            | GameEvent::PermanentDied { card_id, .. } => self
                 .died_card_snapshots
                 .get(card_id)
                 .or_else(|| self.find_card_anywhere(*card_id))
