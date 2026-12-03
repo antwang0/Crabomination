@@ -2651,9 +2651,13 @@ impl GameState {
                                 continue;
                             }
                             let auto_target = self.auto_target_for_effect(&effect, caster);
+                            // CR 115.1c — "any number of target …" (Nethroi).
+                            let additional =
+                                self.auto_extra_targets_for(&effect, host_id, caster, auto_target.clone());
                             self.push_stack(
                                 TriggerPush::new(host_id, caster, effect)
                                     .target(auto_target)
+                                    .additional_targets(additional)
                                     .trigger_source(Some(
                                         crate::game::effects::EntityRef::Permanent(host_id),
                                     ))

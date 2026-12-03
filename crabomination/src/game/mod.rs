@@ -28735,6 +28735,9 @@ impl GameState {
                     body
                 }
                 Effect::MayDo { body, .. } => body,
+                // A gated fan-out ("if it's still in your graveyard" — Iname):
+                // the targets are chosen as it triggers, whatever the gate.
+                Effect::If { then, else_, .. } if matches!(**else_, Effect::Noop) => then,
                 Effect::TargetsExactlyX { body } => {
                     // A trigger's source carries its stamped X; a spell still
                     // in hand (the bot's cast-time fill) has none here, and
@@ -28875,19 +28878,23 @@ impl GameState {
                 _ => break,
             }
         }
-        // CR 601.2c — "with total mana value N or less": each pick was
+        // CR 601.2c — "with total mana value / power N or less": each pick was
         // checked alone; keep them in the picker's order while the running
         // total (the primary's included) still fits.
         if let Effect::ApplyToTargets { filter, .. } = eff {
             let x = self.battlefield_find(source).map_or(0, |c| c.cast_x_value);
-            if let Some(cap) = filter.slots_total_mana_value_cap(x) {
-                let mv = |t: &Target| match t {
-                    Target::Permanent(id) => self.find_card_anywhere(*id).map_or(0, |c| c.definition.cost.cmc()),
-                    Target::Player(_) => 0,
-                };
-                let mut total = primary.as_ref().map_or(0, mv);
+            let mv = |t: &Target| match t {
+                Target::Permanent(id) => self.find_card_anywhere(*id).map_or(0, |c| c.definition.cost.cmc()),
+                Target::Player(_) => 0,
+            };
+            let power = |t: &Target| self.slot_power(t);
+            let budgets: [(Option<u32>, &dyn Fn(&Target) -> u32); 2] =
+                [(filter.slots_total_mana_value_cap(x), &mv), (filter.slots_total_power_cap(), &power)];
+            for (cap, measure) in budgets {
+                let Some(cap) = cap else { continue };
+                let mut total = primary.as_ref().map_or(0, measure);
                 chosen.retain(|t| {
-                    let next = total.saturating_add(mv(t));
+                    let next = total.saturating_add(measure(t));
                     let fits = next <= cap;
                     if fits {
                         total = next;

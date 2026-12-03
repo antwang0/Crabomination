@@ -4514,6 +4514,11 @@ pub enum SelectionRequirement {
     /// Curse's "target players other than that player" is
     /// `Player.and(Not(SourceEnchantedPlayer))` (Curse of Surveillance).
     SourceEnchantedPlayer,
+    /// CR 601.2c — "any number of target creature cards with total power N or
+    /// less" (Reunion of the House, Nethroi): the power sibling of
+    /// [`SlotsTotalManaValueAtMost`](Self::SlotsTotalManaValueAtMost), read off
+    /// each card as it is (a card in a graveyard: its printed power).
+    SlotsTotalPowerAtMost(u32),
 }
 
 impl SelectionRequirement {
@@ -4842,6 +4847,15 @@ impl SelectionRequirement {
         }
     }
 
+    /// The cap of a `SlotsTotalPowerAtMost` atom in this tree (through `And`).
+    pub fn slots_total_power_cap(&self) -> Option<u32> {
+        match self {
+            Self::SlotsTotalPowerAtMost(n) => Some(*n),
+            Self::And(a, b) => a.slots_total_power_cap().or_else(|| b.slots_total_power_cap()),
+            _ => None,
+        }
+    }
+
     /// The cap of a `SlotsTotalManaValueAtMost` / `…AtMostX` atom in this tree
     /// (through `And`), with `x` for the X form — `None` when the filter has no
     /// total-mana-value budget.
@@ -5150,6 +5164,7 @@ impl SelectionRequirement {
             | Self::InGraveyardOfTargetSlotController(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
+            | Self::SlotsTotalPowerAtMost(_)
             | Self::TargetsTakeDistinctTypeSlots(_) => true,
             Self::And(a, b) | Self::Or(a, b) => {
                 a.mentions_cross_slot() || b.mentions_cross_slot()
@@ -5179,6 +5194,7 @@ impl SelectionRequirement {
             | Self::InGraveyardOfTargetSlotController(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
+            | Self::SlotsTotalPowerAtMost(_)
             | Self::TargetsTakeDistinctTypeSlots(_) => Self::Any,
             Self::And(a, b) => Self::And(Box::new(a.without_cross_slot()), Box::new(b.without_cross_slot())),
             Self::Or(a, b) => Self::Or(Box::new(a.without_cross_slot()), Box::new(b.without_cross_slot())),
