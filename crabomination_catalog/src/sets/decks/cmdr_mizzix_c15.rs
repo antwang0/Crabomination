@@ -365,7 +365,7 @@ pub fn gigantoplasm() -> CardDefinition {
 pub fn lone_revenant() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Hexproof],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                 .with_filter(Predicate::Not(Box::new(Predicate::SelectorExists(
                     Selector::EachPermanent(
@@ -377,7 +377,7 @@ pub fn lone_revenant() -> CardDefinition {
                 count: Value::Const(4),
                 ..Default::default()
             })),
-        }],
+        })],
         ..creature("Lone Revenant", cost(&[generic(3), u(), u()]), vec![CreatureType::Spirit], 4, 4)
     }
 }

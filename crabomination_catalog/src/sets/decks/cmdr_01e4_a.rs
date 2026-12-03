@@ -175,12 +175,12 @@ pub fn captivating_gyre() -> CardDefinition {
 pub fn webweaver_changeling() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Changeling, Keyword::Reach],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
                 Predicate::SelectorCountAtLeast { sel: creature_cards_in_your_graveyard(), n: Value::Const(3) },
             ),
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(5) },
-        }],
+        })],
         ..creature("Webweaver Changeling", cost(&[generic(3), g(), g()]), vec![CreatureType::Shapeshifter], 3, 5)
     }
 }
@@ -869,11 +869,11 @@ pub fn barrier_of_bones() -> CardDefinition {
 pub fn mournwillow() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::DeliriumActive { who: PlayerRef::You }),
             effect: Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::PowerAtMost(2)) },
-        }],
+        })],
         ..creature("Mournwillow", cost(&[generic(1), b(), g()]), vec![CreatureType::Plant, CreatureType::Skeleton], 3, 2)
     }
 }
@@ -4129,14 +4129,14 @@ pub fn giant_dustwasp() -> CardDefinition {
 pub fn nantuko_shaman() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Suspend(1, cost(&[generic(2), g(), g()]))],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(Predicate::Not(
                 Box::new(Predicate::SelectorExists(Selector::EachPermanent(
                     R::Land.and(R::Tapped).and(R::ControlledByYou),
                 ))),
             )),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
-        }],
+        })],
         ..creature("Nantuko Shaman", cost(&[generic(2), g()]), vec![CreatureType::Insect, CreatureType::Shaman], 3, 2)
     }
 }
@@ -8447,14 +8447,14 @@ pub fn moon_eating_dog() -> CardDefinition {
 /// controls to its owner's hand.
 pub fn moonlit_scavengers() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::SelectorExists(mine(R::Artifact.or(R::Enchantment)))),
             effect: Effect::Move {
                 what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
             },
-        }],
+        })],
         ..creature("Moonlit Scavengers", cost(&[generic(5), u()]), vec![CreatureType::Merfolk, CreatureType::Rogue], 4, 5)
     }
 }

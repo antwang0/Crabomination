@@ -863,11 +863,11 @@ pub fn starscream_power_hungry() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl)
                     .with_filter(Predicate::IsMonarch { who: PlayerRef::You }),
                 effect: Effect::LoseLife { who: target_filtered(R::OpponentPlayer), amount: Value::Const(2) },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::ControllerDealtCombatDamage, EventScope::SelfSource).once_per_batch(),
                 effect: convert(),

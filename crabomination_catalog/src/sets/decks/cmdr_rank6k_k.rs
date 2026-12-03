@@ -34,7 +34,7 @@ pub fn littjara_kinseekers() -> CardDefinition {
     trigger.event = trigger
         .event
         .with_filter(Predicate::ValueAtLeast(Value::GreatestSharedCreatureTypeCount, Value::Const(3)));
-    CardDefinition { triggered_abilities: vec![trigger], ..shapeshifter("Littjara Kinseekers", 2, 4) }
+    CardDefinition { triggered_abilities: vec![crate::effect::shortcut::recheck_filter(trigger)], ..shapeshifter("Littjara Kinseekers", 2, 4) }
 }
 
 /// Turtleshell Changeling — {3}{U} 1/4 Shapeshifter, changeling. {1}{U}:

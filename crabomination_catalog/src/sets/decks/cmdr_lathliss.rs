@@ -226,7 +226,7 @@ pub fn nogi_draco_zealot() -> CardDefinition {
             description: "Dragon spells you cast cost {1} less to cast.",
             effect: StaticEffect::CostReduction { filter: dragon(), amount: 1 },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::SelectorCountAtLeast {
                 sel: yours(dragon()),
                 n: Value::Const(3),
@@ -245,7 +245,7 @@ pub fn nogi_draco_zealot() -> CardDefinition {
                 },
                 Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Flying, duration: Duration::EndOfTurn },
             ]),
-        }],
+        })],
         ..legendary(creature(
             "Nogi, Draco-Zealot",
             cost(&[generic(1), r(), r()]),

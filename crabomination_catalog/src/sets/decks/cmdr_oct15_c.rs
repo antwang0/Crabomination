@@ -881,10 +881,10 @@ pub fn deadeye_brawler() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         static_abilities: vec![crate::sets::ascend()],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: combat_damage_to_player().with_filter(Predicate::HasCityBlessing { who: PlayerRef::You }),
             effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
-        }],
+        })],
         ..creature("Deadeye Brawler", cost(&[generic(2), u(), b()]), vec![CreatureType::Human, CreatureType::Pirate], 2, 4)
     }
 }
@@ -1243,7 +1243,7 @@ pub fn settlement_blacksmith() -> CardDefinition {
     let mut draw = etb(Effect::Draw { who: Selector::You, amount: Value::ONE });
     draw.event = draw.event.with_filter(Predicate::ValueAtLeast(equipment, Value::ONE));
     CardDefinition {
-        triggered_abilities: vec![draw],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(draw)],
         ..creature("Settlement Blacksmith", cost(&[generic(2), w()]), vec![CreatureType::Human, CreatureType::Artificer], 3, 3)
     }
 }

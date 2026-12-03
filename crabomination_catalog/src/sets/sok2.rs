@@ -245,11 +245,11 @@ pub fn kiyomaro_first_to_stand() -> CardDefinition {
                 condition: Predicate::ValueAtLeast(hand(), Value::Const(4)),
             },
         }],
-        triggered_abilities: vec![crate::card::TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(crate::card::TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamage, EventScope::SelfSource)
                 .with_filter(Predicate::ValueAtLeast(hand(), Value::Const(7))),
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(7) },
-        }],
+        })],
         ..legend(
             "Kiyomaro, First to Stand",
             cost(&[generic(3), w(), w()]),

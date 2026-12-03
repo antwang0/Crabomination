@@ -138,7 +138,7 @@ pub fn siege_striker() -> CardDefinition {
 /// with a blue or red permanent of yours out (CR 603.4): you may loot.
 pub fn wandering_champion() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource).with_filter(
                 Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(
@@ -154,7 +154,7 @@ pub fn wandering_champion() -> CardDefinition {
                     if_discarded(Effect::Draw { who: Selector::You, amount: Value::ONE }),
                 ])),
             },
-        }],
+        })],
         ..creature("Wandering Champion", cost(&[generic(1), w()]), vec![CreatureType::Human, CreatureType::Monk], 3, 1)
     }
 }

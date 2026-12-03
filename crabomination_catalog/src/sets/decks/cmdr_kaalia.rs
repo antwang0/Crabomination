@@ -216,8 +216,8 @@ pub fn dread_cacodemon() -> CardDefinition {
 pub fn duergar_hedge_mage() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            hedge_etb(LandType::Mountain, Effect::Destroy { what: target_filtered(R::Artifact) }),
-            hedge_etb(LandType::Plains, Effect::Destroy { what: target_filtered(R::Enchantment) }),
+            crate::effect::shortcut::recheck_filter(hedge_etb(LandType::Mountain, Effect::Destroy { what: target_filtered(R::Artifact) })),
+            crate::effect::shortcut::recheck_filter(hedge_etb(LandType::Plains, Effect::Destroy { what: target_filtered(R::Enchantment) })),
         ],
         ..creature(
             "Duergar Hedge-Mage",
@@ -246,18 +246,18 @@ pub fn gwyllion_hedge_mage() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![
-            hedge_etb(
+            crate::effect::shortcut::recheck_filter(hedge_etb(
                 LandType::Plains,
                 Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(kithkin) },
-            ),
-            hedge_etb(
+            )),
+            crate::effect::shortcut::recheck_filter(hedge_etb(
                 LandType::Swamp,
                 Effect::AddCounter {
                     what: target_filtered(R::Creature),
                     kind: CounterType::MinusOneMinusOne,
                     amount: Value::ONE,
                 },
-            ),
+            )),
         ],
         ..creature(
             "Gwyllion Hedge-Mage",

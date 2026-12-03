@@ -411,7 +411,7 @@ pub fn rasaad_yn_bashir() -> CardDefinition {
                 keyword: Keyword::AssignsCombatDamageByToughness,
             },
         }],
-        triggered_abilities: vec![attack],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(attack)],
         ..legend(
             "Rasaad yn Bashir",
             cost(&[generic(2), w()]),

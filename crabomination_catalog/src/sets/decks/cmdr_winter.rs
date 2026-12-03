@@ -277,7 +277,7 @@ pub fn demolisher_spawn() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Enchantment, CardType::Creature],
         keywords: vec![Keyword::Trample, Keyword::Haste],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(delirium()),
             effect: Effect::PumpPT {
                 what: Selector::EachPermanent(
@@ -287,7 +287,7 @@ pub fn demolisher_spawn() -> CardDefinition {
                 toughness: Value::Const(4),
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..creature("Demolisher Spawn", cost(&[generic(5), g(), g()]), vec![CreatureType::Horror], 7, 7)
     }
 }
@@ -370,14 +370,14 @@ pub fn into_the_pit() -> CardDefinition {
 pub fn ishkanah_grafwidow() -> CardDefinition {
     legendary(CardDefinition {
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(delirium()),
             effect: make(
                 3,
                 token("Spider", Color::Green, vec![CreatureType::Spider], 1, 2, vec![Keyword::Reach]),
             ),
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(6), b()]),
             effect: Effect::LoseLife {
