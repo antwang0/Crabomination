@@ -703,7 +703,8 @@ audit with its two blind spots fixed.
   Dr. McCoy's replacement reads; **Mox Amber** reads printed colors / supertypes. Always-right "may" dropped
   (not fixed, no bot decision lost): Tireless Tracker, Rampaging Baloths.
 - Sweeps at the run's mid tip `bf9b156cd` (release, `CRAB_ANSWER_LOG=strict`): 30560 / 30570 × 2..8 × 1,000 —
-  14,000 games, **0 panics, 0 stalls**, 9 undecided (6 draws, 2 board caps, 1 more draw). `--bench` 193,642 / 27.64 /
+  14,000 games, **0 panics, 0 stalls**, 9 undecided (6 draws, 2 board caps, 1 more draw); at the tip `cd90774c7`:
+  30580 × 2..8 × 1,000, 0 panics, 10 undecided (8 draws, 2 board caps). Suite 30,022 / 0 / 14 strict; clippy 0. `--bench` 193,642 / 27.64 /
   605.1 / 0 stalls — workload byte-identical to the twenty-ninth, `determinism ok`, `thread_determinism ok (3 vs 1)`.
 - Read clean (≈130 cards): see the run's agent reports; notable — Doubling Season tokens/loyalty, Panharmonicon,
   Teferi's Protection, The One Ring, Luxury Suite (living opponents only), Smothering Tithe, Rhystic Study, Dockside,
