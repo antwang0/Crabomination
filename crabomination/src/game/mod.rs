@@ -11390,9 +11390,14 @@ impl GameState {
             return Some((c.clone(), n, None));
         }
         if let Some((_, n, fixed)) = self.granted_escape_eot.iter().find(|(id, ..)| *id == card.id) {
+            // CR 118.6 — a granted escape cost "equal to its mana cost" is
+            // unpayable on a card with none (Underworld Breach, 2020-01-24).
+            if fixed.is_none() && card.definition.no_mana_cost {
+                return None;
+            }
             return Some((fixed.clone().unwrap_or_else(|| card.definition.cost.clone()), *n, None));
         }
-        if card.definition.is_land() {
+        if card.definition.is_land() || card.definition.no_mana_cost {
             return None;
         }
         let used = &self.players.get(p)?.graveyard_sac_cast_sources_this_turn;
