@@ -28806,8 +28806,12 @@ impl GameState {
             let Effect::ApplyToTargets { filter, .. } = eff else { return vec![] };
             let hostile = eff.player_slot_is_hostile(1, None);
             let opps = self.opponents_of(controller);
+            // A gift (cards, life, a land for each target) stays on the
+            // friendly side: Curse of Surveillance fed every opponent.
             let order: Vec<usize> = if hostile {
                 opps
+            } else if eff.player_slot_is_gift(1) {
+                self.living_seats().filter(|&p| p == controller || self.same_team(p, controller)).collect()
             } else {
                 std::iter::once(controller).chain(opps).collect()
             };
