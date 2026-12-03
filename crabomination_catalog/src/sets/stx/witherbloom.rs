@@ -338,14 +338,7 @@ pub fn culling_ritual() -> CardDefinition {
         cost: cost(&[generic(2), b(), g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Nonland.and(SelectionRequirement::ManaValueAtMost(2)),
-                ),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Nonland.and(SelectionRequirement::ManaValueAtMost(2)),) },
             Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::OfColors(

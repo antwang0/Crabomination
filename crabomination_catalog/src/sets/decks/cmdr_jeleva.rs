@@ -232,10 +232,7 @@ pub fn eye_of_doom() -> CardDefinition {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
             sac_cost: true,
-            effect: Effect::ForEach {
-                selector: Selector::EachPermanent(R::WithCounter(CounterType::Doom)),
-                body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-            },
+            effect: Effect::Destroy { what: Selector::EachPermanent(R::WithCounter(CounterType::Doom)) },
             ..Default::default()
         }],
         ..Default::default()

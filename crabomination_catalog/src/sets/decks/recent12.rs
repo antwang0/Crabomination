@@ -555,12 +555,7 @@ pub fn sublime_exhalation() -> CardDefinition {
         cost: cost(&[generic(6), w()]),
         card_types: vec![CardType::Sorcery],
         static_abilities: vec![undaunted()],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         ..Default::default()
     }
 }

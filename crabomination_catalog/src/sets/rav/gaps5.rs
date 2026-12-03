@@ -99,12 +99,7 @@ pub fn hour_of_reckoning() -> CardDefinition {
         cost: cost(&[generic(4), w(), w(), w()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Convoke],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::IsToken)))),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::IsToken)))) },
         ..Default::default()
     }
 }

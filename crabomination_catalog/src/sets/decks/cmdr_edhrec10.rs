@@ -129,10 +129,7 @@ pub fn mass_calcify() -> CardDefinition {
         "Mass Calcify",
         cost(&[generic(5), w(), w()]),
         CardType::Sorcery,
-        Effect::ForEach {
-            selector: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasColor(Color::White))))),
-            body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-        },
+        Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::Not(Box::new(R::HasColor(Color::White))))) },
     )
 }
 
@@ -1722,12 +1719,7 @@ pub fn tetzimoc_primal_death() -> CardDefinition {
             effect: Effect::AddCounter { what: target_filtered(R::Creature), kind: CounterType::Prey, amount: Value::ONE },
             ..Default::default()
         }],
-        triggered_abilities: vec![etb(Effect::ForEach {
-            selector: Selector::EachPermanent(
-                R::Creature.and(R::ControlledByOpponent).and(R::WithCounter(CounterType::Prey)),
-            ),
-            body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-        })],
+        triggered_abilities: vec![etb(Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::ControlledByOpponent).and(R::WithCounter(CounterType::Prey)),) })],
         ..legend(
             "Tetzimoc, Primal Death",
             cost(&[generic(4), b(), b()]),
@@ -2355,10 +2347,7 @@ pub fn slash_the_ranks() -> CardDefinition {
         "Slash the Ranks",
         cost(&[generic(3), w(), w()]),
         CardType::Sorcery,
-        Effect::ForEach {
-            selector: Selector::EachPermanent(R::Creature.or(R::Planeswalker).and(R::Not(Box::new(R::IsCommander)))),
-            body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-        },
+        Effect::Destroy { what: Selector::EachPermanent(R::Creature.or(R::Planeswalker).and(R::Not(Box::new(R::IsCommander)))) },
     )
 }
 

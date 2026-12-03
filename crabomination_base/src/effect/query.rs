@@ -1890,7 +1890,9 @@ impl Effect {
             Effect::DiscardHandDrawThatMany { who } | Effect::DiscardHandDrawThatManyLess { who, .. } => {
                 sel_has_target(who)
             }
-            Effect::LureCreaturesToSourceNextTurn { who } | Effect::AttackIfAbleDuringTheirNextTurn { who } => sel_has_target(who),
+            Effect::LureCreaturesToSourceNextTurn { who }
+            | Effect::AttackIfAbleDuringTheirNextTurn { who }
+            | Effect::AttackIfAbleThisTurn { who } => sel_has_target(who),
             Effect::Draw { who, amount }
             | Effect::Mill { who, amount }
             | Effect::MillUntilLands { who, lands: amount }
@@ -3218,6 +3220,7 @@ impl Effect {
             | Effect::PlayerMayStampSourceTurn { who }
             | Effect::LureCreaturesToSourceNextTurn { who }
             | Effect::AttackIfAbleDuringTheirNextTurn { who }
+            | Effect::AttackIfAbleThisTurn { who }
             | Effect::DiscardAnyNumber { who, .. }
             | Effect::SetNoMaxHandSize { who }
             | Effect::SetMaxHandSize { who, .. }
@@ -4815,6 +4818,7 @@ impl Effect {
             | Effect::PlayerMayStampSourceTurn { .. }
             | Effect::LureCreaturesToSourceNextTurn { .. }
             | Effect::AttackIfAbleDuringTheirNextTurn { .. }
+            | Effect::AttackIfAbleThisTurn { .. }
             | Effect::DiscardAnyNumber { .. }
             | Effect::SetNoMaxHandSize { .. }
             | Effect::SetMaxHandSize { .. }
@@ -5242,6 +5246,7 @@ impl Effect {
                 | Effect::PlayerMayStampSourceTurn { who }
                 | Effect::LureCreaturesToSourceNextTurn { who }
                 | Effect::AttackIfAbleDuringTheirNextTurn { who }
+                | Effect::AttackIfAbleThisTurn { who }
                 | Effect::DiscardAnyNumber { who, .. }
                 | Effect::SetNoMaxHandSize { who }
                 | Effect::SetMaxHandSize { who, .. }
@@ -5724,7 +5729,9 @@ impl Effect {
                 | Effect::SacrificeHalf { who, .. }
                 | Effect::SacrificeAllButN { who, .. } => sel_find(who, slot),
                 Effect::SetLifeTotal { who, .. } => sel_find(who, slot),
-                Effect::LureCreaturesToSourceNextTurn { who } | Effect::AttackIfAbleDuringTheirNextTurn { who } => sel_find(who, slot),
+                Effect::LureCreaturesToSourceNextTurn { who }
+            | Effect::AttackIfAbleDuringTheirNextTurn { who }
+            | Effect::AttackIfAbleThisTurn { who } => sel_find(who, slot),
                 Effect::Drain { from, to, .. } | Effect::DrainLifeLost { from, to, .. } => {
                     sel_find(from, slot).or_else(|| sel_find(to, slot))
                 }

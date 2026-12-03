@@ -883,12 +883,7 @@ pub fn singularity_rupture() -> CardDefinition {
         cost: cost(&[generic(3), u(), b(), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::ForEach {
-                selector: Selector::EachPermanent(SelectionRequirement::Creature),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
             // "Any number of target players": eight slots, a pod's most seats.
             Effect::ApplyToTargets {
                 max_targets: 8,

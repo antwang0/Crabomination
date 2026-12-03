@@ -138,12 +138,7 @@ pub fn break_the_ice() -> CardDefinition {
         alternative_cost: Some(AlternativeCost {
             awaken: false,
             mana_cost: cost(&[generic(4), b(), b()]),
-            effect_override: Some(Effect::ForEach {
-                selector: Selector::EachPermanent(filter),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            }),
+            effect_override: Some(Effect::Destroy { what: Selector::EachPermanent(filter) }),
             ..Default::default()
         }),
         ..Default::default()

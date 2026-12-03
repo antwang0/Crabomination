@@ -159,7 +159,8 @@ pub fn scab_clan_berserker() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![
             renown(1),
-            TriggeredAbility {
+            // CR 603.4 — "if this creature is renowned".
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl)
                     .with_filter(cast_is_noncreature()),
                 effect: Effect::If {
@@ -170,7 +171,7 @@ pub fn scab_clan_berserker() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

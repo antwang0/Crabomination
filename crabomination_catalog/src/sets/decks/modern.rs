@@ -2575,12 +2575,7 @@ pub fn day_of_judgment() -> CardDefinition {
         name: "Day of Judgment",
         cost: cost(&[generic(2), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         ..Default::default()
     }
 }
@@ -2714,12 +2709,7 @@ pub fn damnation() -> CardDefinition {
         name: "Damnation",
         cost: cost(&[generic(2), b(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::DestroyNoRegen {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::DestroyNoRegen { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         ..Default::default()
     }
 }
@@ -6784,12 +6774,7 @@ pub fn rout() -> CardDefinition {
         name: "Rout",
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::DestroyNoRegen {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::DestroyNoRegen { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         alternative_cost: Some(AlternativeCost {
             awaken: false,
             mana_cost: cost(&[generic(5), w(), w()]),
@@ -6818,14 +6803,7 @@ pub fn plague_wind() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         // "Destroy all creatures you don't control. They can't be
         // regenerated." — DestroyNoRegen honors the printed regen rider.
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(
-                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-            ),
-            body: Box::new(Effect::DestroyNoRegen {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::DestroyNoRegen { what: Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),) },
         ..Default::default()
     }
 }
@@ -10978,12 +10956,7 @@ pub fn supreme_verdict() -> CardDefinition {
         cost: cost(&[generic(1), w(), w(), u()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::CantBeCountered],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         ..Default::default()
     }
 }
@@ -15248,16 +15221,9 @@ pub fn pure_simple() -> CardDefinition {
             right: SplitHalf {
                 cost: cost(&[generic(1), g(), w()]),
                 card_types: vec![CardType::Sorcery],
-                effect: Effect::ForEach {
-                    selector: Selector::EachPermanent(
-                        SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura).or(
+                effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura).or(
                             SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
-                        ),
-                    ),
-                    body: Box::new(Effect::Destroy {
-                        what: Selector::TriggerSource,
-                    }),
-                },
+                        ),) },
             },
             fuse: false,
             aftermath: false,
@@ -15325,12 +15291,7 @@ pub fn boom_bust() -> CardDefinition {
             right: SplitHalf {
                 cost: cost(&[generic(5), r()]),
                 card_types: vec![CardType::Sorcery],
-                effect: Effect::ForEach {
-                    selector: Selector::EachPermanent(SelectionRequirement::Land),
-                    body: Box::new(Effect::Destroy {
-                        what: Selector::TriggerSource,
-                    }),
-                },
+                effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Land) },
             },
             fuse: false,
             aftermath: false,
@@ -17739,20 +17700,8 @@ pub fn cleansing_nova() -> CardDefinition {
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::ForEach {
-                selector: Selector::EachPermanent(SelectionRequirement::Creature),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
-            Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment),
-                ),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Artifact.or(SelectionRequirement::Enchantment),) },
         ]),
         ..Default::default()
     }
@@ -17768,12 +17717,7 @@ pub fn time_wipe() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             Effect::ReturnOneYouControl { filter: SelectionRequirement::Creature, keep_best: true },
-            Effect::ForEach {
-                selector: Selector::EachPermanent(SelectionRequirement::Creature),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         ]),
         ..Default::default()
     }
@@ -22131,15 +22075,8 @@ pub fn realm_cloaked_giant() -> CardDefinition {
             name: "Cast Off",
             cost: cost(&[generic(3), w(), w()]),
             card_types: vec![CardType::Sorcery],
-            effect: Effect::ForEach {
-                selector: Selector::EachPermanent(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::HasCreatureType(CreatureType::Giant).negate()),
-                ),
-                body: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
-                }),
-            },
+            effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature
+                        .and(SelectionRequirement::HasCreatureType(CreatureType::Giant).negate()),) },
         })),
         ..Default::default()
     }
@@ -32507,12 +32444,7 @@ pub fn ondu_inversion() -> CardDefinition {
         name: "Ondu Inversion",
         cost: cost(&[generic(6), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Nonland),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Nonland) },
         back_face: Some(Box::new(znr_mdfc_land("Ondu Skyruins", Color::White))),
         ..Default::default()
     }
@@ -60377,12 +60309,7 @@ pub fn fierce_retribution() -> CardDefinition {
 /// Path of Peril — {1}{B}{B} Sorcery. Destroy all creatures [with mana value
 /// 2 or less]. Cleave {4}{W}{B}.
 pub fn path_of_peril() -> CardDefinition {
-    let sweep = |filter: SelectionRequirement| Effect::ForEach {
-        selector: Selector::EachPermanent(filter),
-        body: Box::new(Effect::Destroy {
-            what: Selector::TriggerSource,
-        }),
-    };
+    let sweep = |filter: SelectionRequirement| Effect::Destroy { what: Selector::EachPermanent(filter) };
     CardDefinition {
         name: "Path of Peril",
         cost: cost(&[generic(1), b(), b()]),
@@ -61116,12 +61043,7 @@ pub fn damn() -> CardDefinition {
         alternative_cost: Some(AlternativeCost {
             awaken: false,
             mana_cost: cost(&[generic(2), w(), w()]),
-            effect_override: Some(Effect::ForEach {
-                selector: Selector::EachPermanent(SelectionRequirement::Creature),
-                body: Box::new(Effect::DestroyNoRegen {
-                    what: Selector::TriggerSource,
-                }),
-            }),
+            effect_override: Some(Effect::DestroyNoRegen { what: Selector::EachPermanent(SelectionRequirement::Creature) }),
             ..Default::default()
         }),
         ..Default::default()
@@ -63153,14 +63075,7 @@ pub fn ruinous_ultimatum() -> CardDefinition {
         name: "Ruinous Ultimatum",
         cost: cost(&[r(), r(), w(), w(), w(), b(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(
-                SelectionRequirement::ControlledByOpponent.and(SelectionRequirement::Nonland),
-            ),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::ControlledByOpponent.and(SelectionRequirement::Nonland),) },
         ..Default::default()
     }
 }
@@ -65918,7 +65833,7 @@ pub fn howl_of_the_hunt() -> CardDefinition {
         },
         // "When this Aura enters, if enchanted creature is a Wolf or Werewolf,
         // untap it." Fires after the engine attaches the Aura to its target.
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::EntityMatches {
                 what: Selector::AttachedTo(Box::new(Selector::This)),
                 filter: SelectionRequirement::HasCreatureType(CreatureType::Wolf).or(
@@ -65930,7 +65845,7 @@ pub fn howl_of_the_hunt() -> CardDefinition {
                 up_to: None,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         equipped_bonus: Some(crate::card::EquipBonus {
             power: 2,
             toughness: 2,

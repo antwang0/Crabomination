@@ -381,12 +381,7 @@ pub fn final_showdown() -> CardDefinition {
             ),
             mode(
                 cost(&[generic(3), w(), w()]),
-                Effect::ForEach {
-                    selector: Selector::EachPermanent(R::Creature),
-                    body: Box::new(Effect::Destroy {
-                        what: Selector::TriggerSource,
-                    }),
-                },
+                Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
             ),
         ]),
         ..Default::default()

@@ -197,14 +197,7 @@ pub fn witherbloom_plague() -> CardDefinition {
         name: "Witherbloom Plague",
         cost: cost(&[generic(2), b(), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(
-                SelectionRequirement::Creature.and(SelectionRequirement::ToughnessAtMost(2)),
-            ),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ToughnessAtMost(2)),) },
         ..Default::default()
     }
 }
@@ -1979,12 +1972,7 @@ pub fn vanquish_the_horde() -> CardDefinition {
         name: "Vanquish the Horde",
         cost: cost(&[generic(6), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         affinity_filter: Some(SelectionRequirement::Creature),
         ..Default::default()
     }

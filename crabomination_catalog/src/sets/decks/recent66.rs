@@ -109,7 +109,8 @@ pub fn servant_of_the_stinger() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — "if you've committed a crime this turn".
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::CommittedCrimeThisTurn {
@@ -128,7 +129,7 @@ pub fn servant_of_the_stinger() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

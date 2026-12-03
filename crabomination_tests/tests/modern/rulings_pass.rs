@@ -509,3 +509,49 @@ fn selvala_needs_strictly_greatest_power() {
     assert_eq!(g.players[1].hand.len(), hand + 1);
 }
 
+/// Bident of Thassa: "Creatures your opponents control attack this turn if
+/// able" is a rule for the turn (CR 508.1d), so a creature the opponent gets
+/// after the activation must attack too.
+#[test]
+fn bident_of_thassa_binds_creatures_that_arrive_later() {
+    let mut g = main_phase();
+    g.active_player_idx = 1;
+    let bident = g.add_card_to_battlefield(0, catalog::bident_of_thassa());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    activate(&mut g, bident, 0, None).expect("Bident");
+    drain_stack(&mut g);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 1;
+    assert!(g.declare_attackers(vec![]).is_err(), "the Bear must attack");
+    g.declare_attackers(vec![Attack { attacker: bear, target: AttackTarget::Player(0) }]).expect("attacks");
+}
+
+/// CR 702.112a — renown is an intervening "if": a renowned creature's combat
+/// damage puts no trigger on the stack.
+#[test]
+fn renown_does_not_trigger_once_renowned() {
+    let mut g = main_phase();
+    let soldier = g.add_card_to_battlefield(0, catalog::consuls_lieutenant());
+    g.battlefield_find_mut(soldier).unwrap().renowned = true;
+    g.fire_combat_damage_to_player_triggers(soldier, 1, 2);
+    assert!(g.stack.is_empty());
+}
+
+/// Ray of Frost: CR 603.4 — "if enchanted creature is red": on a green
+/// creature the ETB never triggers.
+#[test]
+fn ray_of_frost_does_not_trigger_on_a_nonred_creature() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let ray = g.add_card_to_hand(0, catalog::ray_of_frost());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, ray, Some(Target::Permanent(bear))).expect("Ray of Frost");
+    g.resolve_top_of_stack().expect("the Aura resolves");
+    assert!(g.stack.is_empty(), "no trigger");
+    assert_eq!(g.battlefield_find(ray).and_then(|c| c.attached_to), Some(bear));
+}

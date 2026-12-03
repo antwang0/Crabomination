@@ -1701,12 +1701,7 @@ pub fn doomskar() -> CardDefinition {
         name: "Doomskar",
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::Destroy {
-                what: Selector::TriggerSource,
-            }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
         foretell_cost: Some(cost(&[generic(1), w(), w()])),
         ..Default::default()
     }

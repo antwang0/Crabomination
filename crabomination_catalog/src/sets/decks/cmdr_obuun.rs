@@ -148,10 +148,7 @@ pub fn hour_of_revelation() -> CardDefinition {
                 ),
             },
         }],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(R::Nonland),
-            body: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
-        },
+        effect: Effect::Destroy { what: Selector::EachPermanent(R::Nonland) },
         ..Default::default()
     }
 }

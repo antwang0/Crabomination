@@ -4368,11 +4368,12 @@ pub fn ray_of_frost() -> CardDefinition {
     let host_is_red = || Predicate::EntityMatches { what: host(), filter: R::HasColor(Color::Red) };
     CardDefinition {
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 603.4 — "if enchanted creature is red".
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: host_is_red(),
             then: Box::new(Effect::Tap { what: host() }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         static_abilities: vec![
             StaticAbility {
                 description: "As long as enchanted creature is red, it loses all abilities.",

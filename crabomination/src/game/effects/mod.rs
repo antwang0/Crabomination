@@ -40438,6 +40438,22 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::AttackIfAbleThisTurn { who } => {
+                // Rides Rowan's clock: a set-on turn earlier than this one binds
+                // the active seat now and expires as this turn ends.
+                let turn = self.turn_number;
+                for e in self.resolve_selector(who, ctx) {
+                    if let EntityRef::Player(p) = e
+                        && p == self.active_player_idx
+                        && turn > 0
+                        && self.players[p].attacks_if_able_next_turn.is_none()
+                    {
+                        self.players[p].attacks_if_able_next_turn = Some(turn - 1);
+                    }
+                }
+                Ok(())
+            }
+
             Effect::LureCreaturesToSourceNextTurn { who } => {
                 let Some(src) = ctx.source else { return Ok(()) };
                 let turn = self.turn_number;
