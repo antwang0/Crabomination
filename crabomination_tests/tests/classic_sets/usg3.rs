@@ -506,6 +506,35 @@ fn victimize_reanimates_two_for_one() {
     }
 }
 
+/// Victimize (2020-11-10 rulings): two targets are required, and with one gone
+/// before resolution the sacrifice still happens and the other card returns.
+#[test]
+fn victimize_needs_two_targets_and_survives_losing_one() {
+    let mut g = two_player_game();
+    let fodder = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let a = g.add_card_to_graveyard(0, catalog::okk());
+    let spell = g.add_card_to_hand(0, catalog::victimize());
+    mana(&mut g, 0);
+    let cast = |g: &mut GameState, extra: Vec<Target>| {
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell,
+            target: Some(Target::Permanent(a)),
+            additional_targets: extra,
+            mode: None,
+            x_value: None,
+        })
+    };
+    assert!(cast(&mut g, vec![]).is_err(), "one target is not enough");
+    let b = g.add_card_to_graveyard(0, catalog::wild_dogs());
+    cast(&mut g, vec![Target::Permanent(b)]).expect("cast");
+    let gone = g.players[0].graveyard.iter().position(|c| c.id == a).unwrap();
+    let card = g.players[0].graveyard.remove(gone);
+    g.exile.push(card);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(fodder).is_none(), "still sacrificed");
+    assert!(g.battlefield_find(b).is_some_and(|c| c.tapped), "the other card returns");
+}
+
 /// Ill-Gotten Gains wheels **every** hand into three graveyard picks.
 ///
 /// ⚠ Two halves were the caster's alone. `Value::HandSizeOf` resolved
