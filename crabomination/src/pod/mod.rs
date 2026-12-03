@@ -47443,14 +47443,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-02, Benthic Biomancer (Hanna, Tatyova) loots on any
-        // +1/+1 counter, not only its own adapt: 0xC0FFEE 54→55 turns, 43
-        // +3 actions; 4242 unmoved (bisected against Earthshaker Khenra's
-        // live-power bound, which moves nothing).
+        // Latest: 2026-12-03, CR 603.4 — a step trigger whose intervening
+        // "if" is false no longer goes on the stack (`intervening_if`): 43
+        // 4655→4501 and 4242 2926→2900 actions, winners and turns unmoved.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
             (0xC0FFEE, Some(2), 55, 2645),
-            (43, Some(0), 87, 4655),
-            (4242, Some(1), 60, 2926),
+            (43, Some(0), 87, 4501),
+            (4242, Some(1), 60, 2900),
         ];
         let decks = rofellos_pod(4);
         let t = build_pod_template(&decks);

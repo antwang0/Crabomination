@@ -3878,7 +3878,7 @@ pub fn ennis_debate_moderator() -> CardDefinition {
                     ])),
                 },
             },
-            // Your end step: if one or more cards were put into exile
+            crate::effect::shortcut::intervening_if(// Your end step: if one or more cards were put into exile
             // this turn, +1/+1 counter on Ennis. Uses the exact-printed
             // `Predicate::CardsExiledThisTurnAtLeast` (added in push IX
             // alongside `Player.cards_exiled_this_turn`); previously
@@ -3902,7 +3902,7 @@ pub fn ennis_debate_moderator() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -4903,7 +4903,7 @@ pub fn essenceknit_scholar() -> CardDefinition {
                     definition: std::sync::Arc::new(pest_token()),
                 },
             },
-            // Your end step: if a creature died under your control this
+            crate::effect::shortcut::intervening_if(// Your end step: if a creature died under your control this
             // turn, draw a card.
             TriggeredAbility {
                 event: EventSpec::new(
@@ -4921,7 +4921,7 @@ pub fn essenceknit_scholar() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

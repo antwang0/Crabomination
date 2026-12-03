@@ -27,7 +27,7 @@ pub fn starlit_soothsayer() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::ActivePlayer,
@@ -47,7 +47,7 @@ pub fn starlit_soothsayer() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

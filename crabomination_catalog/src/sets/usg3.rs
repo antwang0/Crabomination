@@ -383,7 +383,7 @@ pub fn thran_turbine() -> CardDefinition {
 pub fn wild_dogs() -> CardDefinition {
     CardDefinition {
         keywords: vec![cycling_two()],
-        triggered_abilities: vec![your_upkeep(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(your_upkeep(Effect::If {
             cond: Predicate::PlayerHasMostLife { who: PlayerRef::HighestLife },
             then: Box::new(Effect::GainControl {
                 what: Selector::This,
@@ -391,7 +391,7 @@ pub fn wild_dogs() -> CardDefinition {
                 duration: Duration::Permanent,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Wild Dogs", cost(&[g()]), vec![CreatureType::Dog], 2, 1)
     }
 }

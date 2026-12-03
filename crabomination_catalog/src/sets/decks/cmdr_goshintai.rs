@@ -234,7 +234,7 @@ pub fn happily_ever_after() -> CardDefinition {
                 },
                 Effect::Draw { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::ONE },
             ])),
-            upkeep_win(Predicate::All(vec![
+            crate::effect::shortcut::intervening_if(upkeep_win(Predicate::All(vec![
                 Predicate::ValueAtLeast(
                     Value::DistinctColorsAmong(Box::new(Selector::EachPermanent(
                         R::ControlledByYou,
@@ -246,7 +246,7 @@ pub fn happily_ever_after() -> CardDefinition {
                     Value::Const(6),
                 ),
                 Predicate::ValueAtLeast(Value::LifeOf(PlayerRef::You), Value::StartingLifeTotal),
-            ])),
+            ]))),
         ],
         ..enchantment("Happily Ever After", cost(&[generic(2), w()]))
     }
@@ -261,12 +261,12 @@ pub fn lilianas_contract() -> CardDefinition {
                 draw(4),
                 Effect::LoseLife { who: Selector::You, amount: Value::Const(4) },
             ])),
-            upkeep_win(Predicate::ValueAtLeast(
+            crate::effect::shortcut::intervening_if(upkeep_win(Predicate::ValueAtLeast(
                 Value::DistinctNamesControlledMatching(
                     R::Creature.and(R::HasCreatureType(CreatureType::Demon)),
                 ),
                 Value::Const(4),
-            )),
+            ))),
         ],
         ..enchantment("Liliana's Contract", cost(&[generic(3), b(), b()]))
     }
@@ -354,12 +354,12 @@ pub fn revel_in_riches() -> CardDefinition {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
                 effect: mint_treasures(1),
             },
-            upkeep_win(Predicate::ValueAtLeast(
+            crate::effect::shortcut::intervening_if(upkeep_win(Predicate::ValueAtLeast(
                 Value::CountOf(Box::new(Selector::EachPermanent(
                     R::HasArtifactSubtype(ArtifactSubtype::Treasure).and(R::ControlledByYou),
                 ))),
                 Value::Const(10),
-            )),
+            ))),
         ],
         ..enchantment("Revel in Riches", cost(&[generic(4), b()]))
     }

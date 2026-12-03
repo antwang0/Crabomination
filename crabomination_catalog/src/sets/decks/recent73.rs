@@ -44,7 +44,7 @@ pub fn serrated_arrows() -> CardDefinition {
         cost: cost(&[generic(4)]),
         card_types: vec![CardType::Artifact],
         enters_with_counters: Some((CounterType::Charge, Value::Const(3))),
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
@@ -62,7 +62,7 @@ pub fn serrated_arrows() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             remove_counter_cost: Some((CounterType::Charge, 1)),

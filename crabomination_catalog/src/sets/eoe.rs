@@ -2397,7 +2397,7 @@ pub fn frontline_war_rager() -> CardDefinition {
         },
         power: 2,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -2411,7 +2411,7 @@ pub fn frontline_war_rager() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -2431,7 +2431,7 @@ pub fn dawnstrike_vanguard() -> CardDefinition {
         power: 4,
         toughness: 5,
         keywords: vec![Keyword::Lifelink],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -2449,7 +2449,7 @@ pub fn dawnstrike_vanguard() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -3504,7 +3504,7 @@ pub fn flight_deck_coordinator() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -3517,7 +3517,7 @@ pub fn flight_deck_coordinator() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -5175,7 +5175,7 @@ pub fn sunstar_chaplain() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -5191,7 +5191,7 @@ pub fn sunstar_chaplain() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
@@ -5264,7 +5264,7 @@ pub fn vaultguard_trooper() -> CardDefinition {
         },
         power: 5,
         toughness: 5,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -5287,7 +5287,7 @@ pub fn vaultguard_trooper() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -5493,7 +5493,7 @@ pub fn sami_ships_engineer() -> CardDefinition {
         },
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
@@ -5507,7 +5507,7 @@ pub fn sami_ships_engineer() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

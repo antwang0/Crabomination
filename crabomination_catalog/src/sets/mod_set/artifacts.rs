@@ -1447,7 +1447,7 @@ pub fn mana_vault() -> CardDefinition {
             ..Default::default()
         }],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::YourControl,
@@ -1468,8 +1468,8 @@ pub fn mana_vault() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Draw),
                     EventScope::YourControl,
@@ -1485,7 +1485,7 @@ pub fn mana_vault() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

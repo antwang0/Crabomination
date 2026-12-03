@@ -1989,7 +1989,7 @@ pub fn shape_stealer() -> CardDefinition {
 pub fn sokenzan_renegade() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Bushido(1)],
-        triggered_abilities: vec![on_upkeep(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_upkeep(Effect::If {
             cond: Predicate::AnOpponentHasMoreCardsInHand,
             then: Box::new(Effect::GainControl {
                 what: Selector::This,
@@ -1997,7 +1997,7 @@ pub fn sokenzan_renegade() -> CardDefinition {
                 duration: Duration::Permanent,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature(
             "Sokenzan Renegade",
             cost(&[generic(2), r()]),

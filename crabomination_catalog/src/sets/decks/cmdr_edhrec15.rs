@@ -3398,7 +3398,7 @@ pub fn titania_voice_of_gaea() -> CardDefinition {
                 event: EventSpec::new(EventKind::LandPutIntoGraveyard, EventScope::YourControl).once_per_batch(),
                 effect: gain(2),
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 // CR 603.4 — intervening "if": checked on trigger and again
                 // on resolution; the meld itself re-checks own-and-control.
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl)
@@ -3412,7 +3412,7 @@ pub fn titania_voice_of_gaea() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..legend("Titania, Voice of Gaea", cost(&[generic(1), g(), g()]), vec![CreatureType::Elemental], 3, 4)
     }

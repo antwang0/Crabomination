@@ -1149,7 +1149,7 @@ pub fn raphael_fiendish_savior() -> CardDefinition {
                 scale_by_counters_on_self: None,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(crate::game::types::TurnStep::End), EventScope::AnyPlayer)
                 .with_filter(fed.clone()),
             effect: Effect::If {
@@ -1157,7 +1157,7 @@ pub fn raphael_fiendish_savior() -> CardDefinition {
                 then: Box::new(Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(devil()) }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..legend(
             "Raphael, Fiendish Savior",
             cost(&[generic(3), b(), r()]),

@@ -690,7 +690,7 @@ pub fn shortcut_to_mushrooms() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
             etb(Effect::RingTempts { who: PlayerRef::You }),
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(revolt.clone()),
                 effect: Effect::If {
                     cond: revolt,
@@ -701,7 +701,7 @@ pub fn shortcut_to_mushrooms() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -979,7 +979,7 @@ pub fn marit_lages_slumber() -> CardDefinition {
                     .with_filter(Predicate::Any(vec![Predicate::TriggerSourceIsSelf, trigger_is(R::IsSnow)])),
                 effect: Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl).with_filter(ten_snow.clone()),
                 effect: Effect::If {
                     cond: ten_snow,
@@ -993,7 +993,7 @@ pub fn marit_lages_slumber() -> CardDefinition {
                     ])),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -1491,14 +1491,14 @@ pub fn lucky_the_pizza_dog() -> CardDefinition {
                     definition: Arc::new(crabomination_base::tokens::food_token()),
                 },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer).with_filter(gained.clone()),
                 effect: Effect::If {
                     cond: gained,
                     then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..legend("Lucky the Pizza Dog", vec![CreatureType::Dog], 2, 2)
     }

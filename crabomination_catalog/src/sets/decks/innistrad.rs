@@ -1562,7 +1562,7 @@ pub fn catapult_fodder() -> CardDefinition {
         },
         power: 1,
         toughness: 5,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
@@ -1581,7 +1581,7 @@ pub fn catapult_fodder() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         back_face: Some(Box::new(captain)),
         ..Default::default()
     }

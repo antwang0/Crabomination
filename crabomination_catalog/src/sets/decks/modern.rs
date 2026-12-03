@@ -4102,7 +4102,7 @@ pub fn dragonmaster_outcast() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
@@ -4121,7 +4121,7 @@ pub fn dragonmaster_outcast() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -24584,7 +24584,7 @@ pub fn chance_encounter() -> CardDefinition {
                     amount: Value::Const(1),
                 },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::YourControl,
@@ -24602,7 +24602,7 @@ pub fn chance_encounter() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -33723,7 +33723,7 @@ pub fn growing_rites_of_itlimoc() -> CardDefinition {
     ..Default::default()
 })),
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(crate::game::types::TurnStep::End),
                     EventScope::YourControl,
@@ -33741,7 +33741,7 @@ pub fn growing_rites_of_itlimoc() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         back_face: Some(Box::new(itlimoc)),
         ..Default::default()
@@ -51434,7 +51434,7 @@ pub fn simic_ascendancy() -> CardDefinition {
                     amount: Value::TriggerEventAmount,
                 },
             },
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::YourControl,
@@ -51452,7 +51452,7 @@ pub fn simic_ascendancy() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
@@ -65691,7 +65691,7 @@ pub fn chevill_bane_of_monsters() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                     EventScope::YourControl,
@@ -65713,7 +65713,7 @@ pub fn chevill_bane_of_monsters() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
                     Predicate::EntityMatches {

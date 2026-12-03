@@ -575,7 +575,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     (3, 0x903_0001, Some(0), 1708, 237, 50),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
-    (4, 0x903_0002, Some(2), 3911, 455, 77),
+    // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
+    // step trigger whose CR 603.4 intervening "if" is false no longer goes on
+    // the stack (`shortcut::intervening_if`), so fewer priority passes.
+    (4, 0x903_0002, Some(2), 3845, 455, 77),
 ];
 
 #[test]

@@ -81,7 +81,7 @@ pub fn peace_in_our_time() -> CardDefinition {
                     ])),
                 },
             },
-            // CR 603.4 — intervening "if": checked as it triggers and again
+            crate::effect::shortcut::intervening_if(// CR 603.4 — intervening "if": checked as it triggers and again
             // as it resolves.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl)
@@ -91,7 +91,7 @@ pub fn peace_in_our_time() -> CardDefinition {
                     then: Box::new(Effect::WinGame { who: PlayerRef::You }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

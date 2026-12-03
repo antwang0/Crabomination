@@ -48,7 +48,7 @@ pub fn biovisionary() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Human, CreatureType::Wizard]),
         power: 2,
         toughness: 3,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::AnyPlayer,
@@ -67,7 +67,7 @@ pub fn biovisionary() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

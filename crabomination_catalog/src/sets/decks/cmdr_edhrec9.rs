@@ -1663,7 +1663,7 @@ pub fn riders_of_the_mark() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Haste],
         affinity_filter: Some(R::HasCreatureType(CreatureType::Human).and(R::ControlledByYou)),
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                 .with_filter(Predicate::SourceAttackedThisTurn),
             effect: Effect::If {
@@ -1678,7 +1678,7 @@ pub fn riders_of_the_mark() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..creature("Riders of the Mark", cost(&[generic(6), r()]), vec![CreatureType::Human, CreatureType::Knight], 7, 4)
     }
 }

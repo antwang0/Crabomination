@@ -1719,7 +1719,7 @@ pub fn eshki_dragonclaw() -> CardDefinition {
             Keyword::Trample,
             Keyword::Ward(WardCost::generic(1)),
         ],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
@@ -1748,7 +1748,7 @@ pub fn eshki_dragonclaw() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }
