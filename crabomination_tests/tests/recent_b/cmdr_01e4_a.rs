@@ -4076,3 +4076,28 @@ fn farrels_mantle_trades_combat_damage_for_a_shot() {
     assert!(g.battlefield_find(wall).is_none(), "4 damage killed the Hill Giant");
     assert_eq!(g.players[1].life, life, "no combat damage assigned");
 }
+
+/// CR 115.1 — Turtle Tracks: "any number of target players" each search for a
+/// basic land; an untargeted seat gets nothing, and the bot's fill names only
+/// its own seat (a land for an opponent is a gift).
+#[test]
+fn turtle_tracks_ramps_each_targeted_player_only() {
+    let mut g = pod(3);
+    let tracks = g.add_card_to_hand(0, catalog::turtle_tracks());
+    let lands = |g: &GameState, seat: usize| {
+        g.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count()
+    };
+    let (fill, extra) = g.auto_targets_for_effect_all_slots(&catalog::turtle_tracks().effect, 0, None);
+    assert_eq!((fill, extra), (Some(Target::Player(0)), vec![]), "the bot ramps only itself");
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: tracks,
+        target: Some(Target::Player(0)),
+        additional_targets: vec![Target::Player(2)],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast at two players");
+    drain_stack(&mut g);
+    assert_eq!((lands(&g, 0), lands(&g, 1), lands(&g, 2)), (1, 0, 1));
+}

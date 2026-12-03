@@ -6570,17 +6570,22 @@ pub fn magma_pummeler() -> CardDefinition {
 }
 
 /// Turtle Tracks — {2}{G} sorcery. Any number of target players may each
-/// search for a basic land and put it onto the battlefield. (Only you search:
-/// the caster targets themselves — INCOMPLETE_CARDS.)
+/// search for a basic land and put it onto the battlefield under their
+/// control (CR 115.1: up to eight player slots, a pod's most seats).
 pub fn turtle_tracks() -> CardDefinition {
     spell(
         "Turtle Tracks",
         cost(&[generic(2), g()]),
         CardType::Sorcery,
-        Effect::Search {
-            who: PlayerRef::You,
-            filter: R::IsBasicLand,
-            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+        Effect::ApplyToTargets {
+            max_targets: 8,
+            min_targets: 0,
+            filter: R::Player,
+            effect: Box::new(Effect::Search {
+                who: PlayerRef::Target(0),
+                filter: R::IsBasicLand,
+                to: ZoneDest::Battlefield { controller: PlayerRef::Target(0), tapped: false },
+            }),
         },
     )
 }

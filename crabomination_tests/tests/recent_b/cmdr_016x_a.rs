@@ -2392,3 +2392,28 @@ fn frostwalk_bastion_becomes_an_artifact_creature_land() {
     use crabomination::card::CardType;
     assert!(c.card_types().contains(&CardType::Artifact) && c.card_types().contains(&CardType::Land));
 }
+
+/// CR 115.1 — Curse of Surveillance: "any number of target players other than
+/// that player" draw per Curse on the enchanted player. The bot's fill names
+/// its own seat only, and a Curse on its own controller names nobody (the
+/// enchanted player is no legal target).
+#[test]
+fn curse_of_surveillance_draws_for_targets_other_than_the_cursed() {
+    let mut g = pod(3);
+    curse_on(&mut g, 0, catalog::curse_of_surveillance(), 1);
+    curse_on(&mut g, 0, catalog::curse_of_thirst(), 1);
+    let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
+    pass_to(&mut g, TurnStep::Upkeep);
+    assert_eq!(g.active_player_idx, 1);
+    drain_stack(&mut g);
+    let drawn: Vec<usize> = g.players.iter().zip(&hands).map(|(p, h)| p.hand.len() - h).collect();
+    assert_eq!(drawn, vec![2, 0, 0], "two Curses: the controller draws two");
+
+    let mut g = pod(3);
+    curse_on(&mut g, 1, catalog::curse_of_surveillance(), 1);
+    let hands: Vec<usize> = g.players.iter().map(|p| p.hand.len()).collect();
+    pass_to(&mut g, TurnStep::Upkeep);
+    drain_stack(&mut g);
+    let drawn: Vec<usize> = g.players.iter().zip(&hands).map(|(p, h)| p.hand.len() - h).collect();
+    assert_eq!(drawn, vec![0, 0, 0], "cursing yourself names no one the bot would feed");
+}

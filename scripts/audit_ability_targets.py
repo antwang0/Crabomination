@@ -53,7 +53,6 @@ REVIEWED = {
     ("Oath of Druids", "triggered"): "C: OathCatchUp checks 'an opponent with more' (CR 115 player choice)",
     ("Oath of Lieges", "triggered"): "C: OathCatchUp checks 'an opponent with more'",
     ("Witch Hunt", "triggered"): "target opponent chosen at random: RandomOpponent",
-    ("Curse of Surveillance", "triggered"): "INCOMPLETE_CARDS: 'any number of target players' collapsed",
     ("Quicksmith Rebel", "triggered"): "'target artifact you control': ChoosePermanentForSource (your own)",
     ("Quicksmith Spy", "triggered"): "'target artifact you control': ChoosePermanentForSource (your own)",
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",
@@ -78,7 +77,6 @@ REVIEWED = {
     ("Paradoxical Outcome", "spell"): "'any number of target … you control': all of yours (approximation)",
     ("Peek", "spell"): "'look at target player's hand' — the look is informational only",
     ("Settle the Wreckage", "spell"): "the attackers are all one player's (CR 506.2); the player isn't targeted",
-    ("Turtle Tracks", "spell"): "'any number of target players may each search': you only (approximation)",
     ("Darkpact", "spell"): "ante",
     # Unseated (whole-catalog run).
     ("Rag Dealer", "activated"): G,
