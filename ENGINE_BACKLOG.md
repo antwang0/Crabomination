@@ -660,12 +660,13 @@ most-seated cards (`scripts/rulings.py`; the earlier passes had read four), then
 - Read clean in the rulings pass: Jeska's Will / Deflecting Swat / Fierce Guardianship ("any commander"), Exotic Orchard
   / Fellwar Stone (opponents' Orchards one level down), Urza's Saga's {0}/{1} cost, Esper Sentinel, Mana Drain,
   Assassin's Trophy, Swan Song, Land Tax, Emeria, War Room.
-- OPEN — **slow lock, not a rules defect**: `--pod-random` seed 30530, 4 seats, game 538 (decks in the sweep log): two
+- **Slow lock, not a rules defect**: `--pod-random` seed 30530, 4 seats, game 538 (decks in the sweep log): two
   surviving seats each control Herald of Eternal Dawn ("you can't lose … your opponents can't win"), libraries empty,
   p0 at −2.9 M life, 89 Avacyn copies and 243 Angels. Neither seat can ever win while both Heralds stay; the board grows
   toward the board cap at a few ms an action and more (layers in SBA, PERF's fifteenth candidate). The turn watch's
   life clamp is positive-only (`fingerprint_head`), but clamping −2.9 M alone wouldn't settle a growing board.
-  Candidate: a "no seat can win" stop when every living seat is under another living seat's "opponents can't win".
+  ✅ Bounded: `pod::no_win` — every living seat can't lose (so none can win) for 30 consecutive turns spends the pod
+  budget (ActionCap, undecided). Pod loop only.
 
 ## The Commander NEXT's lines as `modern_decks` (twenty-ninth run) found them (moved verbatim, 2026-12-03)
 
