@@ -3150,8 +3150,8 @@ Helix, Turtle Tracks, Curse of Surveillance. `release`, 4-core Xeon @ 2.10 GHz, 
 wall             scripts/bench_ab.py base tip 16: median 285.5 vs 289.6 games/s, paired B/A median +2.59 %
                  (mean +3.27 %, sd 8.19) — noise, no regression
 cube             --a gang --b gang --games 200 --decks cube: 1,598 decided + 2 draws, identical to the base
-pods             --pod-random 30360..30400 x 2..8 x 1,000 (35,000 games): 0 panics, 0 stalls, 25 undecided (17 draws,
-                 6 board caps, 2 action caps); blocks 5-6 / 11-39 / 17-35 / 30-52 / 39-47 / 53-87 / 74-108 s by seats
+pods             --pod-random 30360..30420 x 2..8 x 1,000 (49,000 games): 0 panics, 0 stalls, 33 undecided (22 draws,
+                 9 board caps, 2 action caps); blocks 5-6 / 11-39 / 17-35 / 30-52 / 39-47 / 53-87 / 74-108 s by seats
 Ygra game        --seats 2 --pod-decks 4068,322 --seed 30240 --first 63: 23.1 s -> 14.9 s, 2,384 actions both
 suite            29,935 / 0 / 14 (CRAB_ANSWER_LOG=strict, precon pod test excluded), 491 s
 clippy           --workspace --exclude crabomination_client --all-targets -j 3: 0 warnings, 86 min (at 13c842081)
