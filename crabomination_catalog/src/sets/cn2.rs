@@ -639,17 +639,26 @@ pub fn selvala_heart_of_the_wilds() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature
-                        .and(R::OtherThanSource)
-                        .and(R::HasGreatestPowerAmongAllCreatures),
+                    filter: R::Creature.and(R::OtherThanSource),
                 }),
-            effect: Effect::MayDoBy {
-                who: PlayerRef::Triggerer,
-                description: "Draw a card".to_string(),
-                body: Box::new(Effect::Draw {
-                    who: Selector::Player(PlayerRef::Triggerer),
-                    amount: Value::ONE,
+            // "may draw a card if its power is greater …" is checked as the
+            // ability resolves, not as it triggers (2016-08-23 ruling).
+            // ⚠ `HasGreatestPowerAmongAllCreatures` lets a tie through; the
+            // ruling's tie draws nothing.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::HasGreatestPowerAmongAllCreatures,
+                },
+                then: Box::new(Effect::MayDoBy {
+                    who: PlayerRef::Triggerer,
+                    description: "Draw a card".to_string(),
+                    body: Box::new(Effect::Draw {
+                        who: Selector::Player(PlayerRef::Triggerer),
+                        amount: Value::ONE,
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         activated_abilities: vec![ActivatedAbility {

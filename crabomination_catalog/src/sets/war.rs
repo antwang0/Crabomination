@@ -5927,6 +5927,8 @@ pub fn bolass_citadel() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::Nonland, 10)),
+            // The Citadel may be one of the ten (2019-05-03 ruling).
+            sac_other_may_be_source: true,
             effect: Effect::LoseLife {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::Const(10),

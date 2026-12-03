@@ -4516,7 +4516,16 @@ pub fn craterhoof_behemoth() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ForEach {
+            // "gain trample and get +X/+X" (Oracle).
+            effect: Effect::Seq(vec![
+                Effect::GrantKeyword {
+                    what: Selector::EachPermanent(
+                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                    ),
+                    keyword: Keyword::Trample,
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::ForEach {
                 selector: Selector::EachPermanent(
                     SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ),
@@ -4531,6 +4540,7 @@ pub fn craterhoof_behemoth() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 }),
             },
+            ]),
         }],
         ..Default::default()
     }
@@ -9692,10 +9702,8 @@ pub fn birgi_god_of_storytelling() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
-            effect: Effect::AddMana {
-                who: PlayerRef::You,
-                pool: ManaPayload::Colors(vec![Color::Red]),
-            },
+            // "you don't lose this mana as steps and phases end".
+            effect: Effect::AddManaKeptThisTurn { who: PlayerRef::You, colors: vec![Color::Red] },
         }],
         back_face: Some(Box::new(harnfel)),
         ..Default::default()
