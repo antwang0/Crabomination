@@ -665,3 +665,43 @@ fn urzas_incubator_discounts_every_player() {
     g.players[1].mana_pool.add_colorless(1);
     cast(&mut g, giant, None).expect("Hill Giant for {1}{R}");
 }
+
+// ── The rulings pass over pod seat ranks 851-1050 ───────────────────────────
+
+/// Veil of Summer has no life-gain lock: an opponent still gains life after it.
+#[test]
+fn veil_of_summer_does_not_stop_lifegain() {
+    let mut g = main_phase();
+    let veil = g.add_card_to_hand(0, catalog::veil_of_summer());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    cast(&mut g, veil, None).expect("Veil of Summer");
+    drain_stack(&mut g);
+    assert!(!g.players[1].cannot_gain_life_this_turn);
+}
+
+/// Suture Priest: "you MAY have that player lose 1 life" — declined, no loss.
+#[test]
+fn suture_priest_life_loss_is_optional() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::suture_priest());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: bear }]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 20);
+}
+
+/// Kaya's Ghostform: "When enchanted permanent dies" — a planeswalker that
+/// dies comes back too.
+#[test]
+fn kayas_ghostform_returns_a_planeswalker() {
+    let mut g = main_phase();
+    let jace = g.add_card_to_battlefield(0, catalog::jace_beleren());
+    let form = g.add_card_to_battlefield(0, catalog::kayas_ghostform());
+    g.battlefield_find_mut(form).unwrap().attached_to = Some(jace);
+    let mut ev = Vec::new();
+    g.destroy_permanent(jace, false, &mut ev);
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Jace Beleren"), "returned");
+}

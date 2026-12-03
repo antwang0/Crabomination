@@ -1693,9 +1693,6 @@ pub fn veil_of_summer() -> CardDefinition {
                 who: Selector::You,
                 colors: vec![Color::Blue, Color::Black],
             },
-            Effect::LifeGainLockThisTurn {
-                who: Selector::Player(PlayerRef::EachOpponent),
-            },
         ]),
         ..Default::default()
     }

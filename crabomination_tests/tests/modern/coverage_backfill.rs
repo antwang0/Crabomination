@@ -1204,6 +1204,8 @@ fn essence_warden_is_a_green_soul_warden() {
 fn suture_priest_drains_opponent_on_their_creature_etb() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::suture_priest());
+    // "you may have that player lose 1 life" — accepted.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     let bear = g.add_card_to_hand(1, catalog::grizzly_bears());
     g.players[1].mana_pool.add(Color::Green, 1);
     g.players[1].mana_pool.add_colorless(1);
