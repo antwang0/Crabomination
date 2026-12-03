@@ -28217,8 +28217,12 @@ impl GameState {
                     include_library = ok;
                     // CR 701.23 — `p` searched their library this turn (Archive
                     // Trap) and the search itself is an event (Ob Nixilis).
-                    // Panglacial Wurm — cast before anything is found.
-                    if ok {
+                    // Panglacial Wurm — cast before anything is found. Another
+                    // seat searching `p`'s library (Bribery) is no one searching
+                    // "their library" (Archivist of Oghma, 2022-06-10 ruling).
+                    let own_search = picker_ref
+                        .is_none_or(|pr| self.resolve_player(pr, ctx).is_none_or(|q| q == p));
+                    if ok && own_search {
                         self.note_library_searched(p, ctx, events);
                     }
                 }
