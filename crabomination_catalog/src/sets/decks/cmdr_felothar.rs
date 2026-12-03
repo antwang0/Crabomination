@@ -453,8 +453,8 @@ pub fn rampart_architect() -> CardDefinition {
     }
 }
 
-/// Reunion of the House — creature cards with total power 10 or less back
-/// from your graveyard; exile it.
+/// Reunion of the House — any number of target creature cards with total
+/// power 10 or less from your graveyard to the battlefield; exile it.
 pub fn reunion_of_the_house() -> CardDefinition {
     CardDefinition {
         exile_on_resolve: true,
@@ -462,7 +462,7 @@ pub fn reunion_of_the_house() -> CardDefinition {
             "Reunion of the House",
             cost(&[generic(5), w(), w()]),
             CardType::Sorcery,
-            Effect::ReturnGraveyardCreaturesUpToTotalPower { max_total: Value::Const(10) },
+            crate::effect::shortcut::return_targets_total_power(10),
         )
     }
 }

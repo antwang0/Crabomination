@@ -829,3 +829,43 @@ fn promise_of_bunrei_pays_off_once_for_two_deaths() {
     assert!(g.battlefield_find(promise).is_none());
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Spirit").count(), 4, "four, not eight");
 }
+
+/// CR 115.1 — Iname, Life Aspect: exiling it returns any number of *target*
+/// Spirit cards from your graveyard; the opponent's Spirit is no legal target
+/// and a non-Spirit stays.
+#[test]
+fn iname_life_aspect_returns_target_spirits() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let iname = g.add_card_to_battlefield(0, catalog::iname_life_aspect());
+    let spirits = [g.add_card_to_graveyard(0, catalog::kami_of_ancient_law()), g.add_card_to_graveyard(0, catalog::gibbering_kami())];
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_graveyard(1, catalog::kami_of_ancient_law());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let events = g.remove_to_graveyard_with_triggers(iname);
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    let in_hand = |g: &GameState, id| g.players[0].hand.iter().any(|c| c.id == id);
+    assert!(spirits.iter().all(|&s| in_hand(&g, s)), "both Spirits returned");
+    assert!(!in_hand(&g, bear) && g.players[1].graveyard.iter().any(|c| c.id == theirs));
+    assert!(g.exile.iter().any(|c| c.id == iname), "Iname was exiled");
+}
+
+/// CR 903.9a with the 2021-06-18 ruling — an Iname its owner sent to the
+/// command zone can't be exiled, so "if you do" returns nothing; the bot
+/// takes the "may" when it can.
+#[test]
+fn iname_as_a_commander_sent_home_returns_nothing() {
+    let mut g = two_player_game();
+    let iname = g.seat_commanders(0, vec![catalog::iname_life_aspect()])[0];
+    let pos = g.players[0].command.iter().position(|c| c.id == iname).unwrap();
+    let card = g.players[0].command.remove(pos);
+    g.battlefield.push(card);
+    let spirit = g.add_card_to_graveyard(0, catalog::kami_of_ancient_law());
+    let events = g.remove_to_graveyard_with_triggers(iname);
+    assert!(crabomination::server::bot::optional_trigger_beneficial(&g, iname, "Exile Iname to return your Spirit cards"));
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.players[0].command.iter().any(|c| c.id == iname), "home in the command zone");
+    assert!(!g.players[0].hand.iter().any(|c| c.id == spirit), "no exile, so no return");
+}
