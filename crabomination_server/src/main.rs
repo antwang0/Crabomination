@@ -19,6 +19,14 @@
 //! - `CRAB_DECK` / `CRAB_BOT_DECK` — Arena/MTGO decklists for seat 0 / seat 1 of
 //!   demo-format matches (Modern construction checked at boot); unset seats keep
 //!   the stock decks.
+//! - `CRAB_SERVER_BOTS=0` — lobby mode: the server runs no bots itself; every
+//!   bot seat runs on a player's client (the host's unless another member
+//!   volunteers, `ClientMsg::ConfigureBot`). Saves the server's CPU.
+//! - `CRAB_VOLUNTEER_BOTS=0` — lobby mode: players may not run bot seats on their
+//!   own machines. A volunteer sees the bot's hand and answers for it, so this
+//!   is the switch for tables that don't trust each other.
+//! - `CRAB_REMOTE_BOT_TIMEOUT_SECS` — how long a volunteer's client may think
+//!   about one bot move before the server decides it (default 60).
 
 use std::env;
 use std::io;
@@ -137,6 +145,11 @@ fn main() {
                 }
             },
         };
+        let bots = crabomination::server::lobby::BotPolicy::from_env();
+        eprintln!(
+            "lobby bot seats: server runs them={}, players may run them={}",
+            bots.server, bots.volunteers
+        );
         run_lobby_server(&listener, ws_listener, &slots);
     } else if bot_mode {
         loop {

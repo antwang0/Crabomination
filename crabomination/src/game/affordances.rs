@@ -545,6 +545,47 @@ impl GameState {
         out
     }
 
+    /// `(graveyard card, ability index)` for each `from_graveyard` activated
+    /// ability (printed, then `graveyard_granted_abilities` at the indices
+    /// `activate_ability` resolves) `seat` could activate right now, by the
+    /// same dry run as [`activatable_abilities_on`]. Mana abilities are
+    /// skipped. Bug fix 2026-12-02: nothing surfaced these, so a human could
+    /// never activate unearth or Grim Repriser's return from the client.
+    ///
+    /// [`activatable_abilities_on`]: Self::activatable_abilities_on
+    fn activatable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<(CardId, usize)> {
+        let probes: Vec<(CardId, usize, Option<crate::effect::Effect>)> = self.players[seat]
+            .graveyard
+            .iter()
+            .flat_map(|card| {
+                let granted = self.graveyard_granted_abilities(seat, card);
+                card.definition
+                    .activated_abilities
+                    .iter()
+                    .chain(granted.iter())
+                    .enumerate()
+                    .filter(|(_, a)| a.from_graveyard && !is_mana_ability_effect(&a.effect))
+                    .map(|(i, a)| (card.id, i, a.effect.requires_target().then(|| a.effect.clone())))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        probes
+            .into_iter()
+            .filter(|(id, i, targeted)| {
+                let target = targeted.as_ref().and_then(|eff| self.auto_targets_for_effect_all_slots(eff, seat, None).0);
+                Self::would_accept_on(template, GameAction::ActivateAbility {
+                    card_id: *id,
+                    ability_index: *i,
+                    target,
+                    additional_targets: Vec::new(),
+                    x_value: None,
+                    mode: None,
+                })
+            })
+            .map(|(id, i, _)| (id, i))
+            .collect()
+    }
+
     /// `(planeswalker, loyalty ability index)` for each loyalty ability
     /// `seat` could activate right now — its main phase on an empty stack,
     /// an activation left this turn, the loyalty to pay (CR 606.3) — by the
@@ -1879,6 +1920,7 @@ impl GameState {
             activatable_permanents,
             activatable_abilities,
             activatable_loyalty: self.activatable_loyalty_on(&template, seat),
+            activatable_graveyard: self.activatable_graveyard_on(&template, seat),
             hand_activatable: self.hand_activatable_cards(seat),
             morphable: self.morphable_hand_cards_on(&template, seat),
             turn_up_able: self.turn_up_able_permanents_on(&template, seat),
@@ -1891,7 +1933,65 @@ impl GameState {
             prototypable: self.prototypable_hand_cards_on(&template, seat),
             spliceable: self.spliceable_hand_cards_on(&template, seat),
             castable_command: self.castable_command_on(&template, seat),
+            castable_graveyard: self.castable_graveyard_on(&template, seat),
         }
+    }
+
+    /// `seat`'s graveyard cards that a graveyard cast would be accepted for
+    /// right now, as the client sends it: Flashback (printed, jump-start,
+    /// granted), Mayhem, Harmonize with no creature tapped, Disturb, Escape
+    /// with the first N other graveyard cards as fodder, Retrace. Targets are
+    /// auto-picked as in [`castable_hand_cards_on`]. Only the route the card
+    /// actually has is probed, so a graveyard with no such card costs no
+    /// dry-run.
+    ///
+    /// [`castable_hand_cards_on`]: Self::castable_hand_cards_on
+    fn castable_graveyard_on(&self, template: &GameState, seat: usize) -> Vec<CardId> {
+        use crate::card::Keyword;
+        let gy = &self.players[seat].graveyard;
+        let mut out = Vec::new();
+        for card in gy.iter() {
+            let def = &card.definition;
+            let eff = &def.effect;
+            let (target, additional_targets) = if eff.requires_target() {
+                self.auto_targets_for_effect_all_slots(eff, seat, None)
+            } else {
+                (None, Vec::new())
+            };
+            let id = card.id;
+            let flashback = def.has_flashback().is_some()
+                || self.effective_jump_start(card, seat)
+                || def.keywords.contains(&Keyword::GraveyardCast)
+                || self.graveyard_flashback_grant(seat, card).is_some();
+            let mayhem = self.effective_mayhem_cost(seat, card).is_some()
+                && self.players[seat].discarded_this_turn.contains(&id);
+            let action = if flashback {
+                GameAction::CastFlashback { card_id: id, target, additional_targets, mode: None, x_value: None }
+            } else if mayhem {
+                GameAction::CastMayhem { card_id: id, target, additional_targets, mode: None, x_value: None }
+            } else if def.harmonize_cost().is_some() {
+                GameAction::CastHarmonize {
+                    card_id: id, tap_creature: None, target, additional_targets, mode: None, x_value: None,
+                }
+            } else if def.keywords.iter().any(|k| matches!(k, Keyword::Disturb(_))) {
+                GameAction::CastDisturb { card_id: id, target, additional_targets }
+            } else if let Some((_, n)) = self.effective_escape(card, seat) {
+                let exile_cards: Vec<CardId> =
+                    gy.iter().map(|c| c.id).filter(|c| *c != id).take(n as usize).collect();
+                if exile_cards.len() < n as usize {
+                    continue;
+                }
+                GameAction::CastEscape { card_id: id, exile_cards, target, additional_targets, mode: None, x_value: None }
+            } else if self.effective_retrace(card, seat) {
+                GameAction::CastRetrace { card_id: id, target, additional_targets, mode: None, x_value: None }
+            } else {
+                continue;
+            };
+            if Self::would_accept_on(template, action) {
+                out.push(id);
+            }
+        }
+        out
     }
 
     /// CR 903.8 — `seat`'s commanders that `CastFromCommandZone` (regular

@@ -92,9 +92,12 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool) -> Box<dyn cra
     };
     let cfg = crabomination::server::MctsConfig {
         iterations: 256,
-        horizon_turns: 3,
+        horizon_turns: env_num("CRAB_BOT_HORIZON").unwrap_or(3),
         weights,
         search_threads: bot_search_threads(),
+        menu_threads: bot_menu_threads(),
+        deadline_ms: env_num("CRAB_BOT_DEADLINE_MS").unwrap_or(BOT_DEADLINE_MS),
+        stop_margin: std::env::var("CRAB_BOT_STOP_MARGIN").ok().and_then(|v| v.parse().ok()).unwrap_or(BOT_STOP_MARGIN),
         menu_windows,
         policy_slot,
         ..crabomination::server::MctsConfig::default()
@@ -160,7 +163,7 @@ pub(super) fn load_table_net_once() -> bool {
 /// Load the policy net — the menu search's priors — into the candidate
 /// slot, once per process; whether it is there. Missing or bad: announced,
 /// and the bot keeps the six-cast search.
-pub(super) fn load_policy_net_once() -> bool {
+pub(crate) fn load_policy_net_once() -> bool {
     use crabomination::server::net_eval;
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
@@ -186,7 +189,7 @@ pub(super) fn load_policy_net_once() -> bool {
 /// Missing file: the material leaf, announced. Bad file: announced and
 /// the material leaf — a game must still start, unlike the server, whose
 /// boot refuses a bad net because it advertises the bot's strength.
-pub(super) fn load_champion_once() {
+pub(crate) fn load_champion_once() {
     use crabomination::server::net_eval;
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -236,6 +239,30 @@ pub(super) fn load_fra_net_once() -> bool {
 /// frame the human is looking at; capped at 4 because the budget is 256
 /// rollouts and splitting it further leaves each worker's UCB1 allocating on
 /// too few samples of its own.
+/// A numeric environment override.
+fn env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
+    std::env::var(name).ok().and_then(|v| v.parse().ok())
+}
+
+/// The bot's per-decision time cap, `CRAB_BOT_DEADLINE_MS` (0 = none). The
+/// search stops at its next halving-round or rollout boundary past it, so a
+/// busy board can't stall a move for seconds (2026-12-01).
+const BOT_DEADLINE_MS: u32 = 2_000;
+
+/// `MctsConfig::stop_margin` for the client (`CRAB_BOT_STOP_MARGIN`, 0 =
+/// off): a lopsided decision stops early. Gated value: see the 2026-12-01
+/// speed notes in TODO.md.
+const BOT_STOP_MARGIN: f64 = 0.0;
+
+/// Workers for the menu search's halving rounds: the machine less two
+/// (Bevy's task and render pools), up to 12. Splitting a round's
+/// independent rollouts changes nothing about the search, so the cap below
+/// (which is about root-parallel UCB1's allocation) does not apply.
+pub(super) fn bot_menu_threads() -> usize {
+    env_num("CRAB_BOT_MENU_THREADS")
+        .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get().saturating_sub(2).clamp(1, 12)).unwrap_or(1))
+}
+
 pub(super) fn bot_search_threads() -> usize {
     std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 4)).unwrap_or(1)
 }

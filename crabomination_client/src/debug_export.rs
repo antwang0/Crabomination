@@ -341,6 +341,8 @@ mod tests {
             legal_block_targets: vec![],
             attack_bands: vec![],
             castable_command: vec![],
+            castable_graveyard: vec![],
+            activatable_graveyard: vec![],
         }
     }
 

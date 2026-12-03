@@ -1,0 +1,28 @@
+// W/G sealed deck from fra_sealed.txt: fra_sealed_deck.txt with Sureshot Sower -> Fateshaper Aspirant (2026-11-17).
+// (2026-10-23). 23 spells + Keeper, 16 lands.
+1 Guiding Hydra
+1 Liliana the Faultless
+1 Emergency Phytomedic
+1 Campus Crier
+1 Carnivorous Cultivator
+1 Marwyn, the Preserver
+1 Predictive Preparations
+1 Repurposed Enforcer
+1 Something Worth Saving
+1 Fateshaper Aspirant
+1 Tomik, Orzhov Lawmage
+1 Unflinching Hortimancer
+1 Tam's Resistance
+1 Vigorbloom Charm
+1 Budding Insurgent
+1 Graft Surgeon
+1 Greenhouse Propagator
+1 Keeper of the Quiet Hour
+1 Bestial Incursion
+1 Blossom-Blessed Angel
+1 Thalia, the Survivor
+1 Saheeli, Consul of Oversight
+1 Way of the Wildspeaker
+1 Wrecking Gecko
+9 Plains
+7 Forest

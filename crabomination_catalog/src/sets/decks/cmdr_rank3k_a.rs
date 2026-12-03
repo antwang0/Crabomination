@@ -288,7 +288,7 @@ pub fn havoc_jester() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentSacrificed, EventScope::YourControl),
-            effect: Effect::DealDamage { to: target_filtered(R::Any), amount: Value::ONE },
+            effect: Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::ONE },
         }],
         ..creature("Havoc Jester", cost(&[generic(4), r()]), vec![CreatureType::Devil], 5, 5)
     }

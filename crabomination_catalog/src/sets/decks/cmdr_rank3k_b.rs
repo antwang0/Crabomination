@@ -660,7 +660,7 @@ pub fn spider_man_new_champion() -> CardDefinition {
         keywords: vec![Keyword::Reach],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DiscardedOneOrMore, EventScope::YourControl),
-            effect: Effect::DealDamage { to: target_filtered(R::Any), amount: Value::TriggerEventAmount },
+            effect: Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::TriggerEventAmount },
         }],
         ..legend(
             "Spider-Man, New Champion",

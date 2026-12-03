@@ -1,10 +1,13 @@
 //! Card art: the images a catalog needs, their names on disk, and — native
 //! only — downloading them from Scryfall into an asset directory's `cards/`.
 //!
-//! The client runs this as its launch prefetch (`crabomination_client`'s
-//! `scryfall` module keeps the Bevy half: the placeholder reader and the hot
-//! reload); `fill_art` runs it to fill the asset dir a browser bundle is
-//! served from, since the browser cannot download or cache art itself.
+//! The client runs [`serve_requested_images`], which downloads only the
+//! images a match shows or deals (`crabomination_client`'s `scryfall` module
+//! keeps the Bevy half: the placeholder reader and the hot reload);
+//! `fill_art` runs [`ensure_card_images_with_progress`] to fetch the whole
+//! catalog, for the asset dir a browser bundle is served from (the browser
+//! cannot download or cache art itself) or a native install that wants every
+//! image up front.
 //!
 //! # Design
 //!
@@ -28,7 +31,7 @@
 //!
 //! Callers walk their catalog into a [`SpecSet`] (where the front-and-back
 //! relationship is naturally available) and hand its specs to
-//! [`ensure_card_images`]. Fictional / catalog-invented cards (no Scryfall
+//! [`ensure_card_images`] or [`serve_requested_images`]. Fictional / catalog-invented cards (no Scryfall
 //! printing) are listed in [`FICTIONAL_CARDS`] and `synthesized_cards`, and
 //! skipped silently.
 
@@ -198,13 +201,11 @@ pub const TOKEN_NAMES: &[&str] = &[
 ///
 /// Callers visit the demo (Modern) decks and every card the registry knows
 /// about — cube, SoS, the *full* STX catalog, plus the xtra / Theros sets.
-/// Cube matches roll a random deck per seat after startup, so the prefetch
-/// can't be narrowed to "cards in this match"; the full union keeps Scryfall
-/// off the critical path of gameplay. The registry is a superset of every
-/// deck *and* the audit catalog (and the Lessons sideboard), so audit-mode
-/// cards and Learn-fetched Lessons (Academic Dispute, Anger, …) get art too;
-/// an earlier walk of only cube + SoS left the many STX cards outside those
-/// pools without an image.
+/// The registry is a superset of every deck *and* the audit catalog (and the
+/// Lessons sideboard), so audit-mode cards and Learn-fetched Lessons
+/// (Academic Dispute, Anger, …) get art too. `fill_art` downloads all of
+/// it; the client uses the walk only as a lookup table, downloading just the
+/// images a match asks for ([`serve_requested_images`]).
 ///
 /// The walk is the caller's, not a function here: naming the catalog in this
 /// library would link all of it into the library's test binary (253 MB
@@ -263,40 +264,231 @@ pub fn ensure_card_images(specs: &[CardImage], assets_dir: &Path) {
     ensure_card_images_with_progress(specs, assets_dir, &Progress::default());
 }
 
-/// Image filenames the running app has actually asked to render, recorded
-/// through [`note_image_requested`] (the client's `card_asset_path` /
-/// `card_back_face_asset_path` call it) and drained by
-/// the prefetch loop. The catalog is thousands of cards deep at Scryfall's
-/// rate limit, so a card on the table would otherwise wait behind an hour
-/// of art nobody is looking at.
-static REQUESTED_IMAGES: std::sync::Mutex<Option<std::collections::HashSet<String>>> =
-    std::sync::Mutex::new(None);
+/// The images the running app wants, in fetch order: on screen first, then a
+/// match's decks. Fed by [`note_image_requested`] / [`note_image_wanted`] and
+/// drained by [`serve_requested_images`].
+#[derive(Default)]
+struct Requests {
+    /// Asked to render now (the client's `card_asset_path` /
+    /// `card_back_face_asset_path`).
+    urgent: std::collections::VecDeque<String>,
+    /// In a match's decks, so likely on screen soon.
+    background: std::collections::VecDeque<String>,
+    /// The filenames still in `background`, so an urgent request can move
+    /// one forward without scanning the queue.
+    in_background: std::collections::HashSet<String>,
+    /// Every filename ever queued. Each is fetched (or skipped) at most once
+    /// a session, however often the app asks for it.
+    seen: std::collections::HashSet<String>,
+}
 
-/// Note that `filename` is wanted on screen now, so the prefetch queue can
-/// jump it ahead of the rest of the catalog.
+impl Requests {
+    /// Queue `file`. Returns whether there is new work.
+    fn push(&mut self, file: String, urgent: bool) -> bool {
+        if self.seen.insert(file.clone()) {
+            if urgent {
+                self.urgent.push_back(file);
+            } else {
+                self.in_background.insert(file.clone());
+                self.background.push_back(file);
+            }
+            return true;
+        }
+        if urgent && self.in_background.remove(&file) {
+            self.background.retain(|f| *f != file);
+            self.urgent.push_back(file);
+            return true;
+        }
+        false
+    }
+
+    fn pop(&mut self) -> Option<String> {
+        if let Some(file) = self.urgent.pop_front() {
+            return Some(file);
+        }
+        let file = self.background.pop_front()?;
+        self.in_background.remove(&file);
+        Some(file)
+    }
+}
+
+static REQUESTS: std::sync::LazyLock<(std::sync::Mutex<Requests>, std::sync::Condvar)> =
+    std::sync::LazyLock::new(Default::default);
+
+fn request_image(filename: String, urgent: bool) {
+    let (queue, ready) = &*REQUESTS;
+    if let Ok(mut queue) = queue.lock()
+        && queue.push(filename, urgent)
+    {
+        ready.notify_one();
+    }
+}
+
+/// Note that `filename` is wanted on screen now: it is fetched ahead of
+/// anything queued by [`note_image_wanted`].
 pub fn note_image_requested(filename: String) {
-    if let Ok(mut set) = REQUESTED_IMAGES.lock() {
-        set.get_or_insert_with(Default::default).insert(filename);
+    request_image(filename, true);
+}
+
+/// Note that `filename` is likely to be needed soon (a card in a match's
+/// decks). It is fetched when nothing on screen is waiting.
+pub fn note_image_wanted(filename: String) {
+    request_image(filename, false);
+}
+
+/// [`note_image_wanted`] for every image `def` can show: what
+/// [`SpecSet::visit`] lists for it.
+pub fn note_definition_wanted(def: &crabomination_base::card::CardDefinition) {
+    note_image_wanted(card_filename(def.name));
+    if let Some(back) = def.back_face.as_ref() {
+        note_image_wanted(card_back_face_filename(back.name));
+    }
+    if let Some(prep) = def.prepare_spell.as_ref() {
+        note_image_wanted(card_filename(prep.name));
     }
 }
 
-/// Index into `pending` of the first spec the app has asked to render, if
-/// any. Consumed entries are dropped so a name is only jumped once.
+/// Block until a requested filename is queued, and take it.
 #[cfg(not(target_arch = "wasm32"))]
-fn next_requested(pending: &[&CardImage]) -> Option<usize> {
-    let mut guard = REQUESTED_IMAGES.lock().ok()?;
-    let wanted = guard.as_mut()?;
-    if wanted.is_empty() {
-        return None;
+fn next_request() -> String {
+    let (queue, ready) = &*REQUESTS;
+    let mut queue = queue.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    loop {
+        if let Some(file) = queue.pop() {
+            return file;
+        }
+        queue = ready.wait(queue).unwrap_or_else(std::sync::PoisonError::into_inner);
     }
-    let i = pending.iter().position(|s| wanted.contains(&s.filename()))?;
-    wanted.remove(&pending[i].filename());
-    Some(i)
 }
 
-/// `ensure_card_images` with live progress reporting — run on a background
-/// thread so launch never blocks on the network (the placeholder reader
-/// serves name placeholders until the real art lands and is reloaded).
+/// Download only the images the app asks for, for as long as it runs: the
+/// client's art service. `specs` is the catalog walk ([`SpecSet`]), used to
+/// look up how to fetch a requested filename (an MDFC back is queried by its
+/// front's name, a token by search). A full fill of the catalog is
+/// [`ensure_card_images_with_progress`] (`fill_art`).
+///
+/// Once [`BULK_THRESHOLD`] queued images are missing (a fresh cache's first
+/// match), the session loads Scryfall's bulk card file and resolves image
+/// URLs from it: the per-card lookup's 2 a second cannot keep up with a
+/// match's decks, and pushing it got the first on-demand run HTTP 429s with
+/// 30-60 s back-offs after ~20 images (2026-11-29). Images on screen keep
+/// downloading by lookup while the file loads.
+///
+/// `progress.total` counts the downloads started this session and
+/// `progress.done` the ones settled, so a readout shows only while
+/// `done < total`. `finished` stays unset: the service never ends.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn serve_requested_images(specs: Vec<CardImage>, assets_dir: &Path, progress: &Progress) {
+    use std::sync::atomic::Ordering;
+    let cards_dir = assets_dir.join("cards");
+    if let Err(e) = fs::create_dir_all(&cards_dir) {
+        eprintln!("card art downloads disabled: cannot create {}: {e}", cards_dir.display());
+        return;
+    }
+    convert_png_art(&cards_dir, progress);
+    let mut by_file = std::collections::HashMap::with_capacity(specs.len());
+    for spec in specs {
+        by_file.entry(spec.filename()).or_insert(spec);
+    }
+    let unavailable = load_unavailable(&cards_dir);
+    // Whether a download is needed for `file`: in the catalog walk (nothing
+    // to look it up by otherwise), real, not known missing, not on disk.
+    let needed = |file: &String| {
+        by_file
+            .get(file)
+            .filter(|spec| !spec.is_fictional() && !unavailable.contains(file) && !cards_dir.join(file).exists())
+    };
+    let bulk: std::sync::OnceLock<Option<BulkIndex>> = std::sync::OnceLock::new();
+    let bulk_started = std::sync::atomic::AtomicBool::new(false);
+    let manifest = std::sync::Mutex::new(());
+    thread::scope(|scope| {
+        for _ in 0..DOWNLOAD_WORKERS {
+            scope.spawn(|| loop {
+                let file = next_request();
+                let Some(spec) = needed(&file) else { continue };
+                if !bulk_started.load(Ordering::Relaxed)
+                    && queued_requests().iter().filter(|f| needed(f).is_some()).count() + 1 >= BULK_THRESHOLD
+                    && !bulk_started.swap(true, Ordering::Relaxed)
+                {
+                    // Loaded beside the workers, which carry on by lookup.
+                    scope.spawn(|| {
+                        println!("Resolving card images from Scryfall's bulk card file...");
+                        let index = BulkIndex::download()
+                            .inspect_err(|e| eprintln!("  bulk card file unavailable ({e}); looking cards up one at a time"))
+                            .ok();
+                        let _ = bulk.set(index);
+                    });
+                }
+                progress.total.fetch_add(1, Ordering::Relaxed);
+                fetch_one(spec, bulk.get().and_then(Option::as_ref), &cards_dir, progress, &manifest);
+                progress.done.fetch_add(1, Ordering::Relaxed);
+            });
+        }
+    });
+}
+
+/// A snapshot of the filenames still queued.
+#[cfg(not(target_arch = "wasm32"))]
+fn queued_requests() -> Vec<String> {
+    let queue = REQUESTS.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    queue.urgent.iter().chain(&queue.background).cloned().collect()
+}
+
+/// Download `spec` into `cards_dir` and announce it through
+/// `progress.completed`. Returns whether it was saved; a definitive miss is
+/// negative-cached in [`UNAVAILABLE_MANIFEST`] (`manifest` serializes its
+/// writers).
+#[cfg(not(target_arch = "wasm32"))]
+fn fetch_one(
+    spec: &CardImage,
+    bulk: Option<&BulkIndex>,
+    cards_dir: &Path,
+    progress: &Progress,
+    manifest: &std::sync::Mutex<()>,
+) -> bool {
+    let path = cards_dir.join(spec.filename());
+    match download_card_image(spec, bulk) {
+        Ok((bytes, face)) => match write_whole(&path, &bytes) {
+            Ok(()) => {
+                if let (Some(face), CardImage::Token { name }) = (&face, spec) {
+                    // Not `write_whole`: its `.part` staging name for
+                    // `X.jpg.face` is the image's own `X.jpg.part`.
+                    let _ = fs::write(token_face_path(cards_dir, name), face.to_text());
+                }
+                println!("Saved {} to {}", spec.label(), path.display());
+                if let Ok(mut completed) = progress.completed.lock() {
+                    completed.push(format!("cards/{}", spec.filename()));
+                }
+                true
+            }
+            // Full disk, permissions, invalid filename — log and keep going;
+            // the placeholder reader covers the missing art.
+            Err(e) => {
+                eprintln!("  failed to write {}: {e}", path.display());
+                false
+            }
+        },
+        // Definitively no art on Scryfall (404 or 422). Negative-cache it so
+        // future launches skip it; the client's `CardPlaceholderReader` serves
+        // a name placeholder for the missing path. Suppressed from the log —
+        // these are expected for the synthesised audit cards.
+        Err(LookupError::NotFound) | Err(LookupError::Unavailable) => {
+            let _held = manifest.lock();
+            mark_unavailable(cards_dir, &spec.filename());
+            false
+        }
+        // Transient (network / persistent rate-limit). Not cached, so it's
+        // retried next launch; surface it since it may be actionable.
+        Err(LookupError::Other(msg)) => {
+            eprintln!("  Failed to download {}: {msg}", spec.label());
+            false
+        }
+    }
+}
+
+/// `ensure_card_images` with live progress reporting: fetch every missing
+/// image in `specs`, then return (`fill_art`). The client downloads only what
+/// it shows instead ([`serve_requested_images`]).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn ensure_card_images_with_progress(
     specs: &[CardImage],
@@ -335,8 +527,7 @@ pub fn ensure_card_images_with_progress(
     let mut unavailable = 0u32;
 
     // Work queue: the genuinely fetchable, genuinely missing set, and the
-    // progress denominator. The skipped classes are tallied here rather than
-    // inside the download loop so that loop is free to reorder.
+    // progress denominator.
     let mut pending: Vec<&CardImage> = Vec::new();
     for spec in specs {
         if cards_dir.join(spec.filename()).exists() {
@@ -368,70 +559,18 @@ pub fn ensure_card_images_with_progress(
                 .ok()
         })
         .flatten();
-    let queue = std::sync::Mutex::new((0usize, pending));
+    let next = std::sync::atomic::AtomicUsize::new(0);
     let manifest = std::sync::Mutex::new(());
     let fetched = std::sync::atomic::AtomicU32::new(0);
     let failed = std::sync::atomic::AtomicU32::new(0);
     thread::scope(|scope| {
         for _ in 0..DOWNLOAD_WORKERS {
-            scope.spawn(|| loop {
-                let spec = {
-                    let Ok(mut queue) = queue.lock() else { return };
-                    let (next, pending) = &mut *queue;
-                    if *next >= pending.len() {
-                        return;
-                    }
-                    // Anything the app has put on screen jumps the queue; a
-                    // swap keeps the rest in catalog order and never drops a
-                    // spec.
-                    if let Some(i) = next_requested(&pending[*next..]) {
-                        pending.swap(*next, *next + i);
-                    }
-                    *next += 1;
-                    pending[*next - 1]
-                };
-                let path = cards_dir.join(spec.filename());
-                match download_card_image(spec, bulk.as_ref()) {
-                    Ok((bytes, face)) => match write_whole(&path, &bytes) {
-                        Ok(()) => {
-                            if let (Some(face), CardImage::Token { name }) = (&face, spec) {
-                                // Not `write_whole`: its `.part` staging name for
-                                // `X.jpg.face` is the image's own `X.jpg.part`.
-                                let _ = fs::write(token_face_path(&cards_dir, name), face.to_text());
-                            }
-                            println!("Saved {} to {}", spec.label(), path.display());
-                            fetched.fetch_add(1, Ordering::Relaxed);
-                            if let Ok(mut completed) = progress.completed.lock() {
-                                completed.push(format!("cards/{}", spec.filename()));
-                            }
-                        }
-                        // Full disk, permissions, invalid filename — log and
-                        // keep going; the placeholder reader covers the
-                        // missing art.
-                        Err(e) => {
-                            eprintln!("  failed to write {}: {e}", path.display());
-                            failed.fetch_add(1, Ordering::Relaxed);
-                        }
-                    },
-                    // Definitively no art on Scryfall (404 or 422). Negative-
-                    // cache it so future launches skip it; the client's
-                    // `CardPlaceholderReader` serves a name placeholder for
-                    // the missing path. Suppressed from the log — these are
-                    // expected for the synthesised audit cards.
-                    Err(LookupError::NotFound) | Err(LookupError::Unavailable) => {
-                        let _held = manifest.lock();
-                        mark_unavailable(&cards_dir, &spec.filename());
-                        failed.fetch_add(1, Ordering::Relaxed);
-                    }
-                    // Transient (network / persistent rate-limit). Not cached,
-                    // so it's retried next launch; surface it since it may be
-                    // actionable.
-                    Err(LookupError::Other(msg)) => {
-                        eprintln!("  Failed to download {}: {msg}", spec.label());
-                        failed.fetch_add(1, Ordering::Relaxed);
-                    }
+            scope.spawn(|| {
+                while let Some(spec) = pending.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let saved = fetch_one(spec, bulk.as_ref(), &cards_dir, progress, &manifest);
+                    if saved { &fetched } else { &failed }.fetch_add(1, Ordering::Relaxed);
+                    progress.done.fetch_add(1, Ordering::Relaxed);
                 }
-                progress.done.fetch_add(1, Ordering::Relaxed);
             });
         }
     });
@@ -1102,20 +1241,20 @@ fn urlenccode(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    /// A card the app asks to render jumps the prefetch queue, and each
-    /// request is honoured once.
+    /// Each image is queued once a session; on-screen requests go first, and
+    /// one for an image already queued from a deck moves it forward.
     #[test]
-    fn rendering_a_card_jumps_its_download() {
-        use super::*;
-        // Names no other test asks for — `REQUESTED_IMAGES` is process-wide.
-        let pending = [
-            CardImage::Front("Prefetch Probe A"),
-            CardImage::Front("Prefetch Probe B"),
-        ];
-        let refs: Vec<&CardImage> = pending.iter().collect();
-        note_image_requested(card_filename("Prefetch Probe B"));
-        assert_eq!(next_requested(&refs), Some(1));
-        assert_eq!(next_requested(&refs), None, "consumed, not re-jumped");
+    fn on_screen_requests_jump_deck_requests_once() {
+        let mut q = super::Requests::default();
+        assert!(q.push("deck_a.jpg".into(), false));
+        assert!(q.push("deck_b.jpg".into(), false));
+        assert!(q.push("seen.jpg".into(), true));
+        assert!(!q.push("seen.jpg".into(), true), "asked twice, queued once");
+        assert!(q.push("deck_b.jpg".into(), true), "moved forward");
+        assert!(!q.push("deck_b.jpg".into(), false));
+        let order: Vec<String> = std::iter::from_fn(|| q.pop()).collect();
+        assert_eq!(order, ["seen.jpg", "deck_b.jpg", "deck_a.jpg"]);
+        assert!(!q.push("deck_a.jpg".into(), true), "taken, never re-queued");
     }
 
     use super::*;

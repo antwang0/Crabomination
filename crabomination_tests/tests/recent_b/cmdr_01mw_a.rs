@@ -966,6 +966,26 @@ fn infinite_coursework_shuts_a_creature_down() {
     assert!(g.battlefield_find(angel).unwrap().tapped, "doesn't untap");
 }
 
+/// CR 613.1f — a creature that lost all abilities stops applying its own
+/// statics in layers 6-7: a stripped Samut no longer gives the team haste
+/// (the strip used to clear only Samut's own keywords; a sick creature
+/// beside it kept attacking).
+#[test]
+fn infinite_coursework_stops_the_hosts_grants() {
+    use crabomination::card::Keyword;
+    let mut g = pod(2);
+    let samut = ready(&mut g, 1, catalog::samut_hazorets_champion());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Haste), "Samut's grant");
+    let ic = g.add_card_to_hand(0, catalog::infinite_coursework());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell { card_id: ic, target: Some(Target::Permanent(samut)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Haste), "stripped Samut grants nothing");
+}
+
 /// Jetfire turns two +1/+1 counters into two {C} for *target player* (CR
 /// 605.1a: a targeted mana-adding ability uses the stack) and converts.
 #[test]

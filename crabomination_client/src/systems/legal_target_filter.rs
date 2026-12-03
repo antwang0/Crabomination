@@ -76,7 +76,9 @@ pub fn enumerate_for_cast(
         if !p.in_your_range {
             continue;
         }
-        if evaluate_player(&filter, p, cv.your_seat) {
+        // An undecidable player predicate stays permissive, like the
+        // permanent side: the server has the final word.
+        if evaluate_player(&filter, p, cv).unwrap_or(true) {
             out.players.insert(p.seat);
         }
     }
@@ -145,19 +147,64 @@ fn untargetable_by_hexproof_or_shroud(perm: &PermanentView, ignore: HexproofIgno
     false
 }
 
-fn evaluate_player(req: &SelectionRequirement, p: &PlayerView, your_seat: usize) -> bool {
+/// Does player `p` satisfy `req`, for a spell the viewer casts? `None` when
+/// the client can't tell (a predicate reading engine state the view doesn't
+/// carry); `And` / `Or` / `Not` propagate that, so `Not(unknown)` stays
+/// unknown instead of turning a permissive guess into an exclusion.
+///
+/// The player arms mirror the engine's `evaluate_requirement_static`. Only
+/// `Any` / `Player` / the two controller arms used to be handled, so "target
+/// opponent" (`OpponentPlayer` — Duress, Mind Rot, every "target opponent
+/// loses N life") enumerated no player at all: the cast said "No legal
+/// targets" and never armed, and an "opponent or creature" spell lit only
+/// the creatures and refused a click on the opponent.
+fn evaluate_player(req: &SelectionRequirement, p: &PlayerView, cv: &ClientView) -> Option<bool> {
     use SelectionRequirement as R;
-    match req {
+    let you = cv.your_seat;
+    Some(match req {
         R::Any | R::Player => true,
-        R::ControlledByYou => p.seat == your_seat,
-        R::ControlledByOpponent => p.seat != your_seat,
-        R::And(a, b) => evaluate_player(a, p, your_seat) && evaluate_player(b, p, your_seat),
-        R::Or(a, b) => evaluate_player(a, p, your_seat) || evaluate_player(b, p, your_seat),
-        R::Not(inner) => !evaluate_player(inner, p, your_seat),
+        R::ControlledByYou | R::YouPlayer => p.seat == you,
+        // The cast card is the viewer's own.
+        R::SourceOwnerPlayer => p.seat == you,
+        R::ControlledByOpponent => p.seat != you,
+        R::OpponentPlayer => is_opponent(cv, p),
+        R::PlayerAttackedYouLastTurn
+        | R::PlayerAttackedThisTurn
+        | R::TriggerPlayer
+        | R::PlayerDamagedBySourceThisTurn => return None,
+        R::OpponentTallyDiffers { .. } => {
+            if !is_opponent(cv, p) {
+                return Some(false);
+            }
+            return None;
+        }
+        R::And(a, b) => match (evaluate_player(a, p, cv), evaluate_player(b, p, cv)) {
+            (Some(false), _) | (_, Some(false)) => false,
+            (Some(true), Some(true)) => true,
+            _ => return None,
+        },
+        R::Or(a, b) => match (evaluate_player(a, p, cv), evaluate_player(b, p, cv)) {
+            (Some(true), _) | (_, Some(true)) => true,
+            (Some(false), Some(false)) => false,
+            _ => return None,
+        },
+        R::Not(inner) => !evaluate_player(inner, p, cv)?,
         // Every other predicate is a permanent / card filter; players
         // can't satisfy it.
         _ => false,
+    })
+}
+
+/// CR 102.2 — an opponent is a player not on your team (the engine's
+/// `same_team`). An old snapshot carries team 0 for every seat; read that
+/// as free-for-all.
+fn is_opponent(cv: &ClientView, p: &PlayerView) -> bool {
+    if p.seat == cv.your_seat {
+        return false;
     }
+    let my_team = cv.players.iter().find(|q| q.seat == cv.your_seat).map(|q| q.team);
+    let teams_known = cv.players.iter().any(|q| q.team != 0);
+    !teams_known || my_team != Some(p.team)
 }
 
 /// The slice of board state a permanent filter can need beyond the permanent
@@ -200,7 +247,19 @@ fn evaluate_permanent(
     use SelectionRequirement as R;
     match req {
         R::Any | R::Permanent => true,
-        R::Player => false,
+        // A permanent is never a player, whichever seat the arm names (the
+        // engine's "a card is never a player"). These used to reach the
+        // permissive catch-all, so "target opponent" ringed every permanent
+        // on the table as its legal targets.
+        R::Player
+        | R::OpponentPlayer
+        | R::YouPlayer
+        | R::SourceOwnerPlayer
+        | R::TriggerPlayer
+        | R::PlayerAttackedThisTurn
+        | R::PlayerAttackedYouLastTurn
+        | R::PlayerDamagedBySourceThisTurn
+        | R::OpponentTallyDiffers { .. } => false,
         R::And(a, b) => {
             evaluate_permanent(a, perm, ctx) && evaluate_permanent(b, perm, ctx)
         }
@@ -303,5 +362,32 @@ fn filter_can_match_spell(filter: &SelectionRequirement) -> bool {
             filter_can_match_spell(a) || filter_can_match_spell(b)
         }
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crabomination::catalog;
+
+    /// "Target opponent" (Duress's `OpponentPlayer`) enumerates the opponent
+    /// and nothing else. The evaluator didn't know the predicate: no player
+    /// was legal (the opponent's panel stayed dark and a click on it was
+    /// refused) while every permanent on the table fell through to the
+    /// permissive catch-all and was ringed as a target.
+    #[test]
+    fn target_opponent_enumerates_the_opponent_and_no_permanent() {
+        let mut g = crabomination::game::two_player_game();
+        g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let cv = crabomination::server::view::project(&g, 0);
+        let legal = enumerate_for_cast(&cv, "Duress", None).expect("Duress is in the catalog");
+        assert_eq!(legal.players, HashSet::from([1]));
+        assert!(legal.permanents.is_empty(), "a permanent is never a player: {:?}", legal.permanents);
+
+        // "Any target" still takes both players and the creatures.
+        let legal = enumerate_for_cast(&cv, "Lightning Bolt", None).expect("in the catalog");
+        assert_eq!(legal.players, HashSet::from([0, 1]));
+        assert_eq!(legal.permanents.len(), 2);
     }
 }

@@ -29,7 +29,8 @@ impl GameState {
         self.delayed_triggers = keep;
         for dt in fire {
             let mode = self.pick_trigger_mode(&dt.effect, dt.source, dt.controller);
-            self.push_pending_trigger(
+            // A captured target is bound, not chosen now.
+            self.push_pending_trigger_bound(
                 crate::game::types::PendingTriggerPush {
                     from_mana_ability: false,
                     x_value: 0,

@@ -762,7 +762,7 @@ pub fn toralf_god_of_fury() -> CardDefinition {
                 tap_cost: true,
                 unattach_cost: true,
                 effect: Effect::Seq(vec![
-                    Effect::DealDamage { to: target_filtered(R::Any), amount: Value::Const(3) },
+                    Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::Const(3) },
                     Effect::Move {
                         what: Selector::AttachmentGranting,
                         to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::AttachmentGranting))),

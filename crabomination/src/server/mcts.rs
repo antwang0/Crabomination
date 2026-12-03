@@ -397,6 +397,21 @@ pub struct MctsConfig {
     /// The close-call extension (`extend_close`) is never split: its stop
     /// condition reads the merged means, so it runs after the workers join.
     pub search_threads: usize,
+    /// Worker threads for the menu search's halving rounds (0: use
+    /// `search_threads`). A round's rollouts are independent jobs, so
+    /// splitting them changes no allocation — the reason `search_threads`
+    /// stays capped (root-parallel UCB1 allocates on each worker's own
+    /// counts) does not apply. The client sets it wider (2026-12-01).
+    pub menu_threads: usize,
+    /// [`Self::stop_margin`]'s stop is on when > 0: a search ends early once
+    /// its leader's mean beats the runner-up's by this much (reward units)
+    /// with at least [`Self::stop_min_visits`] rollouts on each, the plain
+    /// search after half its base budget, the menu search at a halving
+    /// round's end. Unlike `early_stop`'s confidence bounds (round 42: never
+    /// fired at 256) this fires on lopsided decisions. 0 = off.
+    pub stop_margin: f64,
+    /// Rollouts each of the top two arms needs before `stop_margin` may stop.
+    pub stop_min_visits: u32,
     /// Phase 4 of "the net makes every decision" (`ML_NOTES` 2026-10-31):
     /// the decision windows searched over the COMPLETE move list
     /// (`decision_menu`), a bitmask of [`MENU_MAIN`], [`MENU_INSTANT`],
@@ -604,6 +619,9 @@ impl Default for MctsConfig {
             gumbel_c_visit: 50.0,
             gumbel_c_scale: 0.1,
             search_threads: 1,
+            menu_threads: 0,
+            stop_margin: 0.0,
+            stop_min_visits: 8,
             menu_windows: 0,
             policy_slot: 0,
             menu_arms: 8,
@@ -711,6 +729,9 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let (mut heuristic_rollouts, mut hold_arm) = (false, false);
     let (mut rollout_prompts, mut hold_all_casts, mut survivor_pick, mut reseed) = (false, false, false, false);
     let (mut side_keys, mut instant_anchor) = (false, false);
+    // 2026-12-01 speed knobs: `smNN` stop margin (hundredths), `mtN` menu
+    // threads.
+    let (mut stop_margin, mut menu_threads) = (0.0f64, 0usize);
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -771,6 +792,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             pol = Some(n.parse::<u32>().ok()?);
         } else if let Some(n) = p.strip_prefix("it") {
             iters = n.parse().ok()?;
+        } else if let Some(n) = p.strip_prefix("sm") {
+            stop_margin = n.parse::<f64>().ok()? / 100.0;
+        } else if let Some(n) = p.strip_prefix("mt") {
+            menu_threads = n.parse().ok()?;
         } else {
             horizon = p.strip_prefix('h')?.parse().ok()?;
         }
@@ -812,6 +837,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         rollout_reseed: reseed,
         menu_side_keys: side_keys,
         menu_instant_anchor: instant_anchor,
+        stop_margin,
+        menu_threads,
         ..MctsConfig::default()
     })
 }
@@ -1128,6 +1155,98 @@ fn pick_arm(
 
 /// Mean rewards of the two best live arms, best first. `None` with fewer
 /// than two live arms — with one candidate there is nothing to decide.
+/// The two best arms by mean, `(index, mean, visits)` each, over arms with
+/// visits (parked arms skipped), restricted to `among` when given.
+fn top_two(visits: &[u32], totals: &[f64], among: Option<&[usize]>) -> (Option<(usize, f64, u32)>, Option<(usize, f64, u32)>) {
+    let mut a: Option<(usize, f64, u32)> = None;
+    let mut b: Option<(usize, f64, u32)> = None;
+    let idx: Vec<usize> = match among {
+        Some(l) => l.to_vec(),
+        None => (0..visits.len()).collect(),
+    };
+    for i in idx {
+        if visits[i] == u32::MAX || visits[i] == 0 {
+            continue;
+        }
+        let m = totals[i] / visits[i] as f64;
+        if a.is_none_or(|(_, am, _)| m > am) {
+            b = a;
+            a = Some((i, m, visits[i]));
+        } else if b.is_none_or(|(_, bm, _)| m > bm) {
+            b = Some((i, m, visits[i]));
+        }
+    }
+    (a, b)
+}
+
+/// `stop_margin`'s test: the leader beats the runner-up by more than
+/// `margin`, each with at least `min_visits` rollouts.
+fn decided_by_margin(visits: &[u32], totals: &[f64], among: Option<&[usize]>, margin: f64, min_visits: u32) -> bool {
+    match top_two(visits, totals, among) {
+        (Some((_, m1, v1)), Some((_, m2, v2))) => v1 >= min_visits && v2 >= min_visits && m1 - m2 > margin,
+        _ => false,
+    }
+}
+
+/// What a search reports while it runs (the streaming hint): the leading
+/// move by mean so far, the runner-up, and rollouts spent of the budget.
+#[derive(Clone, Debug)]
+pub struct SearchProgress {
+    pub best: GameAction,
+    pub best_mean: f64,
+    pub runner_up: Option<(GameAction, f64)>,
+    pub done: u32,
+    pub budget: u32,
+}
+
+/// A progress observer: returns `false` to stop the search (the hint was
+/// cancelled or the position moved on).
+pub type ProgressFn = Box<dyn FnMut(&SearchProgress) -> bool>;
+
+thread_local! {
+    /// The running search's observer on this (the coordinating) thread.
+    /// Root-parallel workers never report; the coordinator does, between
+    /// merges and at halving-round ends.
+    static PROGRESS: std::cell::RefCell<Option<ProgressFn>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `body` with `observer` receiving this thread's search progress.
+pub fn with_progress<R>(observer: ProgressFn, body: impl FnOnce() -> R) -> R {
+    let prev = PROGRESS.with(|p| p.replace(Some(observer)));
+    struct Restore(Option<Option<ProgressFn>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(prev) = self.0.take() {
+                PROGRESS.with(|p| *p.borrow_mut() = prev);
+            }
+        }
+    }
+    let _restore = Restore(Some(prev));
+    body()
+}
+
+fn progress_observed() -> bool {
+    PROGRESS.with(|p| p.borrow().is_some())
+}
+
+/// Report to this thread's observer; `true` = keep searching (also with no
+/// observer).
+fn report_progress(candidates: &[GameAction], visits: &[u32], totals: &[f64], done: u32, budget: u32) -> bool {
+    if !progress_observed() {
+        return true;
+    }
+    let (a, b) = top_two(visits, totals, None);
+    let Some((ia, ma, _)) = a else { return true };
+    let p = SearchProgress {
+        best: candidates[ia].clone(),
+        best_mean: ma,
+        runner_up: b.map(|(ib, mb, _)| (candidates[ib].clone(), mb)),
+        done,
+        budget,
+    };
+    PROGRESS.with(|o| o.borrow_mut().as_mut().is_none_or(|f| f(&p)))
+}
+
 fn top_two_means(visits: &[u32], totals: &[f64]) -> Option<(f64, f64)> {
     let mut best = f64::NEG_INFINITY;
     let mut second = f64::NEG_INFINITY;
@@ -1627,9 +1746,28 @@ impl MctsBot {
         // and the close-call extension either way (it stops on the merged
         // means, so it cannot be split).
         if self.cfg.search_threads > 1 {
-            done = self.parallel_spend(
-                state, seat, &candidates, &priors, &mut visits, &mut total, done, base,
-            );
+            if progress_observed() {
+                // Streamed: spend in slices so the merged leader can be
+                // reported between them (same total budget).
+                let slice = (self.cfg.search_threads as u32 * 8).max(16);
+                while done < base {
+                    let to = (done + slice).min(base);
+                    done = self.parallel_spend(state, seat, &candidates, &priors, &mut visits, &mut total, done, to);
+                    if !report_progress(&candidates, &visits, &total, done, base) {
+                        break;
+                    }
+                    if self.cfg.stop_margin > 0.0
+                        && done >= base / 2
+                        && decided_by_margin(&visits, &total, None, self.cfg.stop_margin, self.cfg.stop_min_visits)
+                    {
+                        break;
+                    }
+                }
+            } else {
+                done = self.parallel_spend(
+                    state, seat, &candidates, &priors, &mut visits, &mut total, done, base,
+                );
+            }
         }
         self.ucb1_spend(
             state, seat, &candidates, &priors, &mut visits, &mut total, done, base, hard_max,
@@ -1764,6 +1902,14 @@ impl MctsBot {
                 && done >= (n as u32).saturating_add(base / 4)
                 && leader_decided(visits, total, parent, self.cfg.exploration)
             {
+                break;
+            } else if self.cfg.stop_margin > 0.0
+                && done >= base / 2
+                && decided_by_margin(visits, total, None, self.cfg.stop_margin, self.cfg.stop_min_visits)
+            {
+                break;
+            }
+            if done % 16 == 0 && !report_progress(candidates, visits, total, done, base) {
                 break;
             }
             let Some(i) = pick_arm(
@@ -2342,6 +2488,17 @@ impl MctsBot {
                 }
             }
             finalists.clone_from(&live);
+            let spent: u32 = visits.iter().sum();
+            if !report_progress(arms, &visits, &total, spent, self.cfg.iterations) {
+                break;
+            }
+            // `stop_margin`: this round's arms are already separated.
+            if self.cfg.stop_margin > 0.0
+                && keep.is_none()
+                && decided_by_margin(&visits, &total, Some(&live), self.cfg.stop_margin, self.cfg.stop_min_visits)
+            {
+                break;
+            }
         }
         let sig = completed_sigma(&visits, &total, self.cfg.gumbel_c_visit, self.cfg.gumbel_c_scale);
         let survivors = self.cfg.menu_survivor_pick && finalists.iter().any(|&i| visits[i] > 0);
@@ -2374,7 +2531,8 @@ impl MctsBot {
             let _pin = seeds.map(|s| PinnedStreams::install(s[j]));
             (i, self.arm_rollout(state, seat, &arms[i], hold == Some(i)))
         };
-        let workers = self.cfg.search_threads.min(jobs.len()).max(1);
+        let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
+        let workers = threads.min(jobs.len()).max(1);
         if workers == 1 {
             return jobs.iter().enumerate().map(|(j, &i)| one(j, i)).collect();
         }
@@ -2552,6 +2710,8 @@ impl Bot for MctsBot {
         player.duel_sinks = self.cfg.weights.duel_sinks;
         player.tap_timing = self.cfg.weights.tap_timing;
         player.color_fixing = self.cfg.weights.color_fixing;
+        player.gy_value_picks = self.cfg.weights.rating_fixes & super::bot::RF_GRAVEYARD != 0;
+        player.rating_fixes = self.cfg.weights.rating_fixes;
     }
 
     fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
@@ -2908,6 +3068,44 @@ mod tests {
             assert_eq!(visits, vec![1, 1], "{threads} thread(s): nothing past the seeds");
         }
         assert!(DEADLINE.with(|d| d.get()).is_none(), "the guard restored no deadline");
+    }
+
+    /// The streaming hint's hook: an observer sees the search's leader as it
+    /// runs (every 16 serial rollouts), and returning `false` stops it.
+    #[test]
+    fn progress_reports_the_leader_and_can_stop_the_search() {
+        use crate::player::Player;
+        let players = vec![Player::new(0, "A"), Player::new(1, "B")];
+        let mut g = GameState::new(players);
+        g.step = TurnStep::PreCombatMain;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        let bot = MctsBot::new(MctsConfig { iterations: 200, horizon_turns: 1, ..MctsConfig::default() });
+        let candidates = vec![GameAction::PassPriority, GameAction::PassPriority];
+        let priors = vec![0.5, 0.5];
+        let seen = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let s2 = seen.clone();
+        let (mut visits, mut total) = (vec![1u32, 1], vec![0.5f64, 0.5]);
+        let spent = with_progress(
+            Box::new(move |p: &SearchProgress| {
+                assert!(p.done <= p.budget);
+                s2.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 2
+            }),
+            || bot.ucb1_spend(&g, 0, &candidates, &priors, &mut visits, &mut total, 2, 200, 200),
+        );
+        assert_eq!(seen.load(std::sync::atomic::Ordering::Relaxed), 3, "two reports kept it going, the third stopped it");
+        assert!(spent < 200, "stopped early: {spent}");
+        assert!(!progress_observed(), "the observer was removed");
+    }
+
+    /// `stop_margin`: a decided leader (means 0.9 vs 0.1 on enough rollouts)
+    /// stops the plain search at half budget; off, it runs to the end.
+    #[test]
+    fn a_wide_margin_stops_the_search_at_half_budget() {
+        assert!(decided_by_margin(&[10, 10], &[9.0, 1.0], None, 0.2, 8));
+        assert!(!decided_by_margin(&[10, 10], &[6.0, 5.0], None, 0.2, 8), "close");
+        assert!(!decided_by_margin(&[10, 4], &[9.0, 0.4], None, 0.2, 8), "too few rollouts on the runner-up");
+        assert!(!decided_by_margin(&[10, u32::MAX], &[9.0, 0.0], None, 0.2, 8), "a parked arm is no runner-up");
     }
 
     /// CR 508.1d — the declaration this bot *returns* must be legal, and

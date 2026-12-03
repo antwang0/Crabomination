@@ -168,6 +168,7 @@ pub mod puzzle;
 pub mod puzzle_corpus;
 pub mod puzzle_fra;
 pub mod lobby;
+mod remote_bot;
 mod decision_log;
 mod replay;
 pub mod undo;
@@ -181,6 +182,7 @@ pub mod ws;
 pub use bot::{Bot, EvalWeights, HeuristicBot};
 pub use mcts::{MctsBot, MctsConfig};
 pub use lobby::{serve_lobbies, ConnId, LobbyManager};
+pub use remote_bot::RemoteBot;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tcp::{tcp_client, tcp_seat};
 #[cfg(not(target_arch = "wasm32"))]
@@ -345,6 +347,9 @@ pub enum SeatOccupant {
     Human(SeatChannel),
     /// An in-process bot that reads authoritative state directly.
     Bot(Box<dyn Bot>),
+    /// A bot seat whose moves come from a player's client: the player in
+    /// the bot's `runner_seat` volunteered to run it (`remote_bot`).
+    RemoteBot(RemoteBot),
 }
 
 /// Summary of a completed match returned by `run_match_full` and siblings,
@@ -605,6 +610,8 @@ fn run_match_inner(
     let (merged_tx, merged_rx) = mpsc::channel::<Inbox>();
     let mut seat_tx: Vec<Option<mpsc::Sender<ServerMsg>>> = Vec::with_capacity(n);
     let mut bots: Vec<Option<Box<dyn Bot>>> = Vec::with_capacity(n);
+    // Bot seats a player's client runs: the actor routes their answers in.
+    let mut remote: Vec<Option<remote_bot::RemoteBotHandle>> = vec![None; n];
     // Per-seat connection epoch (bumped on each reattach) and current
     // connected flag. Bot seats stay at epoch 0 / `connected=false` and are
     // never tracked for liveness.
@@ -670,6 +677,21 @@ fn run_match_inner(
                 seat_tx.push(None);
                 bots.push(Some(b));
             }
+            SeatOccupant::RemoteBot(b) => {
+                if let Some(p) = state.players.get_mut(i) {
+                    b.push_seat_flags(p);
+                }
+                remote[i] = Some(b.handle());
+                seat_tx.push(None);
+                bots.push(Some(Box::new(b)));
+            }
+        }
+    }
+    // Each remote bot talks to its runner's connection; a runner who is not
+    // a seated human leaves the bot to the server.
+    for handle in remote.iter().flatten() {
+        if let Some(tx) = seat_tx.get(handle.runner_seat()).and_then(Option::as_ref) {
+            handle.attach(tx.clone());
         }
     }
     let mut connected_humans = human_seats;
@@ -746,8 +768,12 @@ fn run_match_inner(
     // While it waits the match is paused: no actions, no bot moves, the rope
     // and the chess clock stopped.
     let mut asked: Option<undo::Asked> = None;
+    // Hint searches per seat (`hint::HintJob`): prefetched when a human seat
+    // comes to act, joined by its Hint key, cancelled once the game moves.
+    let mut hint_jobs: Vec<Option<hint::HintJob>> = (0..n).map(|_| None).collect();
 
     loop {
+        hint::cancel_stale(&mut hint_jobs, &state);
         if asked.is_none()
             && drive_bots(
                 &mut state,
@@ -770,6 +796,9 @@ fn run_match_inner(
         if human_seats == 0 && live_spectators == 0 {
             return capture_outcome(&state);
         }
+        // The bots are done: the position a human now waits on is settled.
+        hint::cancel_stale(&mut hint_jobs, &state);
+        hint::prefetch(&mut hint_jobs, &state, |s| bots[s].is_none(), &seat_tx);
 
         // A seat whose reconnect grace ran out concedes. Not while every
         // human is gone — that is the whole-match grace below, which ends
@@ -857,11 +886,14 @@ fn run_match_inner(
             }
             // Wake for a flag fall, a dropped seat's grace or a take-back's
             // deadline, whichever is first.
+            // A remote bot's answer timing out, too: its seat then falls
+            // back to the server's bot (`remote_bot`).
             let wake_at: Option<Instant> = clock_since
                 .and_then(|(seat, since)| clock_left[seat].map(|left| since + left))
                 .into_iter()
                 .chain(seat_deadline)
                 .chain(asked.as_ref().map(|a| a.deadline))
+                .chain(remote.iter().flatten().filter_map(|h| h.deadline()))
                 .min();
             // Optional rope: bound the wait when a human seat must act. Not
             // while a take-back waits, and it starts over after.
@@ -965,6 +997,10 @@ fn run_match_inner(
                     }
                     connected[seat] = false;
                     connected_humans = connected_humans.saturating_sub(1);
+                    // The bots it ran are the server's until it is back.
+                    for handle in remote.iter().flatten().filter(|h| h.runner_seat() == seat) {
+                        handle.detach();
+                    }
                     // A seat still in the game gets the grace to come back,
                     // or — when it can't come back — concedes now, so the
                     // rest of the table never waits on an empty chair.
@@ -1013,6 +1049,9 @@ fn run_match_inner(
                     }
                     if let Some(fwd) = attach_forward_tx.as_ref() {
                         spawn_seat_forwarder(seat, seat_epoch[seat], ch.rx, fwd.clone());
+                    }
+                    for handle in remote.iter().flatten().filter(|h| h.runner_seat() == seat) {
+                        handle.attach(ch.tx.clone());
                     }
                     seat_tx[seat] = Some(ch.tx);
                     if !connected[seat] {
@@ -1202,11 +1241,7 @@ fn run_match_inner(
                     publish_snapshot(&state, &snapshot_sink);
                 }
             }
-            ClientMsg::RequestHint => {
-                if let Some(tx) = seat_tx.get(seat).and_then(Option::as_ref) {
-                    let _ = tx.send(hint::hint_for(&state, seat));
-                }
-            }
+            ClientMsg::RequestHint => hint::request(&mut hint_jobs, &state, seat, &seat_tx),
             ClientMsg::Chat { text } => {
                 if let Some(text) = sanitize_chat(&text) {
                     let name = state
@@ -1235,7 +1270,17 @@ fn run_match_inner(
             | ClientMsg::LeaveLobby
             | ClientMsg::SetLobbyDeck { .. }
             | ClientMsg::ListSpectatable
-            | ClientMsg::SpectateMatch { .. } => {}
+            | ClientMsg::SpectateMatch { .. }
+            | ClientMsg::ConfigureBot { .. } => {}
+            // A volunteer's move for a bot seat it runs; the next poll of
+            // that seat's `RemoteBot` plays it. From anyone else, ignored.
+            ClientMsg::BotAnswer { seat: bot_seat, request, action } => {
+                if let Some(handle) = remote.get(bot_seat).and_then(Option::as_ref)
+                    && handle.runner_seat() == seat
+                {
+                    handle.deliver(request, action);
+                }
+            }
         }
     }
 }
@@ -1794,7 +1839,7 @@ pub fn bot_rejection_count() -> u64 {
 
 /// Which seat the engine will attribute the next action to. Used by the
 /// server to reject actions submitted by the wrong client.
-fn expected_actor(state: &GameState, _action: &GameAction) -> usize {
+pub(crate) fn expected_actor(state: &GameState, _action: &GameAction) -> usize {
     if let Some(pd) = &state.pending_decision {
         return pd.acting_player();
     }
@@ -2476,6 +2521,84 @@ mod tests {
         assert!(matches!(c0.rx.recv().unwrap(), ServerMsg::UndoMark { .. }));
         assert!(matches!(c0.rx.recv().unwrap(), ServerMsg::Update { .. }));
 
+        drop(c0);
+        handle.join().unwrap();
+    }
+
+    // ── Remote bots (a bot seat a player's client runs) ──────────────────────
+
+    /// Seat 0 a human who runs seat 1's bot; seat 1 holds a Forest.
+    fn remote_bot_match(timeout: Duration) -> (ClientChannel, thread::JoinHandle<MatchOutcome>) {
+        let mut state = two_player_game();
+        state.add_card_to_hand(1, catalog::forest());
+        let bot = RemoteBot::new(
+            crate::net::BotKind::Heuristic,
+            crate::net::LobbyFormat::Modern,
+            0,
+            Box::new(HeuristicBot::new()),
+            None,
+        )
+        .with_timeout(timeout);
+        let (s0, c0) = seat_pair();
+        let handle =
+            thread::spawn(move || run_match(state, vec![SeatOccupant::Human(s0), SeatOccupant::RemoteBot(bot)]));
+        drain_initial(&c0);
+        // Seat 0 passes: the bot seat is to act.
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::PassPriority)).unwrap();
+        (c0, handle)
+    }
+
+    /// The bot seat's turn: `(request, state)` from the next `BotTurn`.
+    fn bot_turn(c: &ClientChannel) -> (u64, GameState) {
+        match next_where(c, |m| matches!(m, ServerMsg::BotTurn { .. })) {
+            ServerMsg::BotTurn { seat: 1, request, state, .. } => {
+                (request, serde_json::from_str(&state).expect("a BotTurn carries a readable GameState"))
+            }
+            other => panic!("expected seat 1's BotTurn, got {other:?}"),
+        }
+    }
+
+    /// End to end: the runner gets the bot seat's position (its own hand
+    /// readable), and its answer is played as the seat's move.
+    #[test]
+    fn a_volunteer_plays_a_remote_bot_seat() {
+        let (c0, handle) = remote_bot_match(Duration::from_secs(60));
+        let (request, g) = bot_turn(&c0);
+        assert_eq!(request, 0);
+        assert!(g.players[1].hand.iter().any(|c| c.definition.name == "Forest"), "the bot sees its hand");
+        // Seat 0's main phase: the bot passes back, which ends the step.
+        let step = g.step;
+        c0.tx.send(ClientMsg::BotAnswer { seat: 1, request, action: Some(GameAction::PassPriority) }).unwrap();
+        match next_where(&c0, |m| matches!(m, ServerMsg::Update { .. })) {
+            ServerMsg::Update { view, .. } => assert_ne!(view.step, step, "the runner's pass was played"),
+            _ => unreachable!(),
+        }
+        drop(c0);
+        handle.join().unwrap();
+    }
+
+    /// An answer the game rejects isn't asked for again: the server's
+    /// fallback plays that position. So does an unanswered request once it
+    /// times out, and a late answer to it is dropped.
+    #[test]
+    fn a_rejected_or_missing_answer_falls_back_to_the_server() {
+        let (c0, handle) = remote_bot_match(Duration::from_secs(60));
+        let (request, _) = bot_turn(&c0);
+        c0.tx
+            .send(ClientMsg::BotAnswer { seat: 1, request, action: Some(GameAction::PlayLand(CardId(999_999))) })
+            .unwrap();
+        // The fallback heuristic decides (a pass: it is seat 0's turn); no
+        // second request for the position the bad answer left alone.
+        let msg = next_where(&c0, |m| matches!(m, ServerMsg::Update { .. } | ServerMsg::BotTurn { .. }));
+        assert!(matches!(msg, ServerMsg::Update { .. }), "fell back instead of asking again, got {msg:?}");
+        drop(c0);
+        handle.join().unwrap();
+
+        let (c0, handle) = remote_bot_match(Duration::from_millis(200));
+        let (request, _) = bot_turn(&c0);
+        let msg = next_where(&c0, |m| matches!(m, ServerMsg::Update { .. }));
+        assert!(matches!(msg, ServerMsg::Update { .. }), "timed out and fell back");
+        c0.tx.send(ClientMsg::BotAnswer { seat: 1, request, action: Some(GameAction::PassPriority) }).unwrap();
         drop(c0);
         handle.join().unwrap();
     }

@@ -67,7 +67,13 @@ def main():
     ap.add_argument("--meta", default="{}", help="JSON merged into the page's meta block")
     ap.add_argument("--set-played", help="set_played.tsv from fra_card_eval --set-played")
     ap.add_argument("--set-played-before", help="the same rating before a fix batch, shown beside it")
+    ap.add_argument("--set-played-prev", help="the same rating from the previous report run, shown beside it (label: meta prev_label)")
+    ap.add_argument("--notes", help="HTML prepended to the Issues tab")
+    ap.add_argument("--set-played-ctl", help="the same rating under a control pilot (e.g. without the play net), shown beside it")
     ap.add_argument("--issues", help="JSON: card name -> {kind, text}")
+    ap.add_argument("--auction", help="JSON: card name -> {copies, clear[, bid, win]}; adds an auction filter and columns to the additions tab")
+    ap.add_argument("--extra-tab", action="append", default=[], metavar="ID|LABEL|FILE",
+                    help="extra tab from an HTML fragment with <style>, <section> body and <script> parts")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
 
@@ -130,6 +136,20 @@ def main():
             c = by_name.get(r["name"])
             if c:
                 c["pg_before"] = fnum(r["played_gain"])
+    for c in cards:
+        c["pg_prev"] = None
+    if a.set_played_prev:
+        for r in read_tsv(a.set_played_prev):
+            c = by_name.get(r["name"])
+            if c:
+                c["pg_prev"] = fnum(r["played_gain"])
+    for c in cards:
+        c["pg_ctl"] = None
+    if a.set_played_ctl:
+        for r in read_tsv(a.set_played_ctl):
+            c = by_name.get(r["name"])
+            if c:
+                c["pg_ctl"] = fnum(r["played_gain"])
     if a.issues:
         for n, v in json.load(open(a.issues)).items():
             if n in by_name:
@@ -222,10 +242,36 @@ def main():
         meta["free"] = {"in": r["in"], "out": r["out"], "gain": float(r["gain"]) * L, "deck": r["deck"].split(";")}
     meta.update(json.loads(a.meta))
     data = {"meta": meta, "cards": cards, "adds": adds}
+    if a.auction:
+        data["auction"] = json.load(open(a.auction))
     html = TEMPLATE.replace("/*DATA*/null", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
+    html = add_extra_tabs(html, a.extra_tab)
+    if a.notes:
+        old = json.dumps(ISSUES)
+        assert old in html
+        html = html.replace(old, json.dumps(open(a.notes).read() + ISSUES), 1)
     with open(a.out, "w") as f:
         f.write(html)
     print(f"wrote {a.out}: {len(cards)} cards, {len(adds)} additions, {sum(1 for x in adds if x['played'])} played", file=sys.stderr)
+
+
+def add_extra_tabs(html, specs):
+    """Splice each fragment in as its own tab. A fragment holds one <style>,
+    one <div class="frag-body"> and one <script>; ids must not collide with the page."""
+    import re
+    for spec in specs:
+        tid, label, path = spec.split("|", 2)
+        frag = open(path).read()
+        style = re.search(r"<style>(.*?)</style>", frag, re.S).group(1)
+        body = re.search(r'<div class="frag-body">(.*)</div><!--/frag-body-->', frag, re.S).group(1)
+        script = re.search(r"<script>(.*?)</script>", frag, re.S).group(1)
+        html = html.replace('<span class="spacer"></span>',
+                            f'<button role="tab" data-tab="{tid}" aria-selected="false">{label}</button>\n  <span class="spacer"></span>', 1)
+        html = html.replace("</main>", f'<section id="tab-{tid}" class="hidden">{body}</section>\n</main>', 1)
+        html = html.replace("</head>", f"<style>{style}</style>\n</head>", 1)
+        html = html.replace("</body>", f"<script>{script}</script>\n</body>", 1)
+        html = html.replace('for (const t of ["adds", "set", "issues", "method"', f'for (const t of ["adds", "set", "issues", "method", "{tid}"', 1)
+    return html
 
 
 TEMPLATE = r"""<!doctype html>
@@ -322,6 +368,8 @@ svg .grid { stroke: var(--grid); stroke-width: 1; }
 svg .zero { stroke: var(--axis); stroke-width: 1; }
 .legend { display: flex; gap: 18px; color: var(--text-secondary); font-size: 12.5px; margin: 6px 0 4px; }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cardref { border-bottom: 1px dotted var(--axis); cursor: help; }
+.cardref:hover { border-bottom-color: var(--text-secondary); }
 #tip { position: fixed; pointer-events: none; z-index: 20; background: var(--surface-1); border: 1px solid var(--border);
   border-radius: 8px; padding: 8px 10px; box-shadow: 0 6px 24px rgba(0,0,0,0.18); display: none; max-width: 320px; font-size: 12.5px; }
 #tip strong { font-size: 14px; }
@@ -361,6 +409,7 @@ code { font-size: 12.5px; background: var(--surface-2); padding: 1px 4px; border
     <p class="sub">Each card's best deck (your deck with it swapped in, or a rebuild of pool + card) against the same field as your current deck. Gains are paired differences in win-rate points; whiskers are 95% intervals.</p>
     <div class="legend"><span><svg width="14" height="14"><circle cx="7" cy="7" r="4.5" fill="var(--series-1)"/></svg>Played gain (95% CI)</span>
       <span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="none" stroke="var(--series-2)" stroke-width="2"/></svg>Value-net prediction</span></div>
+    <p class="note" id="auction-note"></p>
     <div id="forest"></div>
     <p class="note" id="forest-note"></p>
   </div>
@@ -387,7 +436,7 @@ code { font-size: 12.5px; background: var(--surface-2); padding: 1px 4px; border
       <h2>Agreement between rankings</h2>
       <p class="sub">Spearman rank correlation over the cards both sources rate.</p>
       <div id="corr"></div>
-      <h2 style="margin-top:18px">Top 15 by played rating</h2>
+      <h2 style="margin-top:18px">Top 15 by played rating</h2><p class="muted" style="margin:0 0 6px">Cards played in at least 50 sample decks; the full table below has the rest.</p>
       <div id="top15"></div>
     </div>
   </div>
@@ -464,9 +513,64 @@ function moveTip(ev) {
 }
 const hideTip = () => tip.style.display = "none";
 function hoverCard(node, name, extra = () => []) {
+  node.dataset.hov = "1"; node.dataset.card = name;
   node.addEventListener("pointerenter", ev => showTip(ev, byName[name] || { name }, extra()));
   node.addEventListener("pointermove", moveTip);
   node.addEventListener("pointerleave", hideTip);
+}
+
+// ---------- card names in any text (every tab, prose included) become hoverable ----------
+// Full names, plus the part before the comma when it names one card ("Kwia", "Ghalta").
+const refName = {};
+for (const n of Object.keys(byName)) refName[n] = n;
+{
+  const short = {};
+  for (const n of Object.keys(byName)) if (n.includes(", ")) { const k = n.split(", ")[0]; (short[k] = short[k] || []).push(n); }
+  for (const [k, v] of Object.entries(short)) if (v.length === 1 && !byName[k] && !["Loot", "Winter"].includes(k)) refName[k] = v[0];
+}
+const refRe = new RegExp("(?<![\\w'’-])(" + Object.keys(refName).sort((a, b) => b.length - a.length)
+  .map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\w’-])", "g");
+const SKIP = new Set(["SCRIPT", "STYLE", "NAV", "BUTTON", "INPUT", "SELECT", "OPTION", "TEXTAREA", "svg"]);
+let linking = false;
+function linkCards(root = document.querySelector("main")) {
+  if (linking) return;
+  linking = true;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: n => n.nodeType === 1
+      ? (SKIP.has(n.nodeName) || n.dataset.hov || n.classList.contains("cardref") || n.getAttribute("role") === "tooltip" ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP)
+      : NodeFilter.FILTER_ACCEPT,
+  });
+  const texts = [];
+  for (let n; (n = walker.nextNode());) if (n.nodeValue.length > 3) texts.push(n);
+  for (const t of texts) {
+    const v = t.nodeValue;
+    refRe.lastIndex = 0;
+    if (!refRe.test(v)) continue;
+    refRe.lastIndex = 0;
+    const frag = document.createDocumentFragment();
+    let at = 0;
+    for (const m of v.matchAll(refRe)) {
+      if (m.index > at) frag.append(v.slice(at, m.index));
+      frag.append(el("span", { class: "cardref", "data-card": refName[m[1]], text: m[1] }));
+      at = m.index + m[1].length;
+    }
+    frag.append(v.slice(at));
+    t.replaceWith(frag);
+  }
+  linking = false;
+}
+document.addEventListener("pointerover", ev => {
+  const r = ev.target.closest && ev.target.closest(".cardref");
+  if (!r) return;
+  const c = byName[r.dataset.card];
+  showTip(ev, c, [[c.cost, c.types].filter(Boolean).join(" · ")]);
+});
+document.addEventListener("pointermove", ev => { if (ev.target.closest && ev.target.closest(".cardref")) moveTip(ev); });
+document.addEventListener("pointerout", ev => { if (ev.target.closest && ev.target.closest(".cardref") && !(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest(".cardref") === ev.target.closest(".cardref"))) hideTip(); });
+{
+  let queued = false;
+  new MutationObserver(() => { if (linking || queued) return; queued = true; requestAnimationFrame(() => { queued = false; linkCards(); }); })
+    .observe(document.querySelector("main"), { childList: true, subtree: true });
 }
 
 function pips(colors) {
@@ -575,7 +679,7 @@ const playedAdds = adds.filter(a => a.played).sort((a, b) => b.played.gain - a.p
 
 function forest() {
   const host = $("#forest");
-  const rows = playedAdds;
+  const rows = playedAdds.filter(r => !addState.auction || AUC[r.name]);
   if (!rows.length) { host.textContent = "No played confirmation in this run."; return; }
   const W = Math.max(640, host.clientWidth || 900), rowH = 22, top = 44, left = 250, right = 70;
   const H = top + rows.length * rowH + 28;
@@ -627,7 +731,8 @@ function forest() {
 }
 function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(raw))); for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw) return m * p; return 10 * p; }
 
-const addState = { q: "", colors: new Set(), rarity: new Set() };
+const addState = { q: "", colors: new Set(), rarity: new Set(), auction: !!DATA.auction };
+const AUC = DATA.auction || {};
 const ADD_MAX = Math.max(...DATA.adds.map(a => a.best));
 const SET_MAX = Math.max(...DATA.cards.filter(c => c.gain != null).map(c => c.gain));
 const addCols = [
@@ -642,6 +747,21 @@ const addCols = [
   { key: "rebuild", label: "Rebuild", num: true, title: "The model's build of pool + card, vs your deck", cell: r => span(fmt(r.rebuild) + (r.rebuild_plays ? "" : "*"), cls(r.rebuild)) },
   { key: "pg", label: "Played (pts)", num: true, sortv: r => r.played ? r.played.gain : null, title: "Paired win-rate change against the field, 95% CI", cell: r => r.played ? playedCell(r.played) : span("–", "muted") },
 ];
+if (DATA.auction) addCols.splice(addCols.findIndex(c => c.key === "cost") + 1, 0,
+  { key: "a_copies", label: "Copies", num: true, sortv: r => AUC[r.name] ? AUC[r.name].copies : null, title: "Copies in the auction", cell: r => AUC[r.name] ? String(AUC[r.name].copies) : span("–", "muted") },
+  { key: "a_clear", label: "Clears ~", num: true, sortv: r => AUC[r.name] ? AUC[r.name].clear : null, title: "Average clearing price in the auction market sim (main market; filler-bidding market in brackets)", cell: r => { const a = AUC[r.name]; return a ? el("span", {}, span(credits(a.clear)), el("span", { class: "ci", text: " (" + credits(a.clear_fill) + ")" })) : span("–", "muted"); } },
+  { key: "a_bid", label: "Your bid", num: true, sortv: r => AUC[r.name] && AUC[r.name].bid != null ? AUC[r.name].bid : null, title: "The bid sheet on the Auction plan tab", cell: r => { const a = AUC[r.name]; return a && a.bid != null ? el("b", { text: credits(a.bid) }) : span(a ? "skip" : "–", "muted"); } },
+  { key: "a_win", label: "Win %", num: true, sortv: r => AUC[r.name] && AUC[r.name].win != null ? AUC[r.name].win : null, title: "How often that bid wins the card in the sim (main / filler-bidding market)", cell: r => { const a = AUC[r.name]; return a && a.win != null ? el("span", {}, span(a.win + "%"), el("span", { class: "ci", text: " / " + a.win_fill + "%" })) : span("–", "muted"); } },
+);
+function auctionNote() {
+  if (!DATA.auction) return;
+  const n = playedAdds.filter(r => AUC[r.name]).length;
+  $("#auction-note").textContent = addState.auction
+    ? `Showing the ${n} played cards that are in the auction (of ${playedAdds.length}). Gains are over your current W/G deck: a black card's gain comes from a W/B rebuild, so part of it is the switch itself (your current pool built W/B is +3.6). Untick "Auction cards only" in the table below to see every card.`
+    : `Showing every played card. Tick "Auction cards only" in the table below to keep just the auction's cards.`;
+}
+auctionNote();
+function credits(v) { return v < 0.02 ? "0.01" : v < 5 ? (+v.toFixed(2)).toString() : v.toFixed(0); }
 function span(t, c) { return el("span", { class: c || "", text: t }); }
 function playedCell(p) { const s = el("span", { class: cls(p.gain - p.gain_ci > 0 ? 1 : p.gain + p.gain_ci < 0 ? -1 : 0), text: fmt(p.gain) }); return el("span", {}, s, el("span", { class: "ci", text: " ±" + p.gain_ci.toFixed(1) })); }
 function barCell(v, scale) {
@@ -653,11 +773,12 @@ function barCell(v, scale) {
 }
 const renderAdds = makeTable($("#adds-table"), addCols, adds, {
   sort: "best",
-  filter: r => baseFilter(addState, r) && (!addState.played || r.played) && (!addState.fresh || owned(r) !== "in sideboard"),
+  filter: r => baseFilter(addState, r) && (!addState.played || r.played) && (!addState.fresh || owned(r) !== "in sideboard") && (!addState.auction || AUC[r.name]),
   hover: r => [`${r.cost || ""} · ${r.rarity || ""}`, `Value net ${fmt(r.best)} pts${r.played ? `, played ${fmt(r.played.gain)} ± ${r.played.gain_ci.toFixed(1)}` : ""}`],
   click: r => detail(r),
 });
 filterBar($("#adds-filters"), addState, () => renderAdds(), [
+  ...(DATA.auction ? [toggle("Auction cards only", addState, "auction", () => { renderAdds(); forest(); auctionNote(); }, true)] : []),
   toggle("Played only", addState, "played", () => renderAdds()),
   toggle("Hide sideboard cards (free swaps)", addState, "fresh", () => renderAdds()),
 ]);
@@ -692,13 +813,15 @@ const PG_MAX = Math.max(...cards.filter(c => c.pg != null).map(c => c.pg));
 const setState = { q: "", colors: new Set(), rarity: new Set() };
 const setCols = [
   { key: "pg", label: "#", num: true, cell: (r, i) => String(i + 1) },
-  { key: "name", label: "Card", cls: "name", cell: r => { const s = el("span", { text: r.name }); if (r.in_pool) s.append(el("span", { class: "badge-in", text: "in pool ×" + r.in_pool })); if (r.support != null && r.support < LOW) s.append(el("span", { class: "flag", text: "rarely built", title: "The builder played it in fewer than 3 of 1,000 sample decks, so the net is extrapolating" })); const ib = issueBadge(r); if (ib) s.append(ib); return s; } },
+  { key: "name", label: "Card", cls: "name", cell: r => { const s = el("span", { text: r.name }); if (r.in_pool) s.append(el("span", { class: "badge-in", text: "in pool ×" + r.in_pool })); if (r.support != null && r.support < LOW) s.append(el("span", { class: "flag", text: "rarely built", title: "The builder played it in fewer than 3 of 1,000 sample decks, so the net is extrapolating" })); if (r.pg_n != null && r.pg_n < 50) s.append(el("span", { class: "flag", text: "few decks", title: `Played in only ${r.pg_n} sample decks that could cast it, so the played rating is noisy (see its ±)` })); const ib = issueBadge(r); if (ib) s.append(ib); return s; } },
   { key: "rarity", label: "Rarity", cell: r => el("span", { class: "rar", text: r.rarity }) },
   { key: "colors", label: "Color", cell: r => pips(r.colors) },
   { key: "cost", label: "Cost", cell: r => r.cost },
   { key: "types", label: "Type", cell: r => r.types },
   { key: "pg", label: "Played (pts)", num: true, title: "Measured in games: gain over the weakest slot, mean over up to 400 decks that can cast it, 95% CI", cell: r => r.pg == null ? "–" : el("span", { class: "cell-bar" }, barCell(r.pg, PG_MAX), span(" ±" + r.pg_ci.toFixed(1), "ci")) },
-  { key: "pg_before", label: "Before fixes", num: true, title: "The played rating before the 2026-11-22 bot/engine fix batch", cell: r => r.pg_before == null ? "–" : span(fmt(r.pg_before), "muted") },
+  ...(cards.some(c => c.pg_ctl != null) ? [{ key: "pg_ctl", label: M.ctl_label || "Control", num: true, title: M.ctl_title || "The played rating under the control pilot", cell: r => r.pg_ctl == null ? "–" : span(fmt(r.pg_ctl), "muted") }] : []),
+  ...(cards.some(c => c.pg_prev != null) ? [{ key: "pg_prev", label: M.prev_label || "Previous", num: true, title: M.prev_title || "The played rating in the previous report run", cell: r => r.pg_prev == null ? "–" : span(fmt(r.pg_prev), "muted") }] : []),
+  { key: "pg_before", label: M.before_label || "Before fixes", num: true, title: M.before_title || "The played rating before the 2026-11-22 bot/engine fix batch", cell: r => r.pg_before == null ? "–" : span(fmt(r.pg_before), "muted") },
   { key: "gain", label: "Value net (pts)", num: true, title: "The net's prediction: gain over the weakest slot, mean over decks that can cast it", cell: r => r.gain == null ? "–" : span(fmt(r.gain), cls(r.gain)) },
   { key: "support", label: "Built in", num: true, title: "Sample decks (of those that could cast it) the builder actually played it in", cell: r => `${r.played} of ${r.fit}` },
   { key: "sim", label: "Sim value", num: true, title: "FRA_SIM_VALUE: win-rate points per copy, fitted on simulated sealed games", cell: r => span(fmt(r.sim, 2), cls(r.sim)) },
@@ -716,7 +839,7 @@ const corrHost = $("#corr");
 const corrLabel = (k, c) => c.label;
 corrHost.append(el("table", {}, el("tbody", {}, ...Object.entries(M.corr).map(([k, c]) => el("tr", {}, el("td", { text: corrLabel(k, c) }), el("td", { class: "num", text: c.rho == null ? "–" : c.rho.toFixed(2) }), el("td", { class: "num muted", text: `n = ${c.n}` }))))));
 {
-  const top = [...cards].filter(c => c.pg != null).sort((a, b) => b.pg - a.pg).slice(0, 15);
+  const top = [...cards].filter(c => c.pg != null && !(c.pg_n != null && c.pg_n < 50)).sort((a, b) => b.pg - a.pg).slice(0, 15);
   $("#top15").append(el("table", {}, el("tbody", {}, ...top.map((c, i) => { const tr = el("tr", {}, el("td", { class: "num muted", text: i + 1 }), el("td", { class: "name", text: c.name }), el("td", {}, pips(c.colors)), el("td", {}, el("span", { class: "rar", text: c.rarity })), el("td", { class: "num", text: fmt(c.pg) + " ±" + c.pg_ci.toFixed(1) })); hoverCard(tr, c.name); return tr; }))));
 }
 
@@ -796,7 +919,7 @@ function renderIssues() {
   const n = Object.keys(rank).length;
   const t = el("table", {}, el("thead", {}, el("tr", {}, ...["Card", "Status", "Before", "After", "Draftsim", "What happens"].map(h => el("th", { text: h, style: "position:static" })))),
     el("tbody", {}, ...rows.map(c => { const tr = el("tr", {}, el("td", { class: "name", text: c.name }), el("td", {}, issueBadge(c)),
-      el("td", { class: "num muted", text: fmt(c.pg_before) }), el("td", { class: "num", text: c.pg == null ? "–" : `${fmt(c.pg)} (#${rank[c.name]}/${n})` }), el("td", { class: "num", text: c.draftsim ?? "–" }),
+      el("td", { class: "num muted", text: fmt(c.pg_before) }), el("td", { class: "num", text: c.pg_ctl != null ? fmt(c.pg_ctl) : c.pg == null ? "–" : `${fmt(c.pg)} (#${rank[c.name]}/${n})` }), el("td", { class: "num", text: c.draftsim ?? "–" }),
       el("td", { text: c.issue.text, style: "white-space:normal;min-width:420px" })); hoverCard(tr.firstChild, c.name); return tr; })));
   $("#issue-list").replaceChildren(t);
 }
@@ -804,7 +927,8 @@ function renderIssues() {
 $("#method").innerHTML = METHOD_HTML;
 $("#issues").innerHTML = ISSUES_HTML;
 
-selectTab(["set", "issues", "method"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "adds");
+selectTab(document.getElementById("tab-" + location.hash.slice(1)) ? location.hash.slice(1) : "adds");
+linkCards();
 addEventListener("resize", () => { forest(); scatter(); });
 </script>
 </body>
@@ -819,7 +943,7 @@ METHOD = r"""
 <p><b>Sim value</b> is <code>FRA_SIM_VALUE</code>, a per-card win-rate-points fit (ridge) over hundreds of thousands of simulated sealed games. It is additive, so it does not see context or mana. <b>Draftsim</b> is Draftsim's FRA pick order (0–5). <b>17lands GIH</b> is the games-in-hand win rate from 17lands Premier Draft, snapshot 2026-10-23 (early data: 139 cards, at most about 7k games each; 17lands' public endpoint now returns no win rates).</p>
 <h2>Pool additions</h2>
 <p>For every card on the FRA sheet (a second copy if you already have one), two decks are tried: (1) <b>swap-in</b>: your current deck with the card in its best slot; (2) <b>rebuild</b>: the model's builder on your pool plus the card, which may change colours. The value net scores both against your deck, and the better one is the card's "Value net" figure and its deck.</p>
-<p>The top 50 by that screen were then <b>played</b>, on two independent fields (seeds 43 and 97, 1,000 opponents × 4 seat-swapped pairs each, so 16,000 games per deck). The two reads agree closely and are pooled. Each candidate's deck, your deck, the model's own build of your pool and the best swap from your own sideboard (the control: what re-tuning buys without a new card) played the same fixed field of FRA sealed opponents (pools drawn by real FRA Sealed colour-pair shares, built by the rated builder) in seat-swapped pairs under the <code>fra-fixes</code> pilot. "Played" is the paired difference from your deck, averaged per opponent, with a 95 % interval. Treat a gain whose interval crosses zero as "no detectable change". The screen picks its own top, so expect played gains to be smaller than predicted (regression to the mean).</p>
+<p>The top 50 by that screen were then <b>played</b>, on two independent fields (seeds 43 and 97, 1,000 opponents × 4 seat-swapped pairs each, so 16,000 games per deck). The two reads agree closely and are pooled. Each candidate's deck, your deck, the model's own build of your pool and the best swap from your own sideboard (the control: what re-tuning buys without a new card) played the same fixed field of FRA sealed opponents (pools drawn by real FRA Sealed colour-pair shares, built by the rated builder) in seat-swapped pairs under the pilot named in the page's subtitle. "Played" is the paired difference from your deck, averaged per opponent, with a 95 % interval. Treat a gain whose interval crosses zero as "no detectable change". The screen picks its own top, so expect played gains to be smaller than predicted (regression to the mean).</p>
 <h2>Caveats</h2>
 <ul>
 <li>The pilot is the engine's bot, not a human. Cards whose value comes from decisions the bot handles badly (complex activated abilities, tricks held for combat) are under-rated by every simulated number here.</li>
@@ -831,6 +955,15 @@ METHOD = r"""
 
 TEMPLATE = TEMPLATE.replace("$(\"#method\").innerHTML = METHOD_HTML;", "$(\"#method\").innerHTML = " + json.dumps(METHOD) + ";")
 ISSUES = r'''
+<h2>Re-rated under the round 88 FRA net, 2026-11-25</h2>
+<p>Every played number on this page (set ranking and pool additions) was re-measured with the pilot <code>net67-fixes</code>: the same <code>fra-fixes</code> bot, but its position evaluation is the new FRA value net (<code>nets/fra-champion</code>, round 88; on it the bot beats plain <code>fra-fixes</code> by +2.5 points in FRA sealed). Every seat, yours and the field's, plays with it. Same seeds, the same 1,000 sample decks and the same fields as 2026-11-22; about 2.6× the CPU per game. The <i>No net</i> column is the same set rating on today's engine under plain <code>fra-fixes</code>, so the difference between the two columns is the net's doing, not the later engine fixes.</p>
+<ul>
+<li><b>The ranking mostly holds:</b> rank correlation 0.87 between the two pilots on the 243 cards measured in at least 50 decks. Agreement with Draftsim is 0.39 under the net and 0.41 without it (0.35 on 2026-11-22, before the third fix batch), so the new net does not close the pick-order gap.</li>
+<li><b>Planeswalkers gain most:</b> Ajani Unrelenting +5.3 → +9.9, The Theorist, Jace Beleren +2.4 → +7.0, Garruk, Curse Breaker +2.0 → +6.4. The net values the board those walkers build better than the heuristic does. Tempo cards lose a little: Unsummon −2.2 → −4.1, Hallway Heckler +0.4 → −1.8.</li>
+<li><b>Your deck reads 48.9 % against the field</b>, down from 53.1 %. Nothing is wrong with the deck: the field's decks now also play on the net, and they gain more from it on average than yours does. Pool additions are paired against your deck under the same pilot, so they are comparable to each other, not to the 2026-11-22 numbers.</li>
+<li><b>Pool additions:</b> Kwia Vigorbloom is still first (+9.4, was +8.2). Generous Revival (+6.6) and Denzilore Fatehold (+6.6) moved up. Garruk, Curse Breaker is now +4.3 (was about +1.8). The two seeds agree within 0.6 points on average.</li>
+<li>Cards castable in fewer than 50 sample decks (mostly three-colour cards) carry a "few decks" badge; their intervals are wide (Vraska, Soul of Stone: 2 decks, ±24.5).</li>
+</ul>
 <h2>Investigation, 2026-11-22: why the value net and the online pick orders disagree with play</h2>
 <p><b>1. The value net is accurate where it has seen the card, and guesses where it hasn't.</b> Every card's prediction was checked against a play measurement of the same swaps (79,000 deck pairs, about 640,000 games; the "Played" column). On cards the builder plays in at least 20 of 1,000 sample decks, prediction and play rank-correlate at <b>0.88</b>. On the 120 cards it rarely or never builds, that drops to 0.69, and every large miss is a card built in 0 decks: Fatehold Charm (predicted −10.6, played −0.4), Loyal Tutor (−15.1 vs −5.0), Theorix Charm (−12.4 vs −3.8). The net never saw these cards in decks, so it extrapolates. The set ranking now uses the played number, with the net beside it.</p>
 <p><b>2. The pick-order gap is in the games, not the net.</b> The played rating correlates with Draftsim at <b>0.32</b>, exactly as the net does (0.32). So swapping in the net's numbers fixes nothing there; the gap comes from the simulated games themselves. Three causes:</p>
@@ -849,7 +982,7 @@ ISSUES = r'''
 <li><b>Still open:</b> Gideon's Memorial (−9, cause unknown), Fatehold Charm's mode policy, Emrakul's ramp (using it measured harmful), Chandra's surveil rider, and 158 catalog cards outside FRA coded like Vindictive Triumph that need an oracle check.</li>
 </ul>
 <h2>Cards with a known issue</h2>
-<p class="muted">"Before" and "After" are the played rating before and after the fix batch. An open issue's rating still measures the bot's mistakes.</p>
+<p class="muted">"Before" is the played rating before the 2026-11-22 fix batch. "After" is the same rating on today's engine under the same plain <code>fra-fixes</code> pilot (later fixes included; the Set ranking's "No net" column). The text quotes the numbers measured right after each fix. An open issue's rating still measures the bot's mistakes.</p>
 <div id="issue-list"></div>
 <h2>Shared root causes</h2>
 <ul>

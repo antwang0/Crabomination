@@ -1347,6 +1347,9 @@ pub struct HandAffordances {
     /// `(planeswalker, loyalty ability index)` for each loyalty ability the
     /// seat could activate right now.
     pub activatable_loyalty: Vec<(CardId, usize)>,
+    /// `(graveyard card, ability index)` for each `from_graveyard` ability
+    /// the seat could activate right now (unearth, embalm, Grim Repriser).
+    pub activatable_graveyard: Vec<(CardId, usize)>,
     /// Hand cards carrying at least one `from_hand` activated ability (Talon
     /// Gates of Madara's `{4}: put this onto the battlefield`, the Spirit
     /// Guides' exile-for-mana). Surfaced so the client/bot can offer the
@@ -1394,6 +1397,9 @@ pub struct HandAffordances {
     /// CR 903.8 — the seat's commanders castable from the command zone right
     /// now (`CastFromCommandZone`, tax included). Empty outside Commander.
     pub castable_command: Vec<CardId>,
+    /// The seat's graveyard cards castable from there right now (Flashback,
+    /// Mayhem, Harmonize, Disturb, Escape, Retrace), dry-run with auto targets.
+    pub castable_graveyard: Vec<CardId>,
 }
 
 /// CR 802 / 803 — the multiplayer attack option in force.
@@ -18519,6 +18525,32 @@ impl GameState {
             all_effects.len(),
             "a continuous effect was emitted after the CR 613.8 phase-two block",
         );
+        // CR 613.1f / 613.8 — a permanent that lost all abilities in layer 6
+        // has no static abilities left to apply in layer 6 or 7: its own
+        // grants and P/T statics stop (effects it applied in layers 1-5
+        // stand). The strip cleared its keywords only, so Theorix Metamage
+        // under Infinite Coursework kept its threshold +1/+0 and a stripped
+        // Samut kept giving the team haste (8 illegal attacks in one game).
+        // Gated on a strip being present: one scan of the gathered set
+        // otherwise.
+        if all_effects
+            .iter()
+            .any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana))
+        {
+            let stripped: SmallVec<[CardId; 4]> = crate::game::layers::apply_layers(&self.battlefield, &all_effects)
+                .into_iter()
+                .filter(|c| c.lost_all_abilities)
+                .map(|c| c.id)
+                .collect();
+            if !stripped.is_empty() {
+                all_effects.retain(|e| {
+                    !(stripped.contains(&e.source)
+                        && matches!(e.duration, EffectDuration::WhileSourceOnBattlefield)
+                        && e.layer as u8 >= Layer::L6Ability as u8
+                        && !matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana))
+                });
+            }
+        }
         all_effects
     }
 
@@ -25339,6 +25371,8 @@ impl GameState {
                     continue;
                 }
                 let (mut target, mut additional) = (dt.target, Vec::new());
+                // A captured target is bound; only an empty slot is picked now.
+                let captured = target.is_some();
                 if target.is_none() && dt.effect.requires_target() {
                     let (slot0, rest) = self.auto_targets_for_effect_all_slots_sourced(
                         &dt.effect,
@@ -25352,6 +25386,7 @@ impl GameState {
                 self.push_stack(
                     TriggerPush::new(dt.source, dt.controller, dt.effect)
                         .target(target)
+                        .target_bound(captured)
                         .additional_targets(additional)
                         .trigger_source(Some(crate::game::effects::EntityRef::Card(cid)))
                         .event_amount(mv)
@@ -25419,7 +25454,7 @@ impl GameState {
                     std::mem::take(&mut self.delayed_triggers).into_iter().partition(next_attack);
                 self.delayed_triggers = rest;
                 for dt in fired {
-                    self.push_stack(TriggerPush::new(dt.source, dt.controller, dt.effect.clone()).target(dt.target.clone()).build());
+                    self.push_stack(TriggerPush::new(dt.source, dt.controller, dt.effect.clone()).target(dt.target.clone()).target_bound(true).build());
                     if !dt.fires_once {
                         self.delayed_triggers.push(dt);
                     }
@@ -25478,7 +25513,7 @@ impl GameState {
                 .cloned()
                 .collect();
             for dt in fired {
-                self.push_stack(TriggerPush::new(dt.source, dt.controller, dt.effect.clone()).target(dt.target.clone()).build());
+                self.push_stack(TriggerPush::new(dt.source, dt.controller, dt.effect.clone()).target(dt.target.clone()).target_bound(true).build());
             }
         }
         // Delif's Cone — "when [it] attacks and isn't blocked" this turn: once.
@@ -28220,7 +28255,11 @@ impl GameState {
     fn trigger_mode_to_ask(&self, pending: &PendingTriggerPush) -> Option<Vec<Effect>> {
         let Effect::ChooseMode(modes) = &pending.effect else { return None };
         let c = pending.controller;
-        if !self.players.get(c).is_some_and(|p| p.manual_mana)
+        // `RF_TRIGGER_MODE`: a bot seat answers the pick too.
+        let asks = |p: &crate::player::Player| {
+            p.manual_mana || p.rating_fixes & crate::server::bot::RF_TRIGGER_MODE != 0
+        };
+        if !self.players.get(c).is_some_and(asks)
             || !self.seat_prompts(c)
             || pending.mode == Some(crate::game::types::MODE_PICK_DEFERRED)
             || !modes.iter().any(|m| m.requires_target())
@@ -28422,6 +28461,8 @@ impl GameState {
                         .unwrap_or_default()
                 };
                 let source_name = name_of(pending.source);
+                let optional = pending.effect.targeting_view(pending.mode).target_slot_optional(0, None)
+                    || matches!(pending.effect, Effect::ChooseN { .. });
                 let decision = if !offboard.is_empty() {
                     let candidates: Vec<(CardId, String)> = offboard
                         .iter()
@@ -28438,7 +28479,11 @@ impl GameState {
                             String::new()
                         },
                         candidates,
-                        min: 1,
+                        // "Up to one target card" may pick none, as the
+                        // on-board ask's `optional` (Afterthought Sentry
+                        // exiled its own graveyard card whenever the
+                        // opponent's was empty: 87 of 87).
+                        min: u32::from(!optional),
                         max: 1,
                         eligible: None,
                         value: PickValue::Cost,
@@ -28450,8 +28495,7 @@ impl GameState {
                         // then resolves targetless as a no-op.
                         // A modal trigger's slot may go empty too: that
                         // mode is then not chosen (CR 700.2c).
-                        optional: pending.effect.targeting_view(pending.mode).target_slot_optional(0, None)
-                            || matches!(pending.effect, Effect::ChooseN { .. }),
+                        optional,
                         extra_cast_slot: false,
                         source: pending.source,
                         legal: clickable,
@@ -28556,7 +28600,14 @@ impl GameState {
         pending: PendingTriggerPush,
         target: Option<Target>,
     ) {
-        self.push_pending_trigger_with(pending, target, None);
+        self.push_pending_trigger_full(pending, target, None, false);
+    }
+
+    /// [`push_pending_trigger`](Self::push_pending_trigger) with slot 0 bound
+    /// rather than chosen (`StackItem::Trigger::target_bound`): a delayed
+    /// trigger's captured object, past its targeting moment.
+    pub(crate) fn push_pending_trigger_bound(&mut self, pending: PendingTriggerPush, target: Option<Target>) {
+        self.push_pending_trigger_full(pending, target, None, true);
     }
 
     /// [`push_pending_trigger`](Self::push_pending_trigger) with slots 1.. named
@@ -28566,6 +28617,16 @@ impl GameState {
         pending: PendingTriggerPush,
         target: Option<Target>,
         extra: Option<Vec<Target>>,
+    ) {
+        self.push_pending_trigger_full(pending, target, extra, false);
+    }
+
+    fn push_pending_trigger_full(
+        &mut self,
+        pending: PendingTriggerPush,
+        target: Option<Target>,
+        extra: Option<Vec<Target>>,
+        target_bound: bool,
     ) {
         let PendingTriggerPush {
             actor,
@@ -28610,6 +28671,7 @@ impl GameState {
         };
         // Aboleth Spawn — its trigger is bound to the entering creature's fire
         // it sits on (`probing_telepathy.rs`); with none left, it isn't put on.
+        let target_bound = target_bound || Self::is_probing_telepathy(&effect);
         let target = if Self::is_probing_telepathy(&effect) {
             let entering = match subject {
                 Some(crate::game::effects::EntityRef::Permanent(id) | crate::game::effects::EntityRef::Card(id)) => id,
@@ -28708,6 +28770,7 @@ impl GameState {
         self.push_stack(
             TriggerPush::new(source, controller, effect)
                 .target(target)
+                .target_bound(target_bound)
                 .additional_targets(additional)
                 .mode(mode)
                 .x_value(x_value)
@@ -30143,7 +30206,17 @@ impl GameState {
                     DecisionAnswer::Mode(i) => {
                         if let Effect::ChooseMode(modes) = &pending.effect {
                             let i = i.min(modes.len().saturating_sub(1));
-                            pending.mode = Some(self.legal_trigger_mode(modes, i, pending.source, pending.controller));
+                            let i = self.legal_trigger_mode(modes, i, pending.source, pending.controller);
+                            // `RF_PAYOFF`: a mode that would do nothing takes another.
+                            let i = if self.players[pending.controller].rating_fixes & crate::server::bot::RF_PAYOFF != 0 {
+                                self.skip_fruitless_auto_mode(modes, i, pending.source, pending.controller)
+                            } else {
+                                i
+                            };
+                            // `RF_TRIGGER_MODE`: a hostile mode with only our own
+                            // permanents to hit (Divining Duelist tapping itself
+                            // when every opposing creature is tapped) takes another.
+                            pending.mode = Some(self.decline_self_hostile_mode(modes, i, pending.source, pending.controller));
                         } else {
                             self.settle_unchosen_trigger(&mut pending, i);
                         }
@@ -30162,15 +30235,23 @@ impl GameState {
                 // (which may suspend again on the next targeted
                 // trigger in the same batch). Off-board (graveyard /
                 // exile) picks arrive as `Cards` from the modal flow.
-                let answer_was_decline = matches!(answer, DecisionAnswer::DeclineTarget);
+                // An empty off-board pick is the decline of an optional slot.
+                let answer_was_decline = match &answer {
+                    DecisionAnswer::DeclineTarget => true,
+                    DecisionAnswer::Cards(ids) => ids.is_empty(),
+                    _ => false,
+                };
                 let target = match answer {
                     DecisionAnswer::Target(t) => Some(t),
-                    DecisionAnswer::Cards(ids) => {
-                        let Some(id) = ids.first().copied() else {
-                            return Err(GameError::DecisionAnswerMismatch);
-                        };
-                        Some(Target::Permanent(id))
-                    }
+                    DecisionAnswer::Cards(ids) => match ids.first().copied() {
+                        Some(id) => Some(Target::Permanent(id)),
+                        None if pending.effect.targeting_view(pending.mode).target_slot_optional(0, None)
+                            || matches!(pending.effect, Effect::ChooseN { .. }) =>
+                        {
+                            None
+                        }
+                        None => return Err(GameError::DecisionAnswerMismatch),
+                    },
                     // "Up to one target" decline: the trigger resolves
                     // targetless (its body no-ops on the empty slot).
                     DecisionAnswer::DeclineTarget => None,
@@ -30455,6 +30536,10 @@ impl GameState {
                 match &mut action {
                     GameAction::CastSpell { target, .. }
                     | GameAction::CastPrepareSpell { target, .. }
+                    | GameAction::CastFlashback { target, .. }
+                    | GameAction::CastHarmonize { target, .. }
+                    | GameAction::CastRetrace { target, .. }
+                    | GameAction::CastEscape { target, .. }
                     | GameAction::ActivateAbility { target, .. }
                     | GameAction::ActivateLoyaltyAbility { target, .. } => {
                         *target = Some(Target::Permanent(id));

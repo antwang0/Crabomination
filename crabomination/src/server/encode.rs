@@ -854,6 +854,9 @@ pub(super) fn source_cover(sources: &[[bool; 5]]) -> [u32; 32] {
 
 /// [`affordable`] against a prebuilt [`source_cover`].
 pub(super) fn affordable_covered(cost: &ManaCost, n_sources: u32, have: &[u32; 32]) -> bool {
+    if hybrid_either_half() {
+        return affordable_covered_hybrid(cost, n_sources, have);
+    }
     let mut pips = [0u32; 5];
     for c in cost.colored_symbols() {
         pips[color_index(c)] += 1;
@@ -871,6 +874,49 @@ pub(super) fn affordable_covered(cost: &ManaCost, n_sources: u32, have: &[u32; 3
     for mask in 1usize..32 {
         let low = mask.trailing_zeros() as usize;
         need[mask] = need[mask & (mask - 1)] + pips[low];
+    }
+    (1usize..32).all(|mask| need[mask] <= have[mask])
+}
+
+/// 2026-11-30: a hybrid pip is paid by either half in the castability
+/// features (25/26). `colored_symbols` gives a hybrid its first half only,
+/// so a {W/B} card off Swamps read as never castable (3,316 of ~15,000
+/// hybrid copies in 3,000 FRA games). `CRAB_ENC_HYBRID_OFF=1` restores the
+/// old reading (the A/B control).
+fn hybrid_either_half() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("CRAB_ENC_HYBRID_OFF").is_none())
+}
+
+/// [`affordable_covered`] with each pip keyed by the set of colours that pay
+/// it: Hall's condition needs, per colour subset `mask`, the pips whose
+/// whole allowed set lies inside `mask` (a sum over subsets).
+fn affordable_covered_hybrid(cost: &ManaCost, n_sources: u32, have: &[u32; 32]) -> bool {
+    use crate::mana::ManaSymbol;
+    let bit = |c: crate::mana::Color| 1usize << color_index(c);
+    let mut by_set = [0u32; 32];
+    let mut colored = 0u32;
+    for sym in &cost.symbols {
+        let m = match sym {
+            ManaSymbol::Colored(c) | ManaSymbol::Phyrexian(c) => bit(*c),
+            ManaSymbol::Hybrid(a, b) | ManaSymbol::PhyrexianHybrid(a, b) => bit(*a) | bit(*b),
+            ManaSymbol::MonoHybrid(_, c) | ManaSymbol::ColorlessHybrid(c) => bit(*c),
+            _ => continue,
+        };
+        by_set[m] += 1;
+        colored += 1;
+    }
+    if n_sources < cost.cmc().max(colored) {
+        return false;
+    }
+    // Sum over subsets: need[mask] = pips whose allowed set is inside mask.
+    let mut need = by_set;
+    for i in 0..5 {
+        for mask in 0..32usize {
+            if mask & (1 << i) != 0 {
+                need[mask] += need[mask ^ (1 << i)];
+            }
+        }
     }
     (1usize..32).all(|mask| need[mask] <= have[mask])
 }
@@ -2610,6 +2656,26 @@ pub(super) mod tests {
         let colourless = [false; 5];
         assert!(affordable(&cost, &[w, u, colourless]));
         assert!(!affordable(&cost, &[w, colourless, colourless]));
+    }
+
+    /// A hybrid pip is paid by either half: {W/B} off a lone Swamp. Two
+    /// {W/B} off a Plains and a Swamp too, but not off one Swamp; a pure
+    /// {W}{B} still needs one of each.
+    #[test]
+    fn affordable_pays_a_hybrid_pip_with_either_half() {
+        use crate::mana::{Color, ManaSymbol};
+        let wb = ManaSymbol::Hybrid(Color::White, Color::Black);
+        let b = [false, false, true, false, false];
+        let w = [true, false, false, false, false];
+        let one = ManaCost::new(vec![wb]);
+        let have = |src: &[[bool; 5]]| source_cover(src);
+        assert!(affordable_covered_hybrid(&one, 1, &have(&[b])));
+        let two = ManaCost::new(vec![wb, wb]);
+        assert!(affordable_covered_hybrid(&two, 2, &have(&[w, b])));
+        assert!(!affordable_covered_hybrid(&two, 1, &have(&[b])));
+        let fixed = ManaCost::new(vec![ManaSymbol::Colored(Color::White), ManaSymbol::Colored(Color::Black)]);
+        assert!(!affordable_covered_hybrid(&fixed, 2, &have(&[b, b])));
+        assert!(affordable_covered_hybrid(&fixed, 2, &have(&[w, b])));
     }
 
     /// `cover_with_extra` has to answer exactly what pushing a `[true; 5]`

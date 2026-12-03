@@ -668,6 +668,7 @@ fn rematch_in_place(
             };
             // One occupant per seat: a Commander pod brings up to four.
             crate::menu::honest_for(chosen, &state);
+            crate::scryfall::want_match_art(&state);
             let occupants = crate::menu::local_occupants(server_seat, &state, chosen.is_limited());
             std::thread::spawn(move || {
                 run_match_full(state, occupants, vec![], Some(sink_for_match));
@@ -678,6 +679,7 @@ fn rematch_in_place(
             for (i, p) in state.players.iter_mut().enumerate() {
                 p.name = format!("Bot {}", i + 1);
             }
+            crate::scryfall::want_match_art(&state);
             let occupants: Vec<SeatOccupant> = (0..state.players.len())
                 .map(|_| SeatOccupant::Bot(Box::new(HeuristicBot::new())))
                 .collect();

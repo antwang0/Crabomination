@@ -43,8 +43,9 @@ pub enum ClientMsg {
     /// Lobby: join the open lobby with this id. Fills a seat; when the lobby
     /// reaches capacity the server starts the match for everyone in it.
     JoinLobby { lobby_id: u64 },
-    /// Lobby: add a bot (HeuristicBot) to fill one seat of the lobby you're in.
-    /// If that fills the lobby, the match starts immediately. Host-only.
+    /// Lobby: add a bot seat ([`BotKind::Standard`]) to the lobby you're in.
+    /// The server runs it, or the host's client when the server runs no bots
+    /// (`CRAB_SERVER_BOTS=0`). Never starts the match. Host-only.
     AddBotToLobby,
     /// Lobby: remove the most recently added bot seat from the lobby you're
     /// in. Host-only; no-op if there are no bot seats.
@@ -104,6 +105,63 @@ pub enum ClientMsg {
     /// or an updated `LobbyJoined` whose `member_decks` shows it. An empty
     /// list goes back to a stock deck.
     SetLobbyDeck { decklist: String },
+    /// Lobby: which bot plays bot seat `slot`, and where it runs:
+    /// `run_here` puts it on the sender's machine (the server then asks this
+    /// client for the seat's moves, [`ServerMsg::BotTurn`]); otherwise the
+    /// server runs it. The host may set any bot seat; another member only one
+    /// the server runs or they run themselves.
+    ConfigureBot { slot: usize, kind: BotKind, run_here: bool },
+    /// In a match: this client's answer to [`ServerMsg::BotTurn`] `request`
+    /// for bot seat `seat`. `None`: the bot had no move, and the server
+    /// decides for it.
+    BotAnswer { seat: usize, request: u64, action: Option<GameAction> },
+}
+
+/// Which bot plays a bot seat ([`ClientMsg::ConfigureBot`]). Built by
+/// `server::lobby::build_bot` on whichever machine runs the seat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum BotKind {
+    /// The lobby's pilot: the search on the value net (with the policy net's
+    /// full move list when that net is loaded) in a duel, the heuristic in a
+    /// pod.
+    #[default]
+    Standard,
+    /// The same search without the policy net's move list: cheaper per
+    /// move. In a pod, the search on the material count.
+    Search,
+    /// The rule-based heuristic: near-instant, and the weakest.
+    Heuristic,
+}
+
+impl BotKind {
+    pub const ALL: [BotKind; 3] = [BotKind::Standard, BotKind::Search, BotKind::Heuristic];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BotKind::Standard => "Standard",
+            BotKind::Search => "Search",
+            BotKind::Heuristic => "Heuristic",
+        }
+    }
+
+    /// The next kind in [`Self::ALL`], wrapping (a cycle button's step).
+    pub fn next(self) -> Self {
+        let i = Self::ALL.iter().position(|k| *k == self).unwrap_or(0);
+        Self::ALL[(i + 1) % Self::ALL.len()]
+    }
+}
+
+/// One bot seat of a lobby, as advertised ([`LobbyInfo::bot_seats`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LobbyBotInfo {
+    /// The seat, as in `LobbyJoined::your_slot`.
+    pub slot: usize,
+    pub kind: BotKind,
+    /// The seat of the player whose client runs it; `None`: the server.
+    pub runner: Option<usize>,
+    /// That player's display name.
+    #[serde(default)]
+    pub runner_name: Option<String>,
 }
 
 /// Gamemode a lobby is built around. Mirrors the deck-pool choices the client
@@ -161,6 +219,16 @@ pub struct LobbyInfo {
     /// stock deck.
     #[serde(default)]
     pub member_decks: Vec<Option<String>>,
+    /// Every bot seat, in seat order: its kind and who runs it.
+    #[serde(default)]
+    pub bot_seats: Vec<LobbyBotInfo>,
+    /// Whether this server runs bot seats itself; when not, every bot seat
+    /// runs on a player's client.
+    #[serde(default)]
+    pub server_bots: bool,
+    /// Whether players may run bot seats on their own machines.
+    #[serde(default)]
+    pub volunteer_bots: bool,
 }
 
 /// A running match as advertised to spectators: enough to render a "watch a
@@ -234,6 +302,20 @@ pub enum ServerMsg {
     LobbyUpdated { lobby: LobbyInfo },
     /// Lobby: an operation failed (lobby full, gone, or an illegal request).
     LobbyError { message: String },
+    /// In a match: bot seat `seat`, which this client runs, must act. Answer
+    /// with [`ClientMsg::BotAnswer`] carrying `request`. `state` is a JSON
+    /// [`GameState`](crate::game::GameState) as the seat may know it: the
+    /// hidden cards of every other seat redealt from their unseen cards, its
+    /// own library shuffled (`server::remote_bot`). `rewound`: a take-back
+    /// happened since the last request, so the bot forgets the lost branch.
+    BotTurn {
+        seat: usize,
+        request: u64,
+        kind: BotKind,
+        format: LobbyFormat,
+        rewound: bool,
+        state: String,
+    },
     /// Spectate: the current set of in-progress matches available to watch,
     /// in response to `ListSpectatable` (or pushed when the set changes while
     /// browsing).
@@ -308,6 +390,17 @@ pub enum ServerMsg {
     /// would take, named ("cast Lightning Bolt"), and the card it is about;
     /// or `label: None` and why not in `note` (not your move, hints off).
     Hint { label: Option<String>, card: Option<CardId>, note: String },
+    /// A hint still searching: the move leading so far (named like
+    /// [`Self::Hint`]'s label), its estimated win chance, the runner-up,
+    /// and rollouts spent of the budget. Several arrive before the `Hint`.
+    HintProgress {
+        label: String,
+        card: Option<CardId>,
+        win: f32,
+        runner_up: Option<(String, f32)>,
+        done: u32,
+        budget: u32,
+    },
 }
 
 /// One place a seat can take back to: just before its action `label`.
@@ -648,6 +741,11 @@ pub struct ClientView {
     /// ability the viewer could activate right now. Empty off-priority.
     #[serde(default)]
     pub activatable_loyalty: Vec<(CardId, usize)>,
+    /// `(graveyard card, its `AbilityView.index`)` for each `from_graveyard`
+    /// ability the viewer could activate right now (the same dry run).
+    /// Empty off-priority.
+    #[serde(default)]
+    pub activatable_graveyard: Vec<(CardId, usize)>,
     /// CardIds in the viewer's hand carrying a `from_hand` activated ability
     /// (Talon Gates of Madara's `{4}` put-into-play, Spirit Guides' pitch
     /// mana). Lets the client offer the from-hand activation directly from the
@@ -712,6 +810,13 @@ pub struct ClientView {
     /// Empty outside Commander and off-priority.
     #[serde(default)]
     pub castable_command: Vec<CardId>,
+    /// The viewer's graveyard cards castable from the graveyard right now
+    /// (Flashback, Mayhem, Harmonize, Disturb, Escape, Retrace — the same
+    /// action the client's graveyard tiles submit, dry-run with auto
+    /// targets). Drives the "from graveyard" cast strip and the pile's
+    /// castable glow. Empty off-priority.
+    #[serde(default)]
+    pub castable_graveyard: Vec<CardId>,
 }
 
 impl ClientView {
@@ -1648,6 +1753,11 @@ pub struct GraveyardCardView {
     /// `None` otherwise. The activation is a sorcery-speed `ActivateAbility`.
     #[serde(default)]
     pub scavenge_cost: Option<crate::mana::ManaCost>,
+    /// Its `from_graveyard` activated abilities (unearth, embalm, scavenge,
+    /// Grim Repriser's return), printed then granted, each at the
+    /// `AbilityView.index` `GameAction::ActivateAbility` takes.
+    #[serde(default)]
+    pub abilities: Vec<AbilityView>,
 }
 
 /// A single card sitting in the shared exile zone. Owners are surfaced so
@@ -2303,6 +2413,9 @@ pub struct KnownStackItem {
     pub source: CardId,
     pub controller: usize,
     pub name: String,
+    /// Slot 0's target. A trigger reports only real targets (CR 115.1), not a
+    /// referent bound in its slot (Ward's "that spell"): see
+    /// `server::view::trigger_view_targets`.
     pub target: Option<Target>,
     /// Additional targets (slots 1+) for multi-target spells/abilities —
     /// divided-damage burn (Forked Bolt, Crackle with Power), Snow Day,

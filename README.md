@@ -35,8 +35,14 @@ Commander as 100-card singleton.
 **From the command line**, skipping the menu:
 
 ```sh
-CRAB_SEALED_DECK=/path/to/mydeck.txt cargo run -p crabomination_client -- --play sealed
+CRAB_SEALED_DECK=/path/to/mydeck.txt cargo play -- --play sealed
 ```
+
+`cargo play` (an alias for `cargo run --profile play -p crabomination_client`)
+builds the engine optimized; plain `cargo run` leaves it at opt-level 0, where
+the bot thinks ~47x slower (`[profile.play]` in `Cargo.toml` has the numbers).
+For a Reality Fracture (FRA) deck add `CRAB_SEALED_SET=fra`, so the opponent
+is an FRA sealed build too.
 
 `decks/sealed.txt` is the default deck when `CRAB_SEALED_DECK` is unset.
 A missing, unparseable, or under-40-card list is not fatal — the seat

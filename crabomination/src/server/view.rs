@@ -203,6 +203,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
         activatable_permanents: affordances.activatable_permanents,
         activatable_abilities: affordances.activatable_abilities,
         activatable_loyalty: affordances.activatable_loyalty,
+        activatable_graveyard: affordances.activatable_graveyard,
         hand_activatable: affordances.hand_activatable,
         morphable_hand: affordances.morphable,
         face_down_cast_cost: state.face_down_cast_cost(viewer_seat),
@@ -219,6 +220,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
         // block would drag in.
         attack_bands: state.attack_bands_view(),
         castable_command: affordances.castable_command,
+        castable_graveyard: affordances.castable_graveyard,
     }
 }
 
@@ -1503,6 +1505,22 @@ fn graveyard_entry(
         }),
         harmonize_cost: card.definition.harmonize_cost().cloned(),
         scavenge_cost: state.effective_scavenge_cost(seat, card),
+        // Printed then granted, so `index` is what `ActivateAbility` takes;
+        // only the ones usable from here.
+        abilities: {
+            let granted = state.graveyard_granted_abilities(card.owner, card);
+            let from_gy: Vec<bool> = card
+                .definition
+                .activated_abilities
+                .iter()
+                .chain(granted.iter())
+                .map(|a| a.from_graveyard)
+                .collect();
+            project_abilities_with_granted(card, &granted, Some(state))
+                .into_iter()
+                .filter(|a| from_gy.get(a.index).copied().unwrap_or(false))
+                .collect()
+        },
     }
 }
 
@@ -3336,23 +3354,61 @@ fn project_stack(item: &StackItem, state: &GameState, viewer_seat: usize) -> Sta
                 kind: StackItemKind::Spell,
             })
         }
-        StackItem::Trigger { source, controller, target, .. } => {
+        StackItem::Trigger { source, controller, effect, target, additional_targets, mode, target_bound, .. } => {
             let name = state
                 .battlefield
                 .iter()
                 .find(|c| c.id == *source)
                 .map(|c| c.definition.name.to_string())
                 .unwrap_or_else(|| "Triggered ability".to_string());
+            let (target, additional_targets) = trigger_view_targets(
+                effect,
+                *mode,
+                target.as_ref(),
+                additional_targets,
+                *target_bound,
+            );
             StackItemView::Known(KnownStackItem {
                 source: *source,
                 controller: *controller,
                 name,
-                target: target.clone(),
-                additional_targets: vec![],
+                target,
+                additional_targets,
                 kind: StackItemKind::Trigger,
             })
         }
     }
+}
+
+/// The targets (CR 115.1) a trigger's view surfaces: slot 0 and slots 1+,
+/// only where the ability targets them.
+///
+/// A trigger's slots double as bindings for things it names without
+/// targeting, read at resolution through `Selector::Target(n)` /
+/// `PlayerRef::Target(n)` just as targets are. Two filters tell them apart,
+/// so the client draws no arrow to a binding:
+/// - an effect that declares no target slot (`Effect::requires_target`)
+///   targets nothing, whatever rides its slots (Isperia, Supreme Judge's
+///   "you may draw a card" carrying the attacking player);
+/// - `target_bound` marks a slot 0 the push site bound itself (Ward's "that
+///   spell", Coveted Jewel's attacking player, a delayed trigger's captured
+///   object) — the effect alone can't, since a bare `Target(0)` is also how
+///   "any target" is written.
+///
+/// A declined slot's placeholder (`target_hole::TARGET_HOLE`) is no target.
+fn trigger_view_targets(
+    effect: &Effect,
+    mode: Option<usize>,
+    target: Option<&crate::game::types::Target>,
+    additional: &[crate::game::types::Target],
+    target_bound: bool,
+) -> (Option<crate::game::types::Target>, Vec<crate::game::types::Target>) {
+    use crate::game::target_hole::is_hole;
+    if !effect.targeting_view(mode).requires_target() {
+        return (None, Vec::new());
+    }
+    let slot0 = target.filter(|t| !target_bound && !is_hole(t)).cloned();
+    (slot0, additional.iter().filter(|t| !is_hole(t)).cloned().collect())
 }
 
 fn format_mana_cost(cost: &crate::mana::ManaCost) -> String {
@@ -4066,6 +4122,125 @@ mod tests {
                     "view must surface slots 1+ so the UI can arrow every target");
             }
             _ => panic!("expected Known"),
+        }
+    }
+
+    /// The (target, additional targets) seat `seat` sees on the stack item at
+    /// `idx`.
+    fn stack_targets(
+        g: &GameState,
+        seat: usize,
+        idx: usize,
+    ) -> (Option<crate::game::types::Target>, Vec<crate::game::types::Target>) {
+        match &project(g, seat).stack[idx] {
+            StackItemView::Known(k) => (k.target.clone(), k.additional_targets.clone()),
+            other => panic!("expected Known, got {other:?}"),
+        }
+    }
+
+    /// Regression (client arrows from triggers that don't target): a trigger's
+    /// slot 0 binding is not a target. Kazuul, Tyrant of the Cliffs' "create
+    /// an Ogre unless that creature's controller pays {3}" binds the attacking
+    /// player in slot 0 (`PlayerRef::Target(0)`); the engine still resolves
+    /// through it, the view shows no target, so the client draws no arrow.
+    #[test]
+    fn attack_trigger_binding_projects_no_target() {
+        use crate::game::GameAction;
+        use crate::game::types::{Attack, AttackTarget, Target};
+        let mut g = crate::game::two_player_game();
+        let kazuul = g.add_card_to_battlefield(0, catalog::kazuul_tyrant_of_the_cliffs());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        g.active_player_idx = 1;
+        g.step = crate::game::types::TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+            attacker: bear,
+            target: AttackTarget::Player(0),
+        }]))
+        .expect("attack");
+        let Some(StackItem::Trigger { source, target, .. }) = g.stack.last() else {
+            panic!("Kazuul's attack trigger is on the stack");
+        };
+        assert_eq!(*source, kazuul);
+        assert_eq!(*target, Some(Target::Player(1)), "the engine still binds the attacking player");
+        for seat in 0..2 {
+            assert_eq!(stack_targets(&g, seat, 0), (None, vec![]), "seat {seat}");
+        }
+    }
+
+    /// CR 702.21a — Ward's "counter that spell or ability" doesn't target:
+    /// the Ward trigger projects no target, while the spell it answers still
+    /// shows its own.
+    #[test]
+    fn ward_trigger_projects_no_target() {
+        use crate::game::GameAction;
+        use crate::game::types::Target;
+        let mut g = crate::game::two_player_game();
+        // Sedgemoor Witch: Ward—Pay 3 life.
+        let witch = g.add_card_to_battlefield(0, catalog::sedgemoor_witch());
+        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+        g.players[1].mana_pool.add(crate::mana::Color::Red, 1);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Permanent(witch)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("Bolt the Witch");
+        assert_eq!(g.stack.len(), 2, "Bolt, then the Ward trigger");
+        let Some(StackItem::Trigger { source, target, .. }) = g.stack.last() else {
+            panic!("the Ward trigger is on top");
+        };
+        assert_eq!(*source, witch);
+        assert_eq!(*target, Some(Target::Permanent(bolt)), "the engine still binds the spell");
+        assert_eq!(stack_targets(&g, 0, 0), (Some(Target::Permanent(witch)), vec![]), "Bolt's arrow");
+        assert_eq!(stack_targets(&g, 0, 1), (None, vec![]), "no arrow from Ward");
+    }
+
+    /// A trigger that targets keeps every target in the view: Flametongue
+    /// Kavu's "4 damage to target creature" (slot 0) and Gavony Silversmith's
+    /// "each of up to two target creatures" (slots 0 and 1).
+    #[test]
+    fn targeted_etb_trigger_projects_its_targets() {
+        use crate::game::types::Target;
+        for (card, n_targets) in [
+            (catalog::flametongue_kavu as fn() -> crate::card::CardDefinition, 1),
+            (catalog::gavony_silversmith, 2),
+        ] {
+            let mut g = crate::game::two_player_game();
+            let name = card().name;
+            let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            let id = g.add_card_to_hand(0, card());
+            g.players[0].mana_pool.add(crate::mana::Color::Red, 1);
+            g.players[0].mana_pool.add(crate::mana::Color::White, 1);
+            g.players[0].mana_pool.add_colorless(3);
+            g.perform_action(crate::game::GameAction::CastSpell {
+                card_id: id,
+                target: None,
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect(name);
+            g.resolve_top_of_stack().expect(name);
+            let [StackItem::Trigger { target, additional_targets, .. }] = g.stack.as_slice() else {
+                panic!("{name}: its ETB trigger is on the stack");
+            };
+            let chosen: Vec<&Target> = target.iter().chain(additional_targets).collect();
+            assert_eq!(chosen.len(), n_targets, "{name}: {chosen:?}");
+            assert!(
+                chosen.iter().all(|t| [Target::Permanent(a), Target::Permanent(b)].contains(t)),
+                "{name}: {chosen:?}",
+            );
+            assert_eq!(
+                stack_targets(&g, 1, 0),
+                (target.clone(), additional_targets.clone()),
+                "{name}: every target surfaces",
+            );
         }
     }
 

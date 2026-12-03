@@ -8,6 +8,41 @@ pub(super) const BROWSER_CARD_WIDTH: f32 = 220.0;
 pub(super) const BROWSER_CARD_HEIGHT: f32 = BROWSER_CARD_WIDTH * CARD_ASPECT_RATIO;
 pub(super) const BROWSER_COLS: u32 = 4;
 
+/// The hand's "castable now" green (`card::spawn`'s castable border), for
+/// graveyard cards the server says can be cast right now.
+pub(crate) const CASTABLE_GREEN: Color = Color::srgb(0.20, 0.90, 0.35);
+
+/// How a graveyard card can be cast from there, if at all: its badge text
+/// ("Flashback {2}") and the action a click submits. One precedence for the
+/// browser and the cast strip (`systems::graveyard_casts`), matching the
+/// route the server probes for `castable_graveyard`.
+pub(crate) fn graveyard_recast_of(c: &crabomination::net::GraveyardCardView) -> Option<(String, GraveyardRecast)> {
+    Some(if let Some(fb) = &c.flashback_cost {
+        (format!("Flashback {{{}}}", fb.cmc()), GraveyardRecast::Flashback)
+    } else if let Some(mh) = &c.mayhem_cost {
+        (format!("Mayhem {{{}}}", mh.cmc()), GraveyardRecast::Mayhem)
+    } else if let Some(hm) = &c.harmonize_cost {
+        (format!("Harmonize {{{}}}", hm.cmc()), GraveyardRecast::Harmonize)
+    } else if let Some(db) = &c.disturb_cost {
+        (format!("Disturb {{{}}}", db.cmc()), GraveyardRecast::Disturb)
+    } else if let Some((esc, n)) = &c.escape {
+        (format!("Escape {{{}}} +{n} exile", esc.cmc()), GraveyardRecast::Escape(*n))
+    } else if c.retrace {
+        ("Retrace".to_string(), GraveyardRecast::Retrace)
+    } else if let Some(a) = c.abilities.iter().find(|a| !a.is_mana) {
+        (format!("{}: {}", a.cost_label, a.effect_label), GraveyardRecast::Ability(a.index))
+    } else {
+        return None;
+    })
+}
+
+/// The server says this graveyard card can be used right now: a cast
+/// (`castable_graveyard`) or one of its graveyard abilities
+/// (`activatable_graveyard`).
+pub(crate) fn graveyard_usable_now(cv: &crabomination::net::ClientView, id: crabomination::card::CardId) -> bool {
+    cv.castable_graveyard.contains(&id) || cv.activatable_graveyard.iter().any(|(c, _)| *c == id)
+}
+
 pub fn graveyard_browser(
     mut commands: Commands,
     mut state: ResMut<GraveyardBrowserState>,
@@ -67,26 +102,20 @@ pub fn graveyard_browser(
         // shows the viewer's own graveyard the tile also carries the recast
         // action so clicking it casts the card.
         let own_graveyard = view.0.as_ref().is_some_and(|cv| cv.your_seat == owner);
-        let card_names: Vec<(String, Option<String>, Option<(crabomination::card::CardId, GraveyardRecast)>, bool)> =
+        // The fifth field: the server's dry-run says this cast would be
+        // accepted right now (`castable_graveyard`) — the tile gets the
+        // hand's green border and says so.
+        let card_names: Vec<(String, Option<String>, Option<(crabomination::card::CardId, GraveyardRecast)>, bool, bool)> =
             view.0.as_ref()
             // Newest first: the engine's last card is the graveyard's top.
             .map(|cv| cv.players[owner].graveyard.iter().rev().map(|c| {
-                let (badge, recast) = if let Some(fb) = &c.flashback_cost {
-                    (Some(format!("Flashback {{{}}}", fb.cmc())), Some(GraveyardRecast::Flashback))
-                } else if let Some(mh) = &c.mayhem_cost {
-                    (Some(format!("Mayhem {{{}}}", mh.cmc())), Some(GraveyardRecast::Mayhem))
-                } else if let Some(hm) = &c.harmonize_cost {
-                    (Some(format!("Harmonize {{{}}}", hm.cmc())), Some(GraveyardRecast::Harmonize))
-                } else if let Some(db) = &c.disturb_cost {
-                    (Some(format!("Disturb {{{}}}", db.cmc())), Some(GraveyardRecast::Disturb))
-                } else if let Some((esc, n)) = &c.escape {
-                    (Some(format!("Escape {{{}}} +{n} exile", esc.cmc())), Some(GraveyardRecast::Escape(*n)))
-                } else if c.retrace {
-                    (Some("Retrace".to_string()), Some(GraveyardRecast::Retrace))
-                } else {
-                    (None, None)
+                let (badge, recast) = match graveyard_recast_of(c) {
+                    Some((badge, recast)) => (Some(badge), Some(recast)),
+                    None => (None, None),
                 };
-                (c.name.clone(), badge, recast.filter(|_| own_graveyard).map(|r| (c.id, r)), c.needs_target)
+                let castable_now = own_graveyard && graveyard_usable_now(cv, c.id);
+                let badge = badge.map(|b| if castable_now { format!("{b} · click to cast") } else { b });
+                (c.name.clone(), badge, recast.filter(|_| own_graveyard).map(|r| (c.id, r)), c.needs_target, castable_now)
             }).collect())
             .unwrap_or_default();
         let count = card_names.len();
@@ -175,7 +204,7 @@ pub fn graveyard_browser(
                             Pickable::IGNORE,
                         ))
                         .with_children(|grid| {
-                            for (name, badge, recast, needs_target) in &card_names {
+                            for (name, badge, recast, needs_target, castable_now) in &card_names {
                                 let path = scryfall::card_asset_path(name);
                                 let texture: Handle<Image> = asset_server.load(&path);
                                 // Each tile is a Button so Bevy's
@@ -194,8 +223,10 @@ pub fn graveyard_browser(
                                     Node {
                                         width: Val::Px(BROWSER_CARD_WIDTH),
                                         height: Val::Px(BROWSER_CARD_HEIGHT),
+                                        border: UiRect::all(Val::Px(if *castable_now { 3.0 } else { 0.0 })),
                                         ..default()
                                     },
+                                    BorderColor::all(CASTABLE_GREEN),
                                     GraveyardCardItem {
                                         name: name.clone(),
                                         recast: *recast,
@@ -640,7 +671,12 @@ pub fn pile_tooltip(
         Some(format!("{} library: {count} card{}", player_name(pile.owner), if count == 1 { "" } else { "s" }))
     } else if let Some(gy) = gy_hovered.iter().next() {
         let count = gy_count(gy.owner);
-        Some(format!("{}'s graveyard: {count} card{} — click to browse", player_name(gy.owner), if count == 1 { "" } else { "s" }))
+        // Your own pile says how many of its cards you can cast right now.
+        let castable = cv
+            .filter(|cv| cv.your_seat == gy.owner)
+            .map_or(0, |cv| cv.castable_graveyard.len());
+        let cast = if castable > 0 { format!(" · {castable} castable now") } else { String::new() };
+        Some(format!("{}'s graveyard: {count} card{}{cast} — click to browse", player_name(gy.owner), if count == 1 { "" } else { "s" }))
     } else {
         None
     };
@@ -696,11 +732,17 @@ pub fn pile_tooltip(
 /// submits the recast action carried by the tile (Escape auto-picks its
 /// exile fodder) and closes the browser. A flashback whose spell needs a
 /// target arms the targeting cursor instead, so the pick is the player's —
-/// the same flow a targeted hand cast takes.
+/// the same flow a targeted hand cast takes, with the same catalog-enumerated
+/// legal set (rings on the legal permanents, the legal players' panels lit),
+/// and the same "No legal targets" refusal. The cast strip's tiles
+/// (`systems::graveyard_casts`) carry the same component and land here too.
+#[allow(clippy::too_many_arguments)]
 pub fn graveyard_recast_click(
     items: Query<(Ref<Interaction>, &GraveyardCardItem)>,
     mouse: Res<ButtonInput<MouseButton>>,
     mut targeting: ResMut<crate::game::TargetingState>,
+    mut legal_targets: ResMut<crate::game::LegalTargets>,
+    mut log: ResMut<crate::game::GameLog>,
     mut state: ResMut<GraveyardBrowserState>,
     mut exile_state: ResMut<crate::game::ExileBrowserState>,
     view: Res<CurrentView>,
@@ -714,11 +756,62 @@ pub fn graveyard_recast_click(
             continue;
         }
         let Some((card_id, recast)) = &item.recast else { continue };
-        if matches!(recast, GraveyardRecast::Flashback) && item.needs_target {
+        // A graveyard ability: the battlefield's ability path (the targeting
+        // cursor's pick submits `ActivateAbility` whatever zone it's in).
+        if let GraveyardRecast::Ability(index) = *recast {
+            use crabomination::game::GameAction;
+            let needs_target = view
+                .0
+                .as_ref()
+                .and_then(|cv| cv.players.get(cv.your_seat))
+                .and_then(|me| me.graveyard.iter().find(|c| c.id == *card_id))
+                .and_then(|c| c.abilities.iter().find(|a| a.index == index))
+                .is_some_and(|a| a.needs_target);
+            if needs_target {
+                targeting.active = true;
+                targeting.pending_card_id = None;
+                targeting.pending_ability_source = Some(*card_id);
+                targeting.pending_ability_index = Some(index);
+                targeting.pending_ability_mode = None;
+                targeting.pending_ability_is_loyalty = false;
+                targeting.back_face_pending = false;
+            } else {
+                outbox.submit(GameAction::ActivateAbility {
+                    card_id: *card_id,
+                    ability_index: index,
+                    target: None,
+                    additional_targets: vec![],
+                    mode: None,
+                    x_value: None,
+                });
+            }
+            state.open = false;
+            exile_state.open = false;
+            return;
+        }
+        let armed_variant = match recast {
+            GraveyardRecast::Flashback => Some(crate::game::HandCastVariant::Flashback),
+            GraveyardRecast::Mayhem => Some(crate::game::HandCastVariant::Mayhem),
+            GraveyardRecast::Harmonize => Some(crate::game::HandCastVariant::Harmonize),
+            GraveyardRecast::Retrace => Some(crate::game::HandCastVariant::Retrace),
+            _ => None,
+        };
+        if let Some(variant) = armed_variant.filter(|_| item.needs_target) {
+            let legal = view
+                .0
+                .as_ref()
+                .and_then(|cv| crate::systems::legal_target_filter::enumerate_for_cast(cv, &item.name, None));
+            if legal.as_ref().is_some_and(|l| l.permanents.is_empty() && l.players.is_empty()) {
+                log.push(format!("No legal targets for {}.", item.name));
+                return;
+            }
             targeting.active = true;
             targeting.pending_card_id = Some(*card_id);
             targeting.back_face_pending = false;
-            targeting.pending_cast_variant = Some(crate::game::HandCastVariant::Flashback);
+            targeting.pending_cast_variant = Some(variant);
+            if let Some(l) = legal {
+                *legal_targets = l;
+            }
             state.open = false;
             exile_state.open = false;
             return;
@@ -750,12 +843,18 @@ pub fn graveyard_recast_click(
             },
             // A land under the same permission is played, not cast.
             GraveyardRecast::MayPlayLand => GameAction::PlayLand(*card_id),
+            GraveyardRecast::Ability(_) => continue, // handled above
             GraveyardRecast::Escape(n) => {
                 // Auto-pick the first N *other* cards of the viewer's
                 // graveyard as the exile payment.
+                // The viewer's own graveyard — recasts are only offered
+                // there. (This read the browser's `owner`, which the cast
+                // strip doesn't set: a strip click after browsing an
+                // opponent's graveyard offered *their* cards as fodder.)
                 let exile_cards: Vec<crabomination::card::CardId> = view.0.as_ref()
-                    .map(|cv| {
-                        cv.players[state.owner].graveyard.iter()
+                    .and_then(|cv| cv.players.get(cv.your_seat))
+                    .map(|me| {
+                        me.graveyard.iter()
                             .filter(|c| c.id != *card_id)
                             .take(*n as usize)
                             .map(|c| c.id)

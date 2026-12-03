@@ -577,6 +577,26 @@ fn grim_repriser_returns_after_noncombat_damage() {
     assert_eq!(g.battlefield_find(gr).expect("back").counter_count(CounterType::Finality), 1);
 }
 
+/// Bug fix (2026-12-02): a graveyard ability is surfaced to the client —
+/// listed on the graveyard card and live in the affordances exactly when
+/// the engine would accept it — so a human can activate it.
+#[test]
+fn grim_repriser_is_offered_from_the_graveyard_when_live() {
+    let mut g = pod(2);
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let gr = g.add_card_to_graveyard(0, catalog::grim_repriser());
+    flood(&mut g, 0);
+    let view = crabomination::server::view::project(&g, 0);
+    let card = view.players[0].graveyard.iter().find(|c| c.id == gr).expect("in the graveyard view");
+    assert_eq!(card.abilities.iter().map(|a| a.index).collect::<Vec<_>>(), vec![0], "the return ability");
+    assert!(!g.compute_hand_affordances(0).activatable_graveyard.contains(&(gr, 0)), "no damage yet");
+    let shock = g.add_card_to_hand(0, catalog::shock());
+    cast(&mut g, shock, Some(Target::Player(1))).expect("shock");
+    flood(&mut g, 0);
+    assert!(g.compute_hand_affordances(0).activatable_graveyard.contains(&(gr, 0)), "live after the damage");
+}
+
 /// Mind Meanderer fights on the way in, and has vigilance beside a Jace.
 #[test]
 fn mind_meanderer_fights_and_wants_a_jace() {

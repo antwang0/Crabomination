@@ -566,6 +566,211 @@ All ten cards' code matches Oracle.
   Way of the Wildspeaker / Warlord (granted −4 used first, sane). Their high
   sim ratings are the sim's general taste for removal and evasion.
 
+**Auction-pool audit (2026-11-28, traces in `.ladder/e2e/won/audit/`; 1,800
+games + 400 with `CRAB_SNAP_GY=1` graveyards).** All ten won cards' code
+matches Oracle. Removal aims and Twisted Fates' player slot are right
+(454 / 454 on our side). **Fixed the same day behind `rating_fixes` bits
+(off by default, adoption owed): the won deck +0.89 ±0.36 paired over
+16,000 games (`.ladder/e2e/won/fix/`; hero `net67-fixes+rf:all` vs the
+seven older bits, field on the older bits).**
+- **`RF_GRAVEYARD` (`graveyard`) — Gallia, Tragic Host's exile cost** is
+  engine-picked (`auto_pick_lowest_cmc_gy`); lowest mana value took Guiding
+  Hydra (an X card is MV 1 in the yard) 25 of the 28 times it was there. The
+  seat flag `Player::gy_value_picks` ranks by `card_ratings`, keeping X
+  cards and cards with a graveyard ability: Hydra exiled 0 of 30+ after.
+- **`RF_GRAVEYARD` — Theoretical Necromancer never took an X creature**
+  (Hydra passed over 28 / 29; the auto-pick tracks mana value).
+  `best_own_graveyard_return` takes the best-rated legal card: Hydra 41 / 41.
+- **`RF_AIM` — Terminal Criticism on our own Theorix Metamage** for 1 life
+  (`tr_main/5e6d83b9659e658f_1_1_559` action 524, 1 of 370 casts).
+  `pick_defensive_removal_scored` aims every instant at our own creatures
+  too (for tricks) and the combat sim liked it; removal at our own is now
+  dropped (`cast_misaimed_at_own`). Why the sim scored it up is unread.
+- **`RF_MODE_HOLD` (`modehold`) — Surgical Precision cycled early** (draw
+  mode 373 / 673, half by our third turn). The no-target mode of a modal
+  removal spell is held with two other spells in hand and a land in hand or
+  five in play: draws by turn 5 went 30 -> 4 in 400 games, destroys 62 -> 84.
+- **Not a gap — Gallia in our own main phase** (332 / 378): she enters
+  tapped either way and attacks the same turn; a hold for the opponent's end
+  step halved her activations (109 -> 51) and was removed.
+- **Second pass the same day (the other 17 deck cards; all match Oracle).
+  Two more bits, off by default: +0.55 ±0.15 paired over 16,000 games on top
+  of the nine (`.ladder/e2e/won/fix2/`).**
+  - **`RF_WHIFF` (`whiff`) — Break Under Pressure at an empty board** for
+    2 life (12 / 153 casts, all in our second main); `sacrifice_whiffs`
+    drops a targeted edict whose player has nothing to sacrifice: 0 after
+    (the 2 left sacrificed a planeswalker).
+  - **`RF_WHIFF` — Guiding Hydra reanimated as a 1/0** (Rewrite Regrets 4,
+    Liliana the Repentant's one exhaust 3). `reanimation_whiffs` re-aims at
+    the best card that survives or skips: 0 after.
+  - **`RF_BLOCK_COVER` (`cover`) — the block menu never reassigns greedy's
+    blockers**, so the lone flier blocked a ground attacker and a lethal
+    flier came through with idle ground bodies (`fx_main/6ec71ab8..._0_0_34`
+    T19); about 8 of 400 games ended that way, either seat. The chump
+    generator also offers ground-blocks-flier pairs (illegal, dropped by the
+    sim). `lethal_cover_candidates` adds a from-nothing cover when greedy
+    dies. It ignores trample when judging survival (the sim prices it).
+  - **Liliana the Faultless let modal removal through** (asked by the
+    user): she answered 10 of 20 removal spells she could have, always the
+    right target; 6 of the 9 misses were Surgical Precision, because
+    `keyword_shield::threat` read the whole `ChooseMode` and not the mode
+    cast. Fixed under `RF_DUEL_SHIELD` (pod path unchanged), test extended;
+    not re-measured. Without `shield` the duel bot never activates her.
+    It also never kept a card for the discard: with her out the last card
+    in hand went down as a seventh-plus land 104 times and 17 removal spells
+    passed for want of a discard. `holds_last_card_for_shield` (same bit)
+    keeps a surplus land that is the last card, at six lands with something
+    to protect. Also read now (duel path): "up to N targets" wrappers
+    (Awaken the Inferno) and an opponent's Aura (Infinite Coursework).
+    600 traced games, both seats `rf:all` (`.ladder/e2e/won/lil/`):
+    answered when able 8 / 13 -> 16 / 17 (the miss saved a token, by
+    design); unanswered only for an empty hand 12 -> 6; last card played as
+    a surplus land 94 -> 20. Win-rate effect not measured.
+  - Leads, not built: Tomik, Orzhov Lawmage's "{T}: creature with a +1/+1
+    counter gains flying" is never activated (0 in 400 games); the Jace
+    token takes -1 surveil 870 times to -3 draw 121.
+  - Clean: land drops (0 missed of 2,629), mana use, landcycling, Hydra's X
+    and combat trigger, Graft Surgeon's counters, Mabel / Aspirant targets,
+    removal aims, no missed lethal attack.
+- Known gaps seen again: instant removal in our main phase (Your Fate Ends
+  Here 442 / 494, Terminal Criticism 283 / 370). Loot, the Nexus attacks as a
+  2/1 on 21 % of its turns and taps for mana on 28 %.
+- Fine: Generous Revival (skips a 2/1 Hydra when anything else is there, 56
+  of 56), Twisted Fates, Massacre Girl, Return to the Light Realms.
+
+**Full-set FRA bot audit (2026-11-29, `.ladder/e2e/won/setaudit/`: 3,000
+random-pool sealed games, both seats `net67-fixes+rf:all`, snapshots now
+carry `oth [...]` noncreature permanents and `c:` counters under
+`CRAB_SNAP_GY=1`; `tq.py` queries, five agents x 56 cards). Fixed the same
+day behind four new `rating_fixes` bits (off by default, adoption owed):
+`trigmode` (bot seats pick their modal trigger's mode; engine fallback avoids
+a hostile mode on our own), `polarity` (final-action guard on hostile effects
+at our own / pump or untap at theirs, trigger-target trim, vestigial modal
+target, team pump with no team), `abilities` (after-block / pre-block combat
+ability sim scored with end-of-turn effects expired, Sower hand destroy, Lyra
+out of the post-combat sink, end-step untap, Emrakul hand ramp), `picks`
+(rummage fodder, tutor spell over basic, creature type by outcome, Chandra -X
+cap, targetless "up to one", Gallia duplicate return, Pia empty search, ETB
+discard land hold, copy-next with nothing to copy, X under ETB suppression,
+no-ETB self-bounce). `value_is_non_negative` sign fix is unflagged (golden
+traces unchanged). Re-traced 3,000 games (`tr6`, `verify.py`): Arbiter
+own-target 73 -> 3, Yuriko 24 -> 0, Insurgent 10 -> 4, Cryotheory 21 -> 1, Icy
+Reception 12 -> 0, Coursework 12 -> 4, Tethermage at theirs 58 -> 0, Volume
+rummage over our own spell 237 -> 1, Demon basic 106 -> 0, Gallia duplicate 5
+-> 0, Pia empty 2 -> 0, Lyra post-combat 36 -> 0 (36 before damage), Chandra
+X>=3 10 -> 0, Tam targetless 0 -> 184; Gecko 117, Pegasus 474, Sower 129,
+Hapatra 59, Emrakul 35 activations (were 0). Gate (`.ladder/rf3/`, h2h vs the
+eleven bits, 125 x 48 decks): bundle FRA 53.2 / 53.0 / 52.8 / 52.4, SOS 49.9 /
+50.4, cube 50.9 / 50.6; every bit alone >= 49.9. Won W/B deck gauntlet +0.36
+±0.30 (its cards barely touch the new code). Below, the audit as found:**
+Two systemic causes:
+- *Bot modal ETB triggers with a targeted mode take mode 0*:
+  `trigger_mode_to_ask` needs `manual_mana`, so `pick_trigger_mode` asks the
+  AutoDecider. Archive Arbiter destroys its own Lotus / Jace / Way (70 / 418,
+  68 with gain-4 the right mode); Yuriko, Hope from the Shadows never surveils
+  (0 / 39) and shrinks its own creatures (26 / 39). `decline_self_hostile_mode`
+  only falls back to a `Noop` mode.
+- *`value_is_non_negative` reads `Times(Const(-1), X)` as non-negative*
+  (`query.rs`), so -X pumps prefer friendly targets (Yuriko; ~38 catalog uses).
+Per-card (misses / chances; scripts in `scratch_1..5/`):
+- Never used in duels: Wrecking Gecko pump (`lethal_pump::self_pump` misses
+  `Seq[pump, trample]`; 18 lethal unblocked spots), Shatterwing Pegasus team
+  pump (`team_combat` Commander-only), Sureshot Sower hand ability
+  (`channel::pick_hand_ability`), Eardrum Rattler / Afterthought Sentry /
+  Bloombrute evasion (Commander-only, ablated before), Emrakul hand ramp,
+  Hapatra untap.
+- Hostile effect at own permanent: Budding Insurgent (7 / 126; no polarity
+  guard on `ActivateAbility`), Divining Duelist taps itself (97 / 548),
+  Rampart Hunter pump on theirs (52 / 679, 6 pre-combat), Infinite Coursework
+  11, Icy Reception 12, Cryotheory Adept gy stun 19.
+- Pump instants on the opponent's attacker at their EndCombat (Tethermage's
+  Advantage 52 / 58, Charge the Sanctum 40, Academic Ascent 13 before damage);
+  source not located.
+- Murmuring Volume rummages the last payable spell (153 / 316), often while
+  our own spell is on the stack (`pick_card_draw_ability` ignores
+  `discard_cost`).
+- Curse-Marred Demon tutors a basic 106 / 106 (`rank_library_search`).
+- Lyra, Tolarian Archangel draw ability only after combat (36 / 36 wasted;
+  `generic_sink::ability_is_temporary` misses `GrantTriggeredAbility` EOT).
+- Chandra, Chill of Compliance -X spends all loyalty (13 / 53 kill her).
+- Kindred Judgment names our type, not the best net trade (11 / 76).
+- Tam's Resistance never cast targetless (`if t.is_none() { continue; }`
+  drops `OptionalTargets{min:0}` slot-0 spells).
+- Gallia gy return with a Gallia in play (7 / 187; legend penalty cast-only).
+- Small: Pia's empty search discard, Tether Technician surplus land drop
+  (20 / 543), Way of the Cryomancer -3 with nothing to copy, ETBs under own
+  Karn Argent Defender, Rescue Girl bounces no-ETB creatures.
+- Tooling: the census `prep` column read `card_id` only (fixed in `tq.py`).
+
+**Round-2 audit (2026-11-29, same 3,000 games, `setaudit/BRIEF2.md`, four
+lens agents: wasted actions, choices, timing, regressions; `verify2.py`
+tr6 -> tr7).** Fixed, all uncommitted:
+- Engine, unflagged: CR 509.1 — duels hand the declare blockers step's first
+  priority to the defender, whose pass is a no-block declaration
+  (`GameState::defender_declares_first`); the attacker had priority before
+  blocks (Undulating Witness +1/-1 pre-block 337 -> 0, Battlecarver 52 -> 1).
+  Golden traces re-blessed: one action fewer per blocked combat, winners
+  and turns unchanged. An optional off-board trigger target asks `min: 0`
+  and accepts `Cards([])` (Afterthought Sentry exiled its own graveyard card
+  86 -> 0). Five "any target" damage cards wore `R::Any` (Ajani's Anguish hit
+  lands): `any_target()`.
+- Round-1 over-reach, fixed in place: `pick_exiled_bomb_cast` (Emrakul exiled
+  for ramp, never cast: 0 -> 6 casts of 35, the rest never reached 10
+  mana); Sureshot Sower not in our own upkeep/draw and leaves the cheapest
+  castable spell's mana (own upkeep/draw 112 -> 0); `rummage_has_fodder`
+  judges the card the engine would discard under the cost's filter
+  (Solitary Cell); `bounces_own_for_nothing` exempts prepared /
+  enters-with-counters bodies and shed counters/Auras; polarity flags a
+  lasting counter on theirs (Yoshimaru 6 -> 1).
+- New bits: `gang` (trick reads all blockers together: tricks on gang-blocked
+  attackers 126 -> 277; no repeat keyword buys / won-fight pumps, Sentry
+  140 -> 105 activations; team pump not after damage, Charge the Sanctum
+  20 -> 0), `payoffs` (Tether Technician pitches only for a kill / lethal /
+  surplus land: discards 445 -> 316; Winter into an empty board 7 -> 0;
+  opponent graveyard picks ranked; X=0 re-sizes barred, Ajani's Anguish X=0
+  7 -> 0; forced discard keeps a needed land; bot mode picks skip fruitless
+  modes), `tempo` (leftover sorcery-speed cast after a flash hold; counter
+  threat prices planeswalkers, reanimation and duel sweepers).
+- Gate (`.ladder/rf4/summary.txt`, 125 x 48, each bit on the fifteen vs
+  fifteen): gang 50.0-50.1 everywhere; payoffs FRA 50.2-50.3, SOS 50.2,
+  cube 49.9; tempo exactly 50.0 in every cell (every pair split: it never
+  changed a ladder game — unread why, the hold branch or the counter path
+  may not be reached by the `fixes` pilot); bundle FRA 50.4/50.2/50.4/50.2,
+  SOS 50.2/50.2, cube 50.0/49.9. 15 vs 11 on the new binary: FRA
+  53.2/53.2/52.8/52.5, SOS 50.2/50.6, cube 50.7/50.6. Won W/B deck, 18 bits
+  vs 11: +0.07 +-0.34.
+- ADOPTED 2026-11-29 (user's call): `with_fra_fixes` carries `RF_ADOPTED`
+  = every bit but `tempo` (17), so every `fra-fixes` / `net67-fixes` pilot
+  (client Sealed/Cube, lobby) plays them. bot_ladder FRA: `fra-fixes` vs
+  `fixes+rf:none` 56.0 / 56.3 (s43 / s97); vs the explicit 17-bit mask 50.0
+  (identical games). `+rf:<names>` still sets an exact mask; `+rf:none` and
+  `EvalWeights::fra_fixes_pre_rf()` are the pre-adoption profile (the bit
+  tests' baseline). `tempo` stays off until someone finds why it never fires.
+  Owed: the FRA champion net was trained under the pre-adoption pilot.
+- Not done: Ferocity of the Hunt (flash Aura) at instant speed — no
+  instant-speed Aura picker, so holding it would strand it; Archive Arbiter
+  gaining life over destroying a noncreature permanent at 12+ life (21 of
+  140) is a watch item; Fblthp X above the deck's basic names.
+
+### Client bot speed + live hint (2026-12-01)
+Client pilot, FRA sealed, release-fast, 1 game thread, `CRAB_MCTS_TIMING=1`:
+base p50 0.171 s / p90 0.350 s; breakdown simulation 92.5 %, net forward
+6.7 % (so forward batching can't pay: dropped). What landed:
+- `MctsConfig::menu_threads` (menu rollouts in parallel, seeded so the
+  answer is unchanged): mt4 p50 0.069 / p90 0.106, mt8 0.043 / 0.068. The
+  client uses cores-2 clamped 1..12 (`CRAB_BOT_MENU_THREADS`).
+- `stop_margin` / `stop_min_visits` (stop when the leader can't be caught):
+  sm10 p50 0.205, sm20 0.182, i.e. no gain, so it's off (`CRAB_BOT_STOP_MARGIN`).
+- Client cap of 2 s per decision (`CRAB_BOT_DEADLINE_MS`).
+- Hint: `server::hint` runs on a thread with a `mcts::with_progress` observer
+  and streams `ServerMsg::HintProgress` (leader, win %, runner-up,
+  done/budget). It is prefetched when the human gets priority
+  (`CRAB_HINT_PREFETCH`), and stale jobs are cancelled on a state change.
+- Horizon 2 vs 3 turns: p50 0.103 / p90 0.255, but strength is 49.2 / 48.0
+  (FRA, 48 decks × 20, s43 / s97). That fails, so it stays at 3 (`CRAB_BOT_HORIZON`).
+- Not applicable: subtree reuse. The root search is flat, so there is no
+  tree to keep, and an identical re-ask is the hint prefetch.
+
 ### `Effect::LookAtTop` is resolved as a scry (found 2026-12-03)
 
 `Effect::Scry | Surveil | LookAtTop | RearrangeTop` share one arm in

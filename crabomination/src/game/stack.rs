@@ -265,10 +265,15 @@ impl GameState {
     /// when the hand holds none: the first other mode that can be chosen
     /// instead (Scaretiller with no land in hand returns one from the
     /// graveyard). A prompted or scripted seat's pick stands.
-    fn skip_fruitless_auto_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
-        if !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+    ///
+    /// `RF_PAYOFF` seats (bots) get the same screen on their own answers:
+    /// Divining Duelist untapped an already-untapped creature 16 times.
+    pub(crate) fn skip_fruitless_auto_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
+        let rf_payoff = self.players.get(controller).is_some_and(|p| p.rating_fixes & crate::server::bot::RF_PAYOFF != 0);
+        if !rf_payoff && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             return idx;
         }
+        let tap_timing = self.players[controller].tap_timing || rf_payoff;
         let targeted = |w: &crate::effect::Selector| {
             matches!(w, crate::effect::Selector::Target(_) | crate::effect::Selector::TargetFiltered { .. })
         };
@@ -284,10 +289,10 @@ impl GameState {
             }
             // `Player::tap_timing`: a plain tap or untap of one target
             // creature (Divining Duelist's first two modes).
-            Effect::Tap { what } if self.players[controller].tap_timing && targeted(what) => {
+            Effect::Tap { what } if tap_timing && targeted(what) => {
                 !self.plain_tap_can_matter(controller)
             }
-            Effect::Untap { what, .. } if self.players[controller].tap_timing && targeted(what) => {
+            Effect::Untap { what, .. } if tap_timing && targeted(what) => {
                 !self.battlefield.iter().any(|c| c.controller == controller && c.tapped && self.computed_is_creature(c))
             }
             _ => false,
@@ -330,20 +335,46 @@ impl GameState {
     /// with no opposing nonland permanent bounced its own controller's Sol
     /// Ring and Talisman on each recast — a mana-neutral loop to the action
     /// cap (pod seed 2103005, game 46).
-    fn decline_self_hostile_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
+    pub(crate) fn decline_self_hostile_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
         let mode = &modes[idx];
         if !mode.requires_target() || mode.prefers_friendly_target() {
             return idx;
         }
-        let Some(empty) = modes.iter().position(|m| matches!(m, Effect::Noop)) else { return idx };
-        match self.auto_target_for_effect_avoiding(mode, controller, Some(source)) {
-            Some(crate::game::types::Target::Permanent(id))
-                if self.battlefield_find(id).is_some_and(|c| c.controller == controller) =>
-            {
-                empty
-            }
-            _ => idx,
+        let own = |m: &Effect| {
+            matches!(self.auto_target_for_effect_avoiding(m, controller, Some(source)),
+                Some(crate::game::types::Target::Permanent(id))
+                    if self.battlefield_find(id).is_some_and(|c| c.controller == controller))
+        };
+        if let Some(empty) = modes.iter().position(|m| matches!(m, Effect::Noop)) {
+            return if own(mode) { empty } else { idx };
         }
+        // `RF_TRIGGER_MODE`: no empty mode, so any other mode that is
+        // targetless, friendly, or finds a target that isn't ours.
+        if self.players.get(controller).is_some_and(|p| p.rating_fixes & crate::server::bot::RF_TRIGGER_MODE != 0)
+            && own(mode)
+        {
+            let ok = |m: &Effect| {
+                !m.requires_target()
+                    || m.prefers_friendly_target()
+                    || (self.auto_target_for_effect_avoiding(m, controller, Some(source)).is_some() && !own(m))
+            };
+            // `RF_PAYOFF`: a targetless mode first (Divining Duelist's loot
+            // over its untap, which was the first friendly mode and often
+            // found nothing tapped), and never a fruitless one.
+            if self.players[controller].rating_fixes & crate::server::bot::RF_PAYOFF != 0 {
+                let alt = modes.iter().enumerate().position(|(i, m)| i != idx && !m.requires_target()).or_else(|| {
+                    modes
+                        .iter()
+                        .enumerate()
+                        .position(|(i, m)| i != idx && ok(m) && self.skip_fruitless_auto_mode(modes, i, source, controller) == i)
+                });
+                if let Some(i) = alt {
+                    return i;
+                }
+            }
+            return modes.iter().enumerate().position(|(i, m)| i != idx && ok(m)).unwrap_or(idx);
+        }
+        idx
     }
 
     /// CR 700.2a — pick a directly-pushed trigger's mode, then auto-target the
@@ -428,7 +459,25 @@ impl GameState {
     /// on). That branch is infallible and writes two integers, so
     /// `perform_action` skips its transaction checkpoint for it.
     pub(crate) fn pass_priority_is_trivial(&self) -> bool {
-        self.priority.consecutive_passes + 1 < self.alive_count()
+        self.priority.consecutive_passes + 1 < self.alive_count() && !self.defender_declares_first()
+    }
+
+    /// CR 509.1 — declaring blockers is the declare blockers step's
+    /// turn-based action: it happens before anyone receives priority. Duels
+    /// hand the step's first priority to the defender ([`advance_step`]),
+    /// and while this holds the defender's pass is its declaration of no
+    /// blocks. Previously the active player got priority first, so it could
+    /// pump or cast into a board with no blocks yet (Undulating Witness's
+    /// +1/-1 before the block: 25 Witnesses that would have lived died).
+    /// Pods keep the older order (several defenders declare in turn).
+    pub(crate) fn defender_declares_first(&self) -> bool {
+        self.players.len() == 2
+            && self.step == TurnStep::DeclareBlockers
+            && !self.attacking.is_empty()
+            && !self.blockers_declared
+            && self.block_chooser().is_none()
+            && self.priority.player_with_priority != self.active_player_idx
+            && self.may_declare_blocks(self.priority.player_with_priority)
     }
 
     /// CR 502.4 — leave the untap step, where no player receives priority.
@@ -448,6 +497,11 @@ impl GameState {
     }
 
     pub fn pass_priority(&mut self) -> Result<Vec<GameEvent>, GameError> {
+        if self.defender_declares_first()
+            && let Ok(events) = self.declare_blockers(Vec::new())
+        {
+            return Ok(events);
+        }
         let alive = self.alive_count();
         self.priority.consecutive_passes += 1;
 
@@ -1251,6 +1305,18 @@ impl GameState {
                     self.priority_recipient(self.block_chooser().unwrap_or(self.active_player_idx));
                 self.priority.consecutive_passes = 0;
             }
+            // CR 509.1 — the defender declares before anyone has priority
+            // (see `defender_declares_first`).
+            TurnStep::DeclareBlockers
+                if self.players.len() == 2
+                    && !self.attacking.is_empty()
+                    && !self.blockers_declared
+                    && self.may_declare_blocks(1 - self.active_player_idx)
+                    && !self.players[1 - self.active_player_idx].eliminated =>
+            {
+                self.priority.player_with_priority = 1 - self.active_player_idx;
+                self.priority.consecutive_passes = 0;
+            }
             _ => {
                 self.give_priority_to_active();
             }
@@ -1698,7 +1764,7 @@ impl GameState {
             // time (e.g. Pact's "lose the game"). If so, push immediately
             // with that target — we already passed the targeting moment.
             if captured_target.is_some() {
-                self.push_pending_trigger(
+                self.push_pending_trigger_bound(
                     PendingTriggerPush {
                         from_mana_ability: false,
                         x_value: 0,
@@ -3563,6 +3629,9 @@ impl GameState {
                 ability_id: _,
                 bf_slots,
                 ts_in_gy,
+                // View-only (`server::view::project_stack`): a bound slot
+                // resolves exactly as a chosen one.
+                target_bound: _,
             } => {
                 // `mana_spent_by_color` is empty for every trigger and every
                 // activation that paid no coloured mana, and the field is

@@ -1,0 +1,28 @@
+// W/R sealed deck from fra_sealed.txt (engine gauntlet, 2026-10-23): 54.6% vs the
+// FRA field with the fixed bot, against 64.5% for the W/G list in fra_sealed_deck.txt.
+1 Liliana the Faultless
+1 Emergency Phytomedic
+1 Campus Crier
+1 Gallia, the Merrymaker
+1 No Admittance
+1 Predictive Preparations
+1 Repurposed Enforcer
+1 Samut, Hazoret's Champion
+1 Solitary Cell
+1 Tomik, Orzhov Lawmage
+1 Unflinching Hortimancer
+1 Graft Surgeon
+1 Hallway Heckler
+1 Mabel, Valley Hero
+1 Wrath of the Bloodmane
+1 Woodwork Prodigy
+1 Arni, Renowned Champion
+1 Blossom-Blessed Angel
+1 Heartstring Puller
+1 Thalia, the Survivor
+1 Fateshaper Aspirant
+1 Saheeli, Consul of Oversight
+1 Guiding Hydra
+1 Konstrari Improviser
+8 Plains
+8 Mountain

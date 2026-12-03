@@ -71,6 +71,10 @@ pub enum GraveyardRecast {
     /// says — the card's own cost for these two, free for an Omniscience-
     /// style grant.
     MayPlay,
+    /// A `from_graveyard` activated ability at this `AbilityView.index`
+    /// (unearth, embalm, scavenge, Grim Repriser's return): submits
+    /// `ActivateAbility`. Offered only when the card has no cast route.
+    Ability(usize),
     /// The same permission on a **land**. CR 118.x — "you may play that
     /// card" covers lands, and a land is *played*, not cast, so this
     /// submits `GameAction::PlayLand` instead. Suspend Aggression exiles
