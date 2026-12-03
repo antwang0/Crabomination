@@ -2103,7 +2103,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~The Enigma Jewel~~ ✅ | fixed 2026-10-28: "four or more" (`ActivatedAbility.craft_or_more`) exiles every matching graveyard card past four (Ore-Rich Stalactite shares it) | — |
 | ~~Kyodai, Soul of Kamigawa~~ ✅ | fixed 2026-10-28: `Duration::WhileYouControlSource` (CR 611.2b) | — |
 | ~~The Capitoline Triad~~ ✅ | fixed 2026-10-28: a manual seat names the exiled set (a short total takes the auto-pick) | — |
-| 🟡 Hama, the Bloodbender | the exiled card is cast for its mana value in any mana — your artifacts and creatures can't help pay (CR 701.67). Your-turn-only and "for as long as you control Hama" are modelled since 2026-10-28 | `GrantMayPlay { pay_own_cost, any_color }` + `WhileHolderControlsSource { your_turn }` |
+| ~~Hama, the Bloodbender~~ ✅ | fixed 2026-12-03: the exiled card is cast by waterbending {X} — mana, or your untapped artifacts and creatures for {1} each (`StaticEffect::ExiledWithThisCastByWaterbend`, read by the exile cast's payment fallback beside Party Thrasher's convoke) — `hama_waterbends_with_artifacts_and_creatures` | — |
 | ~~Myojin of Blooming Dawn~~ ✅ | fixed 2026-10-24: gated on `WasCastFromHand` (a table test covers all ten Myojins: hand, reanimated, cast from exile) | — |
 | 🟡 Primal Surge | a seat past 150 permanents stops putting | the board bound is the engine's, not the card's (`Effect::RepeatWhile`) |
 | ~~Yasharn, Implacable Earth~~ ✅ | fixed 2026-10-24: emerge, offering, casualty and bargain sacrifices ask `sacrificeable_for_cost` like the additional-cost and alternative-cost paths | — |

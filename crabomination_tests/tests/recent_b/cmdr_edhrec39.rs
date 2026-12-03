@@ -263,7 +263,7 @@ fn bespoke_bo_and_ironheart() {
 }
 
 /// Hama, the Bloodbender: the opponent mills three; a noncreature spell among
-/// their graveyard is exiled and castable for its mana value in any mana.
+/// their graveyard is exiled and castable by waterbending its mana value.
 #[test]
 fn hama_exiles_a_spell_to_cast() {
     let mut g = pod(2);
@@ -296,6 +296,45 @@ fn hama_exiles_a_spell_to_cast() {
     stolen.dispatch_triggers_for_events(&[GameEvent::ControlChanged { card_id: hama, from: 0, to: 1 }]);
     assert!(stolen.exile.iter().any(|c| c.id == bolt && c.may_play_until.is_none()), "ends as Hama is stolen");
     shoot(&mut g).expect("on Hama's controller's turn");
+}
+
+/// CR 701.67 — Hama's exiled card is cast by waterbending {X}: with no mana,
+/// untapped artifacts and creatures (Hama herself included — tapping for a
+/// cost isn't a {T} ability) each pay {1} of Divination's three.
+#[test]
+fn hama_waterbends_with_artifacts_and_creatures() {
+    let mut g = pod(2);
+    let div = g.add_card_to_library(1, catalog::divination());
+    for _ in 0..2 {
+        g.add_card_to_library(1, catalog::grizzly_bears());
+    }
+    let hama = g.add_card_to_hand(0, catalog::hama_the_bloodbender());
+    g.decider = Box::new(ScriptedDecider::new([A::Bool(true)]));
+    cast(&mut g, hama, &[Target::Player(1)]).expect("hama");
+    assert!(g.exile.iter().any(|c| c.id == div), "Divination is exiled");
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let mill = g.add_card_to_battlefield(0, catalog::millstone());
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.players[0].mana_pool = Default::default();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let hand = g.players[0].hand.len();
+    g.perform_action(GameAction::CastFromZoneWithoutPaying {
+        card_id: div,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("waterbent");
+    drain_stack(&mut g);
+    for id in [hama, bear, mill] {
+        assert!(g.battlefield_find(id).unwrap().tapped, "each helper paid {{1}}");
+    }
+    assert_eq!(g.players[0].hand.len(), hand + 2);
 }
 
 /// Roll-Roll-Roll-Roll: each chapter blinks a creature of yours until the

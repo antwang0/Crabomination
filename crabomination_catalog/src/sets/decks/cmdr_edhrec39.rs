@@ -312,9 +312,9 @@ pub fn ironheart_clever_champion() -> CardDefinition {
 
 /// Hama, the Bloodbender — {2}{U/B}{U/B}{U/B} 3/3 Legendary Human Warlock.
 /// Enters: target opponent mills three; exile up to one noncreature, nonland
-/// card from their graveyard, castable by waterbending {X} (X its mana value).
-/// The waterbend is its mana value paid with any mana (CR 701.67 lets your
-/// artifacts and creatures help; this grant does not) — INCOMPLETE_CARDS 🟡.
+/// card from their graveyard, castable by waterbending {X} (X its mana value):
+/// any mana, and your untapped artifacts and creatures tap for {1} each (CR
+/// 701.67, `ExiledWithThisCastByWaterbend`).
 pub fn hama_the_bloodbender() -> CardDefinition {
     let ub = || hybrid(Color::Blue, Color::Black);
     CardDefinition {
@@ -332,7 +332,7 @@ pub fn hama_the_bloodbender() -> CardDefinition {
                             zone: Zone::Graveyard,
                             filter: R::Nonland.and(R::Creature.negate()),
                         }),
-                        to: ZoneDest::Exile,
+                        to: ZoneDest::ExileWithSourceStamp,
                     },
                     Effect::GrantMayPlay {
                         what: Selector::LastMoved,
@@ -348,6 +348,10 @@ pub fn hama_the_bloodbender() -> CardDefinition {
                 ]),
             ),
         ]))],
+        static_abilities: vec![StaticAbility {
+            description: "You may cast the exiled card by waterbending {X} rather than paying its mana cost.",
+            effect: StaticEffect::ExiledWithThisCastByWaterbend,
+        }],
         ..legend(
             "Hama, the Bloodbender",
             cost(&[generic(2), ub(), ub(), ub()]),
