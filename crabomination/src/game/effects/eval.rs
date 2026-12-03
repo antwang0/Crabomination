@@ -2913,6 +2913,30 @@ impl GameState {
         seen.len()
     }
 
+    /// A trigger's target prompt text. "X — or Y instead if …" triggers
+    /// (Desperate Futurescribe) describe the branch their condition picks
+    /// now; `effect_short_text` alone always read the `then` branch, so the
+    /// prompt promised a +1/+1 counter on a turn with no scry or surveil
+    /// (bug fix 2026-12-03). The condition is re-checked at resolution; a
+    /// condition that reads the not-yet-chosen target names both branches.
+    pub(crate) fn trigger_prompt_text(&self, pending: &crate::game::types::PendingTriggerPush) -> String {
+        let ctx = EffectContext::for_trigger(pending.source, pending.controller, None, pending.mode.unwrap_or(0));
+        let mut e = &pending.effect;
+        while let crate::effect::Effect::If { cond, then, else_ } = e {
+            if format!("{cond:?}").contains("Target") {
+                let (a, b) = (then.effect_short_text(), else_.effect_short_text());
+                return match (a.is_empty(), b.is_empty()) {
+                    (false, false) if a != b => format!("{a} — or {b}"),
+                    (true, _) => b,
+                    _ => a,
+                };
+            }
+            e = if self.evaluate_predicate(cond, &ctx) { then } else { else_ };
+        }
+        let s = e.effect_short_text();
+        if s.is_empty() { pending.effect.effect_short_text() } else { s }
+    }
+
     pub fn evaluate_predicate(&self, p: &Predicate, ctx: &EffectContext) -> bool {
         match p {
             Predicate::True => true,

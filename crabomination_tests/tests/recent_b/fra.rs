@@ -856,3 +856,56 @@ fn cr_614_6_essence_burn_exile_stops_ferocity_of_the_hunt() {
     cast(&mut g, gasp, Some(Target::Permanent(bear))).unwrap();
     assert!(g.battlefield.iter().any(|c| c.controller == 1 && c.definition.name == "Grizzly Bears"), "Ferocity returns a real death");
 }
+
+/// Bug fix (2026-12-03): Desperate Futurescribe's target prompt names the
+/// branch it will take. It always read "put a +1/+1 counter on target
+/// creature", so on a turn with no scry or surveil a human was told their
+/// token would get a counter while it got the pump. A human surveils on
+/// turn 1; the prompt says counter there and pump on turn 3, and turn 3's
+/// target gets no counter.
+#[test]
+fn desperate_futurescribe_prompts_the_branch_it_takes() {
+    use crabomination::decision::Decision;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::desperate_futurescribe());
+    let hp = g.add_card_to_hand(0, catalog::heartstring_puller());
+    flood(&mut g, 0);
+    cast(&mut g, hp, None).expect("cast");
+    let cadet = token(&g, 0, "Cadet").expect("a Cadet");
+    g.players[0].wants_ui = true;
+    let sf = g.add_card_to_hand(0, catalog::semester_foreseer());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: sf, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast Foreseer");
+    drain_stack(&mut g);
+    let pd = g.pending_decision.as_ref().expect("the ETB surveil is the human's");
+    let Decision::Scry { cards, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+    let bottom = cards.iter().map(|(id, _)| *id).collect();
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::ScryOrder { kept_top: vec![], bottom })).expect("surveil");
+    drain_stack(&mut g);
+    let start = g.turn_number;
+    let mut prompts = Vec::new();
+    for _ in 0..2000 {
+        if let Some(pd) = g.pending_decision.as_ref() {
+            let a = match &pd.decision {
+                Decision::ChooseTarget { description, .. } => {
+                    prompts.push((g.turn_number, description.clone()));
+                    DecisionAnswer::Target(Target::Permanent(cadet))
+                }
+                Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(false),
+                d => panic!("unhandled {d:?}"),
+            };
+            g.perform_action(GameAction::SubmitDecision(a)).expect("answer");
+            drain_stack(&mut g);
+            continue;
+        }
+        if g.turn_number > start && g.active_player_idx == 0 && g.step == TurnStep::BeginCombat && g.stack.is_empty() && prompts.len() == 2 {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(prompts[0].1.contains("counter"), "{prompts:?}");
+    assert!(prompts[1].1.contains("gets +1/+1") && !prompts[1].1.contains("counter"), "{prompts:?}");
+    assert_eq!(g.battlefield_find(cadet).unwrap().counter_count(CounterType::PlusOnePlusOne), 1, "turn 1's counter only");
+}

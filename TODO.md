@@ -566,6 +566,17 @@ All ten cards' code matches Oracle.
   Way of the Wildspeaker / Warlord (granted −4 used first, sane). Their high
   sim ratings are the sim's general taste for removal and evasion.
 
+### `Effect::LookAtTop` is resolved as a scry (found 2026-12-03)
+
+`Effect::Scry | Surveil | LookAtTop | RearrangeTop` share one arm in
+`effects/mod.rs`, and `LookAtTop` falls to `PendingEffectState::ScryPeeked`:
+"look at the top card of target opponent's library" (Saheeli's Silverwing,
+Rootwater Mystic, ~11 cards) offers a scry decision that can BOTTOM the card,
+and the answer emits `GameEvent::ScriedOrSurveiled`, so "if you've scried
+this turn" (Desperate Futurescribe) and scry payoffs fire off a look. Fix: a
+look-only pending state (show the cards, change nothing, emit no scry event)
+plus a test per shape. No FRA card uses it.
+
 ### x20 results to act on (2026-12-02, ML_NOTES "x20")
 
 - **Ensemble value leaf is a CANDIDATE** (51.5 / 50.7 vs fra-champion, FRA
