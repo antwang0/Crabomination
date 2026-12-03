@@ -148,7 +148,7 @@ impl GameState {
                 break;
             }
             let Some(c) = self.battlefield.find_by_id_mut(cid) else { continue };
-            let mut kinds: Vec<CounterType> = c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| *k).collect();
+            let mut kinds: Vec<CounterType> = c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| *k).collect();
             kinds.sort_by_key(|k| *k != CounterType::MinusOneMinusOne);
             for k in kinds {
                 if left == 0 {

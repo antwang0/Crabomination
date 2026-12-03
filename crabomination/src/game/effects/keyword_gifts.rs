@@ -194,7 +194,7 @@ impl GameState {
         // "A counter of any kind": the controller picks the kind. Offered
         // +1/+1 first, then the other plain kinds, then keyword counters, so
         // a seat that takes the first offer keeps the old default.
-        let mut plain: Vec<CounterType> = card.counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| *k).collect();
+        let mut plain: Vec<CounterType> = card.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| *k).collect();
         plain.sort_by_key(|k| *k != CounterType::PlusOnePlusOne);
         let kws: Vec<Keyword> =
             card.keyword_counters.iter().filter(|(_, n)| **n > 0).map(|(k, _)| k.clone()).collect();

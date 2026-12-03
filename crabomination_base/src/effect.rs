@@ -2920,8 +2920,9 @@ pub enum LibraryPosition {
     Bottom,
     Shuffled,
     /// The card's owner chooses top or bottom (Run Behind), asked via
-    /// `Decision::OptionalTrigger` at `place_card_in_dest` time; yes = top.
-    /// AutoDecider's default puts it on the bottom.
+    /// `Decision::OptionalTrigger`; yes = top. A prompting owner is asked by
+    /// `Effect::Move` before the move; headless seats get
+    /// `place_card_in_dest`'s decider, whose AutoDecider default is top.
     OwnerChoice,
     /// Deem Inferior: the owner chooses second from the top (`FromTop(1)`) or the
     /// bottom via `Decision::OptionalTrigger`; AutoDecider picks bottom.

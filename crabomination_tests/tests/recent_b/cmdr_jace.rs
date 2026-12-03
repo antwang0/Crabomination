@@ -222,3 +222,34 @@ fn cr_704_5j_venser_copies_an_opponents_nonlegend_not_their_venser() {
     let t = g.auto_target_for_effect(&copy_mode, 0);
     assert_eq!(t, Some(Target::Permanent(bears)), "not {theirs:?}");
 }
+
+/// Bug fix (2026-12-02): Plan for All Outcomes' top-or-bottom choice belongs
+/// to the permanent's OWNER, and a prompting owner is asked (it used to be
+/// decided silently, always top). Both answers, owner = the opponent.
+#[test]
+fn plan_for_all_outcomes_asks_the_owner_top_or_bottom() {
+    use crabomination::decision::Decision;
+    for top in [false, true] {
+        let mut g = main_phase(2);
+        g.players[1].wants_ui = true;
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let plan = g.add_card_to_hand(0, catalog::plan_for_all_outcomes());
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastSpell {
+            card_id: plan,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        drain_stack(&mut g);
+        let pd = g.pending_decision.as_ref().expect("the owner is asked");
+        assert!(matches!(pd.decision, Decision::OptionalTrigger { .. }), "{:?}", pd.decision);
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Bool(top))).expect("answer");
+        drain_stack(&mut g);
+        let lib = &g.players[1].library;
+        let at = if top { lib.first() } else { lib.last() };
+        assert_eq!(at.map(|c| c.id), Some(bear), "top = {top}");
+    }
+}

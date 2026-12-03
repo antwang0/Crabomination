@@ -196,6 +196,35 @@ fn cr_723_3a_prepared_needs_a_prepare_spell_and_never_stacks() {
     let _ = plain;
 }
 
+/// CR 723 / CR 122.1 — prepared is a designation, not a counter: generic
+/// counter effects leave it alone (bug fix 2026-12-02; Mabel, Bitter Recluse
+/// removed it), while `cr_723_3c` keeps the real unprepare path.
+#[test]
+fn cr_723_prepared_is_not_a_counter_to_generic_counter_effects() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    let effects = [
+        ("remove all", Effect::RemoveAllCounters { what: Selector::This }),
+        ("remove any one", Effect::RemoveAnyCounter { what: Selector::This }),
+        ("proliferate", Effect::Proliferate),
+    ];
+    for (name, eff) in effects {
+        let mut g = two_player_game();
+        let prep = g.add_card_to_battlefield(0, catalog::abigale_poet_laureate());
+        let c = g.battlefield_find_mut(prep).unwrap();
+        c.add_counters(CounterType::Prepared, 1);
+        assert!(!c.has_any_counter(), "{name}: a prepared creature has no counters");
+        assert_eq!(c.total_counters(), 0, "{name}");
+        g.resolve_effect(&eff, &EffectContext::for_ability(prep, 0, None)).unwrap();
+        drain_stack(&mut g);
+        assert_eq!(
+            g.battlefield_find(prep).unwrap().counter_count(CounterType::Prepared),
+            1,
+            "{name}: still prepared, exactly once (CR 723.3a)"
+        );
+    }
+}
+
 /// CR 723.3c — the prepared permanent's controller casts the copy, and the
 /// permanent loses the designation as the spell becomes cast.
 #[test]

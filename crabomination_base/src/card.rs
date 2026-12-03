@@ -687,6 +687,15 @@ impl CounterType {
     pub fn is_harmful(self) -> bool {
         matches!(self, CounterType::MinusOneMinusOne | CounterType::MinusZeroMinusOne | CounterType::Stun)
     }
+
+    /// Not a counter: a designation the counter map stores (prepared, CR
+    /// 723). Generic "counters" effects and counts skip it — Mabel, Bitter
+    /// Recluse's "remove up to three counters" removed it (bug fix,
+    /// 2026-12-02); only the effects that name it (`CastPrepareSpell`, the
+    /// prepare grants) read or change it.
+    pub fn is_designation(self) -> bool {
+        matches!(self, CounterType::Prepared)
+    }
 }
 
 /// Counter types that can be placed on permanents or players.
@@ -12110,7 +12119,7 @@ impl CardInstance {
     /// so: three hand-written copies disagreed about the second map, and a
     /// creature with only a keyword counter answered false to both.
     pub fn has_any_counter(&self) -> bool {
-        self.counters.values().any(|&n| n > 0)
+        self.counters.iter().any(|(k, &n)| n > 0 && !k.is_designation())
             || self.keyword_counters.values().any(|&n| n > 0)
     }
 
@@ -12833,13 +12842,18 @@ impl CardInstance {
 
     /// Its ordinary counters (no keyword counters), saturating.
     pub fn counter_sum(&self) -> u32 {
-        self.counters.values().fold(0u32, |a, &n| a.saturating_add(n))
+        self.counters.iter().filter(|(k, _)| !k.is_designation()).fold(0u32, |a, (_, &n)| a.saturating_add(n))
     }
 
     /// Every counter on it, keyword counters included (CR 122.1), saturating:
     /// a doubling loop can stack more than a `u32` holds.
     pub fn total_counters(&self) -> u32 {
-        self.counters.values().chain(self.keyword_counters.values()).fold(0u32, |a, &n| a.saturating_add(n))
+        self.counters
+            .iter()
+            .filter(|(k, _)| !k.is_designation())
+            .map(|(_, n)| n)
+            .chain(self.keyword_counters.values())
+            .fold(0u32, |a, &n| a.saturating_add(n))
     }
 
     /// CR 400.7 — the leave-side half: what an object's next zone must not

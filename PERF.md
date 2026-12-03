@@ -2420,6 +2420,51 @@ build cost **1,255 CPU-seconds**. A part's objects are ~20 MB of `.text` and
 ~2 MB of line tables per 41 MB; the rest is relocations and symbols, which
 optimization does not remove.
 
+## Build time vs suite time — the ENGINE at `opt-level = 1` in `dev`, measured 2026-12-02: not taken; the long tests were trimmed instead
+
+The question: the suite had grown to ~25 min, so would `opt-level = 1` for
+`crabomination` + `crabomination_base` in `dev` pay for itself? A/B on one
+source tree (HEAD + the uncommitted ML speed set in a worktree), separate
+target dirs, `cargo --config 'profile.dev.package.<crate>.opt-level=1'`,
+CPU = user+sys of the cargo process tree (`getrusage(RUSAGE_CHILDREN)`;
+contention-immune, the box was in use). Rebuilds are after a REAL body edit
+(`black_box` in `alive_count`) — a `touch` rebuild skips codegen and
+under-prices opt 1. Scripts and raw output: `.ladder/x20/optlvl/`.
+
+```text
+                                      opt 0 (dev)       opt 1 (engine crates)
+rebuild after an engine edit, CPU     55-114 s          561-957 s   (~8x)
+rebuild after an engine edit, wall    311-385 s         381-818 s   (disk-bound, noisy)
+first build of the suite, CPU         398 s             2,122 s
+suite minus the pod test, CPU         1,945 s           869 s       (-55 %)
+suite minus the pod test, wall        236 s             202 s       (opt 1 run overlapped a build)
+pod test (6,138 seats), wall          >= 1,449 s (unfinished)   402 s test, 10,167 CPU-s
+```
+
+**Not taken:** opt 1 saves ~1,000 CPU-s per full suite but costs ~600 per
+engine edit, and the usual loop (edit, run one test binary) runs far more
+rebuilds than full suites. The suite's wall clock was a handful of tests,
+so those were trimmed instead:
+
+- `cr_903_5a_the_official_precon_seats_play_pod_games` (one pod game a seat,
+  6,138 seats, 222 in October) is `#[ignore]`d — run it with
+  `--run-ignored only` when seats are added or a pod-bot change lands — and
+  the default suite runs `cr_903_5a_a_sample_of_the_official_precon_seats_play_pod_games`
+  (every 16th seat + the newest 48, ~430 games).
+- `the_sealed_opponent_is_the_gated_policy_and_value_build` (232 s at opt 0,
+  the slowest test outside the pod sweep): 12 pools a set -> 4, and the
+  long-way rebuild it compares against only on the first pool a set.
+
+**Result** (the full suite, workspace minus the client, opt 0, on the commit's
+clean tree): **321 s wall**, against ~25+ minutes before (the pod sweep alone
+was over 24 min). Under the suite's contention the sample took 319 s, the
+sealed test 138 s (81 s with only one other build running), and
+`cr_903_5a_target_decks_are_legal_commander_decks` 224 s.
+
+Other slow tests at opt 0, left alone: `cr_903_5a_target_decks_are_legal_commander_decks`
+100 s (validates every seat's deck), the commander-pod golden table 47 s, the
+deck-policy levers test 40 s, a dozen pod-seat tests at 15-30 s each.
+
 ## Suite wall clock — nested memo audits, measured 2026-10-02
 
 The suite's wall clock is one test: `cr_903_5a_the_official_precon_seats_play_pod_games`
