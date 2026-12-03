@@ -35800,6 +35800,7 @@ fn static_effect_to_effects(
             | StaticEffect::YourCreaturesEnterAttacking
             // Read by the may-play exile cast's payment; no layer effect.
             | StaticEffect::ExileCastSpellsHaveConvoke { .. }
+            | StaticEffect::ExiledWithThisCastByWaterbend
             // Read at activation-cost time; no layer effect.
             | StaticEffect::SpendColorAsAnyForOwnAbilities { .. }
             | StaticEffect::DoubleControllerAttackTriggers
