@@ -218,10 +218,10 @@ fn spawn_job(state: &GameState, seat: usize, tx: std::sync::mpsc::Sender<ServerM
 pub fn cancel_stale(jobs: &mut [Option<HintJob>], state: &GameState) {
     let now = state_stamp(state);
     for slot in jobs.iter_mut() {
-        if slot.as_ref().is_some_and(|j| j.stamp != now) {
-            if let Some(j) = slot.take() {
-                j.cancel();
-            }
+        if slot.as_ref().is_some_and(|j| j.stamp != now)
+            && let Some(j) = slot.take()
+        {
+            j.cancel();
         }
     }
 }

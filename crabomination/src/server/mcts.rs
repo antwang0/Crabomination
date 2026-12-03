@@ -1157,9 +1157,12 @@ fn pick_arm(
 /// than two live arms — with one candidate there is nothing to decide.
 /// The two best arms by mean, `(index, mean, visits)` each, over arms with
 /// visits (parked arms skipped), restricted to `among` when given.
-fn top_two(visits: &[u32], totals: &[f64], among: Option<&[usize]>) -> (Option<(usize, f64, u32)>, Option<(usize, f64, u32)>) {
-    let mut a: Option<(usize, f64, u32)> = None;
-    let mut b: Option<(usize, f64, u32)> = None;
+/// An arm as `(index, mean, visits)`.
+type Arm = (usize, f64, u32);
+
+fn top_two(visits: &[u32], totals: &[f64], among: Option<&[usize]>) -> (Option<Arm>, Option<Arm>) {
+    let mut a: Option<Arm> = None;
+    let mut b: Option<Arm> = None;
     let idx: Vec<usize> = match among {
         Some(l) => l.to_vec(),
         None => (0..visits.len()).collect(),
@@ -1898,18 +1901,16 @@ impl MctsBot {
                     Some((m1, m2)) if m1 - m2 < self.cfg.close_margin => {}
                     _ => break,
                 }
-            } else if self.cfg.early_stop
+            } else if (self.cfg.early_stop
                 && done >= (n as u32).saturating_add(base / 4)
-                && leader_decided(visits, total, parent, self.cfg.exploration)
-            {
-                break;
-            } else if self.cfg.stop_margin > 0.0
-                && done >= base / 2
-                && decided_by_margin(visits, total, None, self.cfg.stop_margin, self.cfg.stop_min_visits)
+                && leader_decided(visits, total, parent, self.cfg.exploration))
+                || (self.cfg.stop_margin > 0.0
+                    && done >= base / 2
+                    && decided_by_margin(visits, total, None, self.cfg.stop_margin, self.cfg.stop_min_visits))
             {
                 break;
             }
-            if done % 16 == 0 && !report_progress(candidates, visits, total, done, base) {
+            if done.is_multiple_of(16) && !report_progress(candidates, visits, total, done, base) {
                 break;
             }
             let Some(i) = pick_arm(

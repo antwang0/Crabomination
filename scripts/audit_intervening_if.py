@@ -14,6 +14,11 @@ the White Orchid: a condition that turns true before resolution draws / fetches)
 Prints `name<TAB>triggeredI<TAB>oracle sentence` for every card whose oracle has
 an intervening "if" and that has a trigger with `filter: None` whose effect is
 an `If` at the top. Read the row before believing it.
+
+`--recheck` prints the mirror class instead: a fire-time filter and no
+top-level `If`, so the condition is never re-checked on resolution (Guardian
+Project's 2019 ruling: a creature that died in response shares its own name).
+Most rows' filters are the event's subject, not the "if" — a lead list.
 """
 import json
 import re
@@ -61,9 +66,13 @@ def main():
         sentences = INTERVENING.findall(text)
         if not sentences:
             continue
+        recheck = "--recheck" in sys.argv
         for where, event, effect in trigs:
             # The spec's own filter, not a nested one further down the Debug dump.
-            if re.search(r"scope: [^,]+, filter: None", event) and effect.startswith("If {"):
+            own_none = re.search(r"scope: [^,]+, filter: None", event) is not None
+            hit = (not own_none and not effect.startswith("If {")) if recheck else (
+                own_none and effect.startswith("If {"))
+            if hit:
                 hits += 1
                 print(f"{name}\t{where}\t{sentences[0][:140]}")
     print(f"# {hits} rows", file=sys.stderr)
