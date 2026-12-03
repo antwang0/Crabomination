@@ -566,6 +566,30 @@ All ten cards' code matches Oracle.
   Way of the Wildspeaker / Warlord (granted −4 used first, sane). Their high
   sim ratings are the sim's general taste for removal and evasion.
 
+### x20 results to act on (2026-12-02, ML_NOTES "x20")
+
+- **Ensemble value leaf is a CANDIDATE** (51.5 / 50.7 vs fra-champion, FRA
+  search). Owed: the move latency at 4x leaf cost, then the user's call on the
+  client pilot. A cheaper route is distilling the 4 nets into one.
+- Fine-tune / lr 3e-4 retrains: closed, not adopted (scored +0.13 / -0.47,
+  search 49.5).
+- `--bucket 8` is ~20 % faster on fixed data at equal AUC. It is unproven in a
+  self-play round.
+
+### Gate early stopping: `bot_ladder --stop-bar P` (2026-12-01)
+Haybittle-Peto stopping for pass/fail gates. Chunks run round-robin across
+archetypes; at each complete round the paired estimate over the longest
+finished prefix is tested, and new chunks stop once it is `--stop-z` (3.0)
+SEs from P, after `--stop-min-frac` (0.25) of the queue. The report covers
+the prefix. Plain runs are untouched (old job order). Validated in
+`.ladder/sprt`: the combat FRA s43 cell stopped at 97/336 chunks on 52.8 %
+(full run 52.3, same verdict). The combat cube s43 cell (50.0, near the bar)
+never stopped and matched a plain run exactly. Scored pilots finish cells in
+seconds anyway; the saving is on search/net pilots (1-4 h a cell). Name P in
+the gate script before the run. ⚠ Since the 2026-11-30 split, `mana` is the
+hybrid mulligan only: it never fires on cube (exactly 50.0, all splits), and
+the `rf6` binary's 49.2 was the pre-split bundle.
+
 ### The net chooses every move (2026-11-25, the user's direction)
 No heuristic picks a move, rollouts included, batched to pay for it. Plan
 and Phase 0 are in ML_NOTES "The net chooses every move". Phase 0 found

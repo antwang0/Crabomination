@@ -293,7 +293,31 @@ struct Args {
     /// their own, keep at most 4 rows a game (two snapshots, both seats),
     /// write them to this path and exit.
     write_holdout: Option<PathBuf>,
+    /// Diagnostic mode (2026-12-01 speed work): time this many learner
+    /// steps at `--batch` over the `--holdout-file` rows, plus a relabel
+    /// forward pass, and exit. No actors, no checkpoints.
+    bench_learner: u64,
     holdout_games: usize,
+    /// With `--write-holdout`: write every row of `--holdout-games` games,
+    /// played on `--actors` threads from a seed stream of their own,
+    /// instead of 4 rows a game: a fixed training shard for screening
+    /// (2026-12-02 harness).
+    dump_all_rows: bool,
+    /// Load this shard into the window before training: with `--actors 0`
+    /// the learner trains offline on fixed rows (the screening harness).
+    prefill_window: Option<PathBuf>,
+    /// x20 recipe knobs (2026-12-02), all off by default: weight EMA decay
+    /// (checkpoints, holdout scores and exports use the average), AdamW
+    /// weight decay, win-target label smoothing, the sampling weight of rows
+    /// before ply `early_ply` (rejection sampling), and size-bucketed batches
+    /// (sample `bucket` batches at once, sort by object count, train them in
+    /// turn).
+    ema: Option<f64>,
+    weight_decay: Option<f64>,
+    label_smooth: f32,
+    early_ply_weight: f64,
+    early_ply: u16,
+    bucket: usize,
     /// Diagnostic mode: score each net in `--nets a,b,..` on this holdout
     /// file (AUC, log-loss, mean prediction, and the ply 0-11 stratum).
     score_holdout: Option<PathBuf>,
@@ -496,7 +520,16 @@ fn parse_args() -> Args {
         emb_init_std: None,
         holdout_file: None,
         write_holdout: None,
+        bench_learner: 0,
         holdout_games: 2000,
+        dump_all_rows: false,
+        prefill_window: None,
+        ema: None,
+        weight_decay: None,
+        label_smooth: 0.0,
+        early_ply_weight: 1.0,
+        early_ply: 12,
+        bucket: 1,
         score_holdout: None,
         nets: Vec::new(),
         sample_temp: 0,
@@ -717,7 +750,19 @@ fn parse_args() -> Args {
             "--emb-init-std" => a.emb_init_std = Some(val().parse().expect("--emb-init-std")),
             "--holdout-file" => a.holdout_file = Some(PathBuf::from(val())),
             "--write-holdout" => a.write_holdout = Some(PathBuf::from(val())),
+            "--bench-learner" => a.bench_learner = val().parse().expect("--bench-learner"),
             "--holdout-games" => a.holdout_games = val().parse().expect("--holdout-games"),
+            "--dump-all-rows" => {
+                a.dump_all_rows = true;
+                continue; // bare flag, consumes no value
+            }
+            "--prefill-window" => a.prefill_window = Some(PathBuf::from(val())),
+            "--ema" => a.ema = Some(val().parse().expect("--ema")),
+            "--weight-decay" => a.weight_decay = Some(val().parse().expect("--weight-decay")),
+            "--label-smooth" => a.label_smooth = val().parse().expect("--label-smooth"),
+            "--early-ply-weight" => a.early_ply_weight = val().parse().expect("--early-ply-weight"),
+            "--early-ply" => a.early_ply = val().parse().expect("--early-ply"),
+            "--bucket" => a.bucket = val().parse::<usize>().expect("--bucket").max(1),
             "--score-holdout" => a.score_holdout = Some(PathBuf::from(val())),
             "--nets" => a.nets = val().split(',').filter(|x| !x.is_empty()).map(PathBuf::from).collect(),
             "--sample-temp" => a.sample_temp = val().parse().expect("--sample-temp"),
@@ -1259,6 +1304,31 @@ impl LearnerTiming {
     }
 }
 
+/// `--bucket` / `--early-ply-weight`: `bucket` batches drawn at once (rows
+/// before `--early-ply` kept with probability `--early-ply-weight`), sorted
+/// by object count and cut into batches, so each batch pads to rows of a
+/// similar size. Returned in random order.
+fn sample_bucketed(shared: &Shared, args: &Args, rng: &mut StdRng) -> Vec<Vec<(TrainRow, f32)>> {
+    let want = args.batch * args.bucket;
+    let mut rows: Vec<(TrainRow, f32)> = Vec::with_capacity(want);
+    while rows.len() < want {
+        for (r, t) in sample_owned(shared, want - rows.len(), rng, args.sample_labelled) {
+            if r.ply >= args.early_ply || rng.random_bool(args.early_ply_weight.clamp(0.0, 1.0)) {
+                rows.push((r, t));
+            }
+        }
+    }
+    let size = |r: &TrainRow| (0..crabomination_nn::NUM_GROUPS).map(|g| r.state.group_len(g)).sum::<usize>();
+    rows.sort_by_key(|(r, _)| size(r));
+    let mut out: Vec<Vec<(TrainRow, f32)>> = Vec::with_capacity(args.bucket);
+    while !rows.is_empty() {
+        let tail = rows.split_off(rows.len().saturating_sub(args.batch));
+        out.push(tail);
+    }
+    out.shuffle(rng);
+    out
+}
+
 fn sample_owned(shared: &Shared, n: usize, rng: &mut StdRng, labelled: bool) -> Vec<(TrainRow, f32)> {
     let w = shared.window.lock().unwrap();
     let draws = if labelled { w.sample_labelled_with_targets(n, rng) } else { w.sample_with_targets(n, rng) };
@@ -1787,6 +1857,104 @@ fn gate_builder_v3(args: &Args, games_per_pool: usize) {
     });
 }
 
+/// `--bench-learner N`: the learner's step and relabel costs on fixed rows,
+/// so a speed lever is measured in minutes, not by a training run. Packing
+/// is timed on its own (and again inside the step) to price a prefetch.
+fn bench_learner(args: &Args, trainer: &mut crabomination_ml::Trainer) {
+    let p = args.holdout_file.as_ref().expect("--bench-learner needs --holdout-file");
+    let bytes = std::fs::read(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let rows = crabomination_nn::read_shard(&bytes).expect("not a shard");
+    eprintln!("bench: {} rows, batch {}, device {}", rows.len(), args.batch, trainer.device_label());
+    let mut rng = StdRng::seed_from_u64(args.seed);
+    // Train on the first three quarters, score the last: a fixed-data read
+    // of whether a learner change moves what the net learns.
+    let split = rows.len() * 3 / 4;
+    let pick = |rng: &mut StdRng| -> Vec<(&TrainRow, f32)> {
+        (0..args.batch).map(|_| { let r = &rows[rng.random_range(0..split)]; (r, r.win) }).collect()
+    };
+    for _ in 0..30 {
+        let b = pick(&mut rng);
+        trainer.train_step_with_targets(&b).expect("warmup");
+    }
+    let (mut pack, mut step) = (0f64, 0f64);
+    let mut last = 0.0;
+    for _ in 0..args.bench_learner {
+        let b = pick(&mut rng);
+        let t0 = Instant::now();
+        let packed = crabomination_ml::make_batch_with_targets(&b, trainer.device()).expect("pack");
+        drop(packed);
+        pack += t0.elapsed().as_secs_f64();
+        let t0 = Instant::now();
+        last = trainer.train_step_with_targets(&b).expect("step").total;
+        step += t0.elapsed().as_secs_f64();
+    }
+    let n = args.bench_learner as f64;
+    {
+        let held: Vec<&TrainRow> = rows[split..].iter().collect();
+        let p = trainer.predict_win_batch(&held, 512).expect("predict");
+        let a = auc(p.iter().zip(&held).map(|(&p, r)| (p, r.win)));
+        println!("bench held-out auc {a:.4} ({} rows, after {} steps)", held.len(), args.bench_learner + 30);
+    }
+    println!(
+        "bench batch {}: step {:.2} ms (pack alone {:.2} ms), {:.0} rows/s, last loss {last:.4}",
+        args.batch,
+        1e3 * step / n,
+        1e3 * pack / n,
+        n * args.batch as f64 / step
+    );
+    // Padding census: attention runs over the concatenated groups, each
+    // padded to its widest row in the batch, so its cost is ~ (sum of the
+    // per-group maxima)^2 against the rows' own (sum of lengths)^2.
+    let groups = crabomination_nn::NUM_GROUPS;
+    let (mut padded, mut real, mut padded_sq, mut real_sq) = (0f64, 0f64, 0f64, 0f64);
+    let (mut packed, mut packed_sq) = (0f64, 0f64);
+    let mut group_pad = vec![0f64; groups];
+    let mut group_real = vec![0f64; groups];
+    let batches = 200;
+    for _ in 0..batches {
+        let b = pick(&mut rng);
+        let mut n_pad = 0usize;
+        for g in 0..groups {
+            let mx = b.iter().map(|(r, _)| r.state.group_len(g)).max().unwrap_or(0).max(1);
+            n_pad += mx;
+            group_pad[g] += mx as f64;
+            group_real[g] += b.iter().map(|(r, _)| r.state.group_len(g) as f64).sum::<f64>() / b.len() as f64;
+        }
+        padded += n_pad as f64;
+        padded_sq += (n_pad * n_pad) as f64;
+        // One sequence a row (groups concatenated, then padded): the
+        // batch's widest row total.
+        let n_pack = b.iter().map(|(r, _)| (0..groups).map(|g| r.state.group_len(g)).sum::<usize>()).max().unwrap_or(1);
+        packed += n_pack as f64;
+        packed_sq += (n_pack * n_pack) as f64;
+        for (r, _) in &b {
+            let n: usize = (0..groups).map(|g| r.state.group_len(g)).sum();
+            real += n as f64 / b.len() as f64;
+            real_sq += (n * n) as f64 / b.len() as f64;
+        }
+    }
+    let k = batches as f64;
+    println!(
+        "bench padding: padded N {:.1}, row-packed N {:.1}, mean real N {:.1}; attention work padded/real {:.2}x, row-packed/real {:.2}x",
+        padded / k,
+        packed / k,
+        real / k,
+        padded_sq / real_sq,
+        packed_sq / real_sq
+    );
+    println!(
+        "bench padding by group (padded/mean real): {}",
+        (0..groups).map(|g| format!("{:.0}/{:.1}", group_pad[g] / k, group_real[g] / k)).collect::<Vec<_>>().join(" ")
+    );
+    let sample: Vec<&TrainRow> = rows.iter().take(50_000).collect();
+    for chunk in [512usize, 4096] {
+        let t0 = Instant::now();
+        let v = trainer.predict_win_batch(&sample, chunk).expect("predict");
+        let s = t0.elapsed().as_secs_f64();
+        println!("bench relabel forward chunk {chunk}: {:.0} rows/s ({} rows)", v.len() as f64 / s, v.len());
+    }
+}
+
 fn main() {
     let args = parse_args();
     assert!(
@@ -1815,6 +1983,12 @@ fn main() {
     let vocab = Vocab::sos_sealed();
     // Every trainer built from here on (CUDA) starts from `--seed`'s init.
     crabomination_ml::set_init_seed(args.seed);
+    if let Some(path) = &args.write_holdout
+        && args.dump_all_rows
+    {
+        write_train_shard(&args, &vocab, path);
+        return;
+    }
     if let Some(path) = &args.write_holdout {
         write_holdout(&args, &vocab, path);
         return;
@@ -1915,9 +2089,20 @@ fn main() {
         Trainer::new(&cfg, args.lr).expect("trainer init")
     };
     trainer.set_bce(args.bce);
+    if let Some(wd) = args.weight_decay {
+        trainer.set_weight_decay(wd);
+    }
+    trainer.set_label_smooth(args.label_smooth);
+    if let Some(d) = args.ema {
+        trainer.enable_ema(d).expect("--ema");
+    }
     if let Some(std) = args.emb_init_std {
         trainer.set_embedding_init_std(std).expect("--emb-init-std");
         eprintln!("embeddings and group tags re-drawn at N(0, {std})");
+    }
+    if args.bench_learner > 0 {
+        bench_learner(&args, &mut trainer);
+        return;
     }
     if args.reset_unseen {
         trainer.track_seen_cards(cfg.vocab);
@@ -2178,6 +2363,22 @@ fn main() {
         pin_origin: AtomicU64::new(u64::MAX),
         learner_done: AtomicBool::new(false),
     };
+    if let Some(p) = &args.prefill_window {
+        let bytes = std::fs::read(p).unwrap_or_else(|e| panic!("--prefill-window {}: {e}", p.display()));
+        let rows = crabomination_nn::read_shard(&bytes)
+            .unwrap_or_else(|| panic!("--prefill-window {}: not a shard", p.display()));
+        drop(bytes);
+        let n = rows.len() as u64;
+        let mut w = shared.window.lock().unwrap();
+        let cap = w.len().max(rows.len()).max(args.window);
+        w.set_cap(cap);
+        for r in rows {
+            w.push(r);
+        }
+        drop(w);
+        shared.rows_pushed.fetch_add(n, Ordering::Relaxed);
+        eprintln!("prefilled window: {n} rows from {}", p.display());
+    }
     let mcts_all = args.use_best.is_some() && args.mcts_actors > 0;
     let fleet_split = mcts_all && args.mcts_fleet > 0 && args.mcts_fleet < args.actors;
     if fleet_split {
@@ -2244,6 +2445,7 @@ fn main() {
         // EMAs of [total, win, life, len] — decomposed so a regime change
         // in one head (or in effective sample reuse) is visible.
         let mut loss_ema = [f32::NAN; 5];
+        let mut bucket_queue: Vec<Vec<(TrainRow, f32)>> = Vec::new();
         let mut deck_loss_ema = f32::NAN;
         // Best held-out AUC seen so far; drives `best.safetensors`.
         let mut best_auc = f32::NEG_INFINITY;
@@ -2367,19 +2569,36 @@ fn main() {
                     && shared.window.lock().unwrap().len() as u64 >= args.min_window
                 {
                     let t0 = Instant::now();
-                    let mut w = shared.window.lock().unwrap();
                     let value =
                         |rows: &[&TrainRow]| trainer.predict_win_batch(rows, 512).unwrap_or_default();
-                    if args.relabel_new {
-                        w.relabel_lambda_new_rows(args.lambda, value);
+                    if args.relabel_new && std::env::var_os("CRAB_RELABEL_ONE_LOCK").is_none() {
+                        // Chunked: actors push between chunks (x20 item 16).
+                        crabomination_ml::SampleWindow::relabel_lambda_new_rows_chunked(
+                            &shared.window,
+                            args.lambda,
+                            8192,
+                            value,
+                        );
                     } else {
-                        w.relabel_lambda(args.lambda, value);
+                        let mut w = shared.window.lock().unwrap();
+                        if args.relabel_new {
+                            w.relabel_lambda_new_rows(args.lambda, value);
+                        } else {
+                            w.relabel_lambda(args.lambda, value);
+                        }
+                        drop(w);
                     }
-                    drop(w);
                     timing.relabel += t0.elapsed();
                 }
                 let t0 = Instant::now();
-                let rows = sample_owned(&shared, args.batch, &mut rng, args.sample_labelled);
+                let rows = if args.bucket > 1 || args.early_ply_weight < 1.0 {
+                    if bucket_queue.is_empty() {
+                        bucket_queue = sample_bucketed(&shared, &args, &mut rng);
+                    }
+                    bucket_queue.pop().expect("a bucketed batch")
+                } else {
+                    sample_owned(&shared, args.batch, &mut rng, args.sample_labelled)
+                };
                 timing.sample += t0.elapsed();
                 let refs: Vec<(&TrainRow, f32)> = rows.iter().map(|(r, t)| (r, *t)).collect();
                 if args.lr_cosine > 0 {
@@ -2541,6 +2760,7 @@ fn main() {
             }
 
             if step.is_multiple_of(args.checkpoint_every) {
+                trainer.swap_ema().expect("swap in the averaged weights");
                 let improved = checkpoint(
                     &trainer,
                     &deck_trainer,
@@ -2560,6 +2780,7 @@ fn main() {
                     &mut timing,
                     &mut prev_interval,
                 );
+                trainer.swap_ema().expect("swap the live weights back");
                 match improved {
                     Some(true) => stale = 0,
                     Some(false) => stale += 1,
@@ -3192,6 +3413,70 @@ fn feature_census(args: &Args, vocab: &Vocab, games: usize) {
 /// keeps two random snapshots a game, both seats (at most 4 rows), so long
 /// games and late plies stop dominating the metric. The actors' first-come
 /// 20 k-row holdout was ~165 games, different per seed (2026-11-23 audit).
+/// `--write-holdout PATH --dump-all-rows`: every row of `--holdout-games`
+/// games on `--actors` threads, on a seed stream disjoint from
+/// [`write_holdout`]'s, written as one shard. Same decks and pilots as the
+/// holdout (default heuristic both seats, `--actor-rated-decks` builds).
+fn write_train_shard(args: &Args, vocab: &Vocab, path: &std::path::Path) {
+    const TRAIN_SEED: u64 = 0x7EA1_5EED_0000_0002;
+    let next = AtomicU64::new(0);
+    let out: Mutex<Vec<TrainRow>> = Mutex::new(Vec::new());
+    let threads = args.actors.max(1);
+    std::thread::scope(|s| {
+        for _ in 0..threads {
+            let (next, out) = (&next, &out);
+            std::thread::Builder::new()
+                .stack_size(32 * 1024 * 1024)
+                .spawn_scoped(s, move || {
+                    loop {
+                        let n = next.fetch_add(1, Ordering::Relaxed);
+                        if n >= args.holdout_games as u64 {
+                            break;
+                        }
+                        let salt = |k: u64| TRAIN_SEED ^ n.wrapping_mul(0x9E37_79B9_7F4A_7C15).wrapping_add(k * 0x9E37_79B9);
+                        let pool_a = sealed_pool(salt(1));
+                        let pool_b = sealed_pool(salt(2));
+                        let build = |pool: &[crabomination::cube::CardFactory], seed: u64| {
+                            if args.actor_rated_decks && crabomination::card_ratings::rates_pool(pool) {
+                                crabomination::selfplay::heuristic_sealed_build_rated(pool, seed)
+                            } else {
+                                heuristic_sealed_build(pool, seed)
+                            }
+                        };
+                        let deck_a = build(&pool_a, salt(3));
+                        let deck_b = build(&pool_b, salt(4));
+                        let template = sealed_game_template(&deck_a, &deck_b);
+                        let rec = play_recorded_game(
+                            &template,
+                            [EvalWeights::default(), EvalWeights::default()],
+                            salt(5),
+                            4_000,
+                            vocab,
+                        );
+                        // `CRAB_DUMP_KEEP=F`: keep each row with probability
+                        // F (seeded per game), trading rows for games: rows
+                        // within a game are strongly correlated.
+                        let keep: f64 = std::env::var("CRAB_DUMP_KEEP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
+                        let mut krng = StdRng::seed_from_u64(salt(6));
+                        let kept: Vec<TrainRow> = rec.rows.into_iter().filter(|_| krng.random_bool(keep.clamp(0.0, 1.0))).collect();
+                        let mut o = out.lock().unwrap();
+                        o.extend(kept);
+                        if n.is_multiple_of(1000) {
+                            eprintln!("train shard: game {n}, {} rows", o.len());
+                        }
+                    }
+                })
+                .expect("spawn shard worker");
+        }
+    });
+    let mut rows = out.into_inner().unwrap();
+    // Workers interleave games; order by trajectory so each game's rows
+    // stay contiguous for the λ-relabel walk.
+    rows.sort_by_key(|r| (r.traj, r.ply));
+    std::fs::write(path, crabomination_nn::write_shard(&rows)).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    println!("wrote {} rows from {} games to {}", rows.len(), args.holdout_games, path.display());
+}
+
 fn write_holdout(args: &Args, vocab: &Vocab, path: &std::path::Path) {
     const HOLDOUT_SEED: u64 = 0x401D_F0E5_7000_0001;
     let mut rng = StdRng::seed_from_u64(HOLDOUT_SEED ^ 0x5A17);

@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crabomination_base", "crabomination_art", "crabomination_catalog", "crabomination_catalog/parts/core", "crabomination_catalog/parts/sets1", "crabomination_catalog/parts/sets2", "crabomination_catalog/parts/sets3", "crabomination_catalog/parts/decks1", "crabomination_catalog/parts/decks2", "crabomination_catalog/parts/decks3", "crabomination_catalog/parts/decks4", "crabomination_catalog/parts/stx", "crabomination", "crabomination_client", "crabomination_server", "crabomination_tests", "crabomination_nn", "crabomination_ml"]
+# `vendor/` holds patched third-party crates (see `[patch.crates-io]` at the
+# end), never workspace members.
+exclude = ["vendor"]
 
 [profile.dev]
 # opt-level = 0 (default) keeps clean compile times short. Dependencies
@@ -251,3 +254,9 @@ strip = "debuginfo"
 [profile.wasm-dev]
 inherits = "dev"
 opt-level = 1
+
+# candle-core 0.11.0 with one patch (2026-12-02, ML_NOTES "x20"): backprop
+# stores a node's first gradient instead of adding it into `zeros_like`.
+# Remove this section (and `vendor/candle-core`) when upgrading candle.
+[patch.crates-io]
+candle-core = { path = "vendor/candle-core" }

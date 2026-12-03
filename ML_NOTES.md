@@ -10634,3 +10634,146 @@ their top-third rating and the removal/timing targets recover 1–2 points; the
 self-discard cards and Liliana's shield show nothing at this n. Chandra
 (0.93 both) and Clash of Elements (n = 14) are unreadable. The deck-level gain
 (+2.8 FRA) is the solid evidence; the per-card table is directional.
+
+## The learner step 2x faster: three candle backward paths (2026-12-01)
+
+`selfplay_train --bench-learner N --holdout-file F` (new) times N learner
+steps on fixed rows, so a learner lever costs minutes, not a run. Kernel
+attribution came from CUPTI's `cupti_trace_injection` sample built from
+`/opt/cuda/extras/CUPTI/samples` (no nsys on the box): `make` it, then run with
+`CUDA_INJECTION64_PATH=.../libcupti_trace_injection.so` and sum `CONCURRENT_KERNEL`
+durations by name.
+
+**Finding:** the step was not launch-bound, as was assumed. Step time was
+linear in batch (25.5 / 50.1 / 111.6 ms at 256 / 512 / 1024), with the GPU 95 %
+busy. That makes the larger-batch idea worthless as stated. Three backward
+paths caused it:
+1. **`Embedding` backward** is candle's `index_add`. Its CUDA kernel runs in
+   parallel only over the embedding width and loops over the ids serially:
+   32 threads for the card table, 64 for the attention group tags. Fixed by
+   building a `scatter` one-hot and doing a matmul (`embed`, training only
+   via `TrainScope`). The group tag became a `broadcast_add` of its row.
+2. **The composed attention softmax** made about a dozen full passes over
+   `[B, 4, N, N]` (N ≈ 180 padded objects). Replaced by the fused
+   `softmax_last_dim` plus a `CustomOp2` (`SoftmaxBwd`) carrying the analytic
+   backward `y*(g - sum(g*y))`. It is always attached, inference included,
+   because gating it on a flag detached q/k in
+   `attention_and_block_params_receive_gradients`. That is the 2026-11-23
+   audit bug, caught before landing.
+3. **Six `to_scalar` syncs a step** (two of them mid-graph) became one stacked
+   read-back.
+
+`training_fast_paths_match_the_reference_ops` pins values and gradients to
+the old ops (< 1e-5). `CRAB_EMB_INDEX=1` / `CRAB_SOFTMAX_COMPOSED=1` restore
+the old paths for an A/B. `CRAB_TF32=1` (TF32 matmuls) measured no gain and
+is off.
+
+| `--bench-learner 300`, FRA r88 holdout, `--attn` | before | after |
+|---|---|---|
+| step, batch 256 | 24.6 / 25.5 ms | 11.9 / 12.1 ms |
+| step, batch 1024 | 132 / 146 ms | 49.0 / 50.0 ms |
+| relabel forward, chunk 512 | 80k rows/s | 103k / 106k rows/s |
+
+End to end: the r87 recipe with 20 actors, 7 minutes each, same seed and
+holdout (`.ladder/trainspeed/smoke_*`). Base: 9,000 steps, 33k games,
+36.4 ms/step. New: 17,000 steps, 62k games, 16.5 ms/step. Holdout AUC at step
+6,000 is 0.801 for both. The pinned ratio means the actors were being held
+back by the learner, so games/hour doubles with it. Relabel is now 26 % of
+learner time and is the next lever (`--relabel-every`; changes target
+staleness, needs a strength read). Bigger batches still do not raise rows/s
+(21k at both 256 and 1024). A value-path prefetch could save at most packing's
+~7 % of a step. The remaining time is candle's per-node gradient accumulation
+adds and ~1,400 launches a step (per-parameter AdamW), which needs a fused
+optimizer or a candle patch.
+
+**Row-packed batches (same day, step 13.2 -> 8.8 ms).** `--bench-learner`'s
+padding census showed each group padded to its own widest row: 111.6 slots a
+row at batch 256 for 38.9 real objects, so attention did 7.75x the real
+objects' work. `PackedRows` puts a row's objects in one sequence padded to the
+batch's widest row total: 72.8 slots, 3.3x. Pooling stays per group through a
+`[B, groups, L]` membership matrix (means by one batched matmul, maxima by a
+masked max), and the group tag comes from the slot's membership. The value step
+and the relabel forward use it, while the policy/action paths and `--blocks`
+keep the per-group layout. `the_row_packed_batch_matches_the_per_group_batch`
+pins predictions (< 1e-5) and every gradient (< 1e-4 relative) to the old
+layout. `CRAB_PACKED_OFF=1` turns it off. Batch 256: step 13.0 / 13.5 ->
+8.7 / 9.0 ms. Batch 1024: 49-50 -> 33-34 ms. Relabel forward: 74-93k ->
+140-163k rows/s. Against the morning's binary that is 2.85x on the step.
+Bucketing rows by size would cut padding further, but it changes which rows
+share a batch, so it was not taken.
+End to end (the 7-minute r87-recipe smoke): 21,000 steps and 76.9k games,
+against the morning's 9,000 / 33.1k, at 14.0 ms/step under live actors. Its
+AUC curve ran 0.003-0.009 under the unpacked run's from step 8k. That run's
+self-play stream differed (actor timing, plus another session's debug tests on
+~19 cores), so the learner was checked on fixed data: `--bench-learner 3000`
+trains on the first 3/4 of the r88 holdout and scores the last 1/4. Held-out
+AUC with packing off -> on: seed 43 0.7216 -> 0.7226, seed 97 0.7206 ->
+0.7369, seed 151 0.7273 -> 0.7252. There is no loss, so the smoke gap was
+stream noise.
+
+## x20: twenty training-speed and model ideas tried (2026-12-02)
+
+Working directory `.ladder/x20/` (`STATUS.md` has the item table).
+
+**Speed (all kept):**
+- Candle grad accumulation (`vendor/candle-core`, patched via
+  `[patch.crates-io]`): backprop stores the first gradient instead of
+  `zeros_like` + add. About 25 % of the step under contention, and training is
+  bit-identical.
+- Fused AdamW: one nvrtc kernel over all vars (`FusedAdam`,
+  `CRAB_FUSED_ADAMW_OFF`). About 20 % of the step; `fused_adamw_matches_candle_adamw`
+  (cuda) pins it to candle within 1e-5 a step.
+- Relabel off the lock: `relabel_lambda_new_rows_chunked` (8192-row chunks),
+  test-equal to the one-lock pass.
+- PGO trainer: `scripts/pgo_build.sh`'s steps with `--features cuda -p
+  crabomination_ml`, `CUDARC_CUDA_VERSION=13000` (cudarc rejects 13.5) and
+  its own `CARGO_TARGET_DIR`, trained on 3000 FRA rated-deck games with 4
+  actors. Actors 171 -> 269 games/s, playing identical games.
+- Four drivers at once beat two. The final round ran 4 x 250k-game FRA runs in
+  36 min at 115 games/s per driver; round 88 ran 40/s per driver with two at a
+  time, 4 runs in ~3.4 h, so about 5.7x wall clock in all.
+- `--bucket 8` (size-bucketed batches): ~20 % faster on the fixed-data
+  screen, AUC unchanged. Not used in the final round.
+- bf16 attention (`CRAB_ATTN_BF16`): neither faster nor better. Dropped.
+- Fail-fast gates: `scripts/gate_cells.py` over `bot_ladder --stop-bar`. The
+  rf7 gate it ran adopted combat+mana+lands+autotap into `RF_ADOPTED` (that
+  `bot.rs` change lands with the rating-fix audit, not with the speed work).
+
+**Model screens.** These train offline on a fixed 1M-row FRA shard (32k games,
+1/4 of rows) and score on the r88 frozen holdout, 2 seeds x 20k steps. The bar
+is max(2 x base's seed gap, 0.003) = 0.0056 over base 0.8161.
+- Over the bar: lr 3e-4 +0.0144 and lr 2e-4 +0.0093.
+- Under the bar: trunk 1024/512 +0.0049 and wd 0.1 +0.0044.
+- Flat: heads 8, bucket 8, obj 128, λ 0.85, bf16, EMA 0.999, label smoothing
+  0.05 and `--aux`.
+- Worse: blocks 2, emb 64, early-ply weight 0.5, λ 0.5, and 2 attention
+  layers at -0.0043.
+
+Stage 2 (60k steps) shows the 20k read is a short-horizon artifact. Every arm
+overfits the fixed shard, the higher-lr arms sooner, and final AUC ranks base
+first. Best-of-run AUC: lr 3e-4 0.827 vs base 0.822. The combo (lr 3e-4, wd,
+bucket and trunk2x) is no better.
+
+**Final round (items 11/12).** The r88 E2 recipe on the PGO trainer, all four
+at once.
+- Fresh X at lr 3e-4: best holdout AUC 0.840 / 0.845, against r88's 0.844 /
+  0.846 at 1e-4.
+- Fine-tune FT from fra-champion at 1e-4: 0.851 / 0.853.
+- Scored gate (rated FRA, 1000 x 12, seeds 1013/1103, champion 56.8 / 55.5): X
+  -0.47, FT +0.13 (s43 +0.20, s97 +0.05). The pre-registered bar was +1.0.
+- Search, FT s43 as the leaf vs the champion: 49.6 / 49.4.
+- **Not adopted.** The higher holdout AUC of a fine-tune does not buy games,
+  and the screen's lr gain did not transfer to the fresh-data stream.
+
+**Ensemble leaf (item 10): CANDIDATE.** The client pilot with the 4 r88 F nets
+averaged (`CRAB_NET_B=a,b,c,d`, `net_eval::Ensemble`) vs fra-champion (F s199)
+alone, FRA sealed 120 x 12 paired: s43 51.5 [49.5, 53.5], s97 50.7 [48.8, 52.6],
+pooled 51.1. This meets the pre-registered rule (both > 50, pooled >= 50.5).
+The cost is 4 leaf forwards per evaluation, and these cells ran ~2-4 h each on
+a shared CPU, so a latency read is owed before the client could use it.
+
+**Two operational lessons.**
+- A prefilled 1M-row screen holds ~19 GB. Four at once OOM-killed the session.
+- A disk filled by another process killed all four final runs at
+  `save checkpoint` (ENOSPC). Long jobs now run as `systemd-run --user -p
+  MemoryMax=..`.
