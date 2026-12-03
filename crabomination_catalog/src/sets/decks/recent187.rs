@@ -46,7 +46,7 @@ pub fn strongbox_raider() -> CardDefinition {
         },
         power: 5,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
@@ -60,7 +60,7 @@ pub fn strongbox_raider() -> CardDefinition {
                 uncast_penalty: None,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

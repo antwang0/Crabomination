@@ -2437,7 +2437,7 @@ pub fn frilled_mystic() -> CardDefinition {
 pub fn zegana_utopian_speaker() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     R::Creature
@@ -2449,7 +2449,7 @@ pub fn zegana_utopian_speaker() -> CardDefinition {
             },
             then: Box::new(draw(1)),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(4), g(), u()]),
             effect: adapt(4),
@@ -4725,7 +4725,7 @@ pub fn plaza_of_harmony() -> CardDefinition {
         // why "if you control two or more Gates" needs two *other* Gates —
         // it shipped as a Gate and so counted itself
         // (`every_card_has_the_subtypes_its_printing_has`).
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     R::HasLandType(LandType::Gate).and(R::ControlledByYou),
@@ -4737,7 +4737,7 @@ pub fn plaza_of_harmony() -> CardDefinition {
                 amount: Value::Const(3),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,

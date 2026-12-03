@@ -186,7 +186,7 @@ pub fn nectar_faerie() -> CardDefinition {
 pub fn airdrop_aeronauts() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![revolt_etb(gain_life(5))],
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(revolt_etb(gain_life(5)))],
         ..creature("Airdrop Aeronauts", cost(&[generic(3), w(), w()]), vec![CreatureType::Dwarf, CreatureType::Scout], 4, 3)
     }
 }

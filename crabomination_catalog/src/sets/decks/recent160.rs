@@ -49,7 +49,7 @@ pub fn gorehorn_raider() -> CardDefinition {
         },
         power: 4,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
@@ -58,7 +58,7 @@ pub fn gorehorn_raider() -> CardDefinition {
                 amount: Value::Const(2),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -78,7 +78,7 @@ pub fn gutless_plunderer() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
@@ -89,7 +89,7 @@ pub fn gutless_plunderer() -> CardDefinition {
                 rest_bottom_random: false,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

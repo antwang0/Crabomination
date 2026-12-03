@@ -299,11 +299,11 @@ pub fn donatello_rad_scientist() -> CardDefinition {
 /// control an artifact.
 pub fn donatello_turtle_techie() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SelectorExists(Selector::EachPermanent(R::Artifact.and(R::ControlledByYou))),
             then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..turtle("Donatello, Turtle Techie", cost(&[generic(3), u()]), 3, 4)
     }
 }

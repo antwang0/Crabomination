@@ -78,7 +78,7 @@ pub fn loan_shark() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellsCastThisTurnAtLeast {
                 who: PlayerRef::You,
                 at_least: Value::Const(2),
@@ -88,7 +88,7 @@ pub fn loan_shark() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         plot_cost: Some(cost(&[generic(3), u()])),
         ..Default::default()
     }

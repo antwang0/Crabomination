@@ -105,7 +105,7 @@ pub fn tidecaller_mentor() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::ThresholdActive {
                 who: PlayerRef::You,
             },
@@ -119,7 +119,7 @@ pub fn tidecaller_mentor() -> CardDefinition {
                 }),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

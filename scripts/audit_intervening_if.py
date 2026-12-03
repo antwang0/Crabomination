@@ -21,7 +21,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-INTERVENING = re.compile(r"(?:^|\n|\. )((?:When|Whenever|At)\b[^.\n]*?, if [^.\n]*)", re.I)
+# An ability word ("Lieutenant — ", "Landfall — ") may precede the trigger word.
+INTERVENING = re.compile(r"(?:^|\n|\. )(?:[A-Z][\w' ,-]* — )?((?:When|Whenever|At)\b[^.\n]*?, if [^.\n]*)", re.M)
 
 
 def oracle_index():
@@ -61,7 +62,8 @@ def main():
         if not sentences:
             continue
         for where, event, effect in trigs:
-            if "filter: None" in event and effect.startswith("If {"):
+            # The spec's own filter, not a nested one further down the Debug dump.
+            if re.search(r"scope: [^,]+, filter: None", event) and effect.startswith("If {"):
                 hits += 1
                 print(f"{name}\t{where}\t{sentences[0][:140]}")
     print(f"# {hits} rows", file=sys.stderr)

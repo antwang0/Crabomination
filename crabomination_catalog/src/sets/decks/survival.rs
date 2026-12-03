@@ -33,7 +33,7 @@ fn glimmer_token() -> TokenDefinition {
 /// "Survival — At the beginning of your second main phase, if this creature is
 /// tapped, [effect]." Wraps `effect` in the tapped intervening-`if`.
 fn survival(effect: Effect) -> TriggeredAbility {
-    TriggeredAbility {
+    crate::effect::shortcut::intervening_if(TriggeredAbility {
         event: EventSpec::new(
             EventKind::StepBegins(TurnStep::PostCombatMain),
             EventScope::ActivePlayer,
@@ -46,7 +46,7 @@ fn survival(effect: Effect) -> TriggeredAbility {
             then: Box::new(effect),
             else_: Box::new(Effect::Noop),
         },
-    }
+    })
 }
 
 fn survivor(
@@ -157,7 +157,7 @@ pub fn kona_rescue_beastie() -> CardDefinition {
         },
         power: 4,
         toughness: 3,
-        triggered_abilities: vec![survival(Effect::PutFromHandOntoBattlefield {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(survival(Effect::PutFromHandOntoBattlefield {
             who: PlayerRef::You,
             filter: SelectionRequirement::Permanent,
             count: Value::Const(1),
@@ -166,7 +166,7 @@ pub fn kona_rescue_beastie() -> CardDefinition {
             sacrifice_eot: false,
                 return_eot: false,
                 then: None,
-        })],
+        }))],
         ..Default::default()
     }
 }

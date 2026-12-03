@@ -394,7 +394,7 @@ pub fn surrak_the_hunt_caller() -> CardDefinition {
         },
         power: 5,
         toughness: 4,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
@@ -410,7 +410,7 @@ pub fn surrak_the_hunt_caller() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

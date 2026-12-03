@@ -336,7 +336,7 @@ pub fn waterspout_warden() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_attack(Effect::If {
             cond: Predicate::AnotherCreatureEnteredThisTurn {
                 who: PlayerRef::You,
             },
@@ -346,7 +346,7 @@ pub fn waterspout_warden() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

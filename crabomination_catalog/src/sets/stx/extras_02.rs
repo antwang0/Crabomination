@@ -2097,7 +2097,7 @@ pub fn stinging_cave_crawler() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
             effect: Effect::If {
                 cond: Predicate::ValueAtLeast(
@@ -2113,7 +2113,7 @@ pub fn stinging_cave_crawler() -> CardDefinition {
                 ])),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..Default::default()
     }
 }

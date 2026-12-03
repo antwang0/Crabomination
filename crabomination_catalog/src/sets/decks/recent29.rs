@@ -517,7 +517,7 @@ pub fn tersa_lightshatter() -> CardDefinition {
                 },
                 Effect::Draw { who: Selector::You, amount: Value::CardsDiscardedThisEffect },
             ])),
-            on_attack(Effect::If {
+            crate::effect::shortcut::intervening_if(on_attack(Effect::If {
                 cond: Predicate::ValueAtLeast(
                     Value::CardsInGraveyardMatching { who: PlayerRef::You, filter: SelectionRequirement::Any },
                     Value::Const(7),
@@ -544,7 +544,7 @@ pub fn tersa_lightshatter() -> CardDefinition {
                     },
                 ])),
                 else_: Box::new(Effect::Noop),
-            }),
+            })),
         ],
         ..Default::default()
     }

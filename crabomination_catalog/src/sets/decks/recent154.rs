@@ -64,7 +64,7 @@ pub fn flamecache_gecko() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -73,7 +73,7 @@ pub fn flamecache_gecko() -> CardDefinition {
                 pool: ManaPayload::Colors(vec![Color::Black, Color::Red]),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
             discard_cost: Some((R::Any, 1)),

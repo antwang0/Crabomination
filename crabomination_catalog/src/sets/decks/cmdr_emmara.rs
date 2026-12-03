@@ -237,7 +237,7 @@ pub fn leafkin_druid() -> CardDefinition {
 pub fn loyal_guardian() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
             effect: Effect::If {
                 cond: Predicate::ControlsOwnCommander { who: PlayerRef::You },
@@ -248,7 +248,7 @@ pub fn loyal_guardian() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        }],
+        })],
         ..creature("Loyal Guardian", cost(&[generic(4), g()]), vec![CreatureType::Rhino], 4, 4)
     }
 }

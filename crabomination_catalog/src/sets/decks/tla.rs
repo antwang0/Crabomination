@@ -620,13 +620,13 @@ pub fn fire_nation_raider() -> CardDefinition {
         subtypes: ct(&[CreatureType::Human, CreatureType::Soldier]),
         power: 4,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
             then: Box::new(investigate(1)),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -693,14 +693,14 @@ pub fn walltop_sentries() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Reach, Keyword::Deathtouch],
-        triggered_abilities: vec![on_dies(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_dies(Effect::If {
             cond: lesson_in_graveyard(),
             then: Box::new(Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Const(2),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -4972,7 +4972,7 @@ pub fn dragonfly_swarm() -> CardDefinition {
             Keyword::Ward(WardCost::Mana(cost(&[generic(1)]))),
         ],
         dynamic_pt: Some(DynamicPt::NoncreatureNonlandCardsInControllerGraveyard { base_t: 3 }),
-        triggered_abilities: vec![on_dies(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_dies(Effect::If {
             cond: Predicate::ValueAtLeast(
                 Value::CardsInGraveyardMatching {
                     who: PlayerRef::You,
@@ -4985,7 +4985,7 @@ pub fn dragonfly_swarm() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

@@ -1030,7 +1030,7 @@ pub fn vampire_socialite() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -1044,7 +1044,7 @@ pub fn vampire_socialite() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         static_abilities: vec![crate::card::StaticAbility {
             description: "As long as an opponent has lost life this turn, each other Vampire you control enters with an additional +1/+1 counter on it.",
             effect: crate::effect::StaticEffect::WhileCondition {
@@ -12764,7 +12764,7 @@ pub fn renegade_rallier() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::RevoltActive {
                 who: PlayerRef::You,
             },
@@ -12781,7 +12781,7 @@ pub fn renegade_rallier() -> CardDefinition {
                 },
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

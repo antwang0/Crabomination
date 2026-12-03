@@ -85,7 +85,7 @@ pub fn kami_of_terrible_secrets() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::All(vec![
                 Predicate::SelectorExists(Selector::EachPermanent(
                     R::Artifact.and(R::ControlledByYou),
@@ -105,7 +105,7 @@ pub fn kami_of_terrible_secrets() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..Default::default()
     }
 }

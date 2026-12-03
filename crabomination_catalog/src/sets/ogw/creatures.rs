@@ -1667,7 +1667,7 @@ pub fn dominator_drone() -> CardDefinition {
         keywords: vec![Keyword::Devoid],
         triggered_abilities: vec![
             ingest(),
-            etb(Effect::If {
+            crate::effect::shortcut::intervening_if(etb(Effect::If {
                 cond: Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(
                         SelectionRequirement::Creature
@@ -1682,7 +1682,7 @@ pub fn dominator_drone() -> CardDefinition {
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
-            }),
+            })),
         ],
         ..drone("Dominator Drone", cost(&[generic(2), b()]), 3, 2)
     }
@@ -2918,7 +2918,7 @@ pub fn linvala_the_preserver() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: Effect::If {
                     cond: Predicate::AnOpponentHasMoreLife,
@@ -2928,8 +2928,8 @@ pub fn linvala_the_preserver() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 effect: Effect::If {
                     cond: Predicate::AnOpponentControlsMoreCreatures,
@@ -2940,7 +2940,7 @@ pub fn linvala_the_preserver() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }
