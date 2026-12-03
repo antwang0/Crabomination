@@ -2925,6 +2925,7 @@ impl GameState {
                 let controller = self.battlefield[pos].controller;
                 self.note_permanent_left_battlefield(controller, was_creature);
             }
+            self.note_target_lki(cid);
             let mut card = self.battlefield.remove(pos);
             self.remove_effects_from_source(cid);
             self.collect_leaver_counters(&card);

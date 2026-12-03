@@ -762,6 +762,10 @@ impl GameState {
                     if let Some(c) = self.battlefield_find(cid) {
                         return Some(self.effective_power(c));
                     }
+                    // CR 608.2h — a target this resolution removed (Swords).
+                    if let Some(snap) = self.target_lki(cid) {
+                        return Some(snap.power());
+                    }
                     // Every other zone — the library and the stack included
                     // (Sapling of Colfenor reads a revealed top card) — at
                     // the printed value.
@@ -786,6 +790,9 @@ impl GameState {
                     // CR 613, as in `PowerOf` above.
                     if let Some(c) = self.battlefield_find(cid) {
                         return Some(self.effective_toughness(c));
+                    }
+                    if let Some(snap) = self.target_lki(cid) {
+                        return Some(snap.toughness());
                     }
                     // Every other zone — the library and the stack included
                     // (Sapling of Colfenor reads a revealed top card) — at
@@ -2204,6 +2211,8 @@ impl GameState {
                 .find_map(|e| match e {
                     EntityRef::Permanent(cid) | EntityRef::Card(cid) => self
                         .battlefield_find(cid)
+                        // CR 608.2h — a target this resolution removed.
+                        .or_else(|| self.target_lki(cid))
                         .or_else(|| {
                             self.players.iter().find_map(|p| {
                                 p.graveyard
