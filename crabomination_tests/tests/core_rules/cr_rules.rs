@@ -7233,6 +7233,32 @@ fn cr_701_34_proliferate_adds_experience_counter() {
     assert_eq!(g.players[1].experience, 0, "no experience → nothing added");
 }
 
+/// CR 701.34a — a chosen permanent gets one more of each kind it has
+/// (2023-02-04 ruling): your creature with one +1/+1 and one stun counter is
+/// taken whole or not at all; one with two good kinds and a stun is taken whole.
+#[test]
+fn cr_701_34a_proliferate_adds_every_kind_or_none() {
+    use crabomination::card::CounterType;
+    use crabomination::effect::Effect;
+    let mut g = two_player_game();
+    let tie = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let more = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(tie).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.battlefield_find_mut(tie).unwrap().add_counters(CounterType::Stun, 1);
+    for k in [CounterType::PlusOnePlusOne, CounterType::Charge, CounterType::Stun] {
+        g.battlefield_find_mut(more).unwrap().add_counters(k, 1);
+    }
+    let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+    g.resolve_effect(&Effect::Proliferate, &ctx).unwrap();
+    let n = |g: &GameState, id, k| g.battlefield_find(id).unwrap().counter_count(k);
+    assert_eq!((n(&g, tie, CounterType::PlusOnePlusOne), n(&g, tie, CounterType::Stun)), (1, 1), "skipped whole");
+    assert_eq!(
+        (n(&g, more, CounterType::PlusOnePlusOne), n(&g, more, CounterType::Charge), n(&g, more, CounterType::Stun)),
+        (2, 2, 2),
+        "taken whole",
+    );
+}
+
 // ── CR 122 / 614.16 — Winding Constrictor boosts experience counters ───────────
 
 /// The player half of Winding Constrictor's additive replacement (CR 614.16)
