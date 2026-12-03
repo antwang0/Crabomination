@@ -164,6 +164,9 @@ fn drown_in_ichor_deals_three_damage_and_surveils() {
     assert!(g.players[1].graveyard.iter().any(|c| c.id == bear));
 }
 
+/// CR 115.1 — "any number of target nonland, nontoken permanents you
+/// control": untargeted ones stay, and the bot's fill names only what is cheap
+/// to recast (the two Sol Rings, not the six-drop).
 #[test]
 fn paradoxical_outcome_bounces_two_artifacts_and_draws_two() {
     let mut g = two_player_game();
@@ -171,12 +174,23 @@ fn paradoxical_outcome_bounces_two_artifacts_and_draws_two() {
     g.add_card_to_library(0, catalog::forest());
     let ring1 = g.add_card_to_battlefield(0, catalog::sol_ring());
     let ring2 = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let big = g.add_card_to_battlefield(0, catalog::craterhoof_behemoth());
     let outcome = g.add_card_to_hand(0, catalog::paradoxical_outcome());
+    let (fill, extra) = g.auto_targets_for_effect_all_slots(&catalog::paradoxical_outcome().effect, 0, None);
+    let mut picked: Vec<Target> = fill.into_iter().chain(extra).collect();
+    picked.sort_by_key(|t| format!("{t:?}"));
+    let mut rings = vec![Target::Permanent(ring1), Target::Permanent(ring2)];
+    rings.sort_by_key(|t| format!("{t:?}"));
+    assert_eq!(picked, rings, "the bot returns the cheap permanents only");
     g.players[0].mana_pool.add_colorless(3);
     g.players[0].mana_pool.add(Color::Blue, 2);
     let hand_before = g.players[0].hand.len();
     g.perform_action(GameAction::CastSpell {
-        card_id: outcome, target: None, additional_targets: vec![], mode: None, x_value: None,
+        card_id: outcome,
+        target: Some(Target::Permanent(ring1)),
+        additional_targets: vec![Target::Permanent(ring2)],
+        mode: None,
+        x_value: None,
     })
     .expect("Paradoxical Outcome castable");
     drain_stack(&mut g);
@@ -184,6 +198,7 @@ fn paradoxical_outcome_bounces_two_artifacts_and_draws_two() {
     assert!(!g.battlefield.iter().any(|c| c.id == ring1 || c.id == ring2));
     assert!(g.players[0].hand.iter().any(|c| c.id == ring1));
     assert!(g.players[0].hand.iter().any(|c| c.id == ring2));
+    assert!(g.battlefield_find(big).is_some(), "an untargeted permanent stays");
     // Net hand: cast (-1) + bounce 2 (+2) + draw 2 (+2) = +3.
     assert_eq!(g.players[0].hand.len(), hand_before + 3);
 }

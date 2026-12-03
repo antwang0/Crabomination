@@ -2178,7 +2178,8 @@ fn nontoken_filters_skip_tokens() {
     let po = g.add_card_to_hand(0, catalog::paradoxical_outcome());
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(3);
-    cast(&mut g, po, None).expect("paradoxical outcome");
+    assert!(cast(&mut g, po, Some(Target::Permanent(ring))).is_err(), "a token is no legal target");
+    cast(&mut g, po, Some(Target::Permanent(signet))).expect("paradoxical outcome");
     drain_stack(&mut g);
     assert!(g.battlefield_find(ring).is_some(), "the token stays");
     assert!(g.battlefield_find(signet).is_none(), "the Signet returns");

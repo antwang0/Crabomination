@@ -514,28 +514,31 @@ pub fn drown_in_ichor() -> CardDefinition {
 /// nontoken permanents you control to their owners' hands. Draw a card for
 /// each card returned to your hand this way.
 ///
-/// "Any number" is every nonland, nontoken permanent you control and own
-/// (one returned to an opponent's hand draws nothing and gives it back).
+/// A permanent you control but don't own goes to its owner's hand and draws
+/// nothing; the bot returns only cheap ones (`slot_bounces_own_to_hand`).
 pub fn paradoxical_outcome() -> CardDefinition {
     CardDefinition {
         name: "Paradoxical Outcome",
         cost: cost(&[generic(3), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(
-                SelectionRequirement::ControlledByYou
-                    .and(SelectionRequirement::OwnedByYou)
-                    .and(SelectionRequirement::NotToken)
-                    .and(SelectionRequirement::Nonland),
-            ),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::TriggerSource,
-                    to: ZoneDest::Hand(PlayerRef::You),
+        effect: Effect::ApplyToTargets {
+            max_targets: 16,
+            min_targets: 0,
+            filter: SelectionRequirement::ControlledByYou
+                .and(SelectionRequirement::NotToken)
+                .and(SelectionRequirement::Nonland),
+            effect: Box::new(Effect::Seq(vec![
+                Effect::If {
+                    cond: Predicate::EntityMatches {
+                        what: Selector::Target(0),
+                        filter: SelectionRequirement::OwnedByYou,
+                    },
+                    then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(1) }),
+                    else_: Box::new(Effect::Noop),
                 },
-                Effect::Draw {
-                    who: Selector::You,
-                    amount: Value::Const(1),
+                Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
                 },
             ])),
         },

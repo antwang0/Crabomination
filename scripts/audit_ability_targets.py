@@ -59,7 +59,6 @@ REVIEWED = {
     ("Psychic Battle", "triggered"): "'the target or targets remain unchanged' is about other spells",
     ("Portal Manipulator", "triggered"): "ENGINE_BACKLOG: trigger-time redirect (Commander NEXT rules leads)",
     ("Weaver of Lies", "triggered"): "'any number of target' morphs: all of them (approximation)",
-    ("Chong and Lily, Nomads", "triggered"): "'any number of target Sagas you control': all of yours",
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     **{(n, "spell"): G for n in (
@@ -74,7 +73,6 @@ REVIEWED = {
     ("Explosion of Riches", "spell"): "'target opponent chosen at random': RandomOpponent",
     ("Fortune's Favor", "spell"): "C: the pile-splitting opponent",
     ("Reversal of Fortune", "spell"): "C: target opponent reveals (custom effect)",
-    ("Paradoxical Outcome", "spell"): "'any number of target … you control': all of yours (approximation)",
     ("Peek", "spell"): "'look at target player's hand' — the look is informational only",
     ("Settle the Wreckage", "spell"): "the attackers are all one player's (CR 506.2); the player isn't targeted",
     ("Darkpact", "spell"): "ante",
