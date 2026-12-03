@@ -2518,6 +2518,10 @@ pub struct ResolutionScratch {
     /// it stays combat damage (CR 614.9). Written only on a reroute.
     #[serde(skip)]
     pub(crate) in_combat_redirect: bool,
+    /// Set while a cost discards (`discard_card_not_effect`): Library of Leng
+    /// replaces only an effect's discard (2004-10-04 ruling: costs aren't effects).
+    #[serde(skip)]
+    pub(crate) discarding_as_cost: bool,
     /// CR 113.7a — the resolving ability's (source, controller) when that
     /// source has left the battlefield (Mogg Fanatic sacrificed, a dies
     /// trigger): its damage is still from that source. Written only then.
@@ -9592,7 +9596,7 @@ impl GameState {
                         .min_by_key(|c| c.definition.cost.cmc())
                         .map(|c| c.id);
                     match pick {
-                        Some(cid) => self.discard_card(active, cid, &mut events),
+                        Some(cid) => self.discard_card_not_effect(active, cid, &mut events),
                         None => false,
                     }
                 }
@@ -22167,16 +22171,20 @@ impl GameState {
         // goes on top of the library instead of into the graveyard.
         // Nephalia Academy — the same, only for an opponent's effect, and
         // ahead of madness ("instead of putting it anywhere else").
+        // Both are "you may" (per card, after looking at it — 2004-10-04
+        // ruling); a cost's discard is not an effect's, so Leng skips it.
         let opponent_caused = self.resolution_causer.is_some_and(|c| self.opponents_of(p).contains(&c));
-        if (madness.is_none() || opponent_caused)
+        let leng = madness.is_none() && !self.scratch.discarding_as_cost;
+        if (leng || opponent_caused)
             && self.battlefield.iter().any(|c| {
                 c.controller == p
                     && c.definition.static_abilities.iter().any(|sa| match sa.effect {
-                        crate::effect::StaticEffect::DiscardToLibraryTop => madness.is_none(),
+                        crate::effect::StaticEffect::DiscardToLibraryTop => leng,
                         crate::effect::StaticEffect::OpponentDiscardToLibraryTop => opponent_caused,
                         _ => false,
                     })
             })
+            && self.choose_discard_to_library_top(card_id, opponent_caused)
         {
             self.players[p].library.insert(0, card);
             self.fire_opponent_forced_discard_watchers(p, card_id);
@@ -22207,6 +22215,39 @@ impl GameState {
         }
         self.fire_opponent_forced_discard_watchers(p, card_id);
         true
+    }
+
+    /// [`discard_card`](Self::discard_card) paying a cost (CR 118) or by game rule
+    /// (CR 514.1 cleanup): Library of Leng's "if an effect causes you to
+    /// discard" doesn't apply (2004-10-04 ruling: costs aren't effects).
+    pub(crate) fn discard_card_not_effect(
+        &mut self,
+        p: usize,
+        card_id: crate::card::CardId,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
+        let was = std::mem::replace(&mut self.scratch.discarding_as_cost, true);
+        let done = self.discard_card(p, card_id, events);
+        self.scratch.discarding_as_cost = was;
+        done
+    }
+
+    /// Library of Leng / Nephalia Academy's "you may put it on top of your
+    /// library instead". Synchronous like the madness offer: a headless seat
+    /// tops a card an opponent made it discard and bins its own pick (a
+    /// looted card on top is a redraw of the card it chose to lose).
+    fn choose_discard_to_library_top(&mut self, card_id: crate::card::CardId, opponent_caused: bool) -> bool {
+        match self.decider.kind() {
+            crate::decision::DeciderKind::Auto => opponent_caused,
+            _ => matches!(
+                self.decider.decide(&Decision::OptionalTrigger {
+                    source: card_id,
+                    description: "Put it on top of your library instead".to_string(),
+                    kind: OptionalKind::Neutral,
+                }),
+                DecisionAnswer::Bool(true)
+            ),
+        }
     }
 
     /// CR 603.4 — fire `OpponentCausesYouToDiscardThisTurn` watchers (Pure
@@ -22495,7 +22536,7 @@ impl GameState {
         let mut events = paid;
         let cycled_name = self.find_card_anywhere(card_id).map(|c| c.definition.name);
         self.players[seat].cycling_card = Some(card_id);
-        let discarded = self.discard_card(seat, card_id, &mut events);
+        let discarded = self.discard_card_not_effect(seat, card_id, &mut events);
         self.players[seat].cycling_card = None;
         if discarded {
             self.players[seat].cards_cycled_this_turn += 1;
@@ -22593,7 +22634,7 @@ impl GameState {
             return Err(GameError::InvalidTarget);
         }
         let mut events = self.pay_action_mana(seat, &cost)?;
-        self.discard_card(seat, card_id, &mut events);
+        self.discard_card_not_effect(seat, card_id, &mut events);
         // CR 702.77a / 614.16 — reinforce's counters are a placement.
         self.place_counters(tid, CounterType::PlusOnePlusOne, n);
         Ok(events)
@@ -22618,7 +22659,7 @@ impl GameState {
             })
             .ok_or(GameError::CardNotInHand(card_id))?;
         let mut events = self.pay_action_mana(seat, &cost)?;
-        self.discard_card(seat, card_id, &mut events);
+        self.discard_card_not_effect(seat, card_id, &mut events);
         self.continue_ability_resolution_x_into(card_id, seat, &effect, None, 0, false, &mut events)?;
         Ok(events)
     }
@@ -22737,7 +22778,7 @@ impl GameState {
             return Ok(vec![]);
         }
         let mut events = self.pay_action_mana(seat, &cycling_cost)?;
-        if self.discard_card(seat, card_id, &mut events) {
+        if self.discard_card_not_effect(seat, card_id, &mut events) {
             events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
             events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
         }
@@ -30165,7 +30206,7 @@ impl GameState {
                         break;
                     }
                     if self.players[player].hand.iter().any(|c| c.id == id) {
-                        self.discard_card(player, id, &mut evs);
+                        self.discard_card_not_effect(player, id, &mut evs);
                         discarded += 1;
                     }
                 }

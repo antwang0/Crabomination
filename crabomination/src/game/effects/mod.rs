@@ -49082,7 +49082,7 @@ impl GameState {
         // Through the shared discard funnel so CardDiscarded fires and
         // Madness applies (CR 702.35).
         for id in legal.into_iter().take(n) {
-            self.discard_card(payer, id, events);
+            self.discard_card_not_effect(payer, id, events);
         }
         true
     }
@@ -49214,7 +49214,7 @@ impl GameState {
                                 self.players[payer].hand.iter().map(|c| (c.id, c.definition.cost.cmc())).collect();
                             by_mv.sort_by_key(|&(_, mv)| std::cmp::Reverse(mv));
                             for (card_id, _) in by_mv.into_iter().take(n) {
-                                self.discard_card(payer, card_id, events);
+                                self.discard_card_not_effect(payer, card_id, events);
                             }
                             true
                         } else {
@@ -49297,7 +49297,7 @@ impl GameState {
                             .collect();
                         if picks.len() == n {
                             for id in picks {
-                                self.discard_card(payer, id, events);
+                                self.discard_card_not_effect(payer, id, events);
                             }
                             true
                         } else {
@@ -49327,7 +49327,7 @@ impl GameState {
                                 else {
                                     break;
                                 };
-                                self.discard_card(payer, card_id, events);
+                                self.discard_card_not_effect(payer, card_id, events);
                             }
                             true
                         } else {
@@ -49349,7 +49349,7 @@ impl GameState {
                                 }
                                 let idx = self.rng.draw().random_range(0..len);
                                 let card_id = self.players[payer].hand[idx].id;
-                                self.discard_card(payer, card_id, events);
+                                self.discard_card_not_effect(payer, card_id, events);
                             }
                             true
                         }
@@ -49364,7 +49364,7 @@ impl GameState {
                             .map(|c| c.id)
                             .collect();
                         for card_id in ids {
-                            self.discard_card(payer, card_id, events);
+                            self.discard_card_not_effect(payer, card_id, events);
                         }
                         true
                     }

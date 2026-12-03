@@ -5489,7 +5489,7 @@ impl GameState {
                 let Some(cid) = self.players[active].hand.first().map(|c| c.id) else {
                     break;
                 };
-                self.discard_card(active, cid, &mut cleanup_events);
+                self.discard_card_not_effect(active, cid, &mut cleanup_events);
                 discarded += 1;
             }
             // CR 701.9 / 514.3 — the cleanup discard is still "discard one or
