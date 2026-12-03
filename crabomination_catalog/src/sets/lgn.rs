@@ -2142,14 +2142,16 @@ pub fn warped_researcher() -> CardDefinition {
     }
 }
 
-/// Weaver of Lies — Morph {4}{U} to hide every other morph on the table.
+/// Weaver of Lies — Morph {4}{U}. When turned face up, turn any number of
+/// target creatures with morph abilities other than it face down.
 pub fn weaver_of_lies() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(4), u()]))],
-        triggered_abilities: vec![on_turn_up(Effect::TurnFaceDown {
-            what: Selector::EachPermanent(
-                R::Creature.and(R::HasMorphAbility).and(R::IsSource.negate()),
-            ),
+        triggered_abilities: vec![on_turn_up(Effect::ApplyToTargets {
+            max_targets: 16,
+            min_targets: 0,
+            filter: R::Creature.and(R::HasMorphAbility).and(R::IsSource.negate()),
+            effect: Box::new(Effect::TurnFaceDown { what: Selector::Target(0) }),
         })],
         ..creature("Weaver of Lies", cost(&[generic(5), u(), u()]), vec![CreatureType::Beast], 4, 4)
     }

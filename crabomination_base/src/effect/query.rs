@@ -3861,7 +3861,10 @@ impl Effect {
                 | Effect::GainControlWhileMonarch { .. }
                 // A stack slot (Subtlety) — the spell's caster loses it.
                 | Effect::CounterSpell { .. }
-                | Effect::MoveSpellToZone { .. } => true,
+                | Effect::MoveSpellToZone { .. }
+                // Its controller pays the morph cost again (Weaver of Lies).
+                | Effect::TurnFaceDown { .. }
+                | Effect::TurnFaceDownAs { .. } => true,
                 Effect::Move { to, .. } => {
                     !matches!(to, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. })
                 }
