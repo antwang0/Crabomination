@@ -1001,14 +1001,14 @@ pub fn rotfeaster_maggot() -> CardDefinition {
 /// less than your starting life total, it becomes your starting life total.
 pub fn resolute_archangel() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![{
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter({
             let mut t = etb(Effect::SetLifeTotal { who: Selector::You, amount: Value::StartingLifeTotal });
             t.event.filter = Some(Predicate::ValueAtLeast(
                 Value::StartingLifeTotal,
                 Value::Sum(vec![Value::LifeOf(PlayerRef::You), Value::ONE]),
             ));
             t
-        }],
+        })],
         ..creature(
             "Resolute Archangel",
             cost(&[generic(5), w(), w()]),

@@ -363,7 +363,7 @@ pub fn rumbleweed() -> CardDefinition {
 pub fn sand_scout() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                     .with_filter(Predicate::OpponentControlsMoreLandsThanYou),
                 effect: Effect::Search {
@@ -371,7 +371,7 @@ pub fn sand_scout() -> CardDefinition {
                     filter: is_desert(),
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LandPutIntoGraveyard, EventScope::YourControl).once_per_turn(),
                 effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: sand_warrior() },

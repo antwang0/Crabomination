@@ -359,11 +359,11 @@ pub fn iron_man_modern_marvel() -> CardDefinition {
                 toughness: 1,
             },
         )],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
                 .with_filter(Predicate::SelectorExists(Selector::EachPermanent(other_artifact_creatures()))),
             effect: draw(1),
-        }],
+        })],
         ..legend("Iron Man, Modern Marvel", cost(&[generic(2), u(), u()]), vec![CreatureType::Human, CreatureType::Hero], 3, 3)
     }
 }

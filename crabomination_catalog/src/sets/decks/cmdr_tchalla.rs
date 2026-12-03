@@ -223,7 +223,7 @@ pub fn bast_panther_goddess() -> CardDefinition {
 pub fn dora_milaje_elite() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike],
-        triggered_abilities: vec![with_filter(etb(tapped_vibranium()), Predicate::OpponentControlsMoreLandsThanYou)],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(with_filter(etb(tapped_vibranium()), Predicate::OpponentControlsMoreLandsThanYou))],
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::GrantKeyword {
@@ -851,7 +851,7 @@ pub fn the_spear_of_bashenga() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        triggered_abilities: vec![with_filter(etb(you_become_monarch()), no_monarch())],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(with_filter(etb(you_become_monarch()), no_monarch()))],
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 2,

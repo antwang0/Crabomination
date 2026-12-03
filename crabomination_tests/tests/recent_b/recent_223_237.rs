@@ -935,6 +935,10 @@ mod recent230 {
     fn wickerfolk_thresher_digs_a_land_with_delirium() {
         let mut g = two_player_game();
         let thresher = g.add_card_to_battlefield(0, catalog::wickerfolk_thresher());
+        // Delirium — rechecked on resolution (`recheck_filter`): four card types.
+        for def in [catalog::plains(), catalog::grizzly_bears(), catalog::lightning_bolt(), catalog::demonic_tutor()] {
+            g.add_card_to_graveyard(0, def);
+        }
         // Put a land on top of the library.
         let land_id = crabomination::card::CardId(9001);
         g.players[0].add_to_library_top(land_id, catalog::forest());

@@ -199,7 +199,7 @@ pub fn keldon_arsonist() -> CardDefinition {
 /// Keldon Berserker — {3}{R} 2/3. Bigger once you're tapped out.
 pub fn keldon_berserker() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(
@@ -214,7 +214,7 @@ pub fn keldon_berserker() -> CardDefinition {
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
-        }],
+        })],
         ..creature(
             "Keldon Berserker",
             cost(&[generic(3), r()]),

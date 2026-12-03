@@ -170,3 +170,52 @@ fn mystical_tutor_shuffles_before_topping() {
     let after: Vec<CardId> = g.players[0].library.iter().map(|c| c.id).filter(|id| *id != bolt).collect();
     assert_ne!(before, after, "the rest was shuffled");
 }
+
+/// Archivist of Oghma: "whenever an opponent searches THEIR library" — your
+/// Bribery searching the Archivist's controller's library triggers nothing
+/// (2022-06-10 ruling); your Demonic Tutor does.
+#[test]
+fn archivist_of_oghma_ignores_a_search_of_another_library() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(1, catalog::archivist_of_oghma());
+    for _ in 0..3 {
+        g.add_card_to_library(1, catalog::grizzly_bears());
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    let hand = g.players[1].hand.len();
+    let bribery = g.add_card_to_hand(0, catalog::bribery());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpell { card_id: bribery, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("Bribery");
+    drain_stack(&mut g);
+    assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Grizzly Bears"), "Bribery found a creature");
+    assert_eq!(g.players[1].hand.len(), hand, "no trigger");
+    let tutor = g.add_card_to_hand(0, catalog::demonic_tutor());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell { card_id: tutor, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Demonic Tutor");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), hand + 1, "an opponent searched their own library");
+}
+
+/// CR 603.4 — an intervening "if" kept only in the trigger's filter is still
+/// checked on resolution (`shortcut::recheck_filter`): Bloodhall Priest enters
+/// with an empty hand, a card arrives in response, no damage.
+#[test]
+fn bloodhall_priest_rechecks_an_empty_hand_on_resolution() {
+    let mut g = main_phase();
+    g.players[0].hand.clear();
+    let priest = g.add_card_to_hand(0, catalog::bloodhall_priest());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell { card_id: priest, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Bloodhall Priest");
+    g.resolve_top_of_stack().expect("the Priest resolves");
+    assert_eq!(g.stack.len(), 1, "empty hand as it entered");
+    g.add_card_to_hand(0, catalog::grizzly_bears());
+    drain_stack(&mut g);
+    assert_eq!((g.players[0].life, g.players[1].life), (20, 20), "a card in hand on resolution");
+}

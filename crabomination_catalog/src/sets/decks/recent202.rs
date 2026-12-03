@@ -213,7 +213,7 @@ pub fn kiora_the_rising_tide() -> CardDefinition {
                     random: false,
                 },
             ])),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                     Predicate::ThresholdActive {
                         who: PlayerRef::You,
@@ -227,7 +227,7 @@ pub fn kiora_the_rising_tide() -> CardDefinition {
                         definition: std::sync::Arc::new(scion),
                     }),
                 },
-            },
+            }),
         ],
         ..Default::default()
     }

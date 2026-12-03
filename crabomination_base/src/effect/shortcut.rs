@@ -384,6 +384,20 @@ pub fn intervening_if(mut t: TriggeredAbility) -> TriggeredAbility {
     t
 }
 
+/// CR 603.4 — the reverse of [`intervening_if`]: a trigger whose "if" is its
+/// whole `EventSpec.filter` also checks it on resolution (Valakut's shape).
+/// Only for filters with no event-identity part (`TriggerSource`), which must
+/// not be rechecked. Idempotent.
+pub fn recheck_filter(mut t: TriggeredAbility) -> TriggeredAbility {
+    if let Some(f) = &t.event.filter
+        && !matches!(&t.effect, Effect::If { cond, .. } if cond == f)
+    {
+        let body = std::mem::replace(&mut t.effect, Effect::Noop);
+        t.effect = Effect::If { cond: f.clone(), then: Box::new(body), else_: Box::new(Effect::Noop) };
+    }
+    t
+}
+
 /// Raid (CR 702.108): "When this enters, if you attacked this turn, `body`."
 /// An ETB trigger gated on `Predicate::PlayerAttackedThisTurn { You }`.
 pub fn raid_etb(body: Effect) -> TriggeredAbility {

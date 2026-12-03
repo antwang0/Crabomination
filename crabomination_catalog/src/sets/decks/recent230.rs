@@ -27,7 +27,7 @@ pub fn wickerfolk_thresher() -> CardDefinition {
         },
         power: 5,
         toughness: 4,
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
                 Predicate::DeliriumActive {
                     who: PlayerRef::You,
@@ -39,7 +39,7 @@ pub fn wickerfolk_thresher() -> CardDefinition {
                 nonland_stays: false,
                 may: true,
             },
-        }],
+        })],
         ..Default::default()
     }
 }

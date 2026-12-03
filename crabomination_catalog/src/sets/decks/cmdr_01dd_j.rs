@@ -247,7 +247,7 @@ pub fn elderscale_wurm() -> CardDefinition {
     etb_seven.event.filter = Some(Predicate::PlayerLifeAtMost { who: PlayerRef::You, life: 6 });
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![etb_seven],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(etb_seven)],
         static_abilities: vec![StaticAbility {
             description: "As long as you have 7 or more life, damage that would reduce your life total to less than 7 reduces it to 7 instead.",
             effect: StaticEffect::DamageWontReduceControllerLifeBelowWhileAtLeast { floor: 7 },

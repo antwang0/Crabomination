@@ -562,7 +562,7 @@ pub fn kyoshi_warrior_exemplars() -> CardDefinition {
     let mut t = on_attack(pump(yours(R::Creature), 2, 2));
     t.event = t.event.with_filter(Predicate::ValueAtLeast(Value::count(yours(R::Land)), Value::Const(8)));
     CardDefinition {
-        triggered_abilities: vec![t],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(t)],
         ..creature(
             "Kyoshi Warrior Exemplars",
             cost(&[generic(3), g()]),

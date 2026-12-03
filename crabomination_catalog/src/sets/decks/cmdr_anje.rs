@@ -190,8 +190,8 @@ pub fn bloodhall_priest() -> CardDefinition {
     madness(
         CardDefinition {
             triggered_abilities: vec![
-                with_filter(etb(ping()), hellbent()),
-                with_filter(on_attack(ping()), hellbent()),
+                crate::effect::shortcut::recheck_filter(with_filter(etb(ping()), hellbent())),
+                crate::effect::shortcut::recheck_filter(with_filter(on_attack(ping()), hellbent())),
             ],
             ..creature(
                 "Bloodhall Priest",

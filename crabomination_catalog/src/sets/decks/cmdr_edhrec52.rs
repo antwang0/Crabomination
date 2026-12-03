@@ -34,13 +34,13 @@ fn your_hero() -> R {
 pub fn human_torch_johnny_storm() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl).with_filter(Predicate::ValueAtLeast(
                 Value::count(Selector::EachPermanent(your_hero().and(R::OtherThanSource))),
                 Value::ONE,
             )),
             effect: Effect::DealDamage { to: target_filtered(R::OpponentPlayer), amount: Value::ONE },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(6), r()]),
             power_up: true,

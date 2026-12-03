@@ -2646,7 +2646,7 @@ pub fn long_road_home() -> CardDefinition {
 pub fn vraska_the_cutting_glare() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
                 Predicate::ValueAtLeast(Value::count(Selector::EachPermanent(yours(R::Land))), Value::Const(6)),
             ),
@@ -2659,7 +2659,7 @@ pub fn vraska_the_cutting_glare() -> CardDefinition {
                 },
                 Effect::Destroy { what: Selector::Target(0) },
             ]),
-        }],
+        })],
         ..legend("Vraska, the Cutting Glare", cost(&[b(), b(), g()]), vec![CreatureType::Gorgon, CreatureType::Assassin], 4, 4)
     }
 }
@@ -4391,7 +4391,7 @@ pub fn starving_revenant() -> CardDefinition {
                 Effect::Draw { who: Selector::You, amount: kept() },
                 Effect::LoseLife { who: Selector::You, amount: Value::Times(Box::new(kept()), Box::new(Value::Const(3))) },
             ])),
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl).with_filter(descend),
                 effect: Effect::ApplyToTargets {
                     max_targets: 1,
@@ -4402,7 +4402,7 @@ pub fn starving_revenant() -> CardDefinition {
                         gain(1),
                     ])),
                 },
-            },
+            }),
         ],
         ..creature("Starving Revenant", cost(&[generic(2), b(), b()]), vec![CreatureType::Spirit, CreatureType::Horror], 4, 4)
     }

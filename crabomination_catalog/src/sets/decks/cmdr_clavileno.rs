@@ -189,8 +189,8 @@ pub fn redemption_choir() -> CardDefinition {
     let attacks = on_attack(body());
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility { event: enters.event.with_filter(coven()), ..enters },
-            TriggeredAbility { event: attacks.event.with_filter(coven()), ..attacks },
+            crate::effect::shortcut::recheck_filter(TriggeredAbility { event: enters.event.with_filter(coven()), ..enters }),
+            crate::effect::shortcut::recheck_filter(TriggeredAbility { event: attacks.event.with_filter(coven()), ..attacks }),
         ],
         ..creature(
             "Redemption Choir",

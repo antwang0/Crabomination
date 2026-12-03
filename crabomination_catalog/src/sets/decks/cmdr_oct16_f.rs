@@ -2252,7 +2252,7 @@ pub fn noggle_the_mind() -> CardDefinition {
 pub fn dreamcaller_siren() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying, Keyword::CanBlockOnlyFlying],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(Predicate::SelectorExists(
                 Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Pirate).and(R::ControlledByYou).and(R::OtherThanSource),
@@ -2264,7 +2264,7 @@ pub fn dreamcaller_siren() -> CardDefinition {
                 filter: R::Permanent.and(R::Land.negate()),
                 effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
             },
-        }],
+        })],
         ..creature(
             "Dreamcaller Siren",
             cost(&[generic(2), crate::mana::u(), crate::mana::u()]),

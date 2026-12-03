@@ -224,7 +224,7 @@ pub fn wicked_wolf() -> CardDefinition {
 /// token tapped and attacking.
 pub fn inexorable_blob() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::DeliriumActive { who: PlayerRef::You }),
             effect: Effect::CreateTokenAttacking {
                 who: PlayerRef::You,
@@ -233,7 +233,7 @@ pub fn inexorable_blob() -> CardDefinition {
                 cleanup: Default::default(),
                 defender: None,
             },
-        }],
+        })],
         ..creature("Inexorable Blob", cost(&[generic(2), g()]), vec![CreatureType::Ooze], 3, 3)
     }
 }

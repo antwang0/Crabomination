@@ -157,7 +157,7 @@ pub fn gleeful_arsonist() -> CardDefinition {
 /// a red permanent.
 pub fn kederekt_parasite() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::CardDrawn, EventScope::OpponentControl).with_filter(
                 Predicate::SelectorExists(Selector::EachPermanent(R::HasColor(Color::Red).and(R::ControlledByYou))),
             ),
@@ -165,7 +165,7 @@ pub fn kederekt_parasite() -> CardDefinition {
                 description: "Deal 1 damage to that player?".into(),
                 body: Box::new(Effect::DealDamage { to: Selector::Player(PlayerRef::Triggerer), amount: Value::ONE }),
             },
-        }],
+        })],
         ..creature("Kederekt Parasite", cost(&[b()]), vec![CreatureType::Horror], 1, 1)
     }
 }

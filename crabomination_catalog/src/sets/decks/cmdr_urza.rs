@@ -502,7 +502,7 @@ pub fn vedalken_humiliator() -> CardDefinition {
     ]));
     trigger.event = trigger.event.with_filter(Predicate::MetalcraftActive { who: PlayerRef::You });
     CardDefinition {
-        triggered_abilities: vec![trigger],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(trigger)],
         ..creature(
             "Vedalken Humiliator",
             cost(&[generic(3), u()]),

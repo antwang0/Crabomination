@@ -282,7 +282,7 @@ pub fn blizzard_strix() -> CardDefinition {
     ));
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
-        triggered_abilities: vec![t],
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(t)],
         ..snow_creature("Blizzard Strix", cost(&[generic(4), u()]), vec![CreatureType::Bird], 3, 2)
     }
 }

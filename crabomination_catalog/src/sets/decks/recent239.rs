@@ -126,16 +126,16 @@ pub fn omnivorous_flytrap() -> CardDefinition {
         power: 2,
         toughness: 4,
         triggered_abilities: vec![
-            TriggeredAbility {
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                     .with_filter(delirium()),
                 effect: delirium_body(),
-            },
-            TriggeredAbility {
+            }),
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
                     .with_filter(delirium()),
                 effect: delirium_body(),
-            },
+            }),
         ],
         ..Default::default()
     }

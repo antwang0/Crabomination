@@ -665,7 +665,7 @@ pub fn sister_of_silence() -> CardDefinition {
 pub fn space_marine_scout() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Vigilance],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::OpponentControlsMoreLandsThanYou),
             effect: Effect::MayDo {
@@ -676,7 +676,7 @@ pub fn space_marine_scout() -> CardDefinition {
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
                 }),
             },
-        }],
+        })],
         ..creature("Space Marine Scout", cost(&[generic(2), w()]), vec![CreatureType::Astartes, CreatureType::Scout], 2, 1)
     }
 }
