@@ -689,8 +689,9 @@ No seats; 6,366 as before. Ran beside the twenty-sixth (same day; it pushed its 
   Animation Module "pay {1}?" (7,600 asks, declined on the full board) — a legal storm.
 - Open (exposure only, not reproduced): the twenty-fifth's Hammer of Nazahn decline is specific to Dan Lewis's granted
   Equipment — a plain Equipment entering under Hammer is accepted by `decide_optional_trigger`.
-- Sweeps 30360..30363 at `13c842081`, 30430 / 30440 / 30450 at `f01ba5dcc` (× 2..8 × 1,000, 49,000 games): 0 panics,
-  0 stalls, 21 undecided (13 CR 104.4a draws, 7 board caps, 1 action cap). Blocks 5-11 / 11-32 / 17-28 / 28-55 /
+- Sweeps 30360..30363 at `13c842081`, 30430 / 30440 / 30450 at `f01ba5dcc`, 30460 / 30470 at `1530e34e8` (× 2..8 ×
+  1,000, 63,000 games): 0 panics, 0 stalls, 37 undecided (20 CR 104.4a draws, 16 board caps — token doublers, e.g.
+  30460 / 6 / 752: Doubling Season + Cathars' Crusade + Scute Swarm — 1 action cap). Blocks 5-11 / 11-32 / 17-28 / 28-55 /
   40-96 / 58-85 / 74-108 s by seats.
 
 ## The Commander NEXT's lines as `modern_decks` (twenty-seventh run) found them (moved verbatim, 2026-12-03)
