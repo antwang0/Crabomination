@@ -42079,7 +42079,8 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileAndReturnToOwner { what } => {
+            Effect::ExileAndReturnToOwner { what } | Effect::ExileAndReturnUnderYourControl { what } => {
+                let to_you = matches!(effect, Effect::ExileAndReturnUnderYourControl { .. });
                 // Flicker — an immediate blink. Tokens cease to exist (CR
                 // 111.7). ⚠ The returned card is a new object in every respect
                 // a card can read (the move resets tapped/counters/attachments
@@ -42096,7 +42097,10 @@ impl GameState {
                     }
                     self.move_card_to(
                         cid,
-                        &ZoneDest::Battlefield { controller: PlayerRef::Seat(owner), tapped: false },
+                        &ZoneDest::Battlefield {
+                            controller: if to_you { PlayerRef::You } else { PlayerRef::Seat(owner) },
+                            tapped: false,
+                        },
                         ctx,
                         events,
                     );

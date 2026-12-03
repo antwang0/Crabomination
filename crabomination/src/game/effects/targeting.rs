@@ -141,7 +141,7 @@ impl GameState {
             Effect::OptionalTargets { body, .. } => &**body,
             other => other,
         };
-        if !matches!(body, Effect::ExileAndReturnToOwner { .. }) || !eff.target_slot_optional(0, None) {
+        if !matches!(body, Effect::ExileAndReturnToOwner { .. } | Effect::ExileAndReturnUnderYourControl { .. }) || !eff.target_slot_optional(0, None) {
             return None;
         }
         let filter = eff.target_filter_for_slot(0)?;

@@ -1114,6 +1114,19 @@ fn conjurers_closet_blinks_at_end_step() {
     assert!(!back.tapped, "a new object");
 }
 
+/// "Under your control" (2020-08-07 ruling): a stolen creature blinked by the
+/// Closet stays yours.
+#[test]
+fn conjurers_closet_keeps_a_stolen_creature() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::conjurers_closet());
+    let stolen = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(stolen).unwrap().controller = 0;
+    advance_to(&mut g, TurnStep::End);
+    let back = g.battlefield.iter().find(|c| c.definition.name == "Grizzly Bears").expect("returned");
+    assert_eq!((back.owner, back.controller), (1, 0));
+}
+
 /// Palantír ticks up and scries at your end step, then the opponent picks.
 #[test]
 fn palantir_of_orthanc_ticks_and_punishes_or_feeds() {
