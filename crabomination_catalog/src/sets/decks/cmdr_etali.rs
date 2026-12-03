@@ -2216,8 +2216,8 @@ pub fn minsc_boo_timeless_heroes() -> CardDefinition {
 /// Apex of Ikoria — Legendary 8/8 Dinosaur with reach; for each non-Human
 /// creature you control, you may have that creature assign its combat damage
 /// as though it weren't blocked.
-/// Approximation: Zilortha's "you may" is always taken (a blocked non-Human
-/// attacker always assigns its damage to the player, never to its blockers).
+/// The "you may" is `AssignsDamageAsThoughUnblocked`'s per-attacker ask
+/// (CR 510.1c), as for Thorn Elemental.
 pub fn invasion_of_ikoria() -> CardDefinition {
     let zilortha = CardDefinition {
         name: "Zilortha, Apex of Ikoria",
