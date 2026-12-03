@@ -21407,7 +21407,8 @@ ends at a cap (undecided). Two seats each hold Herald of Eternal Dawn (no seat c
 actions in the first 60 s, then slowing as the Angel board grows (480 permanents at turn 240: 89 Avacyn copies, 243
 Angels). The one gdb sample: `check_state_based_actions_pass` → `compute_battlefield_creatures` →
 `compute_permanent_gated` → `compute_permanent_second_pass` → `Keyword::eq` — the fifteenth candidate's layers path.
-Rules side (a "no seat can win" stop) in ENGINE_BACKLOG twenty-ninth.
+Bounded by `pod::no_win` (`688010bbc`: 30 locked turns → ActionCap). At that tip the game no longer reaches the
+lock (decided, turn 63 — concurrent card changes moved it); the 30530 × 4-seat block runs 1,000 decided in 18 s.
 
 ### 2026-12-02 (`modern_decks` twenty-fifth) — Dan Lewis again: 99 s left on game 824; an 8-seat `settle_loop` (Commander only)
 
