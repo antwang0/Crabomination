@@ -238,6 +238,71 @@ fn craterhoof_grants_trample() {
 }
 
 /// Bolas's Citadel may be one of the ten sacrificed permanents (2019-05-03).
+
+/// Mox Amber reads the legendaries' current colors (CR 613 layer 5): a blue
+/// legend under Shifting Sky (red) taps the Mox for {R}, not {U}.
+#[test]
+fn mox_amber_reads_computed_colors() {
+    let mut g = main_phase();
+    let mox = g.add_card_to_battlefield(0, catalog::mox_amber());
+    g.add_card_to_battlefield(0, catalog::svyelun_of_sea_and_sky());
+    let sky = g.add_card_to_battlefield(0, catalog::shifting_sky());
+    g.battlefield_find_mut(sky).unwrap().chosen_color = Some(Color::Red);
+    activate(&mut g, mox, 0, None).expect("Mox Amber");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.amount(Color::Red), 1);
+    assert_eq!(g.players[0].mana_pool.amount(Color::Blue), 0);
+}
+
+// ── The rulings pass over pod seat ranks 451-650 ────────────────────────────
+
+fn cast(g: &mut GameState, card_id: CardId, target: Option<Target>) -> Result<Vec<GameEvent>, GameError> {
+    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None })
+}
+
+/// Gemstone Caverns: "If it has a luck counter on it, instead add one mana
+/// of any color" — the counter stays, so every tap is colored.
+#[test]
+fn gemstone_caverns_keeps_its_luck_counter() {
+    let mut g = main_phase();
+    let cave = g.add_card_to_battlefield(0, catalog::gemstone_caverns());
+    g.battlefield_find_mut(cave).unwrap().add_counters(crabomination::card::CounterType::Charge, 1);
+    for _ in 0..2 {
+        g.battlefield_find_mut(cave).unwrap().tapped = false;
+        activate(&mut g, cave, 1, None).expect("tap for a color");
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.players[0].mana_pool.total(), 2);
+    assert_eq!(g.players[0].mana_pool.colorless_amount(), 0, "both colored");
+}
+
+/// Vanquisher's Banner: "whenever you cast a creature spell of the chosen
+/// type" — a Kindred Faerie enchantment (Bitterblossom) draws nothing.
+#[test]
+fn vanquishers_banner_ignores_kindred_noncreature_spells() {
+    let mut g = main_phase();
+    let banner = g.add_card_to_battlefield(0, catalog::vanquishers_banner());
+    g.battlefield_find_mut(banner).unwrap().chosen_creature_type = Some(crabomination::card::CreatureType::Faerie);
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let hand = g.players[0].hand.len();
+    let bb = g.add_card_to_hand(0, catalog::bitterblossom());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, bb, None).expect("Bitterblossom");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand, "no draw for a noncreature spell");
+    let sprite = g.add_card_to_hand(0, catalog::spellstutter_sprite());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, sprite, None).expect("Spellstutter Sprite");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 1, "a Faerie creature spell draws");
+}
+
+/// Bolas's Citadel "may be one of the permanents you sacrifice" (2019-05-03):
+/// nine others plus the Citadel pay the cost.
 #[test]
 fn bolass_citadel_can_sacrifice_itself() {
     let mut g = main_phase();
@@ -334,4 +399,113 @@ fn jace_wielder_draws_on_plus_one_and_wins_on_minus_eight() {
         .expect("-8");
     drain_stack(&mut g2);
     assert_eq!(g2.game_over, Some(Some(0)), "seven drawn, library empty: you win");
+
+        g.add_card_to_battlefield(0, catalog::ornithopter());
+    }
+    activate(&mut g, citadel, 0, None).expect("ten nonland permanents, the Citadel included");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 10);
+    assert!(g.battlefield_find(citadel).is_none());
 }
+
+/// Ghalta: "the total power of creatures you control" reads computed types —
+/// an animated Mutavault's 2 power counts.
+#[test]
+fn ghalta_counts_an_animated_manland() {
+    let mut g = main_phase();
+    let vault = g.add_card_to_battlefield(0, catalog::mutavault());
+    g.players[0].mana_pool.add_colorless(1);
+    activate(&mut g, vault, 1, None).expect("animate");
+    drain_stack(&mut g);
+    for _ in 0..4 {
+        g.add_card_to_battlefield(0, catalog::hill_giant());
+    }
+    // {10}{G}{G} - (12 + 2) → {G}{G}.
+    let ghalta = g.add_card_to_hand(0, catalog::ghalta_primal_hunger());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    cast(&mut g, ghalta, None).expect("Ghalta for {G}{G}");
+}
+
+/// Spark Double copying a planeswalker creature (Gideon Blackblade on your
+/// turn) gets both counters (2019-05-03).
+#[test]
+fn spark_double_gets_both_counters_on_a_planeswalker_creature() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::gideon_blackblade());
+    let sd = g.add_card_to_hand(0, catalog::spark_double());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    cast(&mut g, sd, None).expect("Spark Double");
+    drain_stack(&mut g);
+    let copy = g.battlefield_find(sd).expect("on the battlefield");
+    use crabomination::card::CounterType;
+    assert_eq!(copy.counter_count(CounterType::PlusOnePlusOne), 1);
+    assert_eq!(copy.counter_count(CounterType::Loyalty), 5, "four printed + one");
+}
+
+/// Secret Rendezvous: "You and target opponent" — you can't target yourself.
+#[test]
+fn secret_rendezvous_targets_an_opponent() {
+    let mut g = main_phase();
+    let sr = g.add_card_to_hand(0, catalog::secret_rendezvous());
+    g.players[0].mana_pool.add(Color::White, 2);
+    g.players[0].mana_pool.add_colorless(1);
+    assert!(cast(&mut g, sr, Some(Target::Player(0))).is_err());
+}
+
+/// Kenrith's Transformation: "It loses all other card types" — an enchanted
+/// artifact creature is no longer an artifact.
+#[test]
+fn kenriths_transformation_strips_card_types() {
+    let mut g = main_phase();
+    let thopter = g.add_card_to_battlefield(1, catalog::ornithopter());
+    let kt = g.add_card_to_hand(0, catalog::kenriths_transformation());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, kt, Some(Target::Permanent(thopter))).expect("Kenrith's Transformation");
+    drain_stack(&mut g);
+    let types = g.computed_permanent(thopter).unwrap().card_types().clone();
+    assert_eq!(types, vec![crabomination::card::CardType::Creature]);
+}
+
+/// Thassa's Oracle: "up to one of them on top ... the rest on the bottom" —
+/// with devotion 2 over a ten-card library, one of the top two is bottomed.
+#[test]
+fn thassas_oracle_bottoms_the_rest() {
+    let mut g = main_phase();
+    let ids: Vec<CardId> = (0..10).map(|_| g.add_card_to_library(0, catalog::island())).collect();
+    let oracle = g.add_card_to_hand(0, catalog::thassas_oracle());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    cast(&mut g, oracle, None).expect("Thassa's Oracle");
+    drain_stack(&mut g);
+    let lib: Vec<CardId> = g.players[0].library.iter().map(|c| c.id).collect();
+    assert_eq!(lib.len(), 10);
+    assert_eq!(lib[1..9], ids[2..10], "cards 3-10 move up one");
+    assert!(ids[..2].contains(&lib[9]), "one of the top two is on the bottom");
+}
+
+/// Selvala: "if its power is greater than each other creature's power" — a
+/// tie with Selvala (2) draws nothing; a 3-power creature does.
+#[test]
+fn selvala_needs_strictly_greatest_power() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::selvala_heart_of_the_wilds());
+    for _ in 0..3 {
+        g.add_card_to_library(1, catalog::forest());
+    }
+    let hand = g.players[1].hand.len();
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: bear }]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), hand, "2 ties Selvala's 2");
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: giant }]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), hand + 1);
+}
+

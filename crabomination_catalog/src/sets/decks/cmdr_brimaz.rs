@@ -224,6 +224,7 @@ pub fn cataclysmic_gearhulk() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::SacrificeAllButOnePerType {
             who: Selector::Player(PlayerRef::EachPlayer),
             include_land: false,
+                    every_type: false,
         })],
         ..artifact_creature(
             "Cataclysmic Gearhulk",

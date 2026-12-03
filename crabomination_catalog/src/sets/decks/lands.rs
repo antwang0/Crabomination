@@ -279,8 +279,8 @@ pub fn gemstone_mine() -> CardDefinition {
 /// Gemstone Caverns — Legendary Land. "If Gemstone Caverns is in your
 /// opening hand and you're not the starting player, you may begin the game
 /// with Gemstone Caverns on the battlefield with a luck counter on it. If
-/// you do, exile a card from your hand. {T}, Remove a luck counter from
-/// Gemstone Caverns: Add one mana of any color. {T}: Add {C}."
+/// you do, exile a card from your hand. {T}: Add {C}. If Gemstone Caverns has
+/// a luck counter on it, instead add one mana of any color."
 ///
 /// Wired:
 ///   * `opening_hand: Some(StartInPlay { tapped: false, extra: AddCounter Luck })`
@@ -288,10 +288,8 @@ pub fn gemstone_mine() -> CardDefinition {
 ///     luck counter for **any** player who has it in their opening hand
 ///     (the starting-player restriction and the "exile a card" cost are
 ///     skipped — acceptable for the demo).
-///   * Two activated abilities: `{T}: Add {C}` and the `{T}, RemoveCounter
-///     Luck → Add 1 of any color`. The luck-counter ability gates its
-///     mana-add behind an `If` over the counter total, so once the counter
-///     is gone the ability still taps but produces nothing.
+///   * Two activated abilities: `{T}: Add {C}` and `{T}: Add 1 of any
+///     color` gated on the (never removed) luck counter.
 pub fn gemstone_caverns() -> CardDefinition {
     use crate::card::{CounterType, Supertype};
     use crate::effect::OpeningHandEffect;
@@ -324,7 +322,7 @@ pub fn gemstone_caverns() -> CardDefinition {
                 from_hand: false,
                 ..Default::default()
             },
-            // {T}, Remove a luck counter: Add one mana of any color.
+            // {T}: with a luck counter, add one mana of any color instead.
             ActivatedAbility {
                 energy_cost: 0,
                 discard_cost: None,
@@ -338,17 +336,11 @@ pub fn gemstone_caverns() -> CardDefinition {
                         },
                         Value::Const(1),
                     ),
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::RemoveCounter {
-                            what: Selector::This,
-                            kind: CounterType::Charge,
-                            amount: Value::Const(1),
-                        },
-                        Effect::AddMana {
-                            who: PlayerRef::You,
-                            pool: ManaPayload::AnyOneColor(Value::Const(1)),
-                        },
-                    ])),
+                    // Oracle: the luck counter stays — every tap is any color.
+                    then: Box::new(Effect::AddMana {
+                        who: PlayerRef::You,
+                        pool: ManaPayload::AnyOneColor(Value::Const(1)),
+                    }),
                     else_: Box::new(Effect::Noop),
                 },
                 once_per_turn: false,

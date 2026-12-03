@@ -7527,17 +7527,19 @@ impl GameState {
                                 && self.effective_power(other) < cand_pow
                         })
                     }
-                    R::HasGreatestPowerAmongAllCreatures => {
+                    R::HasGreatestPowerAmongAllCreatures | R::HasGreaterPowerThanEachOtherCreature => {
                         let Some(cand) = self.bf_hint_or_find(*cid, hint) else { return false };
                         if !self.computed_is_creature(cand) {
                             return false;
                         }
                         // CR 613, as in the `AmongControlled` sibling above.
                         let cand_pow = self.effective_power(cand);
+                        let strict = matches!(req, R::HasGreaterPowerThanEachOtherCreature);
                         !self.battlefield.iter().any(|other| {
                             other.id != *cid
                                 && self.computed_is_creature(other)
-                                && self.effective_power(other) > cand_pow
+                                && (self.effective_power(other) > cand_pow
+                                    || strict && self.effective_power(other) == cand_pow)
                         })
                     }
                     R::HasGreatestPowerAmong(inner) => {
@@ -8498,7 +8500,7 @@ impl GameState {
             R::HasGreatestManaValueAmongControlled(_) => false,
             R::HasGreatestPowerAmongControlled(_) => false,
             R::HasLeastPowerAmongControlled(_) => false,
-            R::HasGreatestPowerAmongAllCreatures => false,
+            R::HasGreatestPowerAmongAllCreatures | R::HasGreaterPowerThanEachOtherCreature => false,
             R::HasGreatestPowerAmong(_) => false,
             // Name match works in any zone — used by Grandeur
             // activations that walk a hand for a same-named card.

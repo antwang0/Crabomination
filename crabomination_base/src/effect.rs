@@ -10137,6 +10137,11 @@ pub enum Effect {
         /// nonland-only Ajani wording.
         #[serde(default)]
         include_land: bool,
+        /// "a permanent they control of each permanent type" (Liliana,
+        /// Dreadhorde General's −9): artifact, battle, creature, enchantment,
+        /// land and planeswalker. Overrides `include_land`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        every_type: bool,
     },
     /// "Each player chooses a [`filter`] permanent they control, then sacrifices
     /// the rest" (Deadly Vanity) — `SacrificeAllButOnePerType` for one filter,

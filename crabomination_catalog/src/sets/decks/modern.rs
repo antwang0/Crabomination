@@ -17165,6 +17165,8 @@ pub fn kenriths_transformation() -> CardDefinition {
         })],
         equipped_bonus: Some(EquipBonus {
             set_base_pt: Some((3, 3)),
+            // "It loses all other card types and creature types."
+            set_card_types: Some(vec![CardType::Creature]),
             set_creature_types: Some(vec![CreatureType::Elk]),
             set_colors: Some(vec![Color::Green]),
             remove_abilities: true,
@@ -26988,7 +26990,7 @@ pub fn nettlecyst() -> CardDefinition {
         card_types: vec![CardType::Creature],
         colors: vec![Color::Black],
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Phyrexian],
+            creature_types: vec![CreatureType::Phyrexian, CreatureType::Germ],
             ..Default::default()
         },
         ..Default::default()
@@ -50433,8 +50435,9 @@ pub fn jace_wielder_of_mysteries() -> CardDefinition {
     }
 }
 
-/// Thassa's Oracle — {U}{U} Merfolk Wizard 1/3. ETB: rearrange the top X
-/// (X = devotion to blue); win if X ≥ your library size.
+/// Thassa's Oracle — {U}{U} Merfolk Wizard 1/3. ETB: look at the top X (X =
+/// devotion to blue), up to one back on top, the rest bottomed at random;
+/// win if X ≥ your library size.
 pub fn thassas_oracle() -> CardDefinition {
     CardDefinition {
         name: "Thassa's Oracle",
@@ -50446,19 +50449,26 @@ pub fn thassas_oracle() -> CardDefinition {
         },
         power: 1,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(
-                Value::DevotionTo(vec![Color::Blue]),
-                Value::LibrarySizeOf(PlayerRef::You),
-            ),
-            then: Box::new(Effect::WinGame {
+        // "Put up to one of them on top ... and the rest on the bottom in a
+        // random order", then the win check.
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,
-            }),
-            else_: Box::new(Effect::RearrangeTop {
-                who: PlayerRef::You,
-                amount: Value::DevotionTo(vec![Color::Blue]),
-            }),
-        })],
+                count: Value::DevotionTo(vec![Color::Blue]),
+                optional: true,
+                keep_on_top: true,
+                rest_bottom_random: true,
+                ..Default::default()
+            })),
+            Effect::If {
+                cond: Predicate::ValueAtLeast(
+                    Value::DevotionTo(vec![Color::Blue]),
+                    Value::LibrarySizeOf(PlayerRef::You),
+                ),
+                then: Box::new(Effect::WinGame { who: PlayerRef::You }),
+                else_: Box::new(Effect::Noop),
+            },
+        ]))],
         ..Default::default()
     }
 }
@@ -55696,6 +55706,7 @@ pub fn ajani_nacatl_pariah() -> CardDefinition {
                 effect: Effect::SacrificeAllButOnePerType {
                     who: Selector::Player(PlayerRef::EachOpponent),
                     include_land: false,
+                    every_type: false,
                 },
                 ..Default::default()
             },
@@ -63690,6 +63701,7 @@ pub fn mythos_of_snapdax() -> CardDefinition {
             else_: Box::new(Effect::SacrificeAllButOnePerType {
                 who: Selector::Player(PlayerRef::EachPlayer),
                 include_land: false,
+                    every_type: false,
             }),
         },
         ..Default::default()

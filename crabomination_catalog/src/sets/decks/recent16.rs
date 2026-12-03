@@ -141,7 +141,7 @@ pub fn phyrexian_vault() -> CardDefinition {
 
 /// Vanquisher's Banner — {5} Artifact. As it enters, choose a creature type.
 /// Creatures you control of the chosen type get +1/+1; whenever you cast a
-/// spell of the chosen type, draw a card.
+/// creature spell of the chosen type, draw a card.
 pub fn vanquishers_banner() -> CardDefinition {
     CardDefinition {
         name: "Vanquisher's Banner",
@@ -152,8 +152,16 @@ pub fn vanquishers_banner() -> CardDefinition {
         }),
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(crate::effect::Predicate::TriggerObjectIsChosenType),
+                // "a creature spell of the chosen type" — Kindred spells don't count.
+                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
+                    crate::effect::Predicate::All(vec![
+                        crate::effect::Predicate::EntityMatches {
+                            what: Selector::TriggerSource,
+                            filter: SelectionRequirement::Creature,
+                        },
+                        crate::effect::Predicate::TriggerObjectIsChosenType,
+                    ]),
+                ),
                 effect: crate::effect::shortcut::draw(1),
             },
         ],

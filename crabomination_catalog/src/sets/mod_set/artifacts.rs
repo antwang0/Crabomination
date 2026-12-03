@@ -1531,8 +1531,8 @@ pub fn chromatic_lantern() -> CardDefinition {
 
 /// Aetherflux Reservoir — {4} Artifact. "Whenever you cast a spell, you gain 1
 /// life for each spell you've cast this turn." "Pay 50 life: Aetherflux
-/// Reservoir deals 50 damage to any target." Lifegain uses `Value::Sum([Storm-
-/// Count, 1])` (storm = spells cast before this one, +1 for this spell).
+/// Reservoir deals 50 damage to any target." Counts only your spells, read
+/// on resolution (the triggering one included).
 pub fn aetherflux_reservoir() -> CardDefinition {
     CardDefinition {
         name: "Aetherflux Reservoir",

@@ -1009,6 +1009,7 @@ pub fn cataclysm() -> CardDefinition {
             Effect::SacrificeAllButOnePerType {
                 who: Selector::Player(PlayerRef::EachPlayer),
                 include_land: true,
+                every_type: false,
             },
         )
     }
