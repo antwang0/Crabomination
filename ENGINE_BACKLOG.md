@@ -645,6 +645,10 @@ most-seated cards (`scripts/rulings.py`; the earlier passes had read four), then
   7 step rows the script skipped (Ana / Ceta Sanctuary, Callow Jushi, Cunning Bandit, Cryptolith Fragment, Curious
   Obsession, Tovolar — pushed or helper-built triggers), the self-ETB rows, and attacks (15) / spell cast (11) / dies (7).
   Seeded-pod goldens moved by actions only (fewer passes over no-op triggers).
+  ↳ Continued concurrently by `01WRuXc2K1` (`96474bf3f`): the audit's two blind spots (an ability word before the
+  trigger word; a nested spec's `filter: None`) fixed, ~70 more board-state rows wrapped, `intervening_if` idempotent.
+  Their left list: kicked / cast / prowl / surge / sneak self-ETBs, defending-player attack rows, dies-with-counters,
+  mana-spent cast rows. Their rulings passes cover seat ranks 151-450 (`2a4aac78b`, `bf9b156cd`).
   The mirror class — a fire-time filter never re-checked on resolution — is `audit_intervening_if.py --recheck` (674
   seated lead rows, mostly the event's subject filter, not an "if"). Known real one: Guardian Project (2019-01-25 ruling:
   the "doesn't share a name" check repeats on resolution; a creature that died in response shares its own card's name).
