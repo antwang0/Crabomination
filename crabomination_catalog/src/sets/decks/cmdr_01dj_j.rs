@@ -441,9 +441,9 @@ pub fn tidewalker() -> CardDefinition {
 // ── Chong and Lily, Nomads ──────────────────────────────────────────────────
 
 /// Chong and Lily, Nomads — {3}{R} legendary 3/3 Human Bard Ally. Whenever one
-/// or more Bards you control attack, choose one: a lore counter on each Saga
-/// you control (the "any number of target Sagas" is every one); or your
-/// creatures get +1/+0 for each lore counter among your Sagas.
+/// or more Bards you control attack, choose one: a lore counter on each of any
+/// number of target Sagas you control; or your creatures get +1/+0 for each
+/// lore counter among your Sagas.
 pub fn chong_and_lily_nomads() -> CardDefinition {
     let sagas = || Selector::ControlledBy {
         who: PlayerRef::You,
@@ -459,10 +459,15 @@ pub fn chong_and_lily_nomads() -> CardDefinition {
                 })
                 .once_per_batch(),
             effect: Effect::ChooseMode(vec![
-                Effect::AddCounter {
-                    what: sagas(),
-                    kind: CounterType::Lore,
-                    amount: Value::ONE,
+                Effect::ApplyToTargets {
+                    max_targets: 16,
+                    min_targets: 0,
+                    filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Saga).and(R::ControlledByYou),
+                    effect: Box::new(Effect::AddCounter {
+                        what: Selector::Target(0),
+                        kind: CounterType::Lore,
+                        amount: Value::ONE,
+                    }),
                 },
                 pump(
                     Selector::EachPermanent(mine()),

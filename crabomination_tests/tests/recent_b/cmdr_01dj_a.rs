@@ -2539,8 +2539,9 @@ fn tidewalker_and_the_vanishing_clocks() {
     );
 }
 
-/// Chong and Lily: Bards attacking add a lore counter to each Saga (the
-/// default mode); Founding of Omashu's chapter I makes two Allies.
+/// Chong and Lily: Bards attacking add a lore counter to each of any number
+/// of target Sagas (CR 115.1; the bot's fill names its own Saga, never an
+/// opponent's); Founding of Omashu's chapter I makes two Allies.
 #[test]
 fn chong_and_lily_turn_the_page() {
     use crabomination::card::CounterType;
@@ -2553,6 +2554,7 @@ fn chong_and_lily_turn_the_page() {
         .battlefield_find(saga)
         .unwrap()
         .counter_count(CounterType::Lore);
+    let theirs = g.add_card_to_battlefield(1, catalog::founding_of_omashu());
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {
         attacker: chong,
@@ -2566,6 +2568,7 @@ fn chong_and_lily_turn_the_page() {
             .counter_count(CounterType::Lore),
         lore + 1
     );
+    assert_eq!(g.battlefield_find(theirs).unwrap().counter_count(CounterType::Lore), 0);
 }
 
 /// Ral and the Implicit Maze: I burns the opponents' creatures; III makes a
