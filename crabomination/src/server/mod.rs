@@ -134,6 +134,7 @@ mod proliferate_sink;
 mod x_self_harm;
 mod modal_activation;
 mod generic_sink;
+mod copy_key;
 mod tap_maker;
 mod donate_draw;
 mod upkeep_recursion;

@@ -12893,7 +12893,13 @@ pub(super) fn pick_sacrifice_value(state: &GameState, seat: usize, w: &EvalWeigh
     }
     let mut baseline: Option<Option<i32>> = None;
     let scan = state.grant_scan();
+    // One probe per interchangeable creature: a copy no field separates from
+    // one already scored and refused scores alike (`copy_key`). Ygra makes
+    // every other creature a Food, so each Squirrel token was a full
+    // clone-resolve per decision (PERF, `modern_decks` twenty-second).
+    let mut refused: Vec<super::copy_key::CopyKey> = Vec::new();
     for card in state.battlefield.iter().filter(|c| c.controller == seat) {
+        let mut key: Option<Option<super::copy_key::CopyKey>> = None;
         for (idx, ab) in usable_abilities(state, card, &scan) {
             if !ability_sacrifices_a_permanent(&ab) {
                 continue;
@@ -12959,6 +12965,12 @@ pub(super) fn pick_sacrifice_value(state: &GameState, seat: usize, w: &EvalWeigh
                 }
                 _ => vec![None],
             };
+            let key = key.get_or_insert_with(|| {
+                super::copy_key::CopyKey::of(state, card, usable_abilities(state, card, &scan).count())
+            });
+            if key.as_ref().is_some_and(|k| refused.contains(k)) {
+                break;
+            }
             let mut best: Option<(i32, GameAction)> = None;
             // Each mode of a modal one with its own target (Breya).
             let variants: Vec<(Option<usize>, Option<Target>)> = super::modal_activation::mode_variants(state, seat, card.id, &ab.effect)
@@ -12996,6 +13008,11 @@ pub(super) fn pick_sacrifice_value(state: &GameState, seat: usize, w: &EvalWeigh
             if let Some((_, action)) = best {
                 return Some(action);
             }
+        }
+        if let Some(Some(k)) = key
+            && !refused.contains(&k)
+        {
+            refused.push(k);
         }
     }
     None
