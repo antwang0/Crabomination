@@ -3136,6 +3136,27 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-03 (Commander run, `modern_decks` twenty-sixth) — guardrail; an X-target aim, gift player slots, a creature-copy dedupe
+
+Engine: `aim_x_activation` (both bot X walks; the ability arms are off by default, the sink is pods / `duel_sinks`);
+`player_slot_is_gift` widened (all three target pickers, lazily on the friendly-opponent fallback only);
+`pick_sacrifice_value` skips copies matching a refused `CopyKey` (runs in duels). Card data: Candelabra (cube), Mishra's
+Helix, Turtle Tracks, Curse of Surveillance. `release`, 4-core Xeon @ 2.10 GHz, base `ff415f39b`, tip `13c842081`:
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — byte-identical to the base (which also reads 196,176:
+                 the twenty-fifth row's 193,639 does not reproduce at ff415f39b); determinism ok, thread_determinism ok
+                 (3 vs 1)
+wall             scripts/bench_ab.py base tip 16: median 285.5 vs 289.6 games/s, paired B/A median +2.59 %
+                 (mean +3.27 %, sd 8.19) — noise, no regression
+cube             --a gang --b gang --games 200 --decks cube: 1,598 decided + 2 draws, identical to the base
+pods             --pod-random 30360..30400 x 2..8 x 1,000 (35,000 games): 0 panics, 0 stalls, 25 undecided (17 draws,
+                 6 board caps, 2 action caps); blocks 5-6 / 11-39 / 17-35 / 30-52 / 39-47 / 53-87 / 74-108 s by seats
+Ygra game        --seats 2 --pod-decks 4068,322 --seed 30240 --first 63: 23.1 s -> 14.9 s, 2,384 actions both
+suite            29,935 / 0 / 14 (CRAB_ANSWER_LOG=strict, precon pod test excluded), 491 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 3: 0 warnings, 86 min (at 13c842081)
+```
+
 ### 2026-12-02 (Commander run, `modern_decks` twenty-fifth) — guardrail; `pick_equip` probe skips, a loop-verdict memo
 
 Engine: `pick_equip` skips the move probe for a granted Equipment and dedupes printed ones per (Equipment, host) — this
@@ -21285,7 +21306,11 @@ dedupe made it one probe. What's left: 40 + 33 Font decisions take 60.6 + 29.3 s
 (the fifteenth's candidate below), and `eval_material` → `permanent_value_with` per permanent. The Ygra candidate below
 is the same dedupe for `pick_sacrifice_value`.
 
-### 2026-12-02 (`modern_decks` twenty-second) — `pick_sacrifice_value` clone-resolves every Food under Ygra (Commander only)
+### TAKEN 2026-12-03 (`094aa34b7`) — 2026-12-02 (`modern_decks` twenty-second) — `pick_sacrifice_value` clone-resolves every Food under Ygra (Commander only)
+
+Taken by `server/copy_key.rs` (one probe per interchangeable creature): the game below 23.1 → 14.9 s, `release`, the
+same 2,384 actions; `--bench`, cube 200 and pod seeds 30390 × 3 / 6 seats identical. Original entry:
+
 
 `--commander --seats 2 --pod-decks 4068,322 --seed 30240 --first 63 --games 1 --threads 1`, `release-fast`
 (`2f25b4d43`): **23.2 s** for 2,389 actions (decided; The Tenth Doctor vs Ygra + Chatterfang, ~0.2 s an action through
@@ -21307,6 +21332,9 @@ Second sighting (`modern_decks` twenty-second, `release-fast` `2f25b4d43`): `--s
 5320,6023,5157,6216,5298,2678,279 --seed 30250 --first 869 --games 1` **150.1 s** for 12,791 actions (decided); 8 gdb
 samples split between `affected_includes_gated` ← `compute_permanent_second_pass` and a deep
 `requirement_matches_card_typed` recursion, both under `evaluate_requirement_static_hinted`.
+Third sighting (`modern_decks` twenty-sixth, `release` `094aa34b7`): `--seats 6 --pod-decks 4523,4684,5977,3453,1565,6006
+--seed 30360 --first 494 --games 1` **35.5 s** for 6,486 actions (decided); 9 of 14 gdb samples in `affected_includes_gated`
+← `compute_permanent_second_pass`, under `decide_optional_trigger` → `settle_answer_plus` and `settle_to_quiescence`.
 
 ### 2026-11-30 (`modern_decks` ninth) — a 2-seat 30 s decided game in the bot's main-phase sinks (Commander only)
 
