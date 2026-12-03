@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock, RwLock};
 
-use crabomination_nn::{NetEvaluator, PlayNet};
+use crabomination_nn::{EncodedState, NetEvaluator, PlayNet};
 
 use super::encode::{Vocab, encode_state};
 use crate::game::GameState;
@@ -63,7 +63,61 @@ pub fn set_slot(slot: u8, net: Option<Arc<dyn NetEvaluator>>) {
 /// encoder vocabulary first — a size mismatch means the net was trained
 /// against a different card list and its indices would silently mean the
 /// wrong cards.
+///
+/// A path holding commas (`a.safetensors,b.safetensors,..`) loads every file
+/// and installs their [`Ensemble`] (2026-12-02 x20 item 10).
 pub fn load_slot(slot: u8, path: &std::path::Path) -> Result<(), String> {
+    let text = path.to_string_lossy();
+    if text.contains(',') {
+        let nets = text
+            .split(',')
+            .filter(|p| !p.is_empty())
+            .map(|p| load_play_net(std::path::Path::new(p)))
+            .collect::<Result<Vec<_>, _>>()?;
+        set_slot(slot, Some(Arc::new(Ensemble(nets))));
+        return Ok(());
+    }
+    set_slot(slot, Some(Arc::new(load_play_net(path)?)));
+    Ok(())
+}
+
+/// Several value nets read as one: the mean of their win probabilities.
+/// Every other head (policy, action, belief) answers from the first net, so
+/// an ensemble of value nets changes only the leaf value. Seed-averaged
+/// nets are usually better calibrated than any one of them, and the net's
+/// forward is a small share of a searched decision (6.7 % at the 2026-12-01
+/// client-pilot breakdown), so n nets cost far less than n times the time.
+pub struct Ensemble(pub Vec<PlayNet>);
+
+impl NetEvaluator for Ensemble {
+    fn eval(&self, s: EncodedState) -> f32 {
+        let n = self.0.len() as f32;
+        self.0.iter().map(|net| net.eval(s.clone())).sum::<f32>() / n
+    }
+    fn eval_policy(&self, s: EncodedState) -> Option<f32> {
+        self.0[0].eval_policy(s)
+    }
+    fn eval_policy_kind(&self, s: EncodedState, kind: u8) -> Option<f32> {
+        self.0[0].eval_policy_kind(s, kind)
+    }
+    fn eval_action_terms(&self, root: EncodedState, kind: u8, cands: &[Vec<crabomination_nn::ActionRef>]) -> Option<Vec<f32>> {
+        self.0[0].eval_action_terms(root, kind, cands)
+    }
+    fn has_action(&self) -> bool {
+        self.0[0].has_action()
+    }
+    fn action_root_only(&self) -> bool {
+        self.0[0].action_root_only()
+    }
+    fn has_policy(&self) -> bool {
+        self.0[0].has_policy()
+    }
+    fn eval_opp_hand(&self, s: EncodedState) -> Option<Vec<f32>> {
+        self.0[0].eval_opp_hand(s)
+    }
+}
+
+fn load_play_net(path: &std::path::Path) -> Result<PlayNet, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut net = PlayNet::load(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     // A net trained against a shorter, post-freeze vocabulary is loadable:
@@ -74,8 +128,7 @@ pub fn load_slot(slot: u8, path: &std::path::Path) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", path.display()))?;
     net.pad_vocab(vocab().size())
         .map_err(|e| format!("{}: {e:?}", path.display()))?;
-    set_slot(slot, Some(Arc::new(net)));
-    Ok(())
+    Ok(net)
 }
 
 thread_local! {
@@ -300,6 +353,15 @@ mod tests {
             ("head_win.bias", vec![1], vec![logit]),
         ]);
         PlayNet::load(&bytes).expect("constant net loads")
+    }
+
+    /// An ensemble's value is the mean of its members' probabilities
+    /// (logits 0 and ln 3: 0.5 and 0.75, mean 0.625), not of their logits.
+    #[test]
+    fn an_ensemble_averages_member_probabilities() {
+        let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())]);
+        let p = e.eval(EncodedState::default());
+        assert!((p - 0.625).abs() < 1e-5, "{p}");
     }
 
     #[test]

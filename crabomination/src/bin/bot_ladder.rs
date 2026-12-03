@@ -1289,6 +1289,18 @@ struct Args {
     /// `--b` was given. With `--commander` that makes the run a pod A/B —
     /// `--a` in one seat, `--b` in the rest — instead of an `--a` mirror.
     b_given: bool,
+    /// `--stop-bar P` (2026-12-01): sequential early stopping against a win%
+    /// bar. Jobs are played round-robin across archetypes, and after each
+    /// complete round the pooled paired estimate over the longest finished
+    /// prefix of the queue is tested: once it sits at least `--stop-z`
+    /// standard errors from P (Haybittle-Peto; default 3.0), and at least
+    /// `--stop-min-frac` of the queue (default 0.25) is in, no new chunk
+    /// starts. The report covers that prefix only. The verdict being
+    /// predicted is the full run's estimate against P, so a pass/fail gate
+    /// at P gets its answer early. Pre-register P with the gate.
+    stop_bar: Option<f64>,
+    stop_z: f64,
+    stop_min_frac: f64,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -1309,6 +1321,9 @@ fn parse_args() -> Result<Args, String> {
     let mut first_game = 0u32;
     let mut pod_decks = None;
     let mut b_given = false;
+    let mut stop_bar = None;
+    let mut stop_z = 3.0f64;
+    let mut stop_min_frac = 0.25f64;
     let mut games = if commander { 300 } else { games };
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -1343,6 +1358,13 @@ fn parse_args() -> Result<Args, String> {
                 paired = false;
                 step = 1;
             }
+            "--stop-bar" => {
+                stop_bar = Some(need(i)?.parse().map_err(|_| "--stop-bar must be a win% like 49.8")?)
+            }
+            "--stop-z" => stop_z = need(i)?.parse().map_err(|_| "--stop-z must be a number")?,
+            "--stop-min-frac" => {
+                stop_min_frac = need(i)?.parse().map_err(|_| "--stop-min-frac must be a fraction")?
+            }
             "--bench" => step = 1,
             "--commander" => step = 1,
             "--card-census" => step = 1,
@@ -1365,6 +1387,9 @@ fn parse_args() -> Result<Args, String> {
                      | sos (5 seeded college mirrors) | modern (the 2 lobby decklists) | sealed (12 sealed mirrors)\n\
                      | both (fixed+cube) | all (fixed+cube+sos)\n\
                      --games is per archetype, split evenly across seats.\n\
+                     --stop-bar P stops early once the paired win% is --stop-z (3.0) SEs\n\
+                     from P, after at least --stop-min-frac (0.25) of the games; it\n\
+                     interleaves the archetypes and reports the finished prefix.\n\
                      --paired (default) plays each shuffle twice with the seats swapped\n\
                      and reports the variance-reduced estimate; --unpaired is the old\n\
                      independent-shuffle behaviour, kept as the measurement control.\n\
@@ -1562,6 +1587,9 @@ fn parse_args() -> Result<Args, String> {
         pod_decks,
         pod_random,
         b_given,
+        stop_bar,
+        stop_z,
+        stop_min_frac,
     })
 }
 
@@ -2015,6 +2043,34 @@ fn run_jobs(
             done += n;
         }
     }
+    // `--stop-bar`: any prefix of the queue must be a balanced sample, so
+    // the chunks go round-robin across archetypes. Seeds are per chunk, so
+    // a run that is not stopped plays the same games either way; plain
+    // runs keep the old order anyway (`--bench` stays byte-identical).
+    if args.stop_bar.is_some() {
+        assert!(args.paired, "--stop-bar reads the paired estimate; drop --unpaired");
+        let mut by_arch: Vec<std::collections::VecDeque<Job>> = Vec::new();
+        for job in jobs.drain(..) {
+            if by_arch.last().is_none_or(|q: &std::collections::VecDeque<Job>| q[0].arch != job.arch) {
+                by_arch.push(std::collections::VecDeque::new());
+            }
+            by_arch.last_mut().unwrap().push_back(job);
+        }
+        while by_arch.iter().any(|q| !q.is_empty()) {
+            for q in &mut by_arch {
+                if let Some(j) = q.pop_front() {
+                    jobs.push(j);
+                }
+            }
+        }
+    }
+    let n_arch = jobs.iter().map(|j| j.arch).collect::<std::collections::HashSet<_>>().len().max(1);
+    // Per-job results under `--stop-bar` (the report reads the finished
+    // prefix), and the flag that stops new chunks from starting.
+    type JobOut = (u32, u32, u32, Vec<i8>, Vec<f64>, SimCost);
+    let outs: Mutex<(Vec<Option<JobOut>>, usize)> = Mutex::new((jobs.iter().map(|_| None).collect(), 0));
+    let stopped = std::sync::atomic::AtomicBool::new(false);
+    let stop_note: Mutex<Option<String>> = Mutex::new(None);
 
     // A worker that finds an empty queue exits immediately, so `--threads N`
     // silently runs min(N, jobs) workers. That reads as "scaling flattens at
@@ -2057,6 +2113,7 @@ fn run_jobs(
             // Only `peer` is owned per worker; the rest is shared, so the
             // `move` closure has to capture references to it.
             let (jobs, next, cost, rows, aborted) = (&jobs, &next, &cost, &rows, &aborted);
+            let (outs, stopped, stop_note) = (&outs, &stopped, &stop_note);
             // A worker plays whole games, and resolution recurses through
             // `Effect` trees with debug-build frames big enough that the
             // 2 MB spawn default runs out on deep boards — this crashed a
@@ -2066,7 +2123,7 @@ fn run_jobs(
             builder
                 .spawn_scoped(s, move || {
                     loop {
-                        if aborted.load(Ordering::Relaxed) {
+                        if aborted.load(Ordering::Relaxed) || stopped.load(Ordering::Relaxed) {
                             break;
                         }
                         let i = next.fetch_add(1, Ordering::Relaxed);
@@ -2152,6 +2209,43 @@ fn run_jobs(
                             aborted.store(true, Ordering::Relaxed);
                             break;
                         }
+                        if let Some(bar) = args.stop_bar {
+                            let mut o = outs.lock().unwrap();
+                            let (results, prefix) = &mut *o;
+                            results[i] = Some((wins_a, wins_b, undecided, pairs, pair_luck, job_cost));
+                            let before = *prefix;
+                            while *prefix < results.len() && results[*prefix].is_some() {
+                                *prefix += 1;
+                            }
+                            // Look only when the prefix crosses a round
+                            // boundary: a handful of looks, not one a chunk.
+                            let looked = *prefix / n_arch > before / n_arch && *prefix < results.len();
+                            if looked
+                                && !stopped.load(Ordering::Relaxed)
+                                && (*prefix as f64) >= args.stop_min_frac * results.len() as f64
+                            {
+                                let all: Vec<i8> =
+                                    results[..*prefix].iter().flat_map(|r| r.as_ref().unwrap().3.iter().copied()).collect();
+                                if let Some(st) = paired_stat(&all)
+                                    && st.se > 0.0
+                                {
+                                    let z = (100.0 * st.p - bar) / (100.0 * st.se);
+                                    if z.abs() >= args.stop_z {
+                                        stopped.store(true, Ordering::Relaxed);
+                                        *stop_note.lock().unwrap() = Some(format!(
+                                            "early stop: {:.1}% after {} of {} chunks ({} pairs), z {:+.2} vs bar {bar} (|z| >= {})",
+                                            100.0 * st.p,
+                                            *prefix,
+                                            results.len(),
+                                            all.len(),
+                                            z,
+                                            args.stop_z
+                                        ));
+                                    }
+                                }
+                            }
+                            continue;
+                        }
                         *cost.lock().unwrap() += job_cost;
                         let mut rows = rows.lock().unwrap();
                         let row = &mut rows[job.arch];
@@ -2173,7 +2267,32 @@ fn run_jobs(
         }
     });
 
-    (cost.into_inner().unwrap(), rows.into_inner().unwrap())
+    let mut cost = cost.into_inner().unwrap();
+    let mut rows = rows.into_inner().unwrap();
+    if args.stop_bar.is_some() {
+        // The report is the finished prefix: chunks past the first gap are
+        // dropped, since fast games finish first and would bias it.
+        let (results, prefix) = outs.into_inner().unwrap();
+        let dropped = results[prefix..].iter().filter(|r| r.is_some()).count();
+        for (job, r) in jobs.iter().zip(results).take(prefix) {
+            let (wins_a, wins_b, undecided, pairs, pair_luck, job_cost) = r.expect("prefix chunk");
+            cost += job_cost;
+            let row = &mut rows[job.arch];
+            row.wins_a += wins_a;
+            row.wins_b += wins_b;
+            row.undecided += undecided;
+            row.pairs.extend(pairs);
+            row.pair_luck.extend(pair_luck);
+        }
+        if !quiet {
+            let note = stop_note.into_inner().unwrap().unwrap_or_else(|| {
+                format!("early stop: not triggered ({prefix} of {} chunks)", jobs.len())
+            });
+            println!("{note}; {dropped} finished chunk(s) past the prefix dropped");
+            eprintln!("{note}");
+        }
+    }
+    (cost, rows)
 }
 
 /// FNV-1a over the field both builds must agree on before a single game is

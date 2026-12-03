@@ -117,6 +117,8 @@ pub struct PlayModel {
     emb: Embedding,
     obj: Linear,
     attn: Option<AttnLayer>,
+    /// `CRAB_ATTN_LAYERS` - 1 further attention layers (screening only).
+    attn_more: Vec<AttnLayer>,
     tstack: Option<TStackLayer>,
     trunk1: Linear,
     trunk2: Linear,
@@ -187,6 +189,27 @@ struct TBlockLayer {
     ffn2: Linear,
 }
 
+/// Screening-only architecture knobs (2026-12-02 x20 harness), read once
+/// from the environment so no config or file format changes until one
+/// wins: `CRAB_ATTN_LAYERS=N` stacks N - 1 more tagged-attention layers
+/// (`attn{i}.*`) after the first, `CRAB_ATTN_HEADS=N` sets their head count
+/// (default the engine's [`ATTN_HEADS`]), `CRAB_ATTN_BF16=1` runs the score
+/// and context matmuls in bf16. They act only on the row-packed path, and
+/// the engine cannot load a net trained with the first two.
+fn screen_knob(name: &str) -> Option<usize> {
+    std::env::var(name).ok().and_then(|v| v.parse().ok())
+}
+
+fn attn_heads() -> usize {
+    static H: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *H.get_or_init(|| screen_knob("CRAB_ATTN_HEADS").unwrap_or(ATTN_HEADS))
+}
+
+fn attn_bf16() -> bool {
+    static B: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *B.get_or_init(|| std::env::var_os("CRAB_ATTN_BF16").is_some())
+}
+
 pub fn build_model(cfg: &NetConfig, vb: VarBuilder) -> CResult<PlayModel> {
     assert!(
         !(cfg.attn && cfg.blocks > 0),
@@ -206,6 +229,23 @@ pub fn build_model(cfg: &NetConfig, vb: VarBuilder) -> CResult<PlayModel> {
             })
         } else {
             None
+        },
+        attn_more: if cfg.attn {
+            let d = cfg.obj_hidden;
+            (1..screen_knob("CRAB_ATTN_LAYERS").unwrap_or(1).max(1))
+                .map(|i| {
+                    let v = vb.pp(format!("attn{i}"));
+                    Ok(AttnLayer {
+                        group: embedding(NUM_GROUPS, d, v.pp("group"))?,
+                        q: linear(d, d, v.pp("q"))?,
+                        k: linear(d, d, v.pp("k"))?,
+                        v: linear(d, d, v.pp("v"))?,
+                        o: linear(d, d, v.pp("o"))?,
+                    })
+                })
+                .collect::<CResult<Vec<_>>>()?
+        } else {
+            Vec::new()
         },
         tstack: if cfg.blocks > 0 {
             let d = cfg.obj_hidden;
@@ -286,6 +326,92 @@ pub struct Batch {
     pub life: Tensor,   // [B, 1]
     pub len_t: Tensor,  // [B, 1]
     pub aux: Tensor,    // [B, AUX_FEATS]
+    /// The row-packed layout ([`PackedRows`]); when set, the per-group
+    /// `ids` / `feats` / `mask` are empty.
+    packed: Option<PackedRows>,
+}
+
+/// One sequence a row (2026-12-01): a row's objects, every group in order,
+/// padded once to the batch's widest row total, instead of each group padded
+/// to its own widest row. Attention is permutation-equivariant and pooling
+/// stays per group through `member`, so the trunk computes the same numbers.
+/// On the FRA r88 holdout at batch 256: 72.8 slots a row instead of 111.6, and
+/// attention work at 3.3x the real objects' instead of 7.75x
+/// (`--bench-learner`'s padding census).
+struct PackedRows {
+    ids: Tensor,     // [B, L] u32
+    feats: Tensor,   // [B, L, OBJ_FEATS]
+    mask: Tensor,    // [B, L, 1]
+    member: Tensor,  // [B, NUM_GROUPS, L]: 1 where slot l holds group g's object
+    tag_hot: Tensor, // [B * L, NUM_GROUPS]: the same membership, slot-major
+}
+
+fn pack_rows(states: &[&EncodedState], dev: &Device) -> CResult<(PackedRows, Tensor)> {
+    let b = states.len();
+    let l = states
+        .iter()
+        .map(|s| (0..NUM_GROUPS).map(|g| s.group_len(g)).sum::<usize>())
+        .max()
+        .unwrap_or(0)
+        .max(1);
+    let mut ids = vec![0u32; b * l];
+    let mut feats = vec![0f32; b * l * OBJ_FEATS];
+    let mut mask = vec![0f32; b * l];
+    let mut member = vec![0f32; b * NUM_GROUPS * l];
+    let mut tag_hot = vec![0f32; b * l * NUM_GROUPS];
+    let mut global = vec![0f32; b * GLOBAL_FEATS];
+    for (ri, s) in states.iter().enumerate() {
+        let mut slot = 0;
+        for g in 0..NUM_GROUPS {
+            for o in s.group(g) {
+                let at = ri * l + slot;
+                ids[at] = o.card as u32;
+                feats[at * OBJ_FEATS..][..OBJ_FEATS].copy_from_slice(&o.feats);
+                mask[at] = 1.0;
+                member[(ri * NUM_GROUPS + g) * l + slot] = 1.0;
+                tag_hot[at * NUM_GROUPS + g] = 1.0;
+                slot += 1;
+            }
+        }
+        global[ri * GLOBAL_FEATS..][..GLOBAL_FEATS].copy_from_slice(&s.global);
+    }
+    Ok((
+        PackedRows {
+            ids: Tensor::from_vec(ids, (b, l), dev)?,
+            feats: Tensor::from_vec(feats, (b, l, OBJ_FEATS), dev)?,
+            mask: Tensor::from_vec(mask, (b, l, 1), dev)?,
+            member: Tensor::from_vec(member, (b, NUM_GROUPS, l), dev)?,
+            tag_hot: Tensor::from_vec(tag_hot, (b * l, NUM_GROUPS), dev)?,
+        },
+        Tensor::from_vec(global, (b, GLOBAL_FEATS), dev)?,
+    ))
+}
+
+/// [`make_batch_with_targets`] in the row-packed layout ([`PackedRows`]).
+/// Only for a model whose trunk takes it ([`PlayModel::packs`]).
+pub fn make_packed_batch_with_targets(rows: &[(&TrainRow, f32)], dev: &Device) -> CResult<Batch> {
+    let b = rows.len();
+    let states: Vec<&EncodedState> = rows.iter().map(|(r, _)| &r.state).collect();
+    let (packed, global) = pack_rows(&states, dev)?;
+    let (mut win, mut life, mut len_t) = (vec![0f32; b], vec![0f32; b], vec![0f32; b]);
+    let mut aux = vec![0f32; b * AUX_FEATS];
+    for (ri, (row, target)) in rows.iter().enumerate() {
+        win[ri] = *target;
+        life[ri] = row.life_diff;
+        len_t[ri] = row.game_len;
+        aux[ri * AUX_FEATS..][..AUX_FEATS].copy_from_slice(&row.aux);
+    }
+    Ok(Batch {
+        ids: Vec::new(),
+        feats: Vec::new(),
+        mask: Vec::new(),
+        global,
+        win: Tensor::from_vec(win, (b, 1), dev)?,
+        life: Tensor::from_vec(life, (b, 1), dev)?,
+        len_t: Tensor::from_vec(len_t, (b, 1), dev)?,
+        aux: Tensor::from_vec(aux, (b, AUX_FEATS), dev)?,
+        packed: Some(packed),
+    })
 }
 
 /// [`make_batch_with_targets`] fitting each row's own game result — the
@@ -318,6 +444,7 @@ pub fn make_batch_with_targets(rows: &[(&TrainRow, f32)], dev: &Device) -> CResu
         life: Tensor::from_vec(life, (b, 1), dev)?,
         len_t: Tensor::from_vec(len_t, (b, 1), dev)?,
         aux: Tensor::from_vec(aux, (b, AUX_FEATS), dev)?,
+        packed: None,
     })
 }
 
@@ -385,6 +512,7 @@ impl PackedHost {
             life: Tensor::zeros((b, 1), DType::F32, dev)?,
             len_t: Tensor::zeros((b, 1), DType::F32, dev)?,
             aux: Tensor::zeros((b, AUX_FEATS), DType::F32, dev)?,
+            packed: None,
         })
     }
 }
@@ -414,10 +542,178 @@ pub fn make_state_batch(states: &[&EncodedState], dev: &Device) -> CResult<Batch
         life: Tensor::zeros((b, 1), DType::F32, dev)?,
         len_t: Tensor::zeros((b, 1), DType::F32, dev)?,
         aux: Tensor::zeros((b, AUX_FEATS), DType::F32, dev)?,
+        packed: None,
     })
 }
 
+/// An embedding lookup whose backward is a matmul.
+///
+/// candle 0.11's `Embedding::forward` is `index_select`, whose backward is
+/// `index_add`. That CUDA kernel parallelises only over the embedding width
+/// and loops over every id serially, so the card table's gradient (width
+/// 32) ran on 32 GPU threads, and a learner step was linear in batch size
+/// (25.5 / 50.1 / 111.6 ms at batch 256 / 512 / 1024, 2026-12-01,
+/// `--bench-learner`). A one-hot `[J, V] x [V, E]` matmul gives the same
+/// forward bit for bit (one product of 1.0, the rest 0.0) and a parallel
+/// backward. The one-hot is a `scatter` into zeros, whose kernel runs in
+/// parallel over the ids (a `broadcast_eq` + cast over `[J, V]` cost 17 % of
+/// the step). Only inside a [`TrainScope`]: inference has no backward, and
+/// `index_select` is the cheaper forward there. `CRAB_EMB_INDEX=1`
+/// restores `index_select` everywhere for an A/B.
+fn embed(emb: &Embedding, ids: &Tensor) -> CResult<Tensor> {
+    static INDEX: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !TRAINING.with(std::cell::Cell::get)
+        || *INDEX.get_or_init(|| std::env::var_os("CRAB_EMB_INDEX").is_some())
+    {
+        return emb.forward(ids);
+    }
+    let w = emb.embeddings(); // [V, E]
+    let (v, e) = w.dims2()?;
+    let mut shape = ids.dims().to_vec();
+    let idx = ids.flatten_all()?.to_dtype(DType::U32)?.unsqueeze(1)?; // [J, 1]
+    let j = idx.dim(0)?;
+    let ones = Tensor::ones((j, 1), w.dtype(), ids.device())?;
+    let onehot = Tensor::zeros((j, v), w.dtype(), ids.device())?;
+    onehot.scatter_set(&idx, &ones, 1)?; // [J, V]
+    shape.push(e);
+    onehot.matmul(w)?.reshape(shape)
+}
+
+thread_local! {
+    /// Set while a gradient step runs on this thread (see [`TrainScope`]);
+    /// picks the training-shaped forward of [`embed`].
+    static TRAINING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Marks a gradient step for [`embed`]'s training-shaped forward. A path
+/// left unmarked still trains correctly (through `index_select`), only
+/// slower. Never gate a gradient on this flag: see [`softmax_attn`].
+struct TrainScope(bool);
+
+impl TrainScope {
+    fn enter() -> TrainScope {
+        TrainScope(TRAINING.with(|t| t.replace(true)))
+    }
+}
+
+impl Drop for TrainScope {
+    fn drop(&mut self) {
+        let prev = self.0;
+        TRAINING.with(|t| t.set(prev));
+    }
+}
+
+/// Attention softmax over the last dim: candle's fused kernel forward, plus
+/// the analytic backward `y * (g - sum(g * y))` attached by [`SoftmaxBwd`].
+///
+/// The composed `candle_nn::ops::softmax` (max, sub, exp, sum, div, each
+/// with its own autograd backward) made about a dozen full passes over the
+/// `[B, H, N, N]` scores, the step's largest tensor (2026-12-01 CUPTI
+/// trace). The fused `softmax_last_dim` has no backward of its own, which is
+/// why the composed op was used (attn q/k got no gradient, 2026-11-23).
+/// `CRAB_SOFTMAX_COMPOSED=1` restores the composed op.
+fn softmax_attn(scores: &Tensor) -> CResult<Tensor> {
+    static COMPOSED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *COMPOSED.get_or_init(|| std::env::var_os("CRAB_SOFTMAX_COMPOSED").is_some()) {
+        return candle_nn::ops::softmax(scores, candle_core::D::Minus1);
+    }
+    // Always attached, inference included: a forward run outside a
+    // `TrainScope` (a test, a new training path) must still get the
+    // gradient. Skipping the attach there detached q/k once already.
+    let scores = scores.contiguous()?;
+    let y = candle_nn::ops::softmax_last_dim(&scores)?;
+    scores.apply_op2(&y, SoftmaxBwd)
+}
+
+/// Returns its second argument (the fused softmax output) unchanged and
+/// sends the softmax gradient to its first (the scores).
+struct SoftmaxBwd;
+
+impl candle_core::CustomOp2 for SoftmaxBwd {
+    fn name(&self) -> &'static str {
+        "softmax-bwd"
+    }
+
+    fn cpu_fwd(
+        &self,
+        _s: &candle_core::CpuStorage,
+        _ls: &candle_core::Layout,
+        y: &candle_core::CpuStorage,
+        ly: &candle_core::Layout,
+    ) -> CResult<(candle_core::CpuStorage, candle_core::Shape)> {
+        use candle_core::backend::BackendStorage;
+        Ok((y.try_clone(ly)?, ly.shape().clone()))
+    }
+
+    #[cfg(feature = "cuda")]
+    fn cuda_fwd(
+        &self,
+        _s: &candle_core::CudaStorage,
+        _ls: &candle_core::Layout,
+        y: &candle_core::CudaStorage,
+        ly: &candle_core::Layout,
+    ) -> CResult<(candle_core::CudaStorage, candle_core::Shape)> {
+        use candle_core::backend::BackendStorage;
+        Ok((y.try_clone(ly)?, ly.shape().clone()))
+    }
+
+    fn bwd(
+        &self,
+        _s: &Tensor,
+        _y: &Tensor,
+        res: &Tensor,
+        g: &Tensor,
+    ) -> CResult<(Option<Tensor>, Option<Tensor>)> {
+        let gy = (g * res)?;
+        let dot = gy.sum_keepdim(candle_core::D::Minus1)?;
+        Ok((Some((gy - res.broadcast_mul(&dot)?)?), None))
+    }
+}
+
+/// One group's learned tag broadcast over its `[B, N, D]` objects: the
+/// same sum as embedding a `[B, N]` tensor full of `g`, without the
+/// serial `index_add` backward (see [`embed`]).
+fn add_group_tag(h: &Tensor, group: &Embedding, g: usize) -> CResult<Tensor> {
+    h.broadcast_add(&group.embeddings().narrow(0, g, 1)?)
+}
+
 impl AttnLayer {
+    /// [`apply`](Self::apply) over the row-packed layout: one `[B, L, D]`
+    /// sequence, the group tag from each slot's membership, padding keys
+    /// masked. Padding slots get no tag; their outputs are never pooled.
+    fn apply_packed(&self, h: &Tensor, p: &PackedRows) -> CResult<Tensor> {
+        let (b, n, d) = h.dims3()?;
+        let tag = p.tag_hot.matmul(self.group.embeddings())?.reshape((b, n, d))?;
+        let x = (h + tag)?;
+        let heads = attn_heads();
+        let hd = d / heads;
+        let scale = 1.0 / (hd as f64).sqrt();
+        let split = |t: Tensor| -> CResult<Tensor> {
+            t.reshape((b, n, heads, hd))?.transpose(1, 2)?.contiguous()
+        };
+        let q = split(self.q.forward(&x)?)?;
+        let k = split(self.k.forward(&x)?)?;
+        let v = split(self.v.forward(&x)?)?;
+        let half = attn_bf16() && h.device().is_cuda();
+        let (q, k, v) = if half {
+            (q.to_dtype(DType::BF16)?, k.to_dtype(DType::BF16)?, v.to_dtype(DType::BF16)?)
+        } else {
+            (q, k, v)
+        };
+        let scores = q.matmul(&k.transpose(2, 3)?)?;
+        let scores = if half { scores.to_dtype(DType::F32)? } else { scores };
+        let scores = (scores * scale)?;
+        let keybias = ((p.mask.reshape((b, 1, 1, n))? - 1.0)? * 1e9)?;
+        let attn = softmax_attn(&scores.broadcast_add(&keybias)?)?;
+        let ctx = if half {
+            attn.to_dtype(DType::BF16)?.matmul(&v)?.to_dtype(DType::F32)?
+        } else {
+            attn.matmul(&v)?
+        };
+        let ctx = ctx.transpose(1, 2)?.contiguous()?.reshape((b, n, d))?;
+        h.add(&self.o.forward(&ctx)?)?.relu()
+    }
+
     /// Self-attention over every object in every group at once, returned
     /// split back into the same per-group shapes.
     ///
@@ -427,15 +723,13 @@ impl AttnLayer {
     /// positionally survives the concatenation.
     fn apply(&self, hs: &[Tensor], mask: &[Tensor]) -> CResult<Vec<Tensor>> {
         let (b, _, d) = hs[0].dims3()?;
-        let dev = hs[0].device();
         let sizes: Vec<usize> = hs.iter().map(|h| h.dim(1).unwrap()).collect();
 
         // Tag each group's objects with its learned group embedding, then
         // concatenate along the object axis.
         let mut tagged: Vec<Tensor> = Vec::with_capacity(hs.len());
-        for (g, (h, n)) in hs.iter().zip(&sizes).enumerate() {
-            let ids = Tensor::full(g as u32, (b, *n), dev)?;
-            tagged.push(h.add(&self.group.forward(&ids)?)?);
+        for (g, h) in hs.iter().enumerate() {
+            tagged.push(add_group_tag(h, &self.group, g)?);
         }
         let refs: Vec<&Tensor> = tagged.iter().collect();
         let x = Tensor::cat(&refs, 1)?; // [B,N,D]
@@ -462,7 +756,7 @@ impl AttnLayer {
         // Composed softmax, never `softmax_last_dim`: candle 0.11's fused op
         // is `apply_op1_no_bwd`, so its output is detached and q/k never saw
         // a gradient (the champion's attn.q/k were still at init, 2026-11-23).
-        let attn = candle_nn::ops::softmax(&scores, candle_core::D::Minus1)?;
+        let attn = softmax_attn(&scores)?;
         let ctx = attn
             .matmul(&v)? // [B,H,N,hd]
             .transpose(1, 2)?
@@ -528,7 +822,7 @@ impl TBlockLayer {
         let k = split(self.k.forward(&xn)?)?;
         let v = split(self.v.forward(&xn)?)?;
         let scores = (q.matmul(&k.transpose(2, 3)?)? * scale)?.broadcast_add(keybias)?;
-        let attn = candle_nn::ops::softmax(&scores, candle_core::D::Minus1)?;
+        let attn = softmax_attn(&scores)?;
         let ctx = attn.matmul(&v)?.transpose(1, 2)?.contiguous()?.reshape((b, n, d))?;
         let x = x.add(&self.o.forward(&ctx)?)?;
         let xn = ln_with_grad(&self.ln2, &x)?;
@@ -544,14 +838,12 @@ impl TStackLayer {
     /// pooling masks out, which the engine (no padding at all) never sees.
     fn apply(&self, hs: &[Tensor], mask: &[Tensor]) -> CResult<Vec<Tensor>> {
         let b = hs[0].dim(0)?;
-        let dev = hs[0].device();
         let sizes: Vec<usize> = hs.iter().map(|h| h.dim(1).unwrap()).collect();
 
         // Group tag into the residual stream, once, at stack entry.
         let mut tagged: Vec<Tensor> = Vec::with_capacity(hs.len());
-        for (g, (h, n)) in hs.iter().zip(&sizes).enumerate() {
-            let ids = Tensor::full(g as u32, (b, *n), dev)?;
-            tagged.push(h.add(&self.group.forward(&ids)?)?);
+        for (g, h) in hs.iter().enumerate() {
+            tagged.push(add_group_tag(h, &self.group, g)?);
         }
         let refs: Vec<&Tensor> = tagged.iter().collect();
         let mut x = Tensor::cat(&refs, 1)?; // [B,N,D]
@@ -695,17 +987,61 @@ impl PlayModel {
     /// The shared trunk: per-object encode, optional interaction, pool,
     /// two relu layers. Every head reads the returned `[B, h2]`.
     fn trunk_out(&self, batch: &Batch) -> CResult<Tensor> {
+        if let Some(p) = &batch.packed {
+            return self.trunk_packed(p, &batch.global);
+        }
         Ok(self.trunk_parts(batch)?.0)
+    }
+
+    /// Whether this trunk takes the row-packed layout ([`PackedRows`]):
+    /// everything but the transformer stack. `CRAB_PACKED_OFF=1` turns it
+    /// off for an A/B.
+    pub fn packs(&self) -> bool {
+        static OFF: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        self.tstack.is_none() && !*OFF.get_or_init(|| std::env::var_os("CRAB_PACKED_OFF").is_some())
+    }
+
+    /// [`trunk_parts`](Self::trunk_parts)' value on the row-packed layout.
+    /// Pooling is per group through the membership matrix: the means are
+    /// one batched matmul, the maxima a masked max over the slots.
+    fn trunk_packed(&self, p: &PackedRows, global: &Tensor) -> CResult<Tensor> {
+        assert!(self.tstack.is_none(), "the transformer stack takes the per-group layout");
+        let e = embed(&self.emb, &p.ids)?; // [B,L,E]
+        let x = Tensor::cat(&[&e, &p.feats], 2)?;
+        let mut h = self.obj.forward(&x)?.relu()?; // [B,L,H]
+        if let Some(a) = &self.attn {
+            h = a.apply_packed(&h, p)?;
+            for more in &self.attn_more {
+                h = more.apply_packed(&h, p)?;
+            }
+        }
+        let hm = h.broadcast_mul(&p.mask)?;
+        let count = p.member.sum_keepdim(2)?; // [B,G,1]
+        let mean = p.member.matmul(&hm)?.broadcast_div(&count.maximum(1f64)?)?; // [B,G,H]
+        let sink = p.member.affine(1e9, -1e9)?.unsqueeze(3)?; // [B,G,L,1]
+        let mx = hm.unsqueeze(1)?.broadcast_add(&sink)?.max(2)?; // [B,G,H]
+        let mx = mx.broadcast_mul(&count.minimum(1f64)?)?;
+        let mut pooled: Vec<Tensor> = Vec::with_capacity(2 * NUM_GROUPS + 1);
+        for g in 0..NUM_GROUPS {
+            pooled.push(mean.narrow(1, g, 1)?.squeeze(1)?);
+            pooled.push(mx.narrow(1, g, 1)?.squeeze(1)?);
+        }
+        pooled.push(global.clone());
+        let refs: Vec<&Tensor> = pooled.iter().collect();
+        let t = Tensor::cat(&refs, 1)?;
+        let t1 = self.trunk1.forward(&t)?.relu()?;
+        self.trunk2.forward(&t1)?.relu()
     }
 
     /// The trunk's output and the per-group object embeddings it pooled
     /// (`[B, N_g, H]` each, padding rows included) — the action head's
     /// input.
     fn trunk_parts(&self, batch: &Batch) -> CResult<(Tensor, Vec<Tensor>)> {
+        assert!(batch.packed.is_none(), "a row-packed batch has no per-group layout");
         // Per-object hidden states, one tensor per group.
         let mut hs: Vec<Tensor> = Vec::with_capacity(NUM_GROUPS);
         for g in 0..NUM_GROUPS {
-            let e = self.emb.forward(&batch.ids[g])?; // [B,N,E]
+            let e = embed(&self.emb, &batch.ids[g])?; // [B,N,E]
             let x = Tensor::cat(&[&e, &batch.feats[g]], 2)?;
             hs.push(self.obj.forward(&x)?.relu()?); // [B,N,H]
         }
@@ -763,7 +1099,7 @@ impl PlayModel {
             let flat = cat.reshape((b * n, h))?;
             let flat = Tensor::cat(&[&flat, &Tensor::zeros((1, h), flat.dtype(), flat.device())?], 0)?;
             let x = flat.index_select(&g.obj, 0)?; // [M, H]
-            let p = a.obj.forward(&x)?.add(&a.role.forward(&g.role)?)?.relu()?; // [M, A]
+            let p = a.obj.forward(&x)?.add(&embed(&a.role, &g.role)?)?.relu()?; // [M, A]
             let acc = Tensor::zeros((b * k, ACTION_WIDTH), p.dtype(), p.device())?.index_add(&g.slot, &p, 0)?;
             base.add(&acc)?.relu()?
         } else {
@@ -774,7 +1110,7 @@ impl PlayModel {
     }
 
     fn ctx_base(&self, a: &ActionModel, t2: &Tensor, kinds: &Tensor) -> CResult<Tensor> {
-        a.ctx.forward(t2)?.add(&a.kind.forward(kinds)?)
+        a.ctx.forward(t2)?.add(&embed(&a.kind, kinds)?)
     }
 }
 
@@ -924,6 +1260,12 @@ pub struct Trainer {
     /// slot, instead of its untouched N(0, 1) init (2026-11-23 audit: the
     /// SOS champion's 2,109 cube rows were confident random pseudo-cards).
     seen_cards: Option<Vec<bool>>,
+    /// `(decay, [(param, average)])`: an exponential moving average of the
+    /// weights, updated after every value step (`enable_ema`). Swapped in
+    /// for evaluation and export with [`Trainer::swap_ema`].
+    ema: Option<(f64, Vec<(candle_core::Var, candle_core::Var)>)>,
+    /// Win-target label smoothing ε: targets become `t (1 - ε) + ε / 2`.
+    label_smooth: f32,
 }
 
 /// The seed every trainer device is initialised under (`set_init_seed`);
@@ -942,6 +1284,12 @@ pub fn set_init_seed(seed: u64) {
 /// seeded from [`set_init_seed`].
 fn train_device() -> CResult<Device> {
     let dev = Device::cuda_if_available(0)?;
+    // `CRAB_TF32=1`: f32 matmuls on the tensor cores (TF32, 10-bit
+    // mantissa). Off by default; a speed lever under measurement
+    // (2026-12-01), not an adopted recipe.
+    if dev.is_cuda() && std::env::var_os("CRAB_TF32").is_some() {
+        candle_core::cuda::set_gemm_reduced_precision_f32(true);
+    }
     let seed = INIT_SEED.load(std::sync::atomic::Ordering::Relaxed);
     if seed != u64::MAX && dev.is_cuda() {
         dev.set_seed(seed)?;
@@ -952,14 +1300,119 @@ fn train_device() -> CResult<Device> {
 /// The trainer's optimizer: plain AdamW (the historical default) or the
 /// Muon hybrid. Each variant remembers its construction-time base lr so
 /// a schedule can scale it multiplicatively.
+/// AdamW as one CUDA kernel per parameter tensor (2026-12-02, x20 item 15):
+/// candle's step is ~13 tensor ops per parameter (each a launch and a
+/// temporary), ~1,400 launches a learner step on the value net. Same update
+/// as `candle_nn::AdamW::step`, computed in f32 per element. The moments
+/// live here, so the candle optimizer it sits beside only supplies
+/// hyper-parameters. CUDA only; `CRAB_FUSED_ADAMW_OFF=1` keeps candle's.
+#[cfg_attr(not(feature = "cuda"), allow(dead_code))]
+struct FusedAdam {
+    vars: Vec<(candle_core::Var, Tensor, Tensor)>,
+    t: i32,
+}
+
+#[cfg(feature = "cuda")]
+const FUSED_ADAMW_SRC: &str = r#"
+extern "C" __global__ void crab_adamw(float* p, float* m, float* v, const float* g,
+        unsigned int n, float lr, float b1, float b2, float eps, float decay,
+        float scale_m, float scale_v) {
+    for (unsigned int i = blockIdx.x * blockDim.x + threadIdx.x; i < n; i += blockDim.x * gridDim.x) {
+        float gi = g[i];
+        float mi = m[i] * b1 + gi * (1.0f - b1);
+        float vi = v[i] * b2 + (gi * gi) * (1.0f - b2);
+        m[i] = mi;
+        v[i] = vi;
+        float adj = (mi * scale_m) / (sqrtf(vi * scale_v) + eps);
+        p[i] = p[i] * decay - adj * lr;
+    }
+}
+"#;
+
+impl FusedAdam {
+    fn new(vars: Vec<candle_core::Var>) -> Option<FusedAdam> {
+        if std::env::var_os("CRAB_FUSED_ADAMW_OFF").is_some() {
+            return None;
+        }
+        if !cfg!(feature = "cuda") || vars.first().is_none_or(|v| !v.device().is_cuda()) {
+            return None;
+        }
+        if vars.iter().any(|v| v.dtype() != DType::F32 || !v.is_contiguous()) {
+            return None;
+        }
+        let vars = vars
+            .into_iter()
+            .map(|v| {
+                let m = v.zeros_like().ok()?;
+                let z = v.zeros_like().ok()?;
+                Some((v, m, z))
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(FusedAdam { vars, t: 0 })
+    }
+
+    #[cfg(feature = "cuda")]
+    fn step(&mut self, grads: &candle_core::backprop::GradStore, p: &ParamsAdamW) -> CResult<()> {
+        use candle_core::Storage;
+        use candle_core::cuda_backend::cudarc::driver::{LaunchConfig, PushKernelArg};
+        use candle_core::cuda_backend::cudarc::nvrtc;
+        static PTX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        let ptx = PTX.get_or_init(|| nvrtc::compile_ptx(FUSED_ADAMW_SRC).expect("compile crab_adamw").to_src());
+        self.t += 1;
+        let scale_m = (1.0 / (1.0 - p.beta1.powi(self.t))) as f32;
+        let scale_v = (1.0 / (1.0 - p.beta2.powi(self.t))) as f32;
+        let decay = (1.0 - p.lr * p.weight_decay) as f32;
+        for (theta, m, v) in &self.vars {
+            let Some(g) = grads.get(theta) else { continue };
+            let g = g.contiguous()?;
+            let Device::Cuda(dev) = theta.device() else { unreachable!("FusedAdam is CUDA-only") };
+            let func = dev.get_or_load_custom_func("crab_adamw", "crab_adamw", ptx)?;
+            let n = theta.elem_count();
+            let (ps, pl) = theta.storage_and_layout();
+            let (ms, ml) = m.storage_and_layout();
+            let (vs, vl) = v.storage_and_layout();
+            let (gs, gl) = g.storage_and_layout();
+            let (Storage::Cuda(ps), Storage::Cuda(ms), Storage::Cuda(vs), Storage::Cuda(gs)) = (&*ps, &*ms, &*vs, &*gs) else {
+                unreachable!("FusedAdam holds CUDA tensors")
+            };
+            fn at<'a>(
+                s: &'a candle_core::CudaStorage,
+                l: &candle_core::Layout,
+                n: usize,
+            ) -> CResult<candle_core::cuda_backend::cudarc::driver::CudaView<'a, f32>> {
+                let sl = s.as_cuda_slice::<f32>()?;
+                Ok(sl.slice(l.start_offset()..l.start_offset() + n))
+            }
+            let (pv, mv, vv, gv) = (at(ps, pl, n)?, at(ms, ml, n)?, at(vs, vl, n)?, at(gs, gl, n)?);
+            let n32 = n as u32;
+            let (lr, b1, b2, eps) = (p.lr as f32, p.beta1 as f32, p.beta2 as f32, p.eps as f32);
+            let mut b = func.builder();
+            b.arg(&pv).arg(&mv).arg(&vv).arg(&gv).arg(&n32).arg(&lr).arg(&b1).arg(&b2).arg(&eps).arg(&decay).arg(&scale_m).arg(&scale_v);
+            // SAFETY: the kernel's signature matches the 12 arguments above, and
+            // each buffer holds at least `n` f32s from its layout's offset.
+            unsafe { b.launch(LaunchConfig::for_num_elems(n32)) }.map_err(|e| candle_core::Error::Msg(format!("crab_adamw: {e}")))?;
+        }
+        Ok(())
+    }
+
+    #[cfg(not(feature = "cuda"))]
+    fn step(&mut self, _grads: &candle_core::backprop::GradStore, _p: &ParamsAdamW) -> CResult<()> {
+        unreachable!("FusedAdam is only built with the cuda feature")
+    }
+}
+
 enum Opt {
-    AdamW { o: AdamW, base_lr: f64 },
+    AdamW { o: AdamW, base_lr: f64, fused: Option<FusedAdam> },
     Muon(MuonOpt),
 }
 
 impl Opt {
     fn backward_step(&mut self, loss: &Tensor) -> CResult<()> {
         match self {
+            Opt::AdamW { o, fused: Some(f), .. } => {
+                let grads = loss.backward()?;
+                f.step(&grads, o.params())
+            }
             Opt::AdamW { o, .. } => o.backward_step(loss),
             Opt::Muon(o) => {
                 let grads = loss.backward()?;
@@ -974,7 +1427,7 @@ impl Opt {
     /// coherently.
     fn set_lr_factor(&mut self, factor: f64) {
         match self {
-            Opt::AdamW { o, base_lr } => o.set_learning_rate(*base_lr * factor),
+            Opt::AdamW { o, base_lr, .. } => o.set_learning_rate(*base_lr * factor),
             Opt::Muon(m) => {
                 m.lr = m.base_lr * factor;
                 m.adamw.set_learning_rate(m.base_adamw_lr * factor);
@@ -1452,7 +1905,8 @@ impl Trainer {
         let vb = VarBuilder::from_varmap(&varmap, DType::F32, &dev);
         let model = build_model(cfg, vb)?;
         let opt = AdamW::new(varmap.all_vars(), ParamsAdamW { lr, ..Default::default() })?;
-        Ok(Trainer { varmap, model, bce: false, opt: Opt::AdamW { o: opt, base_lr: lr }, dev, seen_cards: None })
+        let fused = FusedAdam::new(varmap.all_vars());
+        Ok(Trainer { varmap, model, bce: false, opt: Opt::AdamW { o: opt, base_lr: lr, fused }, dev, seen_cards: None, ema: None, label_smooth: 0.0 })
     }
 
     /// [`new`](Self::new) with the Muon hybrid optimizer. Routing: a 2-D
@@ -1490,7 +1944,60 @@ impl Trainer {
             base_lr: p.lr,
             base_adamw_lr: p.adamw_lr,
         };
-        Ok(Trainer { varmap, model, bce: false, opt: Opt::Muon(opt), dev, seen_cards: None })
+        Ok(Trainer { varmap, model, bce: false, opt: Opt::Muon(opt), dev, seen_cards: None, ema: None, label_smooth: 0.0 })
+    }
+
+    /// Keep an exponential moving average of every weight (decay `d` a
+    /// step) for evaluation and export (2026-12-02 x20).
+    pub fn enable_ema(&mut self, d: f64) -> CResult<()> {
+        let pairs = self
+            .varmap
+            .all_vars()
+            .into_iter()
+            .map(|v| {
+                let avg = candle_core::Var::from_tensor(&v.as_tensor().copy()?)?;
+                Ok((v, avg))
+            })
+            .collect::<CResult<Vec<_>>>()?;
+        self.ema = Some((d, pairs));
+        Ok(())
+    }
+
+    fn update_ema(&self) -> CResult<()> {
+        if let Some((d, pairs)) = &self.ema {
+            for (w, avg) in pairs {
+                let next = (avg.as_tensor().affine(*d, 0.0)? + w.as_tensor().affine(1.0 - *d, 0.0)?)?;
+                avg.set(&next)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Exchange the live weights with their moving average (a no-op
+    /// without `enable_ema`); call twice to restore.
+    pub fn swap_ema(&self) -> CResult<()> {
+        if let Some((_, pairs)) = &self.ema {
+            for (w, avg) in pairs {
+                let live = w.as_tensor().copy()?;
+                w.set(avg.as_tensor())?;
+                avg.set(&live)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// AdamW weight decay (candle's default 0.01); AdamW runs only.
+    pub fn set_weight_decay(&mut self, wd: f64) {
+        if let Opt::AdamW { o, .. } = &mut self.opt {
+            let mut p = o.params().clone();
+            p.weight_decay = wd;
+            o.set_params(p);
+        }
+    }
+
+    /// See the `label_smooth` field.
+    pub fn set_label_smooth(&mut self, eps: f32) {
+        self.label_smooth = eps;
     }
 
     /// Drive an lr schedule: scale all optimizer lrs to `factor` × base.
@@ -1546,8 +2053,21 @@ impl Trainer {
     /// [`train_step`](Self::train_step) fitting supplied win targets — the
     /// λ-return path (see [`SampleWindow::relabel_lambda`]).
     pub fn train_step_with_targets(&mut self, rows: &[(&TrainRow, f32)]) -> CResult<LossParts> {
+        let _training = TrainScope::enter();
         self.mark_seen(rows.iter().map(|(r, _)| *r));
-        let batch = make_batch_with_targets(rows, &self.dev)?;
+        let smoothed: Vec<(&TrainRow, f32)>;
+        let rows = if self.label_smooth > 0.0 {
+            let e = self.label_smooth;
+            smoothed = rows.iter().map(|(r, t)| (*r, t * (1.0 - e) + 0.5 * e)).collect();
+            &smoothed[..]
+        } else {
+            rows
+        };
+        let batch = if self.model.packs() {
+            make_packed_batch_with_targets(rows, &self.dev)?
+        } else {
+            make_batch_with_targets(rows, &self.dev)?
+        };
         let (win, life, len_p, aux_p, opp_p) = self.model.forward_train(&batch)?;
         let loss_win = if self.bce {
             binary_cross_entropy(&win, &batch.win)?
@@ -1559,15 +2079,18 @@ impl Trainer {
         let mut loss = loss_win
             .add(&loss_life.affine(AUX_WEIGHT, 0.0)?)?
             .add(&loss_len.affine(AUX_WEIGHT, 0.0)?)?;
-        let mut aux_mse = 0.0;
+        // Every loss is read back in one transfer after the step: each
+        // `to_scalar` is a device sync, and two of them sat mid-graph.
+        let zero = loss_win.zeros_like()?;
+        let mut aux_t = zero.clone();
         if let Some(p) = aux_p {
             let loss_aux = candle_nn::loss::mse(&p, &batch.aux)?;
-            aux_mse = loss_aux.to_scalar::<f32>()?;
             loss = loss.add(&loss_aux.affine(AUX_WEIGHT, 0.0)?)?;
+            aux_t = loss_aux;
         }
         // The belief head fits presence, not count (at least one copy in
         // hand); multi-label BCE weighted like the other auxiliaries.
-        let mut opp_bce = 0.0;
+        let mut opp_t = zero;
         if let Some(p) = opp_p {
             let (bsz, vocab) = p.dims2()?;
             let mut hot = vec![0f32; bsz * vocab];
@@ -1580,17 +2103,23 @@ impl Trainer {
             }
             let t = Tensor::from_vec(hot, (bsz, vocab), &self.dev)?;
             let loss_opp = binary_cross_entropy(&p, &t)?;
-            opp_bce = loss_opp.to_scalar::<f32>()?;
             loss = loss.add(&loss_opp.affine(AUX_WEIGHT, 0.0)?)?;
+            opp_t = loss_opp;
         }
         self.opt.backward_step(&loss)?;
+        self.update_ema()?;
+        let parts = Tensor::stack(
+            &[&loss, &loss_win, &loss_life, &loss_len, &aux_t, &opp_t].map(|t| t.detach()),
+            0,
+        )?
+        .to_vec1::<f32>()?;
         Ok(LossParts {
-            total: loss.to_scalar::<f32>()?,
-            win: loss_win.to_scalar::<f32>()?,
-            life: loss_life.to_scalar::<f32>()?,
-            len: loss_len.to_scalar::<f32>()?,
-            aux: aux_mse,
-            opp: opp_bce,
+            total: parts[0],
+            win: parts[1],
+            life: parts[2],
+            len: parts[3],
+            aux: parts[4],
+            opp: parts[5],
         })
     }
 
@@ -1629,6 +2158,7 @@ impl Trainer {
         temp: f32,
         sv_weight: f32,
     ) -> CResult<PolicyStats> {
+        let _training = TrainScope::enter();
         let usable: Vec<&DecisionRow> = rows
             .iter()
             .copied()
@@ -1766,6 +2296,7 @@ impl Trainer {
     /// [`train_pg_step`](Self::train_pg_step) on a batch packed ahead of
     /// time — the prefetch pipeline's consumer.
     pub fn train_pg_step_prepared(&mut self, pb: PgBatch, cfg: PgConfig) -> CResult<PgStats> {
+        let _training = TrainScope::enter();
         let (loss, stats) = self.pg_forward_prepared(pb, cfg)?;
         if let Some(loss) = loss {
             self.opt.backward_step(&loss)?;
@@ -2048,7 +2579,12 @@ impl Trainer {
     pub fn predict_win_batch(&self, rows: &[&TrainRow], chunk: usize) -> CResult<Vec<f32>> {
         let mut out = Vec::with_capacity(rows.len());
         for part in rows.chunks(chunk.max(1)) {
-            let batch = make_batch(part, &self.dev)?;
+            let batch = if self.model.packs() {
+                let with: Vec<(&TrainRow, f32)> = part.iter().map(|r| (*r, r.win)).collect();
+                make_packed_batch_with_targets(&with, &self.dev)?
+            } else {
+                make_batch(part, &self.dev)?
+            };
             let (win, _, _, _) = self.model.forward(&batch)?;
             out.extend(win.flatten_all()?.to_vec1::<f32>()?);
         }
@@ -2332,7 +2868,7 @@ impl DeckModel {
     /// `ids` [B,N] u32 (padded), `mask` [B,N,1], `feats` [B,DECK_FEATS] →
     /// win probability [B,1].
     fn forward(&self, ids: &Tensor, mask: &Tensor, feats: &Tensor) -> CResult<Tensor> {
-        let e = self.emb.forward(ids)?; // [B,N,D]
+        let e = embed(&self.emb, ids)?; // [B,N,D]
         let em = e.broadcast_mul(mask)?;
         let count = mask.sum(1)?; // [B,1]
         let raw_sum = em.sum(1)?; // [B,D]
@@ -2391,6 +2927,7 @@ impl DeckTrainer {
 
     /// One SGD step; returns the win MSE.
     pub fn train_step(&mut self, rows: &[&DeckRow]) -> CResult<f32> {
+        let _training = TrainScope::enter();
         let (ids, mask, feats, win) = self.batch(rows)?;
         let pred = self.model.forward(&ids, &mask, &feats)?;
         let loss = candle_nn::loss::mse(&pred, &win)?;
@@ -2589,6 +3126,61 @@ impl SampleWindow {
         }
     }
 
+    /// [`relabel_lambda_new_rows`](Self::relabel_lambda_new_rows) without
+    /// holding `window` across the forward pass (2026-12-02, x20 item 16):
+    /// the lock is taken per `chunk` rows for the forward, then once to write
+    /// the targets, so actors can push games in between. The rows to relabel
+    /// are fixed when the pass starts (`[mark, pushed_total)`); rows evicted
+    /// meanwhile are skipped, and rows pushed meanwhile wait for the next
+    /// pass. With no eviction the targets equal the one-lock pass's.
+    pub fn relabel_lambda_new_rows_chunked(
+        window: &std::sync::Mutex<SampleWindow>,
+        lambda: f32,
+        chunk: usize,
+        value: impl Fn(&[&TrainRow]) -> Vec<f32>,
+    ) {
+        let (start, end) = {
+            let w = window.lock().unwrap();
+            (w.relabel_mark.max(w.evicted_total), w.pushed_total)
+        };
+        if start >= end {
+            return;
+        }
+        let mut preds: Vec<Option<f32>> = vec![None; (end - start) as usize];
+        let mut at = start;
+        while at < end {
+            let hi = (at + chunk.max(1) as u64).min(end);
+            let w = window.lock().unwrap();
+            let lo = at.max(w.evicted_total);
+            if lo < hi {
+                let (a, b) = ((lo - w.evicted_total) as usize, (hi - w.evicted_total) as usize);
+                let refs: Vec<&TrainRow> = w.rows.range(a..b).collect();
+                let p = value(&refs);
+                if p.len() != refs.len() {
+                    return; // failed forward: keep the mark, retry next pass
+                }
+                for (k, v) in p.into_iter().enumerate() {
+                    preds[(lo - start) as usize + k] = Some(v);
+                }
+            }
+            drop(w);
+            at = hi;
+        }
+        let mut w = window.lock().unwrap();
+        let lo = start.max(w.evicted_total);
+        if lo < end {
+            let (a, b) = ((lo - w.evicted_total) as usize, (end - w.evicted_total) as usize);
+            let rows: Vec<&TrainRow> = w.rows.range(a..b).collect();
+            let p: Vec<f32> = (lo..end).map(|g| preds[(g - start) as usize].unwrap_or(0.5)).collect();
+            let fresh = lambda_targets(&rows, &p, lambda);
+            drop(rows);
+            for (slot, t) in w.targets.range_mut(a..b).zip(fresh) {
+                *slot = t;
+            }
+        }
+        w.relabel_mark = end;
+    }
+
     /// Read-only view of the current fit targets, for tests and logging.
     pub fn targets(&self) -> &VecDeque<f32> {
         &self.targets
@@ -2762,6 +3354,131 @@ mod tests {
     /// instead). Under nextest (one process per test) it is never
     /// contended; the remaining nondeterminism is fixed by [`reseed_params`].
     pub(crate) static TRAIN_SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// The training fast paths (2026-12-01) are the old ops with a cheaper
+    /// backward: the fused softmax + `SoftmaxBwd` and the scatter one-hot
+    /// embedding must give the composed softmax's and `index_select`'s
+    /// values and gradients.
+    /// The fused AdamW kernel takes candle's AdamW step: three steps on the
+    /// same parameters and gradients, with weight decay, agree to f32
+    /// rounding. CUDA only (`cargo test --features cuda`).
+    #[cfg(feature = "cuda")]
+    #[test]
+    fn fused_adamw_matches_candle_adamw() {
+        use candle_nn::Optimizer;
+        let dev = Device::cuda_if_available(0).unwrap();
+        if !dev.is_cuda() {
+            return;
+        }
+        let init = Tensor::randn(0f32, 1.0, (37, 5), &dev).unwrap();
+        let a = candle_core::Var::from_tensor(&init.copy().unwrap()).unwrap();
+        let b = candle_core::Var::from_tensor(&init.copy().unwrap()).unwrap();
+        let params = ParamsAdamW { lr: 1e-2, weight_decay: 0.1, ..Default::default() };
+        let mut reference = AdamW::new(vec![a.clone()], params.clone()).unwrap();
+        let mut fused = FusedAdam::new(vec![b.clone()]).expect("fused on cuda");
+        for k in 0..3 {
+            let w = Tensor::randn(0f32, 1.0, (37, 5), &dev).unwrap();
+            let ga = a.as_tensor().mul(&w).unwrap().sqr().unwrap().sum_all().unwrap().backward().unwrap();
+            reference.step(&ga).unwrap();
+            let gb = b.as_tensor().mul(&w).unwrap().sqr().unwrap().sum_all().unwrap().backward().unwrap();
+            fused.step(&gb, &params).unwrap();
+            let d = (a.as_tensor() - b.as_tensor()).unwrap().abs().unwrap().max_all().unwrap().to_scalar::<f32>().unwrap();
+            assert!(d < 1e-5, "step {k}: max abs diff {d}");
+        }
+    }
+
+    /// The row-packed layout computes the per-group layout's numbers:
+    /// predictions and every parameter's gradient, with and without
+    /// attention, on rows whose group sizes differ (so the two paddings
+    /// differ).
+    #[test]
+    fn the_row_packed_batch_matches_the_per_group_batch() {
+        let mut rng = StdRng::seed_from_u64(77);
+        for cfg in [small_attn_cfg(), small_cfg()] {
+            let trainer = Trainer::new(&cfg, 1e-3).expect("trainer");
+            let rows: Vec<TrainRow> = (0..6)
+                .map(|i| TrainRow {
+                    state: random_state(&mut rng, cfg.vocab),
+                    win: (i % 2) as f32,
+                    life_diff: 0.1 * i as f32,
+                    game_len: 0.5,
+                    traj: i,
+                    ply: 0,
+                    aux: [0.0; AUX_FEATS],
+                    opp_hand: Vec::new(),
+                })
+                .collect();
+            let with: Vec<(&TrainRow, f32)> = rows.iter().map(|r| (r, r.win)).collect();
+            let run = |batch: &Batch| {
+                let _t = TrainScope::enter();
+                let (win, life, ..) = trainer.model.forward_train(batch).expect("forward");
+                let loss = candle_nn::loss::mse(&win, &batch.win).unwrap().add(&life.sum_all().unwrap()).unwrap();
+                (win, loss.backward().expect("backward"))
+            };
+            let (w_ref, g_ref) = run(&make_batch_with_targets(&with, &trainer.dev).unwrap());
+            let (w_pack, g_pack) = run(&make_packed_batch_with_targets(&with, &trainer.dev).unwrap());
+            let diff = |a: &Tensor, b: &Tensor| {
+                (a - b).unwrap().abs().unwrap().max_all().unwrap().to_scalar::<f32>().unwrap()
+            };
+            assert!(diff(&w_ref, &w_pack) < 1e-5, "predictions differ: {}", diff(&w_ref, &w_pack));
+            let data = trainer.varmap.data().lock().unwrap();
+            let mut checked = 0;
+            for (name, var) in data.iter() {
+                match (g_ref.get(var.as_tensor()), g_pack.get(var.as_tensor())) {
+                    (Some(a), Some(b)) => {
+                        let scale = a.abs().unwrap().max_all().unwrap().to_scalar::<f32>().unwrap().max(1e-3);
+                        let d = diff(a, b);
+                        // An absolute floor too: `attn.k.bias`'s gradient is
+                        // zero analytically (softmax ignores a per-query
+                        // shift), so both sides are float noise.
+                        assert!(d / scale < 1e-4 || d < 1e-5, "{name}: gradient differs by {d} (scale {scale})");
+                        checked += 1;
+                    }
+                    (None, None) => {}
+                    (a, b) => panic!("{name}: gradient on one layout only ({} / {})", a.is_some(), b.is_some()),
+                }
+            }
+            assert!(checked >= 6, "too few gradients compared: {checked}");
+        }
+    }
+
+    #[test]
+    fn training_fast_paths_match_the_reference_ops() {
+        let dev = Device::Cpu;
+        let close = |a: &Tensor, b: &Tensor| {
+            let d = (a - b).unwrap().abs().unwrap().max_all().unwrap().to_scalar::<f32>().unwrap();
+            assert!(d < 1e-5, "max abs diff {d}");
+        };
+        // Softmax over the last dim of a [2, 3, 5] tensor, weighted so the
+        // upstream gradient is not uniform.
+        let s = candle_core::Var::from_tensor(&Tensor::randn(0f32, 2.0, (2, 3, 5), &dev).unwrap()).unwrap();
+        let w = Tensor::randn(0f32, 1.0, (2, 3, 5), &dev).unwrap();
+        let reference = candle_nn::ops::softmax(s.as_tensor(), candle_core::D::Minus1).unwrap();
+        let g_ref = reference.mul(&w).unwrap().sum_all().unwrap().backward().unwrap();
+        let fast = {
+            let _t = TrainScope::enter();
+            softmax_attn(s.as_tensor()).unwrap()
+        };
+        close(&fast, &reference);
+        let g_fast = fast.mul(&w).unwrap().sum_all().unwrap().backward().unwrap();
+        close(g_fast.get(s.as_tensor()).unwrap(), g_ref.get(s.as_tensor()).unwrap());
+
+        // Embedding: repeated ids, so the gradient accumulates per row.
+        let emb = Embedding::new(Tensor::randn(0f32, 1.0, (7, 4), &dev).unwrap(), 4);
+        let table = candle_core::Var::from_tensor(emb.embeddings()).unwrap();
+        let emb = Embedding::new(table.as_tensor().clone(), 4);
+        let ids = Tensor::new(&[[1u32, 3, 3], [0, 6, 1]], &dev).unwrap();
+        let w = Tensor::randn(0f32, 1.0, (2, 3, 4), &dev).unwrap();
+        let reference = emb.forward(&ids).unwrap();
+        let g_ref = reference.mul(&w).unwrap().sum_all().unwrap().backward().unwrap();
+        let fast = {
+            let _t = TrainScope::enter();
+            embed(&emb, &ids).unwrap()
+        };
+        close(&fast, &reference);
+        let g_fast = fast.mul(&w).unwrap().sum_all().unwrap().backward().unwrap();
+        close(g_fast.get(table.as_tensor()).unwrap(), g_ref.get(table.as_tensor()).unwrap());
+    }
 
     /// Replace every trained parameter with a deterministic draw from `seed`.
     ///
@@ -4522,6 +5239,32 @@ mod tests {
 
     /// The incremental pass predicts and relabels only rows pushed since
     /// the last pass; earlier rows keep the targets they already have.
+    /// The chunked pass (lock per chunk) writes the one-lock pass's targets
+    /// when nothing is evicted, chunk boundaries cutting trajectories
+    /// included, and advances the mark the same way.
+    #[test]
+    fn chunked_relabel_matches_the_one_lock_pass() {
+        let fill = |w: &mut SampleWindow| {
+            for t in 0..5u32 {
+                for ply in 0..7u16 {
+                    w.push(traj_row(t, ply, (t % 2) as f32));
+                }
+            }
+        };
+        let value = |rows: &[&TrainRow]| rows.iter().map(|r| 0.1 + 0.01 * r.ply as f32 + 0.05 * r.traj as f32).collect::<Vec<f32>>();
+        let mut one = SampleWindow::new(64);
+        fill(&mut one);
+        one.relabel_lambda_new_rows(0.7, value);
+        let mut w = SampleWindow::new(64);
+        fill(&mut w);
+        let chunked = std::sync::Mutex::new(w);
+        SampleWindow::relabel_lambda_new_rows_chunked(&chunked, 0.7, 4, value);
+        let w = chunked.into_inner().unwrap();
+        let (a, b): (Vec<f32>, Vec<f32>) = (one.targets().iter().copied().collect(), w.targets().iter().copied().collect());
+        assert_eq!(a, b);
+        assert_eq!(one.relabel_mark, w.relabel_mark);
+    }
+
     #[test]
     fn incremental_relabel_touches_only_rows_pushed_since_the_last_pass() {
         let mut w = SampleWindow::new(16);
