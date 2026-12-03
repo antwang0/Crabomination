@@ -645,6 +645,9 @@ most-seated cards (`scripts/rulings.py`; the earlier passes had read four), then
   7 step rows the script skipped (Ana / Ceta Sanctuary, Callow Jushi, Cunning Bandit, Cryptolith Fragment, Curious
   Obsession, Tovolar — pushed or helper-built triggers), the self-ETB rows, and attacks (15) / spell cast (11) / dies (7).
   Seeded-pod goldens moved by actions only (fewer passes over no-op triggers).
+  The mirror class — a fire-time filter never re-checked on resolution — is `audit_intervening_if.py --recheck` (674
+  seated lead rows, mostly the event's subject filter, not an "if"). Known real one: Guardian Project (2019-01-25 ruling:
+  the "doesn't share a name" check repeats on resolution; a creature that died in response shares its own card's name).
 - ✅ **Kept-mana pip ceiling** (pod seed 30520, 7 seats, game 328: a 4.8 GB event vector; pre-existing): Klauth's "mana
   equal to the total power of attacking creatures" and the `AddManaKeptThisTurn*` helpers sized their per-pip loops
   from `evaluate_value` × the Mana Reflection multiplier, bypassing `mana_pip_count`; `mana_pips_multiplied` clamps the
