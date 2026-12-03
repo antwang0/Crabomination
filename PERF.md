@@ -3136,6 +3136,28 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-03 (Commander run, `modern_decks` twenty-eighth) — guardrail; Library of Leng's cost discards
+
+Engine: `discard_card_not_effect` (a scratch flag swapped around `discard_card` at cost / cleanup sites only) and a
+Leng / Nephalia ask reached only with one on the battlefield; the exile cast's payment fallback also reads
+`ExiledWithThisCastByWaterbend` (only after mana alone failed). Card data: Hama. `release`, 4-core Xeon @ 2.30 GHz,
+tips `efe2b1bec` (Leng) and `4b86d2720` (Hama; `--bench` re-read there, identical):
+
+```
+--bench          decisions 196,176 / 27.64 / 613.0 / 0 stalls — workload identical to the twenty-seventh; determinism ok
+                 (no A/B: no hot-path change — the flag is written only on cost and cleanup discards)
+cube             --a gang --b gang --games 200 --decks cube: 1,598 decided + 2 draws, as the base
+sos              --a gang --b gang --games 200 --decks sos: 1,000 decided (Leng is in the pool; its games change)
+pods             --pod-random 30460 / 30470, 30480 / 30490 (CRAB_ANSWER_LOG=strict) at efe2b1bec, 30500 at 4b86d2720
+                 x 2..8 x 1,000 (35,000 games): 0 panics, 0 stalls, ~29 undecided (draws, board caps); blocks 5-7 /
+                 11-13 / 16-20 / 24-60 / 37-48 / 45-58 / 66-81 s by seats. --pod-decks over the Hama and Library of
+                 Leng seats (1246,380,2632,1096 / 3891,1581,1987,2343 / 2632,2995,3427,3573 / 3891,4229,4572,1246)
+                 x 300, seed 30510: 1,200 decided
+suite            29,940 / 0 / 14 (CRAB_ANSWER_LOG=strict, precon pod test excluded), 404 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 3: 1 warning (type_complexity on the
+                 total-power budget array, `1530e34e8`'s), fixed with a type alias; re-read -p crabomination --lib: 0. 75 min
+```
+
 ### 2026-12-03 (Commander run, `modern_decks` twenty-seventh) — guardrail; "any number of target" fan-outs
 
 Engine: `slot_bounces_own_to_hand` (asked per optional slot in the all-slots picker; one tree walk); `TurnFaceDown(As)`
