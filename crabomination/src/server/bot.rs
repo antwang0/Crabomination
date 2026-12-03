@@ -7367,7 +7367,7 @@ fn returns_duplicate_legend(state: &GameState, seat: usize, action: &GameAction)
 
 /// [`RF_POLARITY`]: the cast's mode (or, with none chosen, mode 0 — what the
 /// engine resolves) when `action` casts a modal spell from hand.
-fn cast_mode_view<'a>(def: &'a CardDefinition, mode: Option<usize>) -> Option<&'a Effect> {
+fn cast_mode_view(def: &CardDefinition, mode: Option<usize>) -> Option<&Effect> {
     let Effect::ChooseMode(ms) = &def.effect else { return None };
     ms.get(mode.unwrap_or(0))
 }
@@ -16527,7 +16527,7 @@ fn hold_back_for_crack_back(state: &GameState, seat: usize, opp: usize, attacker
     if theirs.iter().map(|&(p, _)| i64::from(p)).sum::<i64>() < i64::from(life) {
         return;
     }
-    theirs.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    theirs.sort_unstable_by_key(|&(p, _)| std::cmp::Reverse(p));
     let reaches = |id: CardId| {
         state.computed_permanent(id).is_some_and(|cp| cp.keywords().has_kw(&Keyword::Flying) || cp.keywords().has_kw(&Keyword::Reach))
     };
@@ -16564,6 +16564,7 @@ fn hold_back_for_crack_back(state: &GameState, seat: usize, opp: usize, attacker
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn pick_attacks_inner(
     state: &GameState,
     seat: usize,

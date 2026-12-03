@@ -185,15 +185,17 @@ pub(super) fn pick_keyword_shield(state: &GameState, seat: usize, duel: bool) ->
         // picker is unchanged.
         StackItem::Spell { card, target, caster, mode, .. } => {
             let mut effect = &card.definition.effect;
-            while duel {
-                effect = match effect {
-                    Effect::ChooseMode(modes) => match mode.and_then(|m| modes.get(m)) {
-                        Some(e) => e,
-                        None => break,
-                    },
-                    Effect::OptionalTargets { body, .. } => body,
-                    _ => break,
-                };
+            if duel {
+                loop {
+                    effect = match effect {
+                        Effect::ChooseMode(modes) => match mode.and_then(|m| modes.get(m)) {
+                            Some(e) => e,
+                            None => break,
+                        },
+                        Effect::OptionalTargets { body, .. } => body,
+                        _ => break,
+                    };
+                }
             }
             (effect, target.as_ref(), *caster)
         }
