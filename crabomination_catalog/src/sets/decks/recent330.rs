@@ -879,7 +879,10 @@ pub fn dragon_tempest() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: R::HasCreatureType(CreatureType::Dragon),
                     }),
-                effect: Effect::DealDamage {
+                // "IT deals X damage" — the Dragon is the source (lifelink,
+                // deathtouch, protection read it).
+                effect: Effect::DealDamageFrom {
+                    source: Selector::TriggerSource,
                     to: target_any(),
                     // "the number of Dragons you control" — counted as the
                     // trigger resolves, so the entering Dragon is included.

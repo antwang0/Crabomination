@@ -281,7 +281,6 @@ fn veil_of_summer_draws_when_opponent_cast_blue_or_black() {
     // Net hand: -1 cast +1 draw = 0.
     assert_eq!(g.players[0].hand.len(), hand_before);
     assert!(g.players[0].spells_uncounterable_this_turn, "your spells can't be countered");
-    assert!(g.players[1].cannot_gain_life_this_turn, "opponents can't gain life");
 }
 
 /// Veil's rider grants you and your permanents hexproof from blue and black:

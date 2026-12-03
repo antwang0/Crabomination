@@ -749,10 +749,14 @@ pub fn tataru_taru() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 draw(Value::ONE),
+                // "target opponent may draw a card".
                 Effect::MayDoBy {
                     who: PlayerRef::Target(0),
                     description: "Draw a card?".into(),
-                    body: Box::new(Effect::Draw { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE }),
+                    body: Box::new(Effect::Draw {
+                        who: crate::effect::shortcut::target_filtered(R::OpponentPlayer),
+                        amount: Value::ONE,
+                    }),
                 },
             ])),
             TriggeredAbility {

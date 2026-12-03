@@ -195,10 +195,11 @@ pub fn frenetic_sliver() -> CardDefinition {
 /// the beginning of the next end step." Daretti can be your commander.
 pub fn daretti_scrap_savant() -> CardDefinition {
     let emblem_trigger = TriggeredAbility {
-        event: EventSpec::new(EventKind::CreatureOrArtifactDied, EventScope::YourControl)
+        // "put into YOUR graveyard" — ownership, not control.
+        event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
             .with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Artifact,
+                filter: R::Artifact.and(R::OwnedByYou),
             }),
         effect: Effect::DelayUntilWithCapture {
             kind: DelayedTriggerKind::NextEndStep,

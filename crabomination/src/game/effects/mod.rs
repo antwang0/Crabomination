@@ -27630,10 +27630,10 @@ impl GameState {
                 Ok(())
             }
             Effect::SacrificeAllButOnePerType { who, include_land, every_type } => {
-                self.each_player_keeps_one_per_type(who, *include_land, *every_type, false, ctx, events, effect)
+                self.each_player_keeps_one_per_type(who, Self::keep_types(*include_land, *every_type), false, ctx, events, effect)
             }
             Effect::SacrificeAllButOnePerTypeYouChoose { who } => {
-                self.each_player_keeps_one_per_type(who, false, false, true, ctx, events, effect)
+                self.each_player_keeps_one_per_type(who, Self::keep_types(false, false), true, ctx, events, effect)
             }
 
             Effect::EachPlayerKeepsOneSacrificeRest { who, filter, destroy, bounce } => {

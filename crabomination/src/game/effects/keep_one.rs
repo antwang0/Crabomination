@@ -259,37 +259,36 @@ impl GameState {
     /// keep: by that player, or (Tragic Arrogance, `you_choose`) by the
     /// resolving controller. A permanent of two types may be chosen as both
     /// (the 2015/2016 rulings); lands are never chosen nor sacrificed unless
-    /// `include_land` (Cataclysm) or `every_type` (all six permanent types). Every other permanent of theirs goes at
-    /// once (CR 608.2c). Headless: a chooser keeps its own highest mana value
+    /// `types` lists Land ([`keep_types`]). Every other permanent of theirs
+    /// goes at once (CR 608.2c). Headless: a chooser keeps its own highest mana value
     /// of each type, a fresh permanent where it can; it spares an opponent's
     /// lowest, reusing one already spared where it can.
+    /// The kept types of `SacrificeAllButOnePerType`: Ajani's four nonland
+    /// ones, Cataclysm's (a land instead of a planeswalker), or every
+    /// permanent type (CR 110.4, Liliana, Dreadhorde General).
+    pub(super) fn keep_types(include_land: bool, every_type: bool) -> &'static [crate::card::CardType] {
+        use crate::card::CardType::*;
+        if every_type {
+            &[Artifact, Battle, Creature, Enchantment, Land, Planeswalker]
+        } else if include_land {
+            &[Artifact, Creature, Enchantment, Land]
+        } else {
+            &[Artifact, Creature, Enchantment, Planeswalker]
+        }
+    }
+
     pub(super) fn each_player_keeps_one_per_type(
         &mut self,
         who: &Selector,
-        include_land: bool,
-        every_type: bool,
+        types: &[crate::card::CardType],
         you_choose: bool,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
         effect: &Effect,
     ) -> Result<(), GameError> {
         use crate::card::CardType;
-        // CR 110.4 — every permanent type (Liliana, Dreadhorde General).
-        let include_land = include_land || every_type;
-        let types: &[CardType] = if every_type {
-            &[
-                CardType::Artifact,
-                CardType::Battle,
-                CardType::Creature,
-                CardType::Enchantment,
-                CardType::Land,
-                CardType::Planeswalker,
-            ]
-        } else if include_land {
-            &[CardType::Artifact, CardType::Creature, CardType::Enchantment, CardType::Land]
-        } else {
-            &[CardType::Artifact, CardType::Creature, CardType::Enchantment, CardType::Planeswalker]
-        };
+        // Lands are in scope only when a land is one of the kept types.
+        let include_land = types.contains(&CardType::Land);
         let seats: Vec<usize> = self
             .resolve_selector(who, ctx)
             .into_iter()

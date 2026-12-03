@@ -2171,9 +2171,13 @@ pub fn suture_priest() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::Creature,
                     }),
-                effect: Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
-                    amount: Value::Const(1),
+                // "you may have that player lose 1 life".
+                effect: Effect::MayDo {
+                    description: "Have that player lose 1 life?".into(),
+                    body: Box::new(Effect::LoseLife {
+                        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                        amount: Value::Const(1),
+                    }),
                 },
             },
         ],

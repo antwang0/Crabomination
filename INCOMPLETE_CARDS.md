@@ -541,9 +541,9 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
-## Rulings pass over pod seat ranks 451-850 (2026-12-03, `modern_decks` thirty-first)
+## Rulings pass over pod seat ranks 451-1050 (2026-12-03, `modern_decks` thirty-first)
 
-Ten read-only agents, 400 cards (Citadel, Curiosity, Birgi, Aetherflux, Jace and Selvala's resolution check landed
+Fourteen read-only agents, 600 cards (Citadel, Curiosity, Birgi, Aetherflux, Jace and Selvala's resolution check landed
 concurrently in `029aad319`). Fixed (tests in `modern::rulings_pass`, Liliana in `classic_sets::war`):
 
 | Card | Was | Printed |
@@ -579,6 +579,12 @@ concurrently in `029aad319`). Fixed (tests in `modern::rulings_pass`, Liliana in
 | 49 wraths (Supreme Verdict, Damnation, …) | `ForEach` single destroys | one `Destroy { EachPermanent }` (`structural_audit` gate) |
 | renown (all), Naomi, Curious Obsession, Glitch Interpreter, Scab-Clan Berserker, Servant of the Stinger, So Shiny, Ray of Frost, Howl of the Hunt | "if" read at resolution only | intervening if (CR 603.4) |
 | Bident of Thassa | `MustAttack` on the creatures present | a turn rule (`AttackIfAbleThisTurn`) |
+| Veil of Summer | an invented "opponents can't gain life" rider | removed |
+| Daretti, Scrap Savant (emblem) | artifacts you *controlled* died | artifacts put into *your* graveyard (owner) |
+| Dragon Tempest | the Enchantment dealt the damage | the entering Dragon (`DealDamageFrom`) |
+| Suture Priest | mandatory life loss | "you may" |
+| Kaya's Ghostform | only a creature's death returned it | any enchanted permanent's (planeswalkers) |
+| Tataru Taru | could target yourself | target opponent |
 
 Residue (🟡, not fixed): **Birgi** — "creatures can boast twice" missing (no boast-count primitive). **Chandra, Torch
 of Defiance** first +1 — the exiled card stays castable all turn and the 2 damage waits for the end step (ruling
@@ -586,7 +592,13 @@ of Defiance** first +1 — the exiled card stays castable all turn and the 2 dam
 **Gitaxian Probe** — opponent-only target (self is legal; matters only under hexproof opponents). **The Fire Crystal**
 — the token copy gets haste of its own (harmless while the Crystal stays). **Expressive Iteration** — which of the
 two unpicked cards is exiled and which bottomed follows library order, not a choice. **Helm of the Host** — the token's
-haste is EOT, not indefinite (no permanent grant `Duration`).
+haste is EOT, not indefinite (no permanent grant `Duration`). **The Eternal Wanderer** — +1 returns at the next end step (any
+player's) with a counter (`ExileReturnNextEndStep`), not at its owner's next end step; −4 lets each player keep their
+own creature (the controller chooses, per the ruling); "no more than one creature can attack it" is missing. **Freed
+from the Real** — its {U} tap / untap abilities are granted to the host (`EquipBonus.activated_abilities`), so on an
+opponent's creature its controller gets them; no "Aura's own activated ability" primitive. **Phelia** (exile target
+mandatory, "up to one"), **Mindbreak Trap** (≥ 1 target, "any number"), **Curse of the Swine** / **Clever Concealment**
+(8-target cap).
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 

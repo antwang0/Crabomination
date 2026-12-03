@@ -3493,7 +3493,8 @@ pub fn kayas_ghostform() -> CardDefinition {
         },
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
+                // "When enchanted permanent dies" — a planeswalker too.
+                event: EventSpec::new(EventKind::PermanentDied, EventScope::EnchantedBySource),
                 effect: recur(),
             },
             TriggeredAbility {
