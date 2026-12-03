@@ -187,14 +187,14 @@ pub fn luminate_primordial() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![primordial_etb(
             R::Creature.and(R::ControlledByOpponent),
-            // Gain life (reads live power) before the exile removes it.
+            // CR 608.2h — the exiled creature's last-known power.
             Effect::Seq(vec![
+                Effect::Exile {
+                    what: Selector::Target(0),
+                },
                 Effect::GainLife {
                     who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
                     amount: Value::PowerOf(Box::new(Selector::Target(0))),
-                },
-                Effect::Exile {
-                    what: Selector::Target(0),
                 },
             ]),
         )],

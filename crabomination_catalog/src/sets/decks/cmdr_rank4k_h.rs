@@ -219,12 +219,12 @@ pub fn captain_marvel_shooting_star() -> CardDefinition {
         min_targets: 0,
         filter: R::Creature,
         effect: Box::new(Effect::Seq(vec![
+            Effect::Exile {
+                what: Selector::Target(0),
+            },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
                 amount: Value::PowerOf(Box::new(Selector::Target(0))),
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
             },
         ])),
     };

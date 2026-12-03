@@ -136,12 +136,12 @@ pub fn emeritus_of_truce() -> CardDefinition {
         cost(&[w()]),
         CardType::Instant,
         Effect::Seq(vec![
+            Effect::Exile {
+                what: target_filtered(SelectionRequirement::Creature),
+            },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
                 amount: Value::PowerOf(Box::new(Selector::Target(0))),
-            },
-            Effect::Exile {
-                what: target_filtered(SelectionRequirement::Creature),
             },
         ]),
     );

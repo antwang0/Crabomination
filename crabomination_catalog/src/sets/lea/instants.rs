@@ -6,8 +6,10 @@ use crate::effect::shortcut::{
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
 /// Swords to Plowshares — {W}: exile target creature; its controller
-/// gains life equal to its power (last-known power, read before the
-/// exile so the amount matches the printed "its power").
+/// gains life equal to its power. Oracle order: the exile comes first, so a
+/// "players can't gain life" or lifegain trigger on the exiled creature no
+/// longer sees the gain, and the power is the last-known one (the 2022-12-08
+/// ruling; CR 608.2h `target_lki`).
 pub fn swords_to_plowshares() -> CardDefinition {
     use crate::effect::PlayerRef;
     CardDefinition {
@@ -15,12 +17,10 @@ pub fn swords_to_plowshares() -> CardDefinition {
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
+            Effect::Exile { what: target_filtered(SelectionRequirement::Creature) },
             Effect::GainLife {
                 who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
-                amount: Value::PowerOf(Box::new(target_filtered(SelectionRequirement::Creature))),
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
+                amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

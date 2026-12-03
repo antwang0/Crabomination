@@ -7,32 +7,27 @@ use crate::mana::{b, cost};
 /// the battlefield under your control. You lose life equal to that
 /// creature's mana value.
 ///
-/// Wires `LoseLife(ManaValueOf(Target)) + Move(target → BF)`. The life
-/// loss runs **before** the move so `Value::ManaValueOf` resolves while
-/// the card is still in the graveyard (its zone-stable lookup falls
-/// through battlefield → graveyards → exile → hands).
+/// The life loss follows the move (2025-09-19 rulings: Platinum Emperion
+/// applies, and a lethal loss ends the game before the ETB triggers resolve),
+/// but its amount is the graveyard card's mana value — read first by `WithX`,
+/// so a reanimated Clone entering as a copy costs the Clone's.
 pub fn reanimate() -> CardDefinition {
     CardDefinition {
         name: "Reanimate",
         cost: cost(&[b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::You,
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
-            },
-            Effect::Move {
-                // "from **a** graveyard" — either one, but never the
-                // battlefield and never exile.
-                what: target_filtered(
-                    SelectionRequirement::Creature.from_any_graveyard(),
-                ),
-                to: ZoneDest::Battlefield {
-                    controller: PlayerRef::You,
-                    tapped: false,
+        effect: Effect::WithX {
+            x: Value::ManaValueOf(Box::new(Selector::Target(0))),
+            body: Box::new(Effect::Seq(vec![
+                Effect::Move {
+                    // "from **a** graveyard" — either one, but never the
+                    // battlefield and never exile.
+                    what: target_filtered(SelectionRequirement::Creature.from_any_graveyard()),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
-            },
-        ]),
+                Effect::LoseLife { who: Selector::You, amount: Value::XFromCost },
+            ])),
+        },
         ..Default::default()
     }
 }
