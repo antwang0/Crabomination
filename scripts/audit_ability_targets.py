@@ -41,8 +41,6 @@ REVIEWED = {
     ("Territorial Kavu", "triggered"): G,
     ("The Unspeakable", "triggered"): G,
     ("Dawn of the Dead", "triggered"): G,
-    ("Iname, Life Aspect", "triggered"): G + " (any number: all)",
-    ("Nethroi, Apex of Death", "triggered"): G + " (total power 10)",
     ("Uldaros Theorix", "triggered"): G + " (one per card type)",
     ("Power Pack", "triggered"): G + " (chosen at random)",
     ("Mimeoplasm, Revered One", "activated"): "target in exile among the cards it exiled: a linked pick",
@@ -63,7 +61,7 @@ REVIEWED = {
     **{(n, "spell"): G for n in (
         "Afterlife from the Loam", "Aphetto Dredging", "Back for Seconds", "Command the Dreadhorde",
         "Divergent Equation", "Fight On!", "Footbottom Feast", "Frantic Salvage", "Hazel's Nocturne",
-        "Nostalgic Dreams", "Return to the Ranks", "Reunion of the House", "Shred Memory", "Dead Revels",
+        "Nostalgic Dreams", "Return to the Ranks", "Shred Memory", "Dead Revels",
         "Macabre Waltz", "Piper's Melody", "Proclamation of Rebirth", "Restless Dreams", "Rydia's Return",
         "Sanguine Indulgence")},
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",

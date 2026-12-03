@@ -1232,7 +1232,9 @@ fn mutate_vadrok_recasts_from_graveyard() {
     assert_eq!(g.players[1].life, 17, "Vadrok recast the bolt (3 to opponent)");
 }
 
-/// Nethroi returns creature cards from the graveyard with total power ≤ 10.
+/// CR 601.2c — Nethroi's mutate trigger targets any number of creature cards
+/// with total power 10 or less: of four cards totalling 12, the trigger's fill
+/// returns a set within the budget.
 #[test]
 fn mutate_nethroi_reanimates_within_power_cap() {
     let mut g = two_player_game();
@@ -1240,17 +1242,19 @@ fn mutate_nethroi_reanimates_within_power_cap() {
     let nethroi = g.add_card_to_hand(0, catalog::nethroi_apex_of_death());
     let a = g.add_card_to_graveyard(0, catalog::grizzly_bears()); // 2 power
     let b = g.add_card_to_graveyard(0, catalog::grizzly_bears()); // 2 power
+    let big = g.add_card_to_graveyard(0, catalog::craterhoof_behemoth()); // 5 power
+    let ogre = g.add_card_to_graveyard(0, catalog::hill_giant()); // 3 power
     g.players[0].mana_pool.add(Color::White, 1);
     g.players[0].mana_pool.add(Color::Black, 2);
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add_colorless(4); // mutate {4}{G/W}{B}{B}
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![a, b])]));
     g.perform_action(GameAction::CastMutate {
         card_id: nethroi, target: host, on_top: true, x_value: None,
     }).expect("mutate Nethroi");
     drain_stack(&mut g);
-    let bears = g.battlefield.iter().filter(|c| c.definition.name == "Grizzly Bears").count();
-    assert_eq!(bears, 2, "both 2-power creatures returned (total 4 ≤ 10)");
+    let back = [a, b, big, ogre].iter().filter(|&&c| g.battlefield_find(c).is_some()).count();
+    let power: i32 = [a, b, big, ogre].iter().filter_map(|&c| g.battlefield_find(c)).map(|c| c.definition.power).sum();
+    assert!(back >= 2 && power <= 10, "returned {back} cards with total power {power}");
 }
 
 /// Zagoth Triome enters tapped and taps for three colors.

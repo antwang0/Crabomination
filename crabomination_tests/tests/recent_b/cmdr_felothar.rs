@@ -313,16 +313,28 @@ fn rampart_architect_builds_walls() {
     assert_eq!(named(&g, 0, "Forest").len(), 1);
 }
 
-/// Reunion of the House — up to 10 power of creatures back.
+/// CR 601.2c — Reunion of the House: any number of target creature cards with
+/// total power 10 or less. Four Hill Giants (12) is no legal target set; the
+/// bot's fill names three (9), and the spell exiles itself.
 #[test]
 fn reunion_of_the_house_returns_ten_power() {
     let mut g = pod(2);
-    g.add_card_to_graveyard(0, catalog::hill_giant());
-    g.add_card_to_graveyard(0, catalog::hill_giant());
-    g.add_card_to_graveyard(0, catalog::hill_giant());
-    g.add_card_to_graveyard(0, catalog::hill_giant());
+    let giants: Vec<CardId> = (0..4).map(|_| g.add_card_to_graveyard(0, catalog::hill_giant())).collect();
     let r = g.add_card_to_hand(0, catalog::reunion_of_the_house());
-    cast(&mut g, 0, r, None).expect("reunion");
+    flood(&mut g, 0);
+    let over = g.clone().perform_action(GameAction::CastSpell {
+        card_id: r,
+        target: Some(Target::Permanent(giants[0])),
+        additional_targets: giants[1..].iter().map(|&c| Target::Permanent(c)).collect(),
+        mode: None,
+        x_value: None,
+    });
+    assert!(over.is_err(), "12 total power is over the budget");
+    let (first, rest) = g.auto_targets_for_effect_all_slots(&catalog::reunion_of_the_house().effect, 0, None);
+    assert_eq!(rest.len(), 2, "the fill stops at 9 power");
+    g.perform_action(GameAction::CastSpell { card_id: r, target: first, additional_targets: rest, mode: None, x_value: None })
+        .expect("reunion");
+    drain_stack(&mut g);
     assert_eq!(named(&g, 0, "Hill Giant").len(), 3, "9 power fits, 12 doesn't");
     assert!(g.exile.iter().any(|c| c.id == r));
 }

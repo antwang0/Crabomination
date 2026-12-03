@@ -400,8 +400,9 @@ pub fn iname_death_aspect() -> CardDefinition {
     }
 }
 
-/// Iname, Life Aspect — {4}{G}{G} 4/4. When it dies you may exile it to return
-/// any number of target Spirit cards from your graveyard to your hand.
+/// Iname, Life Aspect — {4}{G}{G} 4/4. When it dies you may exile it; if you
+/// do, return any number of target Spirit cards from your graveyard to your
+/// hand. A commander its owner sent home can't be exiled (2021-06-18 ruling).
 pub fn iname_life_aspect() -> CardDefinition {
     CardDefinition {
         name: "Iname, Life Aspect",
@@ -415,16 +416,22 @@ pub fn iname_life_aspect() -> CardDefinition {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
             effect: Effect::MayDo {
                 description: "Exile Iname to return your Spirit cards".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Exile,
-                    },
-                    Effect::ReturnGraveyardCardsToHand {
-                        filter: R::HasCreatureType(CreatureType::Spirit),
-                        max: Value::Const(20),
-                    },
-                ])),
+                body: Box::new(Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::This, filter: R::InGraveyard },
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::Move { what: Selector::This, to: ZoneDest::Exile },
+                        Effect::ApplyToTargets {
+                            max_targets: 16,
+                            min_targets: 0,
+                            filter: R::HasCreatureType(CreatureType::Spirit).and(R::InYourGraveyard),
+                            effect: Box::new(Effect::Move {
+                                what: Selector::Target(0),
+                                to: ZoneDest::Hand(PlayerRef::You),
+                            }),
+                        },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                }),
             },
         }],
         ..Default::default()

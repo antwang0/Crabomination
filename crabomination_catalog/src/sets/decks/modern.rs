@@ -62759,8 +62759,8 @@ pub fn vadrok_apex_of_thunder() -> CardDefinition {
 }
 
 /// Nethroi, Apex of Death — {2}{W}{B}{G} 5/5 legendary, deathtouch, lifelink.
-/// Mutate {4}{G/W}{B}{B}. On mutate, return creature cards with total power 10
-/// or less from your graveyard to the battlefield.
+/// Mutate {4}{G/W}{B}{B}. On mutate, return any number of target creature cards
+/// with total power 10 or less from your graveyard to the battlefield.
 pub fn nethroi_apex_of_death() -> CardDefinition {
     CardDefinition {
         name: "Nethroi, Apex of Death",
@@ -62784,9 +62784,7 @@ pub fn nethroi_apex_of_death() -> CardDefinition {
             b(),
             b(),
         ])),
-        triggered_abilities: vec![on_mutate(Effect::ReturnGraveyardCreaturesUpToTotalPower {
-            max_total: Value::Const(10),
-        })],
+        triggered_abilities: vec![on_mutate(crate::effect::shortcut::return_targets_total_power(10))],
         ..Default::default()
     }
 }

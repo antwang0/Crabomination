@@ -2275,13 +2275,12 @@ decline still holds when no target exists before converting one (Armix's discard
 construct (`max_targets` / `ApplyToTargets` / `ForEach*Target` / a slot past 0). Closed this pass: Priest of
 Forgotten Gods (79 seats), Brago, King Eternal (39 — and it is now a legal target of its own ability, per the
 2020-11-10 ruling), Hollow Marauder, Thraben Charm, Officious Interrogation. **Open, by seats:** Command the Dreadhorde 8 (the resolver owns the graveyard walk, `audit_target_zone`'s one exemption);
-Iname, Life Aspect 7; Nethroi, Apex of Death 6 and Reunion of the House 5
-(total power 10 or less — needs `SlotsTotalManaValueAtMost`'s power sibling); Ral Zarek, Guest Lecturer 5 (the
+Ral Zarek, Guest Lecturer 5 (the
 one row `audit_target_opponent` still prints, 2-player pool); Portal Manipulator 4;
 Frantic Salvage 2; Bone Harvest 2; Tocasia, Dig Site Mentor 1; Graceful Takedown 1;
 Drafna's Restoration 1; Cabal Conditioning 1; Weaver of Lies / Reward the Faithful / Piper's
 Melody / Embolden 0.
-Paradoxical Outcome (targeted since 2026-12-03): the draw is checked before the return, so an owned commander its
+Closed 2026-12-03: Iname, Life Aspect, Nethroi and Reunion of the House (`SlotsTotalPowerAtMost`). Paradoxical Outcome (targeted since 2026-12-03): the draw is checked before the return, so an owned commander its
 owner sends to the command zone (CR 903.9b) still draws.
 
 ## "Target player [acts]" modelled without a player target (2026-10-26)
