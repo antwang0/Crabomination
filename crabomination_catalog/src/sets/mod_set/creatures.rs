@@ -5069,24 +5069,23 @@ pub fn chalice_of_the_void() -> CardDefinition {
 /// Candelabra of Tawnos — {1}, Artifact.
 ///
 /// Oracle: "{X}, {T}: Untap X target lands."
-///
-/// Approximation: `{X}, {T}: Untap up to X lands you control` via the
-/// existing `Untap { up_to }` with `Value::XFromCost`.
 pub fn candelabra_of_tawnos() -> CardDefinition {
     CardDefinition {
         name: "Candelabra of Tawnos",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
-            energy_cost: 0,
-            discard_cost: None,
             tap_cost: true,
             mana_cost: cost(&[crate::mana::x()]),
-            effect: Effect::Untap {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Land.and(SelectionRequirement::ControlledByYou),
-                ),
-                up_to: Some(Value::XFromCost),
+            // CR 601.2c — "X target lands", any controller's (Magus of the
+            // Candelabra's shape).
+            effect: Effect::TargetsExactlyX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 10,
+                    min_targets: 0,
+                    filter: SelectionRequirement::Land,
+                    effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
+                }),
             },
             ..Default::default()
         }],
