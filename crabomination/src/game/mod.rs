@@ -28433,7 +28433,7 @@ impl GameState {
                     Decision::ChooseCards {
                         source: pending.source,
                         prompt: if text {
-                            format!("{source_name}: {}", pending.effect.effect_short_text())
+                            format!("{source_name}: {}", self.trigger_prompt_text(&pending))
                         } else {
                             String::new()
                         },
@@ -28457,7 +28457,7 @@ impl GameState {
                         legal: clickable,
                         source_name,
                         description: if text {
-                            pending.effect.effect_short_text()
+                            self.trigger_prompt_text(&pending)
                         } else {
                             String::new()
                         },
