@@ -3199,7 +3199,8 @@ pods             --pod-random x 2..8 x 1,000: 30520 at 2da0fd1fd+LKI (7 seats ab
                  8d34de160, re-run clean), 30530 / 30540 at 8d34de160 (30530 x 4 seats killed at game 538, the
                  two-Herald lock, 756 s alone — Perf candidates), 30550 at the tip: 0 panics, 0 OOM after the fix,
                  25 undecided of ~27,000 (draws and board caps); blocks 5-9 / 10-20 / 15-20 / 24-31 / 36-53 / 53-79 /
-                 62-77 s by seats
+                 62-77 s by seats; 30560 at 688010bbc (no_win bound + the concurrent commits): 0 panics, 5 undecided,
+                 --bench 193,642 / 27.64 / 605.1 unchanged, determinism ok
 suite            29,997 / 0 / 14 at the tip (CRAB_ANSWER_LOG=strict, precon pod test excluded)
 clippy           --workspace --exclude crabomination_client --all-targets -j 3: 1 error + 7 warnings, all in the
                  concurrent sessions' server/ code (keyword_shield while_immutable_condition, mcts type_complexity /
