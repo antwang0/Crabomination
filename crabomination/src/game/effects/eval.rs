@@ -3127,7 +3127,6 @@ impl GameState {
                     && self.stack.iter().all(|si| match si {
                         StackItem::Spell { card, .. } => Some(card.id) == ctx.source,
                         StackItem::Trigger { source, .. } => Some(*source) == ctx.source,
-                        _ => false,
                     })
             }
             Predicate::ActivePlayerControls(sel) => self
