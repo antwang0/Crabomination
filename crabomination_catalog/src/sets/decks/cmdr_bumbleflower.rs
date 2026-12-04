@@ -457,9 +457,14 @@ pub fn promise_of_loyalty() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::EachPlayerKeepsNSacrificesRest { keep: Value::ONE, filter: Some(R::Creature), destroy: false },
             Effect::AddCounter { what: Selector::EachPermanent(R::Creature), kind: CounterType::Vow, amount: Value::ONE },
-            Effect::GrantCantAttackYou {
-                what: Selector::EachPermanent(R::Creature.and(R::WithCounter(CounterType::Vow))),
-                duration: Duration::Permanent,
+            // CR 611.2c — one grant per creature, each ending with its own
+            // vow counter.
+            Effect::ForEach {
+                selector: Selector::EachPermanent(R::Creature.and(R::WithCounter(CounterType::Vow))),
+                body: Box::new(Effect::GrantCantAttackYou {
+                    what: Selector::TriggerSource,
+                    duration: Duration::WhileHasCounter(CounterType::Vow),
+                }),
             },
         ]),
         ..Default::default()

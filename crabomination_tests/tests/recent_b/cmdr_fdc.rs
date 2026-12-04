@@ -7130,3 +7130,35 @@ fn cliffside_rescuer_protects_from_each_opponent() {
     g.priority.player_with_priority = 0;
     assert!(try_cast(&mut g, 0, mine, &[Target::Permanent(bear)]).is_ok(), "not from you");
 }
+
+/// CR 903.9b — Reyhan hears a commander bounced straight into the command
+/// zone (a replacement, no death) and reads its counters as last known; the
+/// CR 903.9a route is a death first, so it passes them on once, not twice.
+#[test]
+fn cr_903_9b_reyhan_hears_a_commander_put_into_the_command_zone() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    for (spell, answers) in [(catalog::unsummon(), 2), (catalog::murder(), 2)] {
+        let mut g = main_phase();
+        let cmd = g.seat_commanders(0, vec![catalog::grizzly_bears()])[0];
+        flood(&mut g, 0);
+        g.perform_action(GameAction::CastFromCommandZone {
+            card_id: cmd,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+            alternative: false,
+            pitch_card: None,
+        })
+        .expect("cast the commander");
+        drain_stack(&mut g);
+        let rey = g.add_card_to_hand(0, catalog::reyhan_last_of_the_abzan());
+        cast(&mut g, rey, &[]);
+        g.battlefield.find_by_id_mut(cmd).unwrap().add_counters(CounterType::PlusOnePlusOne, 2);
+        g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); answers]));
+        let id = g.add_card_to_hand(0, spell);
+        cast(&mut g, id, &[Target::Permanent(cmd)]);
+        assert!(g.players[0].command.iter().any(|c| c.id == cmd), "home ({answers})");
+        assert_eq!(g.battlefield_find(rey).unwrap().counter_count(CounterType::PlusOnePlusOne), 5);
+    }
+}

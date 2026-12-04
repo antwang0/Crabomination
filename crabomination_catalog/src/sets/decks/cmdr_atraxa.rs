@@ -341,31 +341,42 @@ pub fn murmuring_bosk() -> CardDefinition {
 }
 
 /// Reyhan, Last of the Abzan — enters with three +1/+1 counters; a creature
-/// of yours dying with +1/+1 counters may pass that many to a creature;
-/// partner.
+/// of yours dying or put into the command zone with +1/+1 counters may pass
+/// that many to a creature; partner.
 pub fn reyhan_last_of_the_abzan() -> CardDefinition {
+    let pass_on = |event: EventSpec| TriggeredAbility {
+        event,
+        effect: Effect::MayDo {
+            description: "Move its +1/+1 counters onto a creature?".into(),
+            body: Box::new(Effect::AddCounter {
+                what: target_filtered(R::Creature),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::CountersOn {
+                    what: Box::new(Selector::TriggerSource),
+                    kind: CounterType::PlusOnePlusOne,
+                },
+            }),
+        },
+    };
+    let had_counters = |also: Option<R>| Predicate::EntityMatches {
+        what: Selector::TriggerSource,
+        filter: match also {
+            Some(r) => r.and(R::WithCounter(CounterType::PlusOnePlusOne)),
+            None => R::WithCounter(CounterType::PlusOnePlusOne),
+        },
+    };
     CardDefinition {
         keywords: vec![Keyword::Partner],
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(3))),
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::WithCounter(CounterType::PlusOnePlusOne),
-                },
+        triggered_abilities: vec![
+            pass_on(EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(had_counters(None))),
+            // CR 903.9b — a commander bounced or tucked goes straight to the
+            // command zone; the 903.9a route is a death first (the arm above).
+            pass_on(
+                EventSpec::new(EventKind::CreatureLeavesBattlefieldNotDying, EventScope::YourControl)
+                    .with_filter(had_counters(Some(R::InCommandZone))),
             ),
-            effect: Effect::MayDo {
-                description: "Move its +1/+1 counters onto a creature?".into(),
-                body: Box::new(Effect::AddCounter {
-                    what: target_filtered(R::Creature),
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::CountersOn {
-                        what: Box::new(Selector::TriggerSource),
-                        kind: CounterType::PlusOnePlusOne,
-                    },
-                }),
-            },
-        }],
+        ],
         ..legendary(creature(
             "Reyhan, Last of the Abzan",
             cost(&[generic(1), b(), g()]),
