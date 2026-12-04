@@ -17639,6 +17639,27 @@ impl GameState {
 
     /// True if `player` controls any permanent granting "you have hexproof"
     /// via `StaticEffect::ControllerHasHexproof` (Leyline of Sanctity).
+    /// CR 602.5f — how many times `ability` of `card` may be activated this
+    /// turn (`None`: no cap). A boast is once, or twice during its
+    /// controller's turn under Birgi (CR 702.142a).
+    pub fn activations_per_turn_cap(
+        &self,
+        card: &crate::card::CardInstance,
+        ability: &crate::effect::ActivatedAbility,
+    ) -> Option<u32> {
+        let cap = ability.max_activations_per_turn.or(ability.once_per_turn.then_some(1))?;
+        if cap == 1
+            && ability.is_boast()
+            && self.active_player_idx == card.controller
+            && self.player_has_static(card.controller, |e| {
+                matches!(e, crate::effect::StaticEffect::YourCreaturesBoastTwice)
+            })
+        {
+            return Some(2);
+        }
+        Some(cap)
+    }
+
     pub fn player_has_static_hexproof(&self, player: usize) -> bool {
         use crate::effect::StaticEffect;
         self.players.get(player).is_some_and(|p| p.hexproof_until_next_turn || p.hexproof_this_turn)
@@ -23059,9 +23080,7 @@ impl GameState {
         // reject if the tally is spent. Recorded *after* a successful
         // activation, so a failed payment doesn't burn it. Graveyard
         // activations don't track it (the card moves between zones).
-        let per_turn_cap = ability
-            .max_activations_per_turn
-            .or(ability.once_per_turn.then_some(1));
+        let per_turn_cap = bf_src!().and_then(|c| self.activations_per_turn_cap(c, ability));
         if !source_in_gy
             && !source_in_hand
             && !source_in_exile

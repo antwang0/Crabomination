@@ -36382,6 +36382,8 @@ fn static_effect_to_effects(
             // at cleanup via `effective_max_hand_size`; no layer effect.
             | StaticEffect::NoMaximumHandSize
             | StaticEffect::HostControllerNoMaximumHandSize
+            // Read by `activations_per_turn_cap`.
+            | StaticEffect::YourCreaturesBoastTwice
             | StaticEffect::FirstExtraDrawEachTurnBecomes { .. }
             | StaticEffect::AllPlayersNoMaximumHandSize
             // DiscardToLibraryTop (Library of Leng) — read by `discard_card`.

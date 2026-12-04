@@ -3886,6 +3886,9 @@ pub enum StaticEffect {
     /// [`NoMaximumHandSize`](Self::NoMaximumHandSize) for the host's
     /// controller, not the Aura's.
     HostControllerNoMaximumHandSize,
+    /// "Creatures you control can boast twice during each of your turns
+    /// rather than once" (Birgi, CR 702.142a): a boast's per-turn cap is 2.
+    YourCreaturesBoastTwice,
     /// CR 614 — "The first time you would draw a card each turn except the
     /// first card you draw during each of your draw steps, you draw `count`
     /// cards instead" (Reed Richards, Smartest Man). Read in `draw_one`.

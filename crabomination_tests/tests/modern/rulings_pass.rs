@@ -1685,3 +1685,26 @@ fn eldrazi_temple_funds_colorless_eldrazi_spells_and_abilities() {
     assert!(!r.allows(&catalog::grizzly_bears().spell_kind()));
     assert!(!r.allows(&catalog::grizzly_bears().ability_spend_kind()));
 }
+
+/// CR 702.142a — under Birgi a creature you control can boast twice during
+/// your turn (a third is refused); without Birgi, once.
+#[test]
+fn cr_702_142a_birgi_lets_creatures_boast_twice() {
+    for birgi in [false, true] {
+        let mut g = main_phase();
+        if birgi {
+            g.add_card_to_battlefield(0, catalog::birgi_god_of_storytelling());
+        }
+        let usher = g.add_card_to_battlefield(0, catalog::usher_of_the_fallen());
+        g.battlefield.find_by_id_mut(usher).unwrap().attacked_this_turn = true;
+        g.players[0].mana_pool.add(Color::White, 10);
+        let mut ok = 0;
+        for _ in 0..3 {
+            if activate(&mut g, usher, 0, None).is_ok() {
+                drain_stack(&mut g);
+                ok += 1;
+            }
+        }
+        assert_eq!(ok, if birgi { 2 } else { 1 }, "birgi={birgi}");
+    }
+}
