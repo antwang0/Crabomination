@@ -705,45 +705,21 @@ fn conflagrate_flashback_rejected_without_enough_cards() {
 
 // ── Chandra, Torch of Defiance (impulse with fallback) ───────────────────────
 
-/// +1 exiles the top card with a may-cast grant; if it's still in exile at
-/// the end step (uncast), each opponent takes 2.
+/// +1 exiles the top card; it can be cast only as the ability resolves
+/// (ruling 2026-08-21). Unaffordable then → 2 damage now, no lingering grant.
 #[test]
 fn chandra_torch_plus_one_burns_when_impulse_uncast() {
     let mut g = two_player_game();
     let chandra = g.add_card_to_battlefield(0, catalog::chandra_torch_of_defiance());
     g.add_card_to_library(0, catalog::grizzly_bears());
+    let life = g.players[1].life;
     g.perform_action(GameAction::ActivateLoyaltyAbility {
         card_id: chandra, ability_index: 0, target: None, x_value: None,
     }).expect("+1");
     drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life - 2, "uncast → 2 damage at once");
     let exiled = g.exile.last().expect("top card exiled");
-    assert!(exiled.may_play_until.is_some(), "may-cast grant stamped");
-    let life = g.players[1].life;
-    g.fire_step_triggers(TurnStep::End);
-    drain_stack(&mut g);
-    assert_eq!(g.players[1].life, life - 2, "uncast impulse → 2 damage");
-}
-
-/// Casting the impulsed card consumes it; no end-step damage.
-#[test]
-fn chandra_torch_plus_one_no_burn_when_cast() {
-    let mut g = two_player_game();
-    let chandra = g.add_card_to_battlefield(0, catalog::chandra_torch_of_defiance());
-    let bear = g.add_card_to_library(0, catalog::grizzly_bears());
-    g.perform_action(GameAction::ActivateLoyaltyAbility {
-        card_id: chandra, ability_index: 0, target: None, x_value: None,
-    }).expect("+1");
-    drain_stack(&mut g);
-    g.players[0].mana_pool.add(Color::Green, 1);
-    g.players[0].mana_pool.add_colorless(1);
-    g.perform_action(GameAction::CastFromZoneWithoutPaying {
-        card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None,
-    }).expect("cast the impulsed card");
-    drain_stack(&mut g);
-    let life = g.players[1].life;
-    g.fire_step_triggers(TurnStep::End);
-    drain_stack(&mut g);
-    assert_eq!(g.players[1].life, life, "cast → no fallback damage");
+    assert!(exiled.may_play_until.is_none(), "no later cast");
 }
 
 // ── Dauthi Voidwalker (void-counter exile + free play) ───────────────────────

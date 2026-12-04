@@ -4380,8 +4380,9 @@ fn breed_lethality_cards() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
 
-    // Duelist's Heritage: an attacker gains double strike.
+    // Duelist's Heritage: an attacker may gain double strike.
     let mut g = main_phase();
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     g.add_card_to_battlefield(0, catalog::duelists_heritage());
     let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
     combat(&mut g, vec![Attack { attacker: giant, target: AttackTarget::Player(1) }], 0, |_| {});
