@@ -697,7 +697,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 2651-3050 (`modern_decks` thirty-fourth)
 
-Rank 2651 is Thrumming Stone, 3050 Darkbore Pathway (the 1051-1850 ranking recipe).
+Rank 2651 is Thrumming Stone, 3050 Darkbore Pathway (the 1051-1850 ranking recipe). Also 3051-3450 (Osgood, Operation Double → Oath of Gideon).
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 2051-2450 (`modern_decks` thirty-third)
 
