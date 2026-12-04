@@ -740,7 +740,7 @@ The thirty-fifth's OPEN list plus the INCOMPLETE residue ranked by seats (`pod/d
 - Gates: `--bench` 193,642 / 27.64 / 605.1 / 0 stalls byte-identical at the tip (determinism + thread_determinism ok);
   cube / sos / sealed `--bench --games 200` decision-identical base vs tip; `bench_ab.py` 16 pairs +1.66 % (noise);
   suite 30,142 / 0 / 14 strict; pods 30710 + 30730 × 2..8 × 1,000 + 400 targeted on the new seats: 14,400 games,
-  0 panics, 0 stalls, 10 undecided (6 draws, 4 board caps); clippy: workspace run in progress at commit time (see the next commit). **Next seed 30740.**
+  0 panics, 0 stalls, 10 undecided (6 draws, 4 board caps); workspace clippy 0 (111 min, `-j 3`). **Next seed 30740.**
 
 ## The Commander NEXT's lines as `modern_decks` (thirty-sixth run) found them (moved verbatim, 2026-12-04)
 

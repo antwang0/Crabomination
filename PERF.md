@@ -3200,7 +3200,7 @@ pods             --pod-random x 2..8: 30710 x 1,000 (9e7f2a072), 30730 x 1,000 (
                  base d4481a818 30670 x 400: 2,800, 0 panics, 3 undecided; turns/game 19.3 / 29.3 / 39.4 / 49.7 /
                  59.3 / 70.0 at 2..7 seats
 suite            30,142 / 0 / 14 at the tip (CRAB_ANSWER_LOG=strict, precon pod test excluded), 1,681 s
-clippy           workspace run in progress at commit time (see the next commit)
+clippy           --workspace --exclude crabomination_client --all-targets -j 3 at the tip: 0 warnings, 111 min
 ```
 
 ### 2026-12-04 (Commander run, `modern_decks` thirty-fifth) — guardrail; rules leads, an Aura-ability class
