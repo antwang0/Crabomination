@@ -1021,7 +1021,7 @@ pub fn roshan_hidden_magister() -> CardDefinition {
 pub fn virtus_the_veiled() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Gorm the Great".into()), Keyword::Deathtouch],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Gorm the Great"), TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::LoseHalfLife { who: Selector::Player(PlayerRef::Target(0)), rounded_up: true },
         }],

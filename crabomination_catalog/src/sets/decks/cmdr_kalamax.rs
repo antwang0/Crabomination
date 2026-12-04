@@ -209,6 +209,8 @@ pub fn haldan_avid_arcanist() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::PartnerWith("Pako, Arcane Retriever".into())],
+        // CR 702.124c — the "Partner with" ETB search.
+        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Pako, Arcane Retriever")],
         static_abilities: vec![StaticAbility {
             description: "You may play lands and cast noncreature spells from among cards you exiled that have fetch counters on them, and you may spend mana as though it were mana of any color to cast those spells.",
             effect: StaticEffect::PlayFetchCounteredExiles,
@@ -233,7 +235,7 @@ pub fn pako_arcane_retriever() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::PartnerWith("Haldan, Avid Arcanist".into()), Keyword::Haste],
-        triggered_abilities: vec![on_attack(Effect::Seq(vec![
+        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Haldan, Avid Arcanist"), on_attack(Effect::Seq(vec![
             Effect::ExileLinked { what: Selector::TopOfLibrary { who: PlayerRef::EachPlayer, count: Value::ONE } },
             Effect::AddCounter { what: exiled(R::Any), kind: CounterType::Fetch, amount: Value::ONE },
             Effect::GrantMayPlay {

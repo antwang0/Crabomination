@@ -51522,7 +51522,9 @@ pub fn time_sieve() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
+            // Time Sieve may be one of the five (2020-08-07 ruling).
             sac_other_filter: Some((SelectionRequirement::Artifact, 5)),
+            sac_other_may_be_source: true,
             effect: Effect::TakeExtraTurn {
                 who: PlayerRef::You,
                 count: Value::Const(1),

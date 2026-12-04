@@ -2217,3 +2217,32 @@ fn every_phyrexian_germ_token_is_a_germ() {
     }
     assert!(hits.is_empty(), "{hits:?}");
 }
+
+/// CR 702.124c — "Partner with [name]" prints an ETB trigger ("target player
+/// may put [name] into their hand from their library"); the keyword alone is
+/// deck construction. Nine cards shipped the keyword without the trigger.
+#[test]
+fn every_partner_with_card_carries_its_search_trigger() {
+    use crabomination::card::{Keyword, SelectionRequirement};
+    use crabomination::effect::Effect;
+    let mut bad = Vec::new();
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        for k in &def.keywords {
+            let Keyword::PartnerWith(name) = k else { continue };
+            let has = def.triggered_abilities.iter().any(|t| match &t.effect {
+                Effect::MayDoBy { body, .. } => matches!(&**body,
+                    Effect::SearchUpToN { filter: SelectionRequirement::HasName(n), .. } if n == name),
+                _ => false,
+            });
+            if !has {
+                bad.push(def.name);
+            }
+        }
+    }
+    assert!(bad.is_empty(), "Partner with but no search trigger (use `partner_with_search`): {bad:?}");
+}

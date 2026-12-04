@@ -296,7 +296,8 @@ pub fn azami_lady_of_scrolls() -> CardDefinition {
         power: 0,
         toughness: 2,
         activated_abilities: vec![ActivatedAbility {
-            tap_other_filter: Some(R::Creature.and(R::HasCreatureType(CreatureType::Wizard))),
+            // "Tap an untapped Wizard you control" — Azami herself included.
+            tap_others_cost: Some((R::Creature.and(R::HasCreatureType(CreatureType::Wizard)), 1)),
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::ONE,
