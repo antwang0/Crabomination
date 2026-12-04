@@ -3267,8 +3267,13 @@ pub struct GameState {
     #[serde(default)]
     pub(crate) cost_discarded_mana_value: Option<u32>,
     /// "Whenever a creature blocks this turn, its controller gets N poison
-    /// counters" (Noxious Assault). Cleared at cleanup.
-    pub(crate) block_poison_this_turn: u16,
+    /// counters" (Noxious Assault): one per resolution, summed. Cleared at
+    /// cleanup.
+    pub(crate) block_poison_this_turn: u8,
+    /// The seat whose Noxious Assault put the poison (CR 122.6 placer; the
+    /// latest caster when two seats cast one the same turn).
+    #[serde(default)]
+    pub(crate) block_poison_placer: u8,
     /// Untapped lands the active player controlled as this turn began, before
     /// its untap step (Power Surge's X). Stamped at `TurnStep::Untap`. This and
     /// `block_poison_this_turn` are `u16`s so the pair fits the four bytes one
@@ -4592,6 +4597,7 @@ impl Clone for GameState {
             last_revealed_from_hand: self.last_revealed_from_hand,
             cost_discarded_mana_value: self.cost_discarded_mana_value,
             block_poison_this_turn: self.block_poison_this_turn,
+            block_poison_placer: self.block_poison_placer,
             untapped_lands_at_turn_start: self.untapped_lands_at_turn_start,
             tapped_for_cost_power: self.tapped_for_cost_power,
             life_gain_punish_this_turn: self.life_gain_punish_this_turn,
@@ -4814,6 +4820,7 @@ impl GameState {
             last_revealed_from_hand: None,
             cost_discarded_mana_value: None,
             block_poison_this_turn: 0,
+            block_poison_placer: 0,
             untapped_lands_at_turn_start: 0,
             tapped_for_cost_power: None,
             life_gain_punish_this_turn: 0,

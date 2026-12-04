@@ -3696,6 +3696,40 @@ fn noxious_assault_block_poison() {
     assert_eq!(g.players[1].poison_counters, 1, "blocking poisoned the defender");
 }
 
+/// Two Noxious Assaults are two "whenever a creature blocks this turn"
+/// triggers (was a max, not a sum), and the caster places the poison
+/// (CR 122.6 — `PoisonAdded.placer`, ENGINE_BACKLOG thirty-sixth OPEN).
+#[test]
+fn noxious_assault_twice_poisons_twice_with_the_caster_as_placer() {
+    let mut g = two_player_game();
+    let atk = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(atk);
+    let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    for _ in 0..2 {
+        let spell = g.add_card_to_hand(0, catalog::noxious_assault());
+        g.players[0].mana_pool.add(crabomination::mana::Color::Green, 2);
+        g.players[0].mana_pool.add_colorless(3);
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+        }).expect("cast");
+        drain_stack(&mut g);
+    }
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: atk, target: AttackTarget::Player(1),
+    }])).unwrap();
+    g.step = crabomination::game::types::TurnStep::DeclareBlockers;
+    let evs = g.perform_action(GameAction::DeclareBlockers(vec![(blocker, atk)])).unwrap();
+    assert_eq!(g.players[1].poison_counters, 2, "one counter per cast");
+    assert!(
+        evs.iter().any(|e| matches!(e, crabomination::game::GameEvent::PoisonAdded { player: 1, placer: Some(0), .. })),
+        "the caster placed it",
+    );
+}
+
 /// Contagious Vorrac proliferates when the top four hold no land.
 #[test]
 fn contagious_vorrac_else_proliferates() {
