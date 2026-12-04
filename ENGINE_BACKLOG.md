@@ -687,6 +687,8 @@ in parallel — **claim the band before launching agents**.
   cap), Freed from the Real (no "Aura's own activated ability" primitive — `EquipBonus.activated_abilities` grants to
   the host; a `triggers_on_equipment`-style flag for activations would fix both it and any sibling). Rows in
   INCOMPLETE_CARDS. **Next band: 1051+.**
+- Pod tables: Suture Priest's new "may" also moved seed 43 (3599→3608) and 0x903_0001 (1708→1709) — bisected by
+  reverting that card alone; `8e6e852af`'s re-bless (credited to Chandra) covers both moves.
 - ✅ Workspace clippy (77 min, cold): one warning, this run's (`each_player_keeps_one_per_type` 8 args) — fixed by
   `keep_types`.
 - ⚠ The two intermediate commits `da0591e25` / `b02f339bb` (a conflicted rebase) leave `modern::rulings_pass` unparsable;
