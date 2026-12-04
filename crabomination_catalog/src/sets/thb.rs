@@ -3760,9 +3760,11 @@ pub fn renata_called_to_the_hunt() -> CardDefinition {
         }),
         static_abilities: vec![StaticAbility {
             description: "Each other creature you control enters with an additional +1/+1 counter.",
-            effect: crate::effect::StaticEffect::ExtraEtbCountersForCreatureCasts {
+            // Every entry, not only cast creatures (tokens, reanimation).
+            effect: crate::effect::StaticEffect::MatchingEntersWithExtraCounters {
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanSource),
                 kind: CounterType::PlusOnePlusOne,
-                value: Value::ONE,
+                amount: 1,
             },
         }],
         ..Default::default()

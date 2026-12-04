@@ -1495,20 +1495,17 @@ pub fn exhume() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ForEach {
             selector: Selector::Player(PlayerRef::EachPlayer),
-            body: Box::new(Effect::Move {
-                what: Selector::take(
-                    Selector::CardsInZone {
+            body: Box::new(crate::effect::shortcut::choose_one_then(Selector::CardsInZone {
                         who: PlayerRef::Triggerer,
                         zone: crate::card::Zone::Graveyard,
                         filter: SelectionRequirement::Creature,
-                    },
-                    Value::Const(1),
-                ),
+                    }, PlayerRef::Triggerer, Effect::Move {
+                what: crate::effect::shortcut::chosen_one(),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::Triggerer,
                     tapped: false,
                 },
-            }),
+            })),
         },
         ..Default::default()
     }
@@ -7889,20 +7886,17 @@ pub fn uro() -> CardDefinition {
         },
         Effect::MayDo {
             description: "put a land card from your hand onto the battlefield".to_string(),
-            body: Box::new(Effect::Move {
-                what: Selector::take(
-                    Selector::CardsInZone {
+            body: Box::new(crate::effect::shortcut::choose_one_then(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Hand,
                         filter: SelectionRequirement::Land,
-                    },
-                    Value::Const(1),
-                ),
+                    }, PlayerRef::You, Effect::Move {
+                what: crate::effect::shortcut::chosen_one(),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: false,
                 },
-            }),
+            })),
         },
     ]);
     CardDefinition {
@@ -27295,9 +27289,13 @@ pub fn talon_gates_of_madara() -> CardDefinition {
             land_types: vec![LandType::Gate],
             ..Default::default()
         },
-        triggered_abilities: vec![etb(Effect::PhaseOut {
-            what: target_filtered(SelectionRequirement::Creature),
-            until_source_leaves: false,
+        // "Up to one target creature phases out."
+        triggered_abilities: vec![etb(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::PhaseOut {
+                what: target_filtered(SelectionRequirement::Creature),
+                until_source_leaves: false,
+            }),
         })],
         activated_abilities: vec![
             super::super::tap_add_colorless(),
@@ -31498,20 +31496,17 @@ pub fn sakura_tribe_scout() -> CardDefinition {
             tap_cost: true,
             effect: Effect::MayDo {
                 description: "put a land card from your hand onto the battlefield".to_string(),
-                body: Box::new(Effect::Move {
-                    what: Selector::take(
-                        Selector::CardsInZone {
+                body: Box::new(crate::effect::shortcut::choose_one_then(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Hand,
                             filter: SelectionRequirement::Land,
-                        },
-                        Value::Const(1),
-                    ),
+                        }, PlayerRef::You, Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,
                     },
-                }),
+                })),
             },
             ..Default::default()
         }],
@@ -55559,10 +55554,8 @@ pub fn not_dead_after_all() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::PermanentLeavesBattlefield,
-                EventScope::SelfSource,
-            ),
+            // "Put into a graveyard" — not exiled or bounced.
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::LoseLife {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::Const(1),
@@ -64902,7 +64895,8 @@ pub fn luminous_broodmoth() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
+            // "A creature you control" — itself too, once it lost flying (ruling).
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::HasKeyword(Keyword::Flying).negate(),

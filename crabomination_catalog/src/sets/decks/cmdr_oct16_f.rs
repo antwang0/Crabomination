@@ -1200,7 +1200,7 @@ pub fn konstrari_charm() -> CardDefinition {
 pub fn imoen_mystic_trickster() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(2)]))), Keyword::ChooseABackground],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
                 .with_filter(Predicate::HasInitiative { who: PlayerRef::You }),
             effect: Effect::Draw {
@@ -1210,7 +1210,7 @@ pub fn imoen_mystic_trickster() -> CardDefinition {
                     Value::OneIf(Box::new(Predicate::ValueAtLeast(Value::DungeonsCompleted, Value::ONE))),
                 ]),
             },
-        }],
+        })],
         ..legend(creature(
             "Imoen, Mystic Trickster",
             cost(&[generic(2), crate::mana::u()]),

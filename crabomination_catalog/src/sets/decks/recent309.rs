@@ -385,20 +385,17 @@ pub fn akul_the_unrepentant() -> CardDefinition {
             once_per_turn: true,
             effect: Effect::MayDo {
                 description: "put a creature card from your hand onto the battlefield".into(),
-                body: Box::new(Effect::Move {
-                    what: Selector::take(
-                        Selector::CardsInZone {
+                body: Box::new(crate::effect::shortcut::choose_one_then(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: crate::card::Zone::Hand,
                             filter: R::Creature.and(R::PermanentCard),
-                        },
-                        Value::ONE,
-                    ),
+                        }, PlayerRef::You, Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,
                     },
-                }),
+                })),
             },
             ..Default::default()
         }],

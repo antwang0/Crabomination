@@ -1012,3 +1012,96 @@ fn springheart_nantuko_unattached_makes_a_free_insect() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield.iter().filter(|c| c.is_token && c.definition.name == "Insect").count(), 1);
 }
+
+// ── The rulings pass over pod seat ranks 1451-1650 ──────────────────────────
+
+/// Thousand-Year Storm: "for each other instant and sorcery spell YOU'VE cast
+/// before it this turn" — a creature spell and an opponent's spell don't count.
+#[test]
+fn thousand_year_storm_counts_your_instants_and_sorceries() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::thousand_year_storm());
+    let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    cast(&mut g, bears, None).expect("Bears");
+    drain_stack(&mut g);
+    for _ in 0..2 {
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        cast(&mut g, bolt, Some(Target::Player(1))).expect("Bolt");
+        drain_stack(&mut g);
+    }
+    // First Bolt: 0 copies; second Bolt: 1 copy — three Bolts' worth.
+    assert_eq!(g.players[1].life, 20 - 9);
+}
+
+/// Fumigate: "You gain 1 life for each creature destroyed this way" — an
+/// indestructible creature isn't (2015-08-25 ruling).
+#[test]
+fn fumigate_counts_only_destroyed_creatures() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::darksteel_myr());
+    let f = g.add_card_to_hand(0, catalog::fumigate());
+    g.players[0].mana_pool.add(Color::White, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    cast(&mut g, f, None).expect("Fumigate");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 21);
+}
+
+/// Shriekmaw: "destroy target nonartifact, nonblack creature" — your own
+/// creature is a legal target.
+#[test]
+fn shriekmaw_can_target_your_own_creature() {
+    let mut g = main_phase();
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let sm = g.add_card_to_hand(0, catalog::shriekmaw());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    cast(&mut g, sm, None).expect("Shriekmaw");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(mine).is_none(), "the only legal target");
+}
+
+/// Renata, Called to the Hunt: "Each other creature you control ENTERS with
+/// an additional +1/+1 counter" — a token too, not only cast creatures.
+#[test]
+fn renata_counts_tokens_entering() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::renata_called_to_the_hunt());
+    let raise = g.add_card_to_hand(0, catalog::raise_the_alarm());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, raise, None).expect("Raise the Alarm");
+    drain_stack(&mut g);
+    let soldiers: Vec<_> = g.battlefield.iter().filter(|c| c.is_token).collect();
+    assert_eq!(soldiers.len(), 2);
+    assert!(soldiers.iter().all(|c| c.counter_count(crabomination::card::CounterType::PlusOnePlusOne) == 1));
+}
+
+/// Throne of Geth: "Sacrifice an artifact" — itself included.
+#[test]
+fn throne_of_geth_can_sacrifice_itself() {
+    let mut g = main_phase();
+    let th = g.add_card_to_battlefield(0, catalog::throne_of_geth());
+    activate(&mut g, th, 0, None).expect("sacrifices itself");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(th).is_none());
+}
+
+/// Talon Gates of Madara: "UP TO ONE target creature phases out".
+#[test]
+fn talon_gates_target_is_optional() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DeclineTarget]));
+    g.players[0].wants_ui = true;
+    let tg = g.add_card_to_battlefield(0, catalog::talon_gates_of_madara());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: tg }]);
+    if g.pending_decision.is_some() {
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::DeclineTarget)).expect("decline");
+    }
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "declined: nothing phased out");
+}

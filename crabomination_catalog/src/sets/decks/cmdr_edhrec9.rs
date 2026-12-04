@@ -1005,12 +1005,9 @@ pub fn semblance_anvil() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Imprint: exile a nonland card from your hand?".into(),
-            body: Box::new(Effect::ExileTaggedWithSource {
-                what: Selector::take(
-                    Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Hand, filter: R::Nonland },
-                    Value::ONE,
-                ),
-            }),
+            body: Box::new(crate::effect::shortcut::choose_one_then(Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Hand, filter: R::Nonland }, PlayerRef::You, Effect::ExileTaggedWithSource {
+                what: crate::effect::shortcut::chosen_one(),
+            })),
         })],
         static_abilities: vec![static_ab(
             "Spells you cast that share a card type with the exiled card cost {2} less to cast.",

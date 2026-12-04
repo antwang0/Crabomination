@@ -1054,16 +1054,13 @@ pub fn ugins_labyrinth() -> CardDefinition {
         card_types: vec![CardType::Land],
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Imprint: exile a colorless card with mana value 7 or greater from your hand?".into(),
-            body: Box::new(Effect::ExileTaggedWithSource {
-                what: Selector::take(
-                    Selector::CardsInZone {
+            body: Box::new(crate::effect::shortcut::choose_one_then(Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: Zone::Hand,
                         filter: R::Colorless.and(R::ManaValueAtLeast(7)),
-                    },
-                    Value::ONE,
-                ),
-            }),
+                    }, PlayerRef::You, Effect::ExileTaggedWithSource {
+                what: crate::effect::shortcut::chosen_one(),
+            })),
         })],
         activated_abilities: vec![
             ActivatedAbility {
