@@ -682,8 +682,8 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 
 Residue (🟡, not fixed): **Pyroblast / Hydroblast** — color is a targeting restriction (the 2016-06-08 ruling: any
 spell/permanent is a legal target, the color is checked on resolution); kept, because an unfiltered target lets the bot
-waste the spell and the only gain is storm count. 51 seated cards (Sakashima's Will, Sting, Ob Nixilis Reignited, the Hunted cycle, Rush of Dread, …) print "target
-opponent" over an implicit any-player slot (`PlayerRef::Target(0)` → `IMPLICIT_PLAYER_TARGET`); 44 more are fixed (`on_target_opponent`), the rest are listed by `scripts/audit_implicit_target_opponent.py --pod`. **Cut a Deal** (empty-library opponents count),
+waste the spell and the only gain is storm count. 12 seated cards (after the thirty-third's sweep — Sakashima's Will, Sting, …) print "target
+opponent" over an implicit any-player slot (`PlayerRef::Target(0)` → `IMPLICIT_PLAYER_TARGET`); the rest are fixed (`on_target_opponent`), the rest are listed by `scripts/audit_implicit_target_opponent.py --pod`. **Cut a Deal** (empty-library opponents count),
 **Akiri** (Equipment you control vs creature you control), **Shifting Woodland** / **Jeska, Thrice Reborn** (battles).
 
 ## Rulings pass over pod seat ranks 451-1050 (2026-12-03, `modern_decks` thirty-first)
