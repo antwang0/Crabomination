@@ -9652,12 +9652,17 @@ impl GameState {
                     );
                 }
                 if def_power > 0 {
+                    // "Excess damage dealt this way" on a fight names the
+                    // defender (The Last Agni Kai, Rhino's Rampage): the
+                    // back-swing's excess is not counted.
+                    let excess_before = self.excess_damage_this_resolution;
                     self.deal_damage_to_from(
                         EntityRef::Permanent(atk_id),
                         def_power as u32,
                         Some(def_id),
                         events,
                     );
+                    self.excess_damage_this_resolution = excess_before;
                 }
                 self.check_state_based_actions_mid_resolution(events);
                 Ok(())

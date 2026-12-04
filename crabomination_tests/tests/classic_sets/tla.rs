@@ -3953,3 +3953,25 @@ fn fire_nation_engineer_counters_a_vehicle() {
         "the Vehicle took the counter"
     );
 }
+
+/// The Last Agni Kai — "if the creature the opponent controls is dealt excess
+/// damage this way": the back-swing's excess onto your own creature adds no {R}.
+#[test]
+fn last_agni_kai_ignores_the_back_swings_excess() {
+    let mut g = two_player_game();
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // 2/2
+    let theirs = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4
+    let kai = g.add_card_to_hand(0, catalog::the_last_agni_kai());
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: kai, target: Some(Target::Permanent(mine)),
+        additional_targets: vec![Target::Permanent(theirs)], mode: None, x_value: None,
+    }).expect("cast The Last Agni Kai");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(mine).is_none(), "the Bears took 4");
+    assert_eq!(g.players[0].mana_pool.amount(crabomination::mana::Color::Red), 0, "2 excess on the Bears is not counted");
+}
