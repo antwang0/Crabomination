@@ -1832,6 +1832,16 @@ pub enum Predicate {
     /// During the controller's main phase. An instant resolves in the step it was
     /// cast, so this captures "if you cast this during your main phase".
     YourMainPhase,
+    /// A sorcery could be cast now (CR 307.1): the controller's main phase and
+    /// nothing on the stack but the source spell and its own abilities. Read on
+    /// a self `SpellCast` trigger — Necromancy's "if you cast it any time a
+    /// sorcery couldn't have been cast".
+    SourceCastAtSorceryTiming,
+    /// The source's attack is its first this turn — "whenever this attacks for
+    /// the first time each turn, if …": with an intervening if, a first attack
+    /// that fails the if still spends it (unlike `once_per_turn`, which counts
+    /// only the triggers that fired). Scourge of the Throne, Fear of Missing Out.
+    SourceFirstAttackThisTurn,
     /// The active player controls something the selector resolves to — "at the
     /// beginning of the upkeep of enchanted permanent's controller" Auras (Warp
     /// Artifact) pair it with an `AnyPlayer` upkeep trigger.
