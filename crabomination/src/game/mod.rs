@@ -18571,7 +18571,65 @@ impl GameState {
                 });
             }
         }
+        // CR 613.8 — Rootpath Purifier's "lands you control are basic" (layer 4)
+        // changes what Blood Moon's "nonbasic lands" applies to, so it applies
+        // first: its controller's lands are read as basic by every land-
+        // basicness set. Only on a board with one; the sets become fixed ids.
+        let rootpath_seats: u32 = sa_cards
+            .iter()
+            .filter(|(c, _)| {
+                c.definition
+                    .static_abilities
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::LandsAndLibraryLandsAreBasic))
+            })
+            .fold(0, |m, (c, _)| m | (1u32 << c.controller.min(31)));
+        if rootpath_seats != 0 {
+            self.apply_rootpath_basic(&mut all_effects, rootpath_seats);
+        }
         all_effects
+    }
+
+    /// [`Self::gather_continuous_effects_inner`]'s Rootpath pass: each
+    /// `CardMatch` that reads land basicness is resolved now, with the lands of
+    /// a `rootpath_seats` controller seen as basic.
+    #[cold]
+    fn apply_rootpath_basic(&self, all_effects: &mut [ContinuousEffect], rootpath_seats: u32) {
+        fn reads_basic(r: &SelectionRequirement) -> bool {
+            use SelectionRequirement as R;
+            match r {
+                R::IsBasicLand | R::IsNonbasicLand => true,
+                R::And(a, b) | R::Or(a, b) => reads_basic(a) || reads_basic(b),
+                R::Not(inner) => reads_basic(inner),
+                _ => false,
+            }
+        }
+        for e in all_effects.iter_mut() {
+            let AffectedPermanents::CardMatch { source_controller, requirement } = &e.affected else { continue };
+            if !reads_basic(requirement) {
+                continue;
+            }
+            let ids = self
+                .battlefield
+                .iter()
+                .filter(|c| {
+                    if c.definition.is_land()
+                        && rootpath_seats & (1u32 << c.controller.min(31)) != 0
+                        && !c.definition.supertypes.contains(&crate::card::Supertype::Basic)
+                    {
+                        let mut def = (*c.definition.arc()).clone();
+                        def.supertypes.push(crate::card::Supertype::Basic);
+                        let mut probe = CardInstance::new(c.id, def, c.owner);
+                        probe.controller = c.controller;
+                        crate::game::layers::requirement_matches_card(requirement, &probe, *source_controller)
+                    } else {
+                        crate::game::layers::requirement_matches_card(requirement, c, *source_controller)
+                    }
+                })
+                .map(|c| c.id)
+                .collect();
+            e.affected = AffectedPermanents::Specific(ids);
+        }
     }
 
     /// Count of distinct card types (Artifact, Creature, Enchantment,
