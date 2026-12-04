@@ -1332,15 +1332,16 @@ pub fn takenuma_abandoned_mire() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(3),
             },
-            Effect::Move {
-                what: Selector::take(
-                    Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: R::Creature.or(R::Planeswalker),
-                    },
-                    Value::Const(1),
-                ),
+            // "Return a creature or planeswalker card" — your choice.
+            Effect::MoveChosen {
+                from: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Creature.or(R::Planeswalker),
+                },
+                filter: None,
+                count: Value::ONE,
+                up_to: false,
                 to: crate::effect::ZoneDest::Hand(PlayerRef::You),
             },
         ]),

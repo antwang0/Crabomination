@@ -541,6 +541,26 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 1251-1450 (2026-12-04, `modern_decks` thirty-second)
+
+Four read-only agents, 200 cards (~1 real bug per 18). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Embercleave | {1} less per creature that attacked this turn (cheap after combat) | per **attacking** creature you control |
+| Xenagos, God of Revels | +X/+0 | +X/+X |
+| Springheart Nantuko | declined / unattached: nothing; legendary copies skipped the legend rule | the Insect whenever no copy was made; copy keeps legendary |
+| Fire Nation Palace + the TLA mono-land cycle (5) | ETB trigger tapped it (answerable with its mana) | enters-tapped replacement (CR 614.12) |
+| Takenuma, Abandoned Mire | first card in graveyard order | your choice (`MoveChosen`) |
+| The Ninth Doctor | any untap on your turn | during your untap step |
+| Skirk Prospector | couldn't sacrifice itself | any Goblin, itself included (2022-12-08) |
+| Kinnan, Bonder Prodigy | pick mandatory, rest bottomed in order | "you may"; random order |
+| Silas Renn, Seeker Adept | could play an artifact land from the graveyard | cast only (`RestrictMayPlayToCasting` now reaches graveyards) |
+
+Residue (🟡): **Reyhan, Last of the Abzan** — a commander put straight into the command zone (CR 903.9b replacement)
+emits only `CommanderPutIntoCommandZone`, which Reyhan doesn't hear (its counters would also need LKI). **Promise of
+Loyalty** — "can't attack you" is a permanent grant, not "for as long as it has a vow counter".
+
 ## Rulings pass over pod seat ranks 1051-1250 (2026-12-04, `modern_decks` thirty-second)
 
 Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::rulings_pass`):
