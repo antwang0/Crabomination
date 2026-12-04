@@ -555,7 +555,7 @@ Eight read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern:
 | Tyvar, Jubilant Brawler | −2 returned the first match in zone order | your pick |
 
 Residue (🟡): **The Last Agni Kai** — the back-swing's excess counts too. **Emrakul, the World Anew** — no
-protection from permanents cast this turn. **The Jolly Balloon Man** — the copy is red only, not red in addition.
+protection from permanents cast this turn. ~~The Jolly Balloon Man~~ (thirty-fifth: additive red; not copiable).
 ~~Eldrazi Temple~~ (thirty-fifth: `ColorlessTypeSpellOrItsAbility`). **Slaughter the Strong**
 — the kept set is greedy, not chosen. **Norn's Annex** — the tax is {1}, not {W/P}. **Exploration Broodship** — a
 second station on a turn that began at 3+ grants a second land drop. ~~Syr Vondam~~ (thirty-fifth: exile heard on both
