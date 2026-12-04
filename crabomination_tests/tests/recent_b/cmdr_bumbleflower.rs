@@ -216,6 +216,31 @@ fn ghirapur_orrery_refills_empty_hands() {
     assert_eq!(g.players[1].hand.len(), 3);
 }
 
+/// Ghirapur Orrery's extra land is a static (CR 305.2): every player's, at
+/// once on entry, gone when it leaves.
+#[test]
+fn ghirapur_orrery_land_drop_is_a_static() {
+    let mut g = main_phase(2);
+    let orrery = g.add_card_to_battlefield(0, catalog::ghirapur_orrery());
+    assert_eq!((g.max_lands_per_turn(0), g.max_lands_per_turn(1)), (2, 2));
+    g.battlefield.retain(|c| c.id != orrery);
+    assert_eq!(g.max_lands_per_turn(0), 1);
+}
+
+/// CR 603.4 — the Orrery's refill is an intervening "if": a hand that isn't
+/// empty as the upkeep begins never triggers it.
+#[test]
+fn ghirapur_orrery_refill_needs_an_empty_hand_at_upkeep() {
+    let mut g = main_phase(2);
+    library(&mut g, 1, 4);
+    g.add_card_to_hand(1, catalog::island());
+    g.add_card_to_battlefield(0, catalog::ghirapur_orrery());
+    g.active_player_idx = 1;
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    assert!(g.stack.is_empty(), "no trigger");
+}
+
 /// Kwain's offer: the takers draw and gain 1 life.
 #[test]
 fn kwain_offers_everyone_a_card() {

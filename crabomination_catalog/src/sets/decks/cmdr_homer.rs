@@ -1547,23 +1547,20 @@ pub fn memory_erosion() -> CardDefinition {
 /// card in their draw step and may play an additional land each turn (the land
 /// grant lands at each upkeep, and for the current turn as it enters).
 pub fn rites_of_flourishing() -> CardDefinition {
-    let active_extra_land =
-        || Effect::GrantExtraLandPlay { who: PlayerRef::ActivePlayer, count: Value::ONE };
     CardDefinition {
-        triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::StepBegins(TurnStep::Draw), EventScope::AnyPlayer),
-                effect: Effect::Draw {
-                    who: Selector::Player(PlayerRef::ActivePlayer),
-                    amount: Value::ONE,
-                },
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::Draw), EventScope::AnyPlayer),
+            effect: Effect::Draw {
+                who: Selector::Player(PlayerRef::ActivePlayer),
+                amount: Value::ONE,
             },
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
-                effect: active_extra_land(),
-            },
-            etb(active_extra_land()),
-        ],
+        }],
+        // A static (CR 305.2), not an upkeep grant: it counts on the turn it
+        // enters and stops the moment it leaves.
+        static_abilities: vec![StaticAbility {
+            description: "Each player may play an additional land on each of their turns.",
+            effect: StaticEffect::ExtraLandPerTurnEachPlayer,
+        }],
         ..enchantment("Rites of Flourishing", cost(&[generic(2), g()]))
     }
 }
