@@ -2653,11 +2653,13 @@ impl GameState {
                 .iter()
                 .filter(|c| c.id != card_id)
                 .filter(|c| {
+                    // The copier is the source: Mockingbird's "mana value ≤
+                    // the mana spent to cast this" reads its `cast_mana_spent`.
                     self.evaluate_requirement_static(
                         &spec.filter,
                         &Target::Permanent(c.id),
                         controller,
-                        None,
+                        Some(card_id),
                     )
                 })
                 .map(|c| (c.id, c.definition.name.to_string(), c.definition.power))

@@ -16,6 +16,17 @@ pub fn target_any() -> Selector {
     )
 }
 pub fn trigger_source() -> Selector { Selector::TriggerSource }
+/// "Target opponent" for a body that names its player as `PlayerRef::Target(0)`:
+/// a bare `Target(0)` gets the implicit any-player slot (the caster included),
+/// so the slot is declared here as `OpponentPlayer` (CR 115.1).
+pub fn on_target_opponent(body: Effect) -> Effect {
+    Effect::ApplyToTargets {
+        max_targets: 1,
+        min_targets: 1,
+        filter: SelectionRequirement::OpponentPlayer,
+        effect: Box::new(body),
+    }
+}
 
 pub fn each_creature() -> Selector {
     Selector::EachPermanent(SelectionRequirement::Creature)

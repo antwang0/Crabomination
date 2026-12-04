@@ -4043,8 +4043,12 @@ pub enum SelectionRequirement {
     /// targets a creature or player").
     ActivatedAbilityTargetsMatching(Box<SelectionRequirement>),
     /// CR 115.7 — a stack spell with exactly one target ("target spell with a
-    /// single target" — Ricochet Trap, Deflection).
+    /// single target" — Ricochet Trap, Deflection), any object: a counterspell
+    /// aimed at a spell qualifies (Redirect Lightning).
     SpellWithSingleTarget,
+    /// `SpellWithSingleTarget` narrowed to "targets only a single permanent or
+    /// player" (Radiant Performer): a battlefield permanent or a player.
+    SpellTargetsSinglePermanentOrPlayer,
     /// A stack spell that targets only a single opponent of the evaluating
     /// player or a single permanent one controls (Zevlor, Elturel Exile).
     /// Read by the card walk too, so a "when you next cast" gate sees it.
@@ -5144,6 +5148,7 @@ impl SelectionRequirement {
             | Self::SpellWouldDestroyALandYouControl
             | Self::SpellTargetsOnlySource
             | Self::SpellWithSingleTarget
+            | Self::SpellTargetsSinglePermanentOrPlayer
             | Self::SpellTargetsOnlyOneOpponentOrTheirs
             | Self::SpellNotCastFromHand
             | Self::SpellNoManaSpent => true,
@@ -6475,7 +6480,7 @@ pub struct EntersAsCopy {
     pub extra_keywords: Vec<Keyword>,
     /// CR 707.2 name-retention exception ("except its name is still ~").
     /// When true the copier keeps its own printed name instead of the
-    /// copied object's. Used by Mockingbird.
+    /// copied object's.
     #[serde(default)]
     pub keep_name: bool,
     /// Card types layered on top of the copy ("except it's an artifact in

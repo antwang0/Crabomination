@@ -207,6 +207,14 @@ impl GameState {
             R::ControlledByOpponent => !self.same_team(*owner, controller),
             // CR 115.7 — "spell or ability with a single target".
             R::SpellWithSingleTarget => target.is_some() && additional_targets.is_empty(),
+            R::SpellTargetsSinglePermanentOrPlayer => {
+                additional_targets.is_empty()
+                    && match target {
+                        Some(Target::Player(_)) => true,
+                        Some(Target::Permanent(id)) => self.battlefield_find(*id).is_some(),
+                        None => false,
+                    }
+            }
             R::SpellWithAnyTarget => target.is_some() || !additional_targets.is_empty(),
             R::AbilityTargetsMatching(inner) => target
                 .iter()

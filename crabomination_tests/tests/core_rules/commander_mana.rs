@@ -689,7 +689,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | LandAbilitiesOnly | CreatureOnly | CreatureOnlyFromCreature | MarksCast(_)
                 | CreatureSpellsOrAbilities | CreatureAbilitiesOnly | NoNonartifactSpells | AbilitiesOnly
                 | LessonSpellsOnly | LessonOrShrineSpellsOnly | CommanderSpellsOnly | DevoidSpellsOnly | ForetellOnly | ForetellActionOrInstantSorcery | InstantSorceryUncounterable
-                | EquipmentOnly | ColorlessSpellsOrAbilities | HighMvOrX | SpellManaValueAtLeast4 | DragonOrOmenSpell
+                | EquipmentOnly | ColorlessSpellsOrAbilities | ColorlessSpellsOnly | HighMvOrX | SpellManaValueAtLeast4 | DragonOrOmenSpell
                 | EnchantmentSpell | NotGeneric | MulticoloredSpell | ColoredSpellWithoutX
                 | PlaneswalkerSpellsOnly
                 | LegendarySpell | LegendarySpellUncounterable | NoncreatureSpellsOnly
@@ -763,6 +763,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
             CreatureGainsRiot,
             CreatureOfEitherTypeOrItsAbility(CreatureType::Bear, CreatureType::Elf),
             ColorlessSpellsOrAbilities,
+            ColorlessSpellsOnly,
             HighMvOrX,
             SpellManaValueAtLeast4,
             DragonOrOmenSpell,
