@@ -2375,3 +2375,32 @@ fn epic_copy_does_not_stack_additional_snapshots() {
 }
 
 
+
+/// Emrakul, the World Anew — "protection from … permanents that were cast this
+/// turn" (CR 702.16): a creature cast this turn can't block it; one that only
+/// entered this turn (not cast) can.
+#[test]
+fn emrakul_world_anew_protection_from_permanents_cast_this_turn() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = two_player_game();
+    let em = g.add_card_to_battlefield(0, catalog::emrakul_the_world_anew());
+    g.clear_sickness(em);
+    let cast_bear = g.add_card_to_battlefield(1, catalog::serra_angel()); // flying blockers
+    let put_bear = g.add_card_to_battlefield(1, catalog::serra_angel());
+    let turn = g.turn_number;
+    for (id, cast) in [(cast_bear, true), (put_bear, false)] {
+        let c = g.battlefield_find_mut(id).unwrap();
+        c.entered_turn = Some(turn);
+        c.entered_by_cast = cast;
+    }
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: em, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    assert!(g.perform_action(GameAction::DeclareBlockers(vec![(cast_bear, em)])).is_err(), "cast this turn");
+    g.perform_action(GameAction::DeclareBlockers(vec![(put_bear, em)])).expect("entered without being cast");
+}
