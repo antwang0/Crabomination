@@ -541,6 +541,24 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 2451-2650 (2026-12-04, `modern_decks` thirty-third)
+
+Four read-only agents, 200 cards (~1 real bug per 15). Fixed (tests in `modern::rulings_pass`, `structural_audit`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Amy Pond, Rory Williams, Virtus the Veiled, Haldan, Pako, Nikara, Yannik, Jenny Flint, Madame Vastra | "Partner with" keyword without its ETB search | CR 702.124c trigger (`partner_with_search`); `structural_audit::every_partner_with_card_carries_its_search_trigger` |
+| Azami, Lady of Scrolls | couldn't tap herself | "Tap an untapped Wizard you control" |
+| Time Sieve | needed five *other* artifacts | may sacrifice itself (2020-08-07 ruling) |
+| Amphibian Downpour | kept the host's other card types | "is a blue Frog creature" |
+
+Residue (🟡): **Breaching Dragonstorm** — the free cast lasts the turn and an uncast card stays exiled (needs a
+cast-now-else-hand step). **Cover of Darkness**, **Steely Resolve** — only your creatures of the type
+(`GrantKeywordToChosenType` has no all-players flag). **Ghirapur Orrery** — an upkeep land grant, not a static; the
+empty-hand check isn't an intervening if. **Sarinth Steelseeker** — a land always goes to hand. **Coat of Arms** —
+printed creature types. **Jubilant Skybonder** — the tax counts one target. **Endurance**, **Bow of Nylea** (mode 4)
+— shuffle instead of bottom. **Dragonhawk, Fate's Tempest** — the penalty fires at the next end step (any player's).
+
 ## Rulings pass over pod seat ranks 2251-2450 (2026-12-04, `modern_decks` thirty-third)
 
 Four read-only agents, 200 cards (~1 real bug per 10). Fixed (tests in `modern::rulings_pass`):
