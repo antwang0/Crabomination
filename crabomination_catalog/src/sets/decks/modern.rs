@@ -52770,14 +52770,17 @@ pub fn mox_amber() -> CardDefinition {
 }
 
 /// Ulamog, the Ceaseless Hunger — {10} 10/10 Indestructible. Cast: exile two
-/// target permanents (two single-target triggers); attacks: defender exiles
-/// the top twenty cards of their library.
+/// target permanents (one trigger, two distinct targets); attacks: defender
+/// exiles the top twenty cards of their library.
 pub fn ulamog_the_ceaseless_hunger() -> CardDefinition {
     use crate::effect::shortcut::on_attack;
-    let cast_exile = || TriggeredAbility {
+    let cast_exile = TriggeredAbility {
         event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),
-        effect: Effect::Exile {
-            what: target_filtered(SelectionRequirement::Permanent),
+        effect: Effect::ApplyToTargets {
+            max_targets: 2,
+            min_targets: 2,
+            filter: SelectionRequirement::Permanent,
+            effect: Box::new(Effect::Exile { what: Selector::Target(0) }),
         },
     };
     CardDefinition {
@@ -52793,8 +52796,7 @@ pub fn ulamog_the_ceaseless_hunger() -> CardDefinition {
         toughness: 10,
         keywords: vec![Keyword::Indestructible],
         triggered_abilities: vec![
-            cast_exile(),
-            cast_exile(),
+            cast_exile,
             on_attack(Effect::ExileTopOfLibrary {
                 who: Selector::Player(PlayerRef::DefendingPlayer),
                 amount: Value::Const(20),

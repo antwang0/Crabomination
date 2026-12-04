@@ -541,6 +541,30 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 2051-2250 (2026-12-04, `modern_decks` thirty-third)
+
+Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Mirror Image | copy was non-legendary (dodged the legend rule) | a plain copy |
+| Mikaeus, the Unhallowed | only opponents' Humans | any Human damaging you (2018-12-07 ruling) |
+| Ulamog, the Ceaseless Hunger | two one-target triggers (same permanent twice) | one trigger, two distinct targets |
+| Perpetual Timepiece | no shuffle with zero targets | always shuffles (ruling) |
+| Ruby, Daring Tracker | power-4 check rechecked on resolution | a trigger condition ("attacks while") |
+| Passageway Seer | initiative not rechecked | intervening if (CR 603.4) |
+| Obsessive Pursuit | investigated | creates a Clue (not investigating, ruling) |
+| Aminatou's Augury | first land in exile order | your pick, or none |
+
+Residue (🟡): **Comet Storm** — targets capped at a flat 4, not 1 + times kicked (needs a `Value` target cap).
+**Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
+is zero, so the swap would idle bots). **Thirst for Knowledge** (and the 15 other `DiscardUnlessKind` users) — the
+artifact discard is forced and the cheapest; no "two cards instead" choice. **Spell Swindle** — an uncounterable target
+gives 0 Treasures. **The Earth King** — counts attackers at resolution, not at trigger time. **Roiling Canopy** — the
+recheck counts the triggering Forest. **Mimic Vat** — returns the old card before checking the new one can be exiled.
+**The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the
+sacrifice, outside the reflexive trigger.
+
 ## Rulings pass over pod seat ranks 1851-2050 (2026-12-04, `modern_decks` thirty-third)
 
 Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::rulings_pass`):

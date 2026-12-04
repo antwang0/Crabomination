@@ -1486,7 +1486,8 @@ pub fn mikaeus_the_unhallowed() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Intimidate],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::OpponentSourceDamagedYou).with_filter(
+            // "a Human deals damage to you" — your own Humans too (2018-12-07 ruling).
+            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::SourceDamagedYou).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::HasCreatureType(CreatureType::Human),
