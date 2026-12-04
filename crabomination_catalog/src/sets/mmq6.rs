@@ -183,10 +183,10 @@ pub fn blood_oath() -> CardDefinition {
         name: "Blood Oath",
         cost: cost(&[generic(3), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ChooseCardTypeRevealHandDamage {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::ChooseCardTypeRevealHandDamage {
             who: PlayerRef::Target(0),
             per: Value::Const(3),
-        },
+        }),
         ..Default::default()
     }
 }

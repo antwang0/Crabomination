@@ -88,13 +88,13 @@ pub fn starforged_sword() -> CardDefinition {
 /// Cruelclaw's Heist — {B}{B} Sorcery. Gift a card. Strip a nonland card from
 /// an opponent's hand; the gift buys you the right to cast it.
 pub fn cruelclaws_heist() -> CardDefinition {
-    let strip = || Effect::ExileChosenFromHand {
+    let strip = || crate::effect::shortcut::on_target_opponent(Effect::ExileChosenFromHand {
         from: Selector::Player(PlayerRef::Target(0)),
         count: Value::ONE,
         filter: R::Nonland,
         link_to_source: true,
         face_down: false,
-    };
+    });
     CardDefinition {
         name: "Cruelclaw's Heist",
         cost: cost(&[b(), b()]),

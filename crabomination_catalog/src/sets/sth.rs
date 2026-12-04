@@ -1031,13 +1031,13 @@ pub fn brush_with_death() -> CardDefinition {
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Buyback(cost(&[generic(2), b(), b()]))],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::LoseLife {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
             },
             Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
-        ]),
+        ])),
         ..Default::default()
     }
 }
@@ -2231,11 +2231,11 @@ pub fn jinxed_ring() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Creature, 1)),
-            effect: Effect::GainControl {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                 what: Selector::This,
                 to: Some(PlayerRef::Target(0)),
                 duration: Duration::Permanent,
-            },
+            }),
             ..Default::default()
         }],
         ..Default::default()

@@ -616,11 +616,11 @@ pub fn gastal_raider() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::StartYourEngines],
-        triggered_abilities: vec![etb(Effect::DiscardChosen {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {
             from: Selector::Player(PlayerRef::Target(0)),
             count: Value::ONE,
             filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-        })],
+        }))],
         static_abilities: vec![StaticAbility {
             description: "Max speed — gets +1/+1 and has menace.",
             effect: StaticEffect::PumpSelfIf {

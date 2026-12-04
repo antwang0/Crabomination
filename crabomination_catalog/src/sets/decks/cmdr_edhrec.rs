@@ -8147,9 +8147,11 @@ pub fn two_handed_axe() -> CardDefinition {
             "Two-Handed Axe",
             cost(&[generic(2), r()]),
             cost(&[generic(1), r()]),
+            // The Equipment's own trigger (CR 603.3a).
             EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![on_attack(Effect::DoublePower {
-                    what: Selector::This,
+                    what: Selector::AttachedTo(Box::new(Selector::This)),
                     times: Value::ONE,
                     duration: Duration::EndOfTurn,
                 })],

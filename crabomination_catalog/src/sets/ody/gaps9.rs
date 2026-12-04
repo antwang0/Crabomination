@@ -267,7 +267,7 @@ pub fn decaying_soil() -> CardDefinition {
 /// you draw.
 pub fn gravestorm() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![upkeep(Effect::UnlessPlayerPays {
+        triggered_abilities: vec![upkeep(crate::effect::shortcut::on_target_opponent(Effect::UnlessPlayerPays {
             who: PlayerRef::Target(0),
             cost: WardCost::ExileFromGraveyard(1),
             then: Box::new(Effect::MayDo {
@@ -275,7 +275,7 @@ pub fn gravestorm() -> CardDefinition {
                 body: Box::new(draw(1)),
             }),
             if_paid: None,
-        })],
+        }))],
         ..enchantment("Gravestorm", cost(&[b(), b(), b()]))
     }
 }

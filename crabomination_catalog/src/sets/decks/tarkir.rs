@@ -607,14 +607,14 @@ pub fn strategic_betrayal() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         // "Target opponent exiles a creature they control and their
         // graveyard" — that opponent's own graveyard only.
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::PlayerExilesPermanents {
                 who: PlayerRef::Target(0),
                 count: Value::Const(1),
                 filter: SelectionRequirement::Creature,
             },
             Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None },
-        ]),
+        ])),
         ..Default::default()
     }
 }
@@ -2252,10 +2252,10 @@ pub fn shocking_sharpshooter() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::Creature,
                 }),
-            effect: Effect::DealDamage {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::DealDamage {
                 to: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(1),
-            },
+            }),
         }],
         ..Default::default()
     }

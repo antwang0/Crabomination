@@ -227,10 +227,10 @@ pub fn tahngarths_glare() -> CardDefinition {
     sorcery(
         "Tahngarth's Glare",
         cost(&[r()]),
-        Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::RearrangeTop { who: PlayerRef::Target(0), amount: Value::Const(3) },
             Effect::RearrangeTop { who: PlayerRef::You, amount: Value::Const(3) },
-        ]),
+        ])),
     )
 }
 

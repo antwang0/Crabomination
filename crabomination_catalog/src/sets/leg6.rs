@@ -807,10 +807,10 @@ pub fn nebuchadnezzar() -> CardDefinition {
             tap_cost: true,
             mana_cost: cost(&[x()]),
             condition: Some(crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You)),
-            effect: Effect::NameCardRevealRandomDiscardNamed {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::NameCardRevealRandomDiscardNamed {
                 who: PlayerRef::Target(0),
                 count: Value::XFromCost,
-            },
+            }),
             ..Default::default()
         }],
         ..legend(

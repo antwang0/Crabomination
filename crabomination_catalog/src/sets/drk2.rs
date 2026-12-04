@@ -301,13 +301,13 @@ pub fn rag_man() -> CardDefinition {
                     crate::effect::Predicate::CurrentStepIs(crate::game::types::TurnStep::BeginCombat),
                 ]),
             ])),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::RevealHand { who: PlayerRef::Target(0) },
                 Effect::DiscardMatchingAtRandom {
                     who: PlayerRef::Target(0),
                     filter: R::Creature,
                 },
-            ]),
+            ])),
             ..Default::default()
         }],
         ..creature(

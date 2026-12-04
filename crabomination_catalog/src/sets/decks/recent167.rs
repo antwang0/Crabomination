@@ -273,13 +273,13 @@ pub fn intimidation_tactics() -> CardDefinition {
         cost: cost(&[b()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Cycling(cost(&[generic(3)]))],
-        effect: Effect::ExileChosenFromHand {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::ExileChosenFromHand {
             from: Selector::Player(PlayerRef::Target(0)),
             count: Value::ONE,
             filter: R::HasCardType(CardType::Artifact).or(R::HasCardType(CardType::Creature)),
             link_to_source: false,
             face_down: false,
-        },
+        }),
         ..Default::default()
     }
 }

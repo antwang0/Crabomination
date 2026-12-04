@@ -482,7 +482,7 @@ pub fn greven_predator_captain() -> CardDefinition {
 /// (`MayPlayDuration::WhileSourceOnBattlefield`).
 pub fn hedonists_trove() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None },
             Effect::GrantMayPlay {
                 what: Selector::ExiledThisResolution { filter: R::Any },
@@ -497,7 +497,7 @@ pub fn hedonists_trove() -> CardDefinition {
                 pay_own_cost: true,
                 any_color: false,
             },
-        ]))],
+        ])))],
         ..spell("Hedonist's Trove", cost(&[generic(5), b(), b()]), CardType::Enchantment, Effect::Noop)
     }
 }

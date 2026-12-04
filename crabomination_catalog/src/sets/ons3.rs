@@ -451,7 +451,7 @@ pub fn commando_raid() -> CardDefinition {
 pub fn custody_battle() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
-            triggered_abilities: vec![on_upkeep(Effect::MaySacrifice {
+            triggered_abilities: vec![on_upkeep(crate::effect::shortcut::on_target_opponent(Effect::MaySacrifice {
                 description: "Sacrifice a land to keep this creature?".into(),
                 filter: R::Land,
                 count: Value::ONE,
@@ -461,7 +461,7 @@ pub fn custody_battle() -> CardDefinition {
                     to: Some(PlayerRef::Target(0)),
                     duration: Duration::Permanent,
                 })),
-            })],
+            }))],
             ..Default::default()
         }),
         ..aura("Custody Battle", cost(&[generic(1), r()]), R::Creature)
@@ -1205,7 +1205,7 @@ pub fn head_games() -> CardDefinition {
     sorcery(
         "Head Games",
         cost(&[generic(3), b(), b()]),
-        Effect::HeadGames { who: PlayerRef::Target(0) },
+        crate::effect::shortcut::on_target_opponent(Effect::HeadGames { who: PlayerRef::Target(0) }),
     )
 }
 
@@ -1214,7 +1214,7 @@ pub fn trade_secrets() -> CardDefinition {
     sorcery(
         "Trade Secrets",
         cost(&[generic(1), u(), u()]),
-        Effect::TradeSecrets { who: PlayerRef::Target(0) },
+        crate::effect::shortcut::on_target_opponent(Effect::TradeSecrets { who: PlayerRef::Target(0) }),
     )
 }
 

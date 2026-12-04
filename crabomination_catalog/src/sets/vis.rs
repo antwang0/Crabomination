@@ -315,11 +315,11 @@ pub fn urborg_mindsucker() -> CardDefinition {
             mana_cost: cost(&[b()]),
             sac_cost: true,
             sorcery_speed: true,
-            effect: Effect::Discard {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::ONE,
                 random: true,
-            },
+            }),
             ..Default::default()
         }],
         ..creature("Urborg Mindsucker", cost(&[generic(2), b()]), vec![CreatureType::Horror], 2, 2)
@@ -601,11 +601,11 @@ pub fn coercion() -> CardDefinition {
     sorcery(
         "Coercion",
         cost(&[generic(2), b()]),
-        Effect::DiscardChosen {
+        crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {
             from: Selector::Player(PlayerRef::Target(0)),
             count: Value::ONE,
             filter: R::Any,
-        },
+        }),
     )
 }
 
@@ -642,10 +642,10 @@ pub fn simoon() -> CardDefinition {
     instant(
         "Simoon",
         cost(&[r(), g()]),
-        Effect::DealDamage {
+        crate::effect::shortcut::on_target_opponent(Effect::DealDamage {
             to: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
             amount: Value::ONE,
-        },
+        }),
     )
 }
 

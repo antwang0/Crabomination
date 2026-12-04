@@ -156,11 +156,11 @@ pub fn jinxed_idol() -> CardDefinition {
             cost(&[generic(2)]),
             vec![ActivatedAbility {
                 sac_other_filter: Some((R::Creature, 1)),
-                effect: Effect::GainControl {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                     what: Selector::This,
                     to: Some(PlayerRef::Target(0)),
                     duration: Duration::Permanent,
-                },
+                }),
                 ..Default::default()
             }],
         )

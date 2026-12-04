@@ -1246,8 +1246,8 @@ pub fn mother_of_runes() -> CardDefinition {
     }
 }
 
-/// Brave the Elements — {W} Instant. "Creatures you control gain protection
-/// from the color of your choice until end of turn." (M12)
+/// Brave the Elements — {W} Instant. "Choose a color. White creatures you
+/// control gain protection from the chosen color until end of turn."
 pub fn brave_the_elements() -> CardDefinition {
     CardDefinition {
         name: "Brave the Elements",
@@ -1255,7 +1255,9 @@ pub fn brave_the_elements() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::GrantProtectionFromChosenColor {
             what: Selector::EachPermanent(
-                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                SelectionRequirement::Creature
+                    .and(SelectionRequirement::ControlledByYou)
+                    .and(SelectionRequirement::HasColor(Color::White)),
             ),
             duration: Duration::EndOfTurn,
         },

@@ -1753,12 +1753,12 @@ pub fn eternal_dominion() -> CardDefinition {
         ..sorcery(
             "Eternal Dominion",
             cost(&[generic(7), u(), u(), u()]),
-            Effect::SearchPickedBy {
+            crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
                 who: PlayerRef::Target(0),
                 picker: PlayerRef::You,
                 filter: R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-            },
+            }),
         )
     }
 }
@@ -1866,11 +1866,11 @@ pub fn measure_of_wickedness() -> CardDefinition {
             },
             crate::card::TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::YourControl),
-                effect: Effect::GainControl {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                     what: Selector::This,
                     to: Some(PlayerRef::Target(0)),
                     duration: Duration::Permanent,
-                },
+                }),
             },
         ],
         ..Default::default()

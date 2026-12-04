@@ -857,11 +857,11 @@ pub fn painful_memories() -> CardDefinition {
     sorcery(
         "Painful Memories",
         cost(&[generic(1), b()]),
-        Effect::TopChosenFromHand {
+        crate::effect::shortcut::on_target_opponent(Effect::TopChosenFromHand {
             from: Selector::Player(PlayerRef::Target(0)),
             count: Value::ONE,
             filter: R::Any,
-        },
+        }),
     )
 }
 

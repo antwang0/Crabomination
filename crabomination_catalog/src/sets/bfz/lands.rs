@@ -173,11 +173,11 @@ pub fn blighted_fen() -> CardDefinition {
     blighted(
         "Blighted Fen",
         cost(&[generic(4), b()]),
-        Effect::Sacrifice {
+        crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
             who: Selector::Player(PlayerRef::Target(0)),
             count: Value::Const(1),
             filter: R::Creature,
-        },
+        }),
     )
 }
 

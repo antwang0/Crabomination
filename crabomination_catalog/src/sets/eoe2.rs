@@ -210,7 +210,7 @@ pub fn the_dominion_bracelet() -> CardDefinition {
                 sorcery_speed: true,
                 exile_attachment_cost: true,
                 cost_reduction_per_equipped_power: true,
-                effect: Effect::ControlPlayerNextTurn { who: PlayerRef::Target(0) },
+                effect: crate::effect::shortcut::on_target_opponent(Effect::ControlPlayerNextTurn { who: PlayerRef::Target(0) }),
                 ..Default::default()
             }],
             ..Default::default()

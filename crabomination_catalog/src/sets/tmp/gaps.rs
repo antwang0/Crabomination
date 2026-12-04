@@ -1104,7 +1104,7 @@ pub fn oracle_en_vec() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
-            effect: Effect::AttackMandateNextTurn { who: PlayerRef::Target(0) },
+            effect: crate::effect::shortcut::on_target_opponent(Effect::AttackMandateNextTurn { who: PlayerRef::Target(0) }),
             ..Default::default()
         }],
         ..Default::default()

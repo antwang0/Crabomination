@@ -183,7 +183,7 @@ pub fn thought_dissector() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[crate::mana::x()]),
             tap_cost: true,
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::RevealUntilFind {
                     who: PlayerRef::Target(0),
                     find: R::Artifact,
@@ -203,7 +203,7 @@ pub fn thought_dissector() -> CardDefinition {
                     then: Box::new(Effect::SacrificeSource),
                     else_: Box::new(Effect::Noop),
                 },
-            ]),
+            ])),
             ..Default::default()
         }],
         ..artifact("Thought Dissector", cost(&[generic(4)]))

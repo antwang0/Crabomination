@@ -1372,7 +1372,7 @@ pub fn voldaren_pariah() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Transformed, EventScope::SelfSource),
-            effect: Effect::Sacrifice { who: Selector::Player(PlayerRef::Target(0)), count: Value::Const(3), filter: R::Creature },
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Sacrifice { who: Selector::Player(PlayerRef::Target(0)), count: Value::Const(3), filter: R::Creature }),
         }],
         ..creature("Abolisher of Bloodlines", ManaCost::default(), vec![CreatureType::Eldrazi, CreatureType::Vampire], 6, 5)
     };

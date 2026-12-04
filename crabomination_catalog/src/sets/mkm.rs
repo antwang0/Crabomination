@@ -522,7 +522,7 @@ pub fn soul_search() -> CardDefinition {
         name: "Soul Search",
         cost: cost(&[w(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::ExileChosenFromHand {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
@@ -542,7 +542,7 @@ pub fn soul_search() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

@@ -312,10 +312,10 @@ pub fn thoughtpicker_witch() -> CardDefinition {
             mana_cost: cost(&[generic(1)]),
             sac_other_may_be_source: true,
             sac_other_filter: Some((R::Creature, 1)),
-            effect: Effect::LookTopExileOneOfN {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::LookTopExileOneOfN {
                 who: PlayerRef::Target(0),
                 count: Value::Const(2),
-            },
+            }),
             ..Default::default()
         }],
         ..Default::default()

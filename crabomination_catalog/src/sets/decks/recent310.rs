@@ -312,7 +312,7 @@ pub fn chittering_rats() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::MoveChosen {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::MoveChosen {
                 from: Selector::CardsInZone {
                     who: PlayerRef::Target(0),
                     zone: crate::card::Zone::Hand,
@@ -325,7 +325,7 @@ pub fn chittering_rats() -> CardDefinition {
                     who: PlayerRef::OwnerOfMoved,
                     pos: LibraryPosition::Top,
                 },
-            },
+            }),
         }],
         ..Default::default()
     }

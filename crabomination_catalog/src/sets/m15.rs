@@ -2510,7 +2510,7 @@ pub fn garruk_apex_predator() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -8,
-                effect: Effect::CreateEmblem {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::CreateEmblem {
                     who: PlayerRef::Target(0),
                     name: "Garruk, Apex Predator".into(),
                     triggered: vec![TriggeredAbility {
@@ -2535,7 +2535,7 @@ pub fn garruk_apex_predator() -> CardDefinition {
                         ]),
                     }],
                     statics: vec![],
-                },
+                }),
                 ..Default::default()
             },
         ],

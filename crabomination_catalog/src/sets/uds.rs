@@ -1662,7 +1662,7 @@ pub fn telepathic_spies() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::LookAtHand { who: Selector::Player(PlayerRef::Target(0)) },
+            effect: crate::effect::shortcut::on_target_opponent(Effect::LookAtHand { who: Selector::Player(PlayerRef::Target(0)) }),
         }],
         ..creature(
             "Telepathic Spies",
@@ -2208,7 +2208,7 @@ pub fn scrying_glass() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             tap_cost: true,
-            effect: Effect::GuessColorCountInHand { who: PlayerRef::Target(0), max: 7 },
+            effect: crate::effect::shortcut::on_target_opponent(Effect::GuessColorCountInHand { who: PlayerRef::Target(0), max: 7 }),
             ..Default::default()
         }],
         ..artifact("Scrying Glass", cost(&[generic(2)]))

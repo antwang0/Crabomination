@@ -1277,10 +1277,10 @@ pub fn saheelis_silverwing() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::LookAtTop {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::LookAtTop {
             who: PlayerRef::Target(0),
             amount: Value::ONE,
-        })],
+        }))],
         ..CardDefinition {
             name: "Saheeli's Silverwing",
             cost: cost(&[generic(4)]),
@@ -3208,7 +3208,7 @@ pub fn toll_of_the_invasion() -> CardDefinition {
         name: "Toll of the Invasion",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
@@ -3219,7 +3219,7 @@ pub fn toll_of_the_invasion() -> CardDefinition {
                 count: Value::ONE,
                 extra_type: Some(CreatureType::Zombie),
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

@@ -1017,7 +1017,7 @@ pub fn tourachs_canticle() -> CardDefinition {
         name: "Tourach's Canticle",
         cost: cost(&[generic(3), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
@@ -1028,7 +1028,7 @@ pub fn tourachs_canticle() -> CardDefinition {
                 amount: Value::ONE,
                 random: true,
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

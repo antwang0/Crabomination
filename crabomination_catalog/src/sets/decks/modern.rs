@@ -10998,7 +10998,7 @@ pub fn stubborn_denial() -> CardDefinition {
 }
 
 /// Archmage's Charm — {U}{U}{U} Instant. Choose one — counter target spell;
-/// or draw two cards; or gain control of target nonland permanent with mana
+/// or target player draws two cards; or gain control of target nonland permanent with mana
 /// value 1 or less.
 pub fn archmages_charm() -> CardDefinition {
     CardDefinition {
@@ -11010,7 +11010,7 @@ pub fn archmages_charm() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::IsSpellOnStack),
             },
             Effect::Draw {
-                who: Selector::You,
+                who: target_filtered(SelectionRequirement::Player),
                 amount: Value::Const(2),
             },
             Effect::GainControl {
@@ -37347,12 +37347,10 @@ pub fn warden_of_the_grove() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::Creature.and(SelectionRequirement::NotToken),
                     }),
+                // "the number of counters on this creature" — every kind.
                 effect: Effect::Endure {
                     target: Selector::TriggerSource,
-                    n: Value::CountersOn {
-                        what: Box::new(Selector::This),
-                        kind: CounterType::PlusOnePlusOne,
-                    },
+                    n: Value::TotalCountersOn { what: Box::new(Selector::This) },
                 },
             },
         ],
@@ -48336,7 +48334,7 @@ pub fn risk_factor() -> CardDefinition {
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::JumpStart],
-        effect: Effect::PlayersMayAccept {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::PlayersMayAccept {
             who: PlayerRef::Target(0),
             description: "Have Risk Factor deal 4 damage to you?".into(),
             on_accept: Box::new(Effect::DealDamage {
@@ -48348,7 +48346,7 @@ pub fn risk_factor() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(3),
             }),
-        },
+        }),
         ..Default::default()
     }
 }
@@ -53360,15 +53358,21 @@ pub fn codex_shredder() -> CardDefinition {
 }
 
 /// Flare of Duplication — {1}{R}{R} Instant. Sacrifice a nontoken red
-/// creature rather than pay the cost. Copy target instant or sorcery.
+/// creature rather than pay the cost. Copy target instant or sorcery spell;
+/// you may choose new targets for the copy.
 pub fn flare_of_duplication() -> CardDefinition {
     use crate::card::AlternativeCost;
     CardDefinition {
         name: "Flare of Duplication",
         cost: cost(&[generic(1), r(), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::CopySpell {
-            what: Selector::Target(0),
+        effect: Effect::CopySpellMayChooseTargets {
+            what: target_filtered(
+                SelectionRequirement::IsSpellOnStack.and(
+                    SelectionRequirement::HasCardType(CardType::Instant)
+                        .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                ),
+            ),
             count: Value::Const(1),
         },
         alternative_cost: Some(AlternativeCost {
@@ -59613,12 +59617,12 @@ pub fn marsh_flitter() -> CardDefinition {
 /// Earwig Squad — {3}{B}{B} 5/3 Goblin Rogue. Prowl {2}{B}; ETB if prowled,
 /// exile three cards of your choice from target opponent's library.
 pub fn earwig_squad() -> CardDefinition {
-    let pick = || Effect::SearchPickedBy {
+    let pick = || crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
         who: PlayerRef::Target(0),
         picker: PlayerRef::You,
         filter: SelectionRequirement::Any,
         to: ZoneDest::Exile,
-    };
+    });
     CardDefinition {
         name: "Earwig Squad",
         cost: cost(&[generic(3), b(), b()]),
@@ -60018,7 +60022,7 @@ pub fn oona_queen_of_the_fae() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[x(), ub()]),
-            effect: Effect::ExileTopMintPerChosenColor {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::ExileTopMintPerChosenColor {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::XFromCost,
                 token: std::sync::Arc::new(crate::card::TokenDefinition {
@@ -60034,7 +60038,7 @@ pub fn oona_queen_of_the_fae() -> CardDefinition {
                     },
                     ..Default::default()
                 }),
-            },
+            }),
             ..Default::default()
         }],
         ..Default::default()
@@ -60551,10 +60555,10 @@ pub fn mind_funeral() -> CardDefinition {
         name: "Mind Funeral",
         cost: cost(&[generic(1), u(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::MillUntilLands {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::MillUntilLands {
             who: Selector::Player(PlayerRef::Target(0)),
             lands: Value::Const(4),
-        },
+        }),
         ..Default::default()
     }
 }
@@ -66203,10 +66207,10 @@ pub fn memory_leak() -> CardDefinition {
         name: "Memory Leak",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ExileChosenFromHandOrGraveyard {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::ExileChosenFromHandOrGraveyard {
             who: PlayerRef::Target(0),
             filter: SelectionRequirement::Nonland,
-        },
+        }),
         keywords: vec![Keyword::Cycling(cost(&[generic(1)]))],
         ..Default::default()
     }
@@ -66635,11 +66639,11 @@ pub fn cruel_edict() -> CardDefinition {
         name: "Cruel Edict",
         cost: cost(&[generic(1), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Sacrifice {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
             who: Selector::Player(PlayerRef::Target(0)),
             count: Value::Const(1),
             filter: SelectionRequirement::Creature,
-        },
+        }),
         ..Default::default()
     }
 }

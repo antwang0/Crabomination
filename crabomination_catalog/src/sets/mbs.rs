@@ -1398,14 +1398,14 @@ pub fn decimator_web() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(4)]),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::LoseLife {
                     who: Selector::Player(PlayerRef::Target(0)),
                     amount: Value::Const(2),
                 },
                 Effect::AddPoison { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE },
                 Effect::Mill { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(6) },
-            ]),
+            ])),
             ..Default::default()
         }],
         ..artifact("Decimator Web", cost(&[generic(4)]))
@@ -1592,10 +1592,10 @@ pub fn phyrexian_juggernaut() -> CardDefinition {
 /// Pierce Strider — a three-mana body that drains three.
 pub fn pierce_strider() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::LoseLife {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::LoseLife {
             who: Selector::Player(PlayerRef::Target(0)),
             amount: Value::Const(3),
-        })],
+        }))],
         ..artifact_creature(
             "Pierce Strider",
             cost(&[generic(4)]),

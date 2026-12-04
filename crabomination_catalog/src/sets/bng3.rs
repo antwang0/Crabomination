@@ -210,11 +210,11 @@ pub fn shrike_harpy() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![tribute(
             2,
-            Effect::Sacrifice {
+            crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
                 filter: R::Creature,
-            },
+            }),
         )],
         ..creature(
             "Shrike Harpy",

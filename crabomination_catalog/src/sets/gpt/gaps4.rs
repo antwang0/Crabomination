@@ -204,13 +204,13 @@ pub fn sky_swallower() -> CardDefinition {
         power: 8,
         toughness: 8,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::GainControl {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::GainControl {
             what: Selector::EachPermanent(
                 R::Nonland.and(R::ControlledByYou).and(R::OtherThanSource),
             ),
             to: Some(PlayerRef::Target(0)),
             duration: Duration::Permanent,
-        })],
+        }))],
         ..Default::default()
     }
 }

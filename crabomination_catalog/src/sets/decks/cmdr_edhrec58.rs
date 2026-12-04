@@ -194,7 +194,7 @@ pub fn dream_salvage() -> CardDefinition {
         name: "Dream Salvage",
         cost: cost(&[crate::mana::hybrid(Color::Blue, Color::Black)]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Draw { who: Selector::You, amount: Value::CardsDiscardedThisTurn(PlayerRef::Target(0)) },
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Draw { who: Selector::You, amount: Value::CardsDiscardedThisTurn(PlayerRef::Target(0)) }),
         ..Default::default()
     }
 }

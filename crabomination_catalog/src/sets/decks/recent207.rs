@@ -398,11 +398,15 @@ pub fn harmless_offering() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         // Two targets: the permanent (slot 0) and the **target opponent**
         // that gets it (slot 1). `EachOpponent` handed it to the whole table.
-        effect: Effect::GainControl {
-            what: target_filtered(R::Permanent.and(R::ControlledByYou)),
-            to: Some(PlayerRef::Target(1)),
-            duration: Duration::Permanent,
-        },
+        effect: Effect::Seq(vec![
+            Effect::GainControl {
+                what: target_filtered(R::Permanent.and(R::ControlledByYou)),
+                to: Some(PlayerRef::Target(1)),
+                duration: Duration::Permanent,
+            },
+            // Declares slot 1 as an opponent (CR 115.1).
+            Effect::LoseLife { who: Selector::TargetFiltered { slot: 1, filter: R::OpponentPlayer }, amount: Value::Const(0) },
+        ]),
         ..Default::default()
     }
 }
