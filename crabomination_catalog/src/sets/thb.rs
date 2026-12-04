@@ -5713,14 +5713,18 @@ pub fn kiora_bests_the_sea_god() -> CardDefinition {
             ),
             (
                 3,
-                Effect::GainControl {
-                    what: target_filtered(
-                        SelectionRequirement::Permanent
-                            .and(SelectionRequirement::ControlledByOpponent),
-                    ),
-                    to: Some(PlayerRef::You),
-                    duration: Duration::Permanent,
-                },
+                // "Gain control of target permanent an opponent controls. Untap it."
+                Effect::Seq(vec![
+                    Effect::GainControl {
+                        what: target_filtered(
+                            SelectionRequirement::Permanent
+                                .and(SelectionRequirement::ControlledByOpponent),
+                        ),
+                        to: Some(PlayerRef::You),
+                        duration: Duration::Permanent,
+                    },
+                    Effect::Untap { what: Selector::Target(0), up_to: None },
+                ]),
             ),
         ],
         ..Default::default()

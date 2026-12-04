@@ -14247,15 +14247,40 @@ impl GameState {
 
             Effect::DiscardUnlessKind { who, count, instead } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
-                let pick = self.players[p]
+                if !self.same_team(p, ctx.controller) && self.player_cant_be_made_to_discard(p) {
+                    return Ok(());
+                }
+                // The discarding player chooses (Thirst for Knowledge: one
+                // artifact card, or two cards); headless: the cheapest match.
+                let matches: Vec<(CardId, String, u32)> = self.players[p]
                     .hand
                     .iter()
                     .filter(|c| self.evaluate_requirement_on_card(instead, c, p))
-                    .min_by_key(|c| c.definition.cost.cmc())
-                    .map(|c| c.id);
-                if let Some(id) = pick {
-                    self.discard_card(p, id, events);
-                    return Ok(());
+                    .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc()))
+                    .collect();
+                if !matches.is_empty() {
+                    let auto = matches.iter().min_by_key(|m| m.2).map(|m| m.0).into_iter().collect();
+                    let n = self.evaluate_value(count, ctx).max(0);
+                    let mut cursor = 0;
+                    let Some(pick) = self.ask_seat_cards_logged(
+                        &mut cursor,
+                        p,
+                        format!("Discard one of these instead of {n} cards? (pick none to discard {n})"),
+                        ctx.source.unwrap_or(CardId(0)),
+                        matches.into_iter().map(|(id, name, _)| (id, name)).collect(),
+                        0,
+                        1,
+                        crate::decision::PickValue::Cost,
+                        effect,
+                        auto,
+                    ) else {
+                        return Ok(()); // suspended; the resume re-runs this arm
+                    };
+                    self.clear_answer_log();
+                    if let Some(&id) = pick.first() {
+                        self.discard_card(p, id, events);
+                        return Ok(());
+                    }
                 }
                 self.run_effect(
                     &Effect::Discard {
@@ -29155,7 +29180,7 @@ impl GameState {
                     gain_life_greatest_power_rest: false,
                     optional: false,
                     picked_lands_to_battlefield: false,
-                    rest_bottom_random: false,
+                    rest_bottom_random: true, // "in a random order" (Ignis, Silverback Elder)
                     rest_to_exile: false,
                     rest_on_top: false,
                     then_if_picked: None,

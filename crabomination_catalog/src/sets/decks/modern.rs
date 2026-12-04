@@ -32077,21 +32077,12 @@ pub fn veteran_swordsmith() -> CardDefinition {
 /// Back face for a ZNR rare MDFC: "As this enters, you may pay 3 life. If you
 /// don't, it enters tapped." `{T}: Add {color}`.
 fn znr_painland_back(name: &'static str, color: Color) -> CardDefinition {
+    // CR 614.12 — "As this land enters, you may pay 3 life. If you don't, it
+    // enters tapped": a replacement, not an ETB trigger.
     CardDefinition {
         name,
         card_types: vec![CardType::Land],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ChooseMode(vec![
-                Effect::LoseLife {
-                    who: Selector::You,
-                    amount: Value::Const(3),
-                },
-                Effect::Tap {
-                    what: Selector::This,
-                },
-            ]),
-        }],
+        as_enters_effect: Some(crate::sets::pay_life_or_enters_tapped(3)),
         activated_abilities: vec![crate::catalog::sets::tap_add(color)],
         ..Default::default()
     }
@@ -41810,7 +41801,7 @@ pub fn sojourners_companion() -> CardDefinition {
         power: 4,
         toughness: 4,
         affinity_filter: Some(SelectionRequirement::Artifact),
-        keywords: vec![Keyword::Landcycling(cost(&[generic(2)]), LandType::Plains)],
+        keywords: vec![Keyword::Typecycling(Box::new((cost(&[generic(2)]), SelectionRequirement::Artifact.and(SelectionRequirement::Land))))],
         ..Default::default()
     }
 }
@@ -51288,7 +51279,7 @@ pub fn emrakul_the_aeons_torn() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::SelfSource),
                 effect: Effect::ShuffleGraveyardIntoLibrary {
-                    who: PlayerRef::You,
+                    who: PlayerRef::OwnerOf(Box::new(Selector::This)),
                 },
             },
         ],
@@ -52283,11 +52274,16 @@ pub fn burgeoning() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl),
-            effect: Effect::MayDo {
-                description: "Put a land from your hand onto the battlefield?".into(),
-                body: Box::new(Effect::PutFromHandOrGraveyardOntoBattlefield {
-                    filter: SelectionRequirement::Land,
-                }),
+            // Hand only; the pick itself is optional ("you may").
+            effect: Effect::PutFromHandOntoBattlefield {
+                who: PlayerRef::You,
+                filter: SelectionRequirement::Land,
+                count: Value::ONE,
+                tapped: false,
+                haste: false,
+                sacrifice_eot: false,
+                return_eot: false,
+                then: None,
             },
         }],
         ..Default::default()

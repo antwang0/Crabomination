@@ -703,6 +703,7 @@ pub fn trail_of_crumbs() -> CardDefinition {
                         who: PlayerRef::You,
                         count: Value::Const(2),
                         pick_filter: Some(R::PermanentCard),
+    optional: true, // "You may reveal a permanent card"
     ..Default::default()
 }))),
                     else_: None,

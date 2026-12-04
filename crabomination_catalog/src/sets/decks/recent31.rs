@@ -331,10 +331,15 @@ pub fn atarkas_command() -> CardDefinition {
                     to: Selector::Player(PlayerRef::EachOpponent),
                     amount: Value::Const(3),
                 },
-                // "Put a land from your hand onto the battlefield" — modeled via
-                // the hand-or-graveyard put primitive (graveyard option unused).
-                Effect::PutFromHandOrGraveyardOntoBattlefield {
+Effect::PutFromHandOntoBattlefield {
+                    who: PlayerRef::You,
                     filter: SelectionRequirement::Land,
+                    count: Value::ONE,
+                    tapped: false,
+                    haste: false,
+                    sacrifice_eot: false,
+                    return_eot: false,
+                    then: None,
                 },
                 Effect::ForEach {
                     selector: Selector::EachPermanent(

@@ -248,13 +248,16 @@ pub fn ebony_fly() -> CardDefinition {
                     vec![(
                         1,
                         6,
-                        Effect::BecomeCreature {
-                            what: Selector::This,
-                            power: Value::LastDieRoll,
-                            toughness: Value::LastDieRoll,
-                            creature_types: vec![CreatureType::Insect],
-                            keywords: vec![Keyword::Flying],
-                            duration: Duration::EndOfTurn,
+                        Effect::MayDo {
+                            description: "Have Ebony Fly become an X/X Insect creature?".into(),
+                            body: Box::new(Effect::BecomeCreature {
+                                what: Selector::This,
+                                power: Value::LastDieRoll,
+                                toughness: Value::LastDieRoll,
+                                creature_types: vec![CreatureType::Insect],
+                                keywords: vec![Keyword::Flying],
+                                duration: Duration::EndOfTurn,
+                            }),
                         },
                     )],
                 ),

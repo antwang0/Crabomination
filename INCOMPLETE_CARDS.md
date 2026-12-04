@@ -541,6 +541,38 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 2651-3050 (2026-12-04, `modern_decks` thirty-fourth)
+
+Eight read-only agents, 400 cards (~1 real bug per 22 — the yield is thinning). Fixed (tests in `modern::rulings_pass`,
+`modern::staples_2026`):
+
+| Card | Was | Printed |
+|---|---|---|
+| every `DiscardUnlessKind` user (Wrench Mind, Thirst for Knowledge, …) | the matching card was forced (the cheapest) | the discarder picks: one [kind] card, or N cards |
+| Field of the Dead | the Zombie tokens entered tapped, the land didn't | "This land enters tapped" |
+| Sojourner's Companion | landcycled for a Plains | "Artifact landcycling" |
+| Unctus, Grand Metatect | artifact for good, never blue | "until end of turn … a blue artifact" |
+| Shatterskull, Sea Gate, + 3 ZNR rare MDFC backs | pay-3-or-tap as an ETB trigger | CR 614.12 replacement (`pay_life_or_enters_tapped`) |
+| Burgeoning, Atarka's Command | could put a land from the graveyard | "from your hand" |
+| Repercussion | fired on damage to any permanent | "a creature is dealt damage" |
+| Harsh Mentor | fired on loyalty / hand / enchantment abilities | "an artifact, creature, or land on the battlefield" |
+| Ulamog (Infinite Gyre), Kozilek (Butcher), Emrakul (Aeons Torn) | the trigger controller's graveyard | "its owner shuffles their graveyard" |
+| Skycat Sovereign (+ the "flyers on the battlefield" sibling) | printed flying only | computed flying (`computed_has_flying`) |
+| Silverback Elder, Ignis Scientia | rest bottomed in order | "in a random order" |
+| Ebony Fly | animation forced | "you may have" |
+| Nerd Rage | hand size read off the Aura's controller | the creature's controller |
+| Cloakwood Hermit | any seat's dead creature | "into your graveyard" |
+| Trail of Crumbs | the pick was mandatory | "You may reveal" |
+| Ulvenwald Tracker | couldn't fight itself as slot 1 | "another target creature" (`OtherThanTargetSlot(0)`) |
+| Kiora Bests the Sea God | III didn't untap | "Untap it." |
+| Resurgent Belief | a leftover {4}{W} alternative cost | no mana cost; Suspend only |
+
+Residue (🟡): **Thrumming Stone** (and every ripple card) — the reveal can't be declined. **Animation Module** — the
+counter kind is picked for you. **Pip-Boy 3000** — the attack trigger is the host's, not the Equipment's
+(`triggers_on_equipment`). **Nerd Rage** — "no maximum hand size" goes to the Aura's controller. **Riveteers
+Confluence** — the land enters, then taps. Read and kept: Settle the Wreckage stays a board-wide attacker sweep (only
+the active seat attacks; a player target only lets a bot whiff).
+
 ## Rulings pass over pod seat ranks 2451-2650 (2026-12-04, `modern_decks` thirty-third)
 
 Four read-only agents, 200 cards (~1 real bug per 15). Fixed (tests in `modern::rulings_pass`, `structural_audit`):
@@ -601,8 +633,7 @@ Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::
 
 Residue (🟡): **Comet Storm** — targets capped at a flat 4, not 1 + times kicked (needs a `Value` target cap).
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
-is zero, so the swap would idle bots). **Thirst for Knowledge** (and the 15 other `DiscardUnlessKind` users) — the
-artifact discard is forced and the cheapest; no "two cards instead" choice. **Spell Swindle** — an uncounterable target
+is zero, so the swap would idle bots). **Spell Swindle** — an uncounterable target
 gives 0 Treasures. **The Earth King** — counts attackers at resolution, not at trigger time. **Roiling Canopy** — the
 recheck counts the triggering Forest. **Mimic Vat** — returns the old card before checking the new one can be exiled.
 **The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the

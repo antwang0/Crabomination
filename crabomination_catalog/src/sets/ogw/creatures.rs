@@ -1340,8 +1340,9 @@ pub fn ulamog_the_infinite_gyre() -> CardDefinition {
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::SelfSource),
+                // "its owner shuffles their graveyard" — not a thief's.
                 effect: Effect::ShuffleGraveyardIntoLibrary {
-                    who: PlayerRef::You,
+                    who: PlayerRef::OwnerOf(Box::new(crate::effect::Selector::This)),
                 },
             },
         ],
@@ -1366,7 +1367,7 @@ pub fn kozilek_butcher_of_truth() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::SelfSource),
                 effect: Effect::ShuffleGraveyardIntoLibrary {
-                    who: PlayerRef::You,
+                    who: PlayerRef::OwnerOf(Box::new(crate::effect::Selector::This)),
                 },
             },
         ],

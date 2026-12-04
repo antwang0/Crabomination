@@ -271,7 +271,6 @@ pub fn field_of_the_dead() -> CardDefinition {
         power: 2,
         toughness: 2,
         card_types: vec![CardType::Creature],
-        static_abilities: vec![crate::sets::enters_tapped()],
         colors: vec![Color::Black],
         subtypes: Subtypes {
             creature_types: vec![CreatureType::Zombie],
@@ -282,6 +281,7 @@ pub fn field_of_the_dead() -> CardDefinition {
     CardDefinition {
         name: "Field of the Dead",
         card_types: vec![CardType::Land],
+        static_abilities: vec![crate::sets::enters_tapped()],
         activated_abilities: vec![tap_for_colorless(1)],
         triggered_abilities: vec![
             TriggeredAbility {
