@@ -1539,6 +1539,47 @@ fn every_printed_you_may_is_a_choice() {
 }
 
 
+/// CR 602.1 — an Aura printing "{cost}: Enchanted creature …" (outside a
+/// quoted grant) has that ability itself: its controller activates it. Written
+/// as an `EquipBonus` / `GrantActivatedAbility` grant, the host's controller
+/// held it — on an opponent's creature, the wrong seat (Freed from the Real,
+/// Firebreathing, Regeneration and five more, 2026-12-04).
+#[test]
+fn an_auras_own_ability_is_not_granted_to_its_host() {
+    use crabomination::effect::StaticEffect;
+    let cache = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/.scryfall_cache.json");
+    let oracle: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&cache).expect("the committed Scryfall cache")).expect("JSON");
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let (mut checked, mut bad) = (0usize, Vec::new());
+    for factory in all_known_factories() {
+        let def = factory();
+        if !def.is_aura() || !seen.insert(def.name) {
+            continue;
+        }
+        let Some(printed) = oracle.get(def.name).and_then(|c| c.get("oracle_text")).and_then(|t| t.as_str()) else {
+            continue;
+        };
+        let own = printed.lines().any(|l| {
+            let l = l.to_lowercase();
+            !l.contains('"') && l.starts_with('{') && l.split_once(": ").is_some_and(|(_, e)| e.contains("enchanted "))
+        });
+        // A card that also grants a quoted ability (Ocular Halo's "{T}: Draw a
+        // card") rightly carries a grant beside its own.
+        if !own || printed.contains("\"{") {
+            continue;
+        }
+        checked += 1;
+        let granted = def.equipped_bonus.as_ref().is_some_and(|b| !b.activated_abilities.is_empty())
+            || def.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::GrantActivatedAbility { .. }));
+        if granted {
+            bad.push(def.name);
+        }
+    }
+    assert!(checked >= 20, "only {checked} Auras print their own ability — the scan has gone vacuous");
+    assert!(bad.is_empty(), "Auras granting their own ability to the host: {bad:?}");
+}
+
 // ── Census: a friendly-filtered slot whose verb reads hostile ──────────────
 
 /// ⚠ **A census, not a gate.** It prints the size of a known bot-quality gap
