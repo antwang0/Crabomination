@@ -653,6 +653,11 @@ Four read-only agents over seat ranks 1051-1250 (200 cards; ~1 real bug per 14).
   cards, picked by oracle "Sacrifice a/an X" with no "another" and the card's type line matching X;
   `sac_other_may_be_source: true`). ⚠ The census was a regex over the Scryfall cache — Atogatog's helper shape and
   conditional ones (Towering Titan's "with defender", Sidisi's "other than") were left alone by design.
+- Gates at `9d23ade47`: suite 30,076 / 0 / 14 strict (four tests that pinned the old behaviour re-pointed: Kathari /
+  Connoisseur self-sacrifice, Great Train Heist's combat gate, Sublime Epiphany's player target, Xenagos +X/+X; the
+  pre-ruling Chandra pair replaced); workspace clippy 0 (72 min); `--bench` 193,642 / 27.64 / 605.1, workload identical;
+  seeded pod rows re-blessed once (`8e6e852af`). Sweeps 30600 × 2..8 × 400, 30610 / 30620 × 2..8 × 1,000: 0 panics,
+  18 undecided of 16,800 (14 draws, 4 board caps).
 - The agent brief (bands 1451-1650 read it from a scratch file; each agent got only "read the brief, your cards: …"):
 
 ```text
@@ -699,9 +704,9 @@ Being read now; pick 2251+ for a parallel run.
 Being read by read-only agents now; fixes land under the thirty-third's section. Pick 2051+ for a parallel run. Ranking
 as below (rank 1846 is Sublime Epiphany, 1851 Awakening Zone).
 
-## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1850 (`modern_decks` thirty-second)
+## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1850 (`modern_decks` thirty-second) — DONE
 
-Being read by read-only agents now; fixes land under the thirty-second's section. Pick 1851+ for a parallel run. Ranking:
+All four bands read and fixed (the thirty-second's section); 1851-2050 is the thirty-third's. Ranking:
 count each factory ident across the `&[CardFactory]` arrays in `pod/decks.rs`, drop basics, `Counter.most_common()`.
 
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirty-first) — rulings pass over seat ranks 451-850, two bug classes
