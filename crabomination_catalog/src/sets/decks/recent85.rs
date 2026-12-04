@@ -27,9 +27,11 @@ fn chosen_type_keyword(
         as_enters_effect: Some(Effect::NameCreatureType { what: Selector::This }),
         static_abilities: vec![StaticAbility {
             description: "Creatures of the chosen type have the granted keyword.",
+            // "Creatures of the chosen type" — every player's.
             effect: StaticEffect::GrantKeywordToChosenType {
                 keyword,
                 opponents: false,
+                all_players: true,
             },
         }],
         ..Default::default()
