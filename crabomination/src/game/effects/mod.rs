@@ -25187,13 +25187,19 @@ impl GameState {
                 let targets = self.resolve_selector(what, ctx);
                 let mut to_remove: Vec<usize> = Vec::new();
                 for t in &targets {
-                    if let Some(cid) = t.as_card_id()
-                        && let Some(pos) = self.stack.iter().position(|si| matches!(
-                            si,
-                            StackItem::Spell { card, uncounterable: false, .. }
-                                if card.id == cid
-                        ))
+                    let Some(cid) = t.as_card_id() else { continue };
+                    // "That spell's mana value" reads the target even when it
+                    // can't be countered (Spell Swindle / Access Denied rulings).
+                    if let Some(StackItem::Spell { card, x_value, uncounterable: true, .. }) =
+                        self.stack.iter().find(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid))
                     {
+                        self.countered_spell_mana_value = Self::spell_mana_value(card, *x_value);
+                    }
+                    if let Some(pos) = self.stack.iter().position(|si| matches!(
+                        si,
+                        StackItem::Spell { card, uncounterable: false, .. }
+                            if card.id == cid
+                    )) {
                         to_remove.push(pos);
                     }
                 }
