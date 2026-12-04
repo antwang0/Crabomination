@@ -1657,12 +1657,16 @@ pub fn the_restoration_of_eiganjo() -> CardDefinition {
                 2,
                 may(
                     "Discard a card to return a permanent card with mana value 2 or less from your graveyard?",
+                    // "When you do, return target …" — a reflexive trigger, so
+                    // the discarded card may be the target (2022-02-18 ruling).
                     Effect::Seq(vec![
                         Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-                        Effect::Move {
-                            what: target_filtered(R::PermanentCard.and(R::ManaValueAtMost(2)).and(R::InYourGraveyard)),
-                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
-                        },
+                        crate::effect::shortcut::if_discarded(Effect::ReflexiveTrigger {
+                            body: Box::new(Effect::Move {
+                                what: target_filtered(R::PermanentCard.and(R::ManaValueAtMost(2)).and(R::InYourGraveyard)),
+                                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                            }),
+                        }),
                     ]),
                 ),
             ),

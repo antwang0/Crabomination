@@ -1349,19 +1349,11 @@ pub fn decree_of_pain() -> CardDefinition {
             "Decree of Pain",
             cost(&[generic(6), b(), b()]),
             Effect::Seq(vec![
-                draw_per_creature(),
                 Effect::DestroyNoRegen { what: Selector::EachPermanent(R::Creature) },
+                // "a card for each creature destroyed this way" — survivors don't count.
+                Effect::Draw { who: Selector::You, amount: Value::PermanentsDestroyedThisResolution },
             ]),
         )
-    }
-}
-
-/// "Draw a card for each creature destroyed this way" — counted before the
-/// sweep, which matches the printed count for every destructible board.
-fn draw_per_creature() -> Effect {
-    Effect::Draw {
-        who: Selector::You,
-        amount: Value::CountOf(Box::new(Selector::EachPermanent(R::Creature))),
     }
 }
 

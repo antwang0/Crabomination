@@ -1421,3 +1421,61 @@ fn perpetual_timepiece_shuffles_with_no_targets() {
     let after: Vec<_> = g.players[0].library.iter().map(|c| c.id).collect();
     assert_ne!(before, after, "shuffled");
 }
+
+// ── The rulings pass over pod seat ranks 2251-2450 ──────────────────────────
+
+/// "Counter target spell. … where X is that spell's mana value" reads the
+/// target even when it can't be countered (Spell Swindle / Access Denied
+/// rulings) — `CounterSpell` records it before the uncounterable skip.
+#[test]
+fn access_denied_counts_an_uncounterable_targets_mana_value() {
+    let mut g = main_phase();
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    let bears = g.add_card_to_hand(1, catalog::grizzly_bears());
+    g.players[1].mana_pool.add(Color::Green, 1);
+    g.players[1].mana_pool.add_colorless(1);
+    cast(&mut g, bears, None).expect("bears on the stack");
+    for si in g.stack.iter_mut() {
+        if let crabomination::game::types::StackItem::Spell { uncounterable, .. } = si {
+            *uncounterable = true;
+        }
+    }
+    g.priority.player_with_priority = 0;
+    let ad = g.add_card_to_hand(0, catalog::access_denied());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    cast(&mut g, ad, Some(Target::Permanent(bears))).expect("Access Denied");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token && c.controller == 0).count(), 2, "two Thopters");
+    assert!(g.battlefield.iter().any(|c| c.id == bears), "the Bears resolved anyway");
+}
+
+/// Temur Ascendancy: "Creatures you control have haste" — not just the big ones.
+#[test]
+fn temur_ascendancy_hastes_every_creature() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::temur_ascendancy());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    assert!(g.battlefield_find(bear).unwrap().has_keyword(&Keyword::Haste));
+}
+
+/// Decree of Pain: "Draw a card for each creature destroyed this way" — an
+/// indestructible survivor doesn't count.
+#[test]
+fn decree_of_pain_draws_for_creatures_actually_destroyed() {
+    let mut g = main_phase();
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::darksteel_myr());
+    let dp = g.add_card_to_hand(0, catalog::decree_of_pain());
+    g.players[0].mana_pool.add(Color::Black, 2);
+    g.players[0].mana_pool.add_colorless(6);
+    let hand = g.players[0].hand.len();
+    cast(&mut g, dp, None).expect("Decree of Pain");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand - 1 + 2, "two destroyed, Myr survives");
+}

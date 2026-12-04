@@ -233,7 +233,9 @@ pub fn clan_crafter() -> CardDefinition {
                 ),
                 ability: ActivatedAbility {
                     mana_cost: cost(&[generic(2)]),
+                    // "Sacrifice an artifact" — an artifact commander may pay with itself.
                     sac_other_filter: Some((R::Artifact, 1)),
+                    sac_other_may_be_source: true,
                     effect: Effect::Seq(vec![
                         Effect::AddCounter {
                             what: Selector::This,
