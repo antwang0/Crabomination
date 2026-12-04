@@ -179107,3 +179107,62 @@ pub const CHANI_MAIN: &[CardFactory] = &[
     forest, forest, forest, forest, forest, forest, forest, forest, mountain, mountain,
     mountain, mountain,
 ];
+
+pub const BARON_VLADIMIR_HARKONNEN_COMMANDERS: &[CardFactory] = &[baron_vladimir_harkonnen];
+
+/// **Baron Vladimir Harkonnen**'s EDHREC average deck, card for card:
+/// 84 nonbasic cards + 4 Islands + 4 Mountains + 7 Swamps = 99.
+/// Baron Vladimir Harkonnen (EDHREC, fetched 2026-12-04).
+pub const BARON_VLADIMIR_HARKONNEN_MAIN: &[CardFactory] = &[
+    arcane_signet, ashnods_altar, dimir_signet, fellwar_stone, lightning_greaves, rakdos_signet,
+    relic_of_sauron, sol_ring, talisman_of_creativity, talisman_of_dominance,
+    talisman_of_indulgence, blood_crypt, bloodstained_mire, bojuka_bog, command_tower,
+    crumbling_necropolis, dragonskull_summit, drowned_catacomb, exotic_orchard, haunted_ridge,
+    luxury_suite, morphic_pool, polluted_delta, reliquary_tower, shipwreck_marsh,
+    smoldering_marsh, steam_vents, sulfur_falls, sunken_hollow, training_center, watery_grave,
+    xanders_lounge, accursed_marauder, atsushi_the_blazing_sky, avacyn_angel_of_horror,
+    blood_artist, braids_arisen_nightmare, council_of_reeds, demons_disciple,
+    edea_possessed_sorceress, fleshbag_marauder, gaius_van_baelsar, ioreth_of_the_healing_house,
+    junji_the_midnight_sky, legate_lanius_caesars_ace, mahadi_emporium_master,
+    marchesa_the_black_rose, mayhem_devil, merciless_executioner, morbid_opportunist,
+    ozox_the_clattering_king, padishah_emperor_shaddam_iv, pitiless_plunderer, plaguecrafter,
+    sephiroth_fabled_soldier, sheoldred_whispering_one, squee_goblin_nabob, squee_the_immortal,
+    tergrid_god_of_fright, tuktuk_the_explorer, xu_ifit_osteoharmonist, animate_dead,
+    black_market, dictate_of_erebos, grave_pact, rakdos_joins_up, revel_in_riches,
+    an_offer_you_cant_refuse, arcane_denial, chaos_warp, counterspell, dark_ritual,
+    deadly_dispute, flare_of_malice, sheoldreds_edict, soul_shatter, swan_song, blasphemous_act,
+    blasphemous_edict, innocent_blood, reanimate, rise_of_the_dark_realms, toxic_deluge,
+    victimize,
+    // Basics
+    island, island, island, island, mountain, mountain, mountain, mountain, swamp, swamp, swamp,
+    swamp, swamp, swamp, swamp,
+];
+
+pub const MUADDIB_COMMANDERS: &[CardFactory] = &[muaddib_prophet_foretold];
+
+/// **Muad'Dib, Prophet Foretold**'s EDHREC average deck, card for card:
+/// 89 nonbasic cards + 4 Forests + 3 Islands + 3 Mountains = 99.
+/// Muad'Dib, Prophet Foretold (EDHREC, fetched 2026-12-04).
+pub const MUADDIB_MAIN: &[CardFactory] = &[
+    arcane_signet, blackblade_reforged, conduit_of_worlds, crucible_of_worlds,
+    exploration_broodship, hedge_shredder, lotus_petal, senseis_divining_top, sol_ring,
+    arid_archway, boseiju_who_endures, breeding_pool, command_tower, desert_of_the_fervent,
+    desert_of_the_indomitable, desert_of_the_mindful, exotic_orchard, fabled_passage,
+    flooded_strand, hashep_oasis, hedge_maze, ipnu_rivulet, ketria_triome, misty_rainforest,
+    otawara_soaring_city, polluted_delta, ramunap_ruins, rejuvenating_springs, scalding_tarn,
+    shifting_woodland, steam_vents, stomping_ground, verdant_catacombs, windswept_heath,
+    wooded_foothills, aesi_tyrant_of_gyre_strait, aftermath_analyst, ancient_greenwarden,
+    azusa_lost_but_seeking, bilbo_thief_in_the_night, birds_of_paradise,
+    chani_blade_of_sietch_tabr, delighted_halfling, dragons_rage_channeler,
+    dryad_of_the_ilysian_grove, dune_chanter, eternal_witness, geist_of_saint_thalia,
+    hedron_crab, icetill_explorer, lotus_cobra, mole_man_moloid_master, omnath_locus_of_rage,
+    ramunap_excavator, scute_swarm, shai_hulud, six, tannuk_memorial_ensign,
+    tatyova_benthic_druid, tireless_provisioner, desert_warfare, exploration, mystic_remora,
+    rhystic_study, sandwurm_convergence, underworld_breach, valakut_exploration,
+    an_offer_you_cant_refuse, beast_within, brainstorm, chaos_warp, counterspell, crop_rotation,
+    deflecting_swat, fierce_guardianship, frantic_search, growth_spiral, heroic_intervention,
+    noxious_revival, swan_song, blasphemous_act, cultivate, faithless_looting, farseek, gamble,
+    life_from_the_loam, natures_lore, splendid_reclamation, three_visits,
+    // Basics
+    forest, forest, forest, forest, island, island, island, mountain, mountain, mountain,
+];

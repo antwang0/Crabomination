@@ -38692,6 +38692,18 @@ pub fn target_decks() -> Vec<PodDeck> {
             commanders: decks::CHANI_COMMANDERS,
             main: decks::CHANI_MAIN,
         },
+        // Seat 6373: Baron Vladimir Harkonnen's EDHREC average deck. `--pod-decks 6373`.
+        PodDeck {
+            name: "Baron Vladimir Harkonnen (UBR)",
+            commanders: decks::BARON_VLADIMIR_HARKONNEN_COMMANDERS,
+            main: decks::BARON_VLADIMIR_HARKONNEN_MAIN,
+        },
+        // Seat 6374: Muad'Dib, Prophet Foretold's EDHREC average deck. `--pod-decks 6374`.
+        PodDeck {
+            name: "Muad'Dib, Prophet Foretold (URG)",
+            commanders: decks::MUADDIB_COMMANDERS,
+            main: decks::MUADDIB_MAIN,
+        },
     ]
 }
 
@@ -47095,6 +47107,8 @@ mod tests {
             ("Princess Irulan Corrino", &[0x22E2]),
             ("Padishah Emperor Shaddam IV", &[0x22E3]),
             ("Chani, Blade of Sietch Tabr", &[0x22E4]),
+            ("Baron Vladimir Harkonnen", &[0x22E5]),
+            ("Muad'Dib, Prophet Foretold", &[0x22E6]),
         ];
         // One work item per (seat, seed), pulled by a worker per core (this
         // test is the suite's long pole); every game is seeded, so order
