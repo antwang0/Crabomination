@@ -753,9 +753,8 @@ Four read-only agents, 200 cards (~1 real bug per 18). Fixed (tests in `modern::
 | Kinnan, Bonder Prodigy | pick mandatory, rest bottomed in order | "you may"; random order |
 | Silas Renn, Seeker Adept | could play an artifact land from the graveyard | cast only (`RestrictMayPlayToCasting` now reaches graveyards) |
 
-Residue (🟡): **Reyhan, Last of the Abzan** — a commander put straight into the command zone (CR 903.9b replacement)
-emits only `CommanderPutIntoCommandZone`, which Reyhan doesn't hear (its counters would also need LKI). **Promise of
-Loyalty** — "can't attack you" is a permanent grant, not "for as long as it has a vow counter".
+Residue: none — Reyhan (`R::InCommandZone` on a leaves-without-dying trigger) and Promise of Loyalty (a
+per-creature `WhileHasCounter(Vow)` grant) fixed in the thirty-fifth.
 
 ## Rulings pass over pod seat ranks 1051-1250 (2026-12-04, `modern_decks` thirty-second)
 

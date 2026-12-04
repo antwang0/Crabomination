@@ -9427,6 +9427,10 @@ impl GameState {
         self.remove_from_combat(id);
         self.collect_leaver_counters(&card);
         let owner = card.owner;
+        let leaver = card.definition.is_creature().then_some((card.id, card.controller));
+        // CR 603.10 — the leaver's snapshot is its last form on the
+        // battlefield, counters included (Reyhan's command-zone half).
+        self.note_left_without_dying(&card, stripped, &mut events);
         // CR 122.2 / 702.139 — counters vanish on the zone change, and the
         // "a permanent left the battlefield this turn" watchers latch.
         card.counters.clear();
@@ -9442,8 +9446,6 @@ impl GameState {
         if !card.definition.is_land() {
             self.nonland_permanent_left_bf_this_turn = true;
         }
-        let leaver = card.definition.is_creature().then_some((card.id, card.controller));
-        self.note_left_without_dying(&card, stripped, &mut events);
         // CR 903.9b — a commander bounced this way may go to the command zone
         // instead (the replacement runs in `resolve_zone_change`); the placer
         // also splits a melded or mutated pile (CR 713.5c / 722.3).

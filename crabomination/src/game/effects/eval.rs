@@ -5834,6 +5834,7 @@ impl GameState {
                         .any(|(i, p)| i != controller && p.graveyard.iter().any(|c| c.id == cid)),
             ),
             R::InExile => Some(!on_bf && self.exile.iter().any(|c| c.id == cid)),
+            R::InCommandZone => Some(!on_bf && self.players.iter().any(|p| p.command.iter().any(|c| c.id == cid))),
             R::OnTopOfLibrary => Some(!on_bf && self.is_library_top(cid)),
             R::OnBattlefield => Some(on_bf),
             // A card is never a player, whichever seat the arm asks about.
@@ -7452,6 +7453,7 @@ impl GameState {
                         .enumerate()
                         .any(|(i, p)| i != controller && p.graveyard.iter().any(|c| c.id == *cid)),
                     R::InExile => self.exile.iter().any(|c| c.id == *cid),
+                    R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == *cid)),
                     R::OnTopOfLibrary => self.is_library_top(*cid),
                     R::OnBattlefield => self.battlefield_find(*cid).is_some(),
                     // Either link, as `SameNameAsExiledWithSource` below: an
@@ -8498,6 +8500,7 @@ impl GameState {
                 .enumerate()
                 .any(|(i, p)| i != controller && p.graveyard.iter().any(|c| c.id == card.id)),
             R::InExile => self.exile.iter().any(|c| c.id == card.id),
+            R::InCommandZone => self.players.iter().any(|p| p.command.iter().any(|c| c.id == card.id)),
             R::OnTopOfLibrary => self.is_library_top(card.id),
             // This path evaluates a loose `CardInstance` (a library search
             // hit, a revealed card); nothing it is handed is on the

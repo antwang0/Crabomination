@@ -4429,6 +4429,9 @@ pub enum SelectionRequirement {
     /// `InGraveyard`; used by impulse "if you don't cast it" fallbacks
     /// (Chandra, Torch of Defiance) to detect an uncast exiled card.
     InExile,
+    /// True when the candidate card is in some player's command zone (CR
+    /// 408) — Reyhan's "a creature you control … is put into the command zone".
+    InCommandZone,
     /// True when the candidate is the top card of its owner's library —
     /// Elsha of the Infinite's "if you cast a spell this way" flash grant.
     OnTopOfLibrary,

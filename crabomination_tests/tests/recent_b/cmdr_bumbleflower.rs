@@ -341,6 +341,21 @@ fn cr_611_2b_promise_of_loyalty_ends_with_the_vow() {
     assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::CantAttackPlayer(0)), "the vow is gone");
 }
 
+/// CR 611.2c — each vowed creature's restriction ends with its *own* vow
+/// counter: freeing one seat's creature leaves the other's bound.
+#[test]
+fn cr_611_2c_promise_of_loyalty_binds_each_creature_separately() {
+    let mut g = main_phase(3);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let angel = g.add_card_to_battlefield(2, catalog::serra_angel());
+    let hexmage = g.add_card_to_battlefield(0, catalog::vampire_hexmage());
+    let pl = g.add_card_to_hand(0, catalog::promise_of_loyalty());
+    cast_at(&mut g, pl, &[]).expect("cast");
+    activate(&mut g, hexmage, 0, &[Target::Permanent(bear)]).expect("remove all counters");
+    assert!(!g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::CantAttackPlayer(0)));
+    assert!(g.computed_permanent(angel).unwrap().keywords().contains(&Keyword::CantAttackPlayer(0)), "still vowed");
+}
+
 /// CR 702.175 — Steelburr Champion's offspring makes a 1/1 copy; an
 /// opponent's noncreature spell grows it.
 #[test]
