@@ -1821,7 +1821,8 @@ fn mobilized_district_animates() {
     assert!(c.keywords().contains(&Keyword::Vigilance));
 }
 
-/// Emergence Zone's sac ability lets you cast a sorcery-speed spell at instant speed.
+/// Emergence Zone's sac ability lets you cast spells as though they had flash
+/// *this turn* — the turn-scoped grant, not Teferi's until-your-next-turn one.
 #[test]
 fn emergence_zone_grants_flash() {
     let mut g = two_player_game();
@@ -1831,7 +1832,8 @@ fn emergence_zone_grants_flash() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::ActivateAbility { card_id: zone, ability_index: 1, target: None, additional_targets: vec![], x_value: None , mode: None}).expect("sac for flash");
     drain_stack(&mut g);
-    assert!(g.players[0].sorceries_as_flash, "may cast at instant speed this turn");
+    assert!(g.players[0].spells_as_flash_this_turn, "may cast at instant speed this turn");
+    assert!(!g.players[0].sorceries_as_flash, "not through the opponents' turns");
     assert!(g.battlefield_find(zone).is_none(), "sacrificed itself");
 }
 

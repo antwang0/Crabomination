@@ -3924,9 +3924,7 @@ pub fn emergence_zone() -> CardDefinition {
                 tap_cost: true,
                 sac_cost: true,
                 mana_cost: cost(&[generic(1)]),
-                effect: Effect::GrantSorceriesAsFlash {
-                    who: PlayerRef::You,
-                },
+                effect: Effect::GrantSpellsFlashThisTurn { who: PlayerRef::You },
                 ..Default::default()
             },
         ],
