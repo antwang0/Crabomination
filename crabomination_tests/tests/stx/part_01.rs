@@ -4352,16 +4352,16 @@ fn eureka_moment_draws_two_cards() {
     .expect("Eureka Moment castable for {2}{G}{U}");
     drain_stack(&mut g);
 
-    // Library -2 (drew 2 islands), hand: initial + 1 (added EM) - 1 (cast) + 2 (drew) = +2.
+    // Library -2 (drew 2 Islands); the bot then puts one onto the battlefield:
+    // hand initial + 1 (added EM) - 1 (cast) + 2 (drew) - 1 (land) = +1.
     assert_eq!(g.players[0].library.len(), initial_lib - 2);
-    assert_eq!(g.players[0].hand.len(), initial_hand + 2);
-    // AutoDecider declined the land drop, so no extra land on battlefield.
+    assert_eq!(g.players[0].hand.len(), initial_hand + 1);
     let extra_lands = g
         .battlefield
         .iter()
         .filter(|c| c.controller == 0 && c.definition.is_land())
         .count();
-    assert_eq!(extra_lands, 0, "no land entered the battlefield");
+    assert_eq!(extra_lands, 1, "one land entered the battlefield");
     let _ = id;
 }
 
@@ -4373,7 +4373,7 @@ fn eureka_moment_optional_land_drop_with_scripted_decider() {
     for _ in 0..5 {
         g.add_card_to_library(0, catalog::island());
     }
-    let _land_in_hand = g.add_card_to_hand(0, catalog::forest());
+    let land_in_hand = g.add_card_to_hand(0, catalog::forest());
     let id = g.add_card_to_hand(0, catalog::eureka_moment());
 
     // Pre-stage: count lands on the battlefield.
@@ -4383,7 +4383,8 @@ fn eureka_moment_optional_land_drop_with_scripted_decider() {
         .filter(|c| c.controller == 0 && c.definition.is_land())
         .count();
 
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    // "You may put A land card" — the player picks which (the Forest).
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![land_in_hand])]));
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add(Color::Green, 1);
     g.players[0].mana_pool.add_colorless(2);
@@ -4405,8 +4406,9 @@ fn eureka_moment_optional_land_drop_with_scripted_decider() {
     assert_eq!(
         lands_after,
         lands_before + 1,
-        "MayDo land-drop put the Forest onto the battlefield"
+        "the chosen Forest entered"
     );
+    assert!(g.battlefield.iter().any(|c| c.id == land_in_hand));
 }
 
 #[test]

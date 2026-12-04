@@ -1457,7 +1457,7 @@ fn temur_ascendancy_hastes_every_creature() {
     let mut g = main_phase();
     g.add_card_to_battlefield(0, catalog::temur_ascendancy());
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    assert!(g.battlefield_find(bear).unwrap().has_keyword(&Keyword::Haste));
+    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Haste));
 }
 
 /// Decree of Pain: "Draw a card for each creature destroyed this way" — an
