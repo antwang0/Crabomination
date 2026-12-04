@@ -6088,23 +6088,24 @@ pub fn ruby_daring_tracker() -> CardDefinition {
         power: 1,
         toughness: 2,
         keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::If {
-            cond: Predicate::SelectorCountAtLeast {
+        // "attacks WHILE you control …" — a trigger condition, not rechecked (ruling).
+        triggered_abilities: vec![{
+            let mut t = crate::effect::shortcut::on_attack(Effect::PumpPT {
+                what: Selector::This,
+                power: Value::Const(2),
+                toughness: Value::Const(2),
+                duration: Duration::EndOfTurn,
+            });
+            t.event = t.event.with_filter(Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::PowerAtLeast(4)),
                 ),
                 n: Value::Const(1),
-            },
-            then: Box::new(Effect::PumpPT {
-                what: Selector::This,
-                power: Value::Const(2),
-                toughness: Value::Const(2),
-                duration: Duration::EndOfTurn,
-            }),
-            else_: Box::new(Effect::Noop),
-        })],
+            });
+            t
+        }],
         activated_abilities: vec![
             crate::sets::tap_add(Color::Red),
             crate::sets::tap_add(Color::Green),

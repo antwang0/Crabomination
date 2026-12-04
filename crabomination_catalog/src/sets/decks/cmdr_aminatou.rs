@@ -72,15 +72,13 @@ pub fn aminatous_augury() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::ExileTopOfLibrary { who: Selector::You, amount: Value::Const(8), link_to_source: false, face_down: false },
-            Effect::MayDo {
-                description: "Put a land card from among them onto the battlefield?".into(),
-                body: Box::new(Effect::Move {
-                    what: Selector::Take {
-                        inner: Box::new(Selector::ExiledThisResolution { filter: R::Land }),
-                        count: Box::new(Value::ONE),
-                    },
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                }),
+            // "You may put a land card from among them" — your pick, or none.
+            Effect::MoveChosen {
+                from: Selector::ExiledThisResolution { filter: R::Land },
+                filter: None,
+                count: Value::ONE,
+                up_to: true,
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
             Effect::GrantFreeCastOnePerCardType { what: Selector::ExiledThisResolution { filter: R::Nonland } },
         ]),

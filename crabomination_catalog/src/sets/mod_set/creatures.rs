@@ -2603,8 +2603,8 @@ pub fn mirror_image() -> CardDefinition {
             ..Default::default()
         },
         enters_as_copy: Some(EntersAsCopy {
+            // No "except it isn't legendary" — a copied legend meets the legend rule.
             filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            non_legendary: true,
             ..Default::default()
         }),
         ..Default::default()

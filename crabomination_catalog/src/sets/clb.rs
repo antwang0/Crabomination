@@ -55,7 +55,8 @@ pub fn aarakocra_sneak() -> CardDefinition {
 pub fn passageway_seer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Lifelink],
-        triggered_abilities: vec![etb_take_initiative(), TriggeredAbility {
+        // CR 603.4: "if you have the initiative" — rechecked on resolution.
+        triggered_abilities: vec![etb_take_initiative(), crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::SelfSource)
                 .with_filter(Predicate::HasInitiative { who: PlayerRef::You }),
             effect: Effect::AddCounter {
@@ -63,7 +64,7 @@ pub fn passageway_seer() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             },
-        }],
+        })],
         ..creature(
             "Passageway Seer",
             cost(&[generic(3), b()]),

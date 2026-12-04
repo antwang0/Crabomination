@@ -324,15 +324,20 @@ pub fn perpetual_timepiece() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2)]),
                 exile_self_cost: true,
-                effect: Effect::ApplyToTargets {
-                    max_targets: 20,
-                    min_targets: 0,
-                    filter: R::Any.from_your_graveyard(),
-                    effect: Box::new(Effect::Move {
-                        what: Selector::Target(0),
-                        to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Shuffled },
-                    }),
-                },
+                // "Shuffle any number of target cards … into your library" —
+                // with none, it still shuffles (2016-09-20 ruling).
+                effect: Effect::Seq(vec![
+                    Effect::ApplyToTargets {
+                        max_targets: 20,
+                        min_targets: 0,
+                        filter: R::Any.from_your_graveyard(),
+                        effect: Box::new(Effect::Move {
+                            what: Selector::Target(0),
+                            to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Shuffled },
+                        }),
+                    },
+                    Effect::ShuffleLibrary { who: PlayerRef::You },
+                ]),
                 ..Default::default()
             },
         ],

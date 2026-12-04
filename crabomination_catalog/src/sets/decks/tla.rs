@@ -5390,7 +5390,8 @@ pub fn obsessive_pursuit() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::ONE,
             },
-            investigate(1),
+            // "create a Clue token" — not investigating (ruling).
+            Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: std::sync::Arc::new(clue_token()) },
         ])
     };
     CardDefinition {
