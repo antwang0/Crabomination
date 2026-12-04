@@ -594,7 +594,7 @@ Eight read-only agents, 400 cards (~1 real bug per 22 — the yield is thinning)
 
 Residue (🟡): **Thrumming Stone** (and every ripple card) — the reveal can't be declined. **Animation Module** — the
 counter kind is picked for you. **Pip-Boy 3000** — the attack trigger is the host's, not the Equipment's
-(`triggers_on_equipment`). **Nerd Rage** — "no maximum hand size" goes to the Aura's controller. **Riveteers
+(`triggers_on_equipment`). ~~Nerd Rage~~ (thirty-fifth: `HostControllerNoMaximumHandSize`). **Riveteers
 Confluence** — the land enters, then taps. Read and kept: Settle the Wreckage stays a board-wide attacker sweep (only
 the active seat attacks; a player target only lets a bot whiff).
 
