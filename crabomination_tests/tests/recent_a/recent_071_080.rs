@@ -450,7 +450,7 @@ mod recent76 {
     use crabomination::game::*;
     use crabomination::mana::Color;
 
-    fn cast_aura_on(g: &mut GameState, aura: crabomination::card::CardDefinition, host: CardId, pips: &[(Color, u32)]) {
+    fn cast_aura_on(g: &mut GameState, aura: crabomination::card::CardDefinition, host: CardId, pips: &[(Color, u32)]) -> CardId {
         let id = g.add_card_to_hand(0, aura);
         for (c, n) in pips {
             g.players[0].mana_pool.add(*c, *n);
@@ -460,6 +460,7 @@ mod recent76 {
             additional_targets: vec![], mode: None, x_value: None,
         }).expect("enchant");
         drain_stack(g);
+        id
     }
 
     #[test]
@@ -482,16 +483,16 @@ mod recent76 {
     }
 
     #[test]
-    fn firebreathing_grants_pump_ability_to_host() {
-        // CR 604.3 — the Aura grants the enchanted creature an activated ability.
+    fn firebreathing_pumps_its_host() {
+        // CR 602.1 — "{R}: Enchanted creature gets +1/+0" is the Aura's own
+        // activated ability (current oracle), not a grant to the host.
         let mut g = two_player_game();
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-        cast_aura_on(&mut g, catalog::firebreathing(), bear, &[(Color::Red, 1)]);
-        let granted = g.granted_abilities_for(bear);
-        assert_eq!(granted.len(), 1, "host gained the firebreathing ability");
+        let aura = cast_aura_on(&mut g, catalog::firebreathing(), bear, &[(Color::Red, 1)]);
+        assert!(g.granted_abilities_for(bear).is_empty(), "nothing granted");
         g.players[0].mana_pool.add(Color::Red, 1);
         g.perform_action(GameAction::ActivateAbility {
-            card_id: bear, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
+            card_id: aura, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
         }).expect("activate granted {R}: +1/+0");
         drain_stack(&mut g);
         let p = g.computed_permanent(bear).unwrap();
@@ -503,7 +504,7 @@ mod recent76 {
         // CR 509.1c — every creature able to block the enchanted creature must.
         let mut g = two_player_game();
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-        cast_aura_on(&mut g, catalog::lure(), bear, &[(Color::Green, 3)]);
+        let _ = cast_aura_on(&mut g, catalog::lure(), bear, &[(Color::Green, 3)]);
         g.clear_sickness(bear);
         let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears());
         g.clear_sickness(blocker);
@@ -747,7 +748,7 @@ mod recent77 {
     use crabomination::mana::Color;
 
     /// Cast an Aura from hand onto `host` with the given colored pips available.
-    fn cast_aura_on(g: &mut GameState, aura: crabomination::card::CardDefinition, host: CardId, pips: &[(Color, u32)]) {
+    fn cast_aura_on(g: &mut GameState, aura: crabomination::card::CardDefinition, host: CardId, pips: &[(Color, u32)]) -> CardId {
         let id = g.add_card_to_hand(0, aura);
         for (c, n) in pips {
             g.players[0].mana_pool.add(*c, *n);
@@ -757,6 +758,7 @@ mod recent77 {
             additional_targets: vec![], mode: None, x_value: None,
         }).expect("enchant");
         drain_stack(g);
+        id
     }
 
     #[test]
@@ -951,15 +953,15 @@ mod recent77 {
     }
 
     #[test]
-    fn regeneration_grants_regen_ability() {
+    fn regeneration_shields_its_host() {
+        // The Aura's own "{G}: Regenerate enchanted creature" (current oracle).
         let mut g = two_player_game();
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-        cast_aura_on(&mut g, catalog::regeneration(), bear, &[(Color::Green, 2)]);
-        let granted = g.granted_abilities_for(bear);
-        assert_eq!(granted.len(), 1, "host gained a regenerate ability");
+        let aura = cast_aura_on(&mut g, catalog::regeneration(), bear, &[(Color::Green, 2)]);
+        assert!(g.granted_abilities_for(bear).is_empty(), "nothing granted");
         g.players[0].mana_pool.add(Color::Green, 1);
         g.perform_action(GameAction::ActivateAbility {
-            card_id: bear, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
+            card_id: aura, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
         }).expect("regen shield");
         drain_stack(&mut g);
         assert_eq!(g.battlefield_find(bear).unwrap().regeneration_shields, 1, "regen shield stamped");

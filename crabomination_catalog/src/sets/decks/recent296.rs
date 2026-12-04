@@ -179,21 +179,18 @@ pub fn shadow_lance() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::FirstStrike],
-            activated_abilities: vec![ActivatedAbility {
-                mana_cost: cost(&[generic(1), b()]),
-                // Granted to the host, so `This` is the enchanted creature.
-                effect: Effect::PumpPT {
-                    what: Selector::This,
-                    power: Value::Const(2),
-                    toughness: Value::Const(2),
-                    duration: Duration::EndOfTurn,
-                },
-                ..Default::default()
-            }],
+        equipped_bonus: Some(EquipBonus { keywords: vec![Keyword::FirstStrike], ..Default::default() }),
+        // The Aura's own ability, activated by its controller.
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[generic(1), b()]),
+            effect: Effect::PumpPT {
+                what: Selector::AttachedTo(Box::new(Selector::This)),
+                power: Value::Const(2),
+                toughness: Value::Const(2),
+                duration: Duration::EndOfTurn,
+            },
             ..Default::default()
-        }),
+        }],
         ..Default::default()
     }
 }
