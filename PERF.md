@@ -3181,6 +3181,25 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-04 (Commander run, `modern_decks` thirty-seventh) — guardrail; the thirty-sixth's residue
+
+Engine: `extra_cost_for_spell_targets` (the target tax over every target); `YouAttack` `event_amount` for
+`AttackedWithCreatureMatching`; `block_poison_placer`; a `#[cold]` Rootpath pass at the end of the gather (gated on a
+Rootpath static among the static-ability cards); Coat of Arms' `apply_layers` (only with a `PumpPerSharedType` source on
+the board); `note_stacked_source_lki` at the three leave funnels (an `is_empty` check on the stack first). `release`,
+4-core Xeon:
+
+```
+--bench          at e450ab4a4 and the tip: decisions 193,642 / 27.64 / 605.1 / 0 stalls — byte-identical to the
+                 thirty-sixth; determinism ok; 200,403 / 211,782 dec/s (box noise, no A/B build spent)
+pools            --bench --decks cube|sos|sealed --games 200 --seed 30710 at both: 747,536 / 463,898 / 1,066,392 —
+                 identical to the thirty-sixth's base and tip
+pods             --pod-random x 2..8 x 1,000: 30740 (e450ab4a4) + 30750 (tip): 14,000 games, 0 panics, 0 stalls,
+                 10 undecided (7 draws, 3 board caps, 0.07 %); turns/game 19.0 / 28.7 / 38.9 / 49.9 / 59.6 / 69.8 / 80.1
+                 at 2..8 seats (30740)
+suite            30,147 / 0 / 14 at the tip (CRAB_ANSWER_LOG=strict, --no-fail-fast, precon pod test excluded), 1,246 s
+```
+
 ### 2026-12-04 (Commander run, `modern_decks` thirty-sixth) — guardrail; residue primitives, five Dune seats
 
 Engine: ripple reveals in place (CR 702.60a); `PoisonAdded.placer`; `AttackTaxPhyrexianToController`

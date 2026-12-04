@@ -730,7 +730,7 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 
 Residue (🟡): **Emergence Zone** — `GrantSorceriesAsFlash` is Teferi's until-your-next-turn flag; "this turn" needs a
 turn-scoped one. **Carpet of Flowers** — precombat main only; the postcombat main and the "haven't added mana with this
-ability this turn" gate are missing. ~~Pain for All~~ (thirty-sixth: the host is excluded; LKI power still open).
+ability this turn" gate are missing. ~~Pain for All~~ (thirty-sixth: the host is excluded; thirty-seventh: the dead host's LKI power).
 **Divine Gambit**, **Another Chance** ("up to two"), **Back for Seconds**, **Michelangelo** — still `Selector::take` over a
 hand/graveyard where a choice is printed (the take-as-choice class; ENGINE_BACKLOG thirty-second).
 
