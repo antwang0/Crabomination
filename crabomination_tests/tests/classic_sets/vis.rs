@@ -1656,6 +1656,36 @@ fn cr_704_5m_necromancy_follows_its_creature_out() {
     assert!(!card.definition.is_aura(), "an Aura only while on the battlefield");
 }
 
+/// Necromancy — "if you cast it any time a sorcery couldn't have been cast" (CR
+/// 307.1), it's sacrificed at the next cleanup step, taking its creature with
+/// it; cast in your main phase on an empty stack, it stays.
+#[test]
+fn necromancy_cast_at_instant_speed_is_sacrificed_at_cleanup() {
+    for (step, stays) in [(TurnStep::PreCombatMain, true), (TurnStep::End, false)] {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = step;
+        g.priority.player_with_priority = 0;
+        let dead = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+        let aura = g.add_card_to_hand(0, catalog::necromancy());
+        g.players[0].mana_pool.add(Color::Black, 1);
+        g.players[0].mana_pool.add_colorless(2);
+        // Not the `cast` helper: it moves to the main phase first.
+        g.perform_action(GameAction::CastSpell {
+            card_id: aura, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+        .expect("cast");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(dead).is_some(), "reanimated ({step:?})");
+        while g.active_player_idx == 0 {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+            drain_stack(&mut g);
+        }
+        assert_eq!(g.battlefield_find(aura).is_some(), stays, "{step:?}");
+        assert_eq!(g.battlefield_find(dead).is_some(), stays, "the creature goes with it ({step:?})");
+    }
+}
+
 /// Animate Dead attaches to what it reanimates, shrinks it, and takes it back.
 #[test]
 fn animate_dead_attaches_and_reclaims() {

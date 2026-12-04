@@ -899,6 +899,19 @@ pub fn necromancy() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![
+            // "If you cast it any time a sorcery couldn't have been cast, the
+            // controller of the permanent it becomes sacrifices it at the
+            // beginning of the next cleanup step."
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
+                    .with_filter(crate::card::Predicate::Not(Box::new(
+                        crate::card::Predicate::SourceCastAtSorceryTiming,
+                    ))),
+                effect: Effect::DelayUntil {
+                    kind: crate::effect::DelayedTriggerKind::NextCleanupStep,
+                    body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
+                },
+            },
             // CR 603.4 — "if it's on the battlefield".
             crate::effect::shortcut::intervening_if(etb(Effect::If {
                 cond: crate::card::Predicate::SourceOnBattlefield,

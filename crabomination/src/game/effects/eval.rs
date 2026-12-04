@@ -3117,6 +3117,19 @@ impl GameState {
             Predicate::YourMainPhase => {
                 self.step.is_main_phase() && self.active_player_idx == ctx.controller
             }
+            Predicate::SourceFirstAttackThisTurn => ctx
+                .source
+                .and_then(|s| self.battlefield_find(s))
+                .is_some_and(|c| c.times_attacked_this_turn == 1),
+            Predicate::SourceCastAtSorceryTiming => {
+                self.step.is_main_phase()
+                    && self.active_player_idx == ctx.controller
+                    && self.stack.iter().all(|si| match si {
+                        StackItem::Spell { card, .. } => Some(card.id) == ctx.source,
+                        StackItem::Trigger { source, .. } => Some(*source) == ctx.source,
+                        _ => false,
+                    })
+            }
             Predicate::ActivePlayerControls(sel) => self
                 .resolve_selector(sel, ctx)
                 .into_iter()
