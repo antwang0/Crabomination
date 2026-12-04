@@ -695,6 +695,68 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## FIXED/OPEN 2026-12-04 (Commander run, `modern_decks` thirty-sixth) — the residue primitives, by seat count
+
+The thirty-fifth's OPEN list plus the INCOMPLETE residue ranked by seats (`pod/decks.rs` mentions).
+- ✅ **Fight:** the back-swing's excess no longer counts as "excess dealt this way" (The Last Agni Kai; every fight
+  payoff names the defender — Rhino's Rampage reads `ExcessDamageDealtThisTurnTo`).
+- ✅ **Ripple, CR 702.60a** (Thrumming Stone + the Coldsnap cards): a may-reveal (headless reveals; prompting /
+  scripted seats asked), cards revealed in place — no exile, so no "put into exile" triggers — copies cast from the
+  library, the rest bottomed in revealed order (no RNG draw). Citations 702.20 (Vigilance) → 702.60.
+- ✅ `AddCounterOfPresentKind` asks the kind (`ask_seat_option`, option 0 = the old default; players offer rad too).
+- ✅ `PutFromHandOrGraveyardOntoBattlefield.tapped` + `PutFromZonesPending.tapped` (Riveteers Confluence).
+- ✅ `StaticEffect::AttackTaxPhyrexianToController` (Norn's Annex): `attack_tax_for` prices a pip as one generic for
+  the planners; `declare_attackers` pays `attack_phyrexian_pips` apart ({W}, else 2 life, else reject).
+- ✅ `StaticEffect::CreatureActivatedAbilitiesCostLess` (Heartstone, symmetric).
+- ✅ `GameEvent::PoisonAdded.placer` (CR 122.6) through `add_poison`'s ten callers; `counter_placer` reads it, so
+  `YouPutCounters` hears poison (All Will Be One; energy you get heard too).
+- ✅ `StaticEffect::OffBattlefieldColorless` (Mycosynth Lattice): `off_battlefield_colors` applies layer 5 in timestamp
+  order with Painter's Servant (`off_battlefield_color_layer`, on the shared life lane).
+- ✅ Cards: Emrakul, the World Anew (protection from permanents cast this turn), Exploration Broodship ({3+} as
+  `WhileCountersAtLeast` → `ExtraLandPerTurn`), Pain for All ("any other target" excludes the host), Rites of
+  Flourishing / Ghirapur Orrery (`ExtraLandPerTurnEachPlayer` static; the Orrery's refill an intervening if).
+- ✅ `GrantKeywordToChosenType.all_players` (Cover of Darkness, Steely Resolve: every player's creatures).
+- ✅ `MillThenToHand.optional` — 22 of 25 users print "you may put"; the asked pick has min 0, headless unchanged.
+  ⚠ A scripted test whose script runs out now gets the Auto fallback's *empty* pick (Bristlebud's test re-scripted).
+- Audits, clean: Equipment printing an own "{cost}: equipped creature …" (1 card, Sword of the Paruns, right);
+  "each player chooses" (16 cards, each seat asked); `CreateTokenCopyOf` "in addition to its other colors" (all
+  `add_colors`). Cyberdrive Awakener's anthem reaches what it animated (pinned). Stale residue found already fixed:
+  Chandra +1, Gitaxian Probe.
+- ✅ `Predicate::SourceCastAtSorceryTiming` (Necromancy's cleanup sacrifice, CR 307.1) and
+  `Predicate::SourceFirstAttackThisTurn` (Scourge of the Throne, Fear of Missing Out: a failed "if" spends the first
+  attack; `.once_per_turn()` counted only fired triggers).
+- ✅ Seats 6370-6374: Princess Irulan Corrino, Padishah Emperor Shaddam IV, Chani (Scryfall flipped them to `legal`),
+  Baron Vladimir Harkonnen and Muad'Dib (commanders built this run, `decks::cmdr_dune`). The cache's 107 other
+  `not_legal` legends were all seated already; their legalities refreshed.
+- Fixed in passing: Slaughter the Strong's keep-set power sum widened to `i64` (the saturating-quantity audit).
+- Stale residue found already fixed: Spell Swindle (uncounterable MV), Gitaxian Probe, Chandra +1.
+- OPEN: rad counters for All Will Be One (no rad event); Pain for All's LKI power; Noxious Assault's block poison
+  has no placer; Mycosynth Lattice for reads that bypass `off_battlefield_colors`; Mindbreak Trap / Curse of the
+  Swine / Clever Concealment target caps; Coat of Arms counts printed creature types (`PumpPerSharedType` runs in
+  the layer gather — needs the layer-4 dependency); Jubilant Skybonder's tax counts one target; Necromancy's
+  instant-speed cleanup sacrifice; Scourge of the Throne's filtered first attack; The Earth King's attacker count at
+  resolution. `audit_panics` reads 10 bare (fixture builders in `server/blunder.rs`, `honest.rs`, compiled policy
+  parses in `selfplay.rs` — not reachable from bot self-play; an allowlist or `Result` is the fix).
+- Gates: `--bench` 193,642 / 27.64 / 605.1 / 0 stalls byte-identical at the tip (determinism + thread_determinism ok);
+  cube / sos / sealed `--bench --games 200` decision-identical base vs tip; `bench_ab.py` 16 pairs +1.66 % (noise);
+  suite 30,142 / 0 / 14 strict; pods 30710 + 30730 × 2..8 × 1,000 + 400 targeted on the new seats: 14,400 games,
+  0 panics, 0 stalls, 10 undecided (6 draws, 4 board caps); clippy: workspace run in progress at commit time (see the next commit). **Next seed 30740.**
+
+## The Commander NEXT's lines as `modern_decks` (thirty-sixth run) found them (moved verbatim, 2026-12-04)
+
+## NEXT — Commander. The other 3-hour handoff; <= 15 lines. Rewritten each Commander run.
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown and `scripts/*.py` are safe; editing while nextest is *running* prebuilt binaries is safe; stage queued edits as scratch `edits*.py` and apply after). `cargo build --release -p crabomination --bin bot_ladder` is ~13 min cold here; `--bench` reads only `--decks fixed`. `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`. ⚠ Pods and a compile OOM the box (15 GB): sweeps under `ulimit -v 8000000`. Workspace clippy is ~70-115 min — run it last. ⚠ `GameState` is size-capped: a new transient goes in `ResolutionScratch`. Fresh container: install nextest + mold (CLAUDE.md).
+3. **State (2026-12-04, `modern_decks` thirty-fifth): 6,369 seats, no new ones.** Commander rules: every FEATURE_ROADMAP Commander-status row ✅. This run read the carried rules leads instead of a rulings band: Reyhan vs CR 903.9b (`R::InCommandZone`), an Aura's own activated ability granted to its host (9 cards, now a `structural_audit` gate), Birgi's boast-twice, The Eternal Wanderer (self attacker cap, caster-chosen keepers), Eldrazi Temple, Emergence Zone, Carpet of Flowers, Comet Storm, Nerd Rage, Promise of Loyalty, Syr Vondam, Jolly Balloon Man, three `Selector::take` picks. Detail: ENGINE_BACKLOG `modern_decks` thirty-fifth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); 2..8 × 1,000 is ~6 min on 3 threads (driver: a scratch `sweep.sh` looping seats, `BIN=` a copied binary, `tail -12`). A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>`, `CRAB_POD_TRACE=0`. rc 134 "memory allocation failed" = runaway collection (bisect under `ulimit -v 3000000`); a block that never returns = stall (`/proc/<pid>/task/*/comm` → `pod-<first>`; `gdb -p`).
+5. **Gates (thirty-fifth):** `--bench` 193,642 / 605.1 / 0 stalls byte-identical at the tip `d4481a818` (202,749 dec/s), determinism and thread_determinism ok; cube 1,598 + 2 draws, sos 1,000; suite 30,119 / 0 / 14 strict at `998fe612c`; pods 30670 × 2..8 × 400 + 30680 / 30690 / 30700 × 2..8 × 1,000 (23,800 games): 0 panics, 0 stalls, 13 undecided (9 draws, 4 board caps); workspace clippy 3 warnings (this run's blb2 test), fixed to clippy's suggestion — 0 expected, the re-run cut off by time. **Next seed 30710.**
+6. **Next decks:** still `not_legal` on Scryfall: Princess Irulan Corrino, Padishah Emperor Shaddam IV, Chani — recheck and seat with `edhrec_deck.py` + `seat_decks.py`. Shai-Hulud is legal but has no EDHREC average page (403). Otherwise the legal singles lane is closed until a new set.
+7. 📐 **Shape to reuse — a non-death exit:** another creature's is `CreatureLeavesBattlefieldNotDying` + `R::InExile` / `R::InCommandZone`; the card's own must be `PermanentLeavesBattlefield` + `SelfSource` (the only kind whose LKI walk fires a gone source). 💡 A `structural_audit` row could flag an own-exit body on the other kind.
+8. 💡 **Class audits paid more than a rulings band this run** (9 Auras from one census vs ~1 bug / 25 cards). Candidates: Equipment printing "{cost}: Equipped creature …" (own vs granted; control can split after a steal); "for each player, you choose" vs "each player chooses" (Winnowing is right, check the rest); `CreateTokenCopyOf` `override_colors` where the oracle says "in addition". Rulings band 3451+ if continued (claim first; ENGINE_BACKLOG thirty-second's brief).
+9. 💡 **Residue worth a primitive:** a `ManaCost` attack tax ({W/P}: Norn's Annex); `PutFromZonesPending` carrying `tapped` (Riveteers Confluence); `MillThenToHand` optional pick; a placer on `PoisonAdded`; live CDA P/T on tokens; Heartstone's symmetric reducer; Mycosynth Lattice off the battlefield; ripple's optional reveal; Fight-defender-only excess (The Last Agni Kai). Full list: ENGINE_BACKLOG thirty-fourth / thirty-fifth OPEN.
+10. **Rules leads left (read, not fixed):** Pyroblast/Hydroblast (kept, reason in ENGINE_BACKLOG), Cut a Deal (an opponent who can't draw), Chandra Torch +1's resolution-time cast; name-override layer (Honest Work), Equipment auto-attach scope, Exchange of Words layer 3, Draugr Necromancer snow pips, Rootpath Purifier vs Blood Moon. No-progress locks: 30370 / 8 / 145 (Omen Machine), Platinum Angel — PERF's fifteenth candidate. Audited and left: 54 "Whenever equipped/enchanted creature …" host-bound bodies (thirty-fourth's reasoning).
+
 ## FIXED/OPEN 2026-12-04 (Commander run, `modern_decks` thirty-fifth) — rules leads, an Aura-ability class
 
 No rulings band this run: the leads the thirty-second..fourth NEXTs carried, read one at a time, plus one class audit.

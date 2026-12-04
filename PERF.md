@@ -3181,6 +3181,28 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-04 (Commander run, `modern_decks` thirty-sixth) — guardrail; residue primitives, five Dune seats
+
+Engine: ripple reveals in place (CR 702.60a); `PoisonAdded.placer`; `AttackTaxPhyrexianToController`
+(`attack_phyrexian_pips`, a walk only on the ATTACK_TAX lane); `CreatureActivatedAbilitiesCostLess` (the creature-
+ability discount walk now visits every controller's statics, not only the activator's); `OffBattlefieldColorless`
+(`off_battlefield_color_layer`, on the life lane Painter's already gated); `MillThenToHand.optional`;
+`Predicate::{SourceCastAtSorceryTiming, SourceFirstAttackThisTurn}`. Seats 6,369 → 6,374. `release`, 4-core Xeon:
+
+```
+--bench          at 9e7f2a072 (mid-run) and the tip f6b5072b2: decisions 193,642 / 27.64 / 605.1 / 0 stalls — byte-identical
+                 to the thirty-fifth; determinism ok, thread_determinism ok (3 vs 1)
+pools            --bench --decks cube|sos|sealed --games 200 --seed 30710, base d4481a818 vs tip: decisions 747,536 /
+                 463,898 / 1,066,392 — identical (none of this run's cards is in a pool)
+bench_ab.py      16 pairs base d4481a818 vs tip: median 234.50 vs 242.29 games/s, paired median +1.66 % (noise)
+pods             --pod-random x 2..8: 30710 x 1,000 (9e7f2a072), 30730 x 1,000 (tip), + 400 targeted over seats
+                 6370-6374 (tip): 14,400 games, 0 panics, 0 stalls, 10 undecided (6 draws, 4 board caps, 0.07 %);
+                 base d4481a818 30670 x 400: 2,800, 0 panics, 3 undecided; turns/game 19.3 / 29.3 / 39.4 / 49.7 /
+                 59.3 / 70.0 at 2..7 seats
+suite            30,142 / 0 / 14 at the tip (CRAB_ANSWER_LOG=strict, precon pod test excluded), 1,681 s
+clippy           workspace run in progress at commit time (see the next commit)
+```
+
 ### 2026-12-04 (Commander run, `modern_decks` thirty-fifth) — guardrail; rules leads, an Aura-ability class
 
 Engine: `R::InCommandZone`; `StaticEffect::{HostControllerNoMaximumHandSize, YourCreaturesBoastTwice, SelfAttackerCap}`

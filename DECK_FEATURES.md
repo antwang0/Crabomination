@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` thirty-sixth (2026-12-04): **5 new seats, 6370-6374** (EDHREC averages fetched 2026-12-04, no residual): Princess Irulan Corrino, Padishah Emperor Shaddam IV, Chani, Blade of Sietch Tabr (Scryfall now lists them `legal`), Baron Vladimir Harkonnen and Muad'Dib, Prophet Foretold (commanders built, `decks::cmdr_dune`). Residue fixes across ~25 seated cards: ENGINE_BACKLOG `modern_decks` thirty-sixth.
+
 Commander run `modern_decks` twenty-eighth (2026-12-03): **no new seats; residual-free decks 6,092 → 6,095 / 6,366** — Hama, the Bloodbender's exiled card is waterbent (artifacts and creatures help pay); Library of Leng skips cost discards and its top-of-library move is a may (ENGINE_BACKLOG `modern_decks` twenty-eighth).
 
 Commander run `modern_decks` twenty-seventh (2026-12-03): **no new seats; residual-free decks 6,085 → 6,092 / 6,366** — Zilortha's "you may" was already the per-attacker ask (stale doc); Chong and Lily, Paradoxical Outcome and Weaver of Lies target "any number of" (ENGINE_BACKLOG `modern_decks` twenty-seventh).
