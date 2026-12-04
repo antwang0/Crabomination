@@ -2844,10 +2844,18 @@ impl GameState {
                     e => e,
                 };
                 // CR 603.2 — the "whenever you attack with …" rider is a
-                // trigger-time gate read off the finished attack declaration.
+                // trigger-time gate read off the finished attack declaration;
+                // its "that many" is fixed now too (`TriggerEventAmount`, The
+                // Earth King), not recounted at resolution.
+                let mut event_amount = 0;
                 if let Some(predicate) = filter {
                     let ctx = crate::game::effects::EffectContext::for_ability(src, ctrl, None);
-                    if !self.evaluate_predicate(&predicate, &ctx) {
+                    if let crate::effect::Predicate::AttackedWithCreatureMatching { who, filter } = &predicate {
+                        event_amount = self.attackers_matching_count(who, filter, &ctx);
+                        if event_amount == 0 {
+                            continue;
+                        }
+                    } else if !self.evaluate_predicate(&predicate, &ctx) {
                         continue;
                     }
                 }
@@ -2866,7 +2874,7 @@ impl GameState {
                             controller: ctrl,
                             effect: effect.clone(),
                             subject: None,
-                            event_amount: 0,
+                            event_amount,
                             mode,
                             intervening_if: None,
                             actor: None,
@@ -2890,6 +2898,7 @@ impl GameState {
                         TriggerPush::new(src, ctrl, effect)
                             .target(auto_target)
                             .additional_targets(additional)
+                            .event_amount(event_amount)
                             .mode(mode)
                             .build(),
                     );

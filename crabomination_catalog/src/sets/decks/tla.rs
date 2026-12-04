@@ -3029,7 +3029,7 @@ pub fn the_earth_king() -> CardDefinition {
             // greater attack, search your library for up to that many basic
             // land cards, put them onto the battlefield tapped, then shuffle."
             // One batched trigger (`YouAttack`), gated on the batch carrying a
-            // power-4 attacker, with the count read off the same board.
+            // power-4 attacker; "that many" is the count at trigger time.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource).with_filter(
                     Predicate::AttackedWithCreatureMatching {
@@ -3044,12 +3044,7 @@ pub fn the_earth_king() -> CardDefinition {
                         controller: PlayerRef::You,
                         tapped: true,
                     },
-                    count: Value::count(Selector::EachPermanent(
-                        SelectionRequirement::Creature
-                            .and(SelectionRequirement::IsAttacking)
-                            .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::PowerAtLeast(4)),
-                    )),
+                    count: Value::TriggerEventAmount,
                 },
             },
         ],

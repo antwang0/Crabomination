@@ -2937,6 +2937,24 @@ impl GameState {
         if s.is_empty() { pending.effect.effect_short_text() } else { s }
     }
 
+    /// Declared attackers `who` controls matching `filter` — "whenever you
+    /// attack with one or more …", and its "that many" fixed at trigger time.
+    pub(crate) fn attackers_matching_count(
+        &self,
+        who: &crate::effect::PlayerRef,
+        filter: &crate::card::SelectionRequirement,
+        ctx: &EffectContext,
+    ) -> u32 {
+        let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+        self.attacking
+            .iter()
+            .filter(|a| {
+                self.battlefield_find(a.attacker).is_some_and(|c| c.controller == p)
+                    && self.evaluate_requirement_static(filter, &Target::Permanent(a.attacker), ctx.controller, ctx.source)
+            })
+            .count() as u32
+    }
+
     pub fn evaluate_predicate(&self, p: &Predicate, ctx: &EffectContext) -> bool {
         match p {
             Predicate::True => true,
@@ -4787,16 +4805,7 @@ impl GameState {
                     if self.players.get(p).is_some_and(|pl| pl.poison_counters >= *at_least))
             }),
             Predicate::AttackedWithCreatureMatching { who, filter } => {
-                let Some(p) = self.resolve_player(who, ctx) else { return false };
-                self.attacking.iter().any(|a| {
-                    self.battlefield_find(a.attacker).is_some_and(|c| c.controller == p)
-                        && self.evaluate_requirement_static(
-                            filter,
-                            &Target::Permanent(a.attacker),
-                            ctx.controller,
-                            ctx.source,
-                        )
-                })
+                self.attackers_matching_count(who, filter, ctx) > 0
             }
             Predicate::PlayerAttackedByMatching { player, filter } => {
                 let Some(q) = self.resolve_player(player, ctx) else { return false };
