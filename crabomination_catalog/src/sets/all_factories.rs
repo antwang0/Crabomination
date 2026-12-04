@@ -19773,6 +19773,8 @@ static DECKS: &[Factory] = &[
     super::decks::shai_hulud,
     super::decks::mohiam_imperial_truthsayer,
     super::decks::nix,
+    super::decks::baron_vladimir_harkonnen,
+    super::decks::muaddib_prophet_foretold,
 ];
 static DGM: &[Factory] = &[
     super::dgm::azorius_cluestone,

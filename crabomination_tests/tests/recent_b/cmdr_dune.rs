@@ -212,3 +212,49 @@ fn nix_counters_only_a_spell_cast_without_mana() {
         assert_eq!(g.battlefield_find(spell).is_some(), paid);
     }
 }
+
+/// Baron Vladimir Harkonnen: {T}, sacrifice another legendary creature —
+/// target opponent sacrifices a nontoken creature (their pick) and loses 3;
+/// their nontoken sacrifice draws the Baron's controller a card.
+#[test]
+fn baron_harkonnen_edicts_drains_and_draws() {
+    let mut g = pod(3);
+    let baron = g.add_card_to_battlefield(0, catalog::baron_vladimir_harkonnen());
+    g.clear_sickness(baron);
+    let fodder = g.add_card_to_battlefield(0, catalog::paul_atreides_ducal_heir());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let (life, hand) = (g.players[1].life, g.players[0].hand.len());
+    activate(&mut g, baron, Some(Target::Player(1))).expect("activate");
+    assert!(g.battlefield_find(fodder).is_none(), "the legendary cost was paid");
+    assert!(g.battlefield_find(theirs).is_none(), "the opponent sacrificed their creature");
+    assert_eq!(g.players[1].life, life - 3);
+    assert_eq!(g.players[0].hand.len(), hand + 1, "their nontoken sacrifice drew a card");
+}
+
+/// The Baron's cost needs *another* legendary creature: alone, it can't
+/// activate.
+#[test]
+fn baron_harkonnen_needs_another_legend() {
+    let mut g = pod(2);
+    let baron = g.add_card_to_battlefield(0, catalog::baron_vladimir_harkonnen());
+    g.clear_sickness(baron);
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(activate(&mut g, baron, Some(Target::Player(1))).is_err());
+}
+
+/// Muad'Dib: delirium (four card types in the graveyard) lets you play the
+/// top card of your library; without it, you can't.
+#[test]
+fn muaddib_plays_the_top_card_with_delirium() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::muaddib_prophet_foretold());
+    let top = g.players[0].library[0].id; // an Island
+    let play = |g: &mut GameState| g.perform_action(GameAction::PlayLand(top));
+    assert!(play(&mut g).is_err(), "no delirium");
+    for def in [catalog::grizzly_bears(), catalog::lightning_bolt(), catalog::forest(), catalog::sol_ring()] {
+        g.add_card_to_graveyard(0, def);
+    }
+    play(&mut g).expect("delirium: the top card is playable");
+    assert!(g.battlefield_find(top).is_some());
+}

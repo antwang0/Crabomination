@@ -285,3 +285,70 @@ pub fn nix() -> CardDefinition {
         ..Default::default()
     }
 }
+
+/// Baron Vladimir Harkonnen — {3}{U}{B}{R} 3/5. Whenever an opponent sacrifices
+/// a nontoken creature, you draw a card. {T}, Sacrifice another legendary
+/// creature: target opponent sacrifices a nontoken creature of their choice
+/// and loses 3 life.
+pub fn baron_vladimir_harkonnen() -> CardDefinition {
+    CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::CreatureSacrificed, EventScope::OpponentControl).with_filter(
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken },
+            ),
+            effect: Effect::Draw { who: Selector::You, amount: Value::ONE },
+        }],
+        activated_abilities: vec![ActivatedAbility {
+            tap_cost: true,
+            sac_other_filter: Some((R::Creature.and(R::HasSupertype(Supertype::Legendary)), 1)),
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+                Effect::Sacrifice {
+                    who: Selector::Player(PlayerRef::Target(0)),
+                    count: Value::ONE,
+                    filter: R::Creature.and(R::NotToken),
+                },
+                Effect::LoseLife { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(3) },
+            ])),
+            ..Default::default()
+        }],
+        ..legend(
+            "Baron Vladimir Harkonnen",
+            cost(&[generic(3), u(), b(), r()]),
+            vec![CreatureType::Human, CreatureType::Noble],
+            3,
+            5,
+        )
+    }
+}
+
+/// Muad'Dib, Prophet Foretold — {G}{U}{R} 3/3. You may look at the top card
+/// of your library any time. Landfall — you may mill a card. Delirium — you
+/// may play the top card of your library.
+pub fn muaddib_prophet_foretold() -> CardDefinition {
+    CardDefinition {
+        static_abilities: vec![
+            StaticAbility {
+                description: "You may look at the top card of your library any time.",
+                effect: StaticEffect::MayLookAtOwnLibraryTop,
+            },
+            StaticAbility {
+                description: "Delirium — you may play the top card of your library.",
+                effect: StaticEffect::WhileCondition {
+                    condition: Predicate::DeliriumActive { who: PlayerRef::You },
+                    inner: Box::new(StaticEffect::PlayFromLibraryTop { filter: R::Any }),
+                },
+            },
+        ],
+        triggered_abilities: vec![landfall(Effect::MayDo {
+            description: "Mill a card?".into(),
+            body: Box::new(Effect::Mill { who: Selector::You, amount: Value::ONE }),
+        })],
+        ..legend(
+            "Muad'Dib, Prophet Foretold",
+            cost(&[g(), u(), r()]),
+            vec![CreatureType::Human, CreatureType::Noble, CreatureType::Warrior],
+            3,
+            3,
+        )
+    }
+}
