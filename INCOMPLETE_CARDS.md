@@ -541,6 +541,31 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 2251-2450 (2026-12-04, `modern_decks` thirty-third)
+
+Four read-only agents, 200 cards (~1 real bug per 10). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Access Denied, Spell Swindle, Mana Drain, Plasm Capture, Overwhelming Intellect, Reinterpret, Scattering Stroke | an uncounterable target read as mana value 0 | "that spell's mana value" — read before the skip (class, `CounterSpell`) |
+| Temur Ascendancy | haste only for power 4+; any 4-power permanent drew | creatures you control have haste; a *creature* entering draws |
+| Glissa Sunslayer | removed every counter | up to three |
+| Decree of Pain | drew per creature before the sweep | per creature destroyed |
+| The Restoration of Eiganjo II | target chosen before the discard; no discard still returned | reflexive "when you do" (target may be the discarded card) |
+| Sword of Truth and Justice | targeted creature (fizzled the proliferate) | a creature you control, chosen |
+| Eureka Moment | first land in hand | your pick, or none |
+| The Mechanist, Aerial Artisan | investigated | creates a Clue (not investigating) |
+| Robe of the Archmagi | host's trigger (a thief drew) | the Equipment's own (CR 603.3a) |
+| Clan Crafter (granted) | an artifact commander couldn't sacrifice itself | "Sacrifice an artifact" |
+
+Residue (🟡): **Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts the best land, else the best card).
+**Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
+the graveyard and takes the first land. **Heartstone** — only your own creatures' abilities get cheaper (needs a
+symmetric variant). **All Will Be One** — `PoisonAdded` has no placer, so another seat's poison triggers it; energy /
+rad counters missed. **Neoform** — counters every creature that entered this turn, not the searched card. **Teferi's
+Time Twist** — Semester's End's return (loyalty counter on a walker; +1/+1 on a non-creature). **Balefire Dragon** —
+damage is its power, not the damage dealt. **Rites of Flourishing** — an upkeep grant, not a static.
+
 ## Rulings pass over pod seat ranks 2051-2250 (2026-12-04, `modern_decks` thirty-third)
 
 Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::rulings_pass`):

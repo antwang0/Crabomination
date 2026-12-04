@@ -720,6 +720,20 @@ ranking recipe is under the 1051-1850 claim below). The brief: the thirty-second
 - ✅ Equipment's own triggers: Blade of the Bloodchief, Two-Handed Axe (`triggers_on_equipment` + `AttachedTo`).
   💡 A `structural_audit` row could catch "Whenever equipped creature …" bodies granted to the host — not written.
 - OPEN: Mycosynth Lattice off-battlefield colorlessness (INCOMPLETE_CARDS).
+- ✅ Bands 2051-2450 (eight more agents, 400 cards; INCOMPLETE_CARDS "ranks 2051-2250" / "2251-2450"): ~26 card fixes.
+  **Class: `CounterSpell` recorded "that spell's mana value" only when it removed the spell** — an uncounterable
+  target (Cavern of Souls) gave Spell Swindle / Access Denied / Mana Drain / Plasm Capture / Overwhelming Intellect /
+  Reinterpret / Scattering Stroke a 0. Now read before the skip. **Class: a `ChooseMode` wrapped whole by
+  `on_target_opponent`** hides the modes from `governing_modal` (Inquisitor Exarch; `modal_reachability` caught it) —
+  wrap the mode. `effect_could_add_mana` reads through `ApplyToTargets` (Witch Engine). Concurrent: another session
+  ran the same target-opponent ratchet at the same time (`8269d3056`) — merged clean, no double wraps.
+  💡 Classes the agents keep hitting: `investigate(1)` where the card only "creates a Clue" (two this run; grep the
+  oracle cache for "create a Clue" vs `investigate`); `Selector::take` / `one_of` where a pick is printed (Eureka
+  Moment, Aminatou's Augury, Bonny Pall); Equipment triggers without `triggers_on_equipment` (four this run — a
+  `structural_audit` row over `EquipBonus.triggered_abilities` whose oracle says "equipped creature" and whose
+  effect reads `You` would catch them).
+- Gates (this run): `--bench` 193,642 / 27.64 / 605.1 / 0 stalls — workload byte-identical, determinism ok; pods
+  seed 30630 × 2..8 × 400 (2,800 games): 0 panics, 0 stalls, 1 undecided (a draw).
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1850 (`modern_decks` thirty-second) — DONE
 
