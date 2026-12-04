@@ -6377,7 +6377,14 @@ mod recent {
         let c2 = g.add_card_to_library(0, catalog::surging_flame());
         let f1 = g.add_card_to_library(0, catalog::forest());
         let f2 = g.add_card_to_library(0, catalog::forest());
-        g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); 6]));
+        // CR 702.60a: reveal (yes), cast both copies (a card pick), then each
+        // copy's own ripple reveals (yes) and finds no Flame.
+        g.decider = Box::new(ScriptedDecider::new(vec![
+            DecisionAnswer::Bool(true),
+            DecisionAnswer::Cards(vec![c1, c2]),
+            DecisionAnswer::Bool(true),
+            DecisionAnswer::Bool(true),
+        ]));
 
         let flame = g.add_card_to_hand(0, catalog::surging_flame());
         g.players[0].mana_pool.add(Color::Red, 1);

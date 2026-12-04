@@ -37169,8 +37169,9 @@ impl GameState {
                     ) else {
                         return Ok(());
                     };
-                    let power = |id: &CardId| mine.iter().find(|(c, _)| c == id).map_or(0, |(_, pw)| *pw);
-                    let keep = if picked.iter().map(power).sum::<i32>() <= *max as i32 { picked } else { greedy };
+                    // Widened: a pumped power summed in `i32` can overflow.
+                    let power = |id: &CardId| mine.iter().find(|(c, _)| c == id).map_or(0, |(_, pw)| i64::from(*pw));
+                    let keep = if picked.iter().map(power).sum::<i64>() <= i64::from(*max) { picked } else { greedy };
                     doomed.extend(mine.iter().filter(|(id, _)| !keep.contains(id)).map(|(id, _)| (*id, p)));
                 }
                 self.clear_answer_log();
