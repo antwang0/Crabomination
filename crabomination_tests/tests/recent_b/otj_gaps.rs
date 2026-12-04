@@ -582,10 +582,12 @@ fn one_last_job_reanimates_a_creature() {
     assert!(g.battlefield_find(dead).is_some());
 }
 
-/// Great Train Heist's untap mode also grants an extra combat phase.
+/// Great Train Heist's untap mode also grants an extra combat phase — "if
+/// it's your combat phase" (cast in a main phase, none).
 #[test]
 fn great_train_heist_untaps_and_adds_a_combat() {
     let mut g = main_phase();
+    g.step = TurnStep::DeclareAttackers;
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(bear).unwrap().tapped = true;
     let heist = g.add_card_to_hand(0, catalog::great_train_heist());

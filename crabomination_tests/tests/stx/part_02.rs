@@ -1262,7 +1262,8 @@ fn sublime_epiphany_resolves_counter_bounce_draw() {
         spree_modes: vec![2, 4],
         card_id: id,
         target: Some(Target::Permanent(bear)),
-        additional_targets: vec![],
+        // Mode 4: "target player draws a card".
+        additional_targets: vec![Target::Player(0)],
         x_value: None,
     })
     .expect("Sublime Epiphany castable for {4}{U}{U}");

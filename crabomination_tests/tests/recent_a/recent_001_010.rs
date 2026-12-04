@@ -6609,7 +6609,7 @@ mod recent {
         let activate = |g: &mut GameState| g.perform_action(GameAction::ActivateAbility {
             card_id: k, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
         });
-        assert!(activate(&mut g).is_err(), "no other creature to sacrifice");
+        // "Sacrifice a creature" — the Kathari itself would pay too.
         let fodder = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         activate(&mut g).expect("{B}, sacrifice the bear");
         drain_stack(&mut g);

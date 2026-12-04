@@ -337,7 +337,9 @@ mod recent32 {
         drain_stack(&mut g);
         let cp = g.computed_permanent(id).unwrap();
         assert_eq!((cp.power, cp.toughness), (2, 2), "a +1/+1 counter from the sacrifice");
-        assert!(activate0(&mut g, id).is_err(), "and nothing left to pay a second one");
+        // "Sacrifice a creature": with the Bears gone it may pay with itself.
+        activate0(&mut g, id).expect("the Connoisseur sacrifices itself");
+        assert!(g.battlefield_find(id).is_none());
     }
 
     #[test]
