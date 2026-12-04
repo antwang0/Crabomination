@@ -695,9 +695,36 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-04 — rulings bands seat ranks 2651-3050 (`modern_decks` thirty-fourth)
+## CLAIMED 2026-12-04 — rulings bands seat ranks 2651-3450 (`modern_decks` thirty-fourth) — DONE
 
-Rank 2651 is Thrumming Stone, 3050 Darkbore Pathway (the 1051-1850 ranking recipe). Also 3051-3450 (Osgood, Operation Double → Oath of Gideon).
+Rank 2651 is Thrumming Stone, 3050 Darkbore Pathway, 3051 Osgood, 3450 Oath of Gideon (the 1051-1850 ranking recipe).
+Pick 3451+ next.
+
+## FIXED/OPEN 2026-12-04 (Commander run, `modern_decks` thirty-fourth) — rulings bands 2651-3450
+
+Sixteen read-only agents, 800 cards. Yield is falling: ~1 real bug / 22 at 2651-3050, ~1 / 25 at 3051-3450 (it was
+1 / 12 at 1851-2450). Card tables and residue: INCOMPLETE_CARDS "ranks 2651-3050" / "3051-3450"; tests
+`modern::rulings_pass` (two new blocks), `modern::staples_2026`.
+- ✅ Engine: **`DiscardUnlessKind` asks the discarder** (`ask_seat_cards_logged`, min 0 / max 1; headless keeps the
+  cheapest match, so traces don't move) and honours "can't be made to discard" — every user (Wrench Mind, Thirst for
+  Knowledge, …), the NEXT residue item. `computed_has_flying` (the two `BasePlusOtherFlyers*` P/T counts read
+  granted flying). `DigForLandToBattlefield` bottoms at random (both users print it).
+- ✅ Classes, swept: `PutFromHandOrGraveyardOntoBattlefield` on hand-only text (Burgeoning, Atarka's Command; the
+  other three print "or graveyard"); "its owner shuffles" Eldrazi titans (Ulamog / Kozilek / Emrakul); the ZNR rare
+  MDFC backs as ETB triggers (`znr_painland_back` → `pay_life_or_enters_tapped(3)`, five backs); hand-written
+  unearth without its leave clause (Priest of Fell Rites was the only one).
+- 📐 **Audited, left: "Whenever equipped/enchanted creature …" bound to the host** — 54 cards
+  (`triggers_on_equipment` false). The flip is not mechanical: with the flag, `This` becomes the attachment (bodies
+  need `AttachedTo(This)`), and host-bound `You` is what makes Visions of Brutality-style curses right. Only a stolen
+  equipped creature tells them apart. A per-card pass with `AttachedTo` rewrites is the fix if a seat ever needs it.
+- Read, kept: Settle the Wreckage stays a board-wide attacker sweep — only the active seat attacks, and a player
+  target only lets a bot aim it at a non-attacker.
+- OPEN (the agents' residue; each is a primitive): Fight's back-swing excess (Last Agni Kai), "protection from
+  permanents cast this turn" (Emrakul, the World Anew), additive color on `EntersAsCopy` (Jolly Balloon Man),
+  colorless-Eldrazi spend restriction (Eldrazi Temple), a chosen keep-set (Slaughter the Strong), {W/P} attack tax
+  (Norn's Annex), a threshold-crossing station grant (Exploration Broodship), an exile-from-battlefield event
+  (Syr Vondam), ripple's optional reveal (Thrumming Stone), counter-kind choice (Animation Module).
+- Gates: see TODO's Commander NEXT.
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 2051-2450 (`modern_decks` thirty-third)
 
