@@ -799,8 +799,6 @@ pub fn quandrix_multibinding() -> CardDefinition {
 /// battlefield." (The land enters untapped — the printed card has no
 /// "tapped" rider.)
 pub fn eureka_moment() -> CardDefinition {
-    use crate::card::Zone;
-    use crate::effect::ZoneDest;
     CardDefinition {
         name: "Eureka Moment",
         cost: cost(&[generic(2), g(), u()]),
@@ -810,19 +808,16 @@ pub fn eureka_moment() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(2),
             },
-            Effect::MayDo {
-                description: "Put a land card from your hand onto the battlefield".to_string(),
-                body: Box::new(Effect::Move {
-                    what: Selector::one_of(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: Zone::Hand,
-                        filter: SelectionRequirement::Land,
-                    }),
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
-                    },
-                }),
+            // "You may put a land card from your hand" — your pick, or none.
+            Effect::PutFromHandOntoBattlefield {
+                who: PlayerRef::You,
+                filter: SelectionRequirement::Land,
+                count: Value::ONE,
+                tapped: false,
+                haste: false,
+                sacrifice_eot: false,
+                return_eot: false,
+                then: None,
             },
         ]),
         ..Default::default()

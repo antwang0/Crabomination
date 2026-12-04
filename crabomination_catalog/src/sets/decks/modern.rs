@@ -39130,18 +39130,22 @@ pub fn sword_of_light_and_shadow() -> CardDefinition {
 }
 
 /// Sword of Truth and Justice — protection from white and from blue. On combat
-/// damage to a player: put a +1/+1 counter on the equipped creature, then
-/// proliferate.
+/// damage to a player: put a +1/+1 counter on a creature you control (chosen,
+/// not targeted), then proliferate.
 pub fn sword_of_truth_and_justice() -> CardDefinition {
     sword(
         "Sword of Truth and Justice",
         [Color::White, Color::Blue],
         Effect::Seq(vec![
-            Effect::AddCounter {
-                what: target_filtered(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(1),
-            },
+            crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
+                PlayerRef::You,
+                Effect::AddCounter {
+                    what: crate::effect::shortcut::chosen_one(),
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::Const(1),
+                },
+            ),
             Effect::Proliferate,
         ]),
     )
@@ -40453,8 +40457,11 @@ pub fn glissa_sunslayer() -> CardDefinition {
                 Effect::Destroy {
                     what: target_filtered(SelectionRequirement::Enchantment),
                 },
-                Effect::RemoveAllCounters {
+                // "Remove up to three counters from target permanent."
+                Effect::RemoveCountersUpTo {
                     what: target_filtered(SelectionRequirement::Permanent),
+                    amount: Value::Const(3),
+                    only_helpful: false,
                 },
             ]),
         }],

@@ -464,7 +464,9 @@ pub fn robe_of_the_archmagi() -> CardDefinition {
             "Robe of the Archmagi",
             cost(&[generic(2), u()]),
             cost(&[generic(4)]),
+            // The Equipment's own trigger (CR 603.3a): "you" is its controller.
             EquipBonus {
+                triggers_on_equipment: true,
                 triggered_abilities: vec![TriggeredAbility {
                     event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                     effect: draw(Value::TriggerEventAmount),

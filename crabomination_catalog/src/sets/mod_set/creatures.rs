@@ -4049,9 +4049,9 @@ pub fn tidehollow_sculler() -> CardDefinition {
     }
 }
 
-/// Temur Ascendancy — {U}{R}{G} Enchantment. Creatures you control with
-/// power 4 or greater have haste; when one enters under your control, you may
-/// draw a card.
+/// Temur Ascendancy — {U}{R}{G} Enchantment. Creatures you control have
+/// haste; when a creature with power 4 or greater enters under your control,
+/// you may draw a card.
 pub fn temur_ascendancy() -> CardDefinition {
     use crate::effect::{Predicate, Selector as Sel, StaticEffect};
     CardDefinition {
@@ -4060,10 +4060,13 @@ pub fn temur_ascendancy() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                .with_filter(Predicate::ValueAtLeast(
-                    crate::card::Value::PowerOf(Box::new(Sel::TriggerSource)),
-                    crate::card::Value::Const(4),
-                )),
+                .with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches { what: Sel::TriggerSource, filter: SelectionRequirement::Creature },
+                    Predicate::ValueAtLeast(
+                        crate::card::Value::PowerOf(Box::new(Sel::TriggerSource)),
+                        crate::card::Value::Const(4),
+                    ),
+                ])),
             effect: Effect::MayDo {
                 description: "Draw a card?".into(),
                 body: Box::new(Effect::Draw {
@@ -4073,12 +4076,10 @@ pub fn temur_ascendancy() -> CardDefinition {
             },
         }],
         static_abilities: vec![StaticAbility {
-            description: "Creatures you control with power 4 or greater have haste.",
+            description: "Creatures you control have haste.",
             effect: StaticEffect::GrantKeyword {
                 applies_to: Sel::EachPermanent(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::PowerAtLeast(4)),
+                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 ),
                 keyword: Keyword::Haste,
             },
