@@ -10777,3 +10777,73 @@ a shared CPU, so a latency read is owed before the client could use it.
 - A disk filled by another process killed all four final runs at
   `save checkpoint` (ENOSPC). Long jobs now run as `systemd-run --user -p
   MemoryMax=..`.
+
+## x21: ensemble latency and the `-ia` re-gate (2026-12-03)
+
+Pre-registered in `.ladder/x21/run.sh`; binaries from 40cf0a6a9.
+
+**Ensemble latency: affordable.** Client pilot mirrors, FRA sealed 12 x 4,
+seed 5: fra-champion alone 51.5 CPU-s per game, the 4-net ensemble 62.1, so
+**1.21x** (bar <= 1.25x). Mirrors play different games, so this is a fair
+estimate, not an exact per-move ratio. Distillation is now an optimization,
+not a requirement. Adoption still waits on the x22 confirm cell.
+
+**`-ia` (instant window searched and anchored): NOT a candidate.** A =
+`...menu-mic-...-ia`, B = the client pilot, 120 x 12 paired:
+
+| cell | A win% |
+|---|---|
+| SOS s211 | 50.3 [48.6, 51.9] |
+| FRA s211 | 51.5 [49.6, 53.3] |
+| SOS s307 | 50.2 [48.5, 51.9] |
+| FRA s307 | 49.7 [47.8, 51.7] |
+| pooled | **50.43** (bar >= 50.5) |
+
+No cell is < 48.5, and blunders are 64.7 vs 64.6 (pass), but the pool misses
+the bar. Both pilots fail the same six save-the-answer items
+(`save_the_counter_for_the_wurm`, `hold_up_the_counter_over_the_two_drop`,
+`save_the_murder_for_the_wurm`, `sos_hold_up_the_counter_over_the_three_drop`,
+`real_counter_4` 17/20, `real_removal_23`): searching the instant window does
+not teach holding the answer. x22 dumps lines on those items.
+
+## x22 part 1: the ensemble confirmed; save-the-answer lines (2026-12-03)
+
+Pre-registered in `.ladder/x22/run.sh`.
+
+**Ensemble leaf: CONFIRMED** (adoption is the user's call). P-vb (the 4 r88 F
+nets averaged) vs P on fra-champion, FRA sealed 120 x 12, fresh seed 401:
+**51.4** [49.4, 53.4]. The three cells (51.5 / 50.7 / 51.4) pool to 51.2
+(bar 50.5). Blunders 20 reps, CRAB_NET = fra-champion: P 65.7/75, P-vb
+**70.8/75** (pairs 13 -> 14 of 14). The ensemble gains the plain-card aim and
+lethal items (kill_the_lord, flash_in_the_blocker, aura_on_your_own_creature,
+ping_for_lethal, landcycle) and still fails the three Craw Wurm hold items,
+`attack_then_bolt_for_lethal`, and `real_removal_23` (4/20).
+
+**Save-the-answer lines** (`diag_lines.txt`, CRAB_NET = champion; P and -ia
+play the same lines). Every failure is "spend or tap out now" over "hold for
+the bigger threat": Counterspell on Grizzly Bears, Murder on a Scout, Drake /
+Textbook Tabulator / Tragedy Feaster cast into the turn the threat lands.
+`--show-lines` gives the moves, not root visits. But the leaf decides a
+lot: under fra-champion P already passes `sos_hold_up_the_counter_over_the_three_drop`
+and `real_counter_4`, which it fails under champion. The
+plain-card Wurm items fail under every leaf tried. Next read: root visit
+counts and Q values on those three items (needs a root-stats dump; none
+exists in `bot_puzzles`).
+
+## x22 part 2: 4x the games per round — NOT proposed (2026-12-04)
+
+The fra-champion recipe (r88 E2, lr 1e-4, steps-per-game 0.274) at 1,000,000
+games, window 2,000,000, seeds 43 / 97 (`nets_x22_G4_s{43,97}`, ~2.3 h each,
+both at once on the PGO trainer). s43 early-stopped at 847k games (stale
+AUC); s97 ran out. Holdout AUC 0.8538 / 0.8540, about the x20 250k-game runs.
+
+| gate | read | bar |
+|---|---|---|
+| scored (net67-fixes vs fra-fixes, 1000 x 12) | champion 52.5 / 53.0; s43 53.9 / 54.9 (+1.65), s97 53.3 / 54.2 (+1.00); mean **+1.32**, both > 0 | > +1.0, both > 0: PASS |
+| search (s43 as P's leaf vs fra-champion, 120 x 12) | g1201 51.0, g1307 49.5, pooled **50.25** | >= 50.5, none < 49.5: FAIL |
+
+The same split as x20's fine-tune, at a larger scored gain: the net plays
+better as the no-search pilot's evaluator, but under the client's search it is
+level with fra-champion. More data per round is not the lever for the search
+pilot. The 4-net ensemble (x22 part 1) is still the only leaf that gains under
+search.
