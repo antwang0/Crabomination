@@ -1816,8 +1816,8 @@ fn xenagos_combat_trigger_doubles_power() {
     g.fire_step_triggers(TurnStep::BeginCombat);
     drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
-    assert_eq!(cp.power, 4, "+X/+0 where X is its power");
-    assert_eq!(cp.toughness, 2);
+    assert_eq!(cp.power, 4, "+X/+X where X is its power");
+    assert_eq!(cp.toughness, 4);
     assert!(cp.keywords().contains(&Keyword::Haste));
 }
 
