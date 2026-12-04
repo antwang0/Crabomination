@@ -3181,6 +3181,29 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-04 (Commander run, `modern_decks` thirty-fifth) — guardrail; rules leads, an Aura-ability class
+
+Engine: `R::InCommandZone`; `StaticEffect::{HostControllerNoMaximumHandSize, YourCreaturesBoastTwice, SelfAttackerCap}`
+(the boast cap is `activations_per_turn_cap`, a `player_has_static` walk only for a boast already at its cap of 1);
+`SpendRestriction::ColorlessTypeSpellOrItsAbility` (`ability_spend_kind` sets `colorless`); keep-one `you_choose`;
+Slaughter's keep-set ask (headless: the old greedy set). Card data: ~25 cards. `release`, 4-core Xeon @ 2.30 GHz:
+
+```
+--bench          at 0baaffad8 (mid-run): decisions 193,642 / 605.1 / 0 stalls, 195,811 dec/s — workload byte-identical
+                 to the thirty-fourth; determinism ok
+                 at the tip d4481a818: 193,642 / 605.1 / 0 stalls, 202,749 dec/s; determinism ok, thread_determinism ok
+                 (3 vs 1). None of this run's cards is in `--decks fixed`.
+cube             --a gang --b gang --games 200 --decks cube: 1,598 decided + 2 draws (at 0baaffad8 and the tip)
+sos              --a gang --b gang --games 200 --decks sos: 1,000 decided (tip)
+pods             --pod-random x 2..8: 30670 x 400 (12054725c), 30680 x 1,000 (12054725c), 30690 x 1,000 (0baaffad8),
+                 30700 x 1,000 (tip): 23,800 games, 0 panics, 0 stalls, 13 undecided (9 draws, 4 board caps, 0.05 %);
+                 8-seat blocks 56-150 s
+suite            30,119 / 0 / 14 at 998fe612c (CRAB_ANSWER_LOG=strict, precon pod test excluded), 1,375 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 3 at d4481a818: 3 warnings, all in this
+                 run's Jolly Balloon Man test (clone_on_copy, needless_borrows_for_generic_args x2), fixed with clippy's
+                 own suggestions; the one-binary re-run was cut off by its time limit (it re-checks the engine, ~45 min). 75 min
+```
+
 ### 2026-12-03 (Commander run, `modern_decks` twenty-ninth) — guardrail; removed targets' LKI, intervening ifs
 
 Engine: `note_target_lki` at the four battlefield exits (a `resolution_targets` scan; a snapshot only for a target),
