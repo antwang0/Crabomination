@@ -2558,6 +2558,10 @@ pub enum StaticEffect {
     /// Biomancer's Familiar / Training Grounds-style (generic-only). Applies
     /// when the ability's source is a creature the static's controller controls.
     YourCreatureActivatedAbilitiesCostLess { amount: u32 },
+    /// The symmetric form: "Activated abilities of creatures cost {N} less …
+    /// can't reduce the mana in that cost to less than one mana" — every
+    /// player's creatures (Heartstone). Generic-only, floored like the above.
+    CreatureActivatedAbilitiesCostLess { amount: u32 },
     /// The same, by the static's source's power: "cost {X} less to activate,
     /// where X is [this]'s power" (Agatha of the Vile Cauldron).
     YourCreatureActivatedAbilitiesCostLessBySourcePower,

@@ -700,7 +700,7 @@ pub fn heartstone() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         static_abilities: vec![StaticAbility {
             description: "Activated abilities of creatures cost {1} less to activate.",
-            effect: StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount: 1 },
+            effect: StaticEffect::CreatureActivatedAbilitiesCostLess { amount: 1 },
         }],
         ..Default::default()
     }
