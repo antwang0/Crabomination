@@ -632,7 +632,7 @@ Four read-only agents over seat ranks 1051-1250 (200 cards; ~1 real bug per 14).
   counterspell. Split: `SpellTargetsSinglePermanentOrPlayer` for Radiant Performer.
 - ✅ **Class (partial): "target opponent" over an implicit any-player slot.** A bare `PlayerRef::Target(0)` gets
   `IMPLICIT_PLAYER_TARGET` (any player, the caster included). New `effect::shortcut::on_target_opponent` (an
-  `ApplyToTargets` with `OpponentPlayer`); the top 16 seated cards wrapped. **Open: 79 seated / 134 total** —
+  `ApplyToTargets` with `OpponentPlayer`); the top 16 seated cards wrapped, then 28 more by `effect:` field on cards whose every printed target is "target opponent" (modal / spree bodies skipped). **Open: 12 seated / 19 total** after the concurrent thirty-third's sweep (`a80a38d42`, which made most of the same wraps) —
   `scripts/audit_implicit_target_opponent.py [--pod]` (a ratchet: keep it falling). ⚠ Multi-slot cards (Sting, Sakashima's
   Will — its body rebinds `Target(0)`) need hand edits, not the wrapper; `declare_target_opponent()` /
   `TargetPlayerThen` / `R::Player.and(R::ControlledByOpponent)` are the other accepted spellings.

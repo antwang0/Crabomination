@@ -151,10 +151,10 @@ pub fn extract_brain() -> CardDefinition {
         name: "Extract Brain",
         cost: cost(&[x(), u(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             target_opponent(),
             Effect::OpponentChoosesXFromHandCastOneFree { who: PlayerRef::Target(0) },
-        ]),
+        ])),
         ..Default::default()
     }
 }
@@ -303,7 +303,7 @@ pub fn siphon_insight() -> CardDefinition {
         cost: cost(&[u(), b()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Flashback(cost(&[generic(1), u(), b()]))],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             target_opponent(),
             Effect::LookTopExileOneFaceDownMayPlay {
                 who: PlayerRef::Target(0),
@@ -312,7 +312,7 @@ pub fn siphon_insight() -> CardDefinition {
                 any_color: true,
                 take: 1,
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }
