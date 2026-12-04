@@ -35896,6 +35896,7 @@ fn static_effect_to_effects(
             | StaticEffect::AllCreaturesAttackEnchantedController
             | StaticEffect::LandsAndLibraryLandsAreBasic
             | StaticEffect::YourPlaneswalkersAttackerCap { .. }
+            | StaticEffect::SelfAttackerCap { .. }
             // Both cast-lock statics — read by `action_lock_rejection` /
             // `cast_from_zone_blocked`; no layer effect.
             | StaticEffect::DefendingPlayerCantCastWhileAttacking

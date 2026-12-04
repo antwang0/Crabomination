@@ -6748,6 +6748,10 @@ pub fn the_eternal_wanderer() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Planeswalker],
         base_loyalty: 5,
+        static_abilities: vec![StaticAbility {
+            description: "No more than one creature can attack The Eternal Wanderer each combat.",
+            effect: StaticEffect::SelfAttackerCap { n: 1 },
+        }],
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
@@ -6786,6 +6790,7 @@ pub fn the_eternal_wanderer() -> CardDefinition {
                     filter: SelectionRequirement::Creature,
                     destroy: false,
                     bounce: false,
+                    you_choose: true,
                 },
                 ..Default::default()
             },

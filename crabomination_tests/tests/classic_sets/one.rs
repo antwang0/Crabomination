@@ -3385,6 +3385,50 @@ fn eternal_wanderer_minus_four_keeps_one_each() {
     }
 }
 
+/// The Eternal Wanderer −4: "For each player, **you** choose a creature that
+/// player controls" — the caster picks the opponent's keeper (the scripted
+/// pick keeps the Bears, not the Angel the opponent would keep).
+#[test]
+fn eternal_wanderer_minus_four_the_caster_picks_every_keeper() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let pw = g.add_card_to_battlefield(0, catalog::the_eternal_wanderer());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let angel = g.add_card_to_battlefield(1, catalog::serra_angel());
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Cards(vec![mine]),
+        DecisionAnswer::Cards(vec![bear]),
+    ]));
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: pw, ability_index: 2, target: None, x_value: None })
+        .expect("-4");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some() && g.battlefield_find(angel).is_none());
+}
+
+/// CR 506.2 / 508.1 — "No more than one creature can attack The Eternal
+/// Wanderer each combat": two at it are refused, one at it plus one at its
+/// controller is fine.
+#[test]
+fn eternal_wanderer_takes_one_attacker_a_combat() {
+    use crabomination::game::types::{Attack, AttackTarget, TurnStep};
+    let mut g = two_player_game();
+    let pw = g.add_card_to_battlefield(1, catalog::the_eternal_wanderer());
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(a);
+    g.clear_sickness(b);
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    let at_pw = |id| Attack { attacker: id, target: AttackTarget::Planeswalker(pw) };
+    assert!(g.perform_action(GameAction::DeclareAttackers(vec![at_pw(a), at_pw(b)])).is_err());
+    g.perform_action(GameAction::DeclareAttackers(vec![at_pw(a), Attack { attacker: b, target: AttackTarget::Player(1) }]))
+        .expect("one at the planeswalker");
+}
+
 /// Nahiri 0 mints a hasty copy of a graveyard Equipment, exiled at end step.
 #[test]
 fn nahiri_zero_copies_from_graveyard() {

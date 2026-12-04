@@ -20,8 +20,7 @@ impl GameState {
         &mut self,
         who: &Selector,
         filter: &SelectionRequirement,
-        destroy: bool,
-        bounce: bool,
+        (destroy, bounce, you_choose): (bool, bool, bool),
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
         effect: &Effect,
@@ -46,14 +45,21 @@ impl GameState {
             if mine.is_empty() {
                 continue;
             }
-            let auto = mine.iter().max_by_key(|c| c.definition.cost.cmc()).map(|c| c.id);
+            // "For each player, you choose": the resolver keeps an
+            // opponent's cheapest, its own (and a teammate's) priciest.
+            let chooser = if you_choose { ctx.controller } else { p };
+            let auto = if chooser != p && !self.same_team(chooser, p) {
+                mine.iter().min_by_key(|c| c.definition.cost.cmc()).map(|c| c.id)
+            } else {
+                mine.iter().max_by_key(|c| c.definition.cost.cmc()).map(|c| c.id)
+            };
             let candidates: Vec<(CardId, String)> =
                 mine.iter().map(|c| (c.id, c.definition.name.to_string())).collect();
             let ids: Vec<CardId> = mine.iter().map(|c| c.id).collect();
             let Some(picked) = self.ask_seat_cards_logged(
                 &mut cursor,
-                p,
-                "Choose the permanent you keep".into(),
+                chooser,
+                if chooser == p { "Choose the permanent you keep".into() } else { format!("Choose the permanent player {p} keeps") },
                 source,
                 candidates,
                 1,

@@ -90,6 +90,7 @@ pub fn divine_reckoning() -> CardDefinition {
             filter: R::Creature,
             destroy: true,
             bounce: false,
+            you_choose: false,
         },
         ..Default::default()
     }

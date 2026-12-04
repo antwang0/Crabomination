@@ -10155,6 +10155,10 @@ pub enum Effect {
         /// "Return the rest to their owners' hands" instead (Consuming Tide).
         #[serde(default)]
         bounce: bool,
+        /// "For each player, **you** choose" (The Eternal Wanderer's −4): the
+        /// resolving controller picks every seat's keeper.
+        #[serde(default)]
+        you_choose: bool,
     },
     /// The Legend of Yangchen: from the controller in turn order (CR 101.4), each
     /// seat picks up to one [filter] permanent your opponents control; all are
