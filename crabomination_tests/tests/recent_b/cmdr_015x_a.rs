@@ -538,6 +538,22 @@ fn rootpath_purifier_makes_your_lands_basic() {
     assert!(g.players[0].hand.iter().any(|c| c.id == card), "Command Tower counts as basic");
 }
 
+/// CR 613.8 — Rootpath Purifier's type change determines what Blood Moon
+/// applies to, so it applies first: your Command Tower is basic and stays a
+/// Tower; an opponent's becomes a Mountain (ENGINE_BACKLOG thirty-seventh).
+#[test]
+fn cr_613_8_rootpath_purifier_shields_your_lands_from_blood_moon() {
+    use crabomination::card::LandType;
+    let mut g = pod(2);
+    g.add_card_to_battlefield(1, catalog::blood_moon());
+    let tower = g.add_card_to_battlefield(0, catalog::command_tower());
+    let theirs = g.add_card_to_battlefield(1, catalog::command_tower());
+    assert_eq!(g.computed_permanent(tower).unwrap().subtypes().land_types, vec![LandType::Mountain], "control");
+    ready(&mut g, 0, catalog::rootpath_purifier());
+    assert!(g.computed_permanent(tower).unwrap().subtypes().land_types.is_empty(), "basic: Blood Moon skips it");
+    assert_eq!(g.computed_permanent(theirs).unwrap().subtypes().land_types, vec![LandType::Mountain]);
+}
+
 /// Boiling Rock Rioter taps itself (an Ally) to exile an Ally card from your
 /// graveyard, then casts it from exile as it attacks, paying its cost.
 #[test]
