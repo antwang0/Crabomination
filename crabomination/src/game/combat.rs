@@ -3641,7 +3641,9 @@ impl GameState {
                     .map(|c| c.controller);
                 if let Some(ctrl) = ctrl {
                     let n = u32::from(self.block_poison_this_turn);
-                    self.add_poison(ctrl, n, None, &mut events);
+                    let placer = usize::from(self.block_poison_placer);
+                    let placer = (placer < self.players.len()).then_some(placer);
+                    self.add_poison(ctrl, n, placer, &mut events);
                 }
             }
         }

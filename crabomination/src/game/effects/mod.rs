@@ -21481,7 +21481,11 @@ impl GameState {
             }
 
             Effect::BlockersPoisonedThisTurn { amount } => {
-                self.block_poison_this_turn = self.block_poison_this_turn.max(u16::try_from(*amount).unwrap_or(u16::MAX));
+                // Each resolution is its own "whenever a creature blocks this
+                // turn" trigger, so two casts poison twice per block.
+                self.block_poison_this_turn =
+                    self.block_poison_this_turn.saturating_add(u8::try_from(*amount).unwrap_or(u8::MAX));
+                self.block_poison_placer = u8::try_from(ctx.controller).unwrap_or(0);
                 Ok(())
             }
 
