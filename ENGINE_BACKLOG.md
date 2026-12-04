@@ -697,7 +697,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 2051-2450 (`modern_decks` thirty-third)
 
-2051-2250 done (INCOMPLETE_CARDS table); 2251-2450 being read now; pick 2451+ for a parallel run.
+2051-2450 done (INCOMPLETE_CARDS tables); 2451-2650 being read now; pick 2651+ for a parallel run.
 
 ## The Commander NEXT's lines as `modern_decks` (thirty-third run) found them (moved verbatim, 2026-12-04)
 
