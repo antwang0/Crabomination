@@ -22421,6 +22421,7 @@ fn can_afford_in_state_with_full(
         seat,
         card,
         None,
+        &[],
         srcs.battlefield(),
     );
     // Coloured surcharges (the Leech cycle) can't ride the generic `extra`
