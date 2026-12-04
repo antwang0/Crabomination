@@ -359,7 +359,8 @@ pub fn numa_joraga_chieftain() -> CardDefinition {
                         total: Value::XFromCost,
                         counter: CounterType::PlusOnePlusOne,
                         filter: elf().and(R::Creature),
-                        max_targets: 5,
+                        // "Any number of target Elves" — X can exceed five.
+                        max_targets: 20,
                     }),
                 }),
             },
@@ -416,8 +417,13 @@ pub fn prowess_of_the_fair() -> CardDefinition {
         card_types: vec![CardType::Kindred, CardType::Enchantment],
         subtypes: Subtypes { creature_types: vec![CreatureType::Elf], ..Default::default() },
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: elf().and(R::NotToken) },
+            // "Another nontoken Elf is put into YOUR graveyard from the
+            // battlefield" — a Kindred Elf too; the owner's graveyard.
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
+                Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: elf().and(R::NotToken).and(R::OwnedByYou).and(R::OtherThanSource),
+                },
             ),
             effect: Effect::MayDo {
                 description: "Create a 1/1 Elf Warrior?".into(),

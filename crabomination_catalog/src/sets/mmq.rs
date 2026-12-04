@@ -400,6 +400,7 @@ pub fn cateran_overlord() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 sac_other_filter: Some((R::Creature, 1)),
+                sac_other_may_be_source: true,
                 effect: Effect::Regenerate { what: Selector::This },
                 ..Default::default()
             },

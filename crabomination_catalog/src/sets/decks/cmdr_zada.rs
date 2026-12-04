@@ -336,6 +336,7 @@ pub fn siege_gang_lieutenant() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::DealDamage { to: target_any(), amount: Value::ONE },
             ..Default::default()
         }],

@@ -20,6 +20,7 @@ pub fn grinding_station() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Mill {
                 who: target_filtered(SelectionRequirement::Player),
                 amount: Value::Const(3),

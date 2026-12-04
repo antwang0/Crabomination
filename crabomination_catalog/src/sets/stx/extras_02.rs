@@ -719,7 +719,7 @@ pub fn sublime_epiphany() -> CardDefinition {
                 },
                 // Mode 4: Target player draws a card.
                 Effect::Draw {
-                    who: Selector::You,
+                    who: target_filtered(SelectionRequirement::Player),
                     amount: Value::Const(1),
                 },
             ],

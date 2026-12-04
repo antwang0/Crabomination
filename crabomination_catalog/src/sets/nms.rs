@@ -1574,6 +1574,7 @@ pub fn raths_edge() -> CardDefinition {
                 tap_cost: true,
                 mana_cost: cost(&[generic(4)]),
                 sac_other_filter: Some((R::Land, 1)),
+                sac_other_may_be_source: true,
                 effect: Effect::DealDamage { to: target_any(), amount: Value::ONE },
                 ..Default::default()
             },

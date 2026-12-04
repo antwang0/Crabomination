@@ -702,9 +702,10 @@ pub fn arid_archway() -> CardDefinition {
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 },
                 Effect::If {
+                    // "If ANOTHER Desert was returned" — not the Archway itself.
                     cond: Predicate::EntityMatches {
                         what: Selector::LastMoved,
-                        filter: R::HasLandType(crate::card::LandType::Desert),
+                        filter: R::HasLandType(crate::card::LandType::Desert).and(R::OtherThanSource),
                     },
                     then: Box::new(Effect::Surveil {
                         who: PlayerRef::You,
@@ -860,7 +861,28 @@ pub fn great_train_heist() -> CardDefinition {
                             what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
                             up_to: None,
                         },
-                        Effect::AdditionalCombatPhase { count: Value::ONE },
+                        // "If it's your combat phase" — not a main phase, not
+                        // another seat's turn.
+                        Effect::If {
+                            cond: Predicate::All(vec![
+                                Predicate::IsTurnOf(PlayerRef::You),
+                                Predicate::Any(
+                                    [
+                                        crate::game::TurnStep::BeginCombat,
+                                        crate::game::TurnStep::DeclareAttackers,
+                                        crate::game::TurnStep::DeclareBlockers,
+                                        crate::game::TurnStep::FirstStrikeDamage,
+                                        crate::game::TurnStep::CombatDamage,
+                                        crate::game::TurnStep::EndCombat,
+                                    ]
+                                    .into_iter()
+                                    .map(Predicate::CurrentStepIs)
+                                    .collect(),
+                                ),
+                            ]),
+                            then: Box::new(Effect::AdditionalCombatPhase { count: Value::ONE }),
+                            else_: Box::new(Effect::Noop),
+                        },
                     ]),
                 ),
                 mode(

@@ -105,6 +105,7 @@ pub fn breyas_apprentice() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::Artifact, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::ChooseMode(vec![
                 Effect::ExileTopAndGrantMayPlay {
                     who: PlayerRef::You,

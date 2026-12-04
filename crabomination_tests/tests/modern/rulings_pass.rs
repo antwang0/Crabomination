@@ -1105,3 +1105,73 @@ fn talon_gates_target_is_optional() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_some(), "declined: nothing phased out");
 }
+
+// ── The rulings pass over pod seat ranks 1651-1850 ──────────────────────────
+
+/// "Sacrifice a [creature / artifact / Vampire …]" with no "another": the
+/// source may pay with itself (Arcbound Ravager in response to removal). ~50
+/// cards set `sac_other_may_be_source`; these need no mana and no target.
+#[test]
+fn sacrifice_an_x_costs_can_sacrifice_the_source() {
+    for def in [
+        catalog::arcbound_ravager(),
+        catalog::fallen_angel(),
+        catalog::bloodflow_connoisseur(),
+        catalog::vampire_aristocrat(),
+        catalog::ravenous_baloth(),
+    ] {
+        let name = def.name;
+        let idx = def.activated_abilities.iter().position(|a| a.sac_other_filter.is_some()).expect(name);
+        let mut g = main_phase();
+        let id = g.add_card_to_battlefield(0, def);
+        g.clear_sickness(id);
+        activate(&mut g, id, idx, None).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(id).is_none(), "{name} sacrificed itself");
+    }
+}
+
+/// Elvish Promenade: "a 1/1 Elf Warrior for each Elf you control" — a Kindred
+/// Elf enchantment counts.
+#[test]
+fn elvish_promenade_counts_a_kindred_elf() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::prowess_of_the_fair());
+    let ep = g.add_card_to_hand(0, catalog::elvish_promenade());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    cast(&mut g, ep, None).expect("Elvish Promenade");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 1);
+}
+
+/// Run Away Together: "Choose two target creatures controlled by different
+/// players" — one target isn't enough.
+#[test]
+fn run_away_together_needs_two_targets() {
+    let mut g = main_phase();
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let rat = g.add_card_to_hand(0, catalog::run_away_together());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    assert!(cast(&mut g, rat, Some(Target::Permanent(theirs))).is_err(), "a one-sided Unsummon");
+}
+
+/// Druid Class level 3: the land's P/T "are each equal to the number of lands
+/// you control" — read live, not frozen at the level-up.
+#[test]
+fn druid_class_land_tracks_your_land_count() {
+    let mut g = main_phase();
+    let land = g.add_card_to_battlefield(0, catalog::forest());
+    g.add_card_to_battlefield(0, catalog::forest());
+    let dc = g.add_card_to_battlefield(0, catalog::druid_class());
+    g.battlefield_find_mut(dc).unwrap().class_level = 3;
+    g.dispatch_triggers_for_events(&[GameEvent::ClassLevelReached { source: dc, player: 0, level: 3 }]);
+    drain_stack(&mut g);
+    let animated = g.battlefield.iter().find(|c| g.computed_permanent(c.id).is_some_and(|cp| cp.card_types().contains(&crabomination::card::CardType::Creature))).map(|c| c.id);
+    let animated = animated.expect("a land became a creature");
+    let before = g.computed_permanent(animated).unwrap().power;
+    g.add_card_to_battlefield(0, catalog::forest());
+    assert_eq!(g.computed_permanent(animated).unwrap().power, before + 1, "live count");
+    let _ = land;
+}

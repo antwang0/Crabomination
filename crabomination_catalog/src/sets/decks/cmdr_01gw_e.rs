@@ -65,6 +65,7 @@ pub fn facevaulter() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             sac_other_filter: Some((goblin(), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(2),

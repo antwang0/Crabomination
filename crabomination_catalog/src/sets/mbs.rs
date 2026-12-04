@@ -614,6 +614,7 @@ pub fn flesh_eater_imp() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Infect],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::ONE,
@@ -1692,6 +1693,7 @@ pub fn rusted_slasher() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Artifact, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
         }],

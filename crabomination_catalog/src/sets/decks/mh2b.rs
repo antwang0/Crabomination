@@ -113,6 +113,7 @@ pub fn chatterfang_squirrel_general() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Squirrel), 0)),
+            sac_other_may_be_source: true,
             sac_other_x: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),

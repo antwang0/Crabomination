@@ -347,6 +347,7 @@ pub fn arms_dealer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), r()]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::DealDamage {
                 to: target_filtered(R::Creature),
                 amount: Value::Const(4),

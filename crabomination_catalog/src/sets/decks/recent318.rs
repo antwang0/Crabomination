@@ -479,6 +479,7 @@ pub fn bosh_iron_golem() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), r()]),
             sac_other_filter: Some((R::Artifact, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::DealDamage {
                 to: target_any(),
                 amount: Value::SacrificedManaValue,

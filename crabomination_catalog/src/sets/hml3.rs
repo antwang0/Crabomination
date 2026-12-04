@@ -284,6 +284,7 @@ pub fn marjhan() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[u(), u()]),
                 sac_other_filter: Some((R::Creature, 1)),
+                sac_other_may_be_source: true,
                 condition: Some(Predicate::All(vec![
                     Predicate::CurrentStepIs(TurnStep::Upkeep),
                     Predicate::IsTurnOf(PlayerRef::You),

@@ -2825,6 +2825,7 @@ pub fn falkenrath_pit_fighter() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Vampire),
                 1,
             )),
+            sac_other_may_be_source: true,
             condition: Some(Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             }),
@@ -8508,6 +8509,7 @@ pub fn skeletal_kathari() -> CardDefinition {
         activated_abilities: vec![crate::card::ActivatedAbility {
             mana_cost: cost(&[b()]),
             sac_other_filter: Some((SelectionRequirement::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
         }],

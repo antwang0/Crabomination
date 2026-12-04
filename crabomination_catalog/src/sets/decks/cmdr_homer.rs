@@ -1488,14 +1488,24 @@ pub fn druid_class() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::ClassLevelReached, EventScope::SelfSource)
                     .with_filter(Predicate::SourceClassLevelIs(3)),
-                effect: Effect::BecomeCreature {
-                    what: target_filtered(R::Land.and(R::ControlledByYou)),
-                    power: lands_you_control(),
-                    toughness: lands_you_control(),
-                    creature_types: vec![],
-                    keywords: vec![Keyword::Haste],
-                    duration: Duration::Permanent,
-                },
+                // Its P/T "are each equal to the number of lands you control" —
+                // read live (`SetBasePtLive`), not frozen at resolution.
+                effect: Effect::Seq(vec![
+                    Effect::BecomeCreature {
+                        what: target_filtered(R::Land.and(R::ControlledByYou)),
+                        power: lands_you_control(),
+                        toughness: lands_you_control(),
+                        creature_types: vec![],
+                        keywords: vec![Keyword::Haste],
+                        duration: Duration::Permanent,
+                    },
+                    Effect::SetBasePtLive {
+                        what: Selector::Target(0),
+                        power: lands_you_control(),
+                        toughness: lands_you_control(),
+                        duration: Duration::Permanent,
+                    },
+                ]),
             },
         ],
         activated_abilities: vec![

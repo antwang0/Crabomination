@@ -1400,6 +1400,7 @@ pub fn gollum_patient_plotter() -> CardDefinition {
             from_graveyard: true,
             sorcery_speed: true,
             sac_other_filter: Some((R::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::You) },
             ..Default::default()
         }],

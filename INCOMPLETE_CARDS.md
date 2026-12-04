@@ -541,6 +541,29 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 1651-1850 (2026-12-04, `modern_decks` thirty-second)
+
+Four read-only agents, 195 cards (~1 real bug per 12). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| ~46 "Sacrifice a [type]" costs (Arcbound Ravager, Ramunap Ruins, Dust Bowl, Krark-Clan Ironworks, Chatterfang, Siege-Gang Lieutenant, Goblin Sledder, Fallen Angel, Bloodflow Connoisseur, Vampire Aristocrat, Rath's Edge, Thermopod, …) | the source couldn't pay with itself | it can (no "another" printed) — `sac_other_may_be_source` |
+| Ancient Silver Dragon | drew the combat damage dealt | draws the d20 result |
+| Run Away Together | castable with one target | two targets required |
+| Druid Class (level 3) | land's P/T frozen at the level-up | live land count (`SetBasePtLive`) |
+| Great Train Heist | extra combat from any timing, any seat's turn | only if it's your combat phase |
+| Drana, Liberator of Malakir | creatures that attacked this turn | attacking creatures |
+| Elvish Promenade | Elf creatures only | every Elf you control (Kindred) |
+| Arid Archway | surveilled when it returned itself | "another Desert" |
+| Prowess of the Fair | your Elf creatures dying (controller) | another nontoken Elf into your graveyard (owner; Kindred too) |
+| Numa, Joraga Chieftain | at most 5 Elves | any number |
+| Sublime Epiphany (mode 4) | you drew | target player draws |
+
+Residue (🟡): **Necromancy** — no "cast at instant speed → sacrifice at cleanup" tracking. **Ultima, Origin of
+Oblivion** — blighted lands recover when Ultima leaves (the effect is Ultima's static, not counter-bound). **Scourge of
+the Throne** — a filtered-out first attack doesn't spend "first time each turn". **Atogatog** — its "Sacrifice an Atog"
+cost still excludes itself (helper shape). **Fathom Mage** — one draw per counter event, not per counter (unverified).
+
 ## Rulings pass over pod seat ranks 1451-1650 (2026-12-04, `modern_decks` thirty-second)
 
 Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::rulings_pass`):

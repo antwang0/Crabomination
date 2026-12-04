@@ -10390,13 +10390,13 @@ pub fn drana_liberator_of_malakir() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            // `AttackedThisTurn` instead of `IsAttacking`: the combat
-            // arrays are cleared before the trigger resolves.
+            // "Each attacking creature you control" — attacking now (a second
+            // combat's non-attackers don't count).
             effect: Effect::AddCounter {
                 what: Selector::EachPermanent(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::AttackedThisTurn),
+                        .and(SelectionRequirement::IsAttacking),
                 ),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(1),
