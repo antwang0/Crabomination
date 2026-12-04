@@ -261,25 +261,26 @@ pub fn fishers_talent() -> CardDefinition {
 /// Ghirapur Orrery — each player may play an additional land on each of
 /// their turns; an empty-handed player draws three at their upkeep.
 pub fn ghirapur_orrery() -> CardDefinition {
-    let extra_land = || Effect::GrantExtraLandPlay { who: PlayerRef::ActivePlayer, count: Value::ONE };
+    let empty_hand = || Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::ActivePlayer), Value::Const(0));
     CardDefinition {
         name: "Ghirapur Orrery",
         cost: cost(&[generic(4)]),
         card_types: vec![CardType::Artifact],
-        triggered_abilities: vec![
-            etb(extra_land()),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
-                effect: Effect::Seq(vec![
-                    extra_land(),
-                    Effect::If {
-                        cond: Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::ActivePlayer), Value::Const(0)),
-                        then: Box::new(draw(PlayerRef::ActivePlayer, 3)),
-                        else_: Box::new(Effect::Noop),
-                    },
-                ]),
+        static_abilities: vec![StaticAbility {
+            description: "Each player may play an additional land on each of their turns.",
+            effect: StaticEffect::ExtraLandPerTurnEachPlayer,
+        }],
+        // CR 603.4 — an intervening "if": checked as it triggers and again
+        // on resolution.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
+                .with_filter(empty_hand()),
+            effect: Effect::If {
+                cond: empty_hand(),
+                then: Box::new(draw(PlayerRef::ActivePlayer, 3)),
+                else_: Box::new(Effect::Noop),
             },
-        ],
+        }],
         ..Default::default()
     }
 }
