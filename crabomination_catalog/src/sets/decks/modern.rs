@@ -21430,6 +21430,7 @@ pub fn dakkon_shadow_slayer() -> CardDefinition {
                 loyalty_cost: -6,
                 effect: Effect::PutFromHandOrGraveyardOntoBattlefield {
                     filter: SelectionRequirement::Artifact,
+                    tapped: false,
                 },
             },
         ],

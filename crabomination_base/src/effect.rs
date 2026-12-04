@@ -5869,8 +5869,13 @@ pub enum Effect {
         definition: std::sync::Arc<crate::card::TokenDefinition>,
     },
     /// Dakkon, Shadow Slayer −6: put a `filter` card from hand or graveyard onto
-    /// the battlefield (auto: priciest; UI via the search decision).
-    PutFromHandOrGraveyardOntoBattlefield { filter: crate::card::SelectionRequirement },
+    /// the battlefield (auto: priciest; UI via the search decision), `tapped`
+    /// when printed (Riveteers Confluence).
+    PutFromHandOrGraveyardOntoBattlefield {
+        filter: crate::card::SelectionRequirement,
+        #[serde(default)]
+        tapped: bool,
+    },
     /// Reveal the top card to hand; `who` loses its mana value (Sorin, Grim
     /// Nemesis +1). `you_gain` also gains the controller that much (Twilight
     /// Prophet).

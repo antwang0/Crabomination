@@ -466,3 +466,24 @@ fn protection_racket_asks_each_opponent_once() {
         assert_eq!(asked.len(), 2, "one ask per revealed card");
     }
 }
+
+/// Riveteers Confluence's third mode: "put a land card … onto the battlefield
+/// tapped" — it enters tapped (CR 110.5b), not untapped and then tapped.
+#[test]
+fn riveteers_confluence_land_enters_tapped() {
+    let mut g = pod(2);
+    let rc = g.add_card_to_hand(0, catalog::riveteers_confluence());
+    let land = g.add_card_to_hand(0, catalog::forest());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpellSpree {
+        card_id: rc,
+        spree_modes: vec![2, 2, 2],
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    let f = g.battlefield_find(land).expect("the Forest entered");
+    assert!(f.tapped, "entered tapped");
+}

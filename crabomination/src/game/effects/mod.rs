@@ -29707,7 +29707,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::PutFromHandOrGraveyardOntoBattlefield { filter } => {
+            Effect::PutFromHandOrGraveyardOntoBattlefield { filter, tapped } => {
                 use crate::decision::Decision;
                 let p = ctx.controller;
                 let candidates: Vec<(crate::card::CardId, String)> = self.players[p]
@@ -29721,7 +29721,7 @@ impl GameState {
                     return Ok(());
                 }
                 let decision = Decision::SearchLibrary { player: p, candidates: candidates.clone(), eligible: None };
-                let pending = PendingEffectState::PutFromZonesPending { player: p };
+                let pending = PendingEffectState::PutFromZonesPending { player: p, tapped: *tapped };
                 if self.seat_prompts(p) {
                     self.suspend_signal = Some(Box::new((decision, pending, Effect::Noop)));
                     return Ok(());

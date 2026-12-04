@@ -31813,7 +31813,7 @@ impl GameState {
                 }
                 Ok(Vec::new())
             }
-            PendingEffectState::PutFromZonesPending { player } => {
+            PendingEffectState::PutFromZonesPending { player, tapped } => {
                 let DecisionAnswer::Search(chosen_id) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
@@ -31850,7 +31850,7 @@ impl GameState {
                     if let Some(card) = card {
                         let dest = crate::effect::ZoneDest::Battlefield {
                             controller: crate::effect::PlayerRef::Seat(player),
-                            tapped: false,
+                            tapped,
                         };
                         self.place_card_in_dest(card, player, &dest, &mut events);
                     }
