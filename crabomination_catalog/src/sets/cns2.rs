@@ -567,13 +567,11 @@ pub fn scourge_of_the_throne() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![dethrone(), TriggeredAbility {
-            event: EventSpec {
-                once_per_turn: true,
-                once_per_batch: false,
-                ..EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
-                    Predicate::PlayerHasMostLife { who: PlayerRef::DefendingPlayer },
-                )
-            },
+            // The first attack each turn spends it even when the "if" fails.
+            event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
+                Predicate::SourceFirstAttackThisTurn,
+                Predicate::PlayerHasMostLife { who: PlayerRef::DefendingPlayer },
+            ])),
             effect: Effect::Seq(vec![
                 Effect::Untap {
                     what: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),

@@ -928,6 +928,29 @@ fn scourge_of_the_throne_buys_a_second_combat() {
     assert_eq!(g.additional_combat_phases, 1);
 }
 
+/// Scourge of the Throne — "attacks for the first time each turn, if it's
+/// attacking the player with the most life": a first attack at someone else
+/// spends it, so a later attack (an extra combat) at the leader doesn't fire.
+#[test]
+fn scourge_of_the_throne_first_attack_is_spent_even_when_the_if_fails() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.players[1].life = 50;
+    let dragon = g.add_card_to_battlefield(0, catalog::scourge_of_the_throne());
+    g.clear_sickness(dragon);
+    g.declare_attackers(vec![Attack { attacker: dragon, target: AttackTarget::Player(2) }]).expect("attack");
+    drain_stack(&mut g);
+    assert_eq!(g.additional_combat_phases, 0, "not the leader: no trigger");
+    // A second combat this turn (from elsewhere), now at the leader.
+    g.attacking.clear();
+    g.battlefield_find_mut(dragon).unwrap().tapped = false;
+    g.declare_attackers(vec![Attack { attacker: dragon, target: AttackTarget::Player(1) }]).expect("attack again");
+    drain_stack(&mut g);
+    assert_eq!(g.additional_combat_phases, 0, "the first attack this turn was already spent");
+}
+
 /// Split Decision counters on a denial majority.
 #[test]
 fn split_decision_counters_on_denial() {

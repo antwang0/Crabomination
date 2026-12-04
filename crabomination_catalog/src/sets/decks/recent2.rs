@@ -1310,11 +1310,11 @@ pub fn fear_of_missing_out() -> CardDefinition {
                 },
             ])),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
-                    .once_per_turn()
-                    .with_filter(Predicate::DeliriumActive {
-                        who: PlayerRef::You,
-                    }),
+                // The first attack each turn spends it even without delirium.
+                event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::All(vec![
+                    Predicate::SourceFirstAttackThisTurn,
+                    Predicate::DeliriumActive { who: PlayerRef::You },
+                ])),
                 effect: Effect::Seq(vec![
                     Effect::Untap {
                         what: target_filtered(SelectionRequirement::Creature),
