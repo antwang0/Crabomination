@@ -10810,7 +10810,9 @@ not teach holding the answer. x22 dumps lines on those items.
 
 Pre-registered in `.ladder/x22/run.sh`.
 
-**Ensemble leaf: CONFIRMED** (adoption is the user's call). P-vb (the 4 r88 F
+**Ensemble leaf: CONFIRMED, ADOPTED 2026-12-04** (the user's call): the
+client's FRA leaf is the four nets (`nets/fra-ensemble-s{43,97,151}` +
+`nets/fra-champion`, `FRA_NET` in `crabomination_client/src/menu/bots.rs`). P-vb (the 4 r88 F
 nets averaged) vs P on fra-champion, FRA sealed 120 x 12, fresh seed 401:
 **51.4** [49.4, 53.4]. The three cells (51.5 / 50.7 / 51.4) pool to 51.2
 (bar 50.5). Blunders 20 reps, CRAB_NET = fra-champion: P 65.7/75, P-vb

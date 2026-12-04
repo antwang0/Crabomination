@@ -42,6 +42,13 @@ use super::*;
 /// steps a game): +1.8 scored and +0.9 under this search over round 82's,
 /// on ladder seeds neither was chosen on.
 ///
+/// Since 2026-12-04 the FRA leaf is an ensemble ([`FRA_NET`]): the four
+/// round-88 F seed nets (`nets/fra-champion.safetensors` is the s199 one)
+/// averaged, `net_eval::Ensemble`. Against this search on fra-champion
+/// alone, FRA sealed 120 x 12 paired: 51.5 / 50.7 / 51.4 (seeds 43 / 97 /
+/// 401, pooled 51.2), the blunder set 70.8 / 75 from 65.7, at 1.21x the
+/// CPU per game (`.ladder/x20`, `x21`, `x22`; ML_NOTES "x22 part 1").
+///
 /// Since 2026-11-02 the same games (`fra || limited`) search their main
 /// phases and combat over the complete move list (`MctsConfig::
 /// menu_windows`) on the priors of the phase-5 policy net
@@ -206,13 +213,19 @@ pub(crate) fn load_champion_once() {
     });
 }
 
+/// The FRA leaf's nets, comma-separated (`net_eval::load_slot` averages
+/// them). Order as gated: the first net answers the non-value heads.
+const FRA_NET: &str = "nets/fra-ensemble-s43.safetensors,nets/fra-ensemble-s97.safetensors,\
+nets/fra-ensemble-s151.safetensors,nets/fra-champion.safetensors";
+
 /// Load the FRA value net into its slot, once per process; whether it is
 /// there. Missing or bad: announced, and the FRA game keeps the champion.
+/// `CRAB_FRA_NET` overrides it (one path, or a comma list for an ensemble).
 pub(super) fn load_fra_net_once() -> bool {
     use crabomination::server::net_eval;
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
-        let path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| "nets/fra-champion.safetensors".to_string());
+        let path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| FRA_NET.to_string());
         match net_eval::load_slot(net_eval::SLOT_FRA, std::path::Path::new(&path)) {
             Ok(()) => {
                 eprintln!("FRA value net loaded from {path}; the local bot searches FRA games on its leaf");
