@@ -473,19 +473,11 @@ pub fn regeneration() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature),
         },
-        static_abilities: vec![StaticAbility {
-            description: "Enchanted creature has \"{G}: Regenerate this creature.\"",
-            effect: StaticEffect::GrantActivatedAbility {
-                applies_to: Selector::AttachedTo(Box::new(Selector::This)),
-                ability: ActivatedAbility {
-                    mana_cost: cost(&[g()]),
-                    effect: Effect::Regenerate {
-                        what: Selector::This,
-                    },
-                    ..Default::default()
-                },
-                condition: None,
-            },
+        // "{G}: Regenerate enchanted creature" — the Aura's own ability.
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[g()]),
+            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            ..Default::default()
         }],
         ..Default::default()
     }

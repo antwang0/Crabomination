@@ -559,21 +559,17 @@ pub fn dizzying_gaze() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(R::Creature.and(R::ControlledByYou)),
         },
-        ..aura(
-            "Dizzying Gaze",
-            cost(&[r()]),
-            EquipBonus {
-                activated_abilities: vec![ActivatedAbility {
-                    mana_cost: cost(&[r()]),
-                    effect: deal(
-                        1,
-                        target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
-                    ),
-                    ..Default::default()
-                }],
-                ..Default::default()
+        // The Aura's ability; the enchanted creature deals the damage.
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[r()]),
+            effect: Effect::DealDamageFrom {
+                source: Selector::AttachedTo(Box::new(Selector::This)),
+                to: target_filtered(R::Creature.and(R::HasKeyword(Keyword::Flying))),
+                amount: Value::ONE,
             },
-        )
+            ..Default::default()
+        }],
+        ..aura("Dizzying Gaze", cost(&[r()]), EquipBonus::default())
     }
 }
 

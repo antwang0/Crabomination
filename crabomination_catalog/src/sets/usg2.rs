@@ -108,6 +108,21 @@ fn verses() -> Value {
 }
 
 /// An Aura that enchants a creature for `bonus`.
+/// The Aura's own "{c}: Enchanted creature gets +1/+0 until end of turn"
+/// (activated by the Aura's controller, not granted to the host).
+fn aura_pump(c: crate::mana::ManaCost) -> ActivatedAbility {
+    ActivatedAbility {
+        mana_cost: c,
+        effect: Effect::PumpPT {
+            what: Selector::AttachedTo(Box::new(Selector::This)),
+            power: Value::ONE,
+            toughness: Value::ZERO,
+            duration: Duration::EndOfTurn,
+        },
+        ..Default::default()
+    }
+}
+
 fn creature_aura(name: &'static str, c: crate::mana::ManaCost, bonus: EquipBonus) -> CardDefinition {
     CardDefinition {
         name,
@@ -1818,45 +1833,30 @@ pub fn zephids_embrace() -> CardDefinition {
 
 /// Gaea's Embrace — {2}{G}{G}. +3/+3, trample, and regeneration.
 pub fn gaeas_embrace() -> CardDefinition {
-    creature_aura(
-        "Gaea's Embrace",
-        cost(&[generic(2), g(), g()]),
-        EquipBonus {
-            power: 3,
-            toughness: 3,
-            keywords: vec![Keyword::Trample],
-            activated_abilities: vec![ActivatedAbility {
-                mana_cost: cost(&[g()]),
-                effect: Effect::Regenerate { what: Selector::This },
-                ..Default::default()
-            }],
+    CardDefinition {
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[g()]),
+            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
             ..Default::default()
-        },
-    )
+        }],
+        ..creature_aura(
+            "Gaea's Embrace",
+            cost(&[generic(2), g(), g()]),
+            EquipBonus { power: 3, toughness: 3, keywords: vec![Keyword::Trample], ..Default::default() },
+        )
+    }
 }
 
 /// Shiv's Embrace — {2}{R}{R}. +2/+2, flying, and firebreathing.
 pub fn shivs_embrace() -> CardDefinition {
-    creature_aura(
-        "Shiv's Embrace",
-        cost(&[generic(2), r(), r()]),
-        EquipBonus {
-            power: 2,
-            toughness: 2,
-            keywords: vec![Keyword::Flying],
-            activated_abilities: vec![ActivatedAbility {
-                mana_cost: cost(&[r()]),
-                effect: Effect::PumpPT {
-                    what: Selector::This,
-                    power: Value::ONE,
-                    toughness: Value::ZERO,
-                    duration: Duration::EndOfTurn,
-                },
-                ..Default::default()
-            }],
-            ..Default::default()
-        },
-    )
+    CardDefinition {
+        activated_abilities: vec![aura_pump(cost(&[r()]))],
+        ..creature_aura(
+            "Shiv's Embrace",
+            cost(&[generic(2), r(), r()]),
+            EquipBonus { power: 2, toughness: 2, keywords: vec![Keyword::Flying], ..Default::default() },
+        )
+    }
 }
 
 /// Hermetic Study — {1}{U}. The host becomes a pinger.
@@ -1879,23 +1879,8 @@ pub fn hermetic_study() -> CardDefinition {
 pub fn fiery_mantle() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![returns_to_hand()],
-        ..creature_aura(
-            "Fiery Mantle",
-            cost(&[generic(1), r()]),
-            EquipBonus {
-                activated_abilities: vec![ActivatedAbility {
-                    mana_cost: cost(&[r()]),
-                    effect: Effect::PumpPT {
-                        what: Selector::This,
-                        power: Value::ONE,
-                        toughness: Value::ZERO,
-                        duration: Duration::EndOfTurn,
-                    },
-                    ..Default::default()
-                }],
-                ..Default::default()
-            },
-        )
+        activated_abilities: vec![aura_pump(cost(&[r()]))],
+        ..creature_aura("Fiery Mantle", cost(&[generic(1), r()]), EquipBonus::default())
     }
 }
 

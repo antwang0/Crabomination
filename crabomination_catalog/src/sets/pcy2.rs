@@ -297,18 +297,14 @@ pub fn magetas_boon() -> CardDefinition {
 
 /// Jolrael's Favor — {1}{G}. Flash regeneration on tap.
 pub fn jolraels_favor() -> CardDefinition {
-    creature_aura(
-        "Jolrael's Favor",
-        cost(&[generic(1), g()]),
-        EquipBonus {
-            activated_abilities: vec![ActivatedAbility {
-                mana_cost: cost(&[generic(1), g()]),
-                effect: Effect::Regenerate { what: Selector::This },
-                ..Default::default()
-            }],
+    CardDefinition {
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[generic(1), g()]),
+            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
             ..Default::default()
-        },
-    )
+        }],
+        ..creature_aura("Jolrael's Favor", cost(&[generic(1), g()]), EquipBonus::default())
+    }
 }
 
 /// Mana Vapors — {1}{U}. Costs them a whole untap step.

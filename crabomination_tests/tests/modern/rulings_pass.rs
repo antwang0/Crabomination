@@ -1708,3 +1708,41 @@ fn cr_702_142a_birgi_lets_creatures_boast_twice() {
         assert_eq!(ok, if birgi { 2 } else { 1 }, "birgi={birgi}");
     }
 }
+
+/// CR 602.1 — "{cost}: Enchanted creature …" on an Aura is the Aura's own
+/// ability: on an opponent's creature, the Aura's controller activates it and
+/// nothing is granted to the host (Freed from the Real's class).
+#[test]
+fn cr_602_1_aura_abilities_are_the_auras_controllers() {
+    let regen = |c: &crabomination::card::CardInstance| c.regeneration_shields == 1;
+    for (def, pumps) in [
+        (catalog::firebreathing(), true),
+        (catalog::fiery_mantle(), true),
+        (catalog::shivs_embrace(), true),
+        (catalog::shadow_lance(), true),
+        (catalog::regeneration(), false),
+        (catalog::gaeas_embrace(), false),
+        (catalog::jolraels_favor(), false),
+    ] {
+        let name = def.name;
+        let mut g = main_phase();
+        let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let aura = g.add_card_to_hand(0, def);
+        for c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] {
+            g.players[0].mana_pool.add(c, 5);
+        }
+        g.perform_action(GameAction::CastSpell { card_id: aura, target: Some(Target::Permanent(foe)), additional_targets: vec![], mode: None, x_value: None })
+            .expect(name);
+        drain_stack(&mut g);
+        assert!(g.granted_abilities_for(foe).is_empty(), "{name}: nothing granted");
+        let before = g.computed_permanent(foe).unwrap().power;
+        activate(&mut g, aura, 0, None).expect(name);
+        drain_stack(&mut g);
+        let host = g.battlefield_find(foe).unwrap();
+        if pumps {
+            assert!(g.computed_permanent(foe).unwrap().power > before, "{name} pumped");
+        } else {
+            assert!(regen(host), "{name} shielded");
+        }
+    }
+}
