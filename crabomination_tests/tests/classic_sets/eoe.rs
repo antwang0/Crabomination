@@ -2575,6 +2575,33 @@ fn pain_for_all_cast_never_hits_its_host() {
     assert_eq!(g.players[1].life, life - 4, "the opponent took the 4");
 }
 
+/// CR 608.2h — the host destroyed with the entry trigger on the stack: the
+/// Aura goes too (SBA), and the trigger deals the host's last-known power.
+#[test]
+fn pain_for_all_reads_the_dead_hosts_last_known_power() {
+    use crabomination::game::types::{GameAction, Target, TurnStep};
+    let mut g = two_player_game();
+    let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let pfa = g.add_card_to_hand(0, catalog::pain_for_all());
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    let life = g.players[1].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: pfa, target: Some(Target::Permanent(mine)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast");
+    g.resolve_top_of_stack().expect("the Aura resolves");
+    assert!(!g.stack.is_empty(), "the entry trigger waits");
+    let mut evs = Vec::new();
+    g.destroy_permanent(mine, false, &mut evs);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(pfa).is_none(), "the Aura fell off");
+    assert_eq!(g.players[1].life, life - 4, "the Angel's last-known 4");
+}
+
 /// Starport Security taps another target creature.
 #[test]
 fn starport_security_taps_a_creature() {

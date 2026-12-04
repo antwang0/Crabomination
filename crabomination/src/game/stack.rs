@@ -3729,7 +3729,13 @@ impl GameState {
                 if had_lki {
                     self.resolving_lki_source = None;
                     if !suspended && !self.lki_still_named(source) {
-                        self.leaves_bf_lki.remove(&source);
+                        // The gone host an Aura's trigger read (`note_stacked_source_lki`).
+                        if let Some(host) = self.leaves_bf_lki.remove(&source).and_then(|c| c.attached_to)
+                            && self.battlefield_find(host).is_none()
+                            && !self.lki_still_named(host)
+                        {
+                            self.leaves_bf_lki.remove(&host);
+                        }
                     }
                 }
                 if let Some(sid) = lki_subject {
