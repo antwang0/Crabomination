@@ -2,7 +2,7 @@
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
-    EquipBonus, EventKind, EventScope, EventSpec, Keyword, Predicate,
+    EventKind, EventScope, EventSpec, Keyword, Predicate,
     SelectionRequirement as R, Subtypes, TokenDefinition, TriggeredAbility, Value,
 };
 use crate::effect::{LookPick, 
@@ -628,21 +628,20 @@ pub fn freed_from_the_real() -> CardDefinition {
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
-        equipped_bonus: Some(EquipBonus {
-            activated_abilities: vec![
-                ActivatedAbility {
-                    mana_cost: cost(&[u()]),
-                    effect: Effect::Tap { what: Selector::This },
-                    ..Default::default()
-                },
-                ActivatedAbility {
-                    mana_cost: cost(&[u()]),
-                    effect: Effect::Untap { what: Selector::This, up_to: None },
-                    ..Default::default()
-                },
-            ],
-            ..Default::default()
-        }),
+        // The Aura's own abilities (its controller activates them), not
+        // grants to the host.
+        activated_abilities: vec![
+            ActivatedAbility {
+                mana_cost: cost(&[u()]),
+                effect: Effect::Tap { what: Selector::AttachedTo(Box::new(Selector::This)) },
+                ..Default::default()
+            },
+            ActivatedAbility {
+                mana_cost: cost(&[u()]),
+                effect: Effect::Untap { what: Selector::AttachedTo(Box::new(Selector::This)), up_to: None },
+                ..Default::default()
+            },
+        ],
         ..Default::default()
     }
 }

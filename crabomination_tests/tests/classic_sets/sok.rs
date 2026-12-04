@@ -296,3 +296,28 @@ fn death_of_a_thousand_stings_recurs_with_hand_advantage() {
     drain_stack(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.id == sting));
 }
+
+/// Freed from the Real's {U} tap / untap are the Aura's own abilities: on an
+/// opponent's creature, its controller (not the creature's) taps it.
+#[test]
+fn freed_from_the_real_is_activated_by_the_auras_controller() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let foe = g.add_card_to_battlefield(1, catalog::serra_angel());
+    let aura = g.add_card_to_hand(0, catalog::freed_from_the_real());
+    g.players[0].mana_pool.add(Color::Blue, 5);
+    cast(&mut g, aura, Some(Target::Permanent(foe)));
+    assert!(g.battlefield_find(foe).unwrap().definition.activated_abilities.is_empty(), "nothing granted");
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: aura,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("tap enchanted creature");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(foe).unwrap().tapped);
+}
