@@ -365,9 +365,13 @@ fn isolation_cell_taxes_creature_spells() {
     assert_eq!(g.players[1].life, 18);
 }
 
-/// Norn's Annex taxes attacks against you.
+/// Norn's Annex — CR 508.1g / 107.4f: each attacker costs {W/P}. With no
+/// white mana the attacker pays 2 life; with too little life, it can't attack.
 #[test]
 fn norns_annex_taxes_attackers() {
+    let declare = |g: &mut GameState, bear| {
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
+    };
     let mut g = main_phase();
     g.add_card_to_battlefield(1, catalog::norns_annex());
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
@@ -375,14 +379,19 @@ fn norns_annex_taxes_attackers() {
     while g.step != TurnStep::DeclareAttackers {
         g.perform_action(GameAction::PassPriority).expect("pass");
     }
-    assert!(
-        g.perform_action(GameAction::DeclareAttackers(vec![Attack {
-            attacker: bear,
-            target: AttackTarget::Player(1),
-        }]))
-        .is_err(),
-        "no mana to pay the tax"
-    );
+    let snap = g.clone();
+    let life = g.players[0].life;
+    declare(&mut g, bear).expect("2 life pays the pip");
+    assert_eq!(g.players[0].life, life - 2);
+
+    let mut g = snap.clone();
+    g.players[0].mana_pool.add(Color::White, 1);
+    declare(&mut g, bear).expect("{W} pays the pip");
+    assert_eq!((g.players[0].life, g.players[0].mana_pool.amount(Color::White)), (life, 0), "mana first, no life");
+
+    let mut g = snap;
+    g.players[0].life = 1;
+    assert!(declare(&mut g, bear).is_err(), "neither {{W}} nor 2 life");
 }
 
 /// Fresh Meat pays out one 3/3 per creature you lost this turn.

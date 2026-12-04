@@ -1389,6 +1389,11 @@ pub enum StaticEffect {
     /// attacking a planeswalker you control" (CR 508.1g). The planeswalker-only
     /// sibling of `AttackTaxToController`.
     AttackTaxOnYourPlaneswalkers { amount: Value },
+    /// CR 508.1g / 107.4f — Norn's Annex: attacking the source's controller or
+    /// their planeswalkers costs {C/P} per attacker — that colour or 2 life.
+    /// The planner prices each pip as one generic (`attack_tax_for`);
+    /// `declare_attackers` pays it as mana when it can, else life.
+    AttackTaxPhyrexianToController { color: crate::mana::Color },
     /// CR 508.1g — creatures can't attack the source's controller (and, with
     /// `protect_planeswalkers`, their planeswalkers) unless the attacking
     /// player pays `amount` generic for each such attacker. `declare_attackers`
