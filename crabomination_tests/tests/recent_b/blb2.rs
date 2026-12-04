@@ -133,8 +133,8 @@ fn jolly_balloon_man_makes_a_temporary_balloon_copy() {
     assert_eq!((cp.power, cp.toughness), (1, 1));
     assert!(cp.keywords().contains(&Keyword::Flying));
     // "red in addition to its other colors": the green Bears stays green.
-    let colors = g.computed_permanent(token).unwrap().colors.clone();
-    assert!(colors.contains(&crabomination::mana::Color::Red) && colors.contains(&crabomination::mana::Color::Green), "{colors:?}");
+    let colors = g.computed_permanent(token).unwrap().colors;
+    assert!(colors.contains(crabomination::mana::Color::Red) && colors.contains(crabomination::mana::Color::Green), "{colors:?}");
 
     while g.step != TurnStep::End {
         let _ = g.advance_step(Vec::new());

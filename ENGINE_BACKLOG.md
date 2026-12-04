@@ -729,7 +729,7 @@ No rulings band this run: the leads the thirty-second..fourth NEXTs carried, rea
   Deal (an opponent who can't draw) and Expressive Iteration / Helm of the Host (already right) closed.
 - OPEN, unchanged: Exploration Broodship, Animation Module (counter kind),
   ripple's optional reveal, The Last Agni Kai, Emrakul the World Anew, Norn's Annex, Riveteers Confluence.
-- Gates: GATES_PLACEHOLDER
+- Gates: `--bench` 193,642 / 605.1 / 0 stalls byte-identical at the tip `d4481a818` (202,749 dec/s), determinism and thread_determinism ok; cube 1,598 + 2 draws, sos 1,000; suite 30,119 / 0 / 14 strict at `998fe612c`; pods 30670 × 2..8 × 400 + 30680 / 30690 / 30700 × 2..8 × 1,000 (23,800 games): 0 panics, 0 stalls, 13 undecided (9 draws, 4 board caps); workspace clippy 3 warnings (this run's blb2 test), fixed to clippy's suggestion — 0 expected, the re-run cut off by time. **Next seed 30710.**
 
 ## The Commander NEXT's lines as `modern_decks` (thirty-fifth run) found them (moved verbatim, 2026-12-04)
 
