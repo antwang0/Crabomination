@@ -795,6 +795,37 @@ fn carpet_of_flowers_counts_their_islands() {
     assert_eq!(g.players[0].mana_pool.total(), 3);
 }
 
+/// CR 603.4 — Carpet of Flowers triggers in *each* of your main phases, but
+/// only until it has added mana this turn: declined in the first, it pays in
+/// the second; paid in the first, the second doesn't trigger.
+#[test]
+fn cr_603_4_carpet_of_flowers_pays_once_a_turn_across_both_mains() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    for decline_first in [true, false] {
+        let mut g = two_player_game();
+        let first = if decline_first {
+            vec![DecisionAnswer::Bool(false)]
+        } else {
+            vec![DecisionAnswer::Bool(true), DecisionAnswer::Color(Color::Green)]
+        };
+        g.decider = Box::new(ScriptedDecider::new(first));
+        g.add_card_to_battlefield(0, catalog::carpet_of_flowers());
+        for _ in 0..3 {
+            g.add_card_to_battlefield(1, catalog::island());
+        }
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.fire_step_triggers(TurnStep::PreCombatMain);
+        drain_stack(&mut g);
+        g.players[0].mana_pool.empty();
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Color(Color::Green)]));
+        g.step = TurnStep::PostCombatMain;
+        g.fire_step_triggers(TurnStep::PostCombatMain);
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].mana_pool.total(), if decline_first { 3 } else { 0 }, "decline_first={decline_first}");
+    }
+}
+
 /// Remembrance fetches a twin of the creature that died.
 #[test]
 fn remembrance_fetches_a_twin() {

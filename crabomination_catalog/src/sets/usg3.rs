@@ -883,28 +883,28 @@ pub fn phyrexian_processor() -> CardDefinition {
 }
 
 /// Carpet of Flowers — {G}. Each of your main phases, cash in an opponent's
-/// Islands for mana.
+/// Islands for mana — once a turn, counted only when the mana was added.
 pub fn carpet_of_flowers() -> CardDefinition {
-    CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::StepBegins(TurnStep::PreCombatMain),
-                EventScope::YourControl,
-            ),
-            effect: Effect::MayDo {
-                description: "Add mana for each Island that opponent controls".into(),
-                body: Box::new(crate::effect::shortcut::on_target_opponent(Effect::AddMana {
+    let main = |step| TriggeredAbility {
+        // CR 603.4 — "if you haven't added mana with this ability this turn".
+        event: EventSpec::new(EventKind::StepBegins(step), EventScope::YourControl)
+            .with_filter(Predicate::Not(Box::new(Predicate::SourceMarkedThisTurn))),
+        effect: Effect::MayDo {
+            description: "Add mana for each Island that opponent controls".into(),
+            body: Box::new(crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+                Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::AnyOneColor(Value::CountMatching {
-                        sel: Box::new(Selector::ControlledBy {
-                            who: PlayerRef::Target(0),
-                            filter: R::Any,
-                        }),
+                        sel: Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Any }),
                         filter: R::HasLandType(LandType::Island),
                     }),
-                })),
-            },
-        }],
+                },
+                Effect::MarkSourceThisTurn,
+            ]))),
+        },
+    };
+    CardDefinition {
+        triggered_abilities: vec![main(TurnStep::PreCombatMain), main(TurnStep::PostCombatMain)],
         ..enchantment("Carpet of Flowers", cost(&[g()]))
     }
 }
