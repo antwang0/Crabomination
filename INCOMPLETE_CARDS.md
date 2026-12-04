@@ -554,11 +554,11 @@ Eight read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern:
 | Stonybrook Banneret | no islandwalk | "Islandwalk" |
 | Tyvar, Jubilant Brawler | −2 returned the first match in zone order | your pick |
 
-Residue (🟡): **The Last Agni Kai** — the back-swing's excess counts too. **Emrakul, the World Anew** — no
-protection from permanents cast this turn. ~~The Jolly Balloon Man~~ (thirty-fifth: additive red; not copiable).
+Residue (🟡): ~~The Last Agni Kai~~ (thirty-sixth: the back-swing's excess isn't counted). ~~Emrakul, the World
+Anew~~ (thirty-sixth: `ProtectionFromMatching(EnteredByCast and EnteredThisTurn)`). ~~The Jolly Balloon Man~~ (thirty-fifth: additive red; not copiable).
 ~~Eldrazi Temple~~ (thirty-fifth: `ColorlessTypeSpellOrItsAbility`). ~~Slaughter the Strong~~
-(thirty-fifth: each seat picks; greedy only headless or over budget). **Norn's Annex** — the tax is {1}, not {W/P}. **Exploration Broodship** — a
-second station on a turn that began at 3+ grants a second land drop. ~~Syr Vondam~~ (thirty-fifth: exile heard on both
+(thirty-fifth: each seat picks; greedy only headless or over budget). ~~Norn's Annex~~ (thirty-sixth: `AttackTaxPhyrexianToController`). ~~Exploration Broodship~~
+(thirty-sixth: the {3+} land drop is a counter-gated static). ~~Syr Vondam~~ (thirty-fifth: exile heard on both
 abilities). **Athreos** — control, not ownership (documented). Equipment/Aura class: 54 cards print "Whenever
 equipped/enchanted creature …" (the attachment's trigger) but bind to the host (`triggers_on_equipment` false) —
 Infiltration Lens, Rogue's Gloves, Pip-Boy 3000, … Read and left: an Equipment only attaches to its controller's
@@ -592,10 +592,10 @@ Eight read-only agents, 400 cards (~1 real bug per 22 — the yield is thinning)
 | Kiora Bests the Sea God | III didn't untap | "Untap it." |
 | Resurgent Belief | a leftover {4}{W} alternative cost | no mana cost; Suspend only |
 
-Residue (🟡): **Thrumming Stone** (and every ripple card) — the reveal can't be declined. **Animation Module** — the
-counter kind is picked for you. **Pip-Boy 3000** — the attack trigger is the host's, not the Equipment's
-(`triggers_on_equipment`). ~~Nerd Rage~~ (thirty-fifth: `HostControllerNoMaximumHandSize`). **Riveteers
-Confluence** — the land enters, then taps. Read and kept: Settle the Wreckage stays a board-wide attacker sweep (only
+Residue (🟡): ~~Thrumming Stone~~ (thirty-sixth: CR 702.60a may-reveal, in place). ~~Animation Module~~
+(thirty-sixth: the controller picks the kind). **Pip-Boy 3000** — the attack trigger is the host's, not the Equipment's
+(`triggers_on_equipment`). ~~Nerd Rage~~ (thirty-fifth: `HostControllerNoMaximumHandSize`). ~~Riveteers
+Confluence~~ (thirty-sixth: enters tapped). Read and kept: Settle the Wreckage stays a board-wide attacker sweep (only
 the active seat attacks; a player target only lets a bot whiff).
 
 ## Rulings pass over pod seat ranks 2451-2650 (2026-12-04, `modern_decks` thirty-third)
@@ -635,9 +635,9 @@ Four read-only agents, 200 cards (~1 real bug per 10). Fixed (tests in `modern::
 
 Residue (🟡): **Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts the best land, else the best card).
 **Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
-the graveyard and takes the first land. **Heartstone** — only your own creatures' abilities get cheaper (needs a
-symmetric variant). **All Will Be One** — `PoisonAdded` has no placer, so another seat's poison triggers it; energy /
-rad counters missed. **Neoform** — counters every creature that entered this turn, not the searched card. **Teferi's
+the graveyard and takes the first land. ~~Heartstone~~ (thirty-sixth:
+`CreatureActivatedAbilitiesCostLess`). ~~All Will Be One~~ (thirty-sixth: `PoisonAdded.placer`, energy heard; rad
+counters still missed — no rad event). **Neoform** — counters every creature that entered this turn, not the searched card. **Teferi's
 Time Twist** — Semester's End's return (loyalty counter on a walker; +1/+1 on a non-creature). **Balefire Dragon** —
 damage is its power, not the damage dealt. **Rites of Flourishing** — an upkeep grant, not a static.
 
@@ -684,8 +684,8 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 | Breena, the Demagogue | life check at trigger time only | intervening if, rechecked (CR 603.4) |
 | ~110 "target opponent" cards (Hunted cycle, Mind Funeral, Head Games, Sorin Markov −3, …) | could target their caster | `on_target_opponent` |
 
-Residue (🟡): **Mycosynth Lattice** — only permanents turn colorless; spells and cards in other zones keep their
-colors (`off_battlefield_colors` ignores it; needs a global static like `ChosenColorEverywhere`).
+Residue: ~~Mycosynth Lattice~~ (thirty-sixth: `OffBattlefieldColorless`, layer 5 in timestamp order with Painter's
+Servant). Reads that bypass `off_battlefield_colors` (direct `definition` colour reads) still see printed colours.
 
 ## Rulings pass over pod seat ranks 1651-1850 (2026-12-04, `modern_decks` thirty-second)
 
@@ -733,7 +733,7 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 
 Residue (🟡): **Emergence Zone** — `GrantSorceriesAsFlash` is Teferi's until-your-next-turn flag; "this turn" needs a
 turn-scoped one. **Carpet of Flowers** — precombat main only; the postcombat main and the "haven't added mana with this
-ability this turn" gate are missing. **Pain for All** — "any other target" doesn't exclude the host; no LKI power.
+ability this turn" gate are missing. ~~Pain for All~~ (thirty-sixth: the host is excluded; LKI power still open).
 **Divine Gambit**, **Another Chance** ("up to two"), **Back for Seconds**, **Michelangelo** — still `Selector::take` over a
 hand/graveyard where a choice is printed (the take-as-choice class; ENGINE_BACKLOG thirty-second).
 
@@ -829,17 +829,9 @@ concurrently in `029aad319`). Fixed (tests in `modern::rulings_pass`, Liliana in
 | Kaya's Ghostform | only a creature's death returned it | any enchanted permanent's (planeswalkers) |
 | Tataru Taru | could target yourself | target opponent |
 
-Residue (🟡, not fixed): **Birgi** — "creatures can boast twice" missing (no boast-count primitive). **Chandra, Torch
-of Defiance** first +1 — the exiled card stays castable all turn and the 2 damage waits for the end step (ruling
-2026-08-21: cast during resolution or take 2 now). **Cut a Deal** — draws per opponent, not per opponent who drew.
-**Gitaxian Probe** — opponent-only target (self is legal; matters only under hexproof opponents). **The Fire Crystal**
-— the token copy gets haste of its own (harmless while the Crystal stays). **Expressive Iteration** — which of the
-two unpicked cards is exiled and which bottomed follows library order, not a choice. **Helm of the Host** — the token's
-haste is EOT, not indefinite (no permanent grant `Duration`). **The Eternal Wanderer** — +1 returns at the next end step (any
-player's) with a counter (`ExileReturnNextEndStep`), not at its owner's next end step; −4 lets each player keep their
-own creature (the controller chooses, per the ruling); "no more than one creature can attack it" is missing. **Freed
-from the Real** — its {U} tap / untap abilities are granted to the host (`EquipBonus.activated_abilities`), so on an
-opponent's creature its controller gets them; no "Aura's own activated ability" primitive. **Phelia** (exile target
+Residue (🟡, not fixed; Birgi, Chandra, Cut a Deal, Gitaxian Probe, Expressive Iteration, Helm of the Host, The Eternal
+Wanderer and Freed from the Real were closed by the thirty-first..thirty-fifth runs): **The Fire Crystal** — the token
+copy gets haste of its own (harmless while the Crystal stays). **Phelia** (exile target
 mandatory, "up to one"), **Mindbreak Trap** (≥ 1 target, "any number"), **Curse of the Swine** / **Clever Concealment**
 (8-target cap).
 
@@ -1093,7 +1085,9 @@ asserts). Its own static, "Other artifact creatures you control have flying",
 then does **not** reach the Sol Ring it just animated, although a permanent
 that was *printed* an artifact creature does get the keyword.
 
-🔎 That is a **layer** question, not a card gap: a
+✅ Closed (thirty-sixth): the animated Sol Ring now flies — pinned by
+`cyberdrive_awakener_anthem_reaches_what_it_animated`. The original note:
+That is a **layer** question, not a card gap: a
 `StaticEffect::GrantKeyword { applies_to: EachPermanent(filter) }` whose
 filter names a card type does not see a type another continuous effect added
 in layer 4 (CR 613.1d, and the dependency in CR 613.8). Nothing else in the
