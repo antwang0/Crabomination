@@ -1738,6 +1738,41 @@ fn the_earth_king_tutors_a_basic_per_power_four_attacker() {
     assert!(land.tapped, "enters tapped");
 }
 
+/// "That many" is fixed when the trigger fires (CR 603.2): a power-4
+/// attacker destroyed before resolution still counts (ENGINE_BACKLOG
+/// thirty-sixth OPEN — it was recounted at resolution).
+#[test]
+fn the_earth_king_counts_attackers_at_trigger_time() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::the_earth_king());
+    let a = g.add_card_to_battlefield(0, catalog::craw_wurm()); // vanilla 6/4
+    let b = g.add_card_to_battlefield(0, catalog::craw_wurm());
+    let f1 = g.add_card_to_library(0, catalog::forest());
+    let f2 = g.add_card_to_library(0, catalog::forest());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Search(Some(f1)),
+        crabomination::decision::DecisionAnswer::Search(Some(f2)),
+    ]));
+    for id in [a, b] {
+        g.clear_sickness(id);
+    }
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    while g.step != TurnStep::DeclareAttackers {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: a, target: AttackTarget::Player(1) },
+        Attack { attacker: b, target: AttackTarget::Player(1) },
+    ]))
+    .expect("attack");
+    let mut evs = Vec::new();
+    g.destroy_permanent(b, false, &mut evs);
+    drain_stack(&mut g);
+    let tutored = g.battlefield.iter().filter(|c| c.id == f1 || c.id == f2).count();
+    assert_eq!(tutored, 2, "both declared power-4 attackers count");
+}
+
 /// A 2/2 attacking alone leaves the trigger's gate false — no tutor.
 #[test]
 fn the_earth_king_does_not_tutor_for_a_small_attacker() {

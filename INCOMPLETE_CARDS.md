@@ -613,7 +613,7 @@ Residue (🟡): **Breaching Dragonstorm** — the free cast lasts the turn and a
 cast-now-else-hand step). **Cover of Darkness**, **Steely Resolve** — only your creatures of the type
 (`GrantKeywordToChosenType` has no all-players flag). **Ghirapur Orrery** — an upkeep land grant, not a static; the
 empty-hand check isn't an intervening if. **Sarinth Steelseeker** — a land always goes to hand. **Coat of Arms** —
-printed creature types. **Jubilant Skybonder** — the tax counts one target. **Endurance**, **Bow of Nylea** (mode 4)
+printed creature types. **Endurance**, **Bow of Nylea** (mode 4)
 — shuffle instead of bottom. **Dragonhawk, Fate's Tempest** — the penalty fires at the next end step (any player's).
 
 ## Rulings pass over pod seat ranks 2251-2450 (2026-12-04, `modern_decks` thirty-third)
@@ -659,7 +659,7 @@ Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::
 Residue: ~~Comet Storm~~ (thirty-fifth: `CapTargetsAt` 1 + times kicked, as Strength of the Tajuru).
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
 is zero, so the swap would idle bots). **Spell Swindle** — an uncounterable target
-gives 0 Treasures. **The Earth King** — counts attackers at resolution, not at trigger time. **Roiling Canopy** — the
+gives 0 Treasures. **Roiling Canopy** — the
 recheck counts the triggering Forest. **Mimic Vat** — returns the old card before checking the new one can be exiled.
 **The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the
 sacrifice, outside the reflexive trigger.
