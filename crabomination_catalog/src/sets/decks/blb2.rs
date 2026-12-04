@@ -9,7 +9,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::{etb, on_attack, target_filtered};
 use crate::effect::{
-    Effect, EventKind, EventScope, EventSpec, PlayerRef, PlayerStaticTarget, Predicate, Selector,
+    Duration, Effect, EventKind, EventScope, EventSpec, PlayerRef, PlayerStaticTarget, Predicate, Selector,
     ZoneDest,
 };
 use crate::mana::{Color, ManaCost, b, cost, generic, r, u, w};
@@ -172,7 +172,7 @@ pub fn the_jolly_balloon_man() -> CardDefinition {
                     extra_creature_types: vec![CreatureType::Balloon],
                     extra_card_types: Vec::new(),
                     override_pt: Some((1, 1)),
-                    override_colors: Some(vec![Color::Red]),
+                    override_colors: None,
                     enters_tapped: false,
                     non_legendary: false,
                     legendary: false,
@@ -180,6 +180,14 @@ pub fn the_jolly_balloon_man() -> CardDefinition {
                     no_mana_cost: false,
                     enters_with_counters: None,
                     remove_keywords: vec![],
+                },
+                // "a 1/1 red Balloon … in addition to its other colors" — an
+                // additive layer-5 color (not copiable, unlike CR 707.9b's).
+                Effect::BecomeColor {
+                    what: Selector::LastCreatedToken,
+                    colors: vec![Color::Red],
+                    duration: Duration::Permanent,
+                    additive: true,
                 },
                 Effect::SacrificeLastCreatedTokensAtNextEndStep,
             ]),
