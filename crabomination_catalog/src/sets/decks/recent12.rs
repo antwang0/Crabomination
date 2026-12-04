@@ -322,9 +322,12 @@ pub fn embercleave() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Equip(cost(&[generic(3)]))],
         static_abilities: vec![StaticAbility {
             description: "This spell costs {1} less to cast for each attacking creature you control.",
-            effect: StaticEffect::SelfCostReducedPerCreatureAttackedThisTurn {
+            // Attacking now, not "attacked this turn": no discount after combat.
+            effect: StaticEffect::SelfCostReducedPerPermanentMatching {
+                filter: SelectionRequirement::Creature
+                    .and(SelectionRequirement::ControlledByYou)
+                    .and(SelectionRequirement::IsAttacking),
                 per: 1,
-                all_players: false,
             },
         }],
         equipped_bonus: Some(EquipBonus {

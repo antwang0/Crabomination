@@ -9328,6 +9328,8 @@ pub fn skirk_prospector() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
             )),
+            // "Sacrifice a Goblin" — itself included (2022-12-08 ruling).
+            sac_other_may_be_source: true,
             ..Default::default()
         }],
         ..Default::default()

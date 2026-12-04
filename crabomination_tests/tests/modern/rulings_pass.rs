@@ -945,3 +945,29 @@ fn cr_115_1_target_opponent_spells_cannot_target_their_caster() {
     assert!(cast(&mut g, br, Some(Target::Player(0))).is_err(), "not yourself");
     cast(&mut g, br, Some(Target::Player(1))).expect("an opponent");
 }
+
+// ── The rulings pass over pod seat ranks 1251-1450 ──────────────────────────
+
+/// Embercleave: "{1} less for each ATTACKING creature you control" — creatures
+/// that attacked earlier this turn don't discount it after combat.
+#[test]
+fn embercleave_counts_attacking_creatures_not_past_attacks() {
+    let mut g = main_phase();
+    g.step = TurnStep::PostCombatMain;
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].creatures_attacked_this_turn = 4;
+    let ec = g.add_card_to_hand(0, catalog::embercleave());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    assert!(cast(&mut g, ec, None).is_err(), "full {{4}}{{R}}{{R}} after combat");
+}
+
+/// Skirk Prospector: "Sacrifice a Goblin: Add {R}" — itself included
+/// (2022-12-08 ruling).
+#[test]
+fn skirk_prospector_can_sacrifice_itself() {
+    let mut g = main_phase();
+    let sp = g.add_card_to_battlefield(0, catalog::skirk_prospector());
+    activate(&mut g, sp, 0, None).expect("sacrifices itself");
+    assert_eq!(g.players[0].mana_pool.amount(Color::Red), 1);
+    assert!(g.battlefield_find(sp).is_none());
+}
