@@ -863,7 +863,7 @@ mod recent106 {
         let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         // Poison lock.
         let mut evs = Vec::new();
-        g.add_poison(0, 3, &mut evs);
+        g.add_poison(0, 3, None, &mut evs);
         assert_eq!(g.players[0].poison_counters, 0, "no poison counters for you");
         // -1/-1 lock.
         let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 1, None);

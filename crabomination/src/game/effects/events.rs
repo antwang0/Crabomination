@@ -1522,6 +1522,7 @@ pub(crate) fn counter_placer(state: &GameState, event: &GameEvent) -> Option<usi
         GameEvent::CounterAdded { placer: Some(p), .. } | GameEvent::KeywordCounterAdded { placer: Some(p), .. } => {
             Some(*p)
         }
+        GameEvent::PoisonAdded { placer, .. } => *placer,
         GameEvent::CounterAdded { card_id, placer: None, .. }
         | GameEvent::KeywordCounterAdded { card_id, placer: None, .. } => {
             state.battlefield_find(*card_id).map(|c| c.controller)
@@ -2287,7 +2288,7 @@ mod tests {
             E::RoomFullyUnlocked { room: c, controller: 0 },
             E::CommanderPutIntoCommandZone { card_id: c, owner: 0 },
             E::CaseSolved { case: c, controller: 0 },
-            E::PoisonAdded { player: 0, amount: 1 },
+            E::PoisonAdded { player: 0, amount: 1, placer: None },
             E::MonarchChanged { player: 0 },
             E::InitiativeTaken { player: 0 },
             E::CityBlessingGained { player: 0 },

@@ -3774,6 +3774,25 @@ fn all_will_be_one_counter_pings() {
     );
 }
 
+/// All Will Be One — CR 122.6: poison counters *you* put trigger it; poison
+/// another player puts (on anyone) does not.
+#[test]
+fn all_will_be_one_hears_only_poison_you_put() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::all_will_be_one());
+    let poison = |who| Effect::AddPoison { who: Selector::Player(PlayerRef::Seat(who)), amount: Value::Const(2) };
+    let stack_len = |g: &GameState| g.stack.len();
+    for (caster, victim, fires) in [(1, 1, false), (1, 0, false), (0, 1, true)] {
+        let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), caster, None);
+        let events = g.resolve_effect(&poison(victim), &ctx).unwrap();
+        let before = stack_len(&g);
+        g.dispatch_triggers_for_events(&events);
+        assert_eq!(stack_len(&g) > before, fires, "seat {caster} poisons seat {victim}");
+        g.stack.clear();
+    }
+}
+
 /// Drivnod doubles your death triggers.
 #[test]
 fn drivnod_doubles_death_triggers() {

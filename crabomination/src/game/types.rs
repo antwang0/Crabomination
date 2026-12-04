@@ -3113,7 +3113,10 @@ pub enum GameEvent {
     /// MKM — `case` was just solved by `controller`. Drives "whenever you solve
     /// a Case" triggers (Case File Auditor).
     CaseSolved { case: CardId, controller: usize },
-    PoisonAdded { player: usize, amount: u32 },
+    /// `placer` is who put them (CR 122.6): the resolving effect's controller,
+    /// a damage source's controller, the proliferator or a cost's payer;
+    /// `None` when no one can be named. Read by `EventScope::YouPutCounters`.
+    PoisonAdded { player: usize, amount: u32, placer: Option<usize> },
     /// CR 726 — `player` became the monarch.
     MonarchChanged { player: usize },
     /// CR 727 — `player` took the initiative.

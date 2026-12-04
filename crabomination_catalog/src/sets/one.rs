@@ -7356,12 +7356,8 @@ pub fn all_will_be_one() -> CardDefinition {
                 effect: ping(),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::PoisonAdded, EventScope::AnyPlayer).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: SelectionRequirement::OpponentPlayer,
-                    },
-                ),
+                // CR 122.6 — poison *you* put, on any player.
+                event: EventSpec::new(EventKind::PoisonAdded, EventScope::YouPutCounters),
                 effect: ping(),
             },
         ],

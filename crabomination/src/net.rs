@@ -3465,7 +3465,7 @@ impl From<&GameEvent> for GameEventWire {
             GameEvent::MountSaddled { mount, .. } => {
                 GameEventWire::MountSaddled { mount: *mount }
             }
-            GameEvent::PoisonAdded { player, amount } => GameEventWire::PoisonAdded {
+            GameEvent::PoisonAdded { player, amount, .. } => GameEventWire::PoisonAdded {
                 player: *player,
                 amount: *amount,
             },
@@ -3815,7 +3815,7 @@ impl GameEventWire {
             E::RoomFullyUnlocked { room } => format!("{} fully unlocked", name(*room)),
             E::CommanderPutIntoCommandZone { card_id } => format!("{} returned to the command zone", name(*card_id)),
             E::CaseSolved { case } => format!("{} solved", name(*case)),
-            E::PoisonAdded { player, amount } => format!("{} +{amount} poison", pn(*player)),
+            E::PoisonAdded { player, amount, .. } => format!("{} +{amount} poison", pn(*player)),
             E::MonarchChanged { player } => format!("{} becomes the monarch", pn(*player)),
             E::InitiativeTaken { player } => format!("{} takes the initiative", pn(*player)),
             E::CityBlessingGained { player } => format!("{} gets the city's blessing", pn(*player)),

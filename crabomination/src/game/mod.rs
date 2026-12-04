@@ -8403,6 +8403,7 @@ impl GameState {
         &mut self,
         seat: usize,
         base: u32,
+        placer: Option<usize>,
         events: &mut Vec<GameEvent>,
     ) -> u32 {
         let mut n = self.scaled_player_counter_count(seat, base);
@@ -8425,7 +8426,7 @@ impl GameState {
             return 0;
         }
         self.players[seat].poison_counters = self.players[seat].poison_counters.saturating_add(n);
-        events.push(GameEvent::PoisonAdded { player: seat, amount: n });
+        events.push(GameEvent::PoisonAdded { player: seat, amount: n, placer });
         n
     }
 

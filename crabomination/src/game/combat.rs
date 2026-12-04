@@ -3632,7 +3632,7 @@ impl GameState {
                     .map(|c| c.controller);
                 if let Some(ctrl) = ctrl {
                     let n = u32::from(self.block_poison_this_turn);
-                    self.add_poison(ctrl, n, &mut events);
+                    self.add_poison(ctrl, n, None, &mut events);
                 }
             }
         }
@@ -5576,7 +5576,8 @@ impl GameState {
                     pl.creatures_that_combat_damaged_me_this_turn.push(source);
                 }
                 if toxic > 0 {
-                    self.add_poison(seat, toxic, events);
+                    let placer = self.battlefield_find(source).map(|c| c.controller);
+                    self.add_poison(seat, toxic, placer, events);
                 }
             }
             if n > 0
@@ -6290,7 +6291,7 @@ impl GameState {
                 }
                 // Phyrexian Unlife — at ≤ 0 life all damage lands as poison.
                 if atk.has_infect || (self.players[p].life <= 0 && self.player_unlife_active(p)) {
-                    self.add_poison(p, amount, events);
+                    self.add_poison(p, amount, Some(atk.controller), events);
                     // Infect damage is still damage dealt to the player (CR
                     // 702.90b): "whenever you're dealt damage" sees it, as it
                     // does on the noncombat path.
@@ -6388,7 +6389,7 @@ impl GameState {
                 // player, on top of any life loss (and stacks with Infect's
                 // poison). Only when damage was actually dealt.
                 if atk.toxic > 0 && amount > 0 {
-                    self.add_poison(p, atk.toxic, events);
+                    self.add_poison(p, atk.toxic, Some(atk.controller), events);
                 }
                 // Commander damage tally (CR 704.6c), credited for infect and
                 // regular damage alike; the SBA eliminates a player when any
