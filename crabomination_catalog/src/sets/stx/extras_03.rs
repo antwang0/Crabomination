@@ -1561,20 +1561,17 @@ pub fn growth_spiral() -> CardDefinition {
             },
             Effect::MayDo {
                 description: "put a land card from your hand onto the battlefield".to_string(),
-                body: Box::new(Effect::Move {
-                    what: Selector::take(
-                        Selector::CardsInZone {
+                body: Box::new(crate::effect::shortcut::choose_one_then(Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Hand,
                             filter: SelectionRequirement::Land,
-                        },
-                        Value::Const(1),
-                    ),
+                        }, PlayerRef::You, Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,
                     },
-                }),
+                })),
             },
         ]),
         ..Default::default()

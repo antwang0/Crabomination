@@ -636,9 +636,9 @@ pub fn throne_of_geth() -> CardDefinition {
             energy_cost: 0,
             discard_cost: None,
             tap_cost: true,
-            // "Sacrifice an artifact": another artifact (`sac_other_filter` cannot
-            // name the source; until 2026-09-07 the Throne always sacrificed itself).
+            // "Sacrifice an artifact" — the Throne itself included.
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Proliferate,
             ..Default::default()
         }],
@@ -1601,17 +1601,17 @@ pub fn isochron_scepter() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::MayDo {
                 description: "Imprint: exile an instant with mana value 2 or less from your hand?".into(),
-                body: Box::new(Effect::ExileTaggedWithSource {
-                    what: Selector::take(
-                        Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: Zone::Hand,
-                            filter: SelectionRequirement::HasCardType(CardType::Instant)
-                                .and(SelectionRequirement::ManaValueAtMost(2)),
-                        },
-                        Value::Const(1),
-                    ),
-                }),
+                // Your pick, not the first instant in hand order.
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone {
+                        who: PlayerRef::You,
+                        zone: Zone::Hand,
+                        filter: SelectionRequirement::HasCardType(CardType::Instant)
+                            .and(SelectionRequirement::ManaValueAtMost(2)),
+                    },
+                    PlayerRef::You,
+                    Effect::ExileTaggedWithSource { what: crate::effect::shortcut::chosen_one() },
+                )),
             },
         }],
         activated_abilities: vec![ActivatedAbility {

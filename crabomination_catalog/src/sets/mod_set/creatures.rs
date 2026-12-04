@@ -4315,8 +4315,7 @@ pub fn shriekmaw() -> CardDefinition {
                 what: target_filtered(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::Artifact.negate())
-                        .and(SelectionRequirement::HasColor(crate::mana::Color::Black).negate())
-                        .and(SelectionRequirement::ControlledByOpponent),
+                        .and(SelectionRequirement::HasColor(crate::mana::Color::Black).negate()),
                 ),
             },
         }],
@@ -6743,10 +6742,11 @@ pub fn archon_of_cruelty() -> CardDefinition {
                 who: target_filtered(SelectionRequirement::OpponentPlayer),
                 amount: Value::Const(3),
             },
-            Effect::DiscardChosen {
-                from: target_filtered(SelectionRequirement::OpponentPlayer),
-                count: Value::Const(1),
-                filter: SelectionRequirement::Any,
+            // "Discards a card" — the opponent's pick, not a Thoughtseize.
+            Effect::Discard {
+                who: target_filtered(SelectionRequirement::OpponentPlayer),
+                amount: Value::Const(1),
+                random: false,
             },
             Effect::Draw {
                 who: Selector::You,

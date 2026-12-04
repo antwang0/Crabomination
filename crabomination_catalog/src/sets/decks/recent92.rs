@@ -55,14 +55,17 @@ pub fn firemind_vessel() -> CardDefinition {
 }
 
 /// Thousand-Year Storm — {4}{U}{R} Enchantment. Cast an I/S → copy it for each
-/// other spell you've cast before it this turn. (Uses the all-spell storm
-/// count, not I/S-only.)
+/// other instant and sorcery spell **you've** cast before it this turn (read
+/// as the trigger resolves, so one cast in response counts too).
 pub fn thousand_year_storm() -> CardDefinition {
     CardDefinition {
         name: "Thousand-Year Storm",
         cost: cost(&[generic(4), u(), r()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![on_cast_is(copy_cast_spell(Value::StormCount))],
+        triggered_abilities: vec![on_cast_is(copy_cast_spell(Value::Diff(
+            Box::new(Value::InstantsOrSorceriesCastThisTurn(PlayerRef::You)),
+            Box::new(Value::ONE),
+        )))],
         ..Default::default()
     }
 }

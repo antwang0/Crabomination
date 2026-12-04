@@ -1199,14 +1199,12 @@ pub fn fumigate() -> CardDefinition {
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            // Gain first so the count reflects the creatures about to die.
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::count(Selector::EachPermanent(SelectionRequirement::Creature)),
-            },
+            // Only creatures actually destroyed count (an indestructible one
+            // doesn't — 2015-08-25 ruling).
             Effect::Destroy {
                 what: Selector::EachPermanent(SelectionRequirement::Creature),
             },
+            Effect::GainLife { who: Selector::You, amount: Value::PermanentsDestroyedThisResolution },
         ]),
         ..Default::default()
     }

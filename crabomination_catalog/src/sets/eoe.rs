@@ -6994,9 +6994,10 @@ pub fn pain_for_all() -> CardDefinition {
         // The entry half is an ETB trigger: an Aura's own `effect:` is its
         // attach and nothing after it runs on the cast path (dead as shipped
         // until 2026-09-10; the old test resolved the effect by hand).
-        triggered_abilities: vec![etb(Effect::DealDamage {
-            to: crate::effect::shortcut::target_any(),
-            amount: Value::PowerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This)))),
+        // The enchanted creature is the source (its deathtouch / lifelink).
+        triggered_abilities: vec![etb(Effect::DealDamageEqualToPower {
+            source: Selector::AttachedTo(Box::new(Selector::This)),
+            target: crate::effect::shortcut::target_any(),
         })],
         // "Whenever enchanted creature is dealt damage, it deals that much
         // damage to each opponent" — shipped missing (the `cnt` audit column,

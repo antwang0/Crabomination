@@ -346,7 +346,11 @@ pub fn currency_converter() -> CardDefinition {
             event: EventSpec::new(EventKind::CardDiscarded, EventScope::YourControl),
             effect: Effect::MayDo {
                 description: "Exile the discarded card with Currency Converter?".into(),
-                body: Box::new(Effect::ExileWithSource { what: Selector::TriggerSource }),
+                // "From your graveyard": a madness card in exile or on the
+                // stack, or one already gone, stays put.
+                body: Box::new(Effect::ExileWithSource {
+                    what: Selector::MatchingAmong { inner: Box::new(Selector::TriggerSource), filter: R::InGraveyard },
+                }),
             },
         }],
         activated_abilities: vec![
