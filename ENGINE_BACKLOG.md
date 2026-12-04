@@ -619,10 +619,6 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
-## CLAIMED 2026-12-03 — rulings band seat ranks 851-1050 (`modern_decks` thirty-first, session `01WRuXc31T`)
-
-Being read by read-only agents now; fixes land under the thirty-first's section. Pick 1051+ for a parallel run.
-
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirty-first) — rulings pass over seat ranks 451-850, two bug classes
 
 Three seats (6,366 → 6,369): Paul Atreides, Ducal Heir, Reverend Mother Jessica and Mohiam, Imperial Truthsayer — the
@@ -651,6 +647,14 @@ in parallel — **claim the band before launching agents**.
   library order, not a choice); Birgi's boast-twice; Helm of the Host's token haste is EOT; Gitaxian Probe opponent-
   only; The Ozolith's leave half is a static (×2 only via non-legendary copies — negligible) and its combat trigger has
   no intervening "if it has counters"; Fact or Fiction's pile split is a fixed rule.
+- ✅ **Band 851-1050** (four agents, ~200 cards, 9 real bugs — 6 fixed): Veil of Summer's invented lifegain lock,
+  Daretti's emblem (owner, not controller), Dragon Tempest's damage source, Suture Priest's may, Kaya's Ghostform on
+  a planeswalker, Tataru Taru's opponent target. OPEN: The Eternal Wanderer (+1 timing/counter, −4 chooser, attack
+  cap), Freed from the Real (no "Aura's own activated ability" primitive — `EquipBonus.activated_abilities` grants to
+  the host; a `triggers_on_equipment`-style flag for activations would fix both it and any sibling). Rows in
+  INCOMPLETE_CARDS. **Next band: 1051+.**
+- ✅ Workspace clippy (77 min, cold): one warning, this run's (`each_player_keeps_one_per_type` 8 args) — fixed by
+  `keep_types`.
 - ⚠ The two intermediate commits `da0591e25` / `b02f339bb` (a conflicted rebase) leave `modern::rulings_pass` unparsable;
   `9415b1e8a` repairs it — skip them in a bisect of the `modern` binary.
 
