@@ -1232,10 +1232,12 @@ fn apostles_blessing_grants_protection_to_your_creature() {
 }
 
 #[test]
-fn brave_the_elements_protects_all_your_creatures() {
+fn brave_the_elements_protects_your_white_creatures() {
     let mut g = two_player_game();
-    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    // "WHITE creatures you control" — the green Bears don't get it.
+    let a = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let b = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let green = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let bte = g.add_card_to_hand(0, catalog::brave_the_elements());
     g.players[0].mana_pool.add(Color::White, 1);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Red)]));
@@ -1245,8 +1247,9 @@ fn brave_the_elements_protects_all_your_creatures() {
     drain_stack(&mut g);
     for id in [a, b] {
         assert!(g.battlefield_find(id).unwrap().has_keyword(&Keyword::Protection(Color::Red)),
-            "all your creatures protected from red");
+            "your white creatures protected from red");
     }
+    assert!(!g.battlefield_find(green).unwrap().has_keyword(&Keyword::Protection(Color::Red)));
 }
 
 #[test]

@@ -207,13 +207,13 @@ fn shrine(
 /// Inquisitor Exarch — two life for you or two off them.
 pub fn inquisitor_exarch() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::ChooseMode(vec![
+        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
             Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
-            Effect::LoseLife {
+            crate::effect::shortcut::on_target_opponent(Effect::LoseLife {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
-            },
-        ])))],
+            }),
+        ]))],
         ..creature(
             "Inquisitor Exarch",
             cost(&[w(), w()]),

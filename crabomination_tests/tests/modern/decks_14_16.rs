@@ -495,10 +495,10 @@ fn archmages_charm_mode_one_draws_two() {
     g.players[0].mana_pool.add(Color::Blue, 3);
     let hand_before = g.players[0].hand.len();
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: Some(1), x_value: None,
+        card_id: id, target: Some(Target::Player(0)), additional_targets: vec![], mode: Some(1), x_value: None,
     }).expect("castable");
     drain_stack(&mut g);
-    // -1 for the Charm leaving hand, +2 drawn → net +1.
+    // "Target player draws two" — here yourself. -1 for the Charm, +2 drawn.
     assert_eq!(g.players[0].hand.len(), hand_before + 1, "draws two cards");
 }
 

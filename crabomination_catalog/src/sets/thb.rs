@@ -3671,18 +3671,18 @@ pub fn pharikas_libation() -> CardDefinition {
         name: "Pharika's Libation",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
-        effect: crate::effect::shortcut::on_target_opponent(Effect::ChooseMode(vec![
-            Effect::Sacrifice {
+        effect: Effect::ChooseMode(vec![
+            crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
                 filter: SelectionRequirement::Creature,
-            },
-            Effect::Sacrifice {
+            }),
+            crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
                 filter: SelectionRequirement::Enchantment,
-            },
-        ])),
+            }),
+        ]),
         ..Default::default()
     }
 }

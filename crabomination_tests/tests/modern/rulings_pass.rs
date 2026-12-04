@@ -1368,3 +1368,54 @@ fn cr_115_1_more_target_opponent_spells_cannot_target_their_caster() {
         cast(&mut g, id, Some(Target::Player(1))).unwrap_or_else(|e| panic!("{name}: {e:?}"));
     }
 }
+
+// ── The rulings pass over pod seat ranks 2051-2250 ──────────────────────────
+
+/// Mirror Image: "enter as a copy of a creature you control" — no "except it
+/// isn't legendary", so a copied legend meets the legend rule (CR 704.5j).
+#[test]
+fn mirror_image_copies_a_legend_as_a_legend() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::ruby_daring_tracker());
+    let mi = g.add_card_to_hand(0, catalog::mirror_image());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    cast(&mut g, mi, None).expect("Mirror Image");
+    drain_stack(&mut g);
+    let rubies = g.battlefield.iter().filter(|c| c.definition.name == "Ruby, Daring Tracker" || c.id == mi).count();
+    assert_eq!(rubies, 1, "the legend rule kept one");
+}
+
+/// Mikaeus, the Unhallowed: "Whenever a Human deals damage to you, destroy it"
+/// — your own Human included (2018-12-07 ruling).
+#[test]
+fn mikaeus_destroys_your_own_human() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::mikaeus_the_unhallowed());
+    let human = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let mut ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    ctx.source = Some(human);
+    let evs = g
+        .resolve_effect(&Effect::DealDamage { to: crabomination::effect::Selector::You, amount: Value::ONE }, &ctx)
+        .expect("1 damage to its controller");
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(human).is_none(), "destroyed");
+}
+
+/// Perpetual Timepiece: with no targets it still shuffles (2016-09-20 ruling).
+#[test]
+fn perpetual_timepiece_shuffles_with_no_targets() {
+    let mut g = main_phase();
+    for _ in 0..30 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    let pt = g.add_card_to_battlefield(0, catalog::perpetual_timepiece());
+    g.players[0].mana_pool.add_colorless(2);
+    let before: Vec<_> = g.players[0].library.iter().map(|c| c.id).collect();
+    activate(&mut g, pt, 1, None).expect("no targets");
+    drain_stack(&mut g);
+    let after: Vec<_> = g.players[0].library.iter().map(|c| c.id).collect();
+    assert_ne!(before, after, "shuffled");
+}
