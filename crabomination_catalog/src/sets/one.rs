@@ -7360,6 +7360,11 @@ pub fn all_will_be_one() -> CardDefinition {
                 event: EventSpec::new(EventKind::PoisonAdded, EventScope::YouPutCounters),
                 effect: ping(),
             },
+            // "You get {E}" — energy counters you put on yourself.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::EnergyGained, EventScope::YourControl),
+                effect: ping(),
+            },
         ],
         ..Default::default()
     }

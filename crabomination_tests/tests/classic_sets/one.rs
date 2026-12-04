@@ -3791,6 +3791,10 @@ fn all_will_be_one_hears_only_poison_you_put() {
         assert_eq!(stack_len(&g) > before, fires, "seat {caster} poisons seat {victim}");
         g.stack.clear();
     }
+    let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+    let events = g.resolve_effect(&Effect::AddEnergy(Value::Const(2)), &ctx).unwrap();
+    g.dispatch_triggers_for_events(&events);
+    assert!(!g.stack.is_empty(), "energy you get is counters you put");
 }
 
 /// Drivnod doubles your death triggers.
