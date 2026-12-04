@@ -2068,7 +2068,7 @@ pub fn reins_of_power() -> CardDefinition {
         name: "Reins of Power",
         cost: cost(&[generic(2), u(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ForEach {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::ForEach {
             selector: Selector::Both(
                 Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature }),
                 Box::new(Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature }),
@@ -2082,7 +2082,7 @@ pub fn reins_of_power() -> CardDefinition {
                 },
                 Effect::GrantKeyword { what: Selector::TriggerSource, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
             ])),
-        },
+        }),
         ..Default::default()
     }
 }

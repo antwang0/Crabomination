@@ -3106,7 +3106,7 @@ pub fn pias_revolution() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::Artifact.and(R::Not(Box::new(R::IsToken))),
             }),
-            effect: Effect::AnyPlayerMayAccept {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::AnyPlayerMayAccept {
                 who: PlayerRef::Target(0),
                 prompt: "Take 3 damage from Pia's Revolution to keep the artifact out of its owner's hand?".into(),
                 accepted: Box::new(Effect::DealDamage {
@@ -3117,7 +3117,7 @@ pub fn pias_revolution() -> CardDefinition {
                     what: Selector::TriggerSource,
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 }),
-            },
+            }),
         }],
         ..Default::default()
     }

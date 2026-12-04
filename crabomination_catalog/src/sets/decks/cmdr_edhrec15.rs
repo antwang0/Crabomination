@@ -568,13 +568,13 @@ pub fn mirror_mad_phantasm() -> CardDefinition {
 /// bottom; you may play them while exiled, with mana of any type.
 pub fn black_cat_cunning_thief() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::LookTopExileOneFaceDownMayPlay {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::LookTopExileOneFaceDownMayPlay {
             who: PlayerRef::Target(0),
             count: Value::Const(9),
             rest_to_graveyard: false,
             any_color: false,
             take: 2,
-        })],
+        }))],
         ..legend(
             "Black Cat, Cunning Thief",
             cost(&[generic(3), b(), b()]),

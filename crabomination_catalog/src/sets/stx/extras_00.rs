@@ -1440,9 +1440,8 @@ pub fn galvanic_iteration() -> CardDefinition {
 /// of them on the bottom of your library, and exile one of them. You
 /// may play the exiled card this turn."
 ///
-/// One of the three goes to hand (your pick); the other two stay on top,
-/// then the top one is exiled playable this turn and the next bottomed —
-/// which of the two is exiled is the engine's (their order), not yours.
+/// Two picks: one of the three to hand, then one of the other two kept on
+/// top (`keep_on_top`, the rest bottomed) and exiled playable this turn.
 pub fn expressive_iteration() -> CardDefinition {
     CardDefinition {
         name: "Expressive Iteration",
@@ -1457,6 +1456,14 @@ pub fn expressive_iteration() -> CardDefinition {
                 rest_on_top: true,
                 ..Default::default()
             })),
+            // The card to exile is your pick of the other two; the last one
+            // goes to the bottom.
+            Effect::LookPickToHand(Box::new(LookPick {
+                who: PlayerRef::You,
+                count: Value::Const(2),
+                keep_on_top: true,
+                ..Default::default()
+            })),
             Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
                 count: Value::Const(1),
@@ -1465,16 +1472,6 @@ pub fn expressive_iteration() -> CardDefinition {
                 max_mana_value: None,
                 pay_own_cost: true,
                 uncast_penalty: None,
-            },
-            Effect::Move {
-                what: Selector::TopOfLibrary {
-                    who: PlayerRef::You,
-                    count: Value::Const(1),
-                },
-                to: crate::effect::ZoneDest::Library {
-                    who: PlayerRef::You,
-                    pos: crate::effect::LibraryPosition::Bottom,
-                },
             },
         ]),
         ..Default::default()

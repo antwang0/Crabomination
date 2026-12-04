@@ -2660,9 +2660,9 @@ pub fn phantasmal_image() -> CardDefinition {
     }
 }
 
-/// Mockingbird — {X}{U}, 1/1 Bird Bard with flying. May enter as a copy of a
-/// creature you control, except its name stays "Mockingbird" (CR 707.2
-/// name-retention via `EntersAsCopy.keep_name`).
+/// Mockingbird — {X}{U}, 1/1 Bird Bard with flying. May enter as a copy of any
+/// creature with mana value at most the mana spent to cast it, except it's a
+/// Bird in addition to its other types and has flying.
 pub fn mockingbird() -> CardDefinition {
     use crate::card::EntersAsCopy;
     CardDefinition {
@@ -2677,8 +2677,9 @@ pub fn mockingbird() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Flying],
         enters_as_copy: Some(EntersAsCopy {
-            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            keep_name: true,
+            filter: SelectionRequirement::Creature.and(SelectionRequirement::ManaValueAtMostCastManaSpent),
+            extra_creature_types: vec![CreatureType::Bird],
+            extra_keywords: vec![Keyword::Flying],
             ..Default::default()
         }),
         ..Default::default()
@@ -2809,14 +2810,14 @@ pub fn heliod_sun_crowned() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             // "Whenever you gain life, put a +1/+1 counter on target
-            // creature you control with lifelink." Pairs with the
-            // activated ability and Walking Ballista to win on the spot.
+            // creature or enchantment you control" (Heliod itself included,
+            // per its ruling). With Walking Ballista it wins on the spot.
             event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl),
             effect: Effect::AddCounter {
                 what: target_filtered(
                     SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::HasKeyword(Keyword::Lifelink)),
+                        .or(SelectionRequirement::Enchantment)
+                        .and(SelectionRequirement::ControlledByYou),
                 ),
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(1),
@@ -4785,16 +4786,24 @@ pub fn portal_to_phyrexia() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::YourControl,
                 ),
-                effect: Effect::Move {
-                    // "from **a** graveyard" — either one.
-                    what: target_filtered(
-                        SelectionRequirement::Creature.from_any_graveyard(),
-                    ),
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
+                effect: Effect::Seq(vec![
+                    Effect::Move {
+                        // "from **a** graveyard" — either one.
+                        what: target_filtered(
+                            SelectionRequirement::Creature.from_any_graveyard(),
+                        ),
+                        to: ZoneDest::Battlefield {
+                            controller: PlayerRef::You,
+                            tapped: false,
+                        },
                     },
-                },
+                    // "It's a Phyrexian in addition to its other types."
+                    Effect::AddCreatureTypes {
+                        what: Selector::LastMoved,
+                        creature_types: vec![CreatureType::Phyrexian],
+                        duration: crate::effect::Duration::Permanent,
+                    },
+                ]),
             },
         ],
         ..Default::default()
@@ -9734,7 +9743,7 @@ pub fn torbran_thane_of_red_fell() -> CardDefinition {
 /// opponent. +1: add {R}{R}. −3: 4 damage to target creature. −7: emblem
 /// "Whenever you cast a spell, this emblem deals 5 damage to any target."
 pub fn chandra_torch_of_defiance() -> CardDefinition {
-    use crate::card::{LoyaltyAbility, MayPlayDuration, PlaneswalkerSubtype};
+    use crate::card::{LoyaltyAbility, PlaneswalkerSubtype};
     use crate::effect::shortcut::target_any;
     use crate::mana::Color;
     CardDefinition {
@@ -9750,21 +9759,34 @@ pub fn chandra_torch_of_defiance() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
+                // Ruling 2026-08-21: the cast happens during resolution or not
+                // at all; a land can't be cast (CR 305.1), so it means 2 damage.
                 effect: Effect::Seq(vec![
-                    Effect::ExileTopAndGrantMayPlay {
-                        who: PlayerRef::You,
-                        count: Value::Const(1),
-                        duration: MayPlayDuration::EndOfThisTurn,
-                        pay_any_color: false,
-                        max_mana_value: None,
+                    Effect::ExileTopOfLibrary {
+                        who: Selector::You,
+                        amount: Value::ONE,
+                        link_to_source: false,
+                        face_down: false,
+                    },
+                    Effect::CastWithoutPayingImmediate {
+                        what: Selector::ExiledThisResolution { filter: SelectionRequirement::Any },
+                        source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
                         pay_own_cost: true,
-                        uncast_penalty: Some(Box::new(Effect::DealDamage {
+                    },
+                    Effect::If {
+                        cond: crate::effect::Predicate::SelectorCountAtLeast {
+                            sel: Selector::ExiledThisResolution { filter: SelectionRequirement::InExile },
+                            n: Value::ONE,
+                        },
+                        then: Box::new(Effect::DealDamage {
                             to: Selector::Player(PlayerRef::EachOpponent),
                             amount: Value::Const(2),
-                        })),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
-                    // "You may cast that card": a land can't be (CR 305.1).
-                    Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
                 ]),
                 ..Default::default()
             },

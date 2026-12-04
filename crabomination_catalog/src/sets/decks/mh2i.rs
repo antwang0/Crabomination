@@ -64,7 +64,7 @@ pub fn inevitable_betrayal() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         no_mana_cost: true,
         keywords: vec![Keyword::Suspend(3, cost(&[generic(1), u(), u()]))],
-        effect: Effect::SearchPickedBy {
+        effect: crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
             who: PlayerRef::Target(0),
             picker: PlayerRef::You,
             filter: R::Creature,
@@ -72,7 +72,7 @@ pub fn inevitable_betrayal() -> CardDefinition {
                 controller: PlayerRef::You,
                 tapped: false,
             },
-        },
+        }),
         ..Default::default()
     }
 }

@@ -325,11 +325,11 @@ pub fn rousing_refrain() -> CardDefinition {
             "Rousing Refrain",
             cost(&[generic(3), r(), r()]),
             Effect::Seq(vec![
-                Effect::AddManaKeptThisTurnCount {
+                crate::effect::shortcut::on_target_opponent(Effect::AddManaKeptThisTurnCount {
                     who: PlayerRef::You,
                     color: Color::Red,
                     amount: Value::HandSizeOf(PlayerRef::Target(0)),
-                },
+                }),
                 Effect::ExileSelfSuspended,
             ]),
         )

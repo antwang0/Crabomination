@@ -619,9 +619,38 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
-## CLAIMED 2026-12-04 — rulings band seat ranks 1051-1250 (`modern_decks` thirty-second)
+## FIXED/OPEN 2026-12-04 (Commander run, `modern_decks` thirty-second) — rulings pass over seat ranks 1051-1250, three classes
 
-Being read by read-only agents now; fixes land under the thirty-second's section. Pick 1251+ for a parallel run. Ranking:
+Four read-only agents over seat ranks 1051-1250 (200 cards; ~1 real bug per 14). Card table: INCOMPLETE_CARDS "ranks
+1051-1250"; tests `modern::rulings_pass` (the 1051-1250 block).
+- ✅ **Class: the `*AtMostYourCount` filters counted every seat's permanents** (`ManaValueAtMostYourCount`,
+  `ToughnessAtMostYourCount`, `PowerAtMostYourCount`, both evaluator walks). Their docs and every user's oracle say "you
+  control"; five users passed a bare `R::Land` (Anticausal Vestige, Fires of Invention, Loot, Nissa of Shadowed Boughs,
+  Part in Friendship) — in a pod the cap was ~N× too high. Now scoped to the evaluating player.
+- ✅ **Class: `SpellWithSingleTarget` demanded a battlefield or player target** (Radiant Performer's narrower clause had
+  leaked into the shared read) — Redirect Lightning, Ricochet Trap, Bolt Bend, Imp's Mischief, … couldn't touch a
+  counterspell. Split: `SpellTargetsSinglePermanentOrPlayer` for Radiant Performer.
+- ✅ **Class (partial): "target opponent" over an implicit any-player slot.** A bare `PlayerRef::Target(0)` gets
+  `IMPLICIT_PLAYER_TARGET` (any player, the caster included). New `effect::shortcut::on_target_opponent` (an
+  `ApplyToTargets` with `OpponentPlayer`); the top 16 seated cards wrapped. **Open: 79 seated / 134 total** —
+  `scripts/audit_implicit_target_opponent.py [--pod]` (a ratchet: keep it falling). ⚠ Multi-slot cards (Sting, Sakashima's
+  Will — its body rebinds `Target(0)`) need hand edits, not the wrapper; `declare_target_opponent()` /
+  `TargetPlayerThen` / `R::Player.and(R::ControlledByOpponent)` are the other accepted spellings.
+- ✅ Engine: `StaticEffect::DoubleYourSourcesDamageToOpponents` (Twinflame Tyrant); `SpendRestriction::ColorlessSpellsOnly`
+  (Shrine of the Forsaken Gods); `apply_enters_as_copy` passes the copier as the filter's source (Mockingbird's
+  `ManaValueAtMostCastManaSpent`); bot: `grant_targets_opponents_permanent` declines a "may" keyword grant aimed at an
+  opponent's permanent (Duelist's Heritage on another seat's attack).
+- ✅ The thirty-first's residue: Chandra, Torch of Defiance +1 casts during resolution (`ExileTopOfLibrary` →
+  `CastWithoutPayingImmediate { pay_own_cost }` → 2 damage if the card is still in exile), Expressive Iteration's exile
+  pick (second `LookPick { keep_on_top }`), Helm of the Host haste `Duration::Permanent`, Gitaxian Probe target player.
+- OPEN: Pyroblast / Hydroblast color check at resolution (kept as a target restriction — bot-waste tradeoff); Cut a Deal
+  (empty-library opponents); Akiri (Equipment-you-control scope); battles missing from "any target" (Jeska) and
+  "permanent card" (Shifting Woodland); the thirty-first's Birgi / Eternal Wanderer / Freed from the Real / Phelia /
+  Mindbreak Trap rows.
+
+## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1250 and 1251-1450 (`modern_decks` thirty-second)
+
+Being read by read-only agents now; fixes land under the thirty-second's section. Pick 1451+ for a parallel run. Ranking:
 count each factory ident across the `&[CardFactory]` arrays in `pod/decks.rs`, drop basics, `Counter.most_common()`.
 
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirty-first) — rulings pass over seat ranks 451-850, two bug classes

@@ -1394,13 +1394,13 @@ pub fn jeskas_will() -> CardDefinition {
         effect: {
             let modes = || {
                 vec![
-                    Effect::AddMana {
+                    crate::effect::shortcut::on_target_opponent(Effect::AddMana {
                         who: PlayerRef::You,
                         pool: ManaPayload::OfColor(
                             Color::Red,
                             Value::HandSizeOf(PlayerRef::Target(0)),
                         ),
-                    },
+                    }),
                     Effect::ExileTopAndGrantMayPlay {
                         who: PlayerRef::You,
                         count: Value::Const(3),

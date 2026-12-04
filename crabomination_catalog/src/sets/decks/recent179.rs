@@ -294,7 +294,7 @@ pub fn zul_ashur_lich_lord() -> CardDefinition {
 
 /// Twinflame Tyrant — {3}{R}{R} 3/5 Dragon with flying. If a source you control
 /// would deal damage to an opponent or a permanent an opponent controls, it
-/// deals double that damage instead. (Shares Gisela's `DoubleDamageToOpponents`.)
+/// deals double that damage instead (`DoubleYourSourcesDamageToOpponents`).
 pub fn twinflame_tyrant() -> CardDefinition {
     CardDefinition {
         name: "Twinflame Tyrant",
@@ -308,8 +308,8 @@ pub fn twinflame_tyrant() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Flying],
         static_abilities: vec![StaticAbility {
-            description: "If a source you control would deal damage to an opponent, double it.",
-            effect: StaticEffect::DoubleDamageToOpponents,
+            description: "If a source you control would deal damage to an opponent or a permanent an opponent controls, it deals double that damage instead.",
+            effect: StaticEffect::DoubleYourSourcesDamageToOpponents,
         }],
         ..Default::default()
     }

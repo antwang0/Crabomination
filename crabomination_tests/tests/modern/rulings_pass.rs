@@ -705,3 +705,243 @@ fn kayas_ghostform_returns_a_planeswalker() {
     drain_stack(&mut g);
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Jace Beleren"), "returned");
 }
+
+// ── The rulings pass over pod seat ranks 1051-1250 ──────────────────────────
+
+/// Helm of the Host: "That token gains haste" — for good, not until end of turn.
+#[test]
+fn helm_of_the_host_token_keeps_haste() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let helm = g.add_card_to_battlefield(0, catalog::helm_of_the_host());
+    g.battlefield_find_mut(helm).unwrap().attached_to = Some(bear);
+    g.step = TurnStep::BeginCombat;
+    g.fire_step_triggers(TurnStep::BeginCombat);
+    drain_stack(&mut g);
+    let token = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Grizzly Bears").map(|c| c.id).expect("token copy");
+    g.do_cleanup(&mut Vec::new());
+    assert!(g.computed_permanent(token).unwrap().keywords().contains(&crabomination::card::Keyword::Haste));
+}
+
+/// Expressive Iteration: you choose which of the other two is exiled (and
+/// playable) — here the third card, so the second goes to the bottom.
+#[test]
+fn expressive_iteration_chooses_the_exiled_card() {
+    let mut g = main_phase();
+    let a = g.add_card_to_library(0, catalog::lightning_bolt());
+    let b = g.add_card_to_library(0, catalog::grizzly_bears());
+    let c = g.add_card_to_library(0, catalog::hill_giant());
+    g.add_card_to_library(0, catalog::mountain());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(a)), DecisionAnswer::Search(Some(c))]));
+    let ei = g.add_card_to_hand(0, catalog::expressive_iteration());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    cast(&mut g, ei, None).expect("Expressive Iteration");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|x| x.id == a), "picked to hand");
+    assert!(g.exile.iter().any(|x| x.id == c), "the chosen card is exiled");
+    assert_eq!(g.players[0].library.last().map(|x| x.id), Some(b), "the other is bottomed");
+}
+
+/// Chandra, Torch of Defiance +1 (ruling 2026-08-21): cast it as the ability
+/// resolves or never; a land can't be cast, so 2 damage to each opponent.
+#[test]
+fn chandra_torch_of_defiance_casts_during_resolution_or_deals_two() {
+    for (land, dmg) in [(false, 0), (true, 2)] {
+        let mut g = crabomination::game::multi_player_game(3);
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::PreCombatMain;
+        let top = if land {
+            g.add_card_to_library(0, catalog::mountain())
+        } else {
+            g.add_card_to_library(0, catalog::grizzly_bears())
+        };
+        g.players[0].mana_pool.add(Color::Green, 2);
+        let ch = g.add_card_to_battlefield(0, catalog::chandra_torch_of_defiance());
+        g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: ch, ability_index: 0, target: None, x_value: None })
+            .expect("+1");
+        drain_stack(&mut g);
+        assert_eq!((g.players[1].life, g.players[2].life), (20 - dmg, 20 - dmg), "land={land}");
+        assert_eq!(g.battlefield.iter().any(|c| c.id == top), !land, "cast as it resolved");
+    }
+}
+
+/// Twinflame Tyrant: "If a source YOU CONTROL would deal damage to an
+/// opponent" — another seat's Bolt at your opponent isn't doubled; yours is.
+#[test]
+fn twinflame_tyrant_doubles_only_your_sources() {
+    let mut g = crabomination::game::multi_player_game(3);
+    g.add_card_to_battlefield(0, catalog::twinflame_tyrant());
+    for (caster, life) in [(1usize, 17), (0, 11)] {
+        g.active_player_idx = caster;
+        g.priority.player_with_priority = caster;
+        g.step = TurnStep::PreCombatMain;
+        let bolt = g.add_card_to_hand(caster, catalog::lightning_bolt());
+        g.players[caster].mana_pool.add(Color::Red, 1);
+        cast(&mut g, bolt, Some(Target::Player(2))).expect("Bolt");
+        drain_stack(&mut g);
+        assert_eq!(g.players[2].life, life, "caster {caster}");
+    }
+}
+
+/// Duelist's Heritage: "you MAY have target attacking creature gain double
+/// strike" — on an opponent's attack the bot declines to pump their attacker.
+#[test]
+fn duelists_heritage_bot_declines_an_opponents_attacker() {
+    use crabomination::server::bot::optional_trigger_beneficial;
+    let mut g = main_phase();
+    let dh = g.add_card_to_battlefield(0, catalog::duelists_heritage());
+    let theirs = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.battlefield_find_mut(theirs).unwrap().summoning_sick = false;
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.step = TurnStep::DeclareAttackers;
+    g.players[0].wants_ui = true;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: theirs, target: AttackTarget::Player(0) }]))
+        .expect("attack");
+    for _ in 0..8 {
+        if g.pending_decision.is_some() {
+            break;
+        }
+        let _ = g.perform_action(GameAction::PassPriority);
+    }
+    // The target (their only attacker) is picked, then the "may" is asked.
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Target(Target::Permanent(theirs)))).expect("target");
+    for _ in 0..8 {
+        if g.pending_decision.is_some() {
+            break;
+        }
+        let _ = g.perform_action(GameAction::PassPriority);
+    }
+    assert!(g.pending_decision.is_some(), "the may is asked");
+    assert!(!optional_trigger_beneficial(&g, dh, "Give target attacking creature double strike?"));
+}
+
+/// Shrine of the Forsaken Gods: "Spend this mana only to cast colorless
+/// spells" — not on an activated ability.
+#[test]
+fn shrine_of_the_forsaken_gods_mana_is_spells_only() {
+    use crabomination::mana::{SpellKind, SpendRestriction};
+    let r = SpendRestriction::ColorlessSpellsOnly;
+    assert!(r.allows(&SpellKind { colorless: true, ..Default::default() }));
+    assert!(!r.allows(&SpellKind { colorless: true, activating_ability: true, ..Default::default() }));
+}
+
+/// Redirect Lightning: "target spell or ability with a single target" — a
+/// counterspell aimed at a spell has one.
+#[test]
+fn redirect_lightning_can_target_a_counterspell() {
+    let mut g = main_phase();
+    let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    cast(&mut g, bears, None).expect("Bears");
+    let cs = g.add_card_to_hand(1, catalog::counterspell());
+    g.priority.player_with_priority = 1;
+    g.players[1].mana_pool.add(Color::Blue, 2);
+    cast(&mut g, cs, Some(Target::Permanent(bears))).expect("Counterspell");
+    g.priority.player_with_priority = 0;
+    let rl = g.add_card_to_hand(0, catalog::redirect_lightning());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    let r = g.perform_action(GameAction::CastSpell {
+        card_id: rl,
+        target: Some(Target::Permanent(cs)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    });
+    assert!(r.is_ok(), "a counterspell has a single target: {r:?}");
+}
+
+/// Portal to Phyrexia: "It's a Phyrexian in addition to its other types."
+#[test]
+fn portal_to_phyrexia_makes_the_reanimated_creature_phyrexian() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::portal_to_phyrexia());
+    let bear = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(bear).expect("reanimated");
+    assert!(cp.subtypes().creature_types.contains(&crabomination::card::CreatureType::Phyrexian));
+}
+
+/// Scourge of Fleets: "where X is the number of Islands YOU control" — the
+/// opponent's Islands don't count (the `*AtMostYourCount` filters were
+/// counting every seat's permanents).
+#[test]
+fn scourge_of_fleets_counts_only_your_islands() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::island());
+    for _ in 0..3 {
+        g.add_card_to_battlefield(1, catalog::island());
+    }
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let sc = g.add_card_to_battlefield(0, catalog::scourge_of_fleets());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: sc }]);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "toughness 2 > one Island");
+}
+
+/// Cabaretti Courtyard: "sacrifice it. When you do, search" — a land already
+/// gone when the trigger resolves isn't sacrificed, so nothing is fetched.
+#[test]
+fn cabaretti_courtyard_searches_only_if_sacrificed() {
+    let mut g = main_phase();
+    g.add_card_to_library(0, catalog::mountain());
+    let cc = g.add_card_to_battlefield(0, catalog::cabaretti_courtyard());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: cc }]);
+    let mut ev = Vec::new();
+    g.destroy_permanent(cc, false, &mut ev);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 20);
+    assert_eq!(g.players[0].library.len(), 1, "no search");
+}
+
+/// Heliod, Sun-Crowned: "target creature or enchantment you control" — Heliod
+/// itself (a noncreature enchantment at low devotion) can take the counter.
+#[test]
+fn heliod_sun_crowned_can_target_itself() {
+    let mut g = main_phase();
+    let heliod = g.add_card_to_battlefield(0, catalog::heliod_sun_crowned());
+    g.dispatch_triggers_for_events(&[GameEvent::LifeGained { player: 0, amount: 1 }]);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(heliod).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 1);
+}
+
+/// Growing Rites of Itlimoc: "You MAY reveal a creature card" — declinable.
+#[test]
+fn growing_rites_of_itlimoc_pick_is_optional() {
+    let mut g = main_phase();
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(None)]));
+    let gr = g.add_card_to_battlefield(0, catalog::growing_rites_of_itlimoc());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: gr }]);
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.is_empty());
+}
+
+/// Gitaxian Probe: "Look at target player's hand" — you may target yourself.
+#[test]
+fn gitaxian_probe_can_target_yourself() {
+    let mut g = main_phase();
+    g.add_card_to_library(0, catalog::island());
+    let gp = g.add_card_to_hand(0, catalog::gitaxian_probe());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    cast(&mut g, gp, Some(Target::Player(0))).expect("self is a legal target");
+}
+
+/// CR 115.1 — "target opponent" printed over an implicit any-player slot
+/// (`PlayerRef::Target(0)` with no declared filter) let the caster aim it at
+/// themselves; `on_target_opponent` declares the slot (Bribery, Jeska's Will,
+/// … — `scripts/audit_implicit_target_opponent.py`).
+#[test]
+fn cr_115_1_target_opponent_spells_cannot_target_their_caster() {
+    let mut g = main_phase();
+    let br = g.add_card_to_hand(0, catalog::bribery());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    assert!(cast(&mut g, br, Some(Target::Player(0))).is_err(), "not yourself");
+    cast(&mut g, br, Some(Target::Player(1))).expect("an opponent");
+}

@@ -893,7 +893,7 @@ pub fn carpet_of_flowers() -> CardDefinition {
             ),
             effect: Effect::MayDo {
                 description: "Add mana for each Island that opponent controls".into(),
-                body: Box::new(Effect::AddMana {
+                body: Box::new(crate::effect::shortcut::on_target_opponent(Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::AnyOneColor(Value::CountMatching {
                         sel: Box::new(Selector::ControlledBy {
@@ -902,7 +902,7 @@ pub fn carpet_of_flowers() -> CardDefinition {
                         }),
                         filter: R::HasLandType(LandType::Island),
                     }),
-                }),
+                })),
             },
         }],
         ..enchantment("Carpet of Flowers", cost(&[g()]))
