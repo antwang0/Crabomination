@@ -1009,6 +1009,8 @@ pub fn effect_could_add_mana(e: &Effect) -> bool {
         Effect::If { then, else_, .. } => {
             effect_could_add_mana(then) || effect_could_add_mana(else_)
         }
+        // A declared target slot around the mana (Witch Engine's "target opponent").
+        Effect::ApplyToTargets { effect, .. } => effect_could_add_mana(effect),
         _ => false,
     }
 }
