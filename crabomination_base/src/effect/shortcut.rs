@@ -1037,7 +1037,7 @@ pub fn cascade(mv: u32) -> TriggeredAbility {
     }
 }
 
-/// Ripple N (CR 702.20). Wires the "when you cast this spell" trigger whose
+/// Ripple N (CR 702.60). Wires the "when you cast this spell" trigger whose
 /// body is [`Effect::Ripple`] — reveal the top N, free-cast same-named copies,
 /// bottom the rest.
 pub fn ripple(n: u32) -> TriggeredAbility {

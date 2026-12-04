@@ -44868,77 +44868,88 @@ impl GameState {
             ),
 
             Effect::Ripple { n, of_trigger_spell } => {
-                // CR 702.20: reveal the top N cards; cast any with the same
-                // name as the rippling spell for free (from exile, like
-                // Cascade); bottom the rest. A rippled copy re-fires its own
-                // cast trigger, so ripple-of-ripples recurses naturally.
+                // CR 702.60a — you MAY reveal the top N; you may cast any
+                // revealed card with the spell's name for free; the rest go to
+                // the bottom in any order (kept in revealed order). Revealed,
+                // not exiled: the casts come straight from the library.
                 use crate::card::Zone;
-                use crate::effect::{LibraryPosition, ZoneDest};
                 let p = ctx.controller;
                 let src = if *of_trigger_spell { ctx.trigger_source.and_then(|e| e.as_card_id()) } else { ctx.source };
                 let Some(src) = src else { return Ok(()) };
                 let Some(name) = self.find_card_anywhere(src).map(|c| c.definition.name) else {
                     return Ok(());
                 };
-                let count = self.evaluate_value(n, ctx).max(0) as u32;
-                let mut revealed: Vec<crate::card::CardId> = Vec::new();
-                for _ in 0..count {
-                    if self.players[p].library.is_empty() {
-                        break;
-                    }
-                    let cid = self.players[p].library[0].id;
-                    self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-                    revealed.push(cid);
+                let count = (self.evaluate_value(n, ctx).max(0) as usize).min(self.players[p].library.len());
+                if count == 0 {
+                    return Ok(());
                 }
-                // Offer each same-named revealed card for a free cast.
-                for cid in revealed.clone() {
-                    let same_name = self
-                        .exile
-                        .iter()
-                        .find(|c| c.id == cid)
-                        .is_some_and(|c| c.definition.name == name);
-                    if !same_name {
+                let mut cursor = 0;
+                // A headless seat reveals (the copies are free); a prompting
+                // or scripted one is asked.
+                let headless = matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) && !self.seat_prompts(p);
+                let reveal = if headless {
+                    true
+                } else {
+                    let Some(b) = self.ask_seat_bool(
+                        &mut cursor,
+                        p,
+                        format!("Ripple {count}: reveal the top {count} cards of your library?"),
+                        src,
+                        effect,
+                        OptionalKind::FreeUpside,
+                    ) else {
+                        return Ok(());
+                    };
+                    b
+                };
+                if !reveal {
+                    self.clear_answer_log();
+                    return Ok(());
+                }
+                let revealed: Vec<CardId> = self.players[p].library[..count].iter().map(|c| c.id).collect();
+                let copies: Vec<(CardId, String)> = self.players[p].library[..count]
+                    .iter()
+                    .filter(|c| c.definition.name == name)
+                    .map(|c| (c.id, name.to_string()))
+                    .collect();
+                let cast: Vec<CardId> = if copies.is_empty() {
+                    Vec::new()
+                } else {
+                    let all: Vec<CardId> = copies.iter().map(|(id, _)| *id).collect();
+                    let max = all.len() as u32;
+                    let Some(v) = self.ask_seat_cards_logged(
+                        &mut cursor,
+                        p,
+                        "Ripple: cast revealed copies without paying their mana costs?".into(),
+                        src,
+                        copies,
+                        0,
+                        max,
+                        PickValue::Gain,
+                        effect,
+                        all,
+                    ) else {
+                        return Ok(());
+                    };
+                    v
+                };
+                self.clear_answer_log();
+                // The rest first, so a cast copy's own ripple (a later
+                // trigger) never re-reveals this batch.
+                for cid in revealed.iter().copied().filter(|id| !cast.contains(id)) {
+                    if let Some(card) = Self::take_card(&mut self.players[p].library, cid) {
+                        self.players[p].library.push(card);
+                    }
+                }
+                for cid in cast {
+                    if !self.players[p].library.iter().any(|c| c.id == cid) {
                         continue;
                     }
-                    use crate::decision::{Decision, DecisionAnswer};
-                    let card_def = self.find_card_anywhere(cid).map(|c| c.definition.arc());
-                    let Some(card_def) = card_def else { continue };
-                    // Free copies of the spell you just cast are near-strictly
-                    // upside, and the offers chain (a cast between asks can
-                    // recurse into another ripple), so a per-copy suspension
-                    // isn't expressible with the one-shot pending machinery.
-                    // Policy: cast every copy; scripted deciders keep control.
-                    let cast = match self.decider.kind() {
-                        crate::decision::DeciderKind::Auto => true,
-                        _ => matches!(
-                            self.decider.decide(&Decision::OptionalTrigger {
-                                source: src,
-                                description:
-                                    "Ripple: cast the revealed copy without paying its mana cost?"
-                                        .to_string(),
-                                kind: OptionalKind::CastFree,
-                            }),
-                            DecisionAnswer::Bool(true)
-                        ),
-                    };
-                    if cast {
-                        let auto_target =
-                            self.auto_target_for_effect_avoiding(&card_def.effect, p, Some(cid));
-                        let cast_events =
-                            self.cast_card_for_free(p, cid, Zone::Exile, auto_target, vec![], None, None, false)?;
-                        events.extend(cast_events);
-                    }
-                }
-                // Bottom whatever's still in exile (didn't get cast).
-                for cid in revealed {
-                    if self.exile.iter().any(|c| c.id == cid) {
-                        self.move_card_to(
-                            cid,
-                            &ZoneDest::Library { who: PlayerRef::Seat(p), pos: LibraryPosition::Bottom },
-                            ctx,
-                            events,
-                        );
-                    }
+                    let Some(card_def) = self.find_card_anywhere(cid).map(|c| c.definition.arc()) else { continue };
+                    let auto_target = self.auto_target_for_effect_avoiding(&card_def.effect, p, Some(cid));
+                    let cast_events =
+                        self.cast_card_for_free(p, cid, Zone::Library, auto_target, vec![], None, None, false)?;
+                    events.extend(cast_events);
                 }
                 Ok(())
             }

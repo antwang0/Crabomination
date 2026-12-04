@@ -8168,7 +8168,7 @@ pub fn resize() -> CardDefinition {
     }
 }
 
-// ── Ripple (Coldsnap, CR 702.20) ────────────────────────────────────────────
+// ── Ripple (Coldsnap, CR 702.60) ────────────────────────────────────────────
 // `shortcut::ripple(n)` wires the "when you cast this spell" trigger that
 // reveals the top N, free-casts same-named copies, and bottoms the rest.
 

@@ -4317,3 +4317,46 @@ fn combat_research_buffs_only_a_legendary_creature() {
     assert_eq!((kp.power, kp.toughness), (3, 2), "Kotis 2/1 gets +1/+1");
     assert_eq!((bp.power, bp.toughness), (2, 2), "the Bear doesn't");
 }
+
+/// CR 702.60a — ripple is a "may reveal": declined, the library is untouched
+/// and no copy is cast.
+#[test]
+fn thrumming_stone_ripple_reveal_can_be_declined() {
+    let mut g = pod(2);
+    flood(&mut g);
+    ready(&mut g, 0, catalog::thrumming_stone());
+    g.players[0].library.clear();
+    let copy = g.add_card_to_library(0, catalog::gruesome_fate());
+    let other = g.add_card_to_library(0, catalog::grizzly_bears());
+    let before: Vec<CardId> = g.players[0].library.iter().map(|c| c.id).collect();
+    let fate = g.add_card_to_hand(0, catalog::gruesome_fate());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    cast(&mut g, fate, None);
+    let after: Vec<CardId> = g.players[0].library.iter().map(|c| c.id).collect();
+    assert_eq!(after, before, "nothing revealed, nothing moved");
+    assert!(after.contains(&copy) && after.contains(&other));
+}
+
+/// CR 702.60a — revealed, not exiled: the copy is cast from the library and
+/// the rest go to the bottom; exile stays empty.
+#[test]
+fn thrumming_stone_ripple_reveals_in_place() {
+    let mut g = pod(2);
+    flood(&mut g);
+    ready(&mut g, 0, catalog::thrumming_stone());
+    g.players[0].library.clear();
+    let bear = g.add_card_to_library(0, catalog::grizzly_bears());
+    let copy = g.add_card_to_library(0, catalog::gruesome_fate());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let fate = g.add_card_to_hand(0, catalog::gruesome_fate());
+    cast(&mut g, fate, None);
+    assert!(g.exile.is_empty(), "ripple reveals; it never exiles");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == copy), "the copy was cast and resolved");
+    let lib: Vec<CardId> = g.players[0].library.iter().map(|c| c.id).collect();
+    assert_eq!(lib.len(), 4);
+    // [Bears, Fate, Island ×3]: the Bears and two Islands go under the third
+    // (the cast copy's own ripple then finds no Fate and keeps the order).
+    assert_eq!(lib[1], bear, "the revealed Bears went to the bottom, in revealed order");
+}
