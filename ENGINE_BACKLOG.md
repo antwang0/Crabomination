@@ -697,7 +697,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 2051-2450 (`modern_decks` thirty-third)
 
-2051-2450 done (INCOMPLETE_CARDS tables); 2451-2650 being read now; pick 2651+ for a parallel run.
+2051-2650 done (INCOMPLETE_CARDS tables); pick 2651+ next.
 
 ## The Commander NEXT's lines as `modern_decks` (thirty-third run) found them (moved verbatim, 2026-12-04)
 
@@ -749,6 +749,8 @@ ranking recipe is under the 1051-1850 claim below). The brief: the thirty-second
   Moment, Aminatou's Augury, Bonny Pall); Equipment triggers without `triggers_on_equipment` (four this run — a
   `structural_audit` row over `EquipBonus.triggered_abilities` whose oracle says "equipped creature" and whose
   effect reads `You` would catch them).
+- ✅ Band 2451-2650: **Class: "Partner with" without its ETB search** (nine cards; CR 702.124c) — the gate is
+  `structural_audit::every_partner_with_card_carries_its_search_trigger`. Azami, Time Sieve, Amphibian Downpour.
 - Gates (this run): `--bench` 193,642 / 27.64 / 605.1 / 0 stalls — workload byte-identical at `ee359be0c` and again at
   the closing tip (348 games/s vs 347, noise), determinism ok; pods seed 30630 × 2..8 × 400 (2,800 games, mid-run) and
   30640 × 2..8 × 1,000 (7,000 games, closing tip): 0 panics, 0 stalls, 6 undecided (3 draws, 3 board caps, 0.06 %);
