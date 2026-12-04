@@ -541,6 +541,29 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 1851-2050 (2026-12-04, `modern_decks` thirty-third)
+
+Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Bleachbone / Riverpyre / Wastewood Verge | the two colors swapped (gated color free) | `{T}: Add` the first color always |
+| Brave the Elements | every creature you control | white creatures you control |
+| Sheltered by Ghosts | ward {1} | ward {2} |
+| Warden of the Grove | endure X counted +1/+1 counters | every counter on it |
+| Kambal, Profiteering Mayor | one copy per batch | a copy of each token in the batch |
+| Siege-Gang Commander | couldn't sacrifice itself | "Sacrifice a Goblin" incl. itself |
+| Archmage's Charm | you draw two | target player draws two |
+| Flare of Duplication | copied any spell, no new targets | instant or sorcery spell; may choose new targets |
+| Another Round | blinked every creature you control | any number (bot default: your own nontokens) |
+| Blade of the Bloodchief, Two-Handed Axe | a trigger granted to the host | the Equipment's own (CR 603.3a) |
+| Treasure Chest (20) | an artifact always to the battlefield | "you may"; else hand |
+| Breena, the Demagogue | life check at trigger time only | intervening if, rechecked (CR 603.4) |
+| ~110 "target opponent" cards (Hunted cycle, Mind Funeral, Head Games, Sorin Markov −3, …) | could target their caster | `on_target_opponent` |
+
+Residue (🟡): **Mycosynth Lattice** — only permanents turn colorless; spells and cards in other zones keep their
+colors (`off_battlefield_colors` ignores it; needs a global static like `ChosenColorEverywhere`).
+
 ## Rulings pass over pod seat ranks 1651-1850 (2026-12-04, `modern_decks` thirty-second)
 
 Four read-only agents, 195 cards (~1 real bug per 12). Fixed (tests in `modern::rulings_pass`):
