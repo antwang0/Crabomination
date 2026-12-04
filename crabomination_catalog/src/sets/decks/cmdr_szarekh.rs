@@ -111,6 +111,7 @@ pub fn szarekh_the_silent_king() -> CardDefinition {
     legendary(CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(3),
             filter: artifact_creature_req().or(vehicle_req()),
             otherwise: None,

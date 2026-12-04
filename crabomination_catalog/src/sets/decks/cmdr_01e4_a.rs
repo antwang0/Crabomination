@@ -2460,6 +2460,7 @@ pub fn blitz_leech() -> CardDefinition {
 pub fn ravenous_gigamole() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(3),
             filter: R::Creature,
             otherwise: Some(Box::new(Effect::AddCounter {
@@ -3505,7 +3506,7 @@ pub fn scout_the_borders() -> CardDefinition {
         "Scout the Borders",
         cost(&[generic(2), g()]),
         CardType::Sorcery,
-        Effect::MillThenToHand { amount: Value::Const(5), filter: R::Creature.or(R::Land), otherwise: None },
+        Effect::MillThenToHand { optional: true, amount: Value::Const(5), filter: R::Creature.or(R::Land), otherwise: None },
     )
 }
 

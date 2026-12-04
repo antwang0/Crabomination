@@ -510,7 +510,7 @@ pub fn rapid_rescue() -> CardDefinition {
         cost(&[g()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::MillThenToHand { amount: Value::Const(2), filter: R::PermanentCard, otherwise: None },
+            Effect::MillThenToHand { optional: true, amount: Value::Const(2), filter: R::PermanentCard, otherwise: None },
             Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
         ]),
     )

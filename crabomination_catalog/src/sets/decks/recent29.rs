@@ -34,6 +34,7 @@ pub fn ainok_wayfarer() -> CardDefinition {
         // MILLS three and retrieves from among them, which is not what a
         // look-then-bin does to "cards put into your graveyard this turn".
         triggered_abilities: vec![etb(Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(3),
             filter: SelectionRequirement::Land,
             otherwise: Some(Box::new(Effect::AddCounter {

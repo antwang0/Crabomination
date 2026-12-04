@@ -5467,6 +5467,7 @@ pub fn town_greeter() -> CardDefinition {
         // — the pick is on `LastMoved`.
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::MillThenToHand {
+            optional: true,
                 amount: Value::Const(4),
                 filter: SelectionRequirement::Land,
                 otherwise: None,

@@ -60,6 +60,7 @@ pub fn fallaji_archaeologist() -> CardDefinition {
         power: 0,
         toughness: 3,
         triggered_abilities: vec![etb(Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(3),
             filter: SelectionRequirement::Noncreature.and(SelectionRequirement::Nonland),
             otherwise: Some(Box::new(Effect::AddCounter {

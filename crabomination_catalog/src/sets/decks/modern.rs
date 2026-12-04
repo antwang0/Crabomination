@@ -19889,6 +19889,7 @@ pub fn grisly_salvage() -> CardDefinition {
         cost: cost(&[b(), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(5),
             filter: SelectionRequirement::Creature.or(SelectionRequirement::Land),
             otherwise: None,

@@ -166,6 +166,7 @@ pub fn trackers_instincts() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Flashback(cost(&[generic(2), u()]))],
         effect: Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(4),
             filter: SelectionRequirement::Creature,
             otherwise: None,

@@ -141,6 +141,7 @@ pub fn beguiler_of_wills() -> CardDefinition {
 pub fn blanchwood_prowler() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(3),
             filter: R::Land,
             otherwise: Some(Box::new(Effect::AddCounter {

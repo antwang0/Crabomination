@@ -1059,6 +1059,30 @@ fn grisly_salvage_keeps_the_best_milled_card_for_a_commander_seat() {
     assert_eq!(hand, ["Craw Wurm"]);
 }
 
+/// Grisly Salvage — "you **may** put a creature or land card …": an asked seat
+/// can take none (the ask's min is 0); every milled card stays in the yard.
+#[test]
+fn grisly_salvage_pick_can_be_declined() {
+    let mut g = two_player_game();
+    g.add_card_to_library(0, catalog::forest());
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let id = g.add_card_to_hand(0, catalog::grisly_salvage());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![])]));
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.is_empty(), "declined");
+    assert_eq!(g.players[0].graveyard.len(), 6, "five milled + the Salvage");
+    if let crabomination::decision::DeciderKind::Scripted { asked, .. } = g.decider.kind() {
+        assert!(asked.iter().any(|d| matches!(d, crabomination::decision::Decision::ChooseCards { min: 0, .. })));
+    }
+}
+
 /// Thought Erasure: discard a nonland card + surveil 1.
 #[test]
 fn thought_erasure_strips_nonland_and_surveils() {

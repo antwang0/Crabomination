@@ -179,6 +179,7 @@ pub fn patient_naturalist() -> CardDefinition {
         power: 2,
         toughness: 3,
         triggered_abilities: vec![etb(Effect::MillThenToHand {
+            optional: false,
             amount: Value::Const(3),
             filter: SelectionRequirement::Land,
             otherwise: Some(Box::new(crate::effect::shortcut::mint_treasures(1))),

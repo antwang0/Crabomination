@@ -894,7 +894,7 @@ pub fn midnight_tilling() -> CardDefinition {
         "Midnight Tilling",
         cost(&[generic(1), g()]),
         CardType::Instant,
-        Effect::MillThenToHand { amount: Value::Const(4), filter: R::PermanentCard, otherwise: None },
+        Effect::MillThenToHand { optional: true, amount: Value::Const(4), filter: R::PermanentCard, otherwise: None },
     )
 }
 

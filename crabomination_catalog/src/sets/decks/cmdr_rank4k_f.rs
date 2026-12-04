@@ -601,6 +601,7 @@ pub fn seed_of_hope() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::MillThenToHand {
+            optional: true,
                 amount: Value::Const(2),
                 filter: R::PermanentCard,
                 otherwise: None,
@@ -621,6 +622,7 @@ pub fn wasteful_harvest() -> CardDefinition {
         cost(&[generic(2), g()]),
         CardType::Instant,
         Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(5),
             filter: R::PermanentCard,
             otherwise: None,

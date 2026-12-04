@@ -337,6 +337,7 @@ pub fn rick_jones_destined_sidekick() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             tap_cost: true,
             effect: Effect::MillThenToHand {
+            optional: true,
                 amount: Value::Const(4),
                 filter: R::HasCreatureType(CreatureType::Hero).or(R::HasCardType(CardType::Enchantment)),
                 otherwise: None,
