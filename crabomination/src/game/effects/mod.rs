@@ -37117,24 +37117,55 @@ impl GameState {
             }
 
             Effect::EachPlayerKeepsTotalPowerAtMost { max } => {
+                // "Each player chooses any number of creatures they control
+                // with total power N or less": each seat's pick, APNAP; an
+                // over-budget answer (or a headless seat) keeps the greedy set,
+                // the biggest that fit.
                 let mut doomed: Vec<(CardId, usize)> = Vec::new();
-                for p in self.living_seats().collect::<Vec<_>>() {
+                let mut cursor = 0;
+                let source = ctx.source.unwrap_or(CardId(0));
+                for p in self.apnap_sort(self.living_seats().collect()) {
                     let mut mine: Vec<(CardId, i32)> = self
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == p && self.computed_is_creature(c))
                         .map(|c| (c.id, self.effective_power_on(c).max(0)))
                         .collect();
+                    if mine.is_empty() {
+                        continue;
+                    }
                     mine.sort_by_key(|&(id, pw)| (std::cmp::Reverse(pw), id));
                     let mut total = 0i32;
-                    for (id, pw) in mine {
+                    let mut greedy = Vec::new();
+                    for &(id, pw) in &mine {
                         if total + pw <= *max as i32 {
                             total += pw;
-                        } else {
-                            doomed.push((id, p));
+                            greedy.push(id);
                         }
                     }
+                    let candidates: Vec<(CardId, String)> = mine
+                        .iter()
+                        .filter_map(|(id, _)| self.battlefield_find(*id).map(|c| (*id, c.definition.name.to_string())))
+                        .collect();
+                    let Some(picked) = self.ask_seat_cards_logged(
+                        &mut cursor,
+                        p,
+                        format!("Choose creatures with total power {max} or less to keep"),
+                        source,
+                        candidates,
+                        0,
+                        mine.len() as u32,
+                        PickValue::Gain,
+                        effect,
+                        greedy.clone(),
+                    ) else {
+                        return Ok(());
+                    };
+                    let power = |id: &CardId| mine.iter().find(|(c, _)| c == id).map_or(0, |(_, pw)| *pw);
+                    let keep = if picked.iter().map(power).sum::<i32>() <= *max as i32 { picked } else { greedy };
+                    doomed.extend(mine.iter().filter(|(id, _)| !keep.contains(id)).map(|(id, _)| (*id, p)));
                 }
+                self.clear_answer_log();
                 for (id, p) in doomed {
                     self.sacrifice_one(id, p, events);
                 }
