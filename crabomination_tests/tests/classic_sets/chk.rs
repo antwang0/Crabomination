@@ -542,7 +542,7 @@ mod gaps1 {
     fn azami_taps_wizards_for_cards() {
         let mut g = main_phase();
         let azami = g.add_card_to_battlefield(0, catalog::azami_lady_of_scrolls());
-        let wizard = g.add_card_to_battlefield(0, catalog::azami_lady_of_scrolls());
+        let wizard = g.add_card_to_battlefield(0, catalog::prodigal_sorcerer());
         g.clear_sickness(wizard);
         g.add_card_to_library(0, catalog::forest());
         let before = g.players[0].hand.len();
@@ -553,7 +553,9 @@ mod gaps1 {
         .expect("draw");
         drain_stack(&mut g);
         assert_eq!(g.players[0].hand.len(), before + 1);
-        assert!(g.battlefield_find(wizard).unwrap().tapped);
+        // "Tap an untapped Wizard you control" — the payer picks; Azami counts.
+        let tapped = [azami, wizard].iter().filter(|id| g.battlefield_find(**id).unwrap().tapped).count();
+        assert_eq!(tapped, 1, "exactly one Wizard paid");
     }
 
     /// Night of Souls' Betrayal shrinks the whole board.

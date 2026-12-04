@@ -168,9 +168,12 @@ pub fn all_of_history_all_at_once() -> CardDefinition {
 pub fn amy_pond() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Rory Williams".into()), Keyword::DoctorsCompanion],
-        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Rory Williams"), on_combat_damage_to_player(Effect::RemoveTimeCountersFromSuspended {
+        triggered_abilities: vec![on_combat_damage_to_player(Effect::RemoveTimeCountersFromSuspended {
             amount: Value::TriggerEventAmount,
-        })],
+        }),
+        // CR 702.124c — the "Partner with" ETB search.
+        crate::effect::shortcut::partner_with_search("Rory Williams"),
+        ],
         ..companion(creature("Amy Pond", cost(&[generic(2), r()]), vec![CreatureType::Human], 2, 2))
     }
 }
@@ -601,14 +604,17 @@ pub fn regenerations_restored() -> CardDefinition {
 pub fn rory_williams() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Amy Pond".into()), Keyword::FirstStrike, Keyword::Lifelink],
-        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Amy Pond"), TriggeredAbility {
+        triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
                 .with_filter(Predicate::Not(Box::new(Predicate::CastSpellFromExile))),
             effect: Effect::Seq(vec![
                 Effect::GrantSuspend { what: Selector::This, time_counters: 3 },
                 investigate(1),
             ]),
-        }],
+        },
+        // CR 702.124c — the "Partner with" ETB search.
+        crate::effect::shortcut::partner_with_search("Amy Pond"),
+        ],
         ..legend(creature(
             "Rory Williams",
             cost(&[w(), u()]),

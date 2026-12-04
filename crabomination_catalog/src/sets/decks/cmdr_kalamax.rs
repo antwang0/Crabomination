@@ -235,7 +235,7 @@ pub fn pako_arcane_retriever() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::PartnerWith("Haldan, Avid Arcanist".into()), Keyword::Haste],
-        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Haldan, Avid Arcanist"), on_attack(Effect::Seq(vec![
+        triggered_abilities: vec![on_attack(Effect::Seq(vec![
             Effect::ExileLinked { what: Selector::TopOfLibrary { who: PlayerRef::EachPlayer, count: Value::ONE } },
             Effect::AddCounter { what: exiled(R::Any), kind: CounterType::Fetch, amount: Value::ONE },
             Effect::GrantMayPlay {
@@ -251,7 +251,10 @@ pub fn pako_arcane_retriever() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::CountOf(Box::new(exiled(R::Not(Box::new(R::Creature))))),
             },
-        ]))],
+        ])),
+        // CR 702.124c — the "Partner with" ETB search.
+        crate::effect::shortcut::partner_with_search("Haldan, Avid Arcanist"),
+        ],
         ..creature(
             "Pako, Arcane Retriever",
             cost(&[generic(3), r(), g()]),
