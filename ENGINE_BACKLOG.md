@@ -711,15 +711,23 @@ No rulings band this run: the leads the thirty-second..fourth NEXTs carried, rea
   Comet Storm (`CapTargetsAt` 1 + kicks), Nerd Rage (`StaticEffect::HostControllerNoMaximumHandSize`), Eldrazi
   Temple (`SpendRestriction::ColorlessTypeSpellOrItsAbility`; `ability_spend_kind` now carries colorlessness), Birgi
   (`StaticEffect::YourCreaturesBoastTwice`; `GameState::activations_per_turn_cap` is the one cap the gate and the view
-  read), Another Chance / Michelangelo, Improviser / Divine Gambit (`MoveChosen` — the printed pick).
+  read), Another Chance / Michelangelo, Improviser / Divine Gambit (`MoveChosen` — the printed pick), The Eternal
+  Wanderer (`StaticEffect::SelfAttackerCap`; −4's `you_choose` keeper pick — the resolver keeps an opponent's
+  cheapest; `attacker_cap_at_planeswalker` is the one per-walker cap the gate and the pod fitter read), Syr Vondam
+  (exile heard), The Jolly Balloon Man (additive red, layer 5 — not copiable).
+- 📐 **The non-death exit shape** (Reyhan, Syr Vondam): another creature's exit is `CreatureLeavesBattlefieldNotDying`
+  + a destination requirement (`R::InExile` / `R::InCommandZone`); the card's *own* exit must be
+  `PermanentLeavesBattlefield` + `SelfSource` — only that kind's LKI walk fires a gone source off its snapshot
+  (`YourControl` / `SelfSource` on `CreatureLeavesBattlefieldNotDying` never see the leaver itself). Census of "dies or
+  is put into exile" / "put into exile from the battlefield": the rest already right (God-Eternals' `CardExiled`,
+  the Szarekh helpers).
 - Read, kept: **Pyroblast / Hydroblast** — "if it's blue" on resolution vs a blue-only target filter differs only in
   what may be *targeted* (any spell / permanent); widening it hands the bot a dead target, so it stays. **Norn's
   Annex** — a {W/P} tax needs `attack_tax_for` to sum a `ManaCost`, not a generic `u32` shared with the bot picker.
   **Riveteers Confluence** — the tapped entry needs `PutFromZonesPending` to carry `tapped` across its suspend. Cut a
   Deal (an opponent who can't draw) and Expressive Iteration / Helm of the Host (already right) closed.
-- OPEN, unchanged: Jolly Balloon Man (additive copy color), Slaughter the Strong (chosen keep-set), Exploration
-  Broodship, Syr Vondam (no exile event), Animation Module (counter kind), ripple's optional reveal, The Last Agni
-  Kai, The Eternal Wanderer.
+- OPEN, unchanged: Slaughter the Strong (chosen keep-set), Exploration Broodship, Animation Module (counter kind),
+  ripple's optional reveal, The Last Agni Kai, Emrakul the World Anew, Norn's Annex, Riveteers Confluence.
 - Gates: GATES_PLACEHOLDER
 
 ## The Commander NEXT's lines as `modern_decks` (thirty-fifth run) found them (moved verbatim, 2026-12-04)
