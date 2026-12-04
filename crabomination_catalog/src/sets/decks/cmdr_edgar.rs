@@ -1358,6 +1358,7 @@ pub fn chronicle_of_victory() -> CardDefinition {
                 effect: StaticEffect::GrantKeywordToChosenType {
                     keyword: Keyword::FirstStrike,
                     opponents: false,
+                    all_players: false,
                 },
             },
             StaticAbility {
@@ -1365,6 +1366,7 @@ pub fn chronicle_of_victory() -> CardDefinition {
                 effect: StaticEffect::GrantKeywordToChosenType {
                     keyword: Keyword::Trample,
                     opponents: false,
+                    all_players: false,
                 },
             },
         ],

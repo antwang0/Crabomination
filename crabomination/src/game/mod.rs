@@ -16568,23 +16568,26 @@ impl GameState {
                     continue;
                 }
                 for sa in &card.definition.static_abilities {
-                    let crate::effect::StaticEffect::GrantKeywordToChosenType { keyword, opponents } =
+                    let crate::effect::StaticEffect::GrantKeywordToChosenType { keyword, opponents, all_players } =
                         &sa.effect
                     else {
                         continue;
                     };
                     let Some(ct) = card.chosen_creature_type else { continue };
-                    let seats: Vec<usize> = if *opponents {
-                        self.opponents_of(card.controller)
+                    // `None` is every controller (`all_players`).
+                    let seats: Vec<Option<usize>> = if *all_players {
+                        vec![None]
+                    } else if *opponents {
+                        self.opponents_of(card.controller).into_iter().map(Some).collect()
                     } else {
-                        vec![card.controller]
+                        vec![Some(card.controller)]
                     };
                     for seat in seats {
                         all_effects.push(ContinuousEffect {
                             timestamp: card.object_timestamp(),
                             source: card.id,
                             affected: AffectedPermanents::AllWithCreatureType {
-                                controller: Some(seat),
+                                controller: seat,
                                 creature_type: ct,
                                 exclude_source: false,
                             },

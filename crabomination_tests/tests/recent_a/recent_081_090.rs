@@ -828,6 +828,19 @@ mod recent85 {
             .keywords().contains(&Keyword::Fear), "chosen-type Bear has fear");
     }
 
+    /// "Creatures of the chosen type have fear / shroud" — every player's, not
+    /// only the controller's (an opponent's Bear gets it too).
+    #[test]
+    fn chosen_type_keyword_reaches_every_players_creatures() {
+        for (def, kw) in [(catalog::cover_of_darkness(), Keyword::Fear), (catalog::steely_resolve(), Keyword::Shroud)] {
+            let mut g = two_player_game();
+            let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            let e = g.add_card_to_battlefield(0, def);
+            enter_choosing(&mut g, e, CreatureType::Bear);
+            assert!(g.computed_permanent(theirs).unwrap().keywords().contains(&kw), "{kw:?} on the opponent's Bear");
+        }
+    }
+
     /// CR 702.36 — Fear granted by Cover of Darkness restricts blockers through the
     /// computed-keyword combat path (a green blocker can't block; an artifact can).
     #[test]

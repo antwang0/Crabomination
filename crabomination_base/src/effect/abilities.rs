@@ -3092,12 +3092,16 @@ pub enum StaticEffect {
     /// grant keyed to the source permanent's `chosen_creature_type` (set at ETB
     /// via `Effect::NameCreatureType`). Sibling of `AnthemForChosenType`,
     /// emitting a layer-6 `AddKeyword` over the controller's matching creatures.
-    /// Steely Resolve (shroud), Kindred Boon (indestructible). `opponents: true`
-    /// applies to each opponent's matching creatures instead.
+    /// Edgar's first strike / trample. `opponents: true` applies to each
+    /// opponent's matching creatures instead; `all_players: true` to every
+    /// player's ("Creatures of the chosen type have …" — Steely Resolve, Cover
+    /// of Darkness).
     GrantKeywordToChosenType {
         keyword: crate::card::Keyword,
         #[serde(default)]
         opponents: bool,
+        #[serde(default)]
+        all_players: bool,
     },
     /// "Creature spells you cast of the chosen type cost {amount} less" — a
     /// generic-only cost reduction keyed to the source permanent's
