@@ -3294,6 +3294,22 @@ fn cyberdrive_awakener_animates_your_noncreature_artifacts() {
     );
 }
 
+/// CR 613.8 — the Awakener's "other artifact creatures you control have
+/// flying" (layer 6) sees the creature type its own trigger added in layer 4,
+/// so the animated Sol Ring flies.
+#[test]
+fn cyberdrive_awakener_anthem_reaches_what_it_animated() {
+    let mut g = two_player_game();
+    let ring = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let awakener = g.add_card_to_battlefield(0, catalog::cyberdrive_awakener());
+    g.fire_self_etb_triggers(awakener, 0);
+    drain_stack(&mut g);
+    assert!(
+        g.computed_permanent(ring).is_some_and(|c| c.keywords().contains(&crabomination::card::Keyword::Flying)),
+        "the animated Sol Ring is an artifact creature, so it has flying",
+    );
+}
+
 // ── Descent into Avernus — symmetric, and it grows ─────────────────────────
 
 /// "Put two descent counters on this. **Then** each player creates X Treasure
