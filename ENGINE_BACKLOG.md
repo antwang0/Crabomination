@@ -699,10 +699,27 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Being read now; pick 2251+ for a parallel run.
 
-## CLAIMED 2026-12-04 — rulings band seat ranks 1851-2050 (`modern_decks` thirty-third)
+## FIXED/OPEN 2026-12-04 (Commander run, `modern_decks` thirty-third) — rulings band 1851-2050, the target-opponent ratchet
 
-Being read by read-only agents now; fixes land under the thirty-third's section. Pick 2051+ for a parallel run. Ranking
-as below (rank 1846 is Sublime Epiphany, 1851 Awakening Zone).
+Four read-only agents over seat ranks 1851-2050 (200 cards; ~1 real bug per 14). Card table: INCOMPLETE_CARDS "ranks
+1851-2050"; tests `modern::rulings_pass` (the 1851-2050 block). **Next band: 2051+** (rank 1851 is Awakening Zone; the
+ranking recipe is under the 1051-1850 claim below). The brief: the thirty-second's, plus the classes its NEXT listed.
+- ✅ **Class: verge lands with their colors swapped** — Bleachbone, Riverpyre, Wastewood tapped for the *gated* color
+  unconditionally. Checked all ten `verge_land` calls against the oracle cache (a one-liner; seven were right).
+- ✅ **Class: "target opponent" over an implicit any-player slot — 134 → 20 total, 79 → 12 seated.** `scripts/wrap.py`-
+  style pass (scratch): for each audit row whose oracle has exactly one "target", wrap the outermost `Effect::…`
+  holding `Target(0)` in `on_target_opponent` (~110 cards: the Hunted cycle, Mind Funeral, Head Games, Tendrils of
+  Despair, Sorin Markov's −3, Ob Nixilis / Garruk −8 emblems, …). The audit now accepts a helper named
+  `target_opponent()` (Gonti's deck file) and `Player.and(ControlledByOpponent)` (Balor, Bulwark, Gerrard) — five
+  false positives. Harmless Offering's slot 1 is declared by hand. Left: multi-slot / modal bodies (Sakashima's Will,
+  Keen Duelist, Sting, Rush of Dread's spree modes, Stiltzkin, Iroh, Jon Irenicus, Reap, Elspeth's Nightmare, Zedruu,
+  Dubious Delicacy, Bill Ferny) — hand edits. Keeper of the Flame is a
+  false positive (its `keeper` helper wraps `TargetPlayerThen`).
+- ✅ Engine: a `ChooseSomeAmong` whose pick is blinked (`ExileAndReturnToOwner { SeparatedPile }`) is a gain pick, and
+  its bot default skips tokens and creatures the chooser doesn't own (Another Round).
+- ✅ Equipment's own triggers: Blade of the Bloodchief, Two-Handed Axe (`triggers_on_equipment` + `AttachedTo`).
+  💡 A `structural_audit` row could catch "Whenever equipped creature …" bodies granted to the host — not written.
+- OPEN: Mycosynth Lattice off-battlefield colorlessness (INCOMPLETE_CARDS).
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1850 (`modern_decks` thirty-second) — DONE
 
