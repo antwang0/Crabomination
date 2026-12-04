@@ -28,7 +28,9 @@ fn pick_is_gain(e: &Effect) -> bool {
         | Effect::CopyCardsAndCastFreeUpTo { .. }
         | Effect::CopyCardsAndCastFreeTotalMv { .. }
         | Effect::CastImmediateForLife { .. }
-        | Effect::CastImmediateAnyManaType { .. } => true,
+        | Effect::CastImmediateAnyManaType { .. }
+        // "Exile any number of creatures you control, then return them" (Another Round).
+        | Effect::ExileAndReturnToOwner { what: Selector::SeparatedPile { chosen: true } } => true,
         // The pick is the model the rest copy (Sakashima's Will): the best one.
         Effect::BecomeCopyOfFor { source: Selector::SeparatedPile { chosen: true }, .. } => true,
         // The pick deals the damage (Crush Underfoot's Giant): the biggest one.
@@ -188,6 +190,13 @@ impl GameState {
         if up_to {
             default.retain(|id| {
                 self.battlefield_find(*id).is_none_or(|c| self.same_team(c.controller, seat) == gain)
+            });
+        }
+        // A blink's default skips tokens (they'd cease to exist) and what the
+        // chooser doesn't own (it'd return to its owner).
+        if matches!(chosen, Effect::ExileAndReturnToOwner { .. }) {
+            default.retain(|id| {
+                self.battlefield_find(*id).is_none_or(|c| !c.is_token && c.owner == seat)
             });
         }
         default.truncate(n);
