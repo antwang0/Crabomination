@@ -280,7 +280,7 @@ pub fn ulvenwald_tracker() -> CardDefinition {
                 },
                 defender: Selector::TargetFiltered {
                     slot: 1,
-                    filter: R::Creature.and(R::OtherThanSource),
+                    filter: R::Creature.and(R::OtherThanTargetSlot(0)), // "another target creature"
                 },
             },
             ..Default::default()

@@ -1079,7 +1079,11 @@ pub fn nerd_rage() -> CardDefinition {
             etb(draw(Value::Const(2))),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource).with_filter(
-                    Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::You), Value::Const(10)),
+                    // "you" is the creature's controller (the granted ability's).
+                    Predicate::ValueAtLeast(
+                        Value::HandSizeOf(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                        Value::Const(10),
+                    ),
                 ),
                 effect: Effect::PumpPT {
                     what: Selector::AttachedTo(Box::new(Selector::This)),

@@ -819,7 +819,9 @@ pub fn impatience() -> CardDefinition {
 pub fn repercussion() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::AnyPlayer),
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::AnyPlayer).with_filter(
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: crate::card::SelectionRequirement::Creature },
+            ),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
                 amount: Value::TriggerEventAmount,

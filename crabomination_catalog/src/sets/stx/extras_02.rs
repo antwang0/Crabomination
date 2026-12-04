@@ -377,12 +377,8 @@ pub fn inspired_idea() -> CardDefinition {
 
 /// Resurgent Belief — {3}{W} Sorcery.
 ///
-/// "Return all enchantment cards from your graveyard to the battlefield.
-/// / Flashback—{4}{W}, exile a card from your graveyard."
-///
-/// Mass `Move(all enchantment cards from your graveyard → battlefield)`.
-/// The Flashback's "exile a card from your graveyard" additional cost is
-/// wired via the name-keyed flashback rider (`flashback_additional_costs`).
+/// "Return all enchantment cards from your graveyard to the battlefield."
+/// No mana cost; Suspend 2—{1}{W} is the only way to cast it.
 pub fn resurgent_belief() -> CardDefinition {
     CardDefinition {
         name: "Resurgent Belief",
@@ -407,29 +403,6 @@ pub fn resurgent_belief() -> CardDefinition {
                 tapped: false,
             },
         },
-        alternative_cost: Some(crate::card::AlternativeCost {
-            awaken: false,
-            mana_cost: cost(&[generic(4), w()]),
-            life_cost: 0,
-            exile_filter: None,
-            evoke_sacrifice: false,
-            not_your_turn_only: false,
-            target_filter: None,
-            condition: None,
-            exile_from_graveyard_count: 0,
-            return_to_hand: None,
-            sacrifice_permanents: None,
-            effect_override: None,
-            dash: false,
-            blitz: false,
-            flash: false,
-            marks_kicked: false,
-            emerge: None,
-            impending: 0,
-            offering: None,
-            warp: false,
-            ..Default::default()
-        }),
         ..Default::default()
     }
 }

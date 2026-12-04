@@ -1508,3 +1508,115 @@ fn time_sieve_counts_itself_among_the_five() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(ts).is_none());
 }
+
+// ── The rulings pass over pod seat ranks 2651-3050 ──────────────────────────
+
+/// Field of the Dead: "This land enters tapped" — the land, not its Zombies.
+#[test]
+fn field_of_the_dead_enters_tapped_and_its_zombies_do_not() {
+    let mut g = main_phase();
+    for land in [catalog::plains(), catalog::island(), catalog::swamp(), catalog::mountain(), catalog::forest(), catalog::seat_of_the_synod()] {
+        g.add_card_to_battlefield(0, land);
+    }
+    let field = g.add_card_to_hand(0, catalog::field_of_the_dead());
+    g.perform_action(GameAction::PlayLand(field)).expect("play Field");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(field).unwrap().tapped, "the land enters tapped");
+    let zombie = g.battlefield.iter().find(|c| c.definition.name == "Zombie").expect("seven names → a Zombie");
+    assert!(!zombie.tapped, "the token doesn't");
+}
+
+/// Repercussion: "Whenever a creature is dealt damage" — a planeswalker isn't.
+#[test]
+fn repercussion_ignores_damage_to_planeswalkers() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::repercussion());
+    let jace = g.add_card_to_battlefield(1, catalog::jace_beleren());
+    let shock = g.add_card_to_hand(0, catalog::shock());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    let life = g.players[1].life;
+    cast(&mut g, shock, Some(Target::Permanent(jace))).expect("Shock the walker");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life, "no echo onto the walker's controller");
+}
+
+/// Sojourner's Companion: "Artifact landcycling {2}" — an artifact land, not a Plains.
+#[test]
+fn sojourners_companion_cycles_for_an_artifact_land() {
+    let mut g = main_phase();
+    g.add_card_to_library(0, catalog::plains());
+    let seat = g.add_card_to_library(0, catalog::seat_of_the_synod());
+    let sc = g.add_card_to_hand(0, catalog::sojourners_companion());
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::Landcycle { card_id: sc }).expect("artifact landcycling");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == seat), "fetched Seat of the Synod");
+}
+
+/// Unctus, Grand Metatect: "Until end of turn, target creature you control
+/// becomes a blue artifact in addition to its other colors and types."
+#[test]
+fn unctus_makes_a_blue_artifact_until_end_of_turn() {
+    let mut g = main_phase();
+    let unctus = g.add_card_to_battlefield(0, catalog::unctus_grand_metatect());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    activate(&mut g, unctus, 0, Some(Target::Permanent(bear))).expect("{U/P}");
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(bear).unwrap();
+    assert!(cp.card_types().contains(&crabomination::card::CardType::Artifact));
+    assert!(cp.colors.contains(Color::Blue) && cp.colors.contains(Color::Green));
+    while g.active_player_idx == 0 {
+        g.perform_action(GameAction::PassPriority).expect("pass to the next turn");
+    }
+    assert!(!g.computed_permanent(bear).unwrap().card_types().contains(&crabomination::card::CardType::Artifact), "until end of turn");
+}
+
+/// Kozilek, Butcher of Truth: "its owner shuffles their graveyard into their
+/// library" — a thief's graveyard is untouched.
+#[test]
+fn kozilek_shuffles_its_owners_graveyard() {
+    let mut g = main_phase();
+    let koz = g.add_card_to_battlefield(1, catalog::kozilek_butcher_of_truth());
+    g.battlefield_find_mut(koz).unwrap().controller = 0;
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    g.players[0].mana_pool.add(Color::Black, 2);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, murder, Some(Target::Permanent(koz))).expect("Murder");
+    drain_stack(&mut g);
+    assert!(g.players[1].graveyard.is_empty(), "the owner's graveyard (with Kozilek) shuffled in");
+    assert!(g.players[0].graveyard.iter().any(|c| c.definition.name == "Grizzly Bears"), "the thief's stays");
+}
+
+/// Burgeoning: "put a land card from your hand onto the battlefield" — not
+/// from the graveyard.
+#[test]
+fn burgeoning_puts_lands_from_hand_only() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::burgeoning());
+    let gy_land = g.add_card_to_graveyard(0, catalog::forest());
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    let opp_land = g.add_card_to_hand(1, catalog::island());
+    g.perform_action(GameAction::PlayLand(opp_land)).expect("opponent's land drop");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(gy_land).is_none(), "the graveyard Forest stays put");
+}
+
+/// Harsh Mentor: "an ability of an artifact, creature, or land" — a loyalty
+/// ability is a planeswalker's.
+#[test]
+fn harsh_mentor_ignores_loyalty_abilities() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::harsh_mentor());
+    let lili = g.add_card_to_battlefield(1, catalog::liliana_of_the_veil());
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    let life = g.players[1].life;
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: lili, ability_index: 0, target: None, x_value: None })
+        .expect("Liliana +1");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life);
+}

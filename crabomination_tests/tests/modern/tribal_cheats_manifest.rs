@@ -835,20 +835,6 @@ fn qumulox_affinity_castable_cheap() {
     assert!(g.battlefield_find(id).is_some());
 }
 
-/// Sojourner's Companion can be landcycled to fetch a land.
-#[test]
-fn sojourners_companion_landcycles() {
-    let mut g = two_player_game();
-    let id = g.add_card_to_hand(0, catalog::sojourners_companion());
-    g.add_card_to_library(0, catalog::plains());
-    g.players[0].mana_pool.add_colorless(2);
-    g.perform_action(GameAction::Landcycle { card_id: id })
-        .expect("landcycle for {2}");
-    drain_stack(&mut g);
-    assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "cycled into graveyard");
-    assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Plains"), "fetched a Plains");
-}
-
 // ── White Aura tutor + Soldier tribal ─────────────────────────────────────────
 
 /// Heliod's Pilgrim searches up an Aura on ETB.

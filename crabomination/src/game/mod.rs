@@ -17193,7 +17193,7 @@ impl GameState {
                     let n = self.battlefield.iter().filter(|c| {
                         c.id != card.id
                             && self.computed_is_creature(c)
-                            && c.definition.keywords.has_kw(&crate::card::Keyword::Flying)
+                            && self.computed_has_flying(c)
                     }).count() as i32;
                     (base + n, base + n)
                 }
@@ -17202,7 +17202,7 @@ impl GameState {
                         c.id != card.id
                             && c.controller == card.controller
                             && self.computed_is_creature(c)
-                            && c.definition.keywords.has_kw(&crate::card::Keyword::Flying)
+                            && self.computed_has_flying(c)
                     }).count() as i32;
                     (base + n, base + n)
                 }
@@ -33750,6 +33750,14 @@ impl GameState {
         names.sort_unstable();
         names.dedup();
         names.len() as i32
+    }
+
+    /// Flying in the layer view (granted by an Aura, an anthem, an EOT grant) —
+    /// "each other creature you control with flying" (Skycat Sovereign).
+    pub(crate) fn computed_has_flying(&self, card: &CardInstance) -> bool {
+        let fly = crate::card::Keyword::Flying;
+        self.computed_permanent_on(card)
+            .map_or_else(|| card.has_keyword(&fly), |cp| cp.keywords().has_kw(&fly))
     }
 
     pub(crate) fn computed_is_creature(&self, card: &CardInstance) -> bool {

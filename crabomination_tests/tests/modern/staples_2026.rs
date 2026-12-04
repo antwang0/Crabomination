@@ -1389,6 +1389,25 @@ fn wrench_mind_artifact_escape_hatch() {
     assert_eq!(g.players[1].hand.len(), 0, "no artifact → discards two");
 }
 
+/// "Discard two cards unless you discard an artifact card" is the discarder's
+/// choice: holding an artifact, they may still discard two (bug fix: the
+/// artifact used to be forced, and always the cheapest).
+#[test]
+fn wrench_mind_victim_may_discard_two_instead_of_the_artifact() {
+    let mut g = two_player_game();
+    let rock = g.add_card_to_hand(1, catalog::mind_stone());
+    let bears = g.add_card_to_hand(1, catalog::grizzly_bears());
+    let forest = g.add_card_to_hand(1, catalog::forest());
+    let id = g.add_card_to_hand(0, catalog::wrench_mind());
+    g.players[0].mana_pool.add(Color::Black, 2);
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Cards(vec![]),
+        DecisionAnswer::Discard(vec![bears, forest]),
+    ]));
+    cast_at(&mut g, id, Target::Player(1));
+    assert_eq!(g.players[1].hand.iter().map(|c| c.id).collect::<Vec<_>>(), vec![rock], "kept the artifact");
+}
+
 /// Confront the Past mode 0 rejects a graveyard planeswalker with MV > X.
 #[test]
 fn confront_the_past_enforces_mv_at_most_x() {

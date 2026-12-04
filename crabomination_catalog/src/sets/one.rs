@@ -5999,13 +5999,21 @@ pub fn unctus_grand_metatect() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[phyrexian(Color::Blue)]),
             sorcery_speed: true,
-            effect: Effect::AddCardTypeIndefinitely {
-                what: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                ),
-                card_type: CardType::Artifact,
-                until_eot: false,
-            },
+            effect: Effect::Seq(vec![
+                Effect::AddCardTypeIndefinitely {
+                    what: target_filtered(
+                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                    ),
+                    card_type: CardType::Artifact,
+                    until_eot: true,
+                },
+                Effect::BecomeColor {
+                    what: Selector::Target(0),
+                    colors: vec![Color::Blue],
+                    duration: Duration::EndOfTurn,
+                    additive: true,
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

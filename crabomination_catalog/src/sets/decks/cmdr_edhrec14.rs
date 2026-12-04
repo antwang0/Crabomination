@@ -901,7 +901,11 @@ pub fn cloakwood_hermit() -> CardDefinition {
     };
     let trigger = TriggeredAbility {
         event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl)
-            .with_filter(Predicate::CreatureCardsToGraveyardThisTurnAtLeast(1)),
+            .with_filter(Predicate::ValueAtLeast(
+                // "into your graveyard" — not any seat's.
+                Value::CreatureCardsPutIntoGraveyardThisTurn(PlayerRef::You),
+                Value::ONE,
+            )),
         effect: make(2, squirrel),
     };
     CardDefinition {
