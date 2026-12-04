@@ -2530,13 +2530,13 @@ pub fn bulwark() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::DealDamage {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::DealDamage {
                 to: target_filtered(R::Player.and(R::ControlledByOpponent)),
                 amount: Value::NonNeg(Box::new(Value::Diff(
                     Box::new(Value::HandSizeOf(PlayerRef::You)),
                     Box::new(Value::HandSizeOf(PlayerRef::Target(0))),
                 ))),
-            },
+            }),
         }],
         ..enchantment("Bulwark", cost(&[generic(3), r(), r()]))
     }
