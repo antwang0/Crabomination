@@ -36039,6 +36039,7 @@ fn static_effect_to_effects(
             | StaticEffect::LifeGainBecomesLoss { .. }
             // AttackTaxToController — consulted in declare_attackers; no layer.
             | StaticEffect::AttackTaxToController { .. }
+            | StaticEffect::AttackTaxPhyrexianToController { .. }
             | StaticEffect::AttackTaxOnYourPlaneswalkers { .. }
             // CreaturesCantAttackController — consulted in declare_attackers; no layer.
             | StaticEffect::CreaturesCantAttackController { .. }

@@ -395,17 +395,13 @@ pub fn auriok_survivors() -> CardDefinition {
     }
 }
 
-/// Norn's Annex — attacking you costs {W} or two life a creature.
+/// Norn's Annex — attacking you or your planeswalkers costs {W/P} a creature.
 pub fn norns_annex() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Creatures can't attack you or planeswalkers you control unless their \
                           controller pays {W/P} for each of those creatures.",
-            effect: StaticEffect::AttackTaxToController {
-                amount: Value::ONE,
-                protect_planeswalkers: true,
-                            filter: None,
-            },
+            effect: StaticEffect::AttackTaxPhyrexianToController { color: Color::White },
         }],
         ..artifact(
             "Norn's Annex",

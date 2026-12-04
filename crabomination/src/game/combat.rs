@@ -148,7 +148,8 @@ pub(crate) mod attack_static {
     pub const POWER_CAP: u32 = 1 << 1;
     /// `CreaturesCantAttackController` (Propaganda's prohibition half).
     pub const CANT_ATTACK_CONTROLLER: u32 = 1 << 2;
-    /// `AttackTaxToController` (Propaganda, Elephant Grass, Norn's Annex).
+    /// `AttackTaxToController` (Propaganda, Elephant Grass) and Norn's Annex's
+    /// `AttackTaxPhyrexianToController`.
     pub const ATTACK_TAX: u32 = 1 << 3;
     /// `OpponentsMustAttackWithAtLeastOne` (Seeker of Slaanesh).
     pub const MUST_ATTACK_WITH_ONE: u32 = 1 << 4;
@@ -279,9 +280,9 @@ pub(crate) fn attack_static_scan(state: &GameState) -> u32 {
                 SE::CreaturesCantAttackController { .. } => {
                     attack_static::CANT_ATTACK_CONTROLLER
                 }
-                SE::AttackTaxToController { .. } | SE::AttackTaxOnYourPlaneswalkers { .. } => {
-                    attack_static::ATTACK_TAX
-                }
+                SE::AttackTaxToController { .. }
+                | SE::AttackTaxOnYourPlaneswalkers { .. }
+                | SE::AttackTaxPhyrexianToController { .. } => attack_static::ATTACK_TAX,
                 SE::OpponentsMustAttackWithAtLeastOne | SE::OpponentsMustAttackYouWithAtLeastOne => {
                     attack_static::MUST_ATTACK_WITH_ONE
                 }
@@ -1854,6 +1855,10 @@ impl GameState {
         let total_tax = self.attack_tax_for(&attacks, statics, |id| {
             self.attack_block_keyword_tax(id, computed_kw(id), true)
         });
+        // CR 107.4f — the Phyrexian pips inside that total are paid apart:
+        // their colour if the seat can, else 2 life each.
+        let pips = self.attack_phyrexian_pips(&attacks, statics);
+        let total_tax = total_tax.saturating_sub(pips.len() as u32);
         if total_tax > 0 {
             // Pay from the floating pool, auto-tapping mana sources for any
             // shortfall (rolled back atomically if unpayable).
@@ -1861,6 +1866,16 @@ impl GameState {
             if self.try_pay_with_auto_tap_queued(p, &tax_cost).is_err() {
                 return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
             }
+        }
+        for color in pips {
+            let pip = crate::mana::ManaCost { symbols: vec![crate::mana::ManaSymbol::Colored(color)] };
+            if self.try_pay_with_auto_tap_queued(p, &pip).is_ok() {
+                continue;
+            }
+            if !super::cast_cost::life_payable(self.players[p].life, 2) {
+                return Err(attack_reject(line!(), GameError::CannotAttack(attacks[0].attacker)));
+            }
+            self.pay_life_cost(p, 2);
         }
         // CR 508.1g / 119.4 — a life tax (Sivitri): payable only with that
         // much life.
@@ -6578,8 +6593,8 @@ impl GameState {
     }
 
     /// CR 509.1d — `(mana, life)` one declared blocker costs its controller:
-    /// every active `BlockTaxToController` (Archangel of Tithes, Heat Wave,
-    /// Norn's Annex) plus the turn-scoped `block_tax_this_turn`.
+    /// every active `BlockTaxToController` (Archangel of Tithes, Heat Wave)
+    /// plus the turn-scoped `block_tax_this_turn`.
     ///
     /// Per blocker and additive (a source may narrow itself or charge life),
     /// so the bot's planner can trim a batch to what it can pay. The engine
@@ -7007,6 +7022,32 @@ impl GameState {
             .sum()
     }
 
+    /// CR 508.1g / 107.4f — the Phyrexian pips a declaration of `attacks`
+    /// owes (Norn's Annex: one per protected attacker per Annex), each also
+    /// counted as one generic by [`attack_tax_for`](Self::attack_tax_for).
+    pub(crate) fn attack_phyrexian_pips(&self, attacks: &[Attack], statics: u32) -> Vec<crate::mana::Color> {
+        let mut pips = Vec::new();
+        if statics & attack_static::ATTACK_TAX == 0 {
+            return pips;
+        }
+        for atk in attacks {
+            let defender = match atk.target {
+                crate::game::types::AttackTarget::Player(d) => Some(d),
+                crate::game::types::AttackTarget::Planeswalker(pw) => self.battlefield_find(pw).map(|c| c.controller),
+                crate::game::types::AttackTarget::Battle(b) => self.battlefield_find(b).and_then(|c| c.protected_by),
+            };
+            let Some(d) = defender else { continue };
+            for c in self.battlefield.iter().filter(|c| c.controller == d) {
+                for sa in &c.definition.static_abilities {
+                    if let crate::effect::StaticEffect::AttackTaxPhyrexianToController { color } = sa.effect {
+                        pips.push(color);
+                    }
+                }
+            }
+        }
+        pips
+    }
+
     /// CR 508.1g — the generic mana a declaration of `attacks` costs:
     /// defenders' `AttackTaxToController` statics (Ghostly Prison, Propaganda,
     /// Sphere of Safety, Elephant Grass), War Tax, Forbidding Spirit, and each
@@ -7038,6 +7079,7 @@ impl GameState {
                         sa.effect,
                         crate::effect::StaticEffect::AttackTaxToController { .. }
                             | crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { .. }
+                            | crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }
                     ))),
             "attack_static_scan missed an attack tax",
         );
@@ -7096,6 +7138,11 @@ impl GameState {
                         // "X is the number of counters on that creature").
                         ctx.trigger_source = Some(crate::game::effects::EntityRef::Permanent(atk.attacker));
                         total_tax += self.evaluate_value(amount, &ctx).max(0) as u32;
+                    }
+                    // Norn's Annex — one pip a protected attacker, priced
+                    // here as one generic (`attack_phyrexian_pips` pays it).
+                    if matches!(sa.effect, crate::effect::StaticEffect::AttackTaxPhyrexianToController { .. }) {
+                        total_tax += 1;
                     }
                     if let crate::effect::StaticEffect::AttackTaxOnYourPlaneswalkers { amount } = &sa.effect
                         && at_planeswalker
