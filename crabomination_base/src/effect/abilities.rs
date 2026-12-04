@@ -3701,6 +3701,9 @@ pub enum StaticEffect {
     /// creatures can attack this planeswalker each combat'" (Tomik, Orzhov
     /// Lawmage): the per-planeswalker sibling of `AttackerCapAgainstController`.
     YourPlaneswalkersAttackerCap { n: usize },
+    /// "No more than `n` creatures can attack this planeswalker each combat"
+    /// on the planeswalker itself (The Eternal Wanderer).
+    SelfAttackerCap { n: usize },
     /// CR 506.2 — "As long as this creature is attacking, defending player
     /// can't cast spells" (Wardscale Dragon): the attacked seat (or the
     /// controller of the attacked planeswalker/battle) is cast-locked.

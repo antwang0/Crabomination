@@ -273,7 +273,8 @@ pub(crate) fn attack_static_scan(state: &GameState) -> u32 {
             m |= match *eff {
                 SE::AttackerCapAgainstController { .. }
                 | SE::AttackerCapAgainstControllerWhileTapped { .. }
-                | SE::YourPlaneswalkersAttackerCap { .. } => attack_static::ATTACKER_CAP,
+                | SE::YourPlaneswalkersAttackerCap { .. }
+                | SE::SelfAttackerCap { .. } => attack_static::ATTACKER_CAP,
                 SE::AttackPowerCapByControllerHand => attack_static::POWER_CAP,
                 SE::CreaturesCantAttackController { .. } => {
                     attack_static::CANT_ATTACK_CONTROLLER
@@ -1016,9 +1017,23 @@ impl GameState {
             .min()
     }
 
+    /// How many creatures may attack the planeswalker `pw`: its controller's
+    /// Tomik cap and its own (The Eternal Wanderer), the smaller.
+    pub(crate) fn attacker_cap_at_planeswalker(&self, pw: crate::card::CardId) -> Option<usize> {
+        let c = self.battlefield_find(pw)?;
+        let own = c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+            crate::effect::StaticEffect::SelfAttackerCap { n } => Some(n),
+            _ => None,
+        });
+        match (own, self.controller_planeswalker_cap(c.controller)) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
     /// Tomik — the smallest `YourPlaneswalkersAttackerCap` among `d`'s
     /// permanents: how many creatures may attack each of `d`'s planeswalkers.
-    pub(crate) fn planeswalker_attacker_cap(&self, d: usize) -> Option<usize> {
+    fn controller_planeswalker_cap(&self, d: usize) -> Option<usize> {
         self.battlefield
             .iter()
             .filter(|c| c.controller == d)
@@ -1432,7 +1447,7 @@ impl GameState {
             for atk in &attacks {
                 let AttackTarget::Planeswalker(pw) = atk.target else { continue };
                 let Some(owner_seat) = self.battlefield_find(pw).map(|c| c.controller) else { continue };
-                let Some(cap) = self.planeswalker_attacker_cap(owner_seat) else { continue };
+                let Some(cap) = self.attacker_cap_at_planeswalker(pw) else { continue };
                 if attacks.iter().filter(|a| a.target == AttackTarget::Planeswalker(pw)).count() > cap {
                     return Err(GameError::InvalidAttackTarget(owner_seat));
                 }

@@ -314,7 +314,7 @@ fn fit_attacker_caps_with(state: &GameState, seat: usize, mut attacks: Vec<Attac
     let cap_of = |t: AttackTarget| match t {
         AttackTarget::Player(d) => state.attacker_cap_against(d),
         AttackTarget::Planeswalker(pw) => {
-            state.battlefield_find(pw).and_then(|c| state.planeswalker_attacker_cap(c.controller))
+            state.attacker_cap_at_planeswalker(pw)
         }
         AttackTarget::Battle(_) => None,
     };

@@ -2914,6 +2914,7 @@ pub fn consuming_tide() -> CardDefinition {
                 filter: R::Permanent.and(R::Nonland),
                 destroy: false,
                 bounce: true,
+                you_choose: false,
             },
             Effect::Draw {
                 who: Selector::You,

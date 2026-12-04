@@ -5547,6 +5547,7 @@ pub fn single_combat() -> CardDefinition {
                 filter: R::Creature.or(R::Planeswalker),
                 destroy: false,
                 bounce: false,
+                you_choose: false,
             },
             Effect::LockCreatureAndPlaneswalkerCasts,
         ]),
