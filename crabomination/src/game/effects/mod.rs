@@ -44246,43 +44246,87 @@ impl GameState {
             }
 
             Effect::AddCounterOfPresentKind { what } => {
+                // "Choose a counter on target permanent or player. Give … another
+                // counter of that kind" — the controller picks among the kinds
+                // present (CR 122.1). Option 0 is the old default: +1/+1 or the
+                // most numerous on a permanent; an opponent's poison, your
+                // experience / energy on a player.
+                let source = ctx.source.unwrap_or(CardId(0));
+                let mut cursor = 0;
                 for ent in self.resolve_selector(what, ctx) {
-                    // CR 122.1 — a player's counters: an opponent's poison, or
-                    // the controller's (or a teammate's) experience / energy.
                     if let EntityRef::Player(p) = ent {
                         if self.counters_locked() {
                             continue;
                         }
                         let friendly = p == ctx.controller || self.same_team(p, ctx.controller);
                         let pl = &self.players[p];
-                        let kind = if !friendly && pl.poison_counters > 0 {
-                            Some(Effect::AddPoison { who: Selector::Player(PlayerRef::Seat(p)), amount: crate::effect::Value::ONE })
-                        } else if friendly && pl.experience > 0 {
-                            Some(Effect::AddExperience(crate::effect::Value::ONE))
-                        } else if friendly && pl.energy > 0 {
-                            Some(Effect::AddEnergy(crate::effect::Value::ONE))
+                        let seat = || Selector::Player(PlayerRef::Seat(p));
+                        let mut kinds: Vec<(u8, &str, Effect)> = Vec::new();
+                        if pl.poison_counters > 0 {
+                            kinds.push((if friendly { 3 } else { 0 }, "poison", Effect::AddPoison { who: seat(), amount: crate::effect::Value::ONE }));
+                        }
+                        if pl.experience > 0 {
+                            kinds.push((if friendly { 1 } else { 4 }, "experience", Effect::AddExperience(crate::effect::Value::ONE)));
+                        }
+                        if pl.energy > 0 {
+                            kinds.push((if friendly { 2 } else { 5 }, "energy", Effect::AddEnergy(crate::effect::Value::ONE)));
+                        }
+                        if pl.rad_counters > 0 {
+                            kinds.push((if friendly { 6 } else { 1 }, "rad", Effect::AddRadCounters { who: seat(), amount: crate::effect::Value::ONE }));
+                        }
+                        kinds.sort_by_key(|(rank, _, _)| *rank);
+                        let pick = if kinds.len() > 1 {
+                            let Some(i) = self.ask_seat_option(
+                                &mut cursor,
+                                ctx.controller,
+                                "Choose a kind of counter to add another of".into(),
+                                source,
+                                kinds.iter().map(|(_, n, _)| n.to_string()).collect(),
+                                effect,
+                            ) else {
+                                return Ok(());
+                            };
+                            i
                         } else {
-                            None
+                            0
                         };
-                        if let Some(add) = kind {
+                        if let Some((_, _, add)) = kinds.into_iter().nth(pick) {
                             let seat_ctx = EffectContext { controller: p, ..ctx.clone() };
                             self.run_effect(&add, &seat_ctx, events)?;
                         }
                         continue;
                     }
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    let pick = self.battlefield_find(cid).and_then(|c| {
-                        if c.counter_count(CounterType::PlusOnePlusOne) > 0 {
-                            Some(CounterType::PlusOnePlusOne)
-                        } else {
-                            c.counters
-                                .iter()
-                                .filter(|(_, n)| **n > 0)
-                                .max_by_key(|(_, n)| **n)
-                                .map(|(k, _)| *k)
-                        }
-                    });
-                    if let Some(kind) = pick {
+                    let Some(c) = self.battlefield_find(cid) else { continue };
+                    let mut kinds: Vec<(CounterType, u32)> =
+                        c.counters.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (*k, *n)).collect();
+                    // Option 0: +1/+1 if present, else the most numerous (the
+                    // last of a tie, as `max_by_key` reads the store's order).
+                    let first = if c.counter_count(CounterType::PlusOnePlusOne) > 0 {
+                        kinds.iter().position(|(k, _)| *k == CounterType::PlusOnePlusOne)
+                    } else {
+                        kinds.iter().enumerate().max_by_key(|(_, (_, n))| *n).map(|(i, _)| i)
+                    };
+                    if let Some(i) = first {
+                        let k = kinds.remove(i);
+                        kinds.insert(0, k);
+                    }
+                    let pick = if kinds.len() > 1 {
+                        let Some(i) = self.ask_seat_option(
+                            &mut cursor,
+                            ctx.controller,
+                            "Choose a kind of counter to add another of".into(),
+                            source,
+                            kinds.iter().map(|(k, _)| format!("{k:?}")).collect(),
+                            effect,
+                        ) else {
+                            return Ok(());
+                        };
+                        i
+                    } else {
+                        0
+                    };
+                    if let Some((kind, _)) = kinds.get(pick).copied() {
                         let mut sub = ctx.clone();
                         sub.targets = vec![Target::Permanent(cid)];
                         self.run_effect(
@@ -44296,6 +44340,7 @@ impl GameState {
                         )?;
                     }
                 }
+                self.clear_answer_log();
                 Ok(())
             }
 
