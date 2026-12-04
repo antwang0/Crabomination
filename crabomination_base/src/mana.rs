@@ -784,6 +784,9 @@ pub enum SpendRestriction {
     /// "Spend this mana only to cast a colorless spell or to activate an
     /// ability." (Sage of the Unknowable.)
     ColorlessSpellsOrAbilities,
+    /// "Spend this mana only to cast colorless spells." (Shrine of the
+    /// Forsaken Gods.) No abilities.
+    ColorlessSpellsOnly,
     /// "Spend this mana only to cast spells with mana value 5 or greater or
     /// spells with {X} in their mana costs." (Troyan, Gutsy Explorer.)
     HighMvOrX,
@@ -1053,6 +1056,7 @@ impl SpendRestriction {
             }
             SpendRestriction::TypeSpellOrItsAbility(_) => "only spells and abilities of the listed type",
             SpendRestriction::ColorlessSpellsOrAbilities => "only colorless spells or abilities",
+            SpendRestriction::ColorlessSpellsOnly => "only colorless spells",
             SpendRestriction::HighMvOrX => "only mana value 5+ or {X} spells",
             SpendRestriction::SpellManaValueAtLeast4 => "only mana value 4+ spells",
             SpendRestriction::XCostsOnly => "only costs that contain {X}",
@@ -1241,6 +1245,7 @@ impl SpendRestriction {
             SpendRestriction::ColorlessSpellsOrAbilities => {
                 kind.colorless || kind.activating_ability
             }
+            SpendRestriction::ColorlessSpellsOnly => kind.colorless && !kind.activating_ability,
             SpendRestriction::HighMvOrX => kind.mana_value >= 5 || kind.has_x,
             SpendRestriction::SpellManaValueAtLeast4 => !kind.activating_ability && kind.mana_value >= 4,
             SpendRestriction::XCostsOnly => kind.has_x,

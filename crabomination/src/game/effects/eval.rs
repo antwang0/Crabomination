@@ -7131,11 +7131,20 @@ impl GameState {
                         })
                     }),
                     // CR 115.7 — "target spell with a single target": exactly
-                    // one filled slot (Ricochet Trap).
-                    // "Targets only a single permanent or player" (Radiant
-                    // Performer): the spell must actually target, once, and
-                    // at a permanent on the battlefield or a player.
+                    // one filled slot, any object (Ricochet Trap, Redirect
+                    // Lightning on a counterspell). An untargeted spell's
+                    // stale auto-pick doesn't count (CR 601.2c).
                     R::SpellWithSingleTarget => self.stack.iter().any(|si| match si {
+                        StackItem::Spell { card: c, target: Some(_), additional_targets, .. }
+                            if c.id == card.id && additional_targets.is_empty() =>
+                        {
+                            c.definition.effect.requires_target()
+                        }
+                        _ => false,
+                    }),
+                    // "Targets only a single permanent or player" (Radiant
+                    // Performer): once, at a battlefield permanent or a player.
+                    R::SpellTargetsSinglePermanentOrPlayer => self.stack.iter().any(|si| match si {
                         StackItem::Spell { card: c, target: Some(t), additional_targets, .. }
                             if c.id == card.id && additional_targets.is_empty() =>
                         {
@@ -7191,11 +7200,13 @@ impl GameState {
                     R::ManaValueAtMostCountersAmongYours => {
                         card.definition.cost.cmc() <= self.counters_among_permanents_of(controller)
                     }
+                    // "The number of [inner] YOU control": only the evaluating
+                    // player's permanents count (Anticausal Vestige's lands).
                     R::ManaValueAtMostYourCount(inner) => {
                         let n = self
                             .battlefield
                             .iter()
-                            .filter(|c| self.evaluate_requirement_static_on(inner, c, controller, None))
+                            .filter(|c| c.controller == controller && self.evaluate_requirement_static_on(inner, c, controller, None))
                             .count() as u32;
                         card.definition.cost.cmc() <= n
                     }
@@ -7203,7 +7214,7 @@ impl GameState {
                         let n = self
                             .battlefield
                             .iter()
-                            .filter(|c| self.evaluate_requirement_static_on(inner, c, controller, None))
+                            .filter(|c| c.controller == controller && self.evaluate_requirement_static_on(inner, c, controller, None))
                             .count() as i32;
                         self.computed_is_creature(card)
                             && self
@@ -7255,7 +7266,7 @@ impl GameState {
                         let n = self
                             .battlefield
                             .iter()
-                            .filter(|c| self.evaluate_requirement_static_on(inner, c, controller, None))
+                            .filter(|c| c.controller == controller && self.evaluate_requirement_static_on(inner, c, controller, None))
                             .count() as i32;
                         self.computed_is_creature(card)
                             && self
@@ -8308,7 +8319,7 @@ impl GameState {
                 let n = self
                     .battlefield
                     .iter()
-                    .filter(|c| self.evaluate_requirement_static_on(inner, c, controller, None))
+                    .filter(|c| c.controller == controller && self.evaluate_requirement_static_on(inner, c, controller, None))
                     .count() as u32;
                 card.definition.cost.cmc() <= n
             }
@@ -8334,7 +8345,7 @@ impl GameState {
                 let n = self
                     .battlefield
                     .iter()
-                    .filter(|c| self.evaluate_requirement_static_on(inner, c, controller, None))
+                    .filter(|c| c.controller == controller && self.evaluate_requirement_static_on(inner, c, controller, None))
                     .count() as i32;
                 self.computed_is_creature(card)
                     && self
@@ -8347,7 +8358,7 @@ impl GameState {
                 let n = self
                     .battlefield
                     .iter()
-                    .filter(|c| self.evaluate_requirement_static_on(inner, c, controller, None))
+                    .filter(|c| c.controller == controller && self.evaluate_requirement_static_on(inner, c, controller, None))
                     .count() as i32;
                 self.computed_is_creature(card)
                     && self
@@ -8688,6 +8699,7 @@ impl GameState {
             | R::ActivatedAbilityTargetsOnlySource
             | R::ActivatedAbilityTargetsMatching(_)
             | R::SpellWithSingleTarget
+            | R::SpellTargetsSinglePermanentOrPlayer
             | R::SpellWithAnyTarget
             | R::DealtDamageToControllerThisTurn | R::CombatDamagedSourceControllerThisTurn | R::DamagedAPlayerThisTurn | R::DealtDamageThisTurnAsSource | R::IsBestowed
             | R::EquippedByAtLeast(_) | R::DealtDamageThisTurn

@@ -1865,6 +1865,9 @@ pub enum StaticEffect {
     /// (Gisela, Blade of Goldnight.) Scoped to the static's controller's
     /// opponents; consulted by `GameState::scale_damage_to`.
     DoubleDamageToOpponents,
+    /// CR 614.5 — `DoubleDamageToOpponents` for "a source **you control**"
+    /// (Twinflame Tyrant): another seat's damage to an opponent isn't doubled.
+    DoubleYourSourcesDamageToOpponents,
     /// CR 614.5 — "If a source would deal damage to an opponent, it deals
     /// double that damage to that player instead" (Fiendish Duo): players
     /// only, not their permanents.

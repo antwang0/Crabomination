@@ -491,6 +491,7 @@ impl GameState {
                 // single permanent or player" — its entry trigger found no
                 // target at all without the stack walk.
                 | R::SpellWithSingleTarget
+                | R::SpellTargetsSinglePermanentOrPlayer
                 | R::SpellWithAnyTarget => true,
                 R::And(a, b) | R::Or(a, b) => {
                     mentions_spell_on_stack(a) || mentions_spell_on_stack(b)
@@ -506,6 +507,7 @@ impl GameState {
                 | R::SpellTargetsControllerOrControlled
                 | R::SpellTargetsCreature
                 | R::SpellWithSingleTarget
+                | R::SpellTargetsSinglePermanentOrPlayer
                 | R::SpellWithAnyTarget => false,
                 R::Or(a, b) => admits_off_stack(a) || admits_off_stack(b),
                 R::And(a, b) => admits_off_stack(a) && admits_off_stack(b),

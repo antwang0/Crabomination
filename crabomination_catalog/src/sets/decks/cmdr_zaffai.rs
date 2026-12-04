@@ -416,7 +416,7 @@ pub fn radiant_performer() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                 .with_filter(Predicate::CastFromHand),
             effect: Effect::CopySpellForEachOtherLegalTarget {
-                what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellWithSingleTarget)),
+                what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellTargetsSinglePermanentOrPlayer)),
             },
         }],
         ..creature(

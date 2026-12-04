@@ -7781,6 +7781,11 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     if body.is_some_and(|b| removal_targets_own_permanent(state, b)) {
         return false;
     }
+    // The mirror: a "you may have target creature gain [keyword]" whose target
+    // is an opponent's (Duelist's Heritage on another seat's attack).
+    if body.is_some_and(|b| grant_targets_opponents_permanent(state, b)) {
+        return false;
+    }
     // CR 603.12 — a "when you do" payoff picks its target only after the
     // cost is paid; with no legal target, the cost buys nothing (Armix's
     // discard with no defending creature).
@@ -7867,6 +7872,21 @@ fn removal_targets_own_permanent(state: &GameState, body: &Effect) -> bool {
         return false;
     };
     state.battlefield.find_by_id(*id).is_some_and(|c| c.controller == *controller)
+}
+
+/// Is `body` a keyword grant whose slot-0 target, as chosen for the suspended
+/// trigger, is a permanent an opponent of the trigger's controller controls?
+fn grant_targets_opponents_permanent(state: &GameState, body: &Effect) -> bool {
+    use crate::effect::Selector;
+    use crate::game::types::ResumeContext;
+    let Effect::GrantKeyword { what: Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. }, .. } = body else {
+        return false;
+    };
+    let Some(pd) = &state.pending_decision else { return false };
+    let ResumeContext::Trigger { controller, target: Some(Target::Permanent(id)), .. } = &pd.resume else {
+        return false;
+    };
+    state.battlefield.find_by_id(*id).is_some_and(|c| !state.same_team(c.controller, *controller))
 }
 
 /// The prompting card's definition, in any zone the bot can see: the

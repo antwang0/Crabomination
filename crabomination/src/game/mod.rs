@@ -10656,6 +10656,12 @@ impl GameState {
                         {
                             d += 1;
                         }
+                        StaticEffect::DoubleYourSourcesDamageToOpponents
+                            if !self.same_team(c.controller, p)
+                                && source_info.as_ref().is_some_and(|(s, _)| *s == c.controller) =>
+                        {
+                            d += 1;
+                        }
                         StaticEffect::DoubleDamageToOpponentPlayers
                             if !self.same_team(c.controller, p) && matches!(ent, EntityRef::Player(_)) =>
                         {
@@ -34737,6 +34743,7 @@ fn static_effect_scales_damage(effect: &crate::effect::StaticEffect) -> bool {
         | SE::HalveDamageDealt
         // Recipient-scoped.
         | SE::DoubleDamageToOpponents
+        | SE::DoubleYourSourcesDamageToOpponents
         | SE::DoubleDamageToOpponentPlayers
         | SE::DoubleDamageToEnchantedPlayer
         | SE::DoubleDamageToYou
@@ -35816,6 +35823,7 @@ fn static_effect_to_effects(
             | StaticEffect::CreatureSpellsGainOffspring { .. }
             | StaticEffect::GrantImproviseToSpells { .. }
             | StaticEffect::DoubleDamageToOpponents
+            | StaticEffect::DoubleYourSourcesDamageToOpponents
             | StaticEffect::DoubleDamageToOpponentPlayers
             | StaticEffect::DoubleDamageFromCreaturesEnteredThisTurn
             | StaticEffect::DoubleDamageFromControlledCreatures
