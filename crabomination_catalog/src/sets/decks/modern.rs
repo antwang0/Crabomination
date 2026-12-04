@@ -54147,6 +54147,10 @@ pub fn emrakul_the_world_anew() -> CardDefinition {
         keywords: vec![
             Keyword::Flying,
             Keyword::ProtectionFromSpells,
+            // "… and from permanents that were cast this turn" (CR 702.16).
+            Keyword::ProtectionFromMatching(Box::new(
+                SelectionRequirement::EnteredByCast.and(SelectionRequirement::EnteredThisTurn),
+            )),
             Keyword::Madness(ManaCost {
                 symbols: vec![ManaSymbol::Colorless(1); 6],
             }),

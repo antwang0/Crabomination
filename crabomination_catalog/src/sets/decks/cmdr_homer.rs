@@ -1296,8 +1296,6 @@ pub fn altar_of_the_brood() -> CardDefinition {
 /// The land is sacrificed right after the cast is made (no priority passes in
 /// between), and you pick it when you control more than one.
 pub fn exploration_broodship() -> CardDefinition {
-    let stationed = || Predicate::SourceHasCountersAtLeast { counter: CounterType::Charge, n: 3 };
-    let extra_land = || Effect::GrantExtraLandPlay { who: PlayerRef::You, count: Value::ONE };
     CardDefinition {
         subtypes: Subtypes {
             artifact_subtypes: vec![ArtifactSubtype::Spacecraft],
@@ -1314,24 +1312,16 @@ pub fn exploration_broodship() -> CardDefinition {
             }],
             ..Default::default()
         }],
-        triggered_abilities: vec![
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl)
-                    .with_filter(stationed()),
-                effect: extra_land(),
+        // {3+}: "You may play an additional land on each of your turns" — a
+        // static, so it counts on any turn the band is lit (CR 305.2).
+        static_abilities: vec![StaticAbility {
+            description: "{3+}: You may play an additional land on each of your turns.",
+            effect: StaticEffect::WhileCountersAtLeast {
+                kind: CounterType::Charge,
+                n: 3,
+                inner: Box::new(StaticEffect::ExtraLandPerTurn),
             },
-            // Crossing the {3+} threshold mid-turn opens that turn's drop too.
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::CounterAdded(CounterType::Charge), EventScope::SelfSource)
-                    .with_filter(stationed())
-                    .once_per_turn(),
-                effect: Effect::If {
-                    cond: Predicate::IsTurnOf(PlayerRef::You),
-                    then: Box::new(extra_land()),
-                    else_: Box::new(Effect::Noop),
-                },
-            },
-        ],
+        }],
         ..artifact("Exploration Broodship", cost(&[g()]))
     }
 }

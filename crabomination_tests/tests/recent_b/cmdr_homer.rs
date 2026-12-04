@@ -854,6 +854,24 @@ fn exploration_broodship_stations_into_a_flier() {
     assert_eq!(g.max_lands_per_turn(0), 2, "the {{3+}} land drop this turn");
 }
 
+/// Exploration Broodship {3+} is a static (CR 305.2): one extra land drop
+/// while lit, however often it is stationed in the turn, none below three.
+#[test]
+fn exploration_broodship_land_drop_is_a_static() {
+    let mut g = main_phase(2);
+    let ship = g.add_card_to_battlefield(0, catalog::exploration_broodship());
+    g.battlefield_find_mut(ship).unwrap().add_counters(CounterType::Charge, 2);
+    assert_eq!(g.max_lands_per_turn(0), 1, "two counters: unlit");
+    g.battlefield_find_mut(ship).unwrap().add_counters(CounterType::Charge, 2);
+    assert_eq!(g.max_lands_per_turn(0), 2);
+    for _ in 0..2 {
+        let crab = g.add_card_to_battlefield(0, catalog::mirrorshell_crab());
+        g.clear_sickness(crab);
+        activate(&mut g, ship, 0, None);
+    }
+    assert_eq!(g.max_lands_per_turn(0), 2, "a second station grants no second drop");
+}
+
 /// Exploration Broodship {8+}: once during each of your turns, cast a
 /// permanent spell from your graveyard by sacrificing a land (the chosen one)
 /// in addition to its other costs. Below eight counters, or a second time in
