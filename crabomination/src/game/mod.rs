@@ -15711,16 +15711,23 @@ impl GameState {
                 }
             }
         }
-        if any_pump_per_shared_type {
+        if any_pump_per_shared_type
+            && sa_cards.iter().any(|(c, _)| {
+                c.definition
+                    .static_abilities
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::PumpPerSharedType { .. }))
+            })
+        {
             use crate::card::Keyword;
-            let creatures: Vec<(CardId, &Vec<crate::card::CreatureType>, bool)> = self
-                .battlefield
+            // CR 613.8 — Coat of Arms' count depends on the layer-4 creature
+            // types (a changeling grant, Arcane Adaptation, Conspiracy), so it
+            // reads them as computed by the effects gathered so far.
+            let computed = crate::game::layers::apply_layers(&self.battlefield, &all_effects);
+            let creatures: Vec<(CardId, &Vec<crate::card::CreatureType>, bool)> = computed
                 .iter()
-                .filter(|c| self.computed_is_creature(c))
-                .map(|c| {
-                    (c.id, &c.definition.subtypes.creature_types,
-                     c.definition.keywords.has_kw(&Keyword::Changeling))
-                })
+                .filter(|cp| cp.card_types().contains(&CardType::Creature))
+                .map(|cp| (cp.id, &cp.subtypes().creature_types, cp.keywords().contains(&Keyword::Changeling)))
                 .collect();
             for &(src, _) in &sa_cards {
                 for sa in &src.definition.static_abilities {
