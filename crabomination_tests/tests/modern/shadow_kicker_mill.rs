@@ -445,7 +445,7 @@ fn burgeoning_drops_a_land_when_the_opponent_plays_one() {
     let mut g = two_player_game();
     let _b = g.add_card_to_battlefield(0, catalog::burgeoning());
     let mine = g.add_card_to_hand(0, catalog::forest());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![mine])]));
     g.active_player_idx = 1;
     g.priority.player_with_priority = 1;
     g.step = TurnStep::PreCombatMain;

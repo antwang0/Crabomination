@@ -229,7 +229,7 @@ fn diviners_portent_draws_x() {
 fn ebony_fly_rolls_into_a_flier() {
     let mut g = main_phase(2);
     let ef = g.add_card_to_battlefield(0, catalog::ebony_fly());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(5)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(5), DecisionAnswer::Bool(true)]));
     activate(&mut g, ef, 1, &[]).expect("{4}, roll");
     assert_eq!(pt(&g, ef), (5, 5));
     assert!(kw(&g, ef, Keyword::Flying));
