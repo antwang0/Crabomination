@@ -7162,3 +7162,30 @@ fn cr_903_9b_reyhan_hears_a_commander_put_into_the_command_zone() {
         assert_eq!(g.battlefield_find(rey).unwrap().counter_count(CounterType::PlusOnePlusOne), 5);
     }
 }
+
+/// CR 903.9b — Reyhan herself as the commander bounced home passes her own
+/// counters on (her leaves-the-battlefield ability looks back, CR 603.10a).
+#[test]
+fn cr_903_9b_reyhan_passes_her_own_counters_home() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = main_phase();
+    let rey = g.seat_commanders(0, vec![catalog::reyhan_last_of_the_abzan()])[0];
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastFromCommandZone {
+        card_id: rey,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+        alternative: false,
+        pitch_card: None,
+    })
+    .expect("cast Reyhan");
+    drain_stack(&mut g);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); 2]));
+    let id = g.add_card_to_hand(0, catalog::unsummon());
+    cast(&mut g, id, &[Target::Permanent(rey)]);
+    assert!(g.players[0].command.iter().any(|c| c.id == rey), "home");
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 3);
+}

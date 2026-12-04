@@ -3904,3 +3904,29 @@ fn spacecraft_riders_of_beyond_the_quiet_and_systems_override() {
     assert_eq!(g.step, TurnStep::End);
     assert_eq!(charge(&g), 0, "removed at the next end step");
 }
+
+/// Syr Vondam's "or is put into exile": another creature of yours exiled
+/// grows it, and Vondam itself exiled at power 4+ destroys a nonland permanent.
+#[test]
+fn syr_vondam_hears_exile_too() {
+    let mut g = two_player_game();
+    let vondam = g.add_card_to_battlefield(0, catalog::syr_vondam_sunstar_exemplar());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let life = g.players[0].life;
+    g.remove_from_battlefield_to_exile(bear);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(vondam).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+    assert_eq!(g.players[0].life, life + 1);
+    g.battlefield.find_by_id_mut(vondam).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let foe = g.add_card_to_battlefield(1, catalog::serra_angel());
+    g.remove_from_battlefield_to_exile(vondam);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(foe).is_none(), "4 power as it left: destroy");
+    // At 2 power the exile does nothing.
+    let mut g = two_player_game();
+    let vondam = g.add_card_to_battlefield(0, catalog::syr_vondam_sunstar_exemplar());
+    let foe = g.add_card_to_battlefield(1, catalog::serra_angel());
+    g.remove_from_battlefield_to_exile(vondam);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(foe).is_some(), "under 4 power");
+}
