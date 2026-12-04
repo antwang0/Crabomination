@@ -102,6 +102,7 @@ pub fn bloodflow_connoisseur() -> CardDefinition {
     );
     def.activated_abilities = vec![ActivatedAbility {
         sac_other_filter: Some(sac_creature_cost(false)),
+        sac_other_may_be_source: true,
         effect: Effect::AddCounter {
             what: Selector::This,
             kind: CounterType::PlusOnePlusOne,
@@ -128,6 +129,7 @@ pub fn vampire_aristocrat() -> CardDefinition {
     );
     def.activated_abilities = vec![ActivatedAbility {
         sac_other_filter: Some(sac_creature_cost(false)),
+        sac_other_may_be_source: true,
         effect: Effect::PumpPT {
             what: Selector::This,
             power: Value::Const(2),

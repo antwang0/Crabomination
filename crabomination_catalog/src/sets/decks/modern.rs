@@ -6857,6 +6857,7 @@ pub fn krark_clan_ironworks() -> CardDefinition {
             exile_other_filter: None,
             self_counter_cost_reduction: None,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
+            sac_other_may_be_source: true,
             tap_other_filter: None,
             from_hand: false,
             ..Default::default()
@@ -9509,6 +9510,7 @@ pub fn goblin_sledder() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
             )),
+            sac_other_may_be_source: true,
             ..Default::default()
         }],
         ..Default::default()
@@ -23873,6 +23875,7 @@ pub fn ravenous_baloth() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Beast),
                 1,
             )),
+            sac_other_may_be_source: true,
             effect: Effect::GainLife {
                 who: Selector::You,
                 amount: Value::Const(4),
@@ -37844,6 +37847,7 @@ pub fn pashalik_mons() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
             )),
+            sac_other_may_be_source: true,
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(2),
@@ -37878,6 +37882,7 @@ pub fn sling_gang_lieutenant() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
             )),
+            sac_other_may_be_source: true,
             effect: Effect::Drain {
                 from: target_filtered(SelectionRequirement::Player),
                 to: Selector::You,
@@ -38353,6 +38358,7 @@ pub fn goblin_chirurgeon() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
             )),
+            sac_other_may_be_source: true,
             effect: Effect::Regenerate {
                 what: target_filtered(SelectionRequirement::Creature),
             },
@@ -38481,7 +38487,8 @@ pub fn elvish_promenade() -> CardDefinition {
         effect: Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::CountMatching {
-                sel: Box::new(Selector::EachPermanent(SelectionRequirement::Creature)),
+                // "Each Elf you control" — a Kindred Elf counts too.
+                sel: Box::new(Selector::EachPermanent(SelectionRequirement::Any)),
                 filter: SelectionRequirement::HasCreatureType(CreatureType::Elf)
                     .and(SelectionRequirement::ControlledByYou),
             },
@@ -52435,6 +52442,7 @@ pub fn vodalian_hexcatcher() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Merfolk),
                 1,
             )),
+            sac_other_may_be_source: true,
             effect: Effect::CounterUnlessPaid {
                 what: target_filtered(
                     SelectionRequirement::IsSpellOnStack.and(SelectionRequirement::Noncreature),

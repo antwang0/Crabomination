@@ -602,6 +602,7 @@ pub fn goblin_soothsayer() -> CardDefinition {
             mana_cost: cost(&[r()]),
             tap_cost: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::PumpPT {
                 what: Selector::EachPermanent(R::Creature.and(R::HasColor(Color::Red))),
                 power: Value::ONE,

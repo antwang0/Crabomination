@@ -478,6 +478,7 @@ pub fn fallen_angel() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(2),

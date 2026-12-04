@@ -73,6 +73,7 @@ pub fn spawn_gang_commander() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), colorless(1)]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Eldrazi), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::DealDamage {
                 to: target_any(),
                 amount: Value::Const(2),

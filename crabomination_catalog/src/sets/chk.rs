@@ -2715,6 +2715,7 @@ pub fn he_who_hungers() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Spirit),
                 1,
             )),
+            sac_other_may_be_source: true,
             effect: Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
@@ -5252,6 +5253,7 @@ pub fn marrow_gnawer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((SelectionRequirement::HasCreatureType(CreatureType::Rat), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::CountOf(Box::new(Selector::ControlledBy {

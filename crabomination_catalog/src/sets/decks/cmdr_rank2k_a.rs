@@ -708,6 +708,7 @@ pub fn thermopod() -> CardDefinition {
             },
             ActivatedAbility {
                 sac_other_filter: Some((R::Creature, 1)),
+                sac_other_may_be_source: true,
                 effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colors(vec![Color::Red]) },
                 ..Default::default()
             },

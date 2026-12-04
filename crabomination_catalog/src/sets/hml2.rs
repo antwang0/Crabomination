@@ -208,6 +208,7 @@ pub fn black_carriage() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Untap { what: Selector::This, up_to: None },
             condition: Some(Predicate::All(vec![Predicate::CurrentStepIs(TurnStep::Upkeep), Predicate::IsTurnOf(crate::effect::PlayerRef::You)])),
             ..Default::default()

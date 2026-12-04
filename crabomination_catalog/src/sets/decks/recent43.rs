@@ -92,6 +92,7 @@ pub fn dust_bowl() -> CardDefinition {
                 tap_cost: true,
                 mana_cost: cost(&[generic(3)]),
                 sac_other_filter: Some((R::Land, 1)),
+                sac_other_may_be_source: true,
                 effect: Effect::Destroy {
                     what: target_filtered(R::Land.and(R::IsBasicLand.negate())),
                 },

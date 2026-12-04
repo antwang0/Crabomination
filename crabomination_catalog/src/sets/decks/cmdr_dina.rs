@@ -78,6 +78,7 @@ pub fn dina_essence_brewer() -> CardDefinition {
             tap_cost: true,
             mana_cost: cost(&[generic(2)]),
             sac_other_filter: Some((R::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Seq(vec![
                 Effect::GainLife { who: Selector::You, amount: Value::SacrificedPower },
                 Effect::AddCounter {

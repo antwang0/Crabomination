@@ -1143,6 +1143,7 @@ pub fn brood_butcher() -> CardDefinition {
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
                 1,
             )),
+            sac_other_may_be_source: true,
             effect: pump_target(-2, -2),
             ..Default::default()
         }],

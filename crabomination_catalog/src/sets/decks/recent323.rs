@@ -850,6 +850,7 @@ pub fn thermal_navigator() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Artifact, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::GrantKeyword {
                 what: Selector::This,
                 keyword: Keyword::Flying,

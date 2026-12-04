@@ -383,6 +383,7 @@ pub fn devouring_strossus() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
         }],
@@ -593,6 +594,7 @@ pub fn teferis_care() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[w()]),
                 sac_other_filter: Some((R::Enchantment, 1)),
+                sac_other_may_be_source: true,
                 effect: Effect::Destroy { what: target_filtered(R::Enchantment) },
                 ..Default::default()
             },

@@ -649,6 +649,10 @@ Four read-only agents over seat ranks 1051-1250 (200 cards; ~1 real bug per 14).
   hand/graveyard were reviewed (the SOS batch cards and "top creature card" Corpse Dance are right as is). Open:
   Divine Gambit, Another Chance, Back for Seconds, Michelangelo. `RestrictMayPlayToCasting` reaches graveyard grants
   (Silas Renn). TLA mono-lands enter tapped by replacement.
+- ✅ Band 1651-1850 (four agents, 195 cards): **Class: "Sacrifice a [type]" costs excluded their own source** (~46
+  cards, picked by oracle "Sacrifice a/an X" with no "another" and the card's type line matching X;
+  `sac_other_may_be_source: true`). ⚠ The census was a regex over the Scryfall cache — Atogatog's helper shape and
+  conditional ones (Towering Titan's "with defender", Sidisi's "other than") were left alone by design.
 - The agent brief (bands 1451-1650 read it from a scratch file; each agent got only "read the brief, your cards: …"):
 
 ```text

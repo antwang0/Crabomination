@@ -629,6 +629,7 @@ pub fn ramunap_ruins() -> CardDefinition {
                     SelectionRequirement::HasLandType(crate::card::LandType::Desert),
                     1,
                 )),
+                sac_other_may_be_source: true,
                 effect: Effect::DealDamage {
                     to: Selector::Player(PlayerRef::EachOpponent),
                     amount: Value::Const(2),

@@ -61,6 +61,7 @@ pub fn eldrazi_ravager() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             from_graveyard: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Eldrazi), 2)),
+            sac_other_may_be_source: true,
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Hand(PlayerRef::You),

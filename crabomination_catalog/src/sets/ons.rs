@@ -473,6 +473,7 @@ pub fn cabal_archon() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Cleric), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Drain {
                 from: Selector::Player(PlayerRef::Target(0)),
                 to: Selector::You,
@@ -945,6 +946,7 @@ pub fn wall_of_mulch() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Wall), 1)),
+            sac_other_may_be_source: true,
             effect: draw(1),
             ..Default::default()
         }],

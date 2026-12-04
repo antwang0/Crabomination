@@ -257,9 +257,10 @@ pub fn run_away_together() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ForEachPlayerTarget {
+            // "Choose two target creatures" — both are required.
             body: Box::new(Effect::ApplyToTargets {
                 max_targets: 2,
-                min_targets: 0,
+                min_targets: 2,
                 filter: SelectionRequirement::Creature,
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),

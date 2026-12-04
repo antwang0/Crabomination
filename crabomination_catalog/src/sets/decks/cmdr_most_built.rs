@@ -1052,7 +1052,8 @@ pub fn ancient_silver_dragon() -> CardDefinition {
                     count: Value::ONE,
                     modifier: Value::Const(0),
                     reroll_at_most: 0,
-                    results: vec![(1, 20, Effect::Draw { who: Selector::You, amount: Value::TriggerEventAmount })],
+                    // "Draw cards equal to the result" — the roll, not the damage.
+                    results: vec![(1, 20, Effect::Draw { who: Selector::You, amount: Value::LastDieRoll })],
                     ignore_lowest: 0,
                     on_doubles: None,
                 },

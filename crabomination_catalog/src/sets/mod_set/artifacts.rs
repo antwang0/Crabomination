@@ -855,6 +855,7 @@ pub fn arcbound_ravager() -> CardDefinition {
             energy_cost: 0,
             discard_cost: None,
             sac_other_filter: Some((SelectionRequirement::Artifact, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,

@@ -5727,6 +5727,7 @@ pub fn kavaron_memorial_world() -> CardDefinition {
             mana_cost: cost(&[generic(1), r()]),
             tap_cost: true,
             sac_other_filter: Some((SelectionRequirement::Land, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Seq(vec![
                 Effect::CreateToken {
                     who: PlayerRef::You,

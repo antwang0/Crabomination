@@ -1045,6 +1045,7 @@ pub fn goblin_lookout() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::PumpPT {
                 what: all_of(CreatureType::Goblin),
                 power: Value::Const(2),
@@ -1062,6 +1063,7 @@ pub fn goblin_turncoat() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Goblin), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Regenerate { what: Selector::This },
             ..Default::default()
         }],
