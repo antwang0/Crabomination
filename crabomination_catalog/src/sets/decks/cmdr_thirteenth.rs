@@ -509,7 +509,7 @@ pub fn iraxxa_empress_of_mars() -> CardDefinition {
 pub fn jenny_flint() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Madame Vastra".into()), Keyword::FirstStrike],
-        triggered_abilities: vec![
+        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Madame Vastra"), 
             training(),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentSacrificed, EventScope::YourControl).with_filter(trigger_is(
@@ -610,7 +610,7 @@ pub fn lunar_hatchling() -> CardDefinition {
 pub fn madame_vastra() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::PartnerWith("Jenny Flint".into()), Keyword::MustBeBlocked],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Jenny Flint"), TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
                 .with_filter(trigger_is(R::DamagedBySourceThisTurn)),
             effect: Effect::Seq(vec![

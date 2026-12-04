@@ -1479,3 +1479,32 @@ fn decree_of_pain_draws_for_creatures_actually_destroyed() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand - 1 + 2, "two destroyed, Myr survives");
 }
+
+// ── The rulings pass over pod seat ranks 2451-2650 ──────────────────────────
+
+/// Azami, Lady of Scrolls: "Tap an untapped Wizard you control" — a lone,
+/// summoning-sick Azami taps herself (not a {T} cost).
+#[test]
+fn azami_taps_herself_to_draw() {
+    let mut g = main_phase();
+    g.add_card_to_library(0, catalog::island());
+    let azami = g.add_card_to_battlefield(0, catalog::azami_lady_of_scrolls());
+    let hand = g.players[0].hand.len();
+    activate(&mut g, azami, 0, None).expect("taps herself");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 1);
+    assert!(g.battlefield_find(azami).unwrap().tapped);
+}
+
+/// Time Sieve: "{T}, Sacrifice five artifacts" — it may be one of the five.
+#[test]
+fn time_sieve_counts_itself_among_the_five() {
+    let mut g = main_phase();
+    let ts = g.add_card_to_battlefield(0, catalog::time_sieve());
+    for _ in 0..4 {
+        g.add_card_to_battlefield(0, catalog::ornithopter());
+    }
+    activate(&mut g, ts, 0, None).expect("four others + itself");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(ts).is_none());
+}

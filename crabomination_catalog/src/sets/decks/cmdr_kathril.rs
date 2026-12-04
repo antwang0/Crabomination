@@ -389,7 +389,7 @@ pub fn nikara_lair_scavenger() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::PartnerWith("Yannik, Scavenging Sentinel".into()), Keyword::Menace],
-        triggered_abilities: vec![TriggeredAbility {
+        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Yannik, Scavenging Sentinel"), TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::AnotherOfYours).with_filter(
                 Predicate::All(vec![
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
@@ -561,7 +561,7 @@ pub fn yannik_scavenging_sentinel() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::PartnerWith("Nikara, Lair Scavenger".into()), Keyword::Vigilance],
-        triggered_abilities: vec![etb(crate::effect::shortcut::choose_one_then(
+        triggered_abilities: vec![crate::effect::shortcut::partner_with_search("Nikara, Lair Scavenger"), etb(crate::effect::shortcut::choose_one_then(
             Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
             PlayerRef::You,
             // X is pinned before the exile: an exiled token ceases to exist

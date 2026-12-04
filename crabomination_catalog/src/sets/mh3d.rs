@@ -351,7 +351,9 @@ pub fn amphibian_downpour() -> CardDefinition {
             },
         },
         equipped_bonus: Some(EquipBonus {
+            // "is a blue Frog creature" — it loses its other card types.
             set_base_pt: Some((1, 1)),
+            set_card_types: Some(vec![CardType::Creature]),
             set_creature_types: Some(vec![CreatureType::Frog]),
             set_colors: Some(vec![Color::Blue]),
             remove_abilities: true,
