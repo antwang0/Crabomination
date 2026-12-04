@@ -2390,7 +2390,11 @@ fn project_abilities_with_granted(
                 effect_label: ability_effect_text(&a.effect),
                 needs_target: cursor_needs_target(&a.effect),
                 is_mana: is_auto_handled_mana_ability(&a.effect),
-                once_per_turn_used: a.once_per_turn && card.once_per_turn_used.contains(&i),
+                // Birgi's twice-a-turn boast reads the live state.
+                once_per_turn_used: a.once_per_turn && {
+                    let cap = state.and_then(|g| g.activations_per_turn_cap(card, a)).unwrap_or(1);
+                    card.once_per_turn_used.iter().filter(|u| **u == i).count() as u32 >= cap
+                },
                 spent: (a.exhaust && card.exhausted_abilities.contains(&i))
                     || a.max_activations_per_turn.is_some_and(|cap| {
                         card.once_per_turn_used.iter().filter(|u| **u == i).count() as u32 >= cap

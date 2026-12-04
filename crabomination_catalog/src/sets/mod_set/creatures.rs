@@ -9706,6 +9706,10 @@ pub fn birgi_god_of_storytelling() -> CardDefinition {
             // "you don't lose this mana as steps and phases end".
             effect: Effect::AddManaKeptThisTurn { who: PlayerRef::You, colors: vec![Color::Red] },
         }],
+        static_abilities: vec![StaticAbility {
+            description: "Creatures you control can boast twice during each of your turns rather than once.",
+            effect: StaticEffect::YourCreaturesBoastTwice,
+        }],
         back_face: Some(Box::new(harnfel)),
         ..Default::default()
     }
