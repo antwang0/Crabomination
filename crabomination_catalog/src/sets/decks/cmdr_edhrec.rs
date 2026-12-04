@@ -8252,7 +8252,7 @@ pub fn thrumming_stone() -> CardDefinition {
         cost: cost(&[generic(5)]),
         supertypes: vec![Supertype::Legendary],
         card_types: vec![CardType::Artifact],
-        // Each spell's ripple is its own cast trigger (CR 702.20b); a rippled
+        // Each spell's ripple is its own cast trigger (CR 702.60b); a rippled
         // copy is cast too, so it ripples again.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
