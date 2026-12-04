@@ -820,7 +820,8 @@ target-owner role, or a hybrid with successor re-scoring of the top few.
 See ML_NOTES "Phase 1 gate".
 
 Round 88 follow-ups:
-- `-ia` re-gate on the fixed binary (8f5ceceda);
+- `-ia` re-gate on the fixed binary (8f5ceceda): DONE 2026-12-03 (x21), NOT a
+  candidate (pooled 50.43 < 50.5; save-the-answer items still fail);
 - `-hc-sv-rs-kx` ADOPTED 2026-11-25 (`with_audit_fixes`); `-rp` alone loses
   `real_counter_112`, so it is unexplained and off;
 - an SOS-only value slot for `nets_r88_R2_s97` (fails plain-card blunder
