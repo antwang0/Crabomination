@@ -111,6 +111,10 @@ pub fn mycosynth_lattice() -> CardDefinition {
                 },
             },
             StaticAbility {
+                description: "All cards that aren't on the battlefield and spells are colorless.",
+                effect: StaticEffect::OffBattlefieldColorless,
+            },
+            StaticAbility {
                 description: "Players may spend mana as though it were mana of any color.",
                 effect: StaticEffect::PlayersMaySpendManaAsAnyColor,
             },

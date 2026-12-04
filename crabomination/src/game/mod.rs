@@ -36041,6 +36041,8 @@ fn static_effect_to_effects(
             // AttackTaxToController — consulted in declare_attackers; no layer.
             | StaticEffect::AttackTaxToController { .. }
             | StaticEffect::AttackTaxPhyrexianToController { .. }
+            // Off the battlefield only — `off_battlefield_colors`; no layer here.
+            | StaticEffect::OffBattlefieldColorless
             | StaticEffect::AttackTaxOnYourPlaneswalkers { .. }
             // CreaturesCantAttackController — consulted in declare_attackers; no layer.
             | StaticEffect::CreaturesCantAttackController { .. }

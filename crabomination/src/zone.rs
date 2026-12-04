@@ -1002,6 +1002,8 @@ fn static_effect_touches_life(e: &crate::effect::StaticEffect) -> bool {
         // Painter's Servant shares the lane: `painted_colors` is gated on it
         // (one rare card; the lane word has no field to spare, see below).
         | S::ChosenColorEverywhere
+        // Mycosynth Lattice's off-battlefield half, read beside Painter's.
+        | S::OffBattlefieldColorless
         | S::OpponentLifeLossDoubledDuringYourTurn
         | S::PayLifeExilesLibraryTopInstead
         | S::LifeToZeroTransformsSelf { .. } => true,

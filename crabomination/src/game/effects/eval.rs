@@ -6590,7 +6590,7 @@ impl GameState {
                     }
                     match computed() {
                         Some(cp) => cp.colors,
-                        None => printed.union(self.painted_colors()),
+                        None => self.off_battlefield_colors(card),
                     }
                 };
                 use crate::card::CardType as CT;
