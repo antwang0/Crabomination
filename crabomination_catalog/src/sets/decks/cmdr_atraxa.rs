@@ -374,8 +374,16 @@ pub fn reyhan_last_of_the_abzan() -> CardDefinition {
             // command zone; the 903.9a route is a death first (the arm above).
             pass_on(
                 EventSpec::new(EventKind::CreatureLeavesBattlefieldNotDying, EventScope::YourControl)
-                    .with_filter(had_counters(Some(R::InCommandZone))),
+                    .with_filter(had_counters(Some(R::InCommandZone.and(R::OtherThanSource)))),
             ),
+            // Reyhan herself, the commander sent home: her own leave fires off
+            // her snapshot.
+            pass_on(EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource).with_filter(
+                Predicate::EntityMatches {
+                    what: Selector::This,
+                    filter: R::InCommandZone.and(R::WithCounter(CounterType::PlusOnePlusOne)),
+                },
+            )),
         ],
         ..legendary(creature(
             "Reyhan, Last of the Abzan",

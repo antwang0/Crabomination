@@ -558,8 +558,8 @@ Residue (🟡): **The Last Agni Kai** — the back-swing's excess counts too. **
 protection from permanents cast this turn. **The Jolly Balloon Man** — the copy is red only, not red in addition.
 ~~Eldrazi Temple~~ (thirty-fifth: `ColorlessTypeSpellOrItsAbility`). **Slaughter the Strong**
 — the kept set is greedy, not chosen. **Norn's Annex** — the tax is {1}, not {W/P}. **Exploration Broodship** — a
-second station on a turn that began at 3+ grants a second land drop. **Syr Vondam** — exile doesn't trigger either
-ability. **Athreos** — control, not ownership (documented). Equipment/Aura class: 54 cards print "Whenever
+second station on a turn that began at 3+ grants a second land drop. ~~Syr Vondam~~ (thirty-fifth: exile heard on both
+abilities). **Athreos** — control, not ownership (documented). Equipment/Aura class: 54 cards print "Whenever
 equipped/enchanted creature …" (the attachment's trigger) but bind to the host (`triggers_on_equipment` false) —
 Infiltration Lens, Rogue's Gloves, Pip-Boy 3000, … Read and left: an Equipment only attaches to its controller's
 creature, and the curse Auras' bodies read their host explicitly (Visions of Brutality's `You` is right *because*

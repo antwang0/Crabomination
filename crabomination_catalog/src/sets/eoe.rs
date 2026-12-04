@@ -5996,6 +5996,23 @@ pub fn steelswarm_operator() -> CardDefinition {
 /// power 4+, destroy up to one target nonland permanent.
 pub fn syr_vondam_sunstar_exemplar() -> CardDefinition {
     use crate::card::Supertype;
+    use SelectionRequirement as R;
+    let grow = || {
+        Effect::Seq(vec![
+            Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::Const(1) },
+            Effect::GainLife { who: Selector::You, amount: Value::Const(1) },
+        ])
+    };
+    let destroy = || Effect::OptionalTargets {
+        min: 0,
+        body: Box::new(Effect::Destroy { what: target_filtered(R::Nonland) }),
+    };
+    // "dies or is put into exile": the exile half is a leave without dying
+    // that lands in exile (a replaced death into exile is one too).
+    let into_exile = |scope, what: Selector, also: R| {
+        EventSpec::new(EventKind::CreatureLeavesBattlefieldNotDying, scope)
+            .with_filter(Predicate::EntityMatches { what, filter: also.and(R::InExile) })
+    };
     CardDefinition {
         name: "Syr Vondam, Sunstar Exemplar",
         cost: cost(&[w(), b()]),
@@ -6010,36 +6027,28 @@ pub fn syr_vondam_sunstar_exemplar() -> CardDefinition {
         keywords: vec![Keyword::Vigilance, Keyword::Menace],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
-                    .with_filter(Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: SelectionRequirement::OtherThanSource,
-                    }),
-                effect: Effect::Seq(vec![
-                    Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::Const(1),
-                    },
-                    Effect::GainLife {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                    },
-                ]),
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OtherThanSource },
+                ),
+                effect: grow(),
+            },
+            TriggeredAbility {
+                event: into_exile(EventScope::YourControl, Selector::TriggerSource, R::OtherThanSource),
+                effect: grow(),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::This,
-                        filter: SelectionRequirement::PowerAtLeast(4),
-                    },
+                    Predicate::EntityMatches { what: Selector::This, filter: R::PowerAtLeast(4) },
                 ),
-                effect: Effect::OptionalTargets {
-                    min: 0,
-                    body: Box::new(Effect::Destroy {
-                        what: target_filtered(SelectionRequirement::Nonland),
-                    }),
-                },
+                effect: destroy(),
+            },
+            TriggeredAbility {
+                // Its own leave fires off the leaver's snapshot (the
+                // `PermanentLeftBattlefield` LKI walk).
+                event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource).with_filter(
+                    Predicate::EntityMatches { what: Selector::This, filter: R::PowerAtLeast(4).and(R::InExile) },
+                ),
+                effect: destroy(),
             },
         ],
         ..Default::default()
