@@ -643,6 +643,12 @@ Four read-only agents over seat ranks 1051-1250 (200 cards; ~1 real bug per 14).
 - ✅ The thirty-first's residue: Chandra, Torch of Defiance +1 casts during resolution (`ExileTopOfLibrary` →
   `CastWithoutPayingImmediate { pay_own_cost }` → 2 damage if the card is still in exile), Expressive Iteration's exile
   pick (second `LookPick { keep_on_top }`), Helm of the Host haste `Duration::Permanent`, Gitaxian Probe target player.
+- ✅ Bands 1251-1650 (eight more agents, 400 cards; INCOMPLETE_CARDS tables): **Class: `Selector::take(CardsInZone
+  {hand | graveyard}, 1)` where the card prints a choice** — the engine took the first match in zone order (Isochron
+  Scepter imprinted whichever instant came first). Rewritten to `choose_one_then` on 10 cards; 28 `take` sites over a
+  hand/graveyard were reviewed (the SOS batch cards and "top creature card" Corpse Dance are right as is). Open:
+  Divine Gambit, Another Chance, Back for Seconds, Michelangelo. `RestrictMayPlayToCasting` reaches graveyard grants
+  (Silas Renn). TLA mono-lands enter tapped by replacement.
 - OPEN: Pyroblast / Hydroblast color check at resolution (kept as a target restriction — bot-waste tradeoff); Cut a Deal
   (empty-library opponents); Akiri (Equipment-you-control scope); battles missing from "any target" (Jeska) and
   "permanent card" (Shifting Woodland); the thirty-first's Birgi / Eternal Wanderer / Freed from the Real / Phelia /
