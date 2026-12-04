@@ -656,7 +656,7 @@ Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::
 | Obsessive Pursuit | investigated | creates a Clue (not investigating, ruling) |
 | Aminatou's Augury | first land in exile order | your pick, or none |
 
-Residue (🟡): **Comet Storm** — targets capped at a flat 4, not 1 + times kicked (needs a `Value` target cap).
+Residue: ~~Comet Storm~~ (thirty-fifth: `CapTargetsAt` 1 + times kicked, as Strength of the Tajuru).
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
 is zero, so the swap would idle bots). **Spell Swindle** — an uncounterable target
 gives 0 Treasures. **The Earth King** — counts attackers at resolution, not at trigger time. **Roiling Canopy** — the

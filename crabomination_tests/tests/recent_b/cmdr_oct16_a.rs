@@ -228,9 +228,15 @@ fn michelangelo_improviser_drops_a_creature_and_a_land() {
     let mikey = ready(&mut g, 0, catalog::michelangelo_improviser());
     let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
     let forest = g.add_card_to_hand(0, catalog::forest());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    let elves = g.add_card_to_hand(0, catalog::llanowar_elves());
+    // "a creature card and/or a land card" — each your pick, each optional.
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Cards(vec![elves]),
+        DecisionAnswer::Cards(vec![]),
+    ]));
     attack_unblocked(&mut g, mikey, 1);
-    assert!(g.battlefield_find(bears).is_some() && g.battlefield_find(forest).is_some());
+    assert!(g.battlefield_find(elves).is_some() && g.battlefield_find(bears).is_none());
+    assert!(g.battlefield_find(forest).is_none(), "the land was declined");
 }
 
 /// Pirate Ship is sacrificed once you control no Island (a state trigger,

@@ -232,3 +232,31 @@ fn ruin_ghost_blinks_a_land() {
     assert!(g.battlefield_find(land).is_some(), "it came back");
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Plant"), "re-triggering its ETB");
 }
+
+/// CR 601.2c — Comet Storm chooses one target plus one per kick: unkicked, a
+/// second target is dropped; kicked once, both take X.
+#[test]
+fn comet_storm_takes_one_target_per_kick_plus_one() {
+    for times in [0u32, 1] {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let id = g.add_card_to_hand(0, catalog::comet_storm());
+        g.players[0].mana_pool.add(Color::Red, 2);
+        g.players[0].mana_pool.add_colorless(5);
+        g.perform_action(GameAction::CastSpellMultikicked {
+            card_id: id,
+            times,
+            target: Some(Target::Permanent(a)),
+            additional_targets: vec![Target::Permanent(b)],
+            mode: None,
+            x_value: Some(2),
+        })
+        .expect("cast");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(a).is_none(), "the first target always dies");
+        assert_eq!(g.battlefield_find(b).is_none(), times == 1, "kicked {times}");
+    }
+}

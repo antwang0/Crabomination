@@ -3882,6 +3882,10 @@ pub enum StaticEffect {
     /// skipped entirely. Read by `effective_max_hand_size`; Reliquary Tower,
     /// Thought Vessel, Spellbook, Library of Leng-adjacent statics.
     NoMaximumHandSize,
+    /// "Enchanted creature has 'You have no maximum hand size'" (Nerd Rage):
+    /// [`NoMaximumHandSize`](Self::NoMaximumHandSize) for the host's
+    /// controller, not the Aura's.
+    HostControllerNoMaximumHandSize,
     /// CR 614 — "The first time you would draw a card each turn except the
     /// first card you draw during each of your draw steps, you draw `count`
     /// cards instead" (Reed Richards, Smartest Man). Read in `draw_one`.

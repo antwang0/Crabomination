@@ -36381,6 +36381,7 @@ fn static_effect_to_effects(
             // NoMaximumHandSize / OpponentsMaxHandSizeReduced — consulted
             // at cleanup via `effective_max_hand_size`; no layer effect.
             | StaticEffect::NoMaximumHandSize
+            | StaticEffect::HostControllerNoMaximumHandSize
             | StaticEffect::FirstExtraDrawEachTurnBecomes { .. }
             | StaticEffect::AllPlayersNoMaximumHandSize
             // DiscardToLibraryTop (Library of Leng) — read by `discard_card`.

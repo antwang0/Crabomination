@@ -352,9 +352,8 @@ pub fn divine_gambit() -> CardDefinition {
         // than the selector across a suspend.
         //
         // The AutoDecider still declines, so the default line is unchanged;
-        // `ScriptedDecider::new([Bool(true)])` exercises the accept path. The
-        // card picker for the hand → bf move auto-selects the highest-CMC
-        // permanent card via `Selector::take`'s sort.
+        // `ScriptedDecider::new([Bool(true), Cards([..])])` exercises the
+        // accept path; the asked seat picks the card (`MoveChosen`).
         effect: Effect::Seq(vec![
             Effect::Move {
                 what: target_filtered(
@@ -368,15 +367,17 @@ pub fn divine_gambit() -> CardDefinition {
             Effect::MayDoBy {
                 who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
                 description: "Put a permanent card from your hand onto the battlefield?".into(),
-                body: Box::new(Effect::Move {
-                    what: Selector::take(
-                        Selector::CardsInZone {
-                            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
-                            zone: Zone::Hand,
-                            filter: SelectionRequirement::Permanent,
-                        },
-                        Value::Const(1),
-                    ),
+                // The asked seat picks which card (`MayDoBy` runs the body
+                // as that seat).
+                body: Box::new(Effect::MoveChosen {
+                    from: Selector::CardsInZone {
+                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                        zone: Zone::Hand,
+                        filter: SelectionRequirement::Permanent,
+                    },
+                    filter: None,
+                    count: Value::ONE,
+                    up_to: false,
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
                         tapped: false,

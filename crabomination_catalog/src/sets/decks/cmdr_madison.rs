@@ -1072,8 +1072,8 @@ pub fn nerd_rage() -> CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         static_abilities: vec![StaticAbility {
-            description: "You have no maximum hand size.",
-            effect: StaticEffect::NoMaximumHandSize,
+            description: "Enchanted creature has \"You have no maximum hand size.\"",
+            effect: StaticEffect::HostControllerNoMaximumHandSize,
         }],
         triggered_abilities: vec![
             etb(draw(Value::Const(2))),

@@ -2235,8 +2235,8 @@ fn another_chance_returns_two_creatures() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
-    // Decline the optional mill.
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    // Decline the optional mill; pick both creatures ("up to two").
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false), DecisionAnswer::Cards(vec![a, b])]));
     g.perform_action(GameAction::CastSpell {
         card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast");

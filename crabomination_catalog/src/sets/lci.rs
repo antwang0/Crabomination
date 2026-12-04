@@ -5255,15 +5255,16 @@ pub fn another_chance() -> CardDefinition {
                     amount: Value::Const(2),
                 }),
             },
-            Effect::Move {
-                what: Selector::take(
-                    Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: Zone::Graveyard,
-                        filter: SelectionRequirement::Creature,
-                    },
-                    Value::Const(2),
-                ),
+            // "up to two … of your choice" — a pick, not the first two.
+            Effect::MoveChosen {
+                from: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: Zone::Graveyard,
+                    filter: SelectionRequirement::Creature,
+                },
+                filter: None,
+                count: Value::Const(2),
+                up_to: true,
                 to: ZoneDest::Hand(PlayerRef::You),
             },
         ]),
