@@ -973,6 +973,10 @@ pub enum SpendRestriction {
     /// spell or source with the type, a Kindred one included (CR 308.3);
     /// `CreatureOfTypeOrItsAbility` is the creature-only wording.
     TypeSpellOrItsAbility(crate::card::CreatureType),
+    /// [`TypeSpellOrItsAbility`](Self::TypeSpellOrItsAbility) for colorless
+    /// ones only — "colorless Eldrazi spells or … abilities of colorless
+    /// Eldrazi" (Eldrazi Temple).
+    ColorlessTypeSpellOrItsAbility(crate::card::CreatureType),
     /// "Spend this mana only to cast kicked spells" (Elfhame Druid). Reads
     /// `SpellKind::kicked`.
     KickedSpellsOnly,
@@ -1055,6 +1059,9 @@ impl SpendRestriction {
                 "only spells and abilities of the two listed creature types"
             }
             SpendRestriction::TypeSpellOrItsAbility(_) => "only spells and abilities of the listed type",
+            SpendRestriction::ColorlessTypeSpellOrItsAbility(_) => {
+                "only colorless spells and abilities of the listed type"
+            }
             SpendRestriction::ColorlessSpellsOrAbilities => "only colorless spells or abilities",
             SpendRestriction::ColorlessSpellsOnly => "only colorless spells",
             SpendRestriction::HighMvOrX => "only mana value 5+ or {X} spells",
@@ -1242,6 +1249,9 @@ impl SpendRestriction {
                 kind.changeling || kind.creature_types.contains(&a) || kind.creature_types.contains(&b)
             }
             SpendRestriction::TypeSpellOrItsAbility(t) => kind.changeling || kind.creature_types.contains(&t),
+            SpendRestriction::ColorlessTypeSpellOrItsAbility(t) => {
+                kind.colorless && (kind.changeling || kind.creature_types.contains(&t))
+            }
             SpendRestriction::ColorlessSpellsOrAbilities => {
                 kind.colorless || kind.activating_ability
             }

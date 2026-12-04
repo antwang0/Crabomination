@@ -50707,7 +50707,7 @@ pub fn eldrazi_temple() -> CardDefinition {
                     who: PlayerRef::You,
                     pool: ManaPayload::Restricted(
                         Box::new(ManaPayload::Colorless(Value::Const(2))),
-                        crate::mana::SpendRestriction::CreatureOfType(CreatureType::Eldrazi),
+                        crate::mana::SpendRestriction::ColorlessTypeSpellOrItsAbility(CreatureType::Eldrazi),
                     ),
                 },
                 ..Default::default()

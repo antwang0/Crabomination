@@ -556,7 +556,7 @@ Eight read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern:
 
 Residue (🟡): **The Last Agni Kai** — the back-swing's excess counts too. **Emrakul, the World Anew** — no
 protection from permanents cast this turn. **The Jolly Balloon Man** — the copy is red only, not red in addition.
-**Eldrazi Temple** — any Eldrazi creature spell, not "colorless Eldrazi", and no abilities. **Slaughter the Strong**
+~~Eldrazi Temple~~ (thirty-fifth: `ColorlessTypeSpellOrItsAbility`). **Slaughter the Strong**
 — the kept set is greedy, not chosen. **Norn's Annex** — the tax is {1}, not {W/P}. **Exploration Broodship** — a
 second station on a turn that began at 3+ grants a second land drop. **Syr Vondam** — exile doesn't trigger either
 ability. **Athreos** — control, not ownership (documented). Equipment/Aura class: 54 cards print "Whenever

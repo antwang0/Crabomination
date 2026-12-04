@@ -1669,3 +1669,19 @@ fn priest_of_fell_rites_unearthed_is_exiled_when_it_dies() {
     drain_stack(&mut g);
     assert!(g.exile.iter().any(|c| c.id == priest), "exiled, not in the graveyard");
 }
+
+/// Eldrazi Temple's {C}{C} funds only **colorless** Eldrazi spells, and the
+/// abilities of colorless Eldrazi (it used to fund any Eldrazi spell and no
+/// ability).
+#[test]
+fn eldrazi_temple_funds_colorless_eldrazi_spells_and_abilities() {
+    use crabomination::mana::SpendRestriction;
+    let r = SpendRestriction::ColorlessTypeSpellOrItsAbility(crabomination::card::CreatureType::Eldrazi);
+    assert!(r.allows(&catalog::thought_knot_seer().spell_kind()), "a colorless Eldrazi spell");
+    assert!(r.allows(&catalog::eldrazi_displacer().ability_spend_kind()), "a colorless Eldrazi's ability");
+    let mut colored = catalog::thought_knot_seer();
+    colored.color_override = Some(vec![Color::Green]);
+    assert!(!r.allows(&colored.spell_kind()), "a green Eldrazi");
+    assert!(!r.allows(&catalog::grizzly_bears().spell_kind()));
+    assert!(!r.allows(&catalog::grizzly_bears().ability_spend_kind()));
+}
