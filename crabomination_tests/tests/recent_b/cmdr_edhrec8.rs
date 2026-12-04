@@ -418,3 +418,19 @@ fn laezels_acrobatics_rolls_over_the_exiled_group() {
         assert_eq!(g.players[0].hand.len(), draws, "d{face}");
     }
 }
+
+/// Animation Module — "choose a counter on target permanent": the controller
+/// picks the kind among those present (option 0 is +1/+1).
+#[test]
+fn animation_module_lets_you_choose_the_kind() {
+    let mut g = pod(2);
+    let m = ready(&mut g, 0, catalog::animation_module());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().counters.insert(CounterType::PlusOnePlusOne, 1);
+    g.battlefield_find_mut(bear).unwrap().counters.insert(CounterType::Charge, 1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    activate(&mut g, m, 0, Some(perm(bear))).expect("activate");
+    drain_stack(&mut g);
+    let b = g.battlefield_find(bear).unwrap();
+    assert_eq!((b.counter_count(CounterType::PlusOnePlusOne), b.counter_count(CounterType::Charge)), (1, 2));
+}
