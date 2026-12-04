@@ -791,6 +791,8 @@ pub fn kinnan_bonder_prodigy() -> CardDefinition {
                 count: Value::Const(5),
                 pick_filter: Some(R::Creature.and(R::HasCreatureType(CreatureType::Human).negate())),
                 to_battlefield: true,
+                optional: true,
+                rest_bottom_random: true,
                 ..Default::default()
             })),
             ..Default::default()

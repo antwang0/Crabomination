@@ -4990,18 +4990,16 @@ pub fn dragonfly_swarm() -> CardDefinition {
     }
 }
 
-/// Enters tapped unless you control a basic land (the TLA mono-land cycle).
-fn tapped_unless_basic() -> TriggeredAbility {
-    TriggeredAbility {
-        event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-        effect: Effect::If {
-            cond: Predicate::SelectorExists(Selector::EachPermanent(
+/// Enters tapped unless you control a basic land (the TLA mono-land cycle) —
+/// the CR 614.12 replacement, not an ETB tap it could answer with its mana.
+fn tapped_unless_basic() -> crate::effect::StaticAbility {
+    crate::effect::StaticAbility {
+        description: "This land enters tapped unless you control a basic land.",
+        effect: crate::effect::StaticEffect::EntersTappedUnless {
+            applies_to: Selector::This,
+            condition: Predicate::SelectorExists(Selector::EachPermanent(
                 SelectionRequirement::IsBasicLand.and(SelectionRequirement::ControlledByYou),
             )),
-            then: Box::new(Effect::Noop),
-            else_: Box::new(Effect::Tap {
-                what: Selector::This,
-            }),
         },
     }
 }
@@ -5023,7 +5021,7 @@ pub fn abandoned_air_temple() -> CardDefinition {
     CardDefinition {
         name: "Abandoned Air Temple",
         card_types: vec![CardType::Land],
-        triggered_abilities: vec![tapped_unless_basic()],
+        static_abilities: vec![tapped_unless_basic()],
         activated_abilities: vec![
             tap_for(Color::White),
             ActivatedAbility {
@@ -5049,7 +5047,7 @@ pub fn agna_qela() -> CardDefinition {
     CardDefinition {
         name: "Agna Qel'a",
         card_types: vec![CardType::Land],
-        triggered_abilities: vec![tapped_unless_basic()],
+        static_abilities: vec![tapped_unless_basic()],
         activated_abilities: vec![
             tap_for(Color::Blue),
             ActivatedAbility {
@@ -5079,7 +5077,7 @@ pub fn ba_sing_se() -> CardDefinition {
     CardDefinition {
         name: "Ba Sing Se",
         card_types: vec![CardType::Land],
-        triggered_abilities: vec![tapped_unless_basic()],
+        static_abilities: vec![tapped_unless_basic()],
         activated_abilities: vec![
             tap_for(Color::Green),
             ActivatedAbility {
@@ -5101,7 +5099,7 @@ pub fn fire_nation_palace() -> CardDefinition {
     CardDefinition {
         name: "Fire Nation Palace",
         card_types: vec![CardType::Land],
-        triggered_abilities: vec![tapped_unless_basic()],
+        static_abilities: vec![tapped_unless_basic()],
         activated_abilities: vec![
             tap_for(Color::Red),
             ActivatedAbility {
@@ -5182,7 +5180,7 @@ pub fn realm_of_koh() -> CardDefinition {
     CardDefinition {
         name: "Realm of Koh",
         card_types: vec![CardType::Land],
-        triggered_abilities: vec![tapped_unless_basic()],
+        static_abilities: vec![tapped_unless_basic()],
         activated_abilities: vec![
             tap_for(Color::Black),
             ActivatedAbility {

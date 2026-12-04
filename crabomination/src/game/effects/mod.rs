@@ -7440,9 +7440,13 @@ impl GameState {
             }
             Effect::Clockspin { what } => self.clockspin(what, effect, ctx, events),
             Effect::RestrictMayPlayToCasting { what } => {
+                // Exile or a graveyard (Silas Renn's "you may cast that card").
                 for id in self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()) {
-                    if let Some(perm) = self.exile.iter_mut().find(|c| c.id == id).and_then(|c| c.may_play_until.as_mut())
-                    {
+                    let card = match self.exile.iter_mut().find(|c| c.id == id) {
+                        Some(c) => Some(c),
+                        None => self.players.iter_mut().find_map(|p| p.graveyard.iter_mut().find(|c| c.id == id)),
+                    };
+                    if let Some(perm) = card.and_then(|c| c.may_play_until.as_mut()) {
                         perm.cast_only = true;
                     }
                 }

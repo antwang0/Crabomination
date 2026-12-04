@@ -404,14 +404,18 @@ pub fn silas_renn_seeker_adept() -> CardDefinition {
         keywords: vec![Keyword::Deathtouch, Keyword::Partner],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::GrantMayPlay {
-                what: target_filtered(R::Artifact.from_your_graveyard()),
-                duration: MayPlayDuration::EndOfThisTurn,
-                to_owner: false,
-                exile_after: false,
-                pay_own_cost: true,
-                any_color: false,
-            },
+            // "You may CAST that card": an artifact land can't be played.
+            effect: Effect::Seq(vec![
+                Effect::GrantMayPlay {
+                    what: target_filtered(R::Artifact.from_your_graveyard()),
+                    duration: MayPlayDuration::EndOfThisTurn,
+                    to_owner: false,
+                    exile_after: false,
+                    pay_own_cost: true,
+                    any_color: false,
+                },
+                Effect::RestrictMayPlayToCasting { what: Selector::Target(0) },
+            ]),
         }],
         ..artifact_creature(
             "Silas Renn, Seeker Adept",

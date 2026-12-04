@@ -55331,8 +55331,8 @@ pub fn nadu_winged_wisdom() -> CardDefinition {
 }
 
 /// Springheart Nantuko — {1}{G} 1/1 Enchantment Creature, Bestow {1}{G};
-/// enchanted creature gets +1/+1. Landfall — you may pay {1}{G}: if attached
-/// to a creature you control, token copy of it; otherwise a 1/1 Insect.
+/// enchanted creature gets +1/+1. Landfall — attached to a creature you
+/// control, you may pay {1}{G} for a token copy of it; otherwise a 1/1 Insect.
 pub fn springheart_nantuko() -> CardDefinition {
     use crate::card::EquipBonus;
     let insect = TokenDefinition {
@@ -55346,6 +55346,11 @@ pub fn springheart_nantuko() -> CardDefinition {
             ..Default::default()
         },
         ..Default::default()
+    };
+    let insect_token = Effect::CreateToken {
+        who: PlayerRef::You,
+        count: Value::Const(1),
+        definition: std::sync::Arc::new(insect),
     };
     CardDefinition {
         name: "Springheart Nantuko",
@@ -55365,19 +55370,25 @@ pub fn springheart_nantuko() -> CardDefinition {
         }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
-            effect: Effect::MayPay {
-                description: "Pay {1}{G}: copy the host (or make an Insect)?".into(),
-                mana_cost: cost(&[generic(1), g()]),
-                body: Box::new(Effect::If {
-                    cond: Predicate::SelectorExists(Selector::AttachedTo(Box::new(Selector::This))),
-                    then: Box::new(Effect::CreateTokenCopyOf {
+            // "You may pay {1}{G} if this is attached to a creature you
+            // control. … If you didn't create a token this way, create a 1/1
+            // Insect" — declined, unpayable or unattached, the Insect comes.
+            effect: Effect::If {
+                cond: Predicate::EntityMatchesAny {
+                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                },
+                then: Box::new(Effect::MayPay {
+                    description: "Pay {1}{G}: copy the host?".into(),
+                    mana_cost: cost(&[generic(1), g()]),
+                    body: Box::new(Effect::CreateTokenCopyOf {
                         extra_keywords: vec![],
                         who: PlayerRef::You,
                         count: Value::Const(1),
                         source: Selector::AttachedTo(Box::new(Selector::This)),
                         extra_creature_types: vec![],
                         extra_card_types: vec![],
-                        non_legendary: true,
+                        non_legendary: false,
                         legendary: false,
                         override_pt: None,
                         override_colors: None,
@@ -55386,13 +55397,9 @@ pub fn springheart_nantuko() -> CardDefinition {
                         enters_with_counters: None,
                         remove_keywords: vec![],
                     }),
-                    else_: Box::new(Effect::CreateToken {
-                        who: PlayerRef::You,
-                        count: Value::Const(1),
-                        definition: std::sync::Arc::new(insect),
-                    }),
+                    else_: Some(Box::new(insect_token.clone())),
                 }),
-                else_: None,
+                else_: Box::new(insect_token),
             },
         }],
         ..Default::default()

@@ -1013,8 +1013,11 @@ pub fn the_ninth_doctor() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecomesUntapped, EventScope::SelfSource)
-                .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
+            // "During your untap step" — not any untap on your turn.
+            event: EventSpec::new(EventKind::BecomesUntapped, EventScope::SelfSource).with_filter(Predicate::All(vec![
+                Predicate::IsTurnOf(PlayerRef::You),
+                Predicate::CurrentStepIs(TurnStep::Untap),
+            ])),
             effect: Effect::AdditionalUpkeepStep { count: Value::ONE },
         }],
         ..legend(creature(

@@ -971,3 +971,44 @@ fn skirk_prospector_can_sacrifice_itself() {
     assert_eq!(g.players[0].mana_pool.amount(Color::Red), 1);
     assert!(g.battlefield_find(sp).is_none());
 }
+
+/// Xenagos, God of Revels: "+X/+X … where X is that creature's power".
+#[test]
+fn xenagos_god_of_revels_pumps_toughness_too() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::xenagos_god_of_revels());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.step = TurnStep::BeginCombat;
+    g.fire_step_triggers(TurnStep::BeginCombat);
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(bear).unwrap();
+    assert_eq!((cp.power, cp.toughness), (4, 4));
+}
+
+/// Fire Nation Palace (the TLA mono-land cycle): "enters tapped unless you
+/// control a basic land" is a replacement (CR 614.12), not an ETB tap.
+#[test]
+fn fire_nation_palace_enters_tapped_as_a_replacement() {
+    for (basic, tapped) in [(false, true), (true, false)] {
+        let mut g = main_phase();
+        if basic {
+            g.add_card_to_battlefield(0, catalog::mountain());
+        }
+        let p = g.add_card_to_hand(0, catalog::fire_nation_palace());
+        g.perform_action(GameAction::PlayLand(p)).expect("land drop");
+        assert_eq!(g.battlefield_find(p).unwrap().tapped, tapped, "basic={basic}");
+        assert!(g.stack.is_empty(), "no trigger");
+    }
+}
+
+/// Springheart Nantuko: "If you didn't create a token this way, create a 1/1
+/// Insect" — unattached, the Insect is free (2023 ruling).
+#[test]
+fn springheart_nantuko_unattached_makes_a_free_insect() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::springheart_nantuko());
+    let land = g.add_card_to_hand(0, catalog::forest());
+    g.perform_action(GameAction::PlayLand(land)).expect("land drop");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token && c.definition.name == "Insect").count(), 1);
+}
