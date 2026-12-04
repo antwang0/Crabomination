@@ -7007,7 +7007,10 @@ pub fn pain_for_all() -> CardDefinition {
         // The enchanted creature is the source (its deathtouch / lifelink).
         triggered_abilities: vec![etb(Effect::DealDamageEqualToPower {
             source: Selector::AttachedTo(Box::new(Selector::This)),
-            target: crate::effect::shortcut::target_any(),
+            // "any other target" — not the enchanted creature.
+            target: target_filtered(
+                SelectionRequirement::any_target().and(SelectionRequirement::IsHostOfSource.negate()),
+            ),
         })],
         // "Whenever enchanted creature is dealt damage, it deals that much
         // damage to each opponent" — shipped missing (the `cnt` audit column,

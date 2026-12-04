@@ -2535,6 +2535,46 @@ fn pain_for_all_pings_for_power() {
     assert!(g.battlefield_find(theirs).is_none(), "4 damage kills the 2/2");
 }
 
+/// Pain for All — "any other target": the enchanted creature itself is not a
+/// legal target of the entry trigger; another creature is.
+#[test]
+fn pain_for_all_cannot_target_its_host() {
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::pain_for_all());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(mine);
+    let def = catalog::pain_for_all();
+    let filter = def.triggered_abilities[0].effect.primary_target_filter().expect("a target").clone();
+    assert!(!g.evaluate_requirement_static(&filter, &Target::Permanent(mine), 0, Some(aura)), "not the host");
+    assert!(g.evaluate_requirement_static(&filter, &Target::Permanent(theirs), 0, Some(aura)));
+    assert!(g.evaluate_requirement_static(&filter, &Target::Player(1), 0, Some(aura)));
+}
+
+/// The same through a real cast: the entry trigger's auto-target never picks
+/// the host (the 4/4 Angel survives; an opponent takes the 4).
+#[test]
+fn pain_for_all_cast_never_hits_its_host() {
+    use crabomination::game::types::{GameAction, Target, TurnStep};
+    let mut g = two_player_game();
+    let mine = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let pfa = g.add_card_to_hand(0, catalog::pain_for_all());
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    let life = g.players[1].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: pfa, target: Some(Target::Permanent(mine)),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(mine).map(|c| c.damage), Some(0), "the host took nothing");
+    assert_eq!(g.players[1].life, life - 4, "the opponent took the 4");
+}
+
 /// Starport Security taps another target creature.
 #[test]
 fn starport_security_taps_a_creature() {
