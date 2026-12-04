@@ -2688,13 +2688,16 @@ fn divine_gambit_opp_may_put_permanent_from_hand_via_scripted_decider() {
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.clear_sickness(bear);
-    let _bear_in_hand = g.add_card_to_hand(1, catalog::grizzly_bears());
+    let bear_in_hand = g.add_card_to_hand(1, catalog::grizzly_bears());
+    g.add_card_to_hand(1, catalog::serra_angel());
 
     let id = g.add_card_to_hand(0, catalog::divine_gambit());
     for _c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] { g.players[0].mana_pool.add(_c, 20); }
     g.players[0].mana_pool.add_colorless(20);
+    // The gift-back's card is the opponent's pick (the bear, not the Angel).
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
         crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Cards(vec![bear_in_hand]),
     ]));
 
     let bf_before = g.battlefield.iter()

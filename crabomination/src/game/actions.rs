@@ -4353,6 +4353,9 @@ impl crate::game::GameState {
         let no_max = self.battlefield.iter().any(|c| {
             c.definition.static_abilities.iter().any(|sa| match sa.effect {
                 StaticEffect::NoMaximumHandSize => c.controller == player,
+                StaticEffect::HostControllerNoMaximumHandSize => {
+                    c.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| h.controller == player)
+                }
                 StaticEffect::AllPlayersNoMaximumHandSize => true,
                 _ => false,
             })

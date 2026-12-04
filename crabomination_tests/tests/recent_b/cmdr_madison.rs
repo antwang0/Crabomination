@@ -449,3 +449,17 @@ fn camp_junk_needs_a_color_shared_with_the_lands_mana() {
     assert_eq!(run(catalog::raging_goblin), (1, 1), "red mana, red creature");
     assert_eq!(run(catalog::llanowar_elves), (1, 0), "red mana, green creature");
 }
+
+/// CR 402.2 — Nerd Rage grants "You have no maximum hand size" to the
+/// enchanted creature, so it's that creature's controller who has none, not
+/// the Aura's.
+#[test]
+fn cr_402_2_nerd_rage_frees_the_hosts_controller() {
+    let mut g = pod(2);
+    let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let rage = g.add_card_to_hand(0, catalog::nerd_rage());
+    flood(&mut g, 0);
+    cast(&mut g, 0, rage, Some(Target::Permanent(foe))).expect("enchant the opponent's bear");
+    assert_eq!(g.effective_max_hand_size(1), None, "the host's controller");
+    assert_eq!(g.effective_max_hand_size(0), Some(7), "not the Aura's");
+}

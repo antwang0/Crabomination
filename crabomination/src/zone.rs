@@ -841,6 +841,7 @@ fn card_has_hand_size_static(c: &CardInstance) -> bool {
         matches!(
             sa.effect,
             S::NoMaximumHandSize
+                | S::HostControllerNoMaximumHandSize
                 | S::AllPlayersNoMaximumHandSize
                 | S::OpponentsMaxHandSizeReduced(_)
                 | S::ControllerMaxHandSizeReduced(_)

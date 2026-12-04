@@ -258,19 +258,20 @@ pub fn michelangelos_technique() -> CardDefinition {
 /// damage to a player: you may put a creature card and/or a land card from
 /// your hand onto the battlefield.
 pub fn michelangelo_improviser() -> CardDefinition {
-    let put = |filter: R, what: &str| Effect::MayDo {
-        description: format!("Put a {what} card from your hand onto the battlefield?"),
-        body: Box::new(Effect::Move {
-            what: Selector::take(Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Hand, filter }, Value::ONE),
-            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-        }),
+    // "you may put a … card": up to one of your choice.
+    let put = |filter: R| Effect::MoveChosen {
+        from: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Hand, filter },
+        filter: None,
+        count: Value::ONE,
+        up_to: true,
+        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
     };
     CardDefinition {
         keywords: vec![Keyword::Sneak(cost(&[generic(2), g(), g()]))],
         alternative_cost: Some(sneak(cost(&[generic(2), g(), g()]))),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::Seq(vec![put(R::Creature, "creature"), put(R::Land, "land")]),
+            effect: Effect::Seq(vec![put(R::Creature), put(R::Land)]),
         }],
         ..turtle("Michelangelo, Improviser", cost(&[generic(3), g()]), 4, 4)
     }

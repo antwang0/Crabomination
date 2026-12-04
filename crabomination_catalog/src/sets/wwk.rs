@@ -794,20 +794,20 @@ pub fn deathforge_shaman() -> CardDefinition {
 }
 
 /// Comet Storm — {X}{R}{R} Instant with multikicker {1}. X damage to one target
-/// plus one more per kick.
+/// plus one more per kick (`CapTargetsAt`, as Strength of the Tajuru).
 pub fn comet_storm() -> CardDefinition {
     CardDefinition {
         name: "Comet Storm",
         cost: cost(&[x(), r(), r()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Multikicker(cost(&[generic(1)]))],
-        effect: Effect::ApplyToTargets {
-            max_targets: 4,
-            min_targets: 1,
-            filter: R::any_target(),
-            effect: Box::new(Effect::DealDamage {
-                to: Selector::Target(0),
-                amount: Value::XFromCost,
+        effect: Effect::CapTargetsAt {
+            amount: Value::Sum(vec![Value::Const(1), Value::TimesKicked]),
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 1,
+                filter: R::any_target(),
+                effect: Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::XFromCost }),
             }),
         },
         ..Default::default()
