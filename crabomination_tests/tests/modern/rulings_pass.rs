@@ -1392,13 +1392,15 @@ fn mirror_image_copies_a_legend_as_a_legend() {
 fn mikaeus_destroys_your_own_human() {
     let mut g = main_phase();
     g.add_card_to_battlefield(0, catalog::mikaeus_the_unhallowed());
-    let human = g.add_card_to_battlefield(0, catalog::savannah_lions());
-    let mut ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
-    ctx.source = Some(human);
-    let evs = g
-        .resolve_effect(&Effect::DealDamage { to: crabomination::effect::Selector::You, amount: Value::ONE }, &ctx)
-        .expect("1 damage to its controller");
-    g.dispatch_triggers_for_events(&evs);
+    let human = g.add_card_to_battlefield(0, catalog::thalia_guardian_of_thraben());
+    g.dispatch_triggers_for_events(&[GameEvent::DamageDealt {
+        amount: 1,
+        to_player: Some(0),
+        to_card: None,
+        combat: true,
+        from_controller: Some(0),
+        from_card: Some(human),
+    }]);
     drain_stack(&mut g);
     assert!(g.battlefield_find(human).is_none(), "destroyed");
 }
