@@ -258,10 +258,10 @@ pub fn emrakul_the_promised_end() -> CardDefinition {
         // 2026-09-10). The extra turn is queued now, so it is the turn the
         // control lands on and the natural turn follows it: controlled turn,
         // then their own, the printed sequence.
-        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::Seq(vec![
+        triggered_abilities: vec![crate::effect::shortcut::on_cast(crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::ControlPlayerNextTurn { who: PlayerRef::Target(0) },
             Effect::TakeExtraTurn { who: PlayerRef::Target(0), count: Value::ONE },
-        ]))],
+        ])))],
         ..Default::default()
     }
 }

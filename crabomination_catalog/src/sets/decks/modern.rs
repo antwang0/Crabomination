@@ -1816,7 +1816,7 @@ pub fn cathartic_reunion() -> CardDefinition {
     }
 }
 
-/// Gitaxian Probe — Phyrexian Sorcery. Look at target opponent's hand. Draw
+/// Gitaxian Probe — Phyrexian Sorcery. Look at target player's hand. Draw
 /// a card.
 ///
 /// The Phyrexian pip `{U/P}` is a real `ManaSymbol::Phyrexian(Blue)`:
@@ -1828,7 +1828,7 @@ pub fn gitaxian_probe() -> CardDefinition {
         cost: cost(&[phyrexian(Color::Blue)]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::LookAtHand { who: crate::effect::shortcut::target_filtered(SelectionRequirement::OpponentPlayer) },
+            Effect::LookAtHand { who: crate::effect::shortcut::target_filtered(SelectionRequirement::Player) },
             Effect::Draw { who: Selector::You, amount: Value::Const(1) },
         ]),
         ..Default::default()
@@ -27015,10 +27015,11 @@ pub fn helm_of_the_host() -> CardDefinition {
                     enters_with_counters: None,
                     remove_keywords: vec![],
                 },
+                // "That token gains haste" — indefinitely, and not copiable.
                 Effect::GrantKeyword {
                     what: Selector::LastCreatedToken,
                     keyword: Keyword::Haste,
-                    duration: Duration::EndOfTurn,
+                    duration: Duration::Permanent,
                 },
             ]),
         }],
@@ -33662,6 +33663,8 @@ pub fn growing_rites_of_itlimoc() -> CardDefinition {
                     who: PlayerRef::You,
                     count: Value::Const(4),
                     pick_filter: Some(SelectionRequirement::Creature),
+                    // "You may reveal a creature card".
+                    optional: true,
     ..Default::default()
 })),
             },
@@ -46972,11 +46975,11 @@ pub fn gonti_lord_of_luxury() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![crate::effect::shortcut::etb(
-            Effect::LookTopExileOneMayPlay {
+            crate::effect::shortcut::on_target_opponent(Effect::LookTopExileOneMayPlay {
                 count: Value::Const(4),
                 who: PlayerRef::Target(0),
                 grant: crate::effect::LookExileGrant::AnyTypeWhileExiled,
-            },
+            }),
         )],
         ..Default::default()
     }

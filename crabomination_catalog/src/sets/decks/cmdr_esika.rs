@@ -451,11 +451,11 @@ pub fn dowsing_dagger() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
-        triggered_abilities: vec![etb(make(
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(make(
             PlayerRef::Target(0),
             2,
             token("Plant", vec![Color::Green], vec![CreatureType::Plant], 0, 2, vec![Keyword::Defender]),
-        ))],
+        )))],
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 1,

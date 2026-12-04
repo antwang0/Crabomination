@@ -1377,7 +1377,7 @@ pub fn conjurers_closet() -> CardDefinition {
 pub fn palantir_of_orthanc() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![your_end_step(Effect::Seq(vec![
+        triggered_abilities: vec![your_end_step(crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::AddCounter { what: Selector::This, kind: CounterType::Influence, amount: Value::ONE },
             Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) },
             Effect::AnyPlayerMayAccept {
@@ -1398,7 +1398,7 @@ pub fn palantir_of_orthanc() -> CardDefinition {
                     },
                 ])),
             },
-        ]))],
+        ])))],
         ..permanent("Palantír of Orthanc", cost(&[generic(3)]), vec![CardType::Artifact])
     }
 }

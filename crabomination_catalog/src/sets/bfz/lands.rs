@@ -337,7 +337,7 @@ pub fn shrine_of_the_forsaken_gods() -> CardDefinition {
                     who: PlayerRef::You,
                     pool: ManaPayload::Restricted(
                         Box::new(ManaPayload::Colorless(Value::Const(2))),
-                        SpendRestriction::ColorlessSpellsOrAbilities,
+                        SpendRestriction::ColorlessSpellsOnly,
                     ),
                 },
                 ..Default::default()

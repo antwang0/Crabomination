@@ -152,11 +152,11 @@ pub fn forbidden_orchard() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TappedForMana, EventScope::SelfSource),
-            effect: Effect::CreateToken {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::CreateToken {
                 who: PlayerRef::Target(0),
                 count: Value::ONE,
                 definition: std::sync::Arc::new(spirit_token()),
-            },
+            }),
         }],
         ..Default::default()
     }

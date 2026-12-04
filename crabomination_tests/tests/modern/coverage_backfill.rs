@@ -2585,23 +2585,27 @@ fn phantasmal_image_refires_copied_etb_trigger() {
         "copied Elvish Visionary ETB draw re-fires (cast −1, draw +1)");
 }
 
+/// Mockingbird (current Oracle): "a copy of any creature on the battlefield
+/// with mana value less than or equal to the amount of mana spent to cast
+/// this creature, except it's a Bird … and it has flying" — an opponent's
+/// Serra Angel for X=4 ({4}{U}: five mana), not for X=1. No name retention.
 #[test]
-fn mockingbird_copies_your_creature_but_keeps_its_name() {
-    let mut g = two_player_game();
-    // A creature you control to copy.
-    g.add_card_to_battlefield(0, catalog::serra_angel());
-    let id = g.add_card_to_hand(0, catalog::mockingbird());
-    g.players[0].mana_pool.add(Color::Blue, 1);
-    g.players[0].mana_pool.add_colorless(1);
-    g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
-    }).expect("Mockingbird castable for {1}{U}");
-    drain_stack(&mut g);
-    let mb = g.battlefield.iter().find(|c| c.id == id).expect("on battlefield");
-    // Copies the body (4/4 flier) but keeps its own name (CR 707.2).
-    assert_eq!((mb.definition.power, mb.definition.toughness), (4, 4));
-    assert!(mb.definition.keywords.contains(&Keyword::Flying), "copied Flying");
-    assert_eq!(mb.definition.name, "Mockingbird", "name retained per CR 707.2");
+fn mockingbird_copies_any_creature_up_to_the_mana_spent() {
+    for (x, copies) in [(1u32, false), (4, true)] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::serra_angel());
+        let id = g.add_card_to_hand(0, catalog::mockingbird());
+        g.players[0].mana_pool.add(Color::Blue, 1);
+        g.players[0].mana_pool.add_colorless(x);
+        g.perform_action(GameAction::CastSpell {
+            card_id: id, target: None, additional_targets: vec![], mode: None, x_value: Some(x),
+        }).expect("Mockingbird");
+        drain_stack(&mut g);
+        let mb = g.battlefield.iter().find(|c| c.id == id).expect("on battlefield");
+        assert_eq!(mb.definition.name == "Serra Angel", copies, "X={x}");
+        assert!(mb.definition.keywords.contains(&Keyword::Flying));
+        assert!(mb.definition.subtypes.creature_types.contains(&crabomination::card::CreatureType::Bird), "X={x}");
+    }
 }
 
 #[test]

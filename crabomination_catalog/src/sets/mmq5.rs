@@ -141,12 +141,12 @@ pub fn bribery() -> CardDefinition {
     sorcery(
         "Bribery",
         cost(&[generic(3), u(), u()]),
-        Effect::SearchPickedBy {
+        crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
             who: PlayerRef::Target(0),
             picker: PlayerRef::You,
             filter: R::Creature,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-        },
+        }),
     )
 }
 

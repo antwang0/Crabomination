@@ -2107,11 +2107,11 @@ pub fn praetors_grasp() -> CardDefinition {
         "Praetor's Grasp",
         cost(&[generic(1), b(), b()]),
         Effect::Seq(vec![
-            Effect::Search {
+            crate::effect::shortcut::on_target_opponent(Effect::Search {
                 who: PlayerRef::Target(0),
                 filter: R::Any,
                 to: ZoneDest::ExileWithSourceStamp,
-            },
+            }),
             Effect::GrantMayPlay {
                 what: Selector::CardExiledWithSource,
                 duration: crate::card::MayPlayDuration::WhileExiled,

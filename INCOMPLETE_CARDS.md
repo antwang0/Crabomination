@@ -541,6 +541,35 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 1051-1250 (2026-12-04, `modern_decks` thirty-second)
+
+Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Anticausal Vestige, Fires of Invention, Loot, Nissa of Shadowed Boughs, Part in Friendship, Omnipresence, Scourge of Fleets, Vedalken Shackles, … | `*AtMostYourCount` counted every seat's permanents | the number you control (evaluator class fix) |
+| Twinflame Tyrant | Gisela's any-source doubler | a source **you control** (`DoubleYourSourcesDamageToOpponents`) |
+| Mockingbird | your creatures, any MV, kept its name, not a Bird | any creature, MV ≤ mana spent, Bird + flying, copied name |
+| Duelist's Heritage | mandatory — forced to pump an opponent's attacker | "you may"; the bot declines a grant on an opponent's permanent |
+| Heliod, Sun-Crowned | target creature you control with lifelink | creature or enchantment you control (itself included) |
+| Redirect Lightning (and every `SpellWithSingleTarget` reader) | single target had to be a player or battlefield permanent | any object (a counterspell); Radiant Performer keeps the narrow read (`SpellTargetsSinglePermanentOrPlayer`) |
+| Portal to Phyrexia | reanimated creature not Phyrexian | Phyrexian in addition |
+| Shrine of the Forsaken Gods | {C}{C} also paid for abilities | colorless spells only (`ColorlessSpellsOnly`) |
+| SNC sac-lands (Cabaretti Courtyard, …) | searched even when the land was gone | "when you do" — only after the sacrifice |
+| Growing Rites of Itlimoc | creature pick mandatory | "you may" |
+| Chandra, Torch of Defiance +1 | castable all turn, 2 damage at end step | cast during resolution or take 2 now (ruling 2026-08-21) |
+| Expressive Iteration | exile vs bottom by library order | your choice |
+| Helm of the Host | token's haste until end of turn | indefinitely |
+| Gitaxian Probe | opponent-only target | target player |
+| Jeska's Will, Rousing Refrain, Carpet of Flowers, Bribery, Inevitable Betrayal, Gonti, Praetor's Grasp, Palantír, Intuition, Pia's Revolution, Emrakul the Promised End, Forbidden Orchard, Dowsing Dagger, Reins of Power, Black Cat, Stonehorn Dignitary | implicit any-player slot | target opponent (`on_target_opponent`) |
+
+Residue (🟡, not fixed): **Pyroblast / Hydroblast** — color is a targeting restriction (the 2016-06-08 ruling: any
+spell/permanent is a legal target, the color is checked on resolution); kept, because an unfiltered target lets the bot
+waste the spell and the only gain is storm count. ~90 seated cards (Sakashima's Will, Sting, Siphon Insight, Ob Nixilis Reignited, the Hunted cycle, …) print "target
+opponent" over an implicit any-player slot (`PlayerRef::Target(0)` → `IMPLICIT_PLAYER_TARGET`); the top 16 by seat count
+are fixed (`on_target_opponent`), the rest are listed by `scripts/audit_implicit_target_opponent.py --pod`. **Cut a Deal** (empty-library opponents count),
+**Akiri** (Equipment you control vs creature you control), **Shifting Woodland** / **Jeska, Thrice Reborn** (battles).
+
 ## Rulings pass over pod seat ranks 451-1050 (2026-12-03, `modern_decks` thirty-first)
 
 Fourteen read-only agents, 600 cards (Citadel, Curiosity, Birgi, Aetherflux, Jace and Selvala's resolution check landed

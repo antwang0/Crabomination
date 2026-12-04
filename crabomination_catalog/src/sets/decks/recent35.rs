@@ -276,9 +276,9 @@ pub fn stonehorn_dignitary() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::SkipNextCombatPhase {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::SkipNextCombatPhase {
                 who: PlayerRef::Target(0),
-            },
+            }),
         }],
         ..Default::default()
     }

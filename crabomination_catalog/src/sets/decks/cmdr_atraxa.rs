@@ -131,8 +131,9 @@ pub fn deepglow_skate() -> CardDefinition {
     }
 }
 
-/// Duelist's Heritage — whenever creatures attack, an attacker may gain
-/// double strike until end of turn.
+/// Duelist's Heritage — "Whenever one or more creatures attack, you may have
+/// target attacking creature gain double strike until end of turn." Any
+/// seat's attack; the "may" lets you decline an opponent's only attacker.
 pub fn duelists_heritage() -> CardDefinition {
     CardDefinition {
         name: "Duelist's Heritage",
@@ -140,10 +141,13 @@ pub fn duelists_heritage() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::AnyPlayer),
-            effect: Effect::GrantKeyword {
-                what: target_filtered(R::Creature.and(R::IsAttacking)),
-                keyword: Keyword::DoubleStrike,
-                duration: Duration::EndOfTurn,
+            effect: Effect::MayDo {
+                description: "Give target attacking creature double strike?".into(),
+                body: Box::new(Effect::GrantKeyword {
+                    what: target_filtered(R::Creature.and(R::IsAttacking)),
+                    keyword: Keyword::DoubleStrike,
+                    duration: Duration::EndOfTurn,
+                }),
             },
         }],
         ..Default::default()

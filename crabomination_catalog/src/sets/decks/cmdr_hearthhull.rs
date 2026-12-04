@@ -77,14 +77,22 @@ fn sac_land(name: &'static str, types: [LandType; 3]) -> CardDefinition {
     CardDefinition {
         name,
         card_types: vec![CardType::Land],
+        // "When you do" (CR 603.12): a land already gone (bounced in response)
+        // isn't sacrificed, so nothing is searched.
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::SacrificeSource,
-            Effect::Search {
-                who: PlayerRef::You,
-                filter: R::IsBasicLand.and(R::HasLandType(a).or(R::HasLandType(b)).or(R::HasLandType(c))),
-                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+            Effect::If {
+                cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                then: Box::new(Effect::Seq(vec![
+                    Effect::Search {
+                        who: PlayerRef::You,
+                        filter: R::IsBasicLand.and(R::HasLandType(a).or(R::HasLandType(b)).or(R::HasLandType(c))),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+                    },
+                    Effect::GainLife { who: Selector::You, amount: Value::ONE },
+                ])),
+                else_: Box::new(Effect::Noop),
             },
-            Effect::GainLife { who: Selector::You, amount: Value::ONE },
         ]))],
         ..Default::default()
     }

@@ -339,14 +339,14 @@ pub fn intuition() -> CardDefinition {
     instant(
         "Intuition",
         cost(&[generic(2), u()]),
-        Effect::SearchSplitOpponentChooses {
+        crate::effect::shortcut::on_target_opponent(Effect::SearchSplitOpponentChooses {
             opponent: Selector::Player(PlayerRef::Target(0)),
             count: 3,
             opponent_picks: 1,
             chosen_to: ZoneDest::Hand(PlayerRef::You),
             rest_to: ZoneDest::Graveyard,
             filter: None,
-        },
+        }),
     )
 }
 
