@@ -724,7 +724,9 @@ Sixteen read-only agents, 800 cards. Yield is falling: ~1 real bug / 22 at 2651-
   colorless-Eldrazi spend restriction (Eldrazi Temple), a chosen keep-set (Slaughter the Strong), {W/P} attack tax
   (Norn's Annex), a threshold-crossing station grant (Exploration Broodship), an exile-from-battlefield event
   (Syr Vondam), ripple's optional reveal (Thrumming Stone), counter-kind choice (Animation Module).
-- Gates: see TODO's Commander NEXT.
+- Gates: `--bench` 193,642 / 27.64 / 605.1 / 0 stalls, workload byte-identical, determinism ok; suite 30,100 / 2 / 14
+  strict (two stale scripted answers, re-pointed), affected binaries 22,292 / 0 after batch 2; pods 30650 × 2..8 × 400 +
+  30660 × 2..8 × 1,000: 9,800 games, 0 panics, 0 stalls, 7 undecided (5 draws, 2 board caps). **Next seed 30670.**
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 2051-2450 (`modern_decks` thirty-third)
 
