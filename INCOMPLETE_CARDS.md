@@ -556,8 +556,8 @@ Eight read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern:
 
 Residue (🟡): **The Last Agni Kai** — the back-swing's excess counts too. **Emrakul, the World Anew** — no
 protection from permanents cast this turn. ~~The Jolly Balloon Man~~ (thirty-fifth: additive red; not copiable).
-~~Eldrazi Temple~~ (thirty-fifth: `ColorlessTypeSpellOrItsAbility`). **Slaughter the Strong**
-— the kept set is greedy, not chosen. **Norn's Annex** — the tax is {1}, not {W/P}. **Exploration Broodship** — a
+~~Eldrazi Temple~~ (thirty-fifth: `ColorlessTypeSpellOrItsAbility`). ~~Slaughter the Strong~~
+(thirty-fifth: each seat picks; greedy only headless or over budget). **Norn's Annex** — the tax is {1}, not {W/P}. **Exploration Broodship** — a
 second station on a turn that began at 3+ grants a second land drop. ~~Syr Vondam~~ (thirty-fifth: exile heard on both
 abilities). **Athreos** — control, not ownership (documented). Equipment/Aura class: 54 cards print "Whenever
 equipped/enchanted creature …" (the attachment's trigger) but bind to the host (`triggers_on_equipment` false) —

@@ -714,7 +714,8 @@ No rulings band this run: the leads the thirty-second..fourth NEXTs carried, rea
   read), Another Chance / Michelangelo, Improviser / Divine Gambit (`MoveChosen` — the printed pick), The Eternal
   Wanderer (`StaticEffect::SelfAttackerCap`; −4's `you_choose` keeper pick — the resolver keeps an opponent's
   cheapest; `attacker_cap_at_planeswalker` is the one per-walker cap the gate and the pod fitter read), Syr Vondam
-  (exile heard), The Jolly Balloon Man (additive red, layer 5 — not copiable).
+  (exile heard), The Jolly Balloon Man (additive red, layer 5 — not copiable), Slaughter the Strong (each seat picks
+  its keep-set, APNAP; headless or over-budget answers keep the old greedy set, so bot traces don't move).
 - 📐 **The non-death exit shape** (Reyhan, Syr Vondam): another creature's exit is `CreatureLeavesBattlefieldNotDying`
   + a destination requirement (`R::InExile` / `R::InCommandZone`); the card's *own* exit must be
   `PermanentLeavesBattlefield` + `SelfSource` — only that kind's LKI walk fires a gone source off its snapshot
@@ -726,7 +727,7 @@ No rulings band this run: the leads the thirty-second..fourth NEXTs carried, rea
   Annex** — a {W/P} tax needs `attack_tax_for` to sum a `ManaCost`, not a generic `u32` shared with the bot picker.
   **Riveteers Confluence** — the tapped entry needs `PutFromZonesPending` to carry `tapped` across its suspend. Cut a
   Deal (an opponent who can't draw) and Expressive Iteration / Helm of the Host (already right) closed.
-- OPEN, unchanged: Slaughter the Strong (chosen keep-set), Exploration Broodship, Animation Module (counter kind),
+- OPEN, unchanged: Exploration Broodship, Animation Module (counter kind),
   ripple's optional reveal, The Last Agni Kai, Emrakul the World Anew, Norn's Annex, Riveteers Confluence.
 - Gates: GATES_PLACEHOLDER
 

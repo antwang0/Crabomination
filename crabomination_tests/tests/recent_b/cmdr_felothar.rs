@@ -353,6 +353,28 @@ fn slaughter_the_strong_keeps_four_power() {
     assert!(g.battlefield_find(wall).is_some(), "0 power always fits");
 }
 
+/// Slaughter the Strong — each player *chooses* the kept set: the opponent
+/// keeps its 3-power Centaur over two Bears (4 power), and an over-budget
+/// answer falls back to the greedy set.
+#[test]
+fn slaughter_the_strong_each_player_picks_the_kept_set() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod(2);
+    let mine = g.add_card_to_battlefield(0, catalog::hill_giant());
+    let big = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let centaur = g.add_card_to_battlefield(1, catalog::centaur_courser());
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Cards(vec![mine, big]),
+        DecisionAnswer::Cards(vec![centaur]),
+    ]));
+    let s = g.add_card_to_hand(0, catalog::slaughter_the_strong());
+    cast(&mut g, 0, s, None).expect("slaughter");
+    assert!(g.battlefield_find(centaur).is_some() && g.battlefield_find(a).is_none() && g.battlefield_find(b).is_none());
+    assert!(g.battlefield_find(big).is_some() && g.battlefield_find(mine).is_none(), "7 power over budget: greedy keeps the Angel");
+}
+
 /// Tip the Scales — a big sacrifice shrinks everything.
 #[test]
 fn tip_the_scales_shrinks_everything() {
