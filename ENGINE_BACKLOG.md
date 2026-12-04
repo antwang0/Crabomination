@@ -689,6 +689,10 @@ in parallel — **claim the band before launching agents**.
   INCOMPLETE_CARDS. **Next band: 1051+.**
 - Pod tables: Suture Priest's new "may" also moved seed 43 (3599→3608) and 0x903_0001 (1708→1709) — bisected by
   reverting that card alone; `8e6e852af`'s re-bless (credited to Chandra) covers both moves.
+- Closing gate at `79c35ad34` (with the concurrent 1251-1450 commits): `--bench` workload 27.64 / 605.1 / 0 stalls,
+  determinism ok; `bench_ab.py` 12 pairs vs the mid-run binary: **+0.72 % median** (noise; the post-restart host
+  reads 72k-215k decisions/s single-run — pair, never single-read). Suite at `00a7d1bd7`: 30,046 / 2 / 14 — the two
+  pod tables, re-blessed. Engine clippy (`-p crabomination --lib`) 0 after `keep_types`.
 - ✅ Workspace clippy (77 min, cold): one warning, this run's (`each_player_keeps_one_per_type` 8 args) — fixed by
   `keep_types`.
 - ⚠ The two intermediate commits `da0591e25` / `b02f339bb` (a conflicted rebase) leave `modern::rulings_pass` unparsable;
