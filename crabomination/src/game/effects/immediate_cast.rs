@@ -178,7 +178,7 @@ impl GameState {
             // Thalia on the table).
             if let Some(card) = self.find_card_anywhere(cast_id) {
                 let zone = if *copy { crate::card::Zone::Hand } else { *source_zone };
-                self.add_spell_taxes(ctx.controller, card, auto_target.as_ref(), &mut discounted);
+                self.add_spell_taxes(ctx.controller, card, auto_target.as_ref(), &[], &mut discounted);
                 let less = crate::game::actions::cost_reduction_for_spell_full(
                     self,
                     ctx.controller,

@@ -1871,7 +1871,19 @@ pub fn extra_cost_for_spell(
     card: &crate::card::CardInstance,
     target: Option<&crate::game::Target>,
 ) -> u32 {
-    extra_cost_for_spell_over(state, caster, card, target, state.battlefield.iter())
+    extra_cost_for_spell_over(state, caster, card, target, &[], state.battlefield.iter())
+}
+
+/// [`extra_cost_for_spell`] for a spell with more targets than its first:
+/// the per-target taxes (Jubilant Skybonder) read every one of them.
+pub fn extra_cost_for_spell_targets(
+    state: &crate::game::GameState,
+    caster: usize,
+    card: &crate::card::CardInstance,
+    target: Option<&crate::game::Target>,
+    additional: &[crate::game::Target],
+) -> u32 {
+    extra_cost_for_spell_over(state, caster, card, target, additional, state.battlefield.iter())
 }
 
 /// [`extra_cost_for_spell`] over a caller-supplied source list — see
@@ -1882,6 +1894,7 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
     caster: usize,
     card: &crate::card::CardInstance,
     target: Option<&crate::game::Target>,
+    additional: &[crate::game::Target],
     srcs: impl Iterator<Item = &'a crate::card::CardInstance>,
 ) -> u32 {
     use crate::effect::StaticEffect;
@@ -2032,15 +2045,22 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 }
                 // Jubilant Skybonder: opponents' spells targeting a qualifying
                 // permanent the source controls cost {amount} more.
+                // Each targeted permanent carries the ability, so a spell
+                // targeting two of them pays twice; one targeted twice, once.
                 StaticEffect::TaxOpponentSpellsTargeting { target_filter, amount }
                     if !state.same_team(src.controller, caster) =>
                 {
-                    if let Some(crate::game::Target::Permanent(pid)) = target
-                        && let Some(tc) = state.battlefield_find(*pid)
-                        && tc.controller == src.controller
-                        && state.evaluate_requirement_on_card(target_filter, tc, src.controller)
-                    {
-                        tax += amount;
+                    let mut seen: smallvec::SmallVec<[crate::card::CardId; 2]> = smallvec::SmallVec::new();
+                    for t in target.into_iter().chain(additional) {
+                        if let crate::game::Target::Permanent(pid) = t
+                            && !seen.contains(pid)
+                            && let Some(tc) = state.battlefield_find(*pid)
+                            && tc.controller == src.controller
+                            && state.evaluate_requirement_on_card(target_filter, tc, src.controller)
+                        {
+                            seen.push(*pid);
+                            tax += amount;
+                        }
                     }
                 }
                 // Hum of the Radix: a matching spell costs {1} more for each
@@ -2065,8 +2085,10 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 StaticEffect::TaxOpponentSpellsTargetingThis { amount }
                     if !state.same_team(src.controller, caster) =>
                 {
-                    if let Some(crate::game::Target::Permanent(pid)) = target
-                        && *pid == src.id
+                    if target
+                        .into_iter()
+                        .chain(additional)
+                        .any(|t| matches!(t, crate::game::Target::Permanent(pid) if *pid == src.id))
                     {
                         tax += amount;
                     }
@@ -9321,7 +9343,7 @@ impl GameState {
         } else {
             foretell_cost
         };
-        self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &mut cost);
+        self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &additional_targets, &mut cost);
         let reduction =
             cost_reduction_for_spell_full(self, p, &self.exile[pos], target.as_ref(), false, true);
         if reduction > 0 {
@@ -9478,7 +9500,7 @@ impl GameState {
             let probe = super::cast_cost::half_spell_probe(card, Some(adv.name), &adv.cost, &adv.card_types);
             // CR 101.2 — the locks read the face being cast.
             self.face_cast_lock(p, &probe)?;
-            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), false, &mut cost);
+            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
@@ -9562,7 +9584,7 @@ impl GameState {
             let probe = super::cast_cost::half_spell_probe(card, Some(omen.name), &omen.cost, &omen.card_types);
             // CR 101.2 — the locks read the face being cast.
             self.face_cast_lock(p, &probe)?;
-            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), false, &mut cost);
+            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
@@ -9641,7 +9663,7 @@ impl GameState {
         } else {
             base
         };
-        self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &mut cost);
+        self.add_spell_taxes(p, &self.exile[pos], target.as_ref(), &additional_targets, &mut cost);
         let reduction =
             cost_reduction_for_spell_full(self, p, &self.exile[pos], target.as_ref(), false, true);
         if reduction > 0 {
@@ -9771,7 +9793,7 @@ impl GameState {
             let probe = super::cast_cost::half_spell_probe(card, None, &printed, &types);
             // CR 101.2 — the locks read the face being cast.
             self.face_cast_lock(p, &probe)?;
-            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), false, &mut cost);
+            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
@@ -9850,7 +9872,7 @@ impl GameState {
             let probe = super::cast_cost::half_spell_probe(card, None, &split.right.cost, &split.right.card_types);
             // CR 101.2 — the locks read the face being cast.
             self.face_cast_lock(p, &probe)?;
-            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), true, &mut cost);
+            self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, true, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
         let forced_only = self.players[p].manual_mana;
@@ -11708,7 +11730,7 @@ impl GameState {
         {
             cost.symbols.push(crate::mana::ManaSymbol::Generic(amt));
         }
-        let tax = extra_cost_for_spell(self, p, &card, target.as_ref());
+        let tax = extra_cost_for_spell_targets(self, p, &card, target.as_ref(), &additional_targets);
         if tax > 0 {
             cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
         }
@@ -14211,7 +14233,7 @@ impl GameState {
         // CR 101.2 / 712.6b — the locks read the back face being cast.
         self.face_cast_lock(p, &super::cast_cost::disturb_probe(&card))?;
         let mut cost = disturb_cost;
-        self.add_spell_taxes(p, &card, None, &mut cost);
+        self.add_spell_taxes(p, &card, None, &[], &mut cost);
         let reduction = cost_reduction_for_spell_zoned(self, p, &card, None, true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
@@ -14723,7 +14745,7 @@ impl GameState {
         // Flashback IS a cast (CR 702.34a), so Killian-style target-aware
         // cost reductions apply the same as for hand casts. Drain
         // generic-only pips after substituting X.
-        self.add_spell_taxes(p, &card, target.as_ref(), &mut cost);
+        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
         let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
@@ -14904,7 +14926,7 @@ impl GameState {
         } else {
             harmonize_cost
         };
-        self.add_spell_taxes(p, &card, target.as_ref(), &mut cost);
+        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
         let reduction =
             tap_power + cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
         if reduction > 0 {
@@ -15052,7 +15074,7 @@ impl GameState {
         } else {
             card.definition.cost.clone()
         };
-        self.add_spell_taxes(p, &card, target.as_ref(), &mut cost);
+        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
         let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
@@ -15178,7 +15200,7 @@ impl GameState {
         } else {
             escape_cost
         };
-        self.add_spell_taxes(p, &card, target.as_ref(), &mut cost);
+        self.add_spell_taxes(p, &card, target.as_ref(), &additional_targets, &mut cost);
         let reduction = cost_reduction_for_spell_zoned(self, p, &card, target.as_ref(), true);
         if reduction > 0 {
             cost.reduce_generic(reduction);
@@ -15584,7 +15606,7 @@ impl GameState {
         // apply, as on `CastWithoutPayingImmediate`'s paid arm. Urianger's
         // linked-exile discount and a Thalia on the table both went unread.
         if let Some(cost) = alt_cast_cost.as_mut().filter(|c| !c.symbols.is_empty()) {
-            self.add_spell_taxes(p, card_ref, target.as_ref(), cost);
+            self.add_spell_taxes(p, card_ref, target.as_ref(), &additional_targets, cost);
             let less = cost_reduction_for_spell_full(
                 self,
                 p,
@@ -15692,7 +15714,7 @@ impl GameState {
             && let Some(card_ref) = self.find_card_anywhere(card_id)
         {
             let mut cost = crate::mana::ManaCost::default();
-            self.add_spell_taxes(p, card_ref, target.as_ref(), &mut cost);
+            self.add_spell_taxes(p, card_ref, target.as_ref(), &additional_targets, &mut cost);
             apply_spell_cost_floor(self, &mut cost);
             if !cost.symbols.is_empty() {
                 alt_cast_cost = Some(cost);
@@ -15907,7 +15929,7 @@ impl GameState {
             self.offboard_keyword_grants = true;
             return Err(GameError::InsufficientLife);
         }
-        let tax = extra_cost_for_spell(self, p, &card, target.as_ref());
+        let tax = extra_cost_for_spell_targets(self, p, &card, target.as_ref(), &additional_targets);
         if tax > 0 {
             cost.symbols
                 .push(crate::mana::ManaSymbol::Generic(tax));
@@ -16446,7 +16468,7 @@ impl GameState {
             self.return_from_alt_cast(p, zone, card);
             return Err(GameError::InsufficientLife);
         }
-        let tax = extra_cost_for_spell(self, p, &card, target.as_ref());
+        let tax = extra_cost_for_spell_targets(self, p, &card, target.as_ref(), &additional_targets);
         if tax > 0 {
             mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
         }

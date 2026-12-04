@@ -2573,6 +2573,13 @@ fn jubilant_skybonder_taxes_opponent_spells_targeting_flyers() {
     assert_eq!(extra_cost_for_spell(&g, 1, &bolt, Some(&at_ground)), 0, "ground creature untaxed");
     // The controller's own spells are never taxed.
     assert_eq!(extra_cost_for_spell(&g, 0, &bolt, Some(&at_flyer)), 0, "own spells untaxed");
+    // Each targeted flyer carries the granted ability: two flyers pay {4}, the
+    // same flyer named twice pays once (ENGINE_BACKLOG thirty-sixth OPEN).
+    let crow = g.add_card_to_battlefield(0, catalog::storm_crow());
+    let at_crow = crabomination::game::Target::Permanent(crow);
+    let multi = crabomination::game::actions::extra_cost_for_spell_targets;
+    assert_eq!(multi(&g, 1, &bolt, Some(&at_flyer), &[at_crow.clone()]), 4, "two flyers: {{2}} each");
+    assert_eq!(multi(&g, 1, &bolt, Some(&at_flyer), &[at_flyer.clone(), at_ground]), 2, "one flyer twice: once");
 }
 
 /// Lavabrink Venturer's ETB choice grants protection from the chosen parity:

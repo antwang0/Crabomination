@@ -10,8 +10,15 @@ use crate::mana::ManaCost;
 impl GameState {
     /// Add the generic and colored taxes (Thalia, Sphere of Resistance, the
     /// Invasion Leeches) a cast of `card` by `p` pays, before its reductions.
-    pub(crate) fn add_spell_taxes(&self, p: usize, card: &CardInstance, target: Option<&Target>, cost: &mut ManaCost) {
-        cost.add_generic(super::actions::extra_cost_for_spell(self, p, card, target));
+    pub(crate) fn add_spell_taxes(
+        &self,
+        p: usize,
+        card: &CardInstance,
+        target: Option<&Target>,
+        additional: &[Target],
+        cost: &mut ManaCost,
+    ) {
+        cost.add_generic(super::actions::extra_cost_for_spell_targets(self, p, card, target, additional));
         cost.symbols.extend(super::actions::colored_spell_tax_for_spell(self, p, card).symbols);
     }
 }
@@ -59,10 +66,11 @@ impl GameState {
         p: usize,
         probe: &CardInstance,
         target: Option<&Target>,
+        additional: &[Target],
         from_graveyard: bool,
         cost: &mut ManaCost,
     ) {
-        self.add_spell_taxes(p, probe, target, cost);
+        self.add_spell_taxes(p, probe, target, additional, cost);
         let less = super::actions::cost_reduction_for_spell_full(self, p, probe, target, from_graveyard, false);
         if less > 0 {
             cost.reduce_generic(less);
