@@ -812,6 +812,7 @@ pub fn most_decrepit_old_bird() -> CardDefinition {
             cost: cost(&[generic(1), u()]),
             card_types: vec![CardType::Sorcery],
             effect: Effect::MillThenToHand {
+            optional: false,
                 amount: Value::Const(4),
                 filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                 otherwise: None,

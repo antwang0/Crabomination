@@ -349,7 +349,7 @@ pub fn monster_manual() -> CardDefinition {
             name: "Zoological Study",
             cost: cost(&[generic(2), g()]),
             card_types: vec![CardType::Sorcery],
-            effect: Effect::MillThenToHand { amount: Value::Const(5), filter: R::Creature, otherwise: None },
+            effect: Effect::MillThenToHand { optional: false, amount: Value::Const(5), filter: R::Creature, otherwise: None },
         })),
         ..Default::default()
     }

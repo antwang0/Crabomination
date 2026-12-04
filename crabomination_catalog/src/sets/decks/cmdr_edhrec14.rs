@@ -1700,7 +1700,7 @@ pub fn outrider_en_kor() -> CardDefinition {
 /// put a historic card from among them into your hand. IV: historic spells
 /// you cast this turn cost {2} less.
 pub fn ballad_of_the_black_flag() -> CardDefinition {
-    let dig = || Effect::MillThenToHand { amount: Value::Const(3), filter: R::historic(), otherwise: None };
+    let dig = || Effect::MillThenToHand { optional: true, amount: Value::Const(3), filter: R::historic(), otherwise: None };
     CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![crate::card::EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![

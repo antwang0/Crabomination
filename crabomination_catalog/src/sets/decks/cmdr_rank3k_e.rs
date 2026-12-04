@@ -324,6 +324,7 @@ pub fn airlift_chaplain() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(3),
             filter: R::HasLandType(crate::card::LandType::Plains).or(R::Creature.and(R::ManaValueAtMost(3))),
             otherwise: Some(Box::new(counters(Selector::This, Value::ONE))),

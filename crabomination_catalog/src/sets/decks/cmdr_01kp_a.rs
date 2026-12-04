@@ -241,7 +241,7 @@ pub fn tetzin_gnome_champion() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact.and(R::HasBackFace) },
             ),
-            effect: Effect::MillThenToHand { amount: Value::Const(3), filter: R::Artifact, otherwise: None },
+            effect: Effect::MillThenToHand { optional: true, amount: Value::Const(3), filter: R::Artifact, otherwise: None },
         }],
         activated_abilities: vec![craft(cost(&[generic(4)]), R::Artifact, 6)],
         back_face: Some(Box::new(colossus)),
@@ -731,7 +731,7 @@ pub fn oko_lorwyn_liege() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: -1,
-                effect: Effect::MillThenToHand { amount: Value::Const(3), filter: R::PermanentCard, otherwise: None },
+                effect: Effect::MillThenToHand { optional: true, amount: Value::Const(3), filter: R::PermanentCard, otherwise: None },
                 ..Default::default()
             },
             LoyaltyAbility {

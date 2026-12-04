@@ -1199,12 +1199,18 @@ mod recent {
         let foods = g.battlefield.iter().filter(|c| c.controller == 0
             && c.definition.name == "Food").count();
         assert_eq!(foods, 2, "the ETB minted the Foods this trigger eats");
-        for _ in 0..3 {
-            g.add_card_to_library(0, catalog::grizzly_bears());
-        }
+        let bears: Vec<_> = (0..3).map(|_| g.add_card_to_library(0, catalog::grizzly_bears())).collect();
         let hand_before = g.players[0].hand.len();
         let gy_before = g.players[0].graveyard.len();
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        // The milled pick is a "may" (min 0), so it is scripted rather than
+        // left to the Auto fallback's empty answer (the Food pick between them
+        // takes the fallback's first).
+        let food = g.battlefield.iter().find(|c| c.controller == 0 && c.definition.name == "Food").unwrap().id;
+        g.decider = Box::new(ScriptedDecider::new([
+            DecisionAnswer::Bool(true),
+            DecisionAnswer::Cards(vec![food]),
+            DecisionAnswer::Cards(vec![bears[0]]),
+        ]));
         g.step = TurnStep::DeclareAttackers;
         g.perform_action(GameAction::DeclareAttackers(vec![Attack {
             attacker: farmer,

@@ -96,6 +96,7 @@ pub fn ostrich_horse() -> CardDefinition {
         power: 3,
         toughness: 1,
         triggered_abilities: vec![etb(Effect::MillThenToHand {
+            optional: true,
             amount: Value::Const(3),
             filter: SelectionRequirement::Land,
             otherwise: Some(Box::new(Effect::AddCounter {

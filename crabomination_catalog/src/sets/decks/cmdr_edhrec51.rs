@@ -79,6 +79,7 @@ pub fn rose_noble() -> CardDefinition {
 /// improvise.
 pub fn the_fifteenth_doctor() -> CardDefinition {
     let mill = || Effect::MillThenToHand {
+            optional: true,
         amount: Value::Const(3),
         filter: R::Artifact.and(R::ManaValueAtLeast(2)).and(R::ManaValueAtMost(3)),
         otherwise: None,

@@ -11620,7 +11620,7 @@ impl GameState {
             Effect::MillUntilLands { who, lands } => self.resolve_mill_until_lands(who, lands, ctx, events),
             Effect::MillUntilMatching { who, filter, max } => self.mill_until_matching(who, filter, max, ctx, events),
 
-            Effect::MillThenToHand { amount, filter, otherwise } => {
+            Effect::MillThenToHand { amount, filter, otherwise, optional } => {
                 use crate::decision::{Decision, DecisionAnswer};
                 let p = ctx.controller;
                 let n = self.mill_count_for(p, self.evaluate_value(amount, ctx).max(0) as usize);
@@ -11661,13 +11661,16 @@ impl GameState {
                         .map(|c| c.id)
                 })
                 .flatten();
+                // A headless seat takes the first match, as the min-1 ask did.
+                let headless = matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
                 let answer = match best {
                     Some(id) => DecisionAnswer::Cards(vec![id]),
+                    None if headless => DecisionAnswer::Cards(vec![cands[0].0]),
                     None => self.decider.decide(&Decision::ChooseCards {
                         source,
                         prompt: "Put which card milled this way into your hand?".to_string(),
                         candidates: cands,
-                        min: 1,
+                        min: u32::from(!*optional),
                         max: 1,
                         eligible: None,
                         value: PickValue::Gain,

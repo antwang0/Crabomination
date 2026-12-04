@@ -5093,6 +5093,10 @@ pub enum Effect {
         /// can't, create a Treasure").
         #[serde(default)]
         otherwise: Option<Box<Effect>>,
+        /// "You may put …": a seat that is asked may take none. A headless
+        /// seat still takes one.
+        #[serde(default)]
+        optional: bool,
     },
     /// [`MillThenToHand`] taking up to `take` matches, a [`Value`] so it can scale
     /// (Gather the Pack's spell mastery).

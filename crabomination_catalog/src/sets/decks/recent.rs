@@ -5226,6 +5226,7 @@ pub fn bristlebud_farmer() -> CardDefinition {
                 ),
                 count: Value::ONE,
                 then: Box::new(Effect::MillThenToHand {
+            optional: true,
                     amount: Value::Const(3),
                     filter: crate::card::SelectionRequirement::Permanent,
                     otherwise: None,
@@ -8861,6 +8862,7 @@ pub fn cache_grab() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::MillThenToHand {
+            optional: true,
                 amount: Value::Const(4),
                 filter: SelectionRequirement::PermanentCard,
                 otherwise: None,
