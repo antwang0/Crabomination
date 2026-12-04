@@ -619,6 +619,11 @@ planner choices.
   this session's duplicate Sash / Write into Being / `ManifestOneOfTopTwo` were dropped before push.
 
 ## The Commander NEXT's lines as `01WRuXc3os` found them (moved verbatim, 2026-11-27)
+## CLAIMED 2026-12-04 — rulings band seat ranks 1051-1250 (`modern_decks` thirty-second)
+
+Being read by read-only agents now; fixes land under the thirty-second's section. Pick 1251+ for a parallel run. Ranking:
+count each factory ident across the `&[CardFactory]` arrays in `pod/decks.rs`, drop basics, `Counter.most_common()`.
+
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirty-first) — rulings pass over seat ranks 451-850, two bug classes
 
 Three seats (6,366 → 6,369): Paul Atreides, Ducal Heir, Reverend Mother Jessica and Mohiam, Imperial Truthsayer — the
