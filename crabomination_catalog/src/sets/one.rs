@@ -6060,18 +6060,23 @@ pub fn tyvar_jubilant_brawler() -> CardDefinition {
                         // Not targeted, and it resolves after the mill of
                         // three, so a cast-time target saw the pre-mill
                         // graveyard.
-                        body: Box::new(Effect::Move {
-                            what: Selector::one_of(Selector::CardsInZone {
+                        // Your pick among them (ruling), not the first in zone order.
+                        body: Box::new(crate::effect::shortcut::choose_one_then(
+                            Selector::CardsInZone {
                                 who: PlayerRef::You,
                                 zone: crate::card::Zone::Graveyard,
                                 filter: SelectionRequirement::Creature
                                     .and(SelectionRequirement::ManaValueAtMost(2)),
-                            }),
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::You,
-                                tapped: false,
                             },
-                        }),
+                            PlayerRef::You,
+                            Effect::Move {
+                                what: crate::effect::shortcut::chosen_one(),
+                                to: ZoneDest::Battlefield {
+                                    controller: PlayerRef::You,
+                                    tapped: false,
+                                },
+                            },
+                        )),
                     },
                 ]),
                 ..Default::default()

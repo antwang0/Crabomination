@@ -754,7 +754,21 @@ pub fn roxanne_starfall_savant() -> CardDefinition {
         },
         power: 4,
         toughness: 3,
-        triggered_abilities: vec![etb(make()), on_attack(make())],
+        triggered_abilities: vec![
+            etb(make()),
+            on_attack(make()),
+            // "Whenever you tap an artifact token for mana, add one mana of any
+            // type that artifact token produced."
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::TappedForMana, EventScope::YourControl).with_filter(
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: SelectionRequirement::Artifact.and(SelectionRequirement::IsToken),
+                    },
+                ),
+                effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::AnyTypeTriggerSourceProduces },
+            },
+        ],
         ..Default::default()
     }
 }

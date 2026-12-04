@@ -359,7 +359,7 @@ pub fn thief_of_sanity() -> CardDefinition {
             who: PlayerRef::Target(0),
             count: Value::Const(3),
             rest_to_graveyard: true,
-            any_color: false,
+            any_color: true, // "mana of any type can be spent"
             take: 1,
         })],
         ..creature("Thief of Sanity", cost(&[generic(1), u(), b()]), vec![CreatureType::Specter], 2, 2)
