@@ -2460,14 +2460,13 @@ fn mirror_image_copies_only_your_own_creature() {
     assert_eq!(img.definition.name, "Grizzly Bears");
 }
 
-/// CR 707.9b — Mirror Image's copy is not legendary, so it dodges the legend
-/// rule and both it and the original survive.
+/// CR 707.9b names the copy exceptions a card must print; Mirror Image prints
+/// none ("enter as a copy of a creature you control"), so a copied legend is
+/// legendary and the legend rule (CR 704.5j) keeps one. This test used to pin
+/// a "not legendary" rider the card doesn't have (rulings pass 2051-2250).
 #[test]
-fn mirror_image_copy_is_not_legendary() {
-    use crabomination::card::Supertype;
+fn mirror_image_copy_of_a_legend_is_legendary() {
     let mut g = two_player_game();
-    // A legendary creature to copy — without the "not legendary" rider the
-    // copy would trigger the legend rule and one of them would die.
     let legend = g.add_card_to_battlefield(0, catalog::thalia_guardian_of_thraben());
     let id = g.add_card_to_hand(0, catalog::mirror_image());
     g.players[0].mana_pool.add(Color::Blue, 1);
@@ -2476,11 +2475,8 @@ fn mirror_image_copy_is_not_legendary() {
         card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("castable");
     drain_stack(&mut g);
-    let img = g.battlefield_find(id).expect("copy survives the legend rule");
-    assert_eq!(img.definition.name, "Thalia, Guardian of Thraben", "copied the legend");
-    assert!(!img.definition.supertypes.contains(&Supertype::Legendary),
-        "the copy is not legendary (CR 707.9b)");
-    assert!(g.battlefield_find(legend).is_some(), "the original legend also survives");
+    let thalias = [legend, id].iter().filter(|c| g.battlefield_find(**c).is_some()).count();
+    assert_eq!(thalias, 1, "the legend rule keeps one Thalia");
 }
 
 #[test]

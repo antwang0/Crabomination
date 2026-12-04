@@ -106,11 +106,13 @@ fn aminatou_filters_and_blinks() {
 #[test]
 fn aminatous_augury_offers_one_per_type() {
     let mut g = pod();
-    for card in [catalog::forest(), catalog::grizzly_bears(), catalog::hill_giant(), catalog::sol_ring()] {
+    let forest = g.add_card_to_library(0, catalog::forest());
+    for card in [catalog::grizzly_bears(), catalog::hill_giant(), catalog::sol_ring()] {
         g.add_card_to_library(0, card);
     }
     library(&mut g, 0, 4);
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
+    // "You may put a land card from among them" — the land is a pick.
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Cards(vec![forest])]));
     let aug = g.add_card_to_hand(0, catalog::aminatous_augury());
     cast(&mut g, aug, None).expect("cast");
     assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Forest"));

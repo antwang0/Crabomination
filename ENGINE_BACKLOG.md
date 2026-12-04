@@ -756,7 +756,9 @@ ranking recipe is under the 1051-1850 claim below). The brief: the thirty-second
   30640 × 2..8 × 1,000 (7,000 games, closing tip): 0 panics, 0 stalls, 6 undecided (3 draws, 3 board caps, 0.06 %);
   turns/game 19.1 / 28.6 / 39.3 / 49.2 / 59.7 / 70.1 / 81.5 at 2..8 seats (~10.4 a seat). Suite 30,086 / 4 fixed / 14
   at the band-1 tip (the four were stale pins + two wrap regressions, all fixed); affected binaries green after each
-  band. **Next seed 30650.**
+  band. Closing tip (`3f26bfb0f` + the two re-pointed tests): suite **30,095 / 0 / 14** strict (the full run's two
+  failures were stale pins — Mirror Image's invented "not legendary" rider, Aminatou's yes/no land — re-pointed);
+  `cargo clippy --workspace --exclude crabomination_client --all-targets` **0** (80 min cold). **Next seed 30650.**
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1850 (`modern_decks` thirty-second) — DONE
 
