@@ -1011,6 +1011,25 @@ mod recent87 {
         assert_eq!(pt(elf), (1, 1));
     }
 
+    /// CR 613.8 — Coat of Arms counts the layer-4 creature types: under
+    /// Maskwood Nexus the lone Elf is every type and shares with each Goblin
+    /// (it counted printed types — ENGINE_BACKLOG thirty-sixth OPEN).
+    #[test]
+    fn cr_613_8_coat_of_arms_reads_computed_creature_types() {
+        let mut g = two_player_game();
+        let g1 = g.add_card_to_battlefield(0, vanilla("Gob A", vec![CreatureType::Goblin]));
+        g.add_card_to_battlefield(0, vanilla("Gob B", vec![CreatureType::Goblin]));
+        let g3 = g.add_card_to_battlefield(1, vanilla("Gob C", vec![CreatureType::Goblin]));
+        let elf = g.add_card_to_battlefield(0, vanilla("Lone Elf", vec![CreatureType::Elf]));
+        g.add_card_to_battlefield(0, catalog::coat_of_arms());
+        g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+        let cp = g.compute_battlefield();
+        let pt = |id| { let c = cp.iter().find(|c| c.id == id).unwrap(); (c.power, c.toughness) };
+        assert_eq!(pt(elf), (4, 4), "every type: shares with the three Goblins");
+        assert_eq!(pt(g1), (4, 4), "two Goblins + the Elf");
+        assert_eq!(pt(g3), (4, 4), "an opponent's Goblin counts the Elf too");
+    }
+
     #[test]
     fn akromas_memorial_grants_six_keywords() {
         let mut g = two_player_game();
