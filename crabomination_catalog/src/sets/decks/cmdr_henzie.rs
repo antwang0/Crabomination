@@ -407,10 +407,7 @@ pub fn riveteers_confluence() -> CardDefinition {
                     ),
                     amount: Value::ONE,
                 },
-                Effect::Seq(vec![
-                    Effect::PutFromHandOrGraveyardOntoBattlefield { filter: R::Land },
-                    Effect::Tap { what: Selector::LastMoved },
-                ]),
+                Effect::PutFromHandOrGraveyardOntoBattlefield { filter: R::Land, tapped: true },
             ],
         },
         ..Default::default()

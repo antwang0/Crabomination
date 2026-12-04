@@ -2193,7 +2193,11 @@ pub enum PendingEffectState {
         hijacked_by: Option<usize>,
     },
     /// Dakkon −6: the picked hand/graveyard card enters the battlefield.
-    PutFromZonesPending { player: usize },
+    PutFromZonesPending {
+        player: usize,
+        #[serde(default)]
+        tapped: bool,
+    },
     /// Cabal Therapy: the named-card answer makes `who` discard every
     /// matching hand card.
     NameDiscardMatchingPending { who: usize },

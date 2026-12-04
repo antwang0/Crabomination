@@ -769,7 +769,7 @@ pub fn unification() -> CardDefinition {
                     ])),
                 },
             ),
-            (2, Effect::PutFromHandOrGraveyardOntoBattlefield { filter: spacecraft_filter() }),
+            (2, Effect::PutFromHandOrGraveyardOntoBattlefield { filter: spacecraft_filter(), tapped: false }),
             (3, you_and_target_opponent_draw_two()),
         ],
         ..Default::default()
