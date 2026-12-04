@@ -541,6 +541,31 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 3051-3450 (2026-12-04, `modern_decks` thirty-fourth)
+
+Eight read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Roxanne, Starfall Savant | the mana-doubling ability was missing | "Whenever you tap an artifact token for mana, add one mana of any type …" |
+| Oni-Cult Anvil | couldn't sacrifice itself | "{T}, Sacrifice an artifact" |
+| Priest of Fell Rites | hand-written unearth without the leave clause | `shortcut::unearth` (the only such card) |
+| Thief of Sanity | stolen cards needed their own colors | "mana of any type can be spent" |
+| Stonybrook Banneret | no islandwalk | "Islandwalk" |
+| Tyvar, Jubilant Brawler | −2 returned the first match in zone order | your pick |
+
+Residue (🟡): **The Last Agni Kai** — the back-swing's excess counts too. **Emrakul, the World Anew** — no
+protection from permanents cast this turn. **The Jolly Balloon Man** — the copy is red only, not red in addition.
+**Eldrazi Temple** — any Eldrazi creature spell, not "colorless Eldrazi", and no abilities. **Slaughter the Strong**
+— the kept set is greedy, not chosen. **Norn's Annex** — the tax is {1}, not {W/P}. **Exploration Broodship** — a
+second station on a turn that began at 3+ grants a second land drop. **Syr Vondam** — exile doesn't trigger either
+ability. **Athreos** — control, not ownership (documented). Equipment/Aura class: 54 cards print "Whenever
+equipped/enchanted creature …" (the attachment's trigger) but bind to the host (`triggers_on_equipment` false) —
+Infiltration Lens, Rogue's Gloves, Pip-Boy 3000, … Read and left: an Equipment only attaches to its controller's
+creature, and the curse Auras' bodies read their host explicitly (Visions of Brutality's `You` is right *because*
+of the host binding), so a blanket flip would break more than it fixes. Census: scratch `equip_census.py` over
+`.scryfall_cache.json` (oracle "Whenever (equipped|enchanted) creature" outside quotes).
+
 ## Rulings pass over pod seat ranks 2651-3050 (2026-12-04, `modern_decks` thirty-fourth)
 
 Eight read-only agents, 400 cards (~1 real bug per 22 — the yield is thinning). Fixed (tests in `modern::rulings_pass`,

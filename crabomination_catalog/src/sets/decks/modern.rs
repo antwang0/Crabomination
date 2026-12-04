@@ -42283,6 +42283,7 @@ pub fn stonybrook_banneret() -> CardDefinition {
         name: "Stonybrook Banneret",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Creature],
+        keywords: vec![Keyword::Landwalk(LandType::Island)],
         subtypes: Subtypes {
             creature_types: vec![CreatureType::Merfolk, CreatureType::Wizard],
             ..Default::default()
@@ -53101,34 +53102,7 @@ pub fn priest_of_fell_rites() -> CardDefinition {
                 },
                 ..Default::default()
             },
-            // Unearth {3}{W}{B} (CR 702.84): return from graveyard with
-            // haste, exiled at the next end step.
-            ActivatedAbility {
-                mana_cost: cost(&[generic(3), w(), b()]),
-                from_graveyard: true,
-                sorcery_speed: true,
-                effect: Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        },
-                    },
-                    Effect::GrantKeyword {
-                        what: Selector::This,
-                        keyword: Keyword::Haste,
-                        duration: Duration::EndOfTurn,
-                    },
-                    Effect::DelayUntil {
-                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
-                        body: Box::new(Effect::Exile {
-                            what: Selector::This,
-                        }),
-                    },
-                ]),
-                ..Default::default()
-            },
+            crate::effect::shortcut::unearth(cost(&[generic(3), w(), b()])),
         ],
         ..Default::default()
     }

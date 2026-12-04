@@ -425,6 +425,7 @@ pub fn oni_cult_anvil() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: sac_artifact(),
+            sac_other_may_be_source: true, // "Sacrifice an artifact" — itself included
             effect: Effect::Seq(vec![
                 Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
                 Effect::GainLife { who: Selector::You, amount: Value::ONE },

@@ -1620,3 +1620,52 @@ fn harsh_mentor_ignores_loyalty_abilities() {
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, life);
 }
+
+// ── The rulings pass over pod seat ranks 3051-3450 ──────────────────────────
+
+/// Roxanne, Starfall Savant: "Whenever you tap an artifact token for mana, add
+/// one mana of any type that artifact token produced" (the clause was missing).
+#[test]
+fn roxanne_doubles_artifact_token_mana() {
+    let mut g = main_phase();
+    let rox = g.add_card_to_battlefield(0, catalog::roxanne_starfall_savant());
+    let etb = catalog::roxanne_starfall_savant().triggered_abilities[0].effect.clone();
+    g.resolve_effect(&etb, &crabomination::game::effects::EffectContext::for_ability(rox, 0, None)).unwrap();
+    drain_stack(&mut g);
+    let meteorite = g.battlefield.iter().find(|c| c.definition.name == "Meteorite").expect("Meteorite").id;
+    g.battlefield_find_mut(meteorite).unwrap().tapped = false;
+    activate(&mut g, meteorite, 0, None).expect("tap the Meteorite");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.total(), 2);
+}
+
+/// Oni-Cult Anvil: "{T}, Sacrifice an artifact" — it may sacrifice itself.
+#[test]
+fn oni_cult_anvil_sacrifices_itself() {
+    let mut g = main_phase();
+    let anvil = g.add_card_to_battlefield(0, catalog::oni_cult_anvil());
+    let life = g.players[1].life;
+    activate(&mut g, anvil, 0, None).expect("tap and sacrifice itself");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(anvil).is_none());
+    assert_eq!(g.players[1].life, life - 1);
+}
+
+/// Priest of Fell Rites' unearth: "Exile it … if it would leave the battlefield".
+#[test]
+fn priest_of_fell_rites_unearthed_is_exiled_when_it_dies() {
+    let mut g = main_phase();
+    let priest = g.add_card_to_graveyard(0, catalog::priest_of_fell_rites());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    activate(&mut g, priest, 1, None).expect("unearth");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(priest).is_some());
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    g.players[0].mana_pool.add(Color::Black, 2);
+    g.players[0].mana_pool.add_colorless(1);
+    cast(&mut g, murder, Some(Target::Permanent(priest))).expect("Murder");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == priest), "exiled, not in the graveyard");
+}
