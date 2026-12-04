@@ -20972,7 +20972,7 @@ impl GameState {
                             }
                         }
                         EntityRef::Player(p) if *kind == CounterType::Poison => {
-                            self.add_poison(p, base, events);
+                            self.add_poison(p, base, self.resolution_causer, events);
                         }
                         // CR 122.1 — a card in exile can carry counters
                         // (Mairsil's cage). No doubler reads it: those are
@@ -27010,7 +27010,7 @@ impl GameState {
                 let base = self.evaluate_value(amount, ctx).max(0) as u32;
                 for ent in self.resolve_selector(who, ctx) {
                     if let EntityRef::Player(p) = ent {
-                        self.add_poison(p, base, events);
+                        self.add_poison(p, base, self.resolution_causer, events);
                     }
                 }
                 self.check_state_based_actions_mid_resolution(events);
@@ -48423,7 +48423,7 @@ impl GameState {
         }
         for i in 0..self.players.len() {
             if self.players[i].poison_counters > 0 && i != proliferating {
-                self.add_poison(i, 1, events);
+                self.add_poison(i, 1, Some(proliferating), events);
             }
         }
         // CR 701.34a — the proliferating player may also add a counter to
@@ -49596,7 +49596,7 @@ impl GameState {
                         true
                     }
                     WardCost::Poison(n) => {
-                        self.add_poison(payer, *n, events);
+                        self.add_poison(payer, *n, Some(payer), events);
                         true
                     }
                     WardCost::Blight(n) => {

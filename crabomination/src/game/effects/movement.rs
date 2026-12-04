@@ -2197,7 +2197,7 @@ impl GameState {
                 if source_has_infect || unlife_infect {
                     // The one poison funnel (Melira's cap and lock, counter
                     // doublers), as combat's infect uses.
-                    self.add_poison(p, amount, events);
+                    self.add_poison(p, amount, dealer, events);
                     events.push(GameEvent::DamageDealt {
                         amount,
                         to_player: Some(p),
