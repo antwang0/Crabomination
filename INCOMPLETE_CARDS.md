@@ -541,6 +541,33 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 1451-1650 (2026-12-04, `modern_decks` thirty-second)
+
+Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Thousand-Year Storm | every player's spells of any type (`StormCount`) | instants and sorceries **you've** cast |
+| Archon of Cruelty | caster picked the discard (`DiscardChosen`) | the opponent discards a card of their choice |
+| Renata, Called to the Hunt | counters only on cast creatures | every creature entering (tokens, reanimation) |
+| Isochron Scepter, Ugin's Labyrinth, Semblance Anvil | imprinted the first match in hand order | your pick (`choose_one_then`) |
+| Exhume, Uro, Sakura-Tribe Scout, Growth Spiral, Akul the Unrepentant | first match in zone order | the player's pick |
+| Fumigate | life per creature, indestructible included | per creature destroyed (2015-08-25) |
+| Shriekmaw | opponents' creatures only | any nonartifact, nonblack creature |
+| Luminous Broodmoth | other creatures only | itself too, once it lost flying (ruling) |
+| Talon Gates of Madara | target mandatory | up to one |
+| Pain for All | the Aura dealt the damage | the enchanted creature (`DealDamageEqualToPower`) |
+| Imoen, Mystic Trickster | initiative read only at trigger | rechecked on resolution (CR 603.4) |
+| Not Dead After All (Wicked Role) | drained on any leave | only when put into a graveyard |
+| Currency Converter | exiled the discard from any zone | only from your graveyard |
+| Throne of Geth | couldn't sacrifice itself | any artifact, itself included |
+
+Residue (🟡): **Emergence Zone** — `GrantSorceriesAsFlash` is Teferi's until-your-next-turn flag; "this turn" needs a
+turn-scoped one. **Carpet of Flowers** — precombat main only; the postcombat main and the "haven't added mana with this
+ability this turn" gate are missing. **Pain for All** — "any other target" doesn't exclude the host; no LKI power.
+**Divine Gambit**, **Another Chance** ("up to two"), **Back for Seconds**, **Michelangelo** — still `Selector::take` over a
+hand/graveyard where a choice is printed (the take-as-choice class; ENGINE_BACKLOG thirty-second).
+
 ## Rulings pass over pod seat ranks 1251-1450 (2026-12-04, `modern_decks` thirty-second)
 
 Four read-only agents, 200 cards (~1 real bug per 18). Fixed (tests in `modern::rulings_pass`):
