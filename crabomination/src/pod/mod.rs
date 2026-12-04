@@ -38674,6 +38674,24 @@ pub fn target_decks() -> Vec<PodDeck> {
             commanders: decks::MOHIAM_COMMANDERS,
             main: decks::MOHIAM_MAIN,
         },
+        // Seat 6370: Princess Irulan Corrino's EDHREC average deck. `--pod-decks 6370`.
+        PodDeck {
+            name: "Princess Irulan Corrino (WUB)",
+            commanders: decks::PRINCESS_IRULAN_CORRINO_COMMANDERS,
+            main: decks::PRINCESS_IRULAN_CORRINO_MAIN,
+        },
+        // Seat 6371: Padishah Emperor Shaddam IV's EDHREC average deck. `--pod-decks 6371`.
+        PodDeck {
+            name: "Padishah Emperor Shaddam IV (B)",
+            commanders: decks::PADISHAH_EMPEROR_SHADDAM_IV_COMMANDERS,
+            main: decks::PADISHAH_EMPEROR_SHADDAM_IV_MAIN,
+        },
+        // Seat 6372: Chani, Blade of Sietch Tabr's EDHREC average deck. `--pod-decks 6372`.
+        PodDeck {
+            name: "Chani, Blade of Sietch Tabr (RG)",
+            commanders: decks::CHANI_COMMANDERS,
+            main: decks::CHANI_MAIN,
+        },
     ]
 }
 
@@ -47074,6 +47092,9 @@ mod tests {
             ("Paul Atreides, Ducal Heir", &[0x22DF]),
             ("Reverend Mother Jessica", &[0x22E0]),
             ("Mohiam, Imperial Truthsayer", &[0x22E1]),
+            ("Princess Irulan Corrino", &[0x22E2]),
+            ("Padishah Emperor Shaddam IV", &[0x22E3]),
+            ("Chani, Blade of Sietch Tabr", &[0x22E4]),
         ];
         // One work item per (seat, seed), pulled by a worker per core (this
         // test is the suite's long pole); every game is seeded, so order

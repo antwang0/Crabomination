@@ -179021,3 +179021,89 @@ pub const MOHIAM_MAIN: &[CardFactory] = &[
     island, island, island, island, island, island, island, island, island, island, swamp,
     swamp, swamp, swamp, swamp, swamp, swamp, swamp,
 ];
+
+pub const PRINCESS_IRULAN_CORRINO_COMMANDERS: &[CardFactory] = &[princess_irulan_corrino];
+
+/// **Princess Irulan Corrino**'s EDHREC average deck, card for card:
+/// 85 nonbasic cards + 6 Islands + 4 Plains + 4 Swamps = 99.
+/// Princess Irulan Corrino (EDHREC, fetched 2026-12-04).
+pub const PRINCESS_IRULAN_CORRINO_MAIN: &[CardFactory] = &[
+    arcane_signet, fellwar_stone, howling_mine, lightning_greaves, sol_ring,
+    sting_the_glinting_dagger, talisman_of_dominance, talisman_of_hierarchy,
+    talisman_of_progress, temple_bell, thought_vessel, wedding_ring, adarkar_wastes,
+    command_tower, deserted_beach, drowned_catacomb, exotic_orchard, flooded_strand,
+    glacial_fortress, godless_shrine, hallowed_fountain, isolated_chapel, marsh_flats,
+    morphic_pool, polluted_delta, raffines_tower, reliquary_tower, sea_of_clouds,
+    shattered_sanctum, shipwreck_marsh, underground_river, vault_of_champions, watery_grave,
+    alandra_sky_dreamer, drumbellower, emrakuls_messenger, esper_sentinel, faerie_mastermind,
+    fate_unraveler, gixian_puppeteer, homunculus_horde, kami_of_the_crescent_moon, king_tchalla,
+    krang_the_all_powerful, laboratory_maniac, loran_of_the_third_path, lotho_corrupt_shirriff,
+    niv_mizzet_ghost_counsel, orcish_bowmasters, psychosis_crawler, queza_augur_of_agonies,
+    scrawling_crawler, sheoldred_the_apocalypse, tataru_taru, the_council_of_four,
+    the_unagi_of_kyoshi_island, dictate_of_kruphix, ghostly_prison, gleaming_splendor,
+    propaganda, rhystic_study, smothering_tithe, teferis_ageless_insight, trouble_in_pairs,
+    underworld_dreams, an_offer_you_cant_refuse, anguished_unmaking, arcane_denial,
+    counterspell, dark_ritual, dawns_truce, deadly_rollick, dovins_veto, path_to_exile,
+    swan_song, swords_to_plowshares, vision_skeins, void_rend, the_theorist_jace_beleren,
+    approach_of_the_second_sun, damn, secret_rendezvous, supreme_verdict, toxic_deluge, windfall,
+    // Basics
+    island, island, island, island, island, island, plains, plains, plains, plains, swamp,
+    swamp, swamp, swamp,
+];
+
+pub const PADISHAH_EMPEROR_SHADDAM_IV_COMMANDERS: &[CardFactory] = &[padishah_emperor_shaddam_iv];
+
+/// **Padishah Emperor Shaddam IV**'s EDHREC average deck, card for card:
+/// 72 nonbasic cards + 27 Swamps = 99.
+/// Padishah Emperor Shaddam IV (EDHREC, fetched 2026-12-04).
+pub const PADISHAH_EMPEROR_SHADDAM_IV_MAIN: &[CardFactory] = &[
+    arcane_signet, bontus_monument, fellwar_stone, jet_medallion, lightning_greaves, mind_stone,
+    sol_ring, the_darkness_crystal, the_soul_stone, thran_dynamo, bojuka_bog, cabal_coffers,
+    cabal_stronghold, castle_locthwain, nykthos_shrine_to_nyx, phyrexian_tower,
+    throne_of_the_high_city, urborg_tomb_of_yawgmoth, academy_manufactor, accursed_marauder,
+    blood_artist, bloodghast, braids_arisen_nightmare, crypt_ghast, custodi_lich,
+    fleshbag_marauder, garrulous_sycophant, ginger_queen_of_sweets, gravecrawler,
+    gray_merchant_of_asphodel, massacre_wurm, merciless_executioner, mirkwood_bats,
+    morbid_opportunist, ophiomancer, pitiless_plunderer, plaguecrafter, solemn_simulacrum,
+    starscream_power_hungry, thorn_of_the_black_rose, viscera_seer, warren_soultrader,
+    zulaport_cutthroat, black_market, black_market_connections, court_of_ambition,
+    court_of_locthwain, grave_pact, grave_venerations, marchesas_decree, no_mercy,
+    revel_in_riches, culling_the_weak, dark_ritual, deadly_dispute, go_for_the_throat,
+    infernal_grasp, malakir_rebirth, sheoldreds_edict, soul_shatter, village_rites,
+    withering_torment, liliana_dreadhorde_general, blood_money, demonic_tutor, exsanguinate,
+    feast_of_succession, feed_the_swarm, nights_whisper, reanimate, sign_in_blood, toxic_deluge,
+    // Basics
+    swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp,
+    swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp, swamp,
+    swamp,
+];
+
+pub const CHANI_COMMANDERS: &[CardFactory] = &[chani_blade_of_sietch_tabr];
+
+/// **Chani, Blade of Sietch Tabr**'s EDHREC average deck, card for card:
+/// 87 nonbasic cards + 8 Forests + 4 Mountains = 99.
+/// Chani, Blade of Sietch Tabr (EDHREC, fetched 2026-12-04).
+pub const CHANI_MAIN: &[CardFactory] = &[
+    arcane_signet, blackblade_reforged, conduit_of_worlds, crucible_of_worlds,
+    exploration_broodship, hedge_shredder, sol_ring, arid_archway, bristling_backwoods,
+    cactus_preserve, cinder_glade, command_tower, conduit_pylons, cradle_of_the_accursed,
+    desert, desert_of_the_fervent, desert_of_the_indomitable, dunes_of_the_dead, endless_sands,
+    fabled_passage, grasping_dunes, gruul_turf, hashep_oasis, hostile_desert, lazotep_quarry,
+    mirage_mesa, painted_bluffs, ramunap_ruins, sandstorm_verge, scavenger_grounds,
+    stomping_ground, sunscorched_desert, survivors_encampment, wooded_foothills,
+    aftermath_analyst, ancient_greenwarden, azusa_lost_but_seeking, birds_of_paradise,
+    bristly_bill_spine_sower, colossal_rattlewurm, dal_rel_augment_orphan,
+    dryad_of_the_ilysian_grove, dune_chanter, gladiolus_amicitia, icetill_explorer, lotus_cobra,
+    mightform_harmonizer, mina_and_denn_wildborn, moraug_fury_of_akoum, mossborn_hydra,
+    omnath_locus_of_rage, oracle_of_mul_daya, outcaster_greenblade, rampaging_baloths,
+    ramunap_excavator, sabotender, scute_swarm, shai_hulud, tannuk_memorial_ensign,
+    tifa_lockhart, tireless_provisioner, zell_dincht, desert_warfare, exploration,
+    garruks_uprising, hardened_scales, sandwurm_convergence, spelunking, sphere_grid,
+    archdruids_charm, beast_within, chaos_warp, crop_rotation, entish_restoration, harrow,
+    heroic_intervention, return_of_the_wildspeaker, blasphemous_act, cataclysmic_prospecting,
+    cultivate, dance_of_the_tumbleweeds, farseek, hour_of_promise, map_the_frontier,
+    natures_lore, splendid_reclamation, three_visits,
+    // Basics
+    forest, forest, forest, forest, forest, forest, forest, forest, mountain, mountain,
+    mountain, mountain,
+];
