@@ -24938,8 +24938,8 @@ impl GameState {
             }
         }
         // Biomancer's Familiar / Training Grounds — activated abilities of
-        // creatures you control cost {N} less (generic-only, floored at one
-        // mana of the printed cost).
+        // creatures you control cost {N} less; Heartstone — of any creature
+        // (generic-only, floored at one mana of the printed cost).
         let source_is_your_creature = self
             .battlefield_find(card_id)
             .is_some_and(|c| c.controller == p && self.computed_is_creature(c));
@@ -24947,13 +24947,13 @@ impl GameState {
             let total: u32 = self
                 .battlefield
                 .iter()
-                .filter(|c| c.controller == p)
-                .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c.id, sa)))
-                .map(|(id, sa)| match sa.effect {
-                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount } => amount,
-                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower => {
+                .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c.id, c.controller, sa)))
+                .map(|(id, ctl, sa)| match sa.effect {
+                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount } if ctl == p => amount,
+                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower if ctl == p => {
                         self.computed_permanent(id).map_or(0, |cp| cp.power.max(0) as u32)
                     }
+                    crate::effect::StaticEffect::CreatureActivatedAbilitiesCostLess { amount } => amount,
                     _ => 0,
                 })
                 .sum();

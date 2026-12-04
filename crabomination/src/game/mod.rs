@@ -36191,6 +36191,7 @@ fn static_effect_to_effects(
             | StaticEffect::GraveyardPlayOncePerTurnWithRider { .. }
             | StaticEffect::ActivationCostReduction { .. }
             | StaticEffect::YourCreatureActivatedAbilitiesCostLess { .. }
+            | StaticEffect::CreatureActivatedAbilitiesCostLess { .. }
             | StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower
             | StaticEffect::MatchingActivatedAbilitiesCostLess { .. }
             | StaticEffect::MatchingActivatedAbilitiesCostLessFloored { .. }

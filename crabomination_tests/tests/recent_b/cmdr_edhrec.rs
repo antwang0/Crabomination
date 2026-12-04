@@ -4360,3 +4360,28 @@ fn thrumming_stone_ripple_reveals_in_place() {
     // (the cast copy's own ripple then finds no Fate and keeps the order).
     assert_eq!(lib[1], bear, "the revealed Bears went to the bottom, in revealed order");
 }
+
+/// Heartstone — "Activated abilities of creatures cost {1} less": every
+/// player's creatures, so an opponent's Heartstone discounts yours (a {4}
+/// Lesser Masticore ability is paid with {3}).
+#[test]
+fn heartstone_discounts_every_players_creatures() {
+    let mut g = pod(2);
+    g.players[0].mana_pool = Default::default();
+    ready(&mut g, 1, catalog::heartstone());
+    let m = ready(&mut g, 0, catalog::lesser_masticore());
+    let elf = ready(&mut g, 1, catalog::llanowar_elves());
+    g.players[0].mana_pool.add_colorless(3);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: m,
+        ability_index: 0,
+        target: Some(Target::Permanent(elf)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("{4} paid with {3}");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(elf).is_none());
+}
