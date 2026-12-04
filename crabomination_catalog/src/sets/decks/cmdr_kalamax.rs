@@ -329,7 +329,7 @@ pub fn lunar_mystic() -> CardDefinition {
 /// Nascent Metamorph — attacking or blocking, it becomes a copy of the first
 /// creature card from the top of an opponent's library until end of turn.
 pub fn nascent_metamorph() -> CardDefinition {
-    let shift = || Effect::RevealUntilCreatureBecomeCopy { who: PlayerRef::Target(0) };
+    let shift = || crate::effect::shortcut::on_target_opponent(Effect::RevealUntilCreatureBecomeCopy { who: PlayerRef::Target(0) });
     CardDefinition {
         triggered_abilities: vec![
             on_attack(shift()),

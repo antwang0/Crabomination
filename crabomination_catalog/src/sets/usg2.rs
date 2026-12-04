@@ -968,11 +968,11 @@ pub fn faith_healer() -> CardDefinition {
 pub fn sleeper_agent() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            etb(Effect::GainControl {
+            etb(crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                 what: Selector::This,
                 to: Some(PlayerRef::Target(0)),
                 duration: Duration::Permanent,
-            }),
+            })),
             TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::Upkeep),
@@ -1038,7 +1038,7 @@ pub fn witch_engine() -> CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Swamp)],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::OfColor(Color::Black, Value::Const(4)),
@@ -1048,7 +1048,7 @@ pub fn witch_engine() -> CardDefinition {
                     to: Some(PlayerRef::Target(0)),
                     duration: Duration::Permanent,
                 },
-            ]),
+            ])),
             ..Default::default()
         }],
         ..creature("Witch Engine", cost(&[generic(5), b()]), vec![CreatureType::Horror], 4, 4)
@@ -2592,11 +2592,11 @@ pub fn goblin_cadets() -> CardDefinition {
         triggered_abilities: [EventKind::Blocks, EventKind::BecomesBlocked]
             .map(|kind| TriggeredAbility {
                 event: EventSpec::new(kind, EventScope::SelfSource),
-                effect: Effect::GainControl {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::GainControl {
                     what: Selector::This,
                     to: Some(PlayerRef::Target(0)),
                     duration: Duration::Permanent,
-                },
+                }),
             })
             .to_vec(),
         ..creature("Goblin Cadets", cost(&[r()]), vec![CreatureType::Goblin], 2, 1)

@@ -407,9 +407,9 @@ pub fn myr_prototype() -> CardDefinition {
 /// Wanderguard Sentry — ETB: look at target opponent's hand.
 pub fn wanderguard_sentry() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::LookAtHand {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::LookAtHand {
             who: Selector::Player(PlayerRef::Target(0)),
-        })],
+        }))],
         ..creature(
             "Wanderguard Sentry",
             cost(&[generic(4), u()]),

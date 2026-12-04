@@ -3297,7 +3297,7 @@ pub fn hunted_bonebrute() -> CardDefinition {
         keywords: vec![Keyword::Menace, Keyword::Disguise(cost(&[generic(1), b()]))],
         triggered_abilities: vec![
             // "target opponent creates two … Dogs" — one opponent.
-            etb(Effect::CreateToken {
+            etb(crate::effect::shortcut::on_target_opponent(Effect::CreateToken {
                 who: PlayerRef::Target(0),
                 count: Value::Const(2),
                 definition: std::sync::Arc::new(TokenDefinition {
@@ -3312,7 +3312,7 @@ pub fn hunted_bonebrute() -> CardDefinition {
                     },
                     ..Default::default()
                 }),
-            }),
+            })),
             on_dies(Effect::LoseLife {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::Const(3),
@@ -5535,11 +5535,11 @@ pub fn hostile_investigator() -> CardDefinition {
         power: 4,
         toughness: 3,
         triggered_abilities: vec![
-            etb(Effect::Discard {
+            etb(crate::effect::shortcut::on_target_opponent(Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(1),
                 random: false,
-            }),
+            })),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CardDiscarded, EventScope::AnyPlayer)
                     .once_per_turn(),

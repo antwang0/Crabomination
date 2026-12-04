@@ -1424,8 +1424,11 @@ pub fn armament_master() -> CardDefinition {
 /// Blade of the Bloodchief — {1} Equipment. Every creature death grows the
 /// bearer; a Vampire bearer grows twice as fast. Equip {1}.
 pub fn blade_of_the_bloodchief() -> CardDefinition {
+    // The Equipment's own trigger (CR 603.3a): the counters go on whatever it
+    // equips as the ability resolves.
+    let wearer = || Selector::AttachedTo(Box::new(Selector::This));
     let counters = |n: i32| Effect::AddCounter {
-        what: Selector::This,
+        what: wearer(),
         kind: CounterType::PlusOnePlusOne,
         amount: Value::Const(n),
     };
@@ -1439,11 +1442,12 @@ pub fn blade_of_the_bloodchief() -> CardDefinition {
         },
         keywords: vec![Keyword::Equip(cost(&[generic(1)]))],
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
                 effect: Effect::If {
                     cond: Predicate::EntityMatches {
-                        what: Selector::This,
+                        what: wearer(),
                         filter: R::HasCreatureType(CreatureType::Vampire),
                     },
                     then: Box::new(counters(2)),

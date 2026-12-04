@@ -654,11 +654,11 @@ pub fn tendrils_of_despair() -> CardDefinition {
         ..sorcery(
             "Tendrils of Despair",
             cost(&[b()]),
-            Effect::Discard {
+            crate::effect::shortcut::on_target_opponent(Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
                 random: false,
-            },
+            }),
         )
     }
 }
@@ -1543,11 +1543,11 @@ pub fn urborg_justice() -> CardDefinition {
     instant(
         "Urborg Justice",
         cost(&[b(), b()]),
-        Effect::Sacrifice {
+        crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
             who: Selector::Player(PlayerRef::Target(0)),
             count: Value::CreaturesDiedThisTurn(PlayerRef::You),
             filter: R::Creature,
-        },
+        }),
     )
 }
 

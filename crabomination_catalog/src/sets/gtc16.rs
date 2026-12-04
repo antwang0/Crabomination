@@ -100,9 +100,9 @@ pub fn vizkopa_confessor() -> CardDefinition {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
                 // "**Target opponent** reveals that many cards from their
                 // hand" — one seat, chosen.
-                effect: Effect::PayLifeRevealExileFromHand {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::PayLifeRevealExileFromHand {
                     opp: PlayerRef::Target(0),
-                },
+                }),
             },
         ],
         ..Default::default()

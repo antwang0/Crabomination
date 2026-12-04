@@ -269,7 +269,7 @@ pub fn jovial_evil() -> CardDefinition {
     sorcery(
         "Jovial Evil",
         cost(&[generic(2), b()]),
-        Effect::DealDamage {
+        crate::effect::shortcut::on_target_opponent(Effect::DealDamage {
             to: Selector::Player(PlayerRef::Target(0)),
             amount: Value::Times(
                 Box::new(Value::PermanentCountControlledByMatching(
@@ -278,7 +278,7 @@ pub fn jovial_evil() -> CardDefinition {
                 )),
                 Box::new(Value::Const(2)),
             ),
-        },
+        }),
     )
 }
 

@@ -46,7 +46,7 @@ pub fn hunted_horror() -> CardDefinition {
         power: 7,
         toughness: 7,
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::CreateToken {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::CreateToken {
             who: PlayerRef::Target(0),
             count: Value::Const(2),
             definition: std::sync::Arc::new(token(
@@ -57,7 +57,7 @@ pub fn hunted_horror() -> CardDefinition {
                 CreatureType::Centaur,
                 vec![Keyword::Protection(Color::Black)],
             )),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -76,7 +76,7 @@ pub fn hunted_phantasm() -> CardDefinition {
         power: 4,
         toughness: 6,
         keywords: vec![Keyword::Unblockable],
-        triggered_abilities: vec![etb(Effect::CreateToken {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::CreateToken {
             who: PlayerRef::Target(0),
             count: Value::Const(5),
             definition: std::sync::Arc::new(token(
@@ -87,7 +87,7 @@ pub fn hunted_phantasm() -> CardDefinition {
                 CreatureType::Goblin,
                 vec![],
             )),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -106,7 +106,7 @@ pub fn hunted_dragon() -> CardDefinition {
         power: 6,
         toughness: 6,
         keywords: vec![Keyword::Flying, Keyword::Haste],
-        triggered_abilities: vec![etb(Effect::CreateToken {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::CreateToken {
             who: PlayerRef::Target(0),
             count: Value::Const(3),
             definition: std::sync::Arc::new(token(
@@ -117,7 +117,7 @@ pub fn hunted_dragon() -> CardDefinition {
                 CreatureType::Knight,
                 vec![Keyword::FirstStrike],
             )),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -136,7 +136,7 @@ pub fn hunted_lammasu() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::CreateToken {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::CreateToken {
             who: PlayerRef::Target(0),
             count: Value::ONE,
             definition: std::sync::Arc::new(token(
@@ -147,7 +147,7 @@ pub fn hunted_lammasu() -> CardDefinition {
                 CreatureType::Horror,
                 vec![],
             )),
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -165,7 +165,7 @@ pub fn hunted_troll() -> CardDefinition {
         },
         power: 8,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::CreateToken {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::CreateToken {
             who: PlayerRef::Target(0),
             count: Value::Const(4),
             definition: std::sync::Arc::new(token(
@@ -176,7 +176,7 @@ pub fn hunted_troll() -> CardDefinition {
                 CreatureType::Faerie,
                 vec![Keyword::Flying],
             )),
-        })],
+        }))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[g()]),
             effect: Effect::Regenerate {

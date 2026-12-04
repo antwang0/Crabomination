@@ -813,13 +813,13 @@ pub fn precognition() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::SelfSource),
-            effect: Effect::MayDo {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::MayDo {
                 description: "Look at an opponent's top card and maybe bottom it".to_string(),
                 body: Box::new(Effect::Scry {
                     who: PlayerRef::Target(0),
                     amount: Value::ONE,
                 }),
-            },
+            }),
         }],
         ..enchantment("Precognition", cost(&[generic(4), u()]), vec![])
     }

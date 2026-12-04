@@ -98,11 +98,11 @@ pub fn mind_slash() -> CardDefinition {
             mana_cost: cost(&[b()]),
             sac_other_filter: Some((R::Creature, 1)),
             sorcery_speed: true,
-            effect: Effect::DiscardChosen {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
                 filter: R::Any,
-            },
+            }),
             ..Default::default()
         }],
         ..enchantment("Mind Slash", cost(&[generic(1), b(), b()]))

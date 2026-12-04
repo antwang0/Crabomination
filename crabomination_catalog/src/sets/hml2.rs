@@ -74,7 +74,7 @@ pub fn prophecy() -> CardDefinition {
         name: "Prophecy",
         cost: cost(&[w()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::RevealTopThenShuffle {
                 who: PlayerRef::Target(0),
                 filter: R::Land,
@@ -84,7 +84,7 @@ pub fn prophecy() -> CardDefinition {
                 }),
             },
             cantrip_next_upkeep(),
-        ]),
+        ])),
         ..Default::default()
     }
 }

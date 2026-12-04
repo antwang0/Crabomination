@@ -2370,6 +2370,8 @@ pub fn siege_gang_commander() -> CardDefinition {
                 SelectionRequirement::HasCreatureType(CreatureType::Goblin),
                 1,
             )),
+            // "Sacrifice a Goblin" — Siege-Gang itself included.
+            sac_other_may_be_source: true,
             effect: Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(2),

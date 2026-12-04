@@ -841,7 +841,7 @@ pub fn starscream_seeker_leader() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                     .with_filter(Predicate::Not(Box::new(Predicate::IsMonarch { who: PlayerRef::EachPlayer }))),
-                effect: Effect::BecomeMonarch { who: PlayerRef::Target(0) },
+                effect: crate::effect::shortcut::on_target_opponent(Effect::BecomeMonarch { who: PlayerRef::Target(0) }),
             },
             TriggeredAbility { event: EventSpec::new(EventKind::BecameMonarch, EventScope::YourControl), effect: convert() },
         ],
@@ -1021,7 +1021,7 @@ pub fn the_rise_of_sozin() -> CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Saga], ..Default::default() },
         saga_chapters: vec![
             (1, Effect::Destroy { what: Selector::EachPermanent(R::Creature) }),
-            (2, Effect::NameCardThenExileFromZones { who: PlayerRef::Target(0), count: 4 }),
+            (2, crate::effect::shortcut::on_target_opponent(Effect::NameCardThenExileFromZones { who: PlayerRef::Target(0), count: 4 })),
             (3, Effect::ExileSelfReturnTransformed),
         ],
         back_face: Some(Box::new(fire_lord_sozin())),

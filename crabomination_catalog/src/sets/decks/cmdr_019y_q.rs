@@ -173,14 +173,14 @@ pub fn telemin_performance() -> CardDefinition {
         "Telemin Performance",
         cost(&[generic(3), u(), u()]),
         CardType::Sorcery,
-        Effect::RevealUntilFind {
+        crate::effect::shortcut::on_target_opponent(Effect::RevealUntilFind {
             who: PlayerRef::Target(0),
             find: R::Creature,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             cap: Value::LibrarySizeOf(PlayerRef::Target(0)),
             life_per_revealed: 0,
             miss_dest: RevealMissDest::Graveyard,
-        },
+        }),
     )
 }
 

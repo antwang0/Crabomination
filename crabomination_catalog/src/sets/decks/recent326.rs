@@ -750,7 +750,7 @@ pub fn ancient_vendetta() -> CardDefinition {
         name: "Ancient Vendetta",
         cost: cost(&[generic(3), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::NameCardThenExileFromZones { who: PlayerRef::Target(0), count: 4 },
+        effect: crate::effect::shortcut::on_target_opponent(Effect::NameCardThenExileFromZones { who: PlayerRef::Target(0), count: 4 }),
         ..Default::default()
     }
 }

@@ -597,9 +597,9 @@ pub fn lodestone_myr() -> CardDefinition {
 /// Chimney Imp — the classic bad rare: dies, and an opponent stacks a card.
 pub fn chimney_imp() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![on_dies(Effect::PutCardFromHandOnTopOfLibrary {
+        triggered_abilities: vec![on_dies(crate::effect::shortcut::on_target_opponent(Effect::PutCardFromHandOnTopOfLibrary {
             who: Selector::Player(PlayerRef::Target(0)),
-        })],
+        }))],
         ..creature(
             "Chimney Imp",
             cost(&[generic(4), b()]),
@@ -934,7 +934,7 @@ pub fn jinxed_choker() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::SelfSource)
                     .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
-                effect: Effect::Seq(vec![
+                effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                     Effect::GainControl {
                         what: Selector::This,
                         to: Some(PlayerRef::Target(0)),
@@ -945,7 +945,7 @@ pub fn jinxed_choker() -> CardDefinition {
                         kind: CounterType::Charge,
                         amount: Value::ONE,
                     },
-                ]),
+                ])),
             },
             TriggeredAbility {
                 event: EventSpec::new(

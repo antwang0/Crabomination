@@ -121,7 +121,7 @@ pub fn amulet_of_quoz() -> CardDefinition {
                 Predicate::IsTurnOf(crate::effect::PlayerRef::You),
                 Predicate::CurrentStepIs(crate::game::types::TurnStep::Upkeep),
             ])),
-            effect: Effect::AnteTopOfLibrary {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::AnteTopOfLibrary {
                 who: PlayerRef::Target(0),
                 optional: true,
                 then: None,
@@ -130,7 +130,7 @@ pub fn amulet_of_quoz() -> CardDefinition {
                     on_heads: Box::new(Effect::LoseGame { who: PlayerRef::Target(0) }),
                     on_tails: Box::new(Effect::LoseGame { who: PlayerRef::You }),
                 })),
-            },
+            }),
             ..Default::default()
         }],
         ..Default::default()
@@ -151,7 +151,7 @@ pub fn tempest_efreet() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_cost: true,
-            effect: Effect::PlayerMayPayLifeElse {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::PlayerMayPayLifeElse {
                 who: PlayerRef::Target(0),
                 life: Value::Const(10),
                 else_: Box::new(Effect::Seq(vec![
@@ -163,7 +163,7 @@ pub fn tempest_efreet() -> CardDefinition {
                         b_to: ZoneDest::Graveyard,
                     },
                 ])),
-            },
+            }),
             ..Default::default()
         }],
         ..Default::default()

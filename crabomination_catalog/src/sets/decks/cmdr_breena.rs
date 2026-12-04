@@ -70,7 +70,8 @@ pub fn breena_the_demagogue() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4: an intervening if, rechecked on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: opponent_attacked().with_filter(Predicate::ValueAtLeast(
                 Value::LifeOf(PlayerRef::Triggerer),
                 Value::Sum(vec![Value::LowestOpponentLife, Value::ONE]),
@@ -88,7 +89,7 @@ pub fn breena_the_demagogue() -> CardDefinition {
                     other: Box::new(Effect::Noop),
                 },
             ]),
-        }],
+        })],
         ..creature(
             "Breena, the Demagogue",
             cost(&[generic(1), w(), b()]),

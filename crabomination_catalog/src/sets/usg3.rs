@@ -1011,14 +1011,14 @@ pub fn discordant_dirge() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             sac_cost: true,
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::LookAtHand { who: Selector::Player(PlayerRef::Target(0)) },
                 Effect::DiscardChosen {
                     from: Selector::Player(PlayerRef::Target(0)),
                     count: verses(),
                     filter: R::Any,
                 },
-            ]),
+            ])),
             ..Default::default()
         }],
         ..enchantment("Discordant Dirge", cost(&[generic(3), b(), b()]))

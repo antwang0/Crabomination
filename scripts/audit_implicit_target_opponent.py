@@ -26,7 +26,7 @@ for p in root.rglob('*.rs'):
         seen.add(nm)
         if 'target opponent' not in PAREN.sub('', oracle(e)).lower():
             continue
-        if re.search(r'OpponentPlayer|TargetOpponent|on_target_opponent|declare_target_opponent|TargetPlayerThen', body):
+        if re.search(r'OpponentPlayer|TargetOpponent|on_target_opponent|declare_target_opponent|TargetPlayerThen|target_opponent\(\)|Player\.and\((R|SelectionRequirement)::ControlledByOpponent\)', body):
             continue
         if re.search(r'PlayerRef::Target\(|PR::Target\(', body):
             rows.append((nm, mm.group(1), str(p).split('sets/')[-1]))

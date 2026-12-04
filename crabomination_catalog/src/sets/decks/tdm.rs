@@ -2670,11 +2670,17 @@ pub fn shiko_paragon_of_the_way() -> CardDefinition {
     }
 }
 
-/// Another Round — {X}{X}{2}{W} Sorcery. Blink your board X + 1 times over
-/// (Outlaws of Thunder Junction).
+/// Another Round — {X}{X}{2}{W} Sorcery. "Exile any number of creatures you
+/// control, then return them" X + 1 times (Outlaws of Thunder Junction).
 pub fn another_round() -> CardDefinition {
-    let blink = || Effect::ExileAndReturnToOwner {
-        what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+    let yours = || Selector::EachPermanent(R::Creature.and(R::ControlledByYou));
+    let blink = || Effect::ChooseSomeAmong {
+        what: yours(),
+        chooser: PlayerRef::You,
+        count: Value::count(yours()),
+        up_to: true,
+        chosen: Box::new(Effect::ExileAndReturnToOwner { what: Selector::SeparatedPile { chosen: true } }),
+        other: Box::new(Effect::Noop),
     };
     CardDefinition {
         name: "Another Round",

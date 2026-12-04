@@ -729,7 +729,7 @@ pub fn falling_timber() -> CardDefinition {
 /// Honorable Scout — {W} 1/1 that punishes a black-red board.
 pub fn honorable_scout() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::GainLife {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::GainLife {
             who: Selector::You,
             amount: Value::Times(
                 Box::new(Value::Const(2)),
@@ -738,7 +738,7 @@ pub fn honorable_scout() -> CardDefinition {
                     R::Creature.and(R::HasColor(Color::Black).or(R::HasColor(Color::Red))),
                 )),
             ),
-        })],
+        }))],
         ..creature(
             "Honorable Scout",
             cost(&[w()]),

@@ -385,14 +385,14 @@ pub fn hypnox() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
                     .with_filter(Predicate::SourceCastFromOwnersHand),
-                effect: Effect::ExileUntilSourceLeaves {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::ExileUntilSourceLeaves {
                     what: Selector::CardsInZone {
                         who: PlayerRef::Target(0),
                         zone: Zone::Hand,
                         filter: R::Any,
                     },
                     return_to: ExileReturnZone::Hand,
-                },
+                }),
             },
         ],
         ..creature(

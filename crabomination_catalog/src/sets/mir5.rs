@@ -594,7 +594,7 @@ pub fn sealed_fate() -> CardDefinition {
         ..sorcery(
             "Sealed Fate",
             cost(&[x(), u(), b()]),
-            Effect::LookTopExileOneOfN { who: PlayerRef::Target(0), count: Value::XFromCost },
+            crate::effect::shortcut::on_target_opponent(Effect::LookTopExileOneOfN { who: PlayerRef::Target(0), count: Value::XFromCost }),
         )
     }
 }

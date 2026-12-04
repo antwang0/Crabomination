@@ -232,7 +232,7 @@ pub fn tithe() -> CardDefinition {
     instant(
         "Tithe",
         cost(&[w()]),
-        Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasLandType(LandType::Plains),
@@ -262,7 +262,7 @@ pub fn tithe() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        ]),
+        ])),
     )
 }
 
@@ -771,7 +771,7 @@ pub fn corrosion() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: your_upkeep(),
-                effect: Effect::Seq(vec![
+                effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                     Effect::AddCounter {
                         what: Selector::ControlledBy {
                             who: PlayerRef::Target(0),
@@ -790,7 +790,7 @@ pub fn corrosion() -> CardDefinition {
                             R::Artifact.and(R::ManaValueAtMostOwnCounters(CounterType::Rust)),
                         ),
                     },
-                ]),
+                ])),
             },
             TriggeredAbility {
                 event: EventSpec::new(
@@ -876,7 +876,7 @@ pub fn foreshadow() -> CardDefinition {
     instant(
         "Foreshadow",
         cost(&[generic(1), u()]),
-        Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::NameCard { what: Selector::This, restrict_to: None },
             Effect::Mill { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(1) },
             Effect::If {
@@ -890,7 +890,7 @@ pub fn foreshadow() -> CardDefinition {
             Effect::AtNextTurnsUpkeep {
                 body: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(1) }),
             },
-        ]),
+        ])),
     )
 }
 
@@ -1036,7 +1036,7 @@ pub fn forbidden_ritual() -> CardDefinition {
     sorcery(
         "Forbidden Ritual",
         cost(&[generic(2), b(), b()]),
-        Effect::MayRepeat {
+        crate::effect::shortcut::on_target_opponent(Effect::MayRepeat {
             description: "Sacrifice another nontoken permanent to Forbidden Ritual?".into(),
             max: 8,
             body: Box::new(Effect::MaySacrifice {
@@ -1054,7 +1054,7 @@ pub fn forbidden_ritual() -> CardDefinition {
                 }),
                 else_: None,
             }),
-        },
+        }),
     )
 }
 

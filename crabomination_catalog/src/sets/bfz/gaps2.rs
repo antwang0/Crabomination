@@ -602,7 +602,7 @@ pub fn ob_nixilis_reignited() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -8,
-                effect: Effect::CreateEmblem {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::CreateEmblem {
                     who: PlayerRef::Target(0),
                     name: "Whenever a player draws a card, you lose 2 life.".into(),
                     triggered: vec![TriggeredAbility {
@@ -610,7 +610,7 @@ pub fn ob_nixilis_reignited() -> CardDefinition {
                         effect: crate::effect::shortcut::lose_life(2, Selector::You),
                     }],
                     statics: vec![],
-                },
+                }),
                 ..Default::default()
             },
         ],

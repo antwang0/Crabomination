@@ -174,7 +174,7 @@ pub fn sky_crier() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Lifelink],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), w()]),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::ONE,
@@ -183,7 +183,7 @@ pub fn sky_crier() -> CardDefinition {
                     who: Selector::Player(PlayerRef::Target(0)),
                     amount: Value::ONE,
                 },
-            ]),
+            ])),
             ..Default::default()
         }],
         ..Default::default()

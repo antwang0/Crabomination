@@ -2938,14 +2938,14 @@ pub fn cornered_by_black_mages() -> CardDefinition {
         name: "Cornered by Black Mages",
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
                 filter: SelectionRequirement::Creature,
             },
             crate::effect::shortcut::mint_token(black_wizard_ping_token(), 1),
-        ]),
+        ])),
         ..Default::default()
     }
 }

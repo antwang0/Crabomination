@@ -351,7 +351,7 @@ pub fn psychic_intrusion() -> CardDefinition {
         name: "Psychic Intrusion",
         cost: cost(&[generic(3), u(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::ExileChosenFromHandOrGraveyard {
                 who: PlayerRef::Target(0),
                 filter: R::Nonland,
@@ -364,7 +364,7 @@ pub fn psychic_intrusion() -> CardDefinition {
                 pay_own_cost: true,
                 any_color: true,
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

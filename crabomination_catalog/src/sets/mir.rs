@@ -1047,7 +1047,7 @@ pub fn stupor() -> CardDefinition {
     sorcery(
         "Stupor",
         cost(&[generic(2), b()]),
-        Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::ONE,
@@ -1058,7 +1058,7 @@ pub fn stupor() -> CardDefinition {
                 amount: Value::ONE,
                 random: false,
             },
-        ]),
+        ])),
     )
 }
 

@@ -209,11 +209,11 @@ pub fn ostracize() -> CardDefinition {
     sorcery(
         "Ostracize",
         cost(&[b()]),
-        Effect::DiscardChosen {
+        crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {
             from: Selector::Player(PlayerRef::Target(0)),
             count: Value::ONE,
             filter: R::Creature,
-        },
+        }),
     )
 }
 
@@ -1034,14 +1034,14 @@ pub fn brink_of_madness() -> CardDefinition {
                     Value::HandSizeOf(PlayerRef::You),
                     Value::Const(0),
                 )),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::SacrificeSource,
                 Effect::Discard {
                     who: Selector::Player(PlayerRef::Target(0)),
                     amount: Value::HandSizeOf(PlayerRef::Target(0)),
                     random: false,
                 },
-            ]),
+            ])),
         }],
         ..enchantment("Brink of Madness", cost(&[generic(2), b(), b()]))
     }

@@ -345,7 +345,7 @@ pub fn grave_birthing() -> CardDefinition {
             "Grave Birthing",
             cost(&[generic(2), b()]),
             CardType::Instant,
-            Effect::Seq(vec![
+            crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 // "Target opponent exiles a card from their graveyard" — their
                 // pick, graveyard only (the cheapest, headless).
                 Effect::ExileFromGraveyard { who: PlayerRef::Target(0), count: Value::Const(1), filter: R::Any },
@@ -355,7 +355,7 @@ pub fn grave_birthing() -> CardDefinition {
                     definition: std::sync::Arc::new(eldrazi_scion_token()),
                 },
                 crate::effect::shortcut::draw(1),
-            ]),
+            ])),
         )
     }
 }
@@ -554,9 +554,9 @@ pub fn planar_outburst() -> CardDefinition {
 /// Encircling Fissure — {2}{W} Instant. Prevent all combat damage target
 /// opponent's creatures would deal this turn. Awaken 2—{4}{W}.
 pub fn encircling_fissure() -> CardDefinition {
-    let body = Effect::PreventCombatDamageByTargetThisTurn {
+    let body = crate::effect::shortcut::on_target_opponent(Effect::PreventCombatDamageByTargetThisTurn {
         target: Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
-    };
+    });
     CardDefinition {
         alternative_cost: Some(awaken(2, cost(&[generic(4), w()]), 1, body.clone())),
         ..spell("Encircling Fissure", cost(&[generic(2), w()]), CardType::Instant, body)

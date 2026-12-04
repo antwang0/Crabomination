@@ -433,13 +433,13 @@ pub fn sin_collector() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Human, CreatureType::Cleric]),
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::ExileChosenFromHand {
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::ExileChosenFromHand {
             from: Selector::Player(PlayerRef::Target(0)),
             count: Value::ONE,
             filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
             link_to_source: false,
             face_down: false,
-        })],
+        }))],
         ..Default::default()
     }
 }
@@ -509,10 +509,10 @@ pub fn hired_torturer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(3), b()]),
-            effect: Effect::LoseLife {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::LoseLife {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
-            },
+            }),
             ..Default::default()
         }],
         ..Default::default()

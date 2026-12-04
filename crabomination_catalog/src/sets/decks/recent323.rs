@@ -1109,11 +1109,11 @@ pub fn shattered_dreams() -> CardDefinition {
         "Shattered Dreams",
         cost(&[b()]),
         true,
-        Effect::DiscardChosen {
+        crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {
             from: Selector::Player(PlayerRef::Target(0)),
             count: Value::ONE,
             filter: R::Artifact,
-        },
+        }),
     )
 }
 
@@ -1172,7 +1172,7 @@ pub fn acquire() -> CardDefinition {
         "Acquire",
         cost(&[generic(3), u(), u()]),
         true,
-        Effect::SearchPickedBy {
+        crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
             who: PlayerRef::Target(0),
             picker: PlayerRef::You,
             filter: R::Artifact,
@@ -1180,7 +1180,7 @@ pub fn acquire() -> CardDefinition {
                 controller: PlayerRef::You,
                 tapped: false,
             },
-        },
+        }),
     )
 }
 

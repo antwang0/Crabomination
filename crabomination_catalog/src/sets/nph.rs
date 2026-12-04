@@ -207,13 +207,13 @@ fn shrine(
 /// Inquisitor Exarch — two life for you or two off them.
 pub fn inquisitor_exarch() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+        triggered_abilities: vec![etb(crate::effect::shortcut::on_target_opponent(Effect::ChooseMode(vec![
             Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
             Effect::LoseLife {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
             },
-        ]))],
+        ])))],
         ..creature(
             "Inquisitor Exarch",
             cost(&[w(), w()]),
@@ -490,14 +490,14 @@ pub fn mindculling() -> CardDefinition {
     sorcery(
         "Mindculling",
         cost(&[generic(5), u()]),
-        Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             draw(2),
             Effect::Discard {
                 who: Selector::Player(PlayerRef::Target(0)),
                 amount: Value::Const(2),
                 random: false,
             },
-        ]),
+        ])),
     )
 }
 
@@ -869,7 +869,7 @@ pub fn lifes_finale() -> CardDefinition {
     sorcery(
         "Life's Finale",
         cost(&[generic(4), b(), b()]),
-        Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
             Effect::SearchUpToN {
                 who: PlayerRef::Target(0),
@@ -877,7 +877,7 @@ pub fn lifes_finale() -> CardDefinition {
                 to: ZoneDest::Graveyard,
                 count: Value::Const(3),
             },
-        ]),
+        ])),
     )
 }
 

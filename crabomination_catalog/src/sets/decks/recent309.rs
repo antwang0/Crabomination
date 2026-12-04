@@ -1024,23 +1024,32 @@ pub fn kambal_profiteering_mayor() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
+                // "for each of them, create a tapped token that's a copy of
+                // it" — the whole batch, once each turn (CR 603.2c).
                 event: EventSpec::new(EventKind::TokenCreated, EventScope::OpponentControl)
-                    .once_per_turn(),
-                effect: Effect::CreateTokenCopyOf {
-                    source: Selector::TriggerSource,
-                    count: Value::ONE,
-                    who: PlayerRef::You,
-                    extra_creature_types: vec![],
-                    extra_card_types: vec![],
-                    extra_keywords: vec![],
-                    override_pt: None,
-                    override_colors: None,
-                    enters_tapped: true,
-                    legendary: false,
-                    non_legendary: false,
-                    no_mana_cost: false,
-                    enters_with_counters: None,
-                    remove_keywords: vec![],
+                    .once_per_turn()
+                    .once_per_batch(),
+                effect: Effect::OverTriggerBatch {
+                    ids: vec![],
+                    body: Box::new(Effect::ForEach {
+                        selector: Selector::TriggerBatch,
+                        body: Box::new(Effect::CreateTokenCopyOf {
+                            source: Selector::TriggerSource,
+                            count: Value::ONE,
+                            who: PlayerRef::You,
+                            extra_creature_types: vec![],
+                            extra_card_types: vec![],
+                            extra_keywords: vec![],
+                            override_pt: None,
+                            override_colors: None,
+                            enters_tapped: true,
+                            legendary: false,
+                            non_legendary: false,
+                            no_mana_cost: false,
+                            enters_with_counters: None,
+                            remove_keywords: vec![],
+                        }),
+                    }),
                 },
             },
             TriggeredAbility {

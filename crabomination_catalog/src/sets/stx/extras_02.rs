@@ -1570,7 +1570,7 @@ pub fn tribute_to_hunger() -> CardDefinition {
         name: "Tribute to Hunger",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::SacrificeAndRemember {
                 who: PR::Target(0),
                 filter: SelectionRequirement::Creature,
@@ -1579,7 +1579,7 @@ pub fn tribute_to_hunger() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::SacrificedToughness,
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

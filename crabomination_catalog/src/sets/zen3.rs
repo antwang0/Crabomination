@@ -485,7 +485,7 @@ pub fn blood_tribute() -> CardDefinition {
         ..sorcery(
             "Blood Tribute",
             cost(&[generic(4), b(), b()]),
-            Effect::If {
+            crate::effect::shortcut::on_target_opponent(Effect::If {
                 cond: Predicate::SpellWasKicked,
                 then: Box::new(Effect::Drain {
                     from: Selector::Player(PlayerRef::Target(0)),
@@ -496,7 +496,7 @@ pub fn blood_tribute() -> CardDefinition {
                     who: Selector::Player(PlayerRef::Target(0)),
                     rounded_up: true,
                 }),
-            },
+            }),
         )
     }
 }
@@ -1309,10 +1309,10 @@ pub fn sorin_markov() -> CardDefinition {
             LoyaltyAbility { condition: None,
                 x_cost: false,
                 loyalty_cost: -3,
-                effect: Effect::SetLifeTotal {
+                effect: crate::effect::shortcut::on_target_opponent(Effect::SetLifeTotal {
                     who: Selector::Player(PlayerRef::Target(0)),
                     amount: Value::Const(10),
-                },
+                }),
             },
             LoyaltyAbility { condition: None,
                 x_cost: false,

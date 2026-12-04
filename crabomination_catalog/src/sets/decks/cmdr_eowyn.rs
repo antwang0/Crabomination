@@ -274,14 +274,14 @@ pub fn call_for_aid() -> CardDefinition {
         "Call for Aid",
         cost(&[generic(4), r()]),
         CardType::Sorcery,
-        Effect::Seq(vec![
+        crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::Untap { what: theirs(), up_to: None },
             Effect::GrantKeyword { what: theirs(), keyword: Keyword::Haste, duration: Duration::EndOfTurn },
             // "You can't sacrifice those creatures this turn" (CR 701.16).
             Effect::GrantKeyword { what: theirs(), keyword: Keyword::CantBeSacrificed, duration: Duration::EndOfTurn },
             Effect::CantAttackPlayerThisTurn { who: PlayerRef::You, defender: PlayerRef::Target(0) },
             Effect::GainControl { what: theirs(), to: None, duration: Duration::EndOfTurn },
-        ]),
+        ])),
     )
 }
 

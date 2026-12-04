@@ -3829,7 +3829,7 @@ pub fn maralen_fae_ascendant() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: kin() }),
-            effect: Effect::Seq(vec![
+            effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
                 Effect::ExileTopAndGrantMayPlay {
                     who: PlayerRef::Target(0),
                     count: Value::Const(2),
@@ -3846,7 +3846,7 @@ pub fn maralen_fae_ascendant() -> CardDefinition {
                     what: Selector::ExiledThisResolution { filter: R::Any },
                     max_mana_value: Value::CountOf(Box::new(yours(R::Creature.and(kin())))),
                 },
-            ]),
+            ])),
         }],
         ..legend(
             "Maralen, Fae Ascendant",

@@ -940,7 +940,7 @@ pub fn ornate_kanzashi() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             tap_cost: true,
-            effect: Effect::ExileTopAndGrantMayPlay {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::Target(0),
                 count: Value::ONE,
                 duration: crate::card::MayPlayDuration::EndOfThisTurn,
@@ -948,7 +948,7 @@ pub fn ornate_kanzashi() -> CardDefinition {
                 max_mana_value: None,
                 pay_own_cost: true,
                 uncast_penalty: None,
-            },
+            }),
             ..Default::default()
         }],
         ..Default::default()

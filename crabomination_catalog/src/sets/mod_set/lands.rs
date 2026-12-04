@@ -375,8 +375,8 @@ pub fn thornspire_verge() -> CardDefinition {
 pub fn bleachbone_verge() -> CardDefinition {
     super::super::verge_land(
         "Bleachbone Verge",
-        Color::White,
         Color::Black,
+        Color::White,
         LandType::Plains,
         LandType::Swamp,
     )
@@ -385,8 +385,8 @@ pub fn bleachbone_verge() -> CardDefinition {
 pub fn riverpyre_verge() -> CardDefinition {
     super::super::verge_land(
         "Riverpyre Verge",
-        Color::Blue,
         Color::Red,
+        Color::Blue,
         LandType::Island,
         LandType::Mountain,
     )
@@ -395,8 +395,8 @@ pub fn riverpyre_verge() -> CardDefinition {
 pub fn wastewood_verge() -> CardDefinition {
     super::super::verge_land(
         "Wastewood Verge",
-        Color::Black,
         Color::Green,
+        Color::Black,
         LandType::Swamp,
         LandType::Forest,
     )

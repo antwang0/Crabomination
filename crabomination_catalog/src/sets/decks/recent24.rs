@@ -2143,7 +2143,7 @@ pub fn sheltered_by_ghosts() -> CardDefinition {
             toughness: 0,
             keywords: vec![
                 Keyword::Lifelink,
-                Keyword::Ward(WardCost::Mana(cost(&[generic(1)]))),
+                Keyword::Ward(WardCost::Mana(cost(&[generic(2)]))),
             ],
             ..Default::default()
         }),

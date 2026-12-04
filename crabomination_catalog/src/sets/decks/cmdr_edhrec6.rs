@@ -631,15 +631,22 @@ pub fn treasure_chest() -> CardDefinition {
                 (
                     20,
                     u8::MAX,
-                    Effect::Search {
-                        who: PlayerRef::You,
-                        filter: R::Any,
-                        to: ZoneDest::IfCard {
-                            filter: Box::new(R::Artifact),
-                            then: Box::new(ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }),
-                            else_: Box::new(ZoneDest::Hand(PlayerRef::You)),
+                    // "If it's an artifact card, you MAY put it onto the
+                    // battlefield" — else (or declined) it goes to hand.
+                    Effect::Seq(vec![
+                        Effect::Search { who: PlayerRef::You, filter: R::Any, to: ZoneDest::Hand(PlayerRef::You) },
+                        Effect::If {
+                            cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::Artifact },
+                            then: Box::new(Effect::MayDo {
+                                description: "Put the artifact onto the battlefield?".into(),
+                                body: Box::new(Effect::Move {
+                                    what: Selector::LastMoved,
+                                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                                }),
+                            }),
+                            else_: Box::new(Effect::Noop),
                         },
-                    },
+                    ]),
                 ),
             ]),
             ..Default::default()

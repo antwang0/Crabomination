@@ -292,7 +292,7 @@ pub fn reap_intellect() -> CardDefinition {
         name: "Reap Intellect",
         cost: cost(&[x(), generic(2), u(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
+        effect: crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::ExileChosenFromHand {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::XFromCost,
@@ -303,7 +303,7 @@ pub fn reap_intellect() -> CardDefinition {
             Effect::ExileSameNameAsTarget {
                 what: Selector::CardExiledWithSource,
             },
-        ]),
+        ])),
         ..Default::default()
     }
 }

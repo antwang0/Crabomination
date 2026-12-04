@@ -8,6 +8,8 @@ use crabomination::game::*;
 use crabomination::game::{drain_stack, two_player_game};
 use crabomination::mana::Color;
 use crabomination::TurnStep;
+use crabomination::card::Keyword;
+use crabomination::effect::{Effect, PlayerRef, Value};
 
 fn main_phase() -> GameState {
     let mut g = two_player_game();
@@ -1174,4 +1176,195 @@ fn druid_class_land_tracks_your_land_count() {
     g.add_card_to_battlefield(0, catalog::forest());
     assert_eq!(g.computed_permanent(animated).unwrap().power, before + 1, "live count");
     let _ = land;
+}
+
+// ── The rulings pass over pod seat ranks 1851-2050 ──────────────────────────
+
+/// The verges: "{T}: Add {X}." unconditionally, the second color only with a
+/// matching land. Bleachbone, Riverpyre and Wastewood had the two swapped.
+#[test]
+fn verges_tap_for_their_unconditional_color() {
+    for (def, color) in [
+        (catalog::bleachbone_verge(), Color::Black),
+        (catalog::riverpyre_verge(), Color::Red),
+        (catalog::wastewood_verge(), Color::Green),
+    ] {
+        let name = def.name;
+        let mut g = main_phase();
+        let land = g.add_card_to_battlefield(0, def);
+        activate(&mut g, land, 0, None).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+        assert_eq!(g.players[0].mana_pool.amount(color), 1, "{name}");
+        let mut g = main_phase();
+        let land = g.add_card_to_battlefield(0, catalog::bleachbone_verge());
+        assert!(activate(&mut g, land, 1, None).is_err(), "gated without a Plains/Swamp");
+    }
+}
+
+/// Brave the Elements: "WHITE creatures you control gain protection".
+#[test]
+fn brave_the_elements_protects_only_white_creatures() {
+    let mut g = main_phase();
+    let white = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let green = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bte = g.add_card_to_hand(0, catalog::brave_the_elements());
+    g.players[0].mana_pool.add(Color::White, 1);
+    cast(&mut g, bte, None).expect("Brave the Elements");
+    drain_stack(&mut g);
+    let pro = |g: &GameState, id| {
+        g.computed_permanent(id).unwrap().keywords().iter().any(|k| matches!(k, Keyword::Protection(_)))
+    };
+    assert!(pro(&g, white), "white creature protected");
+    assert!(!pro(&g, green), "green creature not");
+}
+
+/// Warden of the Grove: "endures X, where X is the number of counters on this
+/// creature" — every kind of counter, not just +1/+1.
+#[test]
+fn warden_of_the_grove_counts_every_counter() {
+    use crabomination::card::CounterType;
+    let mut g = main_phase();
+    let warden = g.add_card_to_battlefield(0, catalog::warden_of_the_grove());
+    g.battlefield_find_mut(warden).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.battlefield_find_mut(warden).unwrap().add_counters(CounterType::Shield, 1);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: bear }]);
+    drain_stack(&mut g);
+    let on_bear = g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne) as i32;
+    let spirit = g.battlefield.iter().find(|c| c.is_token).map_or(0, |c| c.definition.power);
+    assert_eq!(on_bear + spirit, 2, "endure 2");
+}
+
+/// Siege-Gang Commander: "Sacrifice a Goblin" — itself included.
+#[test]
+fn siege_gang_commander_can_sacrifice_itself() {
+    let mut g = main_phase();
+    let sg = g.add_card_to_battlefield(0, catalog::siege_gang_commander());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    activate(&mut g, sg, 0, Some(Target::Player(1))).expect("sacrifices itself");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(sg).is_none());
+    assert_eq!(g.players[1].life, 18);
+}
+
+/// Archmage's Charm: "Target player draws two cards" — an opponent may be
+/// the one who draws.
+#[test]
+fn archmages_charm_draw_mode_targets_a_player() {
+    let mut g = main_phase();
+    for _ in 0..3 {
+        g.add_card_to_library(1, catalog::island());
+    }
+    let ac = g.add_card_to_hand(0, catalog::archmages_charm());
+    g.players[0].mana_pool.add(Color::Blue, 3);
+    let h1 = g.players[1].hand.len();
+    g.perform_action(GameAction::CastSpell {
+        card_id: ac,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: Some(1),
+        x_value: None,
+    })
+    .expect("draw mode on an opponent");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), h1 + 2);
+}
+
+/// Flare of Duplication: "Copy target INSTANT OR SORCERY spell".
+#[test]
+fn flare_of_duplication_cannot_copy_a_creature_spell() {
+    let mut g = main_phase();
+    let bears = g.add_card_to_hand(1, catalog::grizzly_bears());
+    g.players[1].mana_pool.add(Color::Green, 1);
+    g.players[1].mana_pool.add_colorless(1);
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    cast(&mut g, bears, None).expect("bears on the stack");
+    g.priority.player_with_priority = 0;
+    let flare = g.add_card_to_hand(0, catalog::flare_of_duplication());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.players[0].mana_pool.add_colorless(1);
+    assert!(cast(&mut g, flare, Some(Target::Permanent(bears))).is_err(), "not a creature spell");
+}
+
+/// Another Round: "Exile ANY NUMBER of creatures you control" — a token you'd
+/// lose isn't forced through the blink (the bot's default skips it).
+#[test]
+fn another_round_spares_tokens_by_default() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    let ar = g.add_card_to_hand(0, catalog::another_round());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    let tok = g.resolve_effect(
+        &Effect::CreateToken {
+            who: PlayerRef::You,
+            count: Value::ONE,
+            definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
+        },
+        &crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0),
+    );
+    tok.expect("a token");
+    let token = g.battlefield.iter().find(|c| c.is_token).unwrap().id;
+    g.perform_action(GameAction::CastSpell { card_id: ar, target: None, additional_targets: vec![], mode: None, x_value: Some(0) })
+        .expect("Another Round, X = 0");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(token).is_some(), "the token stays");
+    let bear = g.battlefield.iter().find(|c| c.definition.name == "Grizzly Bears").expect("back");
+    assert!(bear.summoning_sick, "the bear blinked");
+}
+
+/// Kambal, Profiteering Mayor: "Whenever one or more tokens your opponents
+/// control enter, FOR EACH OF THEM, create a tapped token that's a copy of it."
+#[test]
+fn kambal_copies_each_token_of_the_batch() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::kambal_profiteering_mayor());
+    let evs = g
+        .resolve_effect(
+            &Effect::CreateToken {
+                who: PlayerRef::You,
+                count: Value::Const(3),
+                definition: std::sync::Arc::new(crabomination_base::tokens::treasure_token()),
+            },
+            &crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0),
+        )
+        .expect("three Treasures");
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    let mine = g.battlefield.iter().filter(|c| c.is_token && c.controller == 0).count();
+    assert_eq!(mine, 3, "one copy per token");
+}
+
+/// Blade of the Bloodchief: the Equipment's own trigger (CR 603.3a) — the
+/// counters land on the equipped creature.
+#[test]
+fn blade_of_the_bloodchief_grows_the_equipped_creature() {
+    use crabomination::card::CounterType;
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let blade = g.add_card_to_battlefield(0, catalog::blade_of_the_bloodchief());
+    g.battlefield_find_mut(blade).unwrap().attached_to = Some(bear);
+    let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.dispatch_triggers_for_events(&[GameEvent::CreatureDied { card_id: victim }]);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+    assert_eq!(g.battlefield_find(blade).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+}
+
+/// CR 115.1 — the rest of the "target opponent" spells over an implicit
+/// any-player slot (`audit_implicit_target_opponent.py`: 134 → 25).
+#[test]
+fn cr_115_1_more_target_opponent_spells_cannot_target_their_caster() {
+    for def in [catalog::mind_funeral(), catalog::head_games(), catalog::lifes_finale(), catalog::intimidation_tactics()] {
+        let name = def.name;
+        let mut g = main_phase();
+        let id = g.add_card_to_hand(0, def);
+        for c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] {
+            g.players[0].mana_pool.add(c, 3);
+        }
+        assert!(cast(&mut g, id, Some(Target::Player(0))).is_err(), "{name}: not yourself");
+        cast(&mut g, id, Some(Target::Player(1))).unwrap_or_else(|e| panic!("{name}: {e:?}"));
+    }
 }

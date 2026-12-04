@@ -2716,11 +2716,11 @@ pub fn he_who_hungers() -> CardDefinition {
                 1,
             )),
             sac_other_may_be_source: true,
-            effect: Effect::DiscardChosen {
+            effect: crate::effect::shortcut::on_target_opponent(Effect::DiscardChosen {
                 from: Selector::Player(PlayerRef::Target(0)),
                 count: Value::ONE,
                 filter: SelectionRequirement::Any,
-            },
+            }),
             ..Default::default()
         }],
         triggered_abilities: vec![crate::effect::shortcut::soulshift(4)],
@@ -2797,11 +2797,11 @@ pub fn ashen_skin_zubera() -> CardDefinition {
     zubera(
         "Ashen-Skin Zubera",
         b(),
-        Effect::Discard {
+        crate::effect::shortcut::on_target_opponent(Effect::Discard {
             who: Selector::Player(PlayerRef::Target(0)),
             amount: Value::ZuberasDiedThisTurnTotal,
             random: false,
-        },
+        }),
     )
 }
 
