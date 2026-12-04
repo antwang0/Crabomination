@@ -8718,6 +8718,8 @@ impl CardDefinition {
             changeling: (creature || kindred) && self.keywords.has_kw(&Keyword::Changeling),
             kindred,
             activating_ability: true,
+            // "abilities of colorless [type]" (Eldrazi Temple).
+            colorless: self.printed_color_set().is_empty(),
             equipment: self.is_equipment(),
             any_color: self.static_abilities.iter().any(|sa| {
                 matches!(
