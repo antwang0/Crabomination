@@ -12148,6 +12148,28 @@ fn cr_613_8_pump_condition_sees_a_layer_four_type_change() {
     );
 }
 
+/// CR 613.1e — Mycosynth Lattice: "All cards that aren't on the battlefield,
+/// spells, and permanents are colorless." A Lightning Bolt in hand is no
+/// longer red; a Painter's Servant entering later paints it again (timestamp
+/// order, CR 613.7).
+#[test]
+fn cr_613_1e_mycosynth_lattice_makes_cards_off_the_battlefield_colorless() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::mana::Color;
+    let mut g = two_player_game();
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    let red = |g: &GameState, c| {
+        let card = g.players[0].hand.iter().find(|x| x.id == bolt).unwrap();
+        g.evaluate_requirement_on_card(&R::HasColor(c), card, 0)
+    };
+    assert!(red(&g, Color::Red));
+    g.add_card_to_battlefield(1, catalog::mycosynth_lattice());
+    assert!(!red(&g, Color::Red), "colorless in hand");
+    let servant = g.add_card_to_battlefield(1, catalog::painters_servant());
+    g.battlefield_find_mut(servant).unwrap().chosen_color = Some(Color::Blue);
+    assert!(red(&g, Color::Blue) && !red(&g, Color::Red), "painted blue after the Lattice, still not red");
+}
+
 /// The negative the test above needs: with the Lattice gone the condition is
 /// false again, so the dependency is being *evaluated* rather than latched.
 #[test]

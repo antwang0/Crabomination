@@ -1483,6 +1483,10 @@ pub enum StaticEffect {
     /// clause also blanks the colour of cards in other zones, which nothing in
     /// the engine reads.
     GrantColorless { applies_to: Selector },
+    /// CR 613.1e — "all cards that aren't on the battlefield [and] spells are
+    /// colorless" (Mycosynth Lattice's off-battlefield half; `GrantColorless`
+    /// covers its permanents). Read by `off_battlefield_colors`.
+    OffBattlefieldColorless,
     /// CR 613 layer 5 — "[applies_to] are [color]" (Darkest Hour). Sets the
     /// colour outright rather than adding to it.
     SetColorOfMatching { applies_to: Selector, color: crate::mana::Color },

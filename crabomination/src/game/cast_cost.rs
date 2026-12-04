@@ -189,30 +189,46 @@ impl GameState {
 }
 
 impl GameState {
-    /// The colors Painter's Servant adds to every card off the battlefield and
-    /// every spell (CR 105.3): each one's chosen color. Gated on the life lane
-    /// the static shares, so a board without one costs a bit test.
-    pub(crate) fn painted_colors(&self) -> crate::mana::ColorSet {
+    /// Layer 5 off the battlefield, in timestamp order (CR 613.7): whether a
+    /// Mycosynth Lattice made every card colorless, and the colors Painter's
+    /// Servant adds (CR 105.3) after it — all of them without a Lattice. Gated
+    /// on the life lane the statics share, so a board without one is a bit test.
+    fn off_battlefield_color_layer(&self) -> (bool, crate::mana::ColorSet) {
         use crate::effect::StaticEffect;
         let mut set = crate::mana::ColorSet::empty();
         if !self.battlefield.has_life_static() {
-            return set;
+            return (false, set);
         }
+        let mut layer: Vec<(u64, Option<crate::mana::Color>)> = Vec::new();
         for c in self.battlefield.iter() {
-            if let Some(color) = c.chosen_color
-                && c.definition.static_abilities.iter().any(|sa| {
-                    self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::ChosenColorEverywhere))
-                })
-            {
-                set.insert(color);
+            for sa in &c.definition.static_abilities {
+                if self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::OffBattlefieldColorless)) {
+                    layer.push((c.battlefield_timestamp, None));
+                } else if let Some(color) = c.chosen_color
+                    && self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::ChosenColorEverywhere))
+                {
+                    layer.push((c.battlefield_timestamp, Some(color)));
+                }
             }
         }
-        set
+        layer.sort_by_key(|(ts, _)| *ts);
+        let mut colorless = false;
+        for (_, step) in layer {
+            match step {
+                None => {
+                    colorless = true;
+                    set = crate::mana::ColorSet::empty();
+                }
+                Some(color) => set.insert(color),
+            }
+        }
+        (colorless, set)
     }
 
     /// A card's colors off the battlefield (hand, graveyard, exile, library, the
-    /// stack): printed, plus [`Self::painted_colors`].
+    /// stack): printed, then layer 5 — Mycosynth Lattice, Painter's Servant.
     pub(crate) fn off_battlefield_colors(&self, card: &CardInstance) -> crate::mana::ColorSet {
-        card.definition.printed_color_set().union(self.painted_colors())
+        let (colorless, painted) = self.off_battlefield_color_layer();
+        if colorless { painted } else { card.definition.printed_color_set().union(painted) }
     }
 }
