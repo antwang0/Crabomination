@@ -572,13 +572,18 @@ const POD_DIGESTS: &[PodDigest] = &[
     // `pick_sacrifice_value` scores passing with the stack settled
     // (`pass_baseline`) and skips end-of-turn-only gains (moved by that change
     // alone: reverting it restores the 2026-11-22 rows).
-    (3, 0x903_0001, Some(0), 1708, 237, 50),
+    // 2026-12-04: 1708 -> 1709 actions, 237 -> 238 plays — Chandra, Torch of
+    // Defiance's +1 casts during resolution (Krark's list; moved by it alone).
+    (3, 0x903_0001, Some(0), 1709, 238, 50),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a
     // step trigger whose CR 603.4 intervening "if" is false no longer goes on
     // the stack (`shortcut::intervening_if`), so fewer priority passes.
-    (4, 0x903_0002, Some(2), 3845, 455, 77),
+    // 2026-12-04: seat 2 at 3845 / 455 / 77 -> seat 1 at 3658 / 420 / 83 — the
+    // rulings pass 1251-1450 fixes, not bisected further (Chandra alone left
+    // this row unmoved).
+    (4, 0x903_0002, Some(1), 3658, 420, 83),
 ];
 
 #[test]

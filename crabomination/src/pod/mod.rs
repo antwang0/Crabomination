@@ -47471,14 +47471,13 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-03, rulings pass band three — Curiosity / Keen Sense
-        // draw for the Aura's controller (seated in the first four decks;
-        // Craterhoof's trample bisected out): 43 moved from seat 0 at
-        // 87 turns / 4501 actions to seat 2 at 58 / 3599; 0xC0FFEE and 4242
-        // unmoved.
+        // Latest: 2026-12-04, rulings pass 1051-1450 — Chandra, Torch of
+        // Defiance's +1 casts during resolution (Krark's list, seat 0; it moved
+        // 43 to 3608 actions alone), then the 1251-1450 fixes, not bisected
+        // further (0xC0FFEE 55 / 2645 -> 56 / 2678); winners and 4242 unmoved.
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(2), 55, 2645),
-            (43, Some(2), 58, 3599),
+            (0xC0FFEE, Some(2), 56, 2678),
+            (43, Some(2), 58, 3608),
             (4242, Some(1), 60, 2900),
         ];
         let decks = rofellos_pod(4);
