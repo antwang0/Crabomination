@@ -749,8 +749,12 @@ ranking recipe is under the 1051-1850 claim below). The brief: the thirty-second
   Moment, Aminatou's Augury, Bonny Pall); Equipment triggers without `triggers_on_equipment` (four this run — a
   `structural_audit` row over `EquipBonus.triggered_abilities` whose oracle says "equipped creature" and whose
   effect reads `You` would catch them).
-- Gates (this run): `--bench` 193,642 / 27.64 / 605.1 / 0 stalls — workload byte-identical, determinism ok; pods
-  seed 30630 × 2..8 × 400 (2,800 games): 0 panics, 0 stalls, 1 undecided (a draw).
+- Gates (this run): `--bench` 193,642 / 27.64 / 605.1 / 0 stalls — workload byte-identical at `ee359be0c` and again at
+  the closing tip (348 games/s vs 347, noise), determinism ok; pods seed 30630 × 2..8 × 400 (2,800 games, mid-run) and
+  30640 × 2..8 × 1,000 (7,000 games, closing tip): 0 panics, 0 stalls, 6 undecided (3 draws, 3 board caps, 0.06 %);
+  turns/game 19.1 / 28.6 / 39.3 / 49.2 / 59.7 / 70.1 / 81.5 at 2..8 seats (~10.4 a seat). Suite 30,086 / 4 fixed / 14
+  at the band-1 tip (the four were stale pins + two wrap regressions, all fixed); affected binaries green after each
+  band. **Next seed 30650.**
 
 ## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1850 (`modern_decks` thirty-second) — DONE
 
