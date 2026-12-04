@@ -18887,6 +18887,7 @@ impl GameState {
     /// CR 608.2h — stash `id`'s last-known information if it is one of the
     /// resolving item's targets and is about to leave the battlefield.
     pub(crate) fn note_target_lki(&mut self, id: CardId) {
+        self.note_stacked_source_lki(id);
         if !self.scratch.resolution_targets.contains(&id)
             || self.scratch.target_lki_this_resolution.iter().any(|c| c.id == id)
         {
@@ -18894,6 +18895,26 @@ impl GameState {
         }
         if let Some(snap) = self.battlefield_find(id).map(|c| self.lki_clone(c)) {
             self.scratch.target_lki_this_resolution.push(snap);
+        }
+    }
+
+    /// CR 113.7a / 603.10 — a permanent leaving while one of its own triggers
+    /// waits on the stack, or the host of such a trigger's Aura / Equipment:
+    /// that trigger resolves with their last-known information (Pain for
+    /// All's "enchanted creature deals damage equal to its power").
+    fn note_stacked_source_lki(&mut self, id: CardId) {
+        if self.stack.is_empty() || self.leaves_bf_lki.contains_key(&id) {
+            return;
+        }
+        let named = self.stack.iter().any(|i| {
+            matches!(i, crate::game::types::StackItem::Trigger { source, .. }
+                if *source == id || self.battlefield_find(*source).is_some_and(|s| s.attached_to == Some(id)))
+        });
+        if !named {
+            return;
+        }
+        if let Some(snap) = self.battlefield_find(id).map(|c| self.lki_clone(c)) {
+            self.leaves_bf_lki.insert(id, snap);
         }
     }
 
