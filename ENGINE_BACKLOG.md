@@ -648,9 +648,9 @@ Four read-only agents over seat ranks 1051-1250 (200 cards; ~1 real bug per 14).
   "permanent card" (Shifting Woodland); the thirty-first's Birgi / Eternal Wanderer / Freed from the Real / Phelia /
   Mindbreak Trap rows.
 
-## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1250 and 1251-1450 (`modern_decks` thirty-second)
+## CLAIMED 2026-12-04 — rulings bands seat ranks 1051-1650 (`modern_decks` thirty-second)
 
-Being read by read-only agents now; fixes land under the thirty-second's section. Pick 1451+ for a parallel run. Ranking:
+Being read by read-only agents now; fixes land under the thirty-second's section. Pick 1651+ for a parallel run. Ranking:
 count each factory ident across the `&[CardFactory]` arrays in `pod/decks.rs`, drop basics, `Counter.most_common()`.
 
 ## FIXED/OPEN 2026-12-03 (Commander run, `modern_decks` thirty-first) — rulings pass over seat ranks 451-850, two bug classes
