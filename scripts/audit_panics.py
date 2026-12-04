@@ -85,6 +85,21 @@ PROOFS = (
 # block the site sits in*, which reads as a line ending in `{`.
 EXITS = re.compile(r"\breturn\b|\bcontinue\b|\bbreak\b|\?;|\belse\b|\{\s*$", re.M)
 
+# Sites read and placed off the self-play path, by (file, owning fn); `None`
+# covers the whole file. A row here is a reason, not a proof — re-read it when
+# the file changes shape. (Commander run thirty-seventh: the 10 bare sites.)
+OFF_PATH = {
+    # `include_str!` JSON compiled into the binary: the first call panics or
+    # none does, before any game; the selfplay tests parse all three.
+    ("crabomination/src/selfplay.rs", "sealed_deck_policy"): "compiled-in asset",
+    ("crabomination/src/selfplay.rs", "fra_deck_value"): "compiled-in asset",
+    ("crabomination/src/selfplay.rs", "sos_deck_value"): "compiled-in asset",
+    # `bot_puzzles --blunders` fixture builders: scripted positions, not games.
+    ("crabomination/src/server/blunder.rs", None): "blunder fixture",
+    # `CRAB_HONEST_POP` names an operator file; a bad path is a CLI error.
+    ("crabomination/src/server/honest.rs", "draw_open"): "operator env path",
+}
+
 
 def rust_files():
     seen = set()
@@ -118,7 +133,7 @@ def test_only_modules(paths):
 
 def main() -> int:
     verbose = "--verbose" in sys.argv
-    bare, guarded, locks = [], [], []
+    bare, guarded, locks, off = [], [], [], []
     paths = sorted(rust_files())
     test_only = test_only_modules(paths)
     for path in paths:
@@ -151,6 +166,10 @@ def main() -> int:
             if LOCK.search(l):
                 locks.append(entry)
                 continue
+            why = OFF_PATH.get((path, entry[2])) or OFF_PATH.get((path, None))
+            if why:
+                off.append(entry + ([why],))
+                continue
             window = lines[max(0, i - LOOKBACK) : i + 1]
             text = "\n".join(window)
             found = [name for name, rx in PROOFS if rx.search(text)]
@@ -160,10 +179,10 @@ def main() -> int:
             else:
                 bare.append(entry)
 
-    total = len(bare) + len(guarded) + len(locks)
+    total = len(bare) + len(guarded) + len(locks) + len(off)
     print(
         f"{total} panicking sites off the bin/test paths: "
-        f"{len(guarded)} guarded, {len(locks)} lock-poison, {len(bare)} bare"
+        f"{len(guarded)} guarded, {len(locks)} lock-poison, {len(off)} off-path, {len(bare)} bare"
     )
     for path, ln, fn, src in bare:
         print(f"    BARE  {path}:{ln}  in {fn}\n          {src}")
@@ -172,6 +191,8 @@ def main() -> int:
             print(f"    ok    {path}:{ln}  in {fn}  ({', '.join(why)})")
         for path, ln, fn, src in locks:
             print(f"    lock  {path}:{ln}  in {fn}")
+        for path, ln, fn, src, why in off:
+            print(f"    off   {path}:{ln}  in {fn}  ({why[0]})")
     return 0
 
 
