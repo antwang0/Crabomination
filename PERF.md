@@ -3197,7 +3197,8 @@ pods             --pod-random x 2..8 x 1,000: 30890 (61f6047dc), 30920 (aa331cb4
                  4 board caps). Tip turns/game 18.7 / 29.6 / 39.3 / 50.1 / 60.1 / 70.3 / 81.2 at 2..8 seats. Next seed 30960
 suite            30,232 / 0 / 14 at the tip (strict, precon pod test excluded), 1,203 s
 clippy           --workspace --exclude crabomination_client --all-targets -j 2 at aa331cb4a: 0 warnings, 75m36s (the
-                 tip's later commits are catalog + tests: `cargo clippy -p 'crabomination_catalog*'` 0)
+                 tip's later commits are catalog + tests: `cargo clippy -p 'crabomination_catalog*'` 0; a
+                 `-p crabomination_tests --all-targets` re-run hit its 58-min timeout with no warning printed — unconfirmed)
 ```
 
 ### 2026-12-05 (Commander run, `modern_decks` fortieth) — guardrail; rulings passes 5451-6650
