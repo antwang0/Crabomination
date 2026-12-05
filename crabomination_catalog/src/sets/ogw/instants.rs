@@ -227,14 +227,15 @@ pub fn corpse_churn() -> CardDefinition {
             },
             Effect::MayDo {
                 description: "Return a creature card from your graveyard to your hand".into(),
-                body: Box::new(Effect::Move {
-                    what: Selector::one_of(Selector::CardsInZone {
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone {
                         zone: crate::card::Zone::Graveyard,
                         who: PlayerRef::You,
                         filter: SelectionRequirement::Creature,
-                    }),
-                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                }),
+                    },
+                    PlayerRef::You,
+                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+                )),
             },
         ]),
         ..Default::default()

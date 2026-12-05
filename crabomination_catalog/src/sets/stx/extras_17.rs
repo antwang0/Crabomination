@@ -180,18 +180,19 @@ pub fn ardent_dustspeaker() -> CardDefinition {
                      library to exile the top two cards (play them this turn)"
                     .into(),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::one_of(Selector::CardsInZone {
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Graveyard,
                             filter: SelectionRequirement::HasCardType(CardType::Instant)
-                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-                        }),
-                        to: ZoneDest::Library {
+                            .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                        },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Library {
                             who: PlayerRef::You,
                             pos: crate::effect::LibraryPosition::Bottom,
-                        },
-                    },
+                        } },
+                    ),
                     Effect::ExileTopAndGrantMayPlay {
                         who: PlayerRef::You,
                         count: Value::Const(2),

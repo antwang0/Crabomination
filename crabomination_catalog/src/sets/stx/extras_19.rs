@@ -894,16 +894,17 @@ pub fn extus_oriq_overlord() -> CardDefinition {
         power: 2,
         toughness: 4,
         keywords: vec![Keyword::DoubleStrike],
-        triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(Effect::Move {
-            what: Selector::one_of(Selector::CardsInZone {
+        triggered_abilities: vec![crate::effect::shortcut::with_copies(magecraft(crate::effect::shortcut::choose_one_then(
+            Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
                 filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
-                    SelectionRequirement::HasSupertype(Supertype::Legendary),
+                SelectionRequirement::HasSupertype(Supertype::Legendary),
                 ))),
-            }),
-            to: ZoneDest::Hand(PlayerRef::You),
-        }))],
+            },
+            PlayerRef::You,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+        )))],
         back_face: Some(Box::new(awaken_the_blood_avatar())),
         ..Default::default()
     }

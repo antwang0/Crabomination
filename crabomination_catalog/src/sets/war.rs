@@ -4248,17 +4248,18 @@ pub fn sorin_vengeful_bloodlord() -> CardDefinition {
                 // Reanimate a creature card with mana value X from your
                 // graveyard as a resolution pick (X concretizes the filter).
                 effect: Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::one_of(Selector::CardsInZone {
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: crate::card::Zone::Graveyard,
                             filter: R::Creature.and(R::ManaValueExactlyXFromCost),
-                        }),
-                        to: ZoneDest::Battlefield {
+                        },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Battlefield {
                             controller: PlayerRef::You,
                             tapped: false,
-                        },
-                    },
+                        } },
+                    ),
                     Effect::AddCreatureTypes {
                         what: Selector::LastMoved,
                         creature_types: vec![CreatureType::Vampire],

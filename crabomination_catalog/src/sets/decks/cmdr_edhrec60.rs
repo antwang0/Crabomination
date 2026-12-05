@@ -205,6 +205,7 @@ pub fn ruthless_knave() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b()]),
                 sac_other_filter: Some((R::Creature, 1)),
+                sac_other_may_be_source: true,
                 effect: Effect::Seq(vec![treasure(false), treasure(false)]),
                 ..Default::default()
             },

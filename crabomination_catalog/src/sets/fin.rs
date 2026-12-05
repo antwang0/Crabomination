@@ -801,14 +801,15 @@ pub fn vanille_cheerful_lcie() -> CardDefinition {
                 // "…**then** return a permanent card from your graveyard" —
                 // not targeted, and it resolves after the mill, so a
                 // cast-time target could not see the two cards just milled.
-                Effect::Move {
-                    what: Selector::one_of(Selector::CardsInZone {
+                crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone {
                         who: PlayerRef::You,
                         zone: crate::card::Zone::Graveyard,
                         filter: SelectionRequirement::Permanent,
-                    }),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                },
+                    },
+                    PlayerRef::You,
+                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+                ),
             ])),
             TriggeredAbility {
                 event: EventSpec::new(

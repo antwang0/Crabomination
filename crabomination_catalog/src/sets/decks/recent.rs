@@ -10714,19 +10714,20 @@ pub fn ascendant_packleader() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![
-            etb(Effect::If {
-                cond: Predicate::SelectorExists(Selector::ControlledBy {
+        // CR 614.1c: "enters with a +1/+1 counter … if you control a permanent
+        // with mana value 4 or greater" — a replacement, not an ETB trigger.
+        enters_with_counters: Some((
+            CounterType::PlusOnePlusOne,
+            Value::IfPred {
+                pred: Box::new(Predicate::SelectorExists(Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: SelectionRequirement::ManaValueAtLeast(4),
-                }),
-                then: Box::new(Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::Const(1),
-                }),
-                else_: Box::new(Effect::Noop),
-            }),
+                })),
+                then: Box::new(Value::Const(1)),
+                else_: Box::new(Value::Const(0)),
+            },
+        )),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::CastSpellMatches(SelectionRequirement::ManaValueAtLeast(4)),

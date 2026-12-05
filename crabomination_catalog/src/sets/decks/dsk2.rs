@@ -289,12 +289,16 @@ pub fn tyvar_the_pummeler() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
-                tap_others_cost: Some((R::Creature.and(R::ControlledByYou), 1)),
-                effect: Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::Indestructible,
-                    duration: Duration::EndOfTurn,
-                },
+                // "Tap another untapped creature you control: … Tap it."
+                tap_others_cost: Some((R::Creature.and(R::ControlledByYou).and(R::OtherThanSource), 1)),
+                effect: Effect::Seq(vec![
+                    Effect::GrantKeyword {
+                        what: Selector::This,
+                        keyword: Keyword::Indestructible,
+                        duration: Duration::EndOfTurn,
+                    },
+                    Effect::Tap { what: Selector::This },
+                ]),
                 ..Default::default()
             },
             ActivatedAbility {

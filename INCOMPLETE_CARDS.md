@@ -541,6 +541,33 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 4251-4650 (2026-12-05, `modern_decks` thirty-ninth)
+
+Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Bonecrusher Giant | its 2 damage hit **its own controller**, and abilities triggered it | "the target of a spell … that spell's controller" |
+| Tyvar, the Pummeler | could tap itself to pay; never tapped | "Tap another untapped creature … Tap it." |
+| Stoneforge Mystic, Corpse Churn, Toph, Sorin (Vengeful Bloodlord), Vanille, Hama, Acolyte of Affliction, Extus, Ardent Dustspeaker | `Selector::one_of(CardsInZone)` took the first card in zone order | the player's pick (`choose_one_then`) — the `one_of` spelling of the thirty-second's `take` class |
+| Hall of Storm Giants, Cave of the Frost Dragon, Hive of the Eye Tyrant, Lair of the Hydra | the fastland threshold (untapped beside two lands) | "two or more other lands" (`two_other_lands_enters_tapped`) |
+| Naga Fleshcrafter | copied only your creatures; Renew lacked "each other creature … becomes a copy" | any creature; `BecomeCopyOfFor` |
+| Ascendant Packleader | ETB trigger | enters-with replacement (CR 614.1c) |
+| Chevill, Bane of Monsters | creatures only, any controller | "a permanent an opponent controls" |
+| Ruthless Knave, Ravenous Squirrel, Teysa, Orzhov Scion | excluded themselves from "sacrifice a creature" | may sacrifice itself |
+| Mogg Maniac, Wall of Souls | could target their controller | "target opponent or planeswalker" |
+| Turntimber Symbiosis, Avengers Tower, Director Nick Fury | mandatory pick; Turntimber's rest unordered | "you may"; "random order" |
+
+Residue (🟡): **Ghostly Dancers** — mode 1 still takes the first enchantment card (the mode picker can't see that a
+`choose_one_then` mode is empty, so the rewrite picked the dead mode). **Lair of the Hydra** — X can be 0. **Skyknight
+Squire** — no Knight type at 3+ counters. **Dominus of Fealty** — can't target your own permanent (the untap/haste
+use). **Black Cat** — the rest is bottomed in looked-at order. **Sorin, Lord of Innistrad** −6 — each target's
+destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). **Reach the Horizon** —
+no distinct-names check. **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
+chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may. Cube-frozen: **Stubborn Denial** (the
+ferocious branch is a pay-{3} soft counter, printed a hard counter), **Get Lost** (Maps to the owner, printed the
+controller), **Vorinclex, Voice of Hunger** (`Tapped`, printed "for mana"), **Den of the Bugbear** (the AFR land row).
+
 ## Rulings pass over pod seat ranks 3851-4250 (2026-12-05, `modern_decks` thirty-ninth)
 
 Four read-only agents, 400 cards (~1 real bug per 27). Fixed (tests in `modern::rulings_pass`):

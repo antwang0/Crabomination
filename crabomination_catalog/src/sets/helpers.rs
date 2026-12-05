@@ -465,6 +465,25 @@ pub fn etb_gain_one() -> TriggeredAbility {
 /// depend on whether `apply_enters_tapped_replacement` has already put the
 /// entrant on the battlefield when it counts. See [`enters_tapped`] and
 /// ENGINE_BACKLOG's forty-ninth find for why the trigger form below is wrong.
+/// "If you control two or more other lands, this land enters tapped" (the AFR
+/// creature lands — Den of the Bugbear, Lair of the Hydra).
+pub fn two_other_lands_enters_tapped() -> StaticAbility {
+    StaticAbility {
+        description: "If you control two or more other lands, this land enters tapped.",
+        effect: StaticEffect::EntersTappedUnless {
+            applies_to: Selector::This,
+            condition: Predicate::Not(Box::new(Predicate::SelectorCountAtLeast {
+                sel: Selector::EachPermanent(
+                    SelectionRequirement::Land
+                        .and(SelectionRequirement::ControlledByYou)
+                        .and(SelectionRequirement::OtherThanSource),
+                ),
+                n: Value::Const(2),
+            })),
+        },
+    }
+}
+
 pub fn fastland_enters_tapped() -> StaticAbility {
     StaticAbility {
         description: "This land enters tapped unless you control two or fewer other lands.",

@@ -6132,15 +6132,16 @@ pub fn toph_hardheaded_teacher() -> CardDefinition {
                 description: "Discard a card to return an instant or sorcery?".into(),
                 count: Value::ONE,
                 then: Box::new(Effect::Reflexive {
-                    body: Box::new(Effect::Move {
-                        what: Selector::one_of(Selector::CardsInZone {
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: Zone::Graveyard,
                             filter: SelectionRequirement::HasCardType(CardType::Instant)
-                                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-                        }),
-                        to: ZoneDest::Hand(PlayerRef::You),
-                    }),
+                            .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                        },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+                    )),
                 }),
                 else_: None,
             }),

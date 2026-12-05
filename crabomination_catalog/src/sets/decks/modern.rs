@@ -2113,17 +2113,18 @@ pub fn stoneforge_mystic() -> CardDefinition {
         activated_abilities: vec![crate::card::ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             tap_cost: true,
-            effect: Effect::Move {
-                what: Selector::one_of(Selector::CardsInZone {
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone {
                     who: PlayerRef::You,
                     zone: crate::card::Zone::Hand,
                     filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
-                }),
-                to: ZoneDest::Battlefield {
+                },
+                PlayerRef::You,
+                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: false,
-                },
-            },
+                } },
+            ),
             ..Default::default()
         }],
         ..Default::default()
@@ -21514,10 +21515,13 @@ pub fn bonecrusher_giant() -> CardDefinition {
         },
         power: 4,
         toughness: 3,
+        // "becomes the target of a spell" — not an ability.
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::BecameTarget, EventScope::SelfSource),
+            event: EventSpec::new(EventKind::BecameTarget, EventScope::SelfSource)
+                .caused_by(SelectionRequirement::IsSpellOnStack),
+            // "that spell's controller" — the targeting caster, not the Giant's.
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Triggerer),
+                to: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::Const(2),
             },
         }],
@@ -32410,6 +32414,9 @@ pub fn turntimber_symbiosis() -> CardDefinition {
             count: Value::Const(7),
             pick_filter: Some(SelectionRequirement::Creature),
             to_battlefield: true,
+            // "You may put …"; "the rest on the bottom … in a random order".
+            optional: true,
+            rest_bottom_random: true,
             then_if_picked: Some(Box::new(Effect::AddCounter {
                 what: Selector::LastMoved,
                 kind: CounterType::PlusOnePlusOne,
@@ -65693,10 +65700,12 @@ pub fn chevill_bane_of_monsters() -> CardDefinition {
                 },
             }),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
+                // "a permanent an opponent controls with a bounty counter on it dies"
+                event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: SelectionRequirement::WithCounter(CounterType::Bounty),
+                        filter: SelectionRequirement::WithCounter(CounterType::Bounty)
+                            .and(SelectionRequirement::ControlledByOpponent),
                     },
                 ),
                 effect: Effect::Seq(vec![

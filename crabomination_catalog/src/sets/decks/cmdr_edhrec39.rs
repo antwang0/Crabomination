@@ -326,14 +326,15 @@ pub fn hama_the_bloodbender() -> CardDefinition {
             may(
                 "Exile a noncreature, nonland card from their graveyard?",
                 Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::one_of(Selector::CardsInZone {
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
                             who: PlayerRef::Target(0),
                             zone: Zone::Graveyard,
                             filter: R::Nonland.and(R::Creature.negate()),
-                        }),
-                        to: ZoneDest::ExileWithSourceStamp,
-                    },
+                        },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::ExileWithSourceStamp },
+                    ),
                     Effect::GrantMayPlay {
                         what: Selector::LastMoved,
                         duration: crate::card::MayPlayDuration::WhileHolderControlsSource {

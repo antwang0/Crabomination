@@ -266,6 +266,7 @@ pub fn teysa_orzhov_scion() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Creature.and(R::HasColor(Color::White)), 3)),
+            sac_other_may_be_source: true,
             effect: Effect::Exile {
                 what: target_filtered(R::Creature),
             },

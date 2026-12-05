@@ -171,6 +171,7 @@ pub fn ravenous_squirrel() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b(), g()]),
             sac_other_filter: Some((R::Artifact.or(R::Creature), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Seq(vec![
                 Effect::GainLife {
                     who: Selector::You,
