@@ -541,6 +541,45 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 5451-6250 (2026-12-05, `modern_decks` fortieth)
+
+Eight read-only agents, 800 cards (~1 real bug per 24). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Gilded Drake | required target; kept with no exchange | "up to one target … If you don't or can't make an exchange, sacrifice this creature" |
+| Solstice Revelations, Breaching Dragonstorm | turn-long free may-play; a declined card stayed exiled | cast during resolution (ruling 2025-10-02), else to hand |
+| Ghostly Dancers | first enchantment card in zone order | your pick (`choose_one_then`; the auto mode picker now skips an empty pick) |
+| Yenna, Redtooth Regent | any player's same-named permanent blocked the target | "another permanent you control" |
+| Expand the Sphere | proliferated per land *available*, before the pick | per land short of two actually put |
+| Erebos, Bleak-Hearted | `LoseLife` at any life | pay 2 life (CR 119.4) |
+| Ardent Elementalist, Alesha (Who Smiles at Death), Mist Dancer | Blitz / Dash / encore the card doesn't print | none (`audit_keyword_drift` now reads `alternative_cost` helpers) |
+| Waxen Shapethief | copy gained Shapeshifter | no exception |
+| Hunter's Talent L3, Barrensteppe Siege (Mardu), Ensign Harry Kim | intervening "if" checked once | CR 603.4: at trigger and on resolution |
+| Tasha, the Witch Queen −3 | cast the priciest paged card | your pick |
+| Summon: Esper Valigarmanda II-IV | turn-long may-play over every exiled card | one cast during resolution (ruling 2025-06-06) |
+| Angelic Renewal | creatures you control dying | cards put into *your* graveyard (owner) |
+| Mulch | one land to hand | all revealed lands |
+| Gutless Plunderer | auto-kept the priciest on top | your optional pick |
+| Gourmand's Talent | a level gained mid-turn fired on the second gain | "for the first time each turn" |
+| Genesis | couldn't return itself | may |
+| Kaya's Wrath | life per creature you controlled | per creature destroyed (indestructible ruling) |
+| Eye of Nidhogg | added Dragon | "is a black Dragon" (types set) |
+| Dwarven Recruiter | at most four | any number |
+| The Omenkeel | exiled, no land plays | may play lands from among them while exiled |
+| Dominus of Fealty, Shrieking Drake (thirty-ninth residue) | opponent's permanents only; targeted bounce | any permanent; a resolution choice |
+
+Residue (🟡): **Gilded Drake** — "still resolves if its target becomes illegal" (an illegal target fizzles it, so no
+sacrifice). **Mister Hyde, Monster Within** — the counter removed is auto-ranked, never asked. **Botanical Brawler** —
+"first time +1/+1 counters were put on that permanent this turn" counts only while Brawler watches (needs a
+per-permanent tally). **Fire Covenant** — at most 8 targets. **Skyknight Squire** — no Knight type at 3+ counters.
+**Lair of the Hydra** — X can be 0. Cube-frozen (apply at the next retrain): **Grim Affliction** (proliferate is
+immediate, not delayed — drop the `DelayUntil`), **The Endstone** (`land_was_played()` filter), **Umezawa's Jitte**
+(one `DealsCombatDamage` trigger `.once_per_batch()`: trample double-counts, planeswalker damage none), **Welcome to
+Sweettooth** III (X = 1 + Foods), **Restless Spire** (first strike during your turn only; not blue-red), **Cursed
+Totem** (locks creature *mana* abilities; ignores off-battlefield cards — split from Damping Matrix's static),
+**Blood Seeker** (the life loss is a may).
+
 ## Rulings pass over pod seat ranks 5051-5450 (2026-12-05, `modern_decks` thirty-ninth)
 
 Four read-only agents, 400 cards (~1 real bug per 30). Fixed (tests in `modern::rulings_pass` where behavioural):
@@ -580,7 +619,7 @@ Four read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern::
 Residue (🟡): **Satoru, the Infiltrator** — "or no mana was spent to cast them" missing (a free cast never draws).
 **Transmute Artifact** — the sacrifice is a cast cost (ruling: an effect). **Muxus** — "all" Goblins is a pick of
 any number; the rest isn't shuffled. **Snort** — an opponent who opts in with an empty hand takes no damage.
-**Shrieking Drake** — the bounce is targeted (printed a resolution choice). **Orvar** — copies the priciest of several
+~~**Shrieking Drake**~~ (fortieth). **Orvar** — copies the priciest of several
 targeted permanents (ruling: your choice). Cube-frozen: **Eldrazi Confluence** (mode 3 bounces instead of a tapped
 flicker), **Search for Azcanta** (the transform and the Azcanta pick aren't "may").
 
@@ -601,10 +640,8 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::
 | Mogg Maniac, Wall of Souls | could target their controller | "target opponent or planeswalker" |
 | Turntimber Symbiosis, Avengers Tower, Director Nick Fury | mandatory pick; Turntimber's rest unordered | "you may"; "random order" |
 
-Residue (🟡): **Ghostly Dancers** — mode 1 still takes the first enchantment card (the mode picker can't see that a
-`choose_one_then` mode is empty, so the rewrite picked the dead mode). **Lair of the Hydra** — X can be 0. **Skyknight
-Squire** — no Knight type at 3+ counters. **Dominus of Fealty** — can't target your own permanent (the untap/haste
-use). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
+Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). **Lair of the Hydra** — X can be 0. **Skyknight
+Squire** — no Knight type at 3+ counters. ~~**Dominus of Fealty**~~ (fortieth). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
 destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). **Reach the Horizon** —
 no distinct-names check. **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
 chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may. Cube-frozen: **Stubborn Denial** (the

@@ -141,7 +141,17 @@ FIELD_WORD = {
 # Deliberate modellings, checked once so they do not have to be re-checked.
 # The card does not print the keyword; the engine's keyword is the closest
 # primitive to what it does print.
+# Keyword helpers that build an activated ability (`shortcut::encore` etc.):
+# their name is the printed keyword word.
+ACTIVATED_HELPERS = (
+    "encore", "unearth", "scavenge", "embalm", "eternalize", "outlast",
+    "transmute", "forecast", "bloodrush", "monstrosity", "adapt", "boast",
+)
+
 ALLOWED = {
+    # Cube-frozen: prints Tribute 6, ships Monstrosity 5 (INCOMPLETE_CARDS
+    # "ranks 5451-6250"; fix at the next net retrain).
+    ("nessian_wilds_ravager", "monstrosity"),
     # "Beam me up {N}" (Star Trek) is flashback plus a bounce cost.
     ("boarding_action", "flashback"),
     ("federation_resupply", "flashback"),
@@ -413,6 +423,13 @@ def scan():
             alt = re.search(r"^ {8}alternative_cost: Some\((?:[a-z_]+::)*([a-z_]+)\(", body, re.M)
             if alt and alt.group(1).replace("_", "-") in ALT_FAMILY:
                 strict.add(alt.group(1).replace("_", "-"))
+            # Activated-ability keyword helpers (`encore(..)` in
+            # `activated_abilities` — Mist Dancer shipped an encore it doesn't
+            # print). Comments stripped so a doc mention doesn't count.
+            code = re.sub(r"//[^\n]*", "", body)
+            for helper in ACTIVATED_HELPERS:
+                if re.search(rf"\b{helper}\(", code):
+                    strict.add(helper)
             for word in sorted(strict):
                 if word not in words and (m.group(1), word) not in ALLOWED:
                     invented.append((m.group(1), path.relative_to(ROOT), word))

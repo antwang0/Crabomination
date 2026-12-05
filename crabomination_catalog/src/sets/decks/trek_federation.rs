@@ -232,7 +232,16 @@ pub fn ensign_harry_kim_operations() -> CardDefinition {
                     filter: R::Creature.and(R::PowerGreaterThanSource),
                 },
             ),
-            effect: counters(Selector::This, CounterType::PlusOnePlusOne, 1),
+            // CR 603.4 (ruling): the power comparison is checked again on
+            // resolution (by hand — `recheck_filter` skips `TriggerSource`).
+            effect: Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::Creature.and(R::PowerGreaterThanSource),
+                },
+                then: Box::new(counters(Selector::This, CounterType::PlusOnePlusOne, 1)),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),

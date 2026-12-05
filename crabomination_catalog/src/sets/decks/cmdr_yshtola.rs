@@ -335,7 +335,8 @@ pub fn eye_of_nidhogg() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             set_base_pt: Some((4, 2)),
             set_colors: Some(vec![Color::Black]),
-            add_creature_types: vec![CreatureType::Dragon],
+            // Ruling: "It's just a black Dragon" — its other creature types go.
+            set_creature_types: Some(vec![CreatureType::Dragon]),
             keywords: vec![Keyword::Flying, Keyword::Deathtouch],
             ..Default::default()
         }),
