@@ -3029,11 +3029,12 @@ pub fn vaultborn_tyrant() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![
             TriggeredAbility {
+                // "this creature or another creature you control with power 4 or greater".
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
-                    .with_filter(Predicate::ValueAtLeast(
-                        Value::PowerOf(Box::new(Selector::TriggerSource)),
-                        Value::Const(4),
-                    )),
+                    .with_filter(Predicate::All(vec![
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::Creature },
+                        Predicate::ValueAtLeast(Value::PowerOf(Box::new(Selector::TriggerSource)), Value::Const(4)),
+                    ])),
                 effect: Effect::Seq(vec![
                     Effect::GainLife {
                         who: Selector::You,

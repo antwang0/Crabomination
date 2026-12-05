@@ -2898,13 +2898,15 @@ pub fn nautiloid_ship() -> CardDefinition {
             }),
             on_combat_damage_to_player(Effect::MayDo {
                 description: "Put a creature card exiled with this onto the battlefield?".into(),
-                body: Box::new(Effect::Move {
-                    what: Selector::take_priciest(
-                        Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature },
-                        Value::ONE,
-                    ),
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                }),
+                // "a creature card exiled with this" — your pick.
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature },
+                    PlayerRef::You,
+                    Effect::Move {
+                        what: crate::effect::shortcut::chosen_one(),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
+                )),
             }),
         ],
         ..v

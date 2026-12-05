@@ -132,6 +132,9 @@ pub fn anduril_narsil_reforged() -> CardDefinition {
                     else_: Box::new(counters(1)),
                 },
             }],
+            // The Equipment's own trigger (CR 603.3a): "you" and the city's
+            // blessing are Andúril's controller's.
+            triggers_on_equipment: true,
             ..Default::default()
         }),
         ..Default::default()

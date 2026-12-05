@@ -981,8 +981,11 @@ pub fn the_millennium_calendar() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::BecomesUntapped, EventScope::YourControl)
-                    .with_filter(Predicate::CurrentStepIs(TurnStep::Untap)),
+                // "during your untap step" — not an opponent's (Seedborn Muse).
+                event: EventSpec::new(EventKind::BecomesUntapped, EventScope::YourControl).with_filter(Predicate::All(vec![
+                    Predicate::CurrentStepIs(TurnStep::Untap),
+                    Predicate::IsTurnOf(PlayerRef::You),
+                ])),
                 effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Time, amount: Value::ONE },
             },
             TriggeredAbility {

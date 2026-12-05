@@ -219,23 +219,24 @@ pub fn season_of_gathering() -> CardDefinition {
             points: vec![1, 2, 3],
             budget: 5,
             modes: vec![
-                Effect::ApplyToTargets {
-                    max_targets: 1,
-                    min_targets: 1,
-                    filter: R::Creature.and(R::ControlledByYou),
-                    effect: Box::new(Effect::Seq(vec![
+                // "a creature you control" is chosen as the spell resolves, not
+                // targeted (ruling).
+                crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                    PlayerRef::You,
+                    Effect::Seq(vec![
                         Effect::AddCounter {
-                            what: Selector::Target(0),
+                            what: crate::effect::shortcut::chosen_one(),
                             kind: CounterType::PlusOnePlusOne,
                             amount: Value::ONE,
                         },
                         Effect::GrantKeywords {
-                            what: Selector::Target(0),
+                            what: crate::effect::shortcut::chosen_one(),
                             keywords: vec![Keyword::Vigilance, Keyword::Trample],
                             duration: Duration::EndOfTurn,
                         },
-                    ])),
-                },
+                    ]),
+                ),
                 Effect::ChooseMode(vec![
                     Effect::Destroy { what: Selector::EachPermanent(R::Artifact) },
                     Effect::Destroy { what: Selector::EachPermanent(R::Enchantment) },

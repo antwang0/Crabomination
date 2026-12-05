@@ -405,7 +405,8 @@ pub fn loyal_unicorn() -> CardDefinition {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl)
                 .with_filter(Predicate::ControlsOwnCommander { who: PlayerRef::You }),
             effect: Effect::Seq(vec![
-                Effect::PreventCombatDamageToTargetThisTurn { target: yours(R::Creature) },
+                // Judged as damage is dealt: later arrivals count (2018-07-13 ruling).
+                Effect::PreventCombatDamageToMatchingThisTurn { filter: R::Creature.and(R::ControlledByYou) },
                 Effect::GrantKeyword {
                     what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
                     keyword: Keyword::Vigilance,

@@ -54832,23 +54832,25 @@ pub fn beyeen_veil() -> CardDefinition {
     }
 }
 
-/// Silundi Vision // Silundi Isle — {2}{U} Instant: dig six for an instant
-/// or sorcery; rest to the bottom.
+/// Silundi Vision // Silundi Isle — {2}{U} Instant: look at the top six, you
+/// may take an instant or sorcery among them; the rest go to the bottom in a
+/// random order.
 pub fn silundi_vision() -> CardDefinition {
-    use crate::effect::RevealMissDest;
     CardDefinition {
         name: "Silundi Vision",
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::RevealUntilFind {
+        effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
             who: PlayerRef::You,
-            find: SelectionRequirement::HasCardType(CardType::Instant)
-                .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-            to: ZoneDest::Hand(PlayerRef::You),
-            cap: Value::Const(6),
-            life_per_revealed: 0,
-            miss_dest: RevealMissDest::BottomRandom,
-        },
+            count: Value::Const(6),
+            pick_filter: Some(
+                SelectionRequirement::HasCardType(CardType::Instant)
+                    .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+            ),
+            optional: true,
+            rest_bottom_random: true,
+            ..Default::default()
+        })),
         back_face: Some(Box::new(znr_mdfc_land("Silundi Isle", Color::Blue))),
         ..Default::default()
     }

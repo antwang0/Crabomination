@@ -1917,6 +1917,35 @@ fn no_gain_control_hands_a_permanent_to_a_set_of_players() {
     assert!(hits.is_empty(), "GainControl to a fan-out PlayerRef: {hits:?}");
 }
 
+/// Bug fix (rulings pass 3451-3650): a "you may discard your hand" body written
+/// as `Discard { You, Const(99) }` reads to `may_do_cost_unpayable` as 99 cards
+/// to pay, so the may was never offered (Clive, Ifrit's Dominant; Vaultguard
+/// Trooper). "Your hand" is `Value::HandSizeOf(You)`.
+#[test]
+fn no_optional_discard_your_hand_is_a_huge_constant() {
+    use crabomination::effect::{Effect, Selector, Value};
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut hits: Vec<&'static str> = Vec::new();
+    let huge = |e: &Effect| {
+        matches!(e, Effect::Discard { who: Selector::You, amount: Value::Const(n), .. } if *n >= 10)
+    };
+    let bad = |e: &Effect| matches!(e, Effect::MayDo { body, .. } if body.any_nested(&huge));
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut effects: Vec<&Effect> = vec![&def.effect];
+        effects.extend(def.triggered_abilities.iter().map(|t| &t.effect));
+        effects.extend(def.activated_abilities.iter().map(|a| &a.effect));
+        effects.extend(def.loyalty_abilities.iter().map(|a| &a.effect));
+        if effects.iter().any(|e| e.any_nested(&bad)) {
+            hits.push(def.name);
+        }
+    }
+    assert!(hits.is_empty(), "MayDo discarding a huge constant: {hits:?}");
+}
+
 /// Bug fix (seed 31401, a 4-seat pod with Zurzoth's deck): `Search`'s `who`
 /// is ONE searcher, resolved by the singular `resolve_player`, so Hired
 /// Giant's "each other player may search" written as `who: EachOpponent`
