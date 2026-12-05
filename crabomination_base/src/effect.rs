@@ -8481,6 +8481,10 @@ pub enum Effect {
     /// gates. After a tapped `Move` to the battlefield it reanimates "tapped and
     /// attacking" (Alesha, via `LastMoved`). No-op outside combat.
     JoinCombatAttacking { what: Selector },
+    /// `JoinCombatAttacking` against a named player — "attacking that
+    /// opponent" under `ForEachOpponent` (Mardu Siegebreaker). A seat that has
+    /// left the game (CR 800.4a) is skipped.
+    JoinCombatAttackingPlayer { what: Selector, defender: PlayerRef },
     /// CR 508.4 — `JoinCombatAttacking` with no named defender: each one's
     /// controller picks a player or planeswalker (headless: the source's
     /// defender). Flamerush Rider. `cleanup` applies to every mover, doubler

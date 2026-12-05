@@ -24710,6 +24710,27 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::JoinCombatAttackingPlayer { what, defender } => {
+                if self.attacking.is_empty() {
+                    return Ok(());
+                }
+                let Some(p) = self.resolve_player(defender, ctx) else { return Ok(()) };
+                if self.players.get(p).is_none_or(|pl| pl.left_game) {
+                    return Ok(());
+                }
+                for t in self.resolve_selector(what, ctx) {
+                    let Some(id) = t.as_card_id() else { continue };
+                    if self.battlefield_find(id).is_none() || self.attacking.iter().any(|a| a.attacker == id) {
+                        continue;
+                    }
+                    if let Some(c) = self.battlefield.find_by_id_mut(id) {
+                        c.tapped = true;
+                    }
+                    self.put_into_combat_attacking(id, crate::game::types::AttackTarget::Player(p));
+                }
+                Ok(())
+            }
+
             Effect::JoinCombatAttackingChosen { what, cleanup } => {
                 self.join_combat_attacking_chosen(what, *cleanup, ctx, effect)
             }
