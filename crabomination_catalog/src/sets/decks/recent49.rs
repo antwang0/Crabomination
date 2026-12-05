@@ -94,7 +94,8 @@ pub fn genesis() -> CardDefinition {
                 mana_cost: cost(&[generic(2), g()]),
                 body: Box::new(Effect::Move {
                     what: target_filtered(
-                        R::Creature.and(R::InYourGraveyard).and(R::OtherThanSource),
+                        // Genesis may return itself (it's in your graveyard).
+                        R::Creature.and(R::InYourGraveyard),
                     ),
                     to: ZoneDest::Hand(PlayerRef::You),
                 }),
