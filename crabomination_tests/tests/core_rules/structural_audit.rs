@@ -2316,3 +2316,38 @@ fn every_partner_with_card_carries_its_search_trigger() {
     }
     assert!(bad.is_empty(), "Partner with but no search trigger (use `partner_with_search`): {bad:?}");
 }
+
+/// Bug class (rulings pass 4251-4650): `Move { what: Selector::one_of(
+/// CardsInZone { hand | graveyard }) }` takes the first card in zone order, so
+/// "return a creature card from your graveyard" / "put an Equipment card from
+/// your hand" was the engine's pick (Stoneforge Mystic, Corpse Churn). A
+/// printed choice is `shortcut::choose_one_then`. Ratchet: the rest are
+/// cube-frozen or the generated Strixhaven fillers; the count may only fall.
+#[test]
+fn zone_take_one_moves_do_not_grow() {
+    use crabomination::card::Zone;
+    use crabomination::effect::{Effect, Selector, Value};
+    const FLOOR: usize = 110;
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut hits: Vec<&'static str> = Vec::new();
+    let bad = |e: &Effect| {
+        matches!(e, Effect::Move { what: Selector::Take { inner, count }, .. }
+            if matches!(**count, Value::Const(1))
+                && matches!(**inner, Selector::CardsInZone { zone: Zone::Hand | Zone::Graveyard, .. }))
+    };
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut effects: Vec<&Effect> = vec![&def.effect];
+        effects.extend(def.triggered_abilities.iter().map(|t| &t.effect));
+        effects.extend(def.activated_abilities.iter().map(|a| &a.effect));
+        effects.extend(def.loyalty_abilities.iter().map(|a| &a.effect));
+        if effects.iter().any(|e| e.any_nested(&bad)) {
+            hits.push(def.name);
+        }
+    }
+    hits.sort_unstable();
+    assert!(hits.len() <= FLOOR, "{} zone take-one moves (floor {FLOOR}): {hits:?}", hits.len());
+}

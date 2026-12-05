@@ -873,17 +873,11 @@ pub fn eccentric_farmer() -> CardDefinition {
             },
             Effect::MayDo {
                 description: "Return a land card from your graveyard to your hand?".into(),
-                body: Box::new(Effect::Move {
-                    what: Selector::Take {
-                        inner: Box::new(Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: crate::card::Zone::Graveyard,
-                            filter: SelectionRequirement::Land,
-                        }),
-                        count: Box::new(Value::Const(1)),
-                    },
-                    to: ZoneDest::Hand(PlayerRef::You),
-                }),
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: SelectionRequirement::Land },
+                    PlayerRef::You,
+                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+                )),
             },
         ]))],
         ..Default::default()

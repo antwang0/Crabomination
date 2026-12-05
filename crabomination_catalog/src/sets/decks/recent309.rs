@@ -605,20 +605,14 @@ pub fn bonny_pall_clearcutter() -> CardDefinition {
                     },
                     Effect::MayDo {
                         description: "put a land card from your hand onto the battlefield".into(),
-                        body: Box::new(Effect::Move {
-                            what: Selector::take(
-                                Selector::CardsInZone {
-                                    who: PlayerRef::You,
-                                    zone: crate::card::Zone::Hand,
-                                    filter: R::Land,
-                                },
-                                Value::ONE,
-                            ),
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::You,
-                                tapped: false,
+                        body: Box::new(crate::effect::shortcut::choose_one_then(
+                            Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Land },
+                            PlayerRef::You,
+                            Effect::Move {
+                                what: crate::effect::shortcut::chosen_one(),
+                                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                             },
-                        }),
+                        )),
                     },
                 ]),
             },
