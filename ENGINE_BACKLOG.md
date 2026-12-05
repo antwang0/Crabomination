@@ -695,6 +695,10 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-05 (Commander run, `modern_decks` fortieth) — rulings passes over seat ranks 6251-6650
+
+Claimed before launching agents (`scripts/seat_rank.py 6251 6650`).
+
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` fortieth) — rulings passes over seat ranks 5451-6250, two classes
 
 Eight read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the
@@ -718,6 +722,19 @@ flat. Card table: INCOMPLETE_CARDS "ranks 5451-6250"; tests in `modern::rulings_
   state-condition rows (Gatekeepers, Bat Whisperer, Kavaron Skywarden, Wardens of the Cycle, …) still checked only on
   resolution — all unseated today; wrap each with `shortcut::intervening_if`, one test per shape.
 - GATES: see the closing commit.
+
+## The Commander NEXT's lines as `modern_decks` (fortieth run) found them (moved verbatim, 2026-12-05)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py`, run `cr_903_5a_target_decks_are_legal_commander_decks`. `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a band / residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit `.rs` while a build compiles** (editing while nextest *runs* prebuilt binaries is safe). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `--no-fail-fast -E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~20 min). Card changes: `--bench --decks cube|sos|sealed --games 200 --seed 30710` against 747,536 / 463,898 / 1,066,392 (fixed at that seed: 499,010). Release `bot_ladder` ~11-12 min.
+3. **State (2026-12-05, `modern_decks` thirty-ninth): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅. This run: rulings passes over seat ranks 3851-5450 (sixteen read-only agents) → ~60 card fixes; classes: "plays a land" (`land_was_played`), zone take-one picks (`choose_one_then`, ratchet `zone_take_one_moves_do_not_grow`), AFR land threshold; `SacrificeAnyNumber` asks which (CR 701.21a, `PickValue::Free`). Detail: ENGINE_BACKLOG `modern_decks` thirty-ninth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); driver: a scratch `sweep.sh` looping seats 2..8 (`--threads 2`, `ulimit -v 8000000`). `CRAB_POD_CONCEDE=20` fuzzes CR 800.4 leaves. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_POD_TRACE=0` names the stack tops.
+5. **Gates (thirty-ninth, tip `68b3adde4`):** `--bench` 193,642 byte-identical, determinism ok, `bench_ab` +2.33 % (noise); fixed / cube / sos / sealed at seed 30710 identical (499,010 / 747,536 / 463,898 / 1,066,392); pods 30810 + 30820 × 2..8 × 1,000 + 30830 concede × 500: 14,500 games, 0 panics, 0 stalls, 9 undecided (6 draws, 3 board caps); suite 30,186 / 0 / 14 strict; workspace clippy 0 (70 min). **Next seed 30840.**
+6. 💡 **The rulings pass is flat at ~1 bug / 20 cards out to rank 5450** — keep going: a concurrent session took 5451-5850 and claimed 5851-6250, so the next free band is **6251+** (`scripts/seat_rank.py 6251 6650`; check ENGINE_BACKLOG claims first). Brief at the class list in this run's agent brief (the thirty-second's, plus: `LandPlayed` without `land_was_played`, "another Aura" self-count, "this way" graveyard reads, `one_of(CardsInZone)` picks, `Triggerer` naming the wrong player, AFR thresholds).
+7. 💡 **The frozen-pool pile is now 15 cards with exact fixes (14 cube, 1 SOS)** (ENGINE_BACKLOG thirty-ninth OPEN). At the next net retrain, land them in one commit.
+8. 📐 **Shapes to reuse:** "plays a land" = `LandPlayed` + `shortcut::land_was_played()`; a printed choice from a zone = `choose_one_then(CardsInZone{..}, chooser, Move{chosen_one()})` — never `one_of`; a creature-combat-damage *emblem* = `PlayerDamaged` + `YourCreatureCombatDamagedOpponent`; "that spell's controller" on `BecameTarget` = `TriggerEventPlayer`.
+9. ⚠ **`ChooseMode`'s mode picker can't see that a `choose_one_then` mode is empty** (Ghostly Dancers picked a dead mode, reverted). Fixing that unblocks the remaining modal `one_of` sites.
+10. **Residue left (each small, filed):** Satoru, Transmute Artifact, Muxus, Snort, Shrieking Drake, Orvar, Reckless Crew, Hammer of Purphoros, Sorin LoI −6, Reach the Horizon, Inquisitive Glimmer, Historian's Boon, Lair of the Hydra X ≥ 1, Skyknight Squire, Dominus of Fealty, Dragon's Fire; older: rad-counter event, Mycosynth reads, Mindbreak Trap past 8 targets; leads: name-override layer, Exchange of Words layer 3, no-progress locks.
 
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` thirty-ninth) — rulings passes over seat ranks 3851-5450, four classes
 
