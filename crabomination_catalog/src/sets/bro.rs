@@ -615,7 +615,7 @@ pub fn frogmyr_enforcer() -> CardDefinition {
         subtypes: construct(vec![CreatureType::Frog, CreatureType::Myr]),
         power: 4,
         toughness: 4,
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         prototype: proto(cost(&[generic(3), r()]), 2, 2),
         ..Default::default()
     }

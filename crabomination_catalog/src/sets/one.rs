@@ -2803,7 +2803,7 @@ pub fn oxidda_finisher() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         affinity_filter: Some(SelectionRequirement::HasArtifactSubtype(
             ArtifactSubtype::Equipment,
-        )),
+        ).and(crate::card::SelectionRequirement::ControlledByYou)),
         ..Default::default()
     }
 }
@@ -2817,7 +2817,7 @@ pub fn rebel_salvo() -> CardDefinition {
         card_types: vec![CardType::Instant],
         affinity_filter: Some(SelectionRequirement::HasArtifactSubtype(
             ArtifactSubtype::Equipment,
-        )),
+        ).and(crate::card::SelectionRequirement::ControlledByYou)),
         effect: Effect::Seq(vec![
             Effect::LoseKeyword { duration: Duration::EndOfTurn,
                 what: Selector::Target(0),

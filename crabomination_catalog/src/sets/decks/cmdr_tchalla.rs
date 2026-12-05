@@ -628,7 +628,7 @@ pub fn panther_robot() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Reach, Keyword::Trample],
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         ..creature("Panther Robot", cost(&[generic(10)]), vec![CreatureType::Cat, CreatureType::Robot], 8, 8)
     }
 }

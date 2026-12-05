@@ -322,7 +322,7 @@ pub fn junk_winder() -> CardDefinition {
         },
         power: 5,
         toughness: 6,
-        affinity_filter: Some(R::IsToken),
+        affinity_filter: Some(R::IsToken.and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {

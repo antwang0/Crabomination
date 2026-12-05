@@ -198,7 +198,7 @@ fn glorious_enforcer_life_gate() {
 fn junk_winder() {
     let mut g = two_player_game();
     assert_eq!(catalog::junk_winder().affinity_filter,
-        Some(crabomination::card::SelectionRequirement::IsToken));
+        Some(crabomination::card::SelectionRequirement::IsToken.and(crabomination::card::SelectionRequirement::ControlledByYou)));
     g.add_card_to_battlefield(0, catalog::junk_winder());
     let their_land = g.add_card_to_battlefield(1, catalog::batterbone());
     let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);

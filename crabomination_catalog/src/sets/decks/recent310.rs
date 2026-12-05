@@ -249,7 +249,7 @@ pub fn dross_golem() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Fear],
-        affinity_filter: Some(R::HasLandType(crate::card::LandType::Swamp)),
+        affinity_filter: Some(R::HasLandType(crate::card::LandType::Swamp).and(crate::card::SelectionRequirement::ControlledByYou)),
         ..artifact("Dross Golem", cost(&[generic(5)]))
     }
 }

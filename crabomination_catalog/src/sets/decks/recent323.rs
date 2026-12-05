@@ -1187,7 +1187,7 @@ pub fn acquire() -> CardDefinition {
 /// Into Thin Air — an artifact bounce that gets cheaper with your own board.
 pub fn into_thin_air() -> CardDefinition {
     CardDefinition {
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         ..spell(
             "Into Thin Air",
             cost(&[generic(5), u()]),

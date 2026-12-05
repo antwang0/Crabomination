@@ -36664,7 +36664,7 @@ pub fn thoughtcast() -> CardDefinition {
         name: "Thoughtcast",
         cost: cost(&[generic(4), u()]),
         card_types: vec![CardType::Sorcery],
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         effect: Effect::Draw {
             who: Selector::You,
             amount: Value::Const(2),
@@ -54954,7 +54954,8 @@ pub fn sunken_citadel() -> CardDefinition {
                 applies_to: Selector::This,
             },
         }],
-        triggered_abilities: vec![etb(Effect::ChooseColorForSelf)],
+        // "As it enters, choose a color" — a replacement, not a trigger.
+        as_enters_effect: Some(Effect::ChooseColorForSelf),
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,
@@ -57842,7 +57843,7 @@ pub fn emry_lurker_of_the_loch() -> CardDefinition {
         },
         power: 1,
         toughness: 2,
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![etb(Effect::Mill {
             who: Selector::You,
             amount: Value::Const(4),
@@ -65545,7 +65546,9 @@ pub fn solar_blaze() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ForEach {
             selector: Selector::EachPermanent(SelectionRequirement::Creature),
-            body: Box::new(Effect::DealDamage {
+            // "Each creature deals damage to itself" — the creature is the source.
+            body: Box::new(Effect::DealDamageFrom {
+                source: Selector::TriggerSource,
                 to: Selector::TriggerSource,
                 amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
             }),
@@ -66026,22 +66029,14 @@ pub fn vivien_monsters_advocate() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -2,
-                effect: Effect::OnYourNextSpellCastThisTurn {
-                    body: Box::new(Effect::If {
-                        cond: Predicate::EntityMatches {
-                            what: Selector::TriggerSource,
-                            filter: SelectionRequirement::Creature,
-                        },
-                        then: Box::new(Effect::Search {
-                            who: PlayerRef::You,
-                            filter: SelectionRequirement::Creature
-                                .and(SelectionRequirement::ManaValueLessThanEventAmount),
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::You,
-                                tapped: false,
-                            },
-                        }),
-                        else_: Box::new(Effect::Noop),
+                // "When you next cast a creature spell" — a noncreature spell
+                // leaves it armed.
+                effect: Effect::OnYourNextSpellOfTypeThisTurn {
+                    card_type: CardType::Creature,
+                    body: Box::new(Effect::Search {
+                        who: PlayerRef::You,
+                        filter: SelectionRequirement::Creature.and(SelectionRequirement::ManaValueLessThanEventAmount),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     }),
                 },
                 ..Default::default()

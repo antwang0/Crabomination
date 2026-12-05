@@ -426,7 +426,8 @@ fn said_done_halves() {
 fn slag_strider() {
     let mut g = two_player_game();
     let d = catalog::slag_strider();
-    assert_eq!(d.affinity_filter, Some(crabomination::card::SelectionRequirement::Artifact));
+    // CR 702.41a — "artifacts you control".
+    assert_eq!(d.affinity_filter, Some(crabomination::card::SelectionRequirement::Artifact.and(crabomination::card::SelectionRequirement::ControlledByYou)));
     let strider = g.add_card_to_battlefield(0, catalog::slag_strider());
     g.add_card_to_battlefield(0, catalog::parcel_myr());
     g.players[0].mana_pool.add_colorless(1);

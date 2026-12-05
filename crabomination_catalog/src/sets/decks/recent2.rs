@@ -1170,11 +1170,9 @@ pub fn warden_of_the_inner_sky() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Has flying and vigilance while it has three or more counters.",
             effect: StaticEffect::PumpSelfIf {
+                // "Three or more counters" — of any kind.
                 condition: Predicate::ValueAtLeast(
-                    Value::CountersOn {
-                        what: Box::new(Selector::This),
-                        kind: CounterType::PlusOnePlusOne,
-                    },
+                    Value::TotalCountersOn { what: Box::new(Selector::This) },
                     Value::Const(3),
                 ),
                 power: 0,
@@ -1182,8 +1180,8 @@ pub fn warden_of_the_inner_sky() -> CardDefinition {
                 keywords: vec![Keyword::Flying, Keyword::Vigilance],
             },
         }],
+        // No {T}: the Warden may be one of the three (ruling), sick or not.
         activated_abilities: vec![ActivatedAbility {
-            tap_cost: true,
             sorcery_speed: true,
             tap_n_filter: Some((
                 SelectionRequirement::Or(

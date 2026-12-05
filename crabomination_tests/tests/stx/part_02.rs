@@ -3369,8 +3369,8 @@ fn furnace_hellkite_has_affinity_for_artifacts_and_no_etb() {
     let def = catalog::furnace_hellkite();
     assert_eq!(
         def.affinity_filter.as_ref(),
-        Some(&SelectionRequirement::Artifact),
-        "Affinity for artifacts",
+        Some(&SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou)),
+        "Affinity for artifacts (you control, CR 702.41a)",
     );
     assert!(def.triggered_abilities.is_empty(), "the card prints no trigger");
 

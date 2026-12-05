@@ -1623,7 +1623,7 @@ pub fn steelfin_whale() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
@@ -1689,7 +1689,7 @@ pub fn lens_flare() -> CardDefinition {
         name: "Lens Flare",
         cost: cost(&[generic(4), w()]),
         card_types: vec![CardType::Instant],
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         effect: Effect::DealDamage {
             to: target_filtered(R::Creature.and(R::IsAttacking.or(R::IsBlocking))),
             amount: Value::Const(5),

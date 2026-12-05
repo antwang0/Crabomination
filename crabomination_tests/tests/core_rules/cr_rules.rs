@@ -8582,6 +8582,11 @@ fn cr_122_1b_keyword_counter_grants_keyword() {
     drain_stack(&mut g);
     g.saga_advance(saga); // II — vigilance counter on a creature you control
     drain_stack(&mut g);
+    // Chosen on resolution: the Bears or the new Cat.
+    let ally = g.battlefield.iter()
+        .find(|c| c.keyword_counters.get(&crabomination::card::Keyword::Vigilance).is_some())
+        .map(|c| c.id)
+        .unwrap_or(ally);
     assert_eq!(g.battlefield_find(ally).unwrap().keyword_counters
         .get(&crabomination::card::Keyword::Vigilance).copied().unwrap_or(0), 1,
         "a vigilance counter is on the creature");
@@ -9154,6 +9159,11 @@ fn cr_715_3b_lore_counters_take_the_counter_replacements() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(saga).map(|c| c.counter_count(Lore)), Some(2), "one lore counter, doubled");
     assert!(g.battlefield_find(angel).is_none(), "chapter I exiled the opposing creature");
+    // Chapter II picks on resolution: the Bears or the new Cat.
+    let ally = g.battlefield.iter()
+        .find(|c| c.keyword_counters.get(&crabomination::card::Keyword::Vigilance).is_some())
+        .map(|c| c.id)
+        .unwrap_or(ally);
     assert_eq!(g.battlefield_find(ally).unwrap().keyword_counters
         .get(&crabomination::card::Keyword::Vigilance).copied().unwrap_or(0), 2,
         "chapter II's vigilance counter, doubled too");

@@ -577,3 +577,81 @@ fn thijarian_witness_hears_a_lone_attacker_die() {
     destroy(&mut g, bear);
     assert!(g.exile.iter().any(|c| c.id == bear), "the Witness exiled the lone attacker");
 }
+
+// ── Seat ranks 8251-8650 ────────────────────────────────────────────────────
+
+/// Affinity (CR 702.41a): "{1} less for each artifact *you control*" — an
+/// opponent's artifacts don't discount Thoughtcast (30 affinity cards counted
+/// every seat's).
+#[test]
+fn cr_702_41a_affinity_counts_only_your_permanents() {
+    let mut g = pod(2);
+    for _ in 0..4 {
+        g.add_card_to_battlefield(1, catalog::sol_ring());
+    }
+    let tc = g.add_card_to_hand(0, catalog::thoughtcast());
+    g.add_card_to_library(0, catalog::island());
+    g.add_card_to_library(0, catalog::island());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    let r = g.perform_action(GameAction::CastSpell { card_id: tc, target: None, additional_targets: vec![], mode: None, x_value: None });
+    assert!(r.is_err(), "{{4}}{{U}} with only {{U}}: their Sol Rings don't count");
+    g.add_card_to_battlefield(0, catalog::sol_ring());
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpell { card_id: tc, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("one of yours: {3}{U}");
+}
+
+/// Solar Blaze: "each creature deals damage to itself" — the creature is the
+/// source, so lifelink gains its controller life.
+#[test]
+fn solar_blaze_creatures_are_the_source() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(1, catalog::vampire_nighthawk());
+    let sb = g.add_card_to_hand(0, catalog::solar_blaze());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    let life = g.players[1].life;
+    g.perform_action(GameAction::CastSpell { card_id: sb, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life + 2);
+}
+
+/// Warden of the Inner Sky: "Tap three untapped artifacts and/or creatures you
+/// control" — no {T}, so the Warden is one of the three (ruling), sick or not.
+#[test]
+fn warden_of_the_inner_sky_taps_itself_as_one_of_three() {
+    let mut g = pod(2);
+    let warden = g.add_card_to_battlefield(0, catalog::warden_of_the_inner_sky());
+    g.add_card_to_battlefield(0, catalog::sol_ring());
+    g.add_card_to_battlefield(0, catalog::sol_ring());
+    g.add_card_to_library(0, catalog::island());
+    activate_x(&mut g, warden, 0, None).expect("Warden + two artifacts");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(warden).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+}
+
+/// Al Bhed Salvagers: "another creature or artifact you control dies" — a
+/// Treasure going away drains.
+#[test]
+fn al_bhed_salvagers_hears_an_artifact_die() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::al_bhed_salvagers());
+    let rock = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let life = g.players[1].life;
+    destroy(&mut g, rock);
+    assert_eq!(g.players[1].life, life - 1);
+}
+
+/// Rampant Frogantua: "+10/+10 for each player who has lost" — no cap at three.
+#[test]
+fn rampant_frogantua_counts_every_loser() {
+    let mut g = pod(6);
+    let frog = g.add_card_to_battlefield(0, catalog::rampant_frogantua());
+    for p in 1..5 {
+        g.players[p].life = 0;
+    }
+    let _ = g.check_state_based_actions();
+    assert_eq!(g.computed_permanent(frog).unwrap().power, 3 + 40);
+}
