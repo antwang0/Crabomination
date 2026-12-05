@@ -10887,3 +10887,40 @@ Also seen on the way:
   < 48.5): FRA 49.8 / 49.5, SOS 48.5 / 50.3, pooled **49.52 -> NOT a
   candidate**. The σ scale buys blunder items, not games; default stays 0.1.
   The flag and the `CRAB_MCTS_ROLLOUT` trace stay for diagnosis.
+
+## x26: does the bot play three colours badly? (2026-12-05)
+
+Question: is the FRA net weak with more than two colours? Files in
+`.ladder/x26/`. The user's W/B deck (`won2`) against splash variants built
+from the same 92-card pool, each also with every land swapped for a
+diagnostic rainbow land (taps for any colour, no drawback; built only into
+that binary, reverted). Gauntlet, 1000 opponents x 4 paired, seeds 43 / 97,
+net67-fixes pilot:
+
+| deck | real | rainbow | rain − real |
+|---|---|---|---|
+| won2 (W/B) | 66.2 / 66.7 | 65.8 / 66.1 | −0.5 / −0.6 |
+| +2 green | 57.7 / 58.2 | 62.0 / 62.9 | +4.3 / +4.7 |
+| +2 blue | 62.4 / 62.0 | 63.8 / 63.7 | +1.5 / +1.7 |
+| +2 red | 58.8 / 59.1 | 63.8 / 63.3 | +5.0 / +4.2 |
+| +4 green | 57.2 / 58.3 | 65.6 / 65.1 | +8.4 / +6.8 |
+
+Even on perfect mana every splash is below W/B (−0.2 to −3.8): the pool's
+third-colour cards don't beat the cards they replace. Trace census (300 x 2
+games, `color_census.py`): zero land-choice errors in ~17,000 land drops;
+mulligans 27 % vs 18.5 %, colour-stuck main phases 827 vs 297. **The cost
+is the mana base, not misplay; a multicolour retrain is not justified.**
+(A first read of "Way of the Wildspeaker never cast" was a misread of the
+snapshot land field, which is total/untapped.)
+
+**One misplay found: which basic a fetch takes.** `rank_library_search`
+ordered basics by pip demand, so a hand heavy in white pips fetched a
+Plains with white already on the board and the green card stranded. With
+green the only colour missing, Witchstalker's landcycling fetched Forest 7 /
+Plains 7 / Swamp 8. New bit `RF_FETCH` (`rf:fetch`, off): the basic that
+makes the most hand spells castable first (`source_cover` /
+`affordable_covered`), then fewest copies left, then pip demand → Forest
+13 / Plains 0 / Swamp 9 (the Swamps: one Swamp out and a black-heavy hand,
+a tie on spells unlocked). Gauntlet with − without, s43 / s97: won2 −0.1 /
+0.0, +2 green 0.0 / +0.4, +4 green −0.2 / +0.2, +2 red +0.2 / +0.2 — the
+decision is too rare to move games. Off by default; not gated.
