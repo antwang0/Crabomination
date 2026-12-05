@@ -749,21 +749,15 @@ pub fn aphemia_the_cacophony() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::YourControl,
             ),
-            effect: Effect::If {
-                cond: Predicate::SelectorExists(Selector::EachMatching {
-                    zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
-                    filter: SelectionRequirement::Enchantment,
-                }),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::Take {
-                            inner: Box::new(Selector::EachMatching {
-                                zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
-                                filter: SelectionRequirement::Enchantment,
-                            }),
-                            count: Box::new(Value::ONE),
-                        },
-                        to: ZoneDest::Exile,
+            // "you may exile an enchantment card from your graveyard. If you
+            // do" — your pick (`may_cost` refuses an empty graveyard).
+            effect: Effect::MayDo {
+                description: "Exile an enchantment card from your graveyard for a 2/2 Zombie?".into(),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::ExileFromGraveyard {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        filter: SelectionRequirement::Enchantment,
                     },
                     Effect::CreateToken {
                         who: PlayerRef::You,
@@ -782,7 +776,6 @@ pub fn aphemia_the_cacophony() -> CardDefinition {
                         }),
                     },
                 ])),
-                else_: Box::new(Effect::Noop),
             },
         }],
         ..Default::default()

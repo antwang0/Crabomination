@@ -1541,16 +1541,24 @@ pub fn lo_and_li_twin_tutors() -> CardDefinition {
                 .or(SelectionRequirement::HasCreatureType(CreatureType::Noble)),
             to: ZoneDest::Hand(PlayerRef::You),
         })],
-        static_abilities: vec![StaticAbility {
-            description: "Noble creatures you control have lifelink.",
-            effect: StaticEffect::GrantKeyword {
-                applies_to: Selector::EachPermanent(
-                    SelectionRequirement::HasCreatureType(CreatureType::Noble)
-                        .and(SelectionRequirement::ControlledByYou),
-                ),
-                keyword: Keyword::Lifelink,
+        static_abilities: vec![
+            StaticAbility {
+                description: "Noble creatures you control have lifelink.",
+                effect: StaticEffect::GrantKeyword {
+                    applies_to: Selector::EachPermanent(
+                        SelectionRequirement::HasCreatureType(CreatureType::Noble)
+                            .and(SelectionRequirement::ControlledByYou),
+                    ),
+                    keyword: Keyword::Lifelink,
+                },
             },
-        }],
+            StaticAbility {
+                description: "Lesson spells you control have lifelink.",
+                effect: StaticEffect::YourMatchingInstantSorcerySpellsHaveLifelink {
+                    filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
+                },
+            },
+        ],
         ..Default::default()
     }
 }

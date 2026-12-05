@@ -2487,6 +2487,8 @@ pub fn barrin_master_wizard() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             sac_other_filter: Some((R::Permanent, 1)),
+            // "Sacrifice a permanent" — Barrin himself included.
+            sac_other_may_be_source: true,
             effect: Effect::Move {
                 what: target_filtered(R::Creature),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),

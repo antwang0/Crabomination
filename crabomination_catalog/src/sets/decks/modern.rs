@@ -53734,14 +53734,38 @@ pub fn sorin_of_house_markov() -> CardDefinition {
             },
             crate::card::LoyaltyAbility {
                 loyalty_cost: -6,
-                effect: Effect::GainControl {
-                    what: Selector::TargetFiltered {
-                        slot: 0,
-                        filter: SelectionRequirement::Creature,
+                effect: Effect::Seq(vec![
+                    Effect::GainControl {
+                        what: Selector::TargetFiltered {
+                            slot: 0,
+                            filter: SelectionRequirement::Creature,
+                        },
+                        to: None,
+                        duration: Duration::Permanent,
                     },
-                    to: None,
-                    duration: Duration::Permanent,
-                },
+                    // "It becomes a Vampire in addition to its other types. Put
+                    // a lifelink counter on it if you control a white permanent
+                    // other than that creature or Sorin."
+                    Effect::AddCreatureTypes {
+                        what: Selector::Target(0),
+                        creature_types: vec![CreatureType::Vampire],
+                        duration: Duration::Permanent,
+                    },
+                    Effect::If {
+                        cond: Predicate::SelectorExists(Selector::EachPermanent(
+                            SelectionRequirement::HasColor(Color::White)
+                                .and(SelectionRequirement::ControlledByYou)
+                                .and(SelectionRequirement::OtherThanSource)
+                                .and(SelectionRequirement::OtherThanTargetSlot(0)),
+                        )),
+                        then: Box::new(Effect::AddKeywordCounter {
+                            what: Selector::Target(0),
+                            keyword: Keyword::Lifelink,
+                            amount: Value::ONE,
+                        }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ]),
                 ..Default::default()
             },
         ],
@@ -61906,13 +61930,16 @@ pub fn blood_curdle() -> CardDefinition {
             Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Creature),
             },
-            Effect::AddKeywordCounter {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                ),
-                keyword: Keyword::Menace,
-                amount: Value::Const(1),
-            },
+            // "Put a menace counter on A creature you control" — chosen after the destroy.
+            crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
+                PlayerRef::You,
+                Effect::AddKeywordCounter {
+                    what: crate::effect::shortcut::chosen_one(),
+                    keyword: Keyword::Menace,
+                    amount: Value::Const(1),
+                },
+            ),
         ]),
         ..Default::default()
     }

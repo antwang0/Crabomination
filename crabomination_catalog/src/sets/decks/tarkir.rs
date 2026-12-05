@@ -3009,7 +3009,8 @@ pub fn yathan_tombguard() -> CardDefinition {
             )
             .with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: SelectionRequirement::WithCounter(CounterType::PlusOnePlusOne),
+                // "with a counter on it" — any kind.
+                filter: SelectionRequirement::WithAnyCounter,
             }),
             effect: Effect::Seq(vec![
                 Effect::Draw {

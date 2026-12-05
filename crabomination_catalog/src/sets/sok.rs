@@ -701,12 +701,17 @@ pub fn blood_clock() -> CardDefinition {
             effect: Effect::UnlessPlayerPays {
                 who: PlayerRef::ActivePlayer,
                 cost: crate::card::WardCost::Life(2),
-                then: Box::new(Effect::Move {
-                    what: Selector::take(
-                        Selector::ControlledBy { who: PlayerRef::ActivePlayer, filter: R::Any },
-                        Value::ONE,
-                    ),
-                    to: ZoneDest::Hand(PlayerRef::ActivePlayer),
+                // "that player returns a permanent they control to its owner's
+                // hand" — their pick, on resolution.
+                then: Box::new(Effect::EachPlayerDoes {
+                    who: PlayerRef::ActivePlayer,
+                    body: Box::new(Effect::MoveChosen {
+                        from: Selector::ControlledBy { who: PlayerRef::You, filter: R::Any },
+                        filter: None,
+                        count: Value::ONE,
+                        up_to: false,
+                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                    }),
                 }),
                 if_paid: None,
             },

@@ -269,7 +269,11 @@ pub fn sokka_swordmaster() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-            effect: Effect::Attach { what: target_filtered(equipment().and(R::ControlledByYou)), to: Selector::This },
+            // "attach up to one target Equipment you control".
+            effect: Effect::OptionalTargets {
+                min: 0,
+                body: Box::new(Effect::Attach { what: target_filtered(equipment().and(R::ControlledByYou)), to: Selector::This }),
+            },
         }],
         ..legend(
             "Sokka, Swordmaster",

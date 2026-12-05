@@ -636,10 +636,15 @@ pub fn tempest_djinn() -> CardDefinition {
         power: 0,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        dynamic_pt: Some(crate::card::DynamicPt::PowerPlusLandsOfTypeControlled {
-            land_type: LandType::Island,
+        // "+1/+0 for each BASIC Island you control".
+        dynamic_pt: Some(crate::card::DynamicPt::PermanentsControlledMatchingPower {
             base_p: 0,
             base_t: 4,
+            filter: Box::new(
+                SelectionRequirement::Land
+                    .and(SelectionRequirement::HasLandType(LandType::Island))
+                    .and(SelectionRequirement::HasSupertype(Supertype::Basic)),
+            ),
         }),
         ..Default::default()
     }

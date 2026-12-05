@@ -2603,6 +2603,8 @@ pub fn voidmage_prodigy() -> CardDefinition {
                 R::Creature.and(R::HasCreatureType(CreatureType::Wizard)),
                 1,
             )),
+            // "Sacrifice a Wizard" — the Prodigy is one.
+            sac_other_may_be_source: true,
             effect: Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             ..Default::default()
         }],

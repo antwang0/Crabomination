@@ -1272,7 +1272,7 @@ pub fn sway_of_illusion() -> CardDefinition {
         cost(&[generic(1), u()]),
         Effect::Seq(vec![
             Effect::ApplyToTargets {
-                max_targets: 4,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::BecomeChosenColor {

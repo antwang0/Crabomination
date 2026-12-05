@@ -31727,8 +31727,23 @@ impl GameState {
                 let Some(top) = self.players[p].library.first() else { return Ok(()); };
                 if top.definition.is_land() {
                     let land_id = top.id;
-                    let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: *tapped };
-                    self.move_card_to(land_id, &dest, ctx, events);
+                    // "you MAY put it onto the battlefield" (Mobile Homestead).
+                    let mut cursor = 0;
+                    let Some(yes) = self.ask_seat_bool(
+                        &mut cursor,
+                        p,
+                        "Put the land on top of your library onto the battlefield?".into(),
+                        ctx.source.unwrap_or(CardId(0)),
+                        effect,
+                        crate::decision::OptionalKind::FreeUpside,
+                    ) else {
+                        return Ok(());
+                    };
+                    self.clear_answer_log();
+                    if yes {
+                        let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: *tapped };
+                        self.move_card_to(land_id, &dest, ctx, events);
+                    }
                 }
                 // A non-land (or a decline) is left on top.
                 Ok(())
@@ -34827,14 +34842,36 @@ impl GameState {
 
             Effect::RevealTopPutPermanentMvElseHand { who, max_mv } => {
                 let cap = self.evaluate_value(max_mv, ctx).max(0) as u32;
+                // "You MAY put that card onto the battlefield if …" (Matter
+                // Reshaper): every seat answers before any card moves, so a
+                // parked ask replays against the same tops.
+                let mut cursor = 0;
+                let mut moves = Vec::new();
                 for p in self.resolve_players(who, ctx) {
                     let Some(top) = self.players[p].library.first() else { continue };
                     let (cid, name, is_land, is_perm, mv) = (
                         top.id, top.definition.name, top.definition.is_land(),
                         top.definition.is_permanent(), top.definition.cost.cmc(),
                     );
+                    let deploy = is_perm && mv <= cap && {
+                        let Some(yes) = self.ask_seat_bool(
+                            &mut cursor,
+                            p,
+                            format!("Put {name} onto the battlefield (else into your hand)?"),
+                            ctx.source.unwrap_or(CardId(0)),
+                            effect,
+                            crate::decision::OptionalKind::FreeUpside,
+                        ) else {
+                            return Ok(());
+                        };
+                        yes
+                    };
+                    moves.push((p, cid, name, is_land, deploy));
+                }
+                self.clear_answer_log();
+                for (p, cid, name, is_land, deploy) in moves {
                     events.push(GameEvent::TopCardRevealed { player: p, card_name: name, is_land });
-                    let dest = if is_perm && mv <= cap {
+                    let dest = if deploy {
                         ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false }
                     } else {
                         ZoneDest::Hand(PlayerRef::Seat(p))

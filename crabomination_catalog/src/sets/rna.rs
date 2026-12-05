@@ -3760,7 +3760,8 @@ pub fn repudiate_replicate() -> CardDefinition {
         ]),
         card_types: vec![CardType::Instant],
         effect: Effect::CounterAbility {
-            what: target_filtered(R::Permanent),
+            // Any activated or triggered ability, its source anywhere.
+            what: target_filtered(R::HasAbilityOnStack),
         },
         split: Some(Box::new(crate::card::SplitCard {
             right: crate::card::SplitHalf {
