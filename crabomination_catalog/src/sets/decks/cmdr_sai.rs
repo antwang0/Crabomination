@@ -81,6 +81,7 @@ pub fn adaptive_omnitool() -> CardDefinition {
                     count: Value::Const(6),
                     pick_filter: Some(R::Artifact),
                     optional: true,
+                    rest_bottom_random: true,
                     ..Default::default()
                 })),
             }],

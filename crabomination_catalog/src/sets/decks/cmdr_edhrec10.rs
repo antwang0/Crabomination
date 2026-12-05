@@ -1067,6 +1067,7 @@ pub fn astor_bearer_of_blades() -> CardDefinition {
                 R::HasArtifactSubtype(ArtifactSubtype::Equipment).or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
             ),
             optional: true,
+            rest_bottom_random: true,
             ..Default::default()
         })))],
         static_abilities: vec![

@@ -382,6 +382,7 @@ pub fn thran_spider() -> CardDefinition {
                 count: Value::Const(4),
                 pick_filter: Some(R::Artifact),
                 optional: true,
+                rest_bottom_random: true,
                 ..Default::default()
             })),
             ..Default::default()

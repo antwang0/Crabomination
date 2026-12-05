@@ -1547,6 +1547,7 @@ pub fn nahiri_heir_of_the_ancients() -> CardDefinition {
                     ),
                     take: Some(Value::ONE),
                     optional: true,
+                    rest_bottom_random: true,
                     ..Default::default()
                 })),
                 ..Default::default()

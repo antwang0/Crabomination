@@ -697,6 +697,7 @@ pub fn once_upon_a_time() -> CardDefinition {
                 count: Value::Const(5),
                 pick_filter: Some(R::Creature.or(R::Land)),
                 optional: true,
+                rest_bottom_random: true,
                 ..Default::default()
             })),
         )
@@ -1514,6 +1515,7 @@ pub fn domri_chaos_bringer() -> CardDefinition {
                     pick_filter: Some(R::Creature),
                     take: Some(Value::Const(2)),
                     optional: true,
+                    rest_bottom_random: true,
                     ..Default::default()
                 })),
             ),

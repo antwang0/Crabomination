@@ -242,6 +242,8 @@ pub fn deploy_the_gatewatch() -> CardDefinition {
             take: Some(Value::Const(2)),
             to_battlefield: true,
             rest_bottom_random: true,
+            // "up to two" — fewer is a legal choice.
+            optional: true,
             ..Default::default()
         })),
         ..Default::default()

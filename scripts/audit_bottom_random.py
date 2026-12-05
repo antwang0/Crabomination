@@ -70,15 +70,22 @@ def main() -> int:
     check = "--check" in sys.argv
     oracle = oracle_by_name()
     missing, spurious, seen, skipped = [], [], 0, 0
+    missing_name: list[str] = []
     for f in sorted(CATALOG.rglob("*.rs")):
         src = f.read_text()
-        for m in re.finditer(r"pub fn (\w+)\(\) -> CardDefinition \{", src):
+        for m in re.finditer(r"pub fn (\w+)\(\) -> (?:[A-Za-z_]+::)*CardDefinition \{", src):
             start = m.end() - 1
             body = src[start : _balanced(src, start) + 1]
             if "LookPick" not in body:
                 continue
-            nm = re.search(r'name:\s*"([^"]+)"', body)
+            # `name: "X"` (not a token's `"X".into()`), else the constructor
+            # helper's first argument (`..creature("Thran Spider", ..)`) — the
+            # helper spelling was silently skipped, Thran Spider among them.
+            nm = re.search(r'^ {8}name:\s*"([^"]+)",$', body, re.M) or re.search(
+                r'\.\.\s*(?:[a-z_]+::)*[a-z_]+\(\s*(?:[a-z_]+\(\s*)?"([^"]+)"', body
+            )
             if not nm:
+                missing_name.append(m.group(1))
                 continue
             text = oracle.get(nm.group(1).lower())
             if not text:
@@ -91,7 +98,8 @@ def main() -> int:
             elif has and not wants_random(text):
                 spurious.append((nm.group(1), f.name))
 
-    print(f"{seen} `LookPick` cards cross-referenced ({skipped} skipped: no cached text)")
+    print(f"{seen} `LookPick` cards cross-referenced ({skipped} skipped: no cached text; "
+          f"{len(missing_name)} with no name found: {' '.join(missing_name[:8])})")
     for label, rows in (
         ("prints the clause, flag NOT set", missing),
         ("flag set, clause NOT printed", spurious),

@@ -338,6 +338,7 @@ pub fn worzel_the_protector() -> CardDefinition {
                     count: Value::Const(6),
                     pick_filter: Some(R::Planeswalker.or(R::IsBasicLand.and(R::HasLandType(LandType::Plains)))),
                     optional: true,
+                    rest_bottom_random: true,
                     ..Default::default()
                 })),
                 ..Default::default()
