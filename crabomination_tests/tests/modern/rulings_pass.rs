@@ -2069,3 +2069,141 @@ fn lich_knights_conquest_sacrifices_the_chosen_permanents() {
     assert!(g.battlefield_find(keep).is_some() && g.battlefield_find(give).is_none());
     assert!(g.battlefield_find(dead).is_some(), "one sacrifice, one creature back");
 }
+
+// ── Rulings pass over pod seat ranks 4251-4650 (2026-12-05) ────────────────
+
+/// Tyvar, the Pummeler: "Tap another untapped creature you control: Tyvar
+/// gains indestructible until end of turn. Tap it." — not itself, and Tyvar taps.
+#[test]
+fn tyvar_taps_another_creature_and_itself() {
+    let mut g = main_phase();
+    let tyvar = g.add_card_to_battlefield(0, catalog::tyvar_the_pummeler());
+    g.clear_sickness(tyvar);
+    assert!(activate(&mut g, tyvar, 0, None).is_err(), "Tyvar can't tap itself to pay");
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    activate(&mut g, tyvar, 0, None).expect("tap the bear");
+    drain_stack(&mut g);
+    let t = g.battlefield_find(tyvar).unwrap();
+    assert!(t.tapped && g.battlefield_find(bear).unwrap().tapped);
+    assert!(g.computed_permanent(tyvar).unwrap().keywords().contains(&Keyword::Indestructible));
+}
+
+/// Bonecrusher Giant: "Whenever this creature becomes the target of a spell,
+/// this creature deals 2 damage to that spell's controller" — not on an
+/// ability, and never to the Giant's own controller (it once was).
+#[test]
+fn bonecrusher_giant_ignores_ability_targets() {
+    let mut g = main_phase();
+    let giant = g.add_card_to_battlefield(1, catalog::bonecrusher_giant());
+    let pyro = g.add_card_to_battlefield(0, catalog::prodigal_pyromancer());
+    g.clear_sickness(pyro);
+    let life = g.players[0].life;
+    activate(&mut g, pyro, 0, Some(Target::Permanent(giant))).expect("ping");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life, "an ability isn't a spell");
+    let shock = g.add_card_to_hand(0, catalog::shock());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell { card_id: shock, target: Some(Target::Permanent(giant)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("Shock");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life - 2, "a spell is, and its caster takes the 2");
+    assert_eq!(g.players[1].life, 20, "never the Giant's controller");
+}
+
+/// Ruthless Knave: "Sacrifice a creature" — the Knave itself qualifies.
+#[test]
+fn ruthless_knave_may_sacrifice_itself() {
+    let mut g = main_phase();
+    let knave = g.add_card_to_battlefield(0, catalog::ruthless_knave());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    activate(&mut g, knave, 0, None).expect("the Knave pays its own cost");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(knave).is_none());
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Treasure").count(), 2);
+}
+
+/// Ascendant Packleader: "enters with a +1/+1 counter … if you control a
+/// permanent with mana value 4 or greater" — a replacement (CR 614.1c), no
+/// trigger to respond to.
+#[test]
+fn ascendant_packleader_enters_with_its_counter() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::serra_angel());
+    let wolf = g.add_card_to_hand(0, catalog::ascendant_packleader());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.perform_action(GameAction::CastSpell { card_id: wolf, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("resolve");
+    assert!(g.stack.is_empty(), "no enters trigger");
+    assert_eq!(g.battlefield_find(wolf).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 1);
+}
+
+/// Naga Fleshcrafter: "enter as a copy of any creature on the battlefield" —
+/// an opponent's too.
+#[test]
+fn naga_fleshcrafter_copies_an_opponents_creature() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(1, catalog::serra_angel());
+    let naga = g.add_card_to_hand(0, catalog::naga_fleshcrafter());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpell { card_id: naga, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(naga).unwrap().definition.name, "Serra Angel");
+}
+
+/// Lair of the Hydra: "If you control two or more other lands, this land
+/// enters tapped" — not the fastland's three.
+#[test]
+fn lair_of_the_hydra_enters_tapped_beside_two_lands() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::forest());
+    g.add_card_to_battlefield(0, catalog::forest());
+    let lair = g.add_card_to_hand(0, catalog::lair_of_the_hydra());
+    g.perform_action(GameAction::PlayLand(lair)).expect("land drop");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(lair).unwrap().tapped);
+}
+
+/// Stoneforge Mystic: "You may put an Equipment card from your hand onto the
+/// battlefield" — the player picks which (it took the first in hand).
+#[test]
+fn stoneforge_mystic_puts_the_chosen_equipment() {
+    let mut g = main_phase();
+    let sfm = g.add_card_to_battlefield(0, catalog::stoneforge_mystic());
+    g.clear_sickness(sfm);
+    g.players[0].hand.clear();
+    let first = g.add_card_to_hand(0, catalog::bonesplitter());
+    let chosen = g.add_card_to_hand(0, catalog::empyrial_plate());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![chosen])]));
+    activate(&mut g, sfm, 0, None).expect("activate");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(chosen).is_some() && g.battlefield_find(first).is_none());
+}
+
+/// Chevill, Bane of Monsters: "a permanent an opponent controls with a
+/// bounty counter on it dies" — not one of yours.
+#[test]
+fn chevill_hears_only_opponents_bounties() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::chevill_bane_of_monsters());
+    g.add_card_to_library(0, catalog::island());
+    g.add_card_to_library(0, catalog::island());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    for id in [mine, theirs] {
+        g.battlefield_find_mut(id).unwrap().add_counters(crabomination::card::CounterType::Bounty, 1);
+    }
+    let life = g.players[0].life;
+    let bears = crabomination::card::SelectionRequirement::HasName("Grizzly Bears".into());
+    let wrath = Effect::Destroy { what: crabomination::effect::Selector::EachPermanent(bears) };
+    let ev = g.resolve_effect(&wrath, &crabomination::game::effects::EffectContext::for_ability(theirs, 1, None)).expect("wrath");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life + 3, "one trigger, for the opponent's bounty");
+}

@@ -872,14 +872,15 @@ pub fn acolyte_of_affliction() -> CardDefinition {
                 Effect::MayDo {
                     description: "Return a permanent card from your graveyard to your hand?"
                         .into(),
-                    body: Box::new(Effect::Move {
-                        what: Selector::one_of(Selector::CardsInZone {
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
                             who: PlayerRef::You,
                             zone: crate::card::Zone::Graveyard,
                             filter: SelectionRequirement::Permanent,
-                        }),
-                        to: ZoneDest::Hand(PlayerRef::You),
-                    }),
+                        },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+                    )),
                 },
             ]),
         }],

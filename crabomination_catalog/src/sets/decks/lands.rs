@@ -9,7 +9,7 @@
 use super::super::{
     dual_land_untyped, enters_tapped, etb_gain_one, etb_surveil_one,
     tapland_typed, tapland_untyped,
-    fastland_enters_tapped, hybrid_filter_land, land_type_reveal_land, painland,
+    fastland_enters_tapped, two_other_lands_enters_tapped, hybrid_filter_land, land_type_reveal_land, painland,
     pay_one_filter_land, reveal_or_tapped_land, shockland, tap_add,
     tap_add_colorless, tri_land,
 };
@@ -2489,7 +2489,7 @@ fn afr_land(
         name,
         card_types: vec![CardType::Land],
         activated_abilities: vec![tap_add(color), animate],
-        static_abilities: vec![fastland_enters_tapped()],
+        static_abilities: vec![two_other_lands_enters_tapped()],
         triggered_abilities: attack_effect
             .map(crate::effect::shortcut::on_attack)
             .into_iter()
@@ -2567,7 +2567,7 @@ pub fn lair_of_the_hydra() -> CardDefinition {
         name: "Lair of the Hydra",
         card_types: vec![CardType::Land],
         activated_abilities: vec![tap_add(Color::Green), animate],
-        static_abilities: vec![fastland_enters_tapped()],
+        static_abilities: vec![two_other_lands_enters_tapped()],
         ..Default::default()
     }
 }

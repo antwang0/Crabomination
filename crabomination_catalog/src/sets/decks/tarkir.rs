@@ -743,9 +743,9 @@ pub fn naga_fleshcrafter() -> CardDefinition {
             creature_types: vec![CreatureType::Snake, CreatureType::Shapeshifter],
             ..Default::default()
         },
+        // "a copy of any creature on the battlefield" — no added types.
         enters_as_copy: Some(EntersAsCopy {
-            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            extra_creature_types: vec![CreatureType::Snake, CreatureType::Shapeshifter],
+            filter: SelectionRequirement::Creature,
             ..Default::default()
         }),
         activated_abilities: vec![ActivatedAbility {
@@ -753,15 +753,25 @@ pub fn naga_fleshcrafter() -> CardDefinition {
             from_graveyard: true,
             exile_self_cost: true,
             sorcery_speed: true,
-            effect: Effect::AddCounter {
-                what: target_filtered(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::HasSupertype(Supertype::Legendary).negate()),
-                ),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(1),
-            },
+            effect: Effect::Seq(vec![
+                Effect::AddCounter {
+                    what: target_filtered(
+                        SelectionRequirement::Creature
+                            .and(SelectionRequirement::ControlledByYou)
+                            .and(SelectionRequirement::HasSupertype(Supertype::Legendary).negate()),
+                    ),
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::Const(1),
+                },
+                // "Each other creature you control becomes a copy of that
+                // creature until end of turn" (the resolver skips the source).
+                Effect::BecomeCopyOfFor {
+                    what: Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
+                    source: Selector::Target(0),
+                    duration: crate::effect::Duration::EndOfTurn,
+                    non_legendary: false,
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

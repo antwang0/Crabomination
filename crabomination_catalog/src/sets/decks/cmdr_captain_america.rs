@@ -78,6 +78,8 @@ fn dig_for_hero(n: i32) -> Effect {
         who: PlayerRef::You,
         count: Value::Const(n),
         pick_filter: Some(hero()),
+        // "you may reveal a Hero card"
+        optional: true,
         rest_bottom_random: true,
         ..Default::default()
     }))

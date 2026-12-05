@@ -434,7 +434,8 @@ pub fn wall_of_souls() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtCombatDamage, EventScope::SelfSource),
             effect: Effect::DealDamage {
-                to: target_filtered(R::Player.or(R::Planeswalker)),
+                // "target opponent or planeswalker"
+                to: target_filtered(R::OpponentPlayer.or(R::Planeswalker)),
                 amount: Value::TriggerEventAmount,
             },
         }],
@@ -629,7 +630,8 @@ pub fn mogg_maniac() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
             effect: Effect::DealDamage {
-                to: target_filtered(R::Player.or(R::Planeswalker)),
+                // "target opponent or planeswalker"
+                to: target_filtered(R::OpponentPlayer.or(R::Planeswalker)),
                 amount: Value::TriggerEventAmount,
             },
         }],
