@@ -33574,13 +33574,19 @@ impl GameState {
                 .find_card_anywhere(*card_id)
                 .map(|c| c.printed_cmc())
                 .unwrap_or(0),
-            // "Where X is that spell's mana value" riders (Shark Typhoon).
+            // "Where X is that spell's mana value" riders (Shark Typhoon). On
+            // the stack X counts (CR 202.3e; Bounteous Kirin's ruling), as does
+            // the cast face of a split / adventure card.
             GameEvent::SpellCast { card_id, .. } => self
                 .stack
                 .iter()
                 .find_map(|item| match item {
-                    StackItem::Spell { card, .. } if card.id == *card_id => {
-                        Some(card.printed_cmc())
+                    StackItem::Spell { card, x_value, .. } if card.id == *card_id => {
+                        Some(if Self::may_have_zone_face(card) {
+                            Self::spell_mana_value(card, *x_value)
+                        } else {
+                            card.printed_cmc()
+                        })
                     }
                     _ => None,
                 })

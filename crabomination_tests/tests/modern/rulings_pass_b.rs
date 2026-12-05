@@ -392,3 +392,20 @@ fn mardu_siegebreaker_copies_attack_each_opponent() {
     assert_eq!(token_targets.len(), 2);
     assert!(token_targets.contains(&AttackTarget::Player(1)) && token_targets.contains(&AttackTarget::Player(2)));
 }
+
+/// Bounteous Kirin: "gain life equal to that spell's mana value" — X counts
+/// on the stack (CR 202.3e, ruling): Nourishing Shoal for X=3 is MV 5.
+#[test]
+fn bounteous_kirin_reads_x_on_the_stack() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::bounteous_kirin());
+    let shoal = g.add_card_to_hand(0, catalog::nourishing_shoal());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let life = g.players[0].life;
+    g.perform_action(GameAction::CastSpell { card_id: shoal, target: None, additional_targets: vec![], mode: None, x_value: Some(3) })
+        .expect("cast for X=3");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life + 5 + 3, "Kirin 5 (MV with X), the Shoal 3");
+}
