@@ -300,7 +300,8 @@ pub fn nether_traitor() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste, Keyword::Shadow],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyard).with_filter(
+            // "put into YOUR graveyard" — the owner's, whoever controlled it.
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::OwnedByYou).and(R::OtherThanSource),

@@ -1691,7 +1691,8 @@ pub fn jerren_corrupted_bishop() -> CardDefinition {
                 }),
                 effect: recruit(),
             },
-            TriggeredAbility {
+            // CR 603.4 — "if you have exactly 13 life" is checked again on resolution.
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(thirteen),
                 effect: Effect::MayPay {
                     description: "Pay {4}{B}{B} to transform Jerren?".into(),
@@ -1699,7 +1700,7 @@ pub fn jerren_corrupted_bishop() -> CardDefinition {
                     body: Box::new(Effect::Transform { what: Selector::This }),
                     else_: None,
                 },
-            },
+            }),
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),

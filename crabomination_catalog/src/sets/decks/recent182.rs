@@ -75,7 +75,9 @@ pub fn gev_scaled_scorch() -> CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::Life(2))],
         static_abilities: vec![crate::card::StaticAbility {
             description: "Other creatures you control enter with an additional +1/+1 counter on them for each opponent who lost life this turn.",
-            effect: crate::effect::StaticEffect::ExtraEtbCountersForCreatureCasts {
+            // However they enter — tokens and reanimated creatures too.
+            effect: crate::effect::StaticEffect::MatchingEntersWithCountersPer {
+                filter: R::Creature.and(R::OtherThanSource),
                 kind: CounterType::PlusOnePlusOne,
                 value: Value::OpponentsWhoLostLifeThisTurn,
             },

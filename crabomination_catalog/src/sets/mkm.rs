@@ -831,6 +831,7 @@ pub fn vannifar_evolved_enigma() -> CardDefinition {
                     who: PlayerRef::You,
                     amount: Value::ONE,
                     from_hand: true,
+                    under_you: false,
                 },
                 Effect::AddCounter {
                     what: Selector::EachPermanent(

@@ -211,10 +211,8 @@ pub fn jadzia_dax_living_legacy() -> CardDefinition {
             counter_on(Selector::This, CounterType::PlusOnePlusOne, Value::ONE),
             Effect::AddMana {
                 who: PlayerRef::You,
-                pool: ManaPayload::OfColor(Color::Green, Value::CountersOn {
-                    what: Box::new(Selector::This),
-                    kind: CounterType::PlusOnePlusOne,
-                }),
+                // "equal to the number of counters on her" — every kind.
+                pool: ManaPayload::OfColor(Color::Green, Value::TotalCountersOn { what: Box::new(Selector::This) }),
             },
         ]))],
         activated_abilities: vec![ActivatedAbility {

@@ -461,15 +461,15 @@ pub fn whirlwind_technique() -> CardDefinition {
             spell_subtypes: vec![SpellSubtype::Lesson],
             ..Default::default()
         },
-        effect: Effect::Seq(vec![
-            Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(2),
-            },
-            Effect::Discard {
-                who: Selector::You,
-                amount: Value::ONE,
-                random: false,
+        // "Target player draws two cards, then discards a card." Slot groups:
+        // the player is its own slot, the airbend targets follow.
+        effect: Effect::SlotGroups(vec![
+            Effect::TargetPlayerThen {
+                filter: SelectionRequirement::Player,
+                then: Box::new(Effect::Seq(vec![
+                    Effect::Draw { who: Selector::Player(PlayerRef::Target(0)), amount: Value::Const(2) },
+                    Effect::Discard { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE, random: false },
+                ])),
             },
             Effect::ApplyToTargets {
                 max_targets: 2,

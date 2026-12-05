@@ -3279,14 +3279,18 @@ pub fn clives_hideaway() -> CardDefinition {
                     ),
                     n: Value::Const(4),
                 }),
-                effect: Effect::CastWithoutPayingImmediate {
-                    reduce_generic: 0,
-                                pay_own_cost: false,
-                    what: Selector::CardExiledWithSource,
-                    source_zone: crate::card::Zone::Exile,
-                    exile_after: false,
-                    copy: false,
-                },
+                // "You may PLAY the exiled card": a hidden land is played.
+                effect: Effect::Seq(vec![
+                    Effect::PlayLandAmongNow { what: Selector::CardExiledWithSource },
+                    Effect::CastWithoutPayingImmediate {
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                        what: Selector::CardExiledWithSource,
+                        source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                    },
+                ]),
                 ..Default::default()
             },
         ],

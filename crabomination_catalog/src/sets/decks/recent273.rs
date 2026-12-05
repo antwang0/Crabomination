@@ -24,7 +24,8 @@ pub fn academy_wall() -> CardDefinition {
         power: 0,
         toughness: 5,
         keywords: vec![Keyword::Defender],
-        triggered_abilities: vec![crate::effect::shortcut::once_each_turn_on_take(TriggeredAbility {
+        // "This ability triggers only once each turn" — a declined loot still spends it.
+        triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
@@ -45,7 +46,7 @@ pub fn academy_wall() -> CardDefinition {
                     },
                 ])),
             },
-        })],
+        }],
         ..Default::default()
     }
 }

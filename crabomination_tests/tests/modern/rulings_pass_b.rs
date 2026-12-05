@@ -888,3 +888,216 @@ fn sun_droplet_needs_a_counter_to_gain() {
     run_as(&mut g, drop, 0, &upkeep);
     assert_eq!(g.players[0].life, life);
 }
+
+// ── ranks 10251-11050 (`modern_decks` forty-third) ──────────────────────────
+
+/// Seat `seat` attacks seat `def` with `attackers`; `blocks` are declared,
+/// then combat damage is dealt and its triggers resolve.
+fn combat(g: &mut GameState, seat: usize, def: usize, attackers: &[CardId], blocks: Vec<(CardId, CardId)>) {
+    g.active_player_idx = seat;
+    g.priority.player_with_priority = seat;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(
+        attackers.iter().map(|&a| Attack { attacker: a, target: AttackTarget::Player(def) }).collect(),
+    ))
+    .expect("attack");
+    drain_stack(g);
+    g.step = TurnStep::DeclareBlockers;
+    for p in (0..g.players.len()).filter(|&p| p != seat) {
+        g.priority.player_with_priority = p;
+        let b = if p == def { blocks.clone() } else { vec![] };
+        g.perform_action(GameAction::DeclareBlockers(b)).expect("blocks");
+    }
+    g.step = TurnStep::CombatDamage;
+    g.priority.player_with_priority = seat;
+    let ev = g.resolve_combat().expect("damage");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(g);
+}
+
+fn run_targeted(g: &mut GameState, source: CardId, controller: usize, effect: &Effect, targets: Vec<Target>) {
+    let mut ctx = EffectContext::for_ability(source, controller, None);
+    ctx.targets = targets;
+    let ev = g.resolve_effect(effect, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(g);
+}
+
+/// Taunting Elf: "All creatures able to block this creature do so" — one
+/// blocker is not enough.
+#[test]
+fn taunting_elf_draws_every_able_blocker() {
+    let mut g = pod(2);
+    let elf = ready(&mut g, 0, catalog::taunting_elf());
+    let b1 = ready(&mut g, 1, catalog::grizzly_bears());
+    let b2 = ready(&mut g, 1, catalog::grizzly_bears());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: elf, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    let blocks = |g: &GameState, b: Vec<(CardId, CardId)>| g.clone().perform_action(GameAction::DeclareBlockers(b));
+    assert!(blocks(&g, vec![(b1, elf)]).is_err(), "the second Bears could block too");
+    blocks(&g, vec![(b1, elf), (b2, elf)]).expect("every able blocker blocks");
+}
+
+/// Gloomshrieker: "return target permanent card from your graveyard" — an
+/// instant is not a legal target.
+#[test]
+fn gloomshrieker_returns_only_a_permanent_card() {
+    let mut g = pod(2);
+    let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    let cat = g.add_card_to_hand(0, catalog::gloomshrieker());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    crabomination::game::cast(&mut g, cat);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bolt), "the Bolt stays");
+}
+
+/// Faith's Fetters: "Enchant permanent" — a land is a legal host.
+#[test]
+fn faiths_fetters_enchants_a_land() {
+    let mut g = pod(2);
+    let land = g.add_card_to_battlefield(1, catalog::forest());
+    let aura = g.add_card_to_hand(0, catalog::faiths_fetters());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    crabomination::game::cast_at(&mut g, aura, crabomination::game::Target::Permanent(land));
+    assert_eq!(g.battlefield_find(aura).and_then(|c| c.attached_to), Some(land));
+}
+
+/// Nether Traitor: "another creature is put into YOUR graveyard" — a creature
+/// you own that an opponent controls still goes there.
+#[test]
+fn nether_traitor_hears_its_owners_stolen_creature() {
+    let mut g = pod(2);
+    let traitor = g.add_card_to_graveyard(0, catalog::nether_traitor());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().controller = 1;
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    destroy(&mut g, bear);
+    assert!(g.battlefield_find(traitor).is_some(), "paid {{B}} and returned");
+}
+
+/// Kusari-Gama: "deals damage to a BLOCKING creature" — an equipped blocker
+/// hitting the attacker it blocks triggers nothing.
+#[test]
+fn kusari_gama_needs_a_blocking_victim() {
+    let mut g = pod(2);
+    let attacker = ready(&mut g, 0, catalog::grizzly_bears());
+    let bystander = ready(&mut g, 0, catalog::hill_giant());
+    let blocker = ready(&mut g, 1, catalog::hill_giant());
+    let gama = g.add_card_to_battlefield(1, catalog::kusari_gama());
+    g.battlefield_find_mut(gama).unwrap().attached_to = Some(blocker);
+    combat(&mut g, 0, 1, &[attacker], vec![(blocker, attacker)]);
+    assert_eq!(g.battlefield_find(bystander).map(|c| c.damage), Some(0));
+}
+
+/// Sword of Sinew and Steel: "destroy up to one target planeswalker and up
+/// to one target artifact" — both, not one or the other.
+#[test]
+fn sword_of_sinew_and_steel_destroys_a_walker_and_an_artifact() {
+    let mut g = pod(2);
+    let sword = g.add_card_to_battlefield(0, catalog::sword_of_sinew_and_steel());
+    let walker = g.add_card_to_battlefield(1, catalog::jace_architect_of_thought());
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    let rider = catalog::sword_of_sinew_and_steel().equipped_bonus.unwrap().triggered_abilities[0].effect.clone();
+    use crabomination::game::Target::Permanent;
+    run_targeted(&mut g, sword, 0, &rider, vec![Permanent(walker), Permanent(ring)]);
+    assert!(g.battlefield_find(walker).is_none() && g.battlefield_find(ring).is_none());
+}
+
+/// Etrata: "cloak the top card of that player's library" — the cloaked
+/// creature is yours (the ruling exiles it when you leave).
+#[test]
+fn etrata_cloaks_under_its_controller() {
+    let mut g = pod(3);
+    let etrata = ready(&mut g, 0, catalog::etrata_deadly_fugitive());
+    g.add_card_to_library(2, catalog::grizzly_bears());
+    combat(&mut g, 0, 2, &[etrata], vec![]);
+    assert_eq!(g.battlefield.iter().filter(|c| c.face_down && c.controller == 0).count(), 1);
+    assert!(g.battlefield.iter().all(|c| !(c.face_down && c.controller == 2)));
+}
+
+/// Biting-Palm Ninja: "you may remove a menace counter … When you do" — with
+/// no counter to remove, nothing is exiled.
+#[test]
+fn biting_palm_ninja_needs_its_counter() {
+    let mut g = pod(2);
+    let ninja = ready(&mut g, 0, catalog::biting_palm_ninja());
+    let strip = Effect::RemoveKeywordCounter {
+        what: Selector::This,
+        keyword: crabomination::card::Keyword::Menace,
+        amount: Value::Const(5),
+    };
+    run_as(&mut g, ninja, 0, &strip);
+    g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    combat(&mut g, 0, 1, &[ninja], vec![]);
+    assert_eq!(g.players[1].hand.len(), 1, "the Bolt stays in hand");
+}
+
+/// Greenwarden of Murasa: "you may exile it. If you do, return target card"
+/// — a Greenwarden already gone from the graveyard returns nothing
+/// (`may_cost`'s move-this arm).
+#[test]
+fn greenwarden_returns_only_if_exiled() {
+    let mut g = pod(2);
+    let warden = g.add_card_to_battlefield(0, catalog::greenwarden_of_murasa());
+    // Already exiled from the graveyard in response.
+    run_as(&mut g, warden, 0, &Effect::Exile { what: Selector::This });
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let dies = catalog::greenwarden_of_murasa().triggered_abilities[1].effect.clone();
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    run_targeted(&mut g, warden, 0, &dies, vec![crabomination::game::Target::Permanent(bear)]);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "no exile this resolution — no return");
+}
+
+/// Academy Wall: "This ability triggers only once each turn" — a declined
+/// loot still spends the turn's trigger.
+#[test]
+fn academy_wall_declined_loot_spends_the_turn() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::academy_wall());
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let b1 = g.add_card_to_hand(0, catalog::lightning_bolt());
+    let b2 = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    // Decline the first loot; a second trigger would take the next answer.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false), DecisionAnswer::Bool(true)]));
+    crabomination::game::cast_at(&mut g, b1, crabomination::game::Target::Player(1));
+    crabomination::game::cast_at(&mut g, b2, crabomination::game::Target::Player(1));
+    assert_eq!(g.players[0].library.len(), 4, "no second trigger, no draw");
+}
+
+/// Gev, Scaled Scorch: other creatures "enter with" the counters however
+/// they enter — a token too.
+#[test]
+fn gev_counts_tokens_entering() {
+    let mut g = pod(3);
+    let gev = g.add_card_to_battlefield(0, catalog::gev_scaled_scorch());
+    run_as(&mut g, gev, 0, &Effect::LoseLife { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE });
+    run_as(&mut g, gev, 0, &catalog::raise_the_alarm().effect);
+    let soldiers: Vec<_> = g.battlefield.iter().filter(|c| c.controller == 0 && c.id != gev).collect();
+    assert_eq!(soldiers.len(), 2);
+    assert!(soldiers.iter().all(|c| c.counter_count(CounterType::PlusOnePlusOne) == 2), "two opponents lost life");
+}
+
+/// Whirlwind Technique: "Target player draws two cards, then discards a card".
+#[test]
+fn whirlwind_technique_loots_the_target_player() {
+    let mut g = pod(2);
+    for _ in 0..3 {
+        g.add_card_to_library(1, catalog::island());
+    }
+    let spell = g.add_card_to_hand(0, catalog::whirlwind_technique());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(4);
+    crabomination::game::cast_at(&mut g, spell, crabomination::game::Target::Player(1));
+    assert_eq!(g.players[1].hand.len(), 1, "seat 1 drew two, discarded one");
+    assert_eq!(g.players[0].hand.len(), 0);
+}

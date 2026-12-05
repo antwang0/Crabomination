@@ -233,7 +233,8 @@ pub fn blaster_hulk() -> CardDefinition {
         self_cost_reduction_per: Some((Value::EnergySpentThisTurn(PlayerRef::You), 1)),
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
             energy(2),
-            Effect::PayEnergy {
+            // "then you may pay eight {E}".
+            Effect::MayDo { description: "Pay eight {E}?".into(), body: Box::new(Effect::PayEnergy {
                 amount: 8,
                 // CR 603.12 — "When you do": the eight targets are chosen
                 // after the energy is paid.
@@ -245,7 +246,7 @@ pub fn blaster_hulk() -> CardDefinition {
                         retaliate_to_source: false,
                     }),
                 }),
-            },
+            }) },
         ]))],
         ..creature("Blaster Hulk", cost(&[generic(6), r(), r()]), vec![CreatureType::Pirate], 8, 8)
     }

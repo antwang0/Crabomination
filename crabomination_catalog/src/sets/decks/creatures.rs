@@ -133,12 +133,15 @@ pub fn devourer_of_destiny() -> CardDefinition {
         toughness: 6,
         opening_hand: Some(OpeningHandEffect::RevealForDelayedTrigger {
             kind: DelayedTriggerKind::YourNextUpkeep,
-            body: Effect::LookTopKeepOneRestToGraveyard {
+            // "You MAY put one of those cards back on top … Exile the rest."
+            body: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+                who: crate::effect::PlayerRef::You,
                 count: Value::Const(4),
-                who: None,
-                exile_rest: true,
-                rest_bottom_random: false,
-            },
+                keep_on_top: true,
+                optional: true,
+                rest_to_exile: true,
+                ..Default::default()
+            })),
         }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),

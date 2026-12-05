@@ -977,6 +977,7 @@ pub fn expose_the_culprit() -> CardDefinition {
                     who: PlayerRef::You,
                     amount: Value::CountOf(Box::new(Selector::LastMoved)),
                     from_hand: false,
+                    under_you: false,
                 },
             ]),
         ],
@@ -1277,6 +1278,7 @@ pub fn etrata_deadly_fugitive() -> CardDefinition {
                 who: PlayerRef::TriggerEventPlayer,
                 amount: Value::ONE,
                 from_hand: false,
+                under_you: true,
             },
         }],
         ..legend(

@@ -454,11 +454,12 @@ pub fn koth_of_the_homestead() -> CardDefinition {
 pub fn fall_of_the_thran() -> CardDefinition {
     let regrow = || Effect::EachPlayerDoes {
         who: PlayerRef::EachPlayer,
-        body: Box::new(Effect::Move {
-            what: Selector::Take {
-                inner: Box::new(Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Land }),
-                count: Box::new(Value::Const(2)),
-            },
+        // Each player chooses their own two lands.
+        body: Box::new(Effect::MoveChosen {
+            from: Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Land },
+            filter: None,
+            count: Value::Const(2),
+            up_to: false,
             to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
         }),
     };

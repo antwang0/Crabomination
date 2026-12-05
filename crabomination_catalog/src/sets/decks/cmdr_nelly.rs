@@ -349,7 +349,7 @@ pub fn ransom_note() -> CardDefinition {
             mana_cost: cost(&[generic(2)]),
             sac_cost: true,
             effect: Effect::ChooseMode(vec![
-                Effect::Cloak { who: PlayerRef::You, amount: Value::ONE, from_hand: false },
+                Effect::Cloak { who: PlayerRef::You, amount: Value::ONE, from_hand: false, under_you: false },
                 Effect::Goad { what: target_filtered(R::Creature) },
                 draw(PlayerRef::You),
             ]),

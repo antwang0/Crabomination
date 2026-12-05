@@ -10260,6 +10260,11 @@ pub enum Effect {
         /// library (Vannifar, Evolved Enigma).
         #[serde(default)]
         from_hand: bool,
+        /// The resolving player cloaks `who`'s card under their own control
+        /// ("cloak the top card of that player's library" — Etrata); otherwise
+        /// `who` cloaks their own (Unexplained Absence).
+        #[serde(default)]
+        under_you: bool,
     },
 
     /// CR 701.58 — Become Anonymous: exile `what` and the top `count` face down,

@@ -7951,7 +7951,7 @@ pub fn capricious_hellraiser() -> CardDefinition {
 
 /// Blade of Shared Souls — {2}{U} For Mirrodin! Whenever it becomes attached
 /// to a creature, that creature may become a copy of another creature you
-/// control (kept while it stays on the battlefield).
+/// control, for as long as the Blade stays attached to it.
 pub fn blade_of_shared_souls() -> CardDefinition {
     CardDefinition {
         name: "Blade of Shared Souls",
@@ -7995,10 +7995,11 @@ pub fn blade_of_shared_souls() -> CardDefinition {
                             filter: SelectionRequirement::Creature
                                 .and(SelectionRequirement::ControlledByYou),
                         },
+                        // CR 611.2c — "for as long as this Equipment remains attached to it".
                         Effect::BecomeCopyOfFor {
                             what: Selector::TriggerSource,
                             source: Selector::ChosenPermanentOfSource,
-                            duration: Duration::Permanent,
+                            duration: Duration::WhileSourceAttached,
                             non_legendary: false,
                         },
                     ])),

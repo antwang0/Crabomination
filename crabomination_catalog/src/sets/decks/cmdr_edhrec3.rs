@@ -3978,7 +3978,8 @@ pub fn glen_elendra_guardian() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack.and(R::Noncreature)) },
                 Effect::Draw {
-                    who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                    // "Its controller draws a card."
+                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
                     amount: Value::ONE,
                 },
             ]),
