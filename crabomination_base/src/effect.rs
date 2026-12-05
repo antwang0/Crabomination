@@ -9206,6 +9206,10 @@ pub enum Effect {
     MayCopyThisSpell { who: PlayerRef, cost: ChainCopyCost },
     /// CR 702.18 — Autumn Willow: `player` ignores the source's shroud this turn.
     WaiveShroudForPlayerThisTurn { player: PlayerRef },
+    /// "Can't be the target of spells or abilities your opponents control this
+    /// turn" (Vines of Vastwood): the *resolving controller's* opponents, not
+    /// the permanent's — not hexproof (ruling). Cleared at cleanup.
+    UntargetableByYourOpponentsThisTurn { what: Selector },
     /// "Destroy each [filter] unless its controller pays `life` life" — one
     /// pay-or-die decision per permanent, asked of its controller (Giant
     /// Albatross). `no_regen` denies regeneration (CR 701.19).

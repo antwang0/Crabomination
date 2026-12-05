@@ -17087,6 +17087,9 @@ impl GameState {
         {
             return Err(GameError::TargetHasHexproof(*cid));
         }
+        if self.untargeted_by_opponents_of(*cid, caster) {
+            return Err(GameError::InvalidTarget);
+        }
         // Veilstone Amulet — the controller's creatures are out of their
         // opponents' reach for the turn (a rules change, so a creature that
         // enters later is covered too).
@@ -17352,6 +17355,16 @@ impl GameState {
         })
     }
 
+    /// Vines of Vastwood — `cid` can't be targeted by `caster` this turn when
+    /// `caster` is an opponent of a seat that resolved the grant.
+    fn untargeted_by_opponents_of(&self, cid: CardId, caster: usize) -> bool {
+        !self.untargetable_by_opponents_of.is_empty()
+            && self
+                .untargetable_by_opponents_of
+                .iter()
+                .any(|&(id, seat)| id == cid && seat != caster && !self.same_team(seat, caster))
+    }
+
     /// CR 608.2b — whether an ability's stored target has become
     /// untargetable by it: shroud (CR 702.18a), hexproof against an opponent
     /// (CR 702.11b) or protection from its source (CR 702.16b), for a
@@ -17387,6 +17400,9 @@ impl GameState {
             Target::Permanent(cid) => cid,
         };
         let Some(card) = self.battlefield_find(*cid) else { return false };
+        if self.untargeted_by_opponents_of(*cid, controller) {
+            return true;
+        }
         // The keywords `ability_target_has_protection` reads, plus the two
         // above: a board with none of them (nearly every one) skips the
         // layer read.

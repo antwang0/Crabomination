@@ -43647,6 +43647,17 @@ impl GameState {
             Effect::DestroyEachUnlessPaysLife { filter, life, no_regen } => self
                 .run_destroy_each_unless_pays_life(filter, *life, *no_regen, ctx, events, effect),
 
+            Effect::UntargetableByYourOpponentsThisTurn { what } => {
+                for e in self.resolve_selector(what, ctx) {
+                    if let EntityRef::Permanent(id) = e
+                        && !self.untargetable_by_opponents_of.contains(&(id, ctx.controller))
+                    {
+                        self.untargetable_by_opponents_of.push((id, ctx.controller));
+                    }
+                }
+                Ok(())
+            }
+
             Effect::WaiveShroudForPlayerThisTurn { player } => {
                 let Some(src) = ctx.source else { return Ok(()) };
                 if let Some(seat) = self.resolve_player(player, ctx)
