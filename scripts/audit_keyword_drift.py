@@ -142,6 +142,9 @@ FIELD_WORD = {
 # The card does not print the keyword; the engine's keyword is the closest
 # primitive to what it does print.
 ALLOWED = {
+    # "Beam me up {N}" (Star Trek) is flashback plus a bounce cost.
+    ("boarding_action", "flashback"),
+    ("federation_resupply", "flashback"),
     # "you may pay {N} any number of times" (Adversary cycle) is multikicker
     # in everything but name.
     ("intrepid_adversary", "kicker"),
@@ -405,6 +408,11 @@ def scan():
                     have.add(word)
                     if field not in FIELD_ONLY_MISSING:
                         strict.add(word)
+            # `alternative_cost: Some(blitz(..))` — the helper names the
+            # mechanic (Ardent Elementalist shipped a Blitz it doesn't print).
+            alt = re.search(r"^ {8}alternative_cost: Some\((?:[a-z_]+::)*([a-z_]+)\(", body, re.M)
+            if alt and alt.group(1).replace("_", "-") in ALT_FAMILY:
+                strict.add(alt.group(1).replace("_", "-"))
             for word in sorted(strict):
                 if word not in words and (m.group(1), word) not in ALLOWED:
                     invented.append((m.group(1), path.relative_to(ROOT), word))

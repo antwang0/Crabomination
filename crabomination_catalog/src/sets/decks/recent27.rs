@@ -513,12 +513,12 @@ pub fn sterling_supplier() -> CardDefinition {
 /// you control to its owner's hand.
 pub fn shrieking_drake() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(
-                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+        // Untargeted: "return a creature you control" is chosen on resolution.
+        triggered_abilities: vec![etb(crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
+            PlayerRef::You,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        ))],
         ..creature(
             "Shrieking Drake",
             cost(&[u()]),

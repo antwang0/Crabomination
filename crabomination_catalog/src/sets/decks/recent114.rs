@@ -485,16 +485,19 @@ pub fn calix_guided_by_fate() -> CardDefinition {
 
 // ── Batch 2: death-recursion, pillowfort, Auras ──────────────────────────────
 
-/// Angelic Renewal — {1}{W} Enchantment. Whenever a creature you control dies,
-/// you may sacrifice this enchantment; if you do, return that card to the
-/// battlefield.
+/// Angelic Renewal — {1}{W} Enchantment. Whenever a creature is put into your
+/// graveyard from the battlefield (one you own, whoever controlled it), you may
+/// sacrifice this enchantment; if you do, return that card to the battlefield.
 pub fn angelic_renewal() -> CardDefinition {
     CardDefinition {
         name: "Angelic Renewal",
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: SelectionRequirement::OwnedByYou,
+            }),
             effect: Effect::MayDo {
                 description: "Sacrifice Angelic Renewal to return the dead creature?".into(),
                 body: Box::new(Effect::Seq(vec![

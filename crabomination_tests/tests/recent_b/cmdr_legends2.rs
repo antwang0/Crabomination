@@ -582,7 +582,9 @@ fn tasha_pages_opposing_spells_and_casts_them() {
     activate_loyalty(&mut g, tasha, 0, Some(Target::Permanent(bolt)), None);
     let paged = g.exile.iter().find(|c| c.id == bolt).expect("Bolt exiled");
     assert_eq!(paged.counter_count(CounterType::Page), 1, "CR 400.7: the effect that moved it finds it");
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    // The −3's pick among paged cards (rulings pass: the controller's
+    // choice, not the priciest), then the cast's own "may".
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(0), DecisionAnswer::Bool(true)]));
     g.battlefield_find_mut(tasha).unwrap().add_counters(CounterType::Loyalty, 3);
     let hand = g.players[0].hand.len();
     let before = g.battlefield.len();

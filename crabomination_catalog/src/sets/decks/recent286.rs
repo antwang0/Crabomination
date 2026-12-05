@@ -214,7 +214,9 @@ pub fn hunters_talent() -> CardDefinition {
                     },
                 ]),
             },
-            TriggeredAbility {
+            // CR 603.4 — "if you control a creature with power 4 or
+            // greater" is rechecked on resolution.
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::StepBegins(TurnStep::End),
                     EventScope::ActivePlayer,
@@ -229,7 +231,7 @@ pub fn hunters_talent() -> CardDefinition {
                     who: Selector::Player(PlayerRef::You),
                     amount: Value::ONE,
                 },
-            },
+            }),
         ],
         activated_abilities: vec![
             level_up(&[generic(1), g()], 1),

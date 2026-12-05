@@ -170,7 +170,7 @@ pub fn lightning_berserker() -> CardDefinition {
 }
 
 /// Alesha, Who Smiles at Death — {2}{R} 3/2 Legendary Human Warrior with
-/// First strike. Dash {1}{R}. Whenever Alesha attacks, you may pay {W/B}{W/B};
+/// First strike. Whenever Alesha attacks, you may pay {W/B}{W/B};
 /// if you do, return target creature card with power 2 or less from your
 /// graveyard to the battlefield tapped and attacking (CR 508.3a).
 pub fn alesha_who_smiles_at_death() -> CardDefinition {
@@ -188,7 +188,6 @@ pub fn alesha_who_smiles_at_death() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::FirstStrike],
-        alternative_cost: Some(dash(cost(&[generic(1), r()]))),
         triggered_abilities: vec![on_attack(Effect::MayPay {
             description: "Return a power-2-or-less creature card, tapped and attacking".into(),
             mana_cost: ManaCost {

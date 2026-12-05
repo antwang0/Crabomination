@@ -140,7 +140,6 @@ pub fn waxen_shapethief() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Cycling(cost(&[generic(2)]))],
         enters_as_copy: Some(EntersAsCopy {
             filter: R::Creature.or(R::Artifact).and(R::ControlledByYou),
-            extra_creature_types: vec![CreatureType::Shapeshifter],
             ..Default::default()
         }),
         ..Default::default()

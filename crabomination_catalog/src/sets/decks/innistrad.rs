@@ -2199,8 +2199,10 @@ pub fn mulch() -> CardDefinition {
             count: Value::Const(4),
             rest_to_graveyard: true,
             pick_filter: Some(SelectionRequirement::Land),
-    ..Default::default()
-})),
+            // "all land cards" — every land of the four.
+            take: Some(Value::Const(4)),
+            ..Default::default()
+        })),
         ..Default::default()
     }
 }

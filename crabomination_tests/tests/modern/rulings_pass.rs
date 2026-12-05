@@ -2323,3 +2323,45 @@ fn azure_beastbinder_sizes_only_creatures() {
     g.resolve_effect(&fx, &ctx).expect("resolves");
     assert_eq!(g.computed_permanent(ring).unwrap().power, 3, "an uncrewed Vehicle keeps its printed 3/3");
 }
+
+// ── Rulings pass over seat ranks 5451-6250 (fortieth run) ───────────────────
+
+fn cast_main(g: &mut GameState, id: CardId) {
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast");
+}
+
+/// Mulch: "Put all land cards revealed this way into your hand" — every land
+/// of the four, not one.
+#[test]
+fn mulch_puts_every_revealed_land_into_hand() {
+    let mut g = main_phase();
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+        g.add_card_to_library(0, catalog::forest());
+    }
+    let mulch = g.add_card_to_hand(0, catalog::mulch());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    cast_main(&mut g, mulch);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.iter().filter(|c| c.definition.name == "Forest").count(), 2);
+    assert_eq!(g.players[0].graveyard.iter().filter(|c| c.definition.name == "Grizzly Bears").count(), 2);
+}
+
+/// Kaya's Wrath ruling: an indestructible creature you control isn't
+/// destroyed "this way" and gains you no life.
+#[test]
+fn kayas_wrath_counts_only_destroyed_creatures() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::darksteel_myr());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let wrath = g.add_card_to_hand(0, catalog::kayas_wrath());
+    g.players[0].mana_pool.add(Color::White, 2);
+    g.players[0].mana_pool.add(Color::Black, 2);
+    let life = g.players[0].life;
+    cast_main(&mut g, wrath);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life + 1, "one of yours destroyed; the Myr survived");
+}

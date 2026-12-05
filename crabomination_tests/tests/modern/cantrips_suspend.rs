@@ -200,20 +200,25 @@ fn blitz_grants_haste_then_sacrifices_with_death_draw() {
     assert_eq!(g.players[0].hand.len(), hand_before + 1, "death-draw drew a card");
 }
 
-/// Ardent Elementalist's ETB returns an instant or sorcery from a graveyard.
+/// Ardent Elementalist's ETB returns an instant or sorcery from your
+/// graveyard. Rulings pass (Scryfall oracle): it prints no Blitz — the
+/// alternative cast is refused.
 #[test]
-fn blitz_ardent_elementalist_etb_returns_instant() {
+fn ardent_elementalist_etb_returns_instant_and_has_no_blitz() {
     let mut g = two_player_game();
-    // Seed an instant in player 0's graveyard.
     let bolt = g.add_card_to_graveyard(0, catalog::shock());
     let id = g.add_card_to_hand(0, catalog::ardent_elementalist());
     g.players[0].mana_pool.add(Color::Red, 1);
-    g.players[0].mana_pool.add_colorless(1); // Blitz {1}{R}
-    blitz(&mut g, id);
-    assert!(
-        g.players[0].hand.iter().any(|c| c.id == bolt),
-        "instant returned from graveyard to hand"
-    );
+    g.players[0].mana_pool.add_colorless(3);
+    assert!(g.perform_action(GameAction::CastSpellAlternative {
+        card_id: id, pitch_card: None, target: None,
+        additional_targets: vec![], mode: None, x_value: None,
+    }).is_err(), "no Blitz");
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("hard cast");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == bolt), "instant returned from graveyard to hand");
 }
 
 // ── Tempo & utility spells ───────────────────────────────────────────────────

@@ -652,7 +652,7 @@ pub fn tenacious_underdog() -> CardDefinition {
 }
 
 /// Ardent Elementalist — {3}{R} 2/1 Human Shaman. ETB return target instant or
-/// sorcery card from a graveyard to its owner's hand. Blitz {1}{R}.
+/// sorcery card from your graveyard to your hand.
 pub fn ardent_elementalist() -> CardDefinition {
     use crate::effect::shortcut::target_filtered;
     CardDefinition {
@@ -677,7 +677,6 @@ pub fn ardent_elementalist() -> CardDefinition {
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
             },
         }],
-        alternative_cost: Some(crate::effect::shortcut::blitz(cost(&[generic(1), r()]))),
         ..Default::default()
     }
 }

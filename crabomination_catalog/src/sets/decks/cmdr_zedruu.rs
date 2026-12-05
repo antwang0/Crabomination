@@ -123,7 +123,8 @@ pub fn dominus_of_fealty() -> CardDefinition {
                 description: "Gain control of target permanent until end of turn?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::GainControl {
-                        what: target_filtered(R::Permanent.and(R::Not(Box::new(R::ControlledByYou)))),
+                        // "target permanent" — your own too (untap it, haste).
+                        what: target_filtered(R::Permanent),
                         to: None,
                         duration: Duration::EndOfTurn,
                     },

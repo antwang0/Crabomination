@@ -2463,6 +2463,19 @@ fn yenna_copies_an_enchantment() {
     assert_eq!(named(&g, "Efficient Construction"), 2);
 }
 
+/// Rulings pass: "doesn't have the same name as another permanent *you
+/// control*" — an opponent's copy doesn't make yours an illegal target.
+#[test]
+fn yenna_ignores_an_opponents_same_named_enchantment() {
+    let mut g = pod(2);
+    let yenna = ready(&mut g, 0, catalog::yenna_redtooth_regent());
+    let ench = ready(&mut g, 0, catalog::efficient_construction());
+    ready(&mut g, 1, catalog::efficient_construction());
+    flood(&mut g);
+    activate(&mut g, yenna, Some(Target::Permanent(ench)));
+    assert_eq!(named(&g, "Efficient Construction"), 3);
+}
+
 /// Forge Anew: returns an Equipment; the first equip of your turn is free and
 /// may happen at instant speed; the second pays its cost.
 #[test]
