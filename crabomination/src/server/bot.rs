@@ -36277,12 +36277,13 @@ mod stack_response_tests {
     }
 
     /// CR 601.2f — a commander with an alternative cost gets both casts as
-    /// candidates. Without the alt arm the bot could only ever pay Alesha's
-    /// printed {2}{R}, so a dash it could afford was unreachable.
+    /// candidates. Without the alt arm the bot could only ever pay the printed
+    /// cost, so a dash it could afford was unreachable (Ragavan's Dash {1}{R};
+    /// Alesha, the old subject, prints no Dash).
     #[test]
     fn commander_alt_cost_is_a_cast_candidate() {
         let mut g = two_player_game();
-        let cmd = g.seat_commanders(0, vec![catalog::alesha_who_smiles_at_death()])[0];
+        let cmd = g.seat_commanders(0, vec![catalog::ragavan_nimble_pilferer()])[0];
         g.priority.player_with_priority = 0;
         g.active_player_idx = 0;
         g.add_card_to_battlefield(0, catalog::mountain());
