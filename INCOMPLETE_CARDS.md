@@ -541,9 +541,9 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
-## Rulings pass over pod seat ranks 6651-7850 (2026-12-05, `modern_decks` forty-first)
+## Rulings pass over pod seat ranks 6651-8250 (2026-12-05, `modern_decks` forty-first)
 
-Twelve read-only agents, 1,200 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
+Sixteen read-only agents, 1,600 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
 
 | Card | Was | Printed |
 |---|---|---|
@@ -589,6 +589,15 @@ Twelve read-only agents, 1,200 cards (~1 real bug per 20). Tests in `modern::rul
 | Claws of Gix | couldn't sacrifice itself | any permanent |
 | Crystal Chimes | up to any number | all |
 | Soulcatchers' Aerie | Birds you controlled | Birds put into *your* graveyard |
+| Thijarian Witness | never fired (the dying attacker had left combat) | attacking / blocking alone looks back (CR 506.5, 603.10a) |
+| Winter Orb | no land ever untapped | current Oracle: while untapped, one land untaps |
+| Crashing Wave | any number tapped; stun counters targeted at cast (the newly tapped missed) | up to X; untargeted, after the taps |
+| Jolted Awake | energy paid automatically | may |
+| Banon, the Returners' Leader | paid {1} and drew with an empty hand | {1} + a discard is one cost |
+| Ajani Fells the Godsire II, Diviner of Mist | a target picked at trigger / the priciest spell | chosen on resolution |
+| Twisted Fealty (Wicked Role) | black; fired on any leave | colorless; on going to a graveyard |
+| Cunning Maneuver | investigated | creates a Clue (not investigating) |
+| Auspicious Starrix | misses milled | stay exiled |
 
 Residue (🟡): **Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen. **Battlefield
 Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
@@ -597,13 +606,18 @@ per player; no shuffle when it already left the graveyard. **Unable to Scream** 
 **Spellweaver Helix** — `ImprintFromGraveyard` takes the fullest graveyard's first two sorceries, no targets, no may.
 **Dollmaker's Shop** — once per declaration, not once per attacked player. **Flayer of the Hatebound** — hears
 graveyard *casts* and any graveyard; misses yours entering under another's control. **Reason // Believe** — a creature
-is always put onto the battlefield (the hand option is never offered). Cube-frozen (apply
+is always put onto the battlefield (the hand option is never offered). **Vraska the Unseen** +1 — destroys the last
+damager, and nothing once Vraska died (needs each damage event's source bound to its trigger). **Jailbreak** — the
+second return is the priciest, mandatory, and runs if the first never entered. **What Must Be Done** / **Denry
+Klin** — "enters with" counters added after entry. **Dauntless Dourbark** — a Forest Treefolk counts once.
+**Glaring Spotlight** — later creatures can be blocked. **Glen Elendra Guardian** — the owner draws (printed: the
+countered spell's controller). Cube-frozen (apply
 at the next retrain): **Embrace the Paradox** (`choose_one_then` over the hand's lands), **Phyrexian Revoker** (stops
 mana abilities too; abilities in hand), **Nowhere to Run** (prints no shroud; ward doesn't trigger — needs a static),
 **Overlord of the Balemurk** (`choose_one_then`), **Metamorphosis Fanatic** (up to one target), **Solemnity**
 (planeswalkers and battles still take counters), **Hellrider** (pings the player Hellrider attacks for every attacker:
 `Selector::AttackedByTriggerSource`), **Goblin Chainwhirler** (misses planeswalkers), **Kinsbaile Cavalier** (excludes
-itself from double strike).
+itself from double strike), **Ardent Plea** (`cascade(3)`, not 2).
 
 ## Rulings pass over pod seat ranks 6251-6650 (2026-12-05, `modern_decks` fortieth)
 
