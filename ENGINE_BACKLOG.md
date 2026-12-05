@@ -695,11 +695,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 — rulings band seat ranks 9451-10250 (`modern_decks` forty-second, second half)
-
-Eight read-only agents × 100; fixes land on this branch. Don't duplicate.
-
-## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-second) — rulings pass over seat ranks 8651-9450, four classes
+## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-second) — rulings passes over seat ranks 8651-10250, six classes
 
 Eight read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the
 fortieth/forty-first classes, in a scratch `brief.md`). Yield ~1 real bug per 22, flat. Card table: INCOMPLETE_CARDS
@@ -724,6 +720,11 @@ fortieth/forty-first classes, in a scratch `brief.md`). Yield ~1 real bug per 22
   rewritten: X {E}, pay any; headless and bot seats pick the cutoff that kills the most of theirs net of ours).
 - ✅ X-target ceilings raised to 8 under `CapTargetsAtX` (Rollercrusher Ride, Builder's Bane, Prismatic Boon, Mass
   Manipulation; Red Sun's Twilight gained the cap and copies only what was destroyed).
+- ✅ Band 9451-10250 (eight more agents): **Class: Punisher `otherwise` as `EachOpponent`** — `Effect::Punisher` runs
+  `otherwise` once per decliner, bound as `Triggerer`; three cards punished every opponent per decliner (census:
+  `otherwise` naming `EachOpponent`). **Class: "you may discard a card. If you do, draw"** as `MayDo{Discard; Draw}`
+  drew on an empty hand — 6 → `MayDiscard` (census: that literal shape; `MayDo{RemoveCounter{This}; …}` rows are
+  all gated but Sun Droplet). ~25 singles (INCOMPLETE_CARDS table).
 - OPEN: Calamity (one pick per repetition), Peace in Our Time (player-level "can't attack this turn"), Red Sun's
   Twilight token artifacts, Hoofprints' may; cube-frozen exact fixes: Brightglass Gearhulk, Knight of the Reliquary,
   Urza Chief Artificer, Restless Cottage, Opposition, Aether Figment (the frozen pile is now ~39 cards).

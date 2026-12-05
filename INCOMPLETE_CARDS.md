@@ -541,9 +541,9 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
-## Rulings pass over pod seat ranks 8651-9450 (2026-12-05, `modern_decks` forty-second)
+## Rulings pass over pod seat ranks 8651-10250 (2026-12-05, `modern_decks` forty-second)
 
-Eight read-only agents, 800 cards (~1 real bug per 22), plus three class censuses. Tests in
+Sixteen read-only agents, 1,600 cards (~1 real bug per 22), plus six class censuses. Tests in
 `modern::rulings_pass_b` (the 8651+ block) and beside each card. Fixed:
 
 | Card | Was | Printed |
@@ -575,6 +575,35 @@ Eight read-only agents, 800 cards (~1 real bug per 22), plus three class censuse
 | Wrath of the Skies | destroyed MV exactly X, nonland incl. planeswalkers, no energy | X {E}, pay any; artifacts/creatures/enchantments with MV ≤ paid |
 | Voldaren Bloodcaster | resolution-only check; nontoken Blood counted | intervening if (CR 603.4); Blood tokens |
 | Denry Klin, What Must Be Done, Aberrant Return + 15 kicker/"enters with" cards | counters added by an ETB trigger | CR 614.1c replacement (`as_enters_effect`, `EntryCounterRider`) |
+
+| Perforating Artist, Osseous Sticktwister, Polygraph Orb | every opponent punished once per decliner | only the opponent who didn't pay (`Punisher` binds `Triggerer`) |
+| Ashling Rekindled, Reckless Racer, Loot, Iceman and Firestar, Ragged Short Spear, Quicksmith Genius | drew on an empty hand | "If you do" (`MayDiscard`) |
+| Bladewing's Thrall | only your Dragons | any Dragon entering |
+| Combustion Technique | died normally | exiled if it would die this turn |
+| Chocobo Kick | the spell dealt the damage | your creature does (lifelink, deathtouch) |
+| Defiant Salvager | couldn't sacrifice itself | it may |
+| Elrond of the White Council | aid counters before the steals | fellowship first, then counters |
+| Get Out | permanents you control | permanents you own |
+| Essence Reliquary | the Auras fell to the graveyard | your Auras on it return too |
+| Flamekin Harbinger | mandatory search | may |
+| Gaea's Blessing | cards from several graveyards | one graveyard |
+| Jace, Vryn's Prodigy emblem | each opponent milled | target opponent |
+| Jiang Yanggu, Alone | alone in the whole combat | alone at that player |
+| Recommission | a counter on a noncreature artifact | creatures only, as it enters |
+| Saradoc, Master of Buckland | itself only at power ≤ 2 | itself at any power |
+| Runo Stromkirk | forced reveal | may reveal |
+| Sage of Hours | removed every counter kind | +1/+1 counters only |
+| Squirming Emergence | any graveyard | your graveyard |
+| Sun Droplet | life with no counter | "if you do" |
+| Summon: G.F. Cerberus | spent by any spell | waits for an instant or sorcery |
+| Sokka, Lateral Strategist | attackers this turn | attackers this combat |
+| Stiltzkin, Moogle Merchant | drew even if the gift failed | "if they do" |
+| Succumb to the Cold | zero targets | one or two |
+| Living Hive | Insects equal to its power | equal to the damage dealt |
+| Lord of the Void | first creature in exile order | your pick |
+| Make Your Own Luck | a fourth card to hand after the exile | the rest of the three |
+
+OPEN (9451-10250): **Mogg Assassin** (the opponent's slot-1 pick), **Phantom Blade** (your own creatures excluded), **Spirit of Resilience** (may + pick among the batch), **Sovereigns of Lost Alara** (any Aura, not one that could enchant), **Dorothea's Retribution** (the Aura's controller gets the token), **Animal Friend** (by-name self exclusion), **Kemba** (required Equipment target), **Life's Finale** (the opponent picks), **Lorehold Command** (life to you, not a target player), **"Lifetime" Pass Holder** (graveyard return missing), **Mask of Riddles** (the host's controller draws), **Deepway Navigator** (gone Merfolk stop counting). Cube-frozen: **Liliana, the Last Hope** −2 (`choose_one_then`), **Bottomless Pool // Locker Room** (invented once per turn).
 
 OPEN: **Calamity, Galloping Inferno** — copies the first saddler both times (needs a pick per repetition).
 **Peace in Our Time** — "they can't attack this turn" binds the creatures at resolution, not the player.
