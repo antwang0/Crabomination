@@ -117,6 +117,7 @@ pub fn coral_reef() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[u()]),
+                tap_other_may_be_source: true,
                 tap_other_filter: Some(R::Creature.and(R::HasColor(Color::Blue))),
                 remove_counter_cost: Some((CounterType::Polyp, 1)),
                 effect: Effect::AddCounter {

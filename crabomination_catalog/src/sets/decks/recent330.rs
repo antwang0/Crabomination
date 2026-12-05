@@ -673,6 +673,7 @@ pub fn relic_of_legends() -> CardDefinition {
         activated_abilities: vec![
             tap_for_any_color(),
             crate::card::ActivatedAbility {
+                tap_other_may_be_source: true,
                 tap_other_filter: Some(
                     R::Creature
                         .and(R::HasSupertype(Supertype::Legendary))

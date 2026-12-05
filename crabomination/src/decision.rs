@@ -111,6 +111,9 @@ pub enum AmountKind {
     /// (Territorial Aetherkite) — `max` sweeps the chooser's own board too,
     /// so the amount that kills the most of theirs and the least of ours.
     SweepDamage,
+    /// "Pay any amount of {E}; destroy each … with mana value ≤ that" (Wrath
+    /// of the Skies): the cutoff that kills the most of theirs, least of ours.
+    SweepManaValue,
     /// "As this enters, choose a number" keyed to what opponents cast
     /// (Sanctum Prelate, Talion): not more-is-better, so a headless seat
     /// answers 0 and the engine's own pick (the opponents' most common

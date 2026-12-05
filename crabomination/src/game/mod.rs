@@ -25541,16 +25541,27 @@ impl GameState {
                 .delayed_triggers
                 .iter()
                 .filter(|dt| {
-                    matches!(dt.kind, DelayedKind::CreatureAttacksYouUntilYourNextTurn)
+                    matches!(
+                        dt.kind,
+                        DelayedKind::CreatureAttacksYouUntilYourNextTurn
+                            | DelayedKind::OpponentCreatureAttacksUntilYourNextTurn
+                    )
                 })
                 .cloned()
                 .collect();
             for dt in watchers {
+                let any_defender = matches!(dt.kind, DelayedKind::OpponentCreatureAttacksUntilYourNextTurn);
                 for &atk_id in &attackers {
-                    let defender = self
-                        .attack_for(atk_id)
-                        .and_then(|a| self.defender_for(a.target));
-                    if defender == Some(dt.controller) {
+                    let hit = if any_defender {
+                        self.battlefield_find(atk_id)
+                            .is_some_and(|c| c.controller != dt.controller)
+                    } else {
+                        let defender = self
+                            .attack_for(atk_id)
+                            .and_then(|a| self.defender_for(a.target));
+                        defender == Some(dt.controller)
+                    };
+                    if hit {
                         self.push_stack(
                             TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                                 .trigger_source(Some(

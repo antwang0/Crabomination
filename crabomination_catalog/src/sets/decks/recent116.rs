@@ -7,7 +7,6 @@ use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
     Predicate, SelectionRequirement, Subtypes, TokenDefinition, TriggeredAbility,
 };
-use crate::effect::shortcut::etb;
 use crate::effect::{Effect, PlayerRef, Selector, Value};
 use crate::game::TurnStep;
 use crate::mana::{Color, cost, g, generic, r};
@@ -30,7 +29,7 @@ pub fn untamed_kavu() -> CardDefinition {
             Keyword::Trample,
             Keyword::Kicker(cost(&[generic(3)])),
         ],
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -38,7 +37,7 @@ pub fn untamed_kavu() -> CardDefinition {
                 amount: Value::Const(3),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

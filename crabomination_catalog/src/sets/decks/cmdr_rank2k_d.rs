@@ -465,8 +465,7 @@ pub fn return_of_the_mole_man() -> CardDefinition {
 pub fn shatterskull_charger() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Haste, Keyword::Kicker(cost(&[generic(2)]))],
-        triggered_abilities: vec![
-            etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::SpellWasKicked,
                 then: Box::new(Effect::AddCounter {
                     what: Selector::This,
@@ -475,6 +474,7 @@ pub fn shatterskull_charger() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::YourControl).with_filter(
                     Predicate::Not(Box::new(Predicate::SourceHasCountersAtLeast {

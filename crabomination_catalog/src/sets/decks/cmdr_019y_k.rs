@@ -208,7 +208,7 @@ pub fn aerial_guide() -> CardDefinition {
 pub fn viashino_branchrider() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste, Keyword::Kicker(cost(&[generic(2), g()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -216,7 +216,7 @@ pub fn viashino_branchrider() -> CardDefinition {
                 amount: Value::Const(2),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             effect: Effect::PumpPT {

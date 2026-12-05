@@ -363,6 +363,7 @@ pub fn seton_krosan_protector() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::HasCreatureType(CreatureType::Druid))),
             effect: Effect::AddMana {
                 who: PlayerRef::You,

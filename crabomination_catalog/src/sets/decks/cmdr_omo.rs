@@ -453,6 +453,7 @@ pub fn sage_of_the_maze() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                tap_other_may_be_source: true,
                 tap_other_filter: Some(R::HasLandType(LandType::Gate)),
                 effect: Effect::Untap { what: Selector::This, up_to: None },
                 ..Default::default()

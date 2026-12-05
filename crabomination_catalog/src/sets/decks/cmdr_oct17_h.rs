@@ -639,15 +639,16 @@ pub fn unwilling_recruit() -> CardDefinition {
 /// your opponents control until end of turn, untap them; they gain haste.
 pub fn broadcast_takeover() -> CardDefinition {
     let theirs = || Selector::EachPermanent(R::Artifact.and(R::ControlledByOpponent));
-    let stolen = || Selector::EachPermanent(R::Artifact.and(R::ControlledByYou));
+    // Untap and haste only the taken artifacts, never your own (done before
+    // the steal, while `theirs` still names them).
     spell(
         "Broadcast Takeover",
         cost(&[generic(2), r(), r(), r()]),
         CardType::Sorcery,
         Effect::Seq(vec![
+            Effect::Untap { what: theirs(), up_to: None },
+            grant(theirs(), Keyword::Haste),
             Effect::GainControl { what: theirs(), to: Some(PlayerRef::You), duration: Duration::EndOfTurn },
-            Effect::Untap { what: stolen(), up_to: None },
-            grant(stolen(), Keyword::Haste),
         ]),
     )
 }

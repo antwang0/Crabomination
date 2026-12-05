@@ -541,6 +541,50 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 8651-9450 (2026-12-05, `modern_decks` forty-second)
+
+Eight read-only agents, 800 cards (~1 real bug per 22), plus three class censuses. Tests in
+`modern::rulings_pass_b` (the 8651+ block) and beside each card. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Avalanche of Sector 7 | mana abilities never pinged | any ability of an opponent's artifact, mana ones included |
+| Avatar of Fury, Tectonic Edge, Defense of the Heart | lands/creatures summed over every opponent | one opponent controls N or more (`AnOpponentControlsAtLeast`) |
+| Azula On the Hunt + 10 (Fae Offering, Fire Nation Raider, Callous Inspector, June, Fire Nation Warship, Air Nomad Legacy, True Ancestry, Tolls of War, Sold Out, Lost Days) | investigated | "create a Clue token" isn't investigating (`shortcut::create_clue`) |
+| Broadcast Takeover | untapped and hasted every artifact you control | only the stolen ones |
+| Chainer, Dementia Master | kept its colors | black (only) |
+| Chance-Met Elves | heard surveil | scry only |
+| General Kudro, Kingpin's Enforcers | couldn't sacrifice themselves | "Sacrifice a/two …" may include the source |
+| Gemstone Mine | ETB counters; counter removed in the effect | enters with three; removing one is a cost |
+| Harald, King of Skemfar | Elf/Warrior only, forced | Elf, Warrior or Tyvar, may |
+| Kheru Goldkeeper | once per turn | once per batch |
+| Jace, Architect of Thought | +1 only on attacks at you; −8 each player searched their own library | any attacking creature an opponent controls; you search each library |
+| Lobelia, Defender of Bag End | the priciest exiled card | your pick |
+| Liliana, Heretical Healer | a Zombie per trigger | "if you do" — one flip, one Zombie |
+| Famished Worldsire | lands untapped, no shuffle | tapped, then shuffle |
+| Find // Finality | first creature in zone order | your pick |
+| Price of Glory | any permanent tapped for mana | lands |
+| 70,000 Light-Years from Home | the basic went to the caster's hand | its searcher's |
+| Shirei, Shizo's Caretaker | creatures you controlled | cards put into your graveyard (owner) |
+| Reprobation | kept its types | a Coward creature only |
+| Quest for the Holy Relic, Sidequest: Play Blitzball | attached to your biggest creature | your pick on resolution |
+| Red Sun's Twilight | five targets at any X; copied indestructible survivors | up to X; copies of the destroyed |
+| The Rollercrusher Ride, Builder's Bane, Prismatic Boon, Mass Manipulation | X targets capped at 5 / 6 | 8 (the engine's slot ceiling) |
+| Patron Wizard + 24 "Tap an untapped X you control" | the source could never pay | it may (`tap_other_may_be_source`, CR 302.6) |
+| Meltstrider Eulogist | not its own death | itself included |
+| Wrath of the Skies | destroyed MV exactly X, nonland incl. planeswalkers, no energy | X {E}, pay any; artifacts/creatures/enchantments with MV ≤ paid |
+| Voldaren Bloodcaster | resolution-only check; nontoken Blood counted | intervening if (CR 603.4); Blood tokens |
+| Denry Klin, What Must Be Done, Aberrant Return + 15 kicker/"enters with" cards | counters added by an ETB trigger | CR 614.1c replacement (`as_enters_effect`, `EntryCounterRider`) |
+
+OPEN: **Calamity, Galloping Inferno** — copies the first saddler both times (needs a pick per repetition).
+**Peace in Our Time** — "they can't attack this turn" binds the creatures at resolution, not the player.
+**Hoofprints of the Stag** — the counter is mandatory (always upside). **Red Sun's Twilight** — a destroyed artifact
+token isn't copied (the gate reads the graveyard). **Dralnu's Pet** (unseated) — kicked counters still an ETB trigger
+(its X reads the discard, gone by entry). Cube-frozen with exact fixes: **Brightglass Gearhulk** (`ManaValueAtMost(1)`),
+**Knight of the Reliquary** (`BasePlusLandsInControllerGraveyard`), **Urza, Chief Artificer** (affinity
+`ControlledByYou`), **Restless Cottage** (`InGraveyard` target), **Opposition** (`tap_other_may_be_source`),
+**Aether Figment** (kicked counters as `as_enters_effect`).
+
 ## Rulings pass over pod seat ranks 6651-8650 (2026-12-05, `modern_decks` forty-first)
 
 Twenty read-only agents, 2,000 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
@@ -618,8 +662,7 @@ per player; no shuffle when it already left the graveyard. **Unable to Scream** 
 graveyard *casts* and any graveyard; misses yours entering under another's control. **Reason // Believe** — a creature
 is always put onto the battlefield (the hand option is never offered). **Vraska the Unseen** +1 — destroys the last
 damager, and nothing once Vraska died (needs each damage event's source bound to its trigger). **Jailbreak** — the
-second return is the priciest, mandatory, and runs if the first never entered. **What Must Be Done** / **Denry
-Klin** — "enters with" counters added after entry. **Dauntless Dourbark** — a Forest Treefolk counts once.
+second return is the priciest, mandatory, and runs if the first never entered. **Dauntless Dourbark** — a Forest Treefolk counts once.
 **Glaring Spotlight** — later creatures can be blocked. **Glen Elendra Guardian** — the owner draws (printed: the
 countered spell's controller). **Willbender** — can't target abilities. **Venser, the Sojourner** −1 — a snapshot
 keyword grant, not a turn rule. **Nissa, Sage Animist** −7 — untargeted, first six lands (two different sets).

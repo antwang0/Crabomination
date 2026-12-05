@@ -73,15 +73,19 @@ pub fn famished_worldsire() -> CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::Mana(cost(&[generic(3)])))],
         as_enters_effect: Some(crate::effect::shortcut::devour_filter(3, R::Land)),
         triggered_abilities: vec![
-            etb(Effect::LookPickToHand(Box::new(LookPick {
-                who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::This)),
-                pick_filter: Some(R::Land),
-                take: Some(Value::PowerOf(Box::new(Selector::This))),
-                to_battlefield: true,
-                optional: true,
-    ..Default::default()
-}))),
+            // "onto the battlefield tapped, then shuffle".
+            etb(Effect::Seq(vec![
+                Effect::LookPickToHand(Box::new(LookPick {
+                    who: PlayerRef::You,
+                    count: Value::PowerOf(Box::new(Selector::This)),
+                    pick_filter: Some(R::Land),
+                    take: Some(Value::PowerOf(Box::new(Selector::This))),
+                    picked_lands_to_battlefield: true,
+                    optional: true,
+                    ..Default::default()
+                })),
+                Effect::ShuffleLibrary { who: PlayerRef::You },
+            ])),
         ],
         ..Default::default()
     }

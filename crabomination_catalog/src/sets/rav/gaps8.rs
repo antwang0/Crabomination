@@ -539,6 +539,7 @@ pub fn glare_of_subdual() -> CardDefinition {
         cost: cost(&[generic(2), g(), w()]),
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             effect: Effect::Tap {
                 what: target_filtered(R::Artifact.or(R::Creature)),

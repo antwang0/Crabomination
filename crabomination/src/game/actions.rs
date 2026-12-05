@@ -24206,14 +24206,23 @@ impl GameState {
             };
             let host = self.battlefield_find(card_id).and_then(|c| c.attached_to);
             let needs_host_of_source = crate::game::requirement_mentions_host_of_source(filter);
-            let candidates: Vec<CardId> = self
-                .battlefield
-                .iter()
-                .filter(|c| c.id != card_id && c.controller == p && !c.tapped)
-                .filter(|c| !needs_host_of_source || host == Some(c.id))
-                .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
-                .map(|c| c.id)
-                .collect();
+            let collect = |with_source: bool| -> Vec<CardId> {
+                self.battlefield
+                    .iter()
+                    .filter(|c| (with_source || c.id != card_id) && c.controller == p && !c.tapped)
+                    .filter(|c| !needs_host_of_source || host == Some(c.id))
+                    .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
+                    .map(|c| c.id)
+                    .collect()
+            };
+            let mut candidates = collect(false);
+            // The source pays only when it may and nothing else can — or when
+            // a hand-paying seat picks it among the rest.
+            if ability.tap_other_may_be_source
+                && (candidates.is_empty() || self.players[p].manual_mana || chosen_tap_other == Some(card_id))
+            {
+                candidates = collect(true);
+            }
             if candidates.is_empty() {
                 return Err(GameError::SelectionRequirementViolated);
             }

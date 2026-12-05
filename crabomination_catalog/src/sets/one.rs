@@ -6870,20 +6870,27 @@ pub fn blue_suns_twilight() -> CardDefinition {
     }
 }
 
-/// Red Sun's Twilight — {X}{R}{R}. Destroy up to five target artifacts (the
-/// printed cap is X); X≥5 leaves hasty copies, exiled at the next end step.
+/// Red Sun's Twilight — {X}{R}{R}. Destroy up to X target artifacts; X≥5
+/// leaves a hasty copy of each one destroyed, exiled at the next end step.
 pub fn red_suns_twilight() -> CardDefinition {
     CardDefinition {
         name: "Red Sun's Twilight",
         cost: cost(&[crate::mana::x(), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ApplyToTargets {
-            max_targets: 5,
+        effect: Effect::CapTargetsAtX { body: Box::new(Effect::ApplyToTargets {
+            max_targets: 8,
             min_targets: 0,
             filter: SelectionRequirement::Artifact,
             effect: Box::new(Effect::Seq(vec![
+                Effect::Destroy {
+                    what: Selector::Target(0),
+                },
                 Effect::If {
-                    cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
+                    cond: Predicate::All(vec![
+                        Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
+                        // "for each artifact destroyed this way".
+                        Predicate::EntityMatches { what: Selector::Target(0), filter: SelectionRequirement::InGraveyard },
+                    ]),
                     then: Box::new(Effect::Seq(vec![
                         Effect::CreateTokenCopyOf {
                             who: PlayerRef::You,
@@ -6905,11 +6912,8 @@ pub fn red_suns_twilight() -> CardDefinition {
                     ])),
                     else_: Box::new(Effect::Noop),
                 },
-                Effect::Destroy {
-                    what: Selector::Target(0),
-                },
             ])),
-        },
+        }) },
         ..Default::default()
     }
 }

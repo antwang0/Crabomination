@@ -115,10 +115,7 @@ pub fn tectonic_edge() -> CardDefinition {
                 tap_cost: true,
                 mana_cost: cost(&[generic(1)]),
                 sac_cost: true,
-                condition: Some(Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(R::Land.and(R::ControlledByOpponent)),
-                    n: Value::Const(4),
-                }),
+                condition: Some(Predicate::AnOpponentControlsAtLeast { filter: R::Land, n: 4 }),
                 effect: Effect::Destroy {
                     what: target_filtered(R::Land.and(R::IsBasicLand.negate())),
                 },

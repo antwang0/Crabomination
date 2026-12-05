@@ -840,7 +840,8 @@ pub fn kheru_goldkeeper() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec {
                 filter: Some(Predicate::IsTurnOf(PlayerRef::You)),
-                once_per_turn: true,
+                // "one or more cards leave": once per batch, no per-turn cap.
+                once_per_batch: true,
                 ..EventSpec::new(EventKind::CardLeftGraveyard, EventScope::YourControl)
             },
             effect: Effect::CreateToken {

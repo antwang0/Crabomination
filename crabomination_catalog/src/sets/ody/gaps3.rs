@@ -107,6 +107,7 @@ pub fn hallowed_healer() -> CardDefinition {
 pub fn master_apothecary() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::HasCreatureType(CreatureType::Cleric))),
             effect: Effect::PreventNextDamage { target: target_any(), amount: Value::Const(2) },
             ..Default::default()
@@ -308,6 +309,7 @@ pub fn aboshan_cephalid_emperor() -> CardDefinition {
         supertypes: vec![Supertype::Legendary],
         activated_abilities: vec![
             ActivatedAbility {
+                tap_other_may_be_source: true,
                 tap_other_filter: Some(
                     R::Creature.and(R::HasCreatureType(CreatureType::Octopus)),
                 ),
@@ -338,7 +340,9 @@ pub fn aboshan_cephalid_emperor() -> CardDefinition {
 pub fn patron_wizard() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            // "Tap an untapped Wizard you control" — itself included (ruling).
             tap_other_filter: Some(R::Creature.and(R::HasCreatureType(CreatureType::Wizard))),
+            tap_other_may_be_source: true,
             effect: Effect::CounterUnless {
                 what: Selector::Target(0),
                 cost: crate::card::WardCost::Mana(cost(&[generic(1)])),

@@ -1193,9 +1193,10 @@ mod recent127 {
             g.add_card_to_battlefield(0, catalog::bristling_backwoods());
         }
         // The painlands enter untapped here (no ETB fired), so all five count.
+        // CR 614.1c — an "enters with" replacement (`as_enters_effect`).
         let d = g.add_card_to_battlefield(0, catalog::dust_animus());
-        g.fire_self_etb_triggers(d, 0);
-        drain_stack(&mut g);
+        let effect = catalog::dust_animus().as_enters_effect.unwrap();
+        g.resolve_effect(&effect, &crabomination::game::effects::EffectContext::for_ability(d, 0, None)).unwrap();
         let cp = g.computed_permanent(d).unwrap();
         assert_eq!(cp.power, 4, "2/3 + two +1/+1 = 4/5");
         assert!(cp.keywords().contains(&crabomination::card::Keyword::Lifelink), "and a lifelink counter");

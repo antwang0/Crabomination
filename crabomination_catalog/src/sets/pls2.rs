@@ -636,7 +636,7 @@ pub fn phyrexian_scuta() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(ManaCost::default())],
         kicker_action_cost: Some(AdditionalCastCost::PayLife { amount: 3 }),
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -644,7 +644,7 @@ pub fn phyrexian_scuta() -> CardDefinition {
                 amount: Value::Const(2),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..creature(
             "Phyrexian Scuta",
             cost(&[generic(3), b()]),
