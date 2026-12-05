@@ -695,9 +695,47 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 — rulings bands seat ranks 6651-8250 (`modern_decks` forty-first)
+## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-first) — rulings passes over seat ranks 6651-8250, three engine fixes
 
-Four read-only agents × 100 (`scripts/seat_rank.py 6651 7050`); fixes land on this branch. Don't duplicate.
+Sixteen read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the
+fortieth's classes; the last eight also asked for seat scope, "if you do" after a failed step, owner-vs-controller
+graveyards, invented once-per-turn caps, "enters with" as a trigger, and the damage source). Yield ~1 real bug per 20,
+flat. Card table: INCOMPLETE_CARDS "ranks 6651-8250"; tests in `modern::rulings_pass_b` and beside each card.
+- ✅ **Cast triggers read a spell's mana value with X counted** (CR 202.3e; Bounteous Kirin's ruling): the
+  battlefield cast-trigger path, the next-spell delayed watcher and `event_amount_for`'s SpellCast arm read the printed
+  cost. ⚠ The `YourNextSpellCastThisTurn` block (`fire_spell_cast_triggers`, `cast_mv` via `find_card_anywhere`) still
+  reads `cost.cmc()` without X — no X-reading user today.
+- ✅ **Attacking / blocking alone looks back** (CR 506.5, 603.10a): both evaluators count `left_while_attacking` /
+  `left_while_blocking`; Thijarian Witness never fired.
+- ✅ Primitives: `Effect::UntargetableByYourOpponentsThisTurn` (Vines of Vastwood: the caster's opponents, not hexproof;
+  a cold `(permanent, seat)` registry cleared at cleanup, both target-legality walkers; counted friendly by the
+  auto-targeter) and `Effect::JoinCombatAttackingPlayer` (Mardu Siegebreaker: one copy attacking each opponent).
+- ✅ The fortieth's residue: Kaervek (exile up to one, pay the copy, life only if cast), Pattern of Rebirth, Sigil of
+  Sleep, Skyknight Squire. The "if you cast it" class after `CastWithoutPayingImmediate` was Kaervek alone (census:
+  Conduit of Worlds gates on spells-cast; the rest are intervening "if you cast it" ETBs).
+- OPEN (each filed in INCOMPLETE_CARDS): Mechtitan Core's four, Battlefield Improvisation's Equipment pick, Yidaro's
+  per-seat cycle count, Unable to Scream, Shifting Grift's two-target Spree modes, Spellweaver Helix
+  (`ImprintFromGraveyard` auto-picks), Dollmaker's Shop per defender, Flayer of the Hatebound, Reason // Believe,
+  Vraska the Unseen's damager binding, Jailbreak, What Must Be Done / Denry Klin (enters-with as a trigger), Dauntless
+  Dourbark, Glaring Spotlight, Glen Elendra Guardian, Protector of the Wastes, Armory Automaton. Cube-frozen with exact
+  fixes: Embrace the Paradox, Phyrexian Revoker, Nowhere to Run, Overlord of the Balemurk, Metamorphosis Fanatic,
+  Solemnity, Hellrider, Goblin Chainwhirler, Kinsbaile Cavalier, Ardent Plea — the frozen pile is now ~33 cards.
+- ⚠ Agent false positives this run: Grazing Gladehart (`landfall` *is* `LandPlayed`, which hears every land entering),
+  Djeru and Hazoret (the grant is cast through `CastFromZoneWithoutPaying`, already free). Read the engine before
+  trusting a "this variant does X" claim.
+
+## The Commander NEXT's lines as `modern_decks` (forty-first run) found them (moved verbatim, 2026-12-05)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; merge/rebase, never force; `cargo check -p crabomination_catalog` after each. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py`, run `cr_903_5a_target_decks_are_legal_commander_decks`. `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a band / residual in ENGINE_BACKLOG (and push the claim) before writing it** — the thirty-ninth's closing session re-fixed two of the fortieth's tests in parallel.
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit `.rs` while a build compiles.** `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `--no-fail-fast -E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~19 min). Card changes: `--bench --decks fixed|cube|sos|sealed --games 200 --seed 30710` against 499,010 / 747,536 / 463,898 / 1,066,392. Release `bot_ladder` ~11 min. Fresh container: nextest + mold (CLAUDE.md), cold test build ~6 min.
+3. **State (2026-12-05, `modern_decks` fortieth): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅. This run: rulings passes over seat ranks 5451-6650 (twelve agents, ~1 bug / 20) → ~55 card fixes; "random order" class (14 cards; `audit_bottom_random` skipped helper-named cards); `ChooseMode`'s auto picker skips an empty `choose_one_then` mode; `audit_keyword_drift --invented` reads `alternative_cost` and activated keyword helpers (4 invented keywords: Ardent Elementalist, Alesha, Mist Dancer, Fledgling Mawcor); MV-gated exile-until-nonland casts during resolution. Detail: ENGINE_BACKLOG `modern_decks` fortieth; tables INCOMPLETE_CARDS "ranks 5451-6250" / "6251-6650".
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); driver: a scratch `sweep.sh` looping seats 2..8 (`--threads 2`, `ulimit -v 8000000`). `CRAB_POD_CONCEDE=20` fuzzes CR 800.4 leaves. A failure prints `--pod-decks .. --first I --games 1`; `CRAB_POD_TRACE=0` names the stack tops.
+5. **Gates (fortieth, tip `43cb88033`):** `--bench` 193,642 byte-identical, determinism ok; fixed / cube / sos / sealed at seed 30710 identical (499,010 / 747,536 / 463,898 / 1,066,392); pods 30840 + 30850 (mid-run) and 30870 (tip) × 2..8 × 1,000 + 30860 / 30880 concede × 500: 0 panics, 0 stalls, tip 1 undecided of 10,500 (a draw); suite 30,194 / 0 / 14 strict; workspace clippy 0 (71 min). **Next seed 30890.**
+6. 💡 **The rulings pass is flat (~1 bug / 17-28 cards) out to rank 6650** — next band **6651+** (`scripts/seat_rank.py 6651 7050`; claim first). The brief is ENGINE_BACKLOG thirty-second's text block + the thirty-ninth's classes + "an alternative cost / keyword the card doesn't print", "up to one target" as required.
+7. 💡 **Cheap class leads:** `scripts/audit_intervening_if.py` (~30 state-condition rows, all unseated: wrap with `shortcut::intervening_if`); other `audit_*.py` scripts may share `audit_bottom_random`'s blind spot (a literal `name:` lookup skips helper-named cards) — grep them for `name:\s*"`; an "if you cast it" guard after `CastWithoutPayingImmediate` would fix Kaervek and kin.
+8. 💡 **The frozen-pool pile is ~23 cards with exact fixes** (ENGINE_BACKLOG thirty-ninth + fortieth OPEN; INCOMPLETE_CARDS cube-frozen rows). At the next net retrain, land them in one commit.
+9. 📐 **Shapes to reuse:** "plays a land" = `LandPlayed` + `shortcut::land_was_played()`; a printed choice = `choose_one_then(.., chosen_one())` — never `one_of` / `best_of`; "you may cast it … if you don't, put it into your hand" = `CastWithoutPayingImmediate` then `If { InExile } → Move hand`; a `TriggerSource` intervening if is rechecked by a hand-written `Effect::If` (`recheck_filter` refuses it).
+10. **Residue left (each small, filed):** Kaervek, Pattern of Rebirth, Sigil of Sleep, Protector of the Wastes, Armory Automaton, Lost Jitte, Dennick; Gilded Drake's fizzle-immunity, Mister Hyde's counter pick, Botanical Brawler's per-permanent tally, Fire Covenant's 8-target cap; Satoru, Transmute Artifact, Muxus, Snort, Orvar, Reckless Crew, Hammer of Purphoros, Sorin LoI −6, Reach the Horizon, Inquisitive Glimmer, Historian's Boon, Lair of the Hydra X ≥ 1, Skyknight Squire, Dragon's Fire; older: rad-counter event, Mycosynth reads, Mindbreak Trap past 8 targets; leads: name-override layer, Exchange of Words layer 3, no-progress locks.
 
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` fortieth) — rulings passes over seat ranks 5451-6650, three classes
 
