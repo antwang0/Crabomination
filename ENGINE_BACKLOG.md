@@ -745,10 +745,14 @@ alphabetical (23,265 idents). Sixteen read-only agents, 100 cards each; card tab
   Muxus's "all", Snort's empty-hand opt-in, Shrieking Drake's untargeted bounce, Orvar's pick, Sorin Lord of
   Innistrad's −6 iteration, Reach the Horizon's distinct names, Inquisitive Glimmer's unlock discount, Historian's
   Boon's trigger timing, Lair of the Hydra's X ≥ 1, Skyknight Squire's Knight type, Dominus of Fealty's own-target,
-  Dragon's Fire's resolution-time power. **Cube-frozen with exact fixes named** (apply at the next retrain): Collector
+  Dragon's Fire's resolution-time power, Reckless Crew's Equipment pick, Morningtide's Light past 8 targets, Hammer of
+  Purphoros's enchantment Golem, Battle for Bretagard III's pick. **Cube-frozen with exact fixes named** (apply at the next retrain): Collector
   Ouphe, Goblin King, Leyline of the Guildpact, Malevolent Rumble, Burgeoning, The Endstone, Stubborn Denial, Get
-  Lost, Vorinclex Voice of Hunger, Den of the Bugbear, Eldrazi Confluence, Search for Azcanta.
-- GATES: see the closing commit.
+  Lost, Vorinclex Voice of Hunger, Den of the Bugbear, Eldrazi Confluence, Search for Azcanta, Banefire, The Mightstone
+  and Weakstone; SOS-frozen: Vastlands Scavenger.
+- Gates (tip `68b3adde4`): `--bench` 193,642 byte-identical, pools identical, bench_ab +2.33 % (noise); pods 30810 /
+  30820 × 2..8 × 1,000 + 30830 concede × 500: 14,500 games, 0 panics, 0 stalls, 9 undecided; suite 30,186 / 0 / 14
+  strict; workspace clippy 0. **Next seed 30840.** PERF row `modern_decks` thirty-ninth.
 
 ## The Commander NEXT's lines as `modern_decks` (thirty-ninth run) found them (moved verbatim, 2026-12-05)
 
