@@ -726,7 +726,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
   attached to, is stashed in `leaves_bf_lki`; the host's entry is dropped with the source's when the trigger
   resolves. Pain for All with its host destroyed in response now deals the host's last-known power (was 0).
 - Gates: `--bench` 193,642 / 27.64 / 605.1 / 0 stalls byte-identical; cube / sos / sealed (seed 30710) identical; suite
-  30,147 / 0 / 14 strict; pods 30740 + 30750: 14,000 games, 0 panics, 0 stalls, 10 undecided. **Next seed 30760.**
+  30,147 / 0 / 14 strict; workspace clippy 0; pods 30740 + 30750: 14,000 games, 0 panics, 0 stalls, 10 undecided.
+  **Next seed 30760.**
 - OPEN (each read and declined this run): rad
   counters (All Will Be One — a new `GameEvent` for one card); Draugr Necromancer's snow-only "any type" spend (a
   partial relaxation of the payment solver); Mycosynth reads that bypass `off_battlefield_colors`; Mindbreak Trap /

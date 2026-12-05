@@ -3198,6 +3198,7 @@ pods             --pod-random x 2..8 x 1,000: 30740 (e450ab4a4) + 30750 (tip): 1
                  10 undecided (7 draws, 3 board caps, 0.07 %); turns/game 19.0 / 28.7 / 38.9 / 49.9 / 59.6 / 69.8 / 80.1
                  at 2..8 seats (30740)
 suite            30,147 / 0 / 14 at the tip (CRAB_ANSWER_LOG=strict, --no-fail-fast, precon pod test excluded), 1,246 s
+clippy           --workspace --exclude crabomination_client --all-targets: 2 warnings (this run's), fixed -> 0; 71 min
 ```
 
 ### 2026-12-04 (Commander run, `modern_decks` thirty-sixth) — guardrail; residue primitives, five Dune seats
