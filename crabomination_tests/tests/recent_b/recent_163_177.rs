@@ -371,9 +371,24 @@ mod recent166 {
         g.step = TurnStep::PreCombatMain;
         g.cast_spell(cast, None, vec![], None, None).expect("cast Solstice");
         drain_stack(&mut g);
-        let s = g.exile.iter().find(|c| c.id == spell).expect("nonland impulsed");
-        assert!(s.may_play_until.is_some(), "free may-play granted");
-        assert!(s.granted_alt_cast_cost_eot.is_none(), "cast without paying its mana cost");
+        // Ruling 2025-10-02: the free cast happens during resolution only.
+        assert!(g.battlefield.iter().any(|c| c.id == spell), "cast free on resolution");
+
+        // Declined: "If you don't cast that card this way, put it into your hand."
+        let mut g3 = two_player_game();
+        for _ in 0..3 {
+            g3.add_card_to_battlefield(0, catalog::mountain());
+        }
+        let spell3 = g3.add_card_to_library(0, catalog::grizzly_bears());
+        let cast3 = g3.add_card_to_hand(0, catalog::solstice_revelations());
+        g3.players[0].mana_pool.add(Color::Red, 1);
+        g3.players[0].mana_pool.add_colorless(2);
+        g3.priority.player_with_priority = 0;
+        g3.step = TurnStep::PreCombatMain;
+        g3.cast_spell(cast3, None, vec![], None, None).expect("cast Solstice");
+        g3.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(false)]));
+        drain_stack(&mut g3);
+        assert!(g3.players[0].hand.iter().any(|c| c.id == spell3), "declined → hand, not left in exile");
 
         // Too few Mountains: MV 2 not below 0 → put into hand instead.
         let mut g2 = two_player_game();

@@ -45199,6 +45199,39 @@ impl GameState {
                         self.move_card_to(cid, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
                         continue;
                     }
+                    // "You may cast it … If you don't, put that card into your
+                    // hand" (Solstice Revelations, Breaching Dragonstorm): the
+                    // cast is offered during resolution only, never later.
+                    if hand_unless_mv_below.is_some() {
+                        let grantee = if *grant_to_exiling_player { p } else { ctx.controller };
+                        let then_hand = Effect::Seq(vec![
+                            Effect::CastWithoutPayingImmediate {
+                                what: Selector::Target(0),
+                                source_zone: crate::card::Zone::Exile,
+                                exile_after: false,
+                                copy: false,
+                                reduce_generic: 0,
+                                pay_own_cost: false,
+                            },
+                            Effect::If {
+                                cond: crate::effect::Predicate::EntityMatches {
+                                    what: Selector::Target(0),
+                                    filter: crate::card::SelectionRequirement::InExile,
+                                },
+                                then: Box::new(Effect::Move {
+                                    what: Selector::Target(0),
+                                    to: ZoneDest::Hand(PlayerRef::Seat(p)),
+                                }),
+                                else_: Box::new(Effect::Noop),
+                            },
+                        ]);
+                        let c = EffectContext { controller: grantee, targets: vec![Target::Permanent(cid)], ..ctx.clone() };
+                        self.run_effect(&then_hand, &c, events)?;
+                        if self.suspend_signal.is_some() {
+                            return Ok(());
+                        }
+                        continue;
+                    }
                     if let Some(card) = self.find_card_anywhere_mut(cid) {
                         let real_cost = card.definition.cost.clone();
                         // "ITS CONTROLLER ... may cast it" — the permission

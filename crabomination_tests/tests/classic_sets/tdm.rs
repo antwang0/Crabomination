@@ -1361,8 +1361,9 @@ fn breaching_dragonstorm_impulses_and_bounces() {
     })
     .expect("cast Breaching Dragonstorm");
     drain_stack(&mut g);
-    let s = g.exile.iter().find(|c| c.id == bear).expect("nonland impulsed");
-    assert!(s.may_play_until.is_some(), "MV 2 ≤ 8 → free may-play");
+    // Rulings pass: the free cast is offered during resolution only (the
+    // headless seat takes it) — no lingering may-play from exile.
+    assert!(g.battlefield.iter().any(|c| c.id == bear), "MV 2 ≤ 8 → cast free on resolution");
     // Dragon enters → bounce.
     let dragon = g.add_card_to_battlefield(0, catalog::jeskai_shrinekeeper());
     g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: dragon }]);
