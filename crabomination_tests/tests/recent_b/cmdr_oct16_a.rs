@@ -656,6 +656,29 @@ fn jasmine_boreal_feeds_and_shields_vanilla_creatures() {
     }
 }
 
+/// Jasmine Boreal of the Seven: "creatures you control with no abilities" —
+/// a vanilla attacker that gained flying (Levitation) has an ability, so a
+/// Giant Spider (reach) may block it.
+#[test]
+fn jasmine_boreal_stops_shielding_a_creature_that_gained_a_keyword() {
+    for (levitation, legal) in [(false, false), (true, true)] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::jasmine_boreal_of_the_seven());
+        if levitation {
+            ready(&mut g, 0, catalog::levitation());
+        }
+        let attacker = ready(&mut g, 0, catalog::grizzly_bears());
+        let blocker = ready(&mut g, 1, catalog::giant_spider());
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1) }])).expect("attack");
+        drain_stack(&mut g);
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        let r = g.perform_action(GameAction::DeclareBlockers(vec![(blocker, attacker)]));
+        assert_eq!(r.is_ok(), legal, "Levitation: {levitation}");
+    }
+}
+
 /// Web of Life and Destiny drops a creature from the top five at the
 /// beginning of combat on its controller's turn.
 #[test]
