@@ -810,8 +810,9 @@ fn semesters_end_returns_a_stolen_creature_to_its_owner() {
 #[test]
 fn flickers_add_only_the_counter_their_oracle_prints() {
     use crabomination::card::CounterType;
-    let bears = || catalog::grizzly_bears();
-    let cases: Vec<(&str, fn() -> crabomination::card::CardDefinition, fn() -> crabomination::card::CardDefinition, CounterType, u32)> = vec![
+    type Factory = fn() -> crabomination::card::CardDefinition;
+    let bears: Factory = catalog::grizzly_bears;
+    let cases: Vec<(&str, Factory, Factory, CounterType, u32)> = vec![
         ("Turn to Mist", catalog::turn_to_mist, bears, CounterType::PlusOnePlusOne, 0),
         ("Liberate", catalog::liberate, bears, CounterType::PlusOnePlusOne, 0),
         ("Teferi's Time Twist", catalog::teferis_time_twist, bears, CounterType::PlusOnePlusOne, 1),
