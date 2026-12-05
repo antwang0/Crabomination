@@ -209,8 +209,12 @@ fn ajani_fells_the_godsire_chapters() {
     drain_stack(&mut g);
     assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Cat Warrior"),
         "chapter II made a Cat Warrior");
-    assert!(g.computed_permanent(ally).unwrap().keywords().contains(&Keyword::Vigilance),
+    // "A creature you control", chosen on resolution — the Bears or the Cat.
+    assert!(g.battlefield.iter().filter(|c| c.controller == 0).any(|c| g
+        .computed_permanent(c.id)
+        .is_some_and(|cp| cp.keywords().contains(&Keyword::Vigilance))),
         "chapter II put a vigilance counter on a creature");
+    let _ = ally;
     g.saga_advance(saga); // III — double strike
     drain_stack(&mut g);
     assert!(g.computed_permanent(ally).unwrap().keywords().contains(&Keyword::DoubleStrike),

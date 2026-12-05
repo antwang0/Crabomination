@@ -5579,19 +5579,19 @@ fn cr_732_spell_becomes_night() {
     assert_eq!(g.day_night, Some(DayNight::Night), "spell forced night");
 }
 
-/// CR 502.3 — Winter Orb prevents lands from untapping during their
-/// controllers' untap steps (the `PreventUntap` machinery, exercised through a
-/// real card). Non-land permanents are unaffected.
+/// CR 502.3 — a `PreventUntap` static keeps lands tapped through their
+/// controllers' untap steps (the machinery, exercised through Choke; Winter
+/// Orb's current Oracle caps untaps instead). Non-land permanents untap.
 #[test]
 fn cr_502_3_winter_orb_prevents_land_untap() {
     let mut g = two_player_game();
-    g.add_card_to_battlefield(0, catalog::winter_orb());
-    let land = g.add_card_to_battlefield(0, catalog::forest());
+    g.add_card_to_battlefield(1, catalog::choke());
+    let land = g.add_card_to_battlefield(0, catalog::island());
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(land).unwrap().tapped = true;
     g.battlefield_find_mut(bear).unwrap().tapped = true;
     g.do_untap();
-    assert!(g.battlefield_find(land).unwrap().tapped, "land stays tapped under Winter Orb");
+    assert!(g.battlefield_find(land).unwrap().tapped, "land stays tapped under the static");
     assert!(!g.battlefield_find(bear).unwrap().tapped, "non-land untaps");
 }
 

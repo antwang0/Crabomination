@@ -133,14 +133,20 @@ pub fn banon_the_returners_leader() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
-            effect: Effect::MayPay {
-                description: "Pay {1} and discard a card to draw a card?".into(),
-                mana_cost: cost(&[generic(1)]),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-                    draw(Value::ONE),
-                ])),
-                else_: None,
+            // "Pay {1} and discard a card" is one cost: with an empty hand it
+            // can't be paid, so no draw.
+            effect: Effect::If {
+                cond: Predicate::ValueAtLeast(Value::HandSizeOf(PlayerRef::You), Value::ONE),
+                then: Box::new(Effect::MayPay {
+                    description: "Pay {1} and discard a card to draw a card?".into(),
+                    mana_cost: cost(&[generic(1)]),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
+                        draw(Value::ONE),
+                    ])),
+                    else_: None,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..creature(

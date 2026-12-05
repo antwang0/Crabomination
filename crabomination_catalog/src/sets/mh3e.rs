@@ -193,17 +193,21 @@ pub fn jolted_awake() -> CardDefinition {
         // "Choose up to one target" — the {E}{E} comes with no card to aim at.
         effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::Seq(vec![
             Effect::AddEnergy(Value::Const(2)),
-            Effect::PayEnergyValue {
-                amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
-                then: Box::new(Effect::Move {
-                    what: Selector::TargetFiltered {
-                        slot: 0,
-                        filter: R::InYourGraveyard.and(R::Artifact.or(R::Creature)),
-                    },
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
-                    },
+            // "Then you may pay" — a may, not an automatic payment.
+            Effect::MayDo {
+                description: "Pay energy equal to its mana value to return it?".into(),
+                body: Box::new(Effect::PayEnergyValue {
+                    amount: Value::ManaValueOf(Box::new(Selector::Target(0))),
+                    then: Box::new(Effect::Move {
+                        what: Selector::TargetFiltered {
+                            slot: 0,
+                            filter: R::InYourGraveyard.and(R::Artifact.or(R::Creature)),
+                        },
+                        to: ZoneDest::Battlefield {
+                            controller: PlayerRef::You,
+                            tapped: false,
+                        },
+                    }),
                 }),
             },
         ])) },
