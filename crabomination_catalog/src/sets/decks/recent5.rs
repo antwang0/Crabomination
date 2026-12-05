@@ -453,14 +453,8 @@ pub fn neoform() -> CardDefinition {
                     tapped: false,
                 },
             },
-            // The searched creature is the only one to enter this turn under a
-            // normal Neoform cast (the sacrifice happened first).
             Effect::AddCounter {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::EnteredThisTurn),
-                ),
+                what: Selector::LastMoved,
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             },
