@@ -1976,9 +1976,11 @@ pub fn treachery() -> CardDefinition {
 }
 
 /// Sigil of Sleep — {U}. The host's damage bounces something of the victim's.
+/// The trigger is the Aura's (CR 603.3a), so its controller picks the target.
 pub fn sigil_of_sleep() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::Move {
@@ -1995,17 +1997,19 @@ pub fn sigil_of_sleep() -> CardDefinition {
     }
 }
 
-/// Pattern of Rebirth — {3}{G}. The host's death fetches a replacement.
+/// Pattern of Rebirth — {3}{G}. The host's death fetches a replacement for
+/// "that creature's controller" (not the Aura's controller).
 pub fn pattern_of_rebirth() -> CardDefinition {
+    let them = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::PermanentDied, EventScope::EnchantedBySource),
             effect: Effect::MayDo {
                 description: "Search for a creature card".into(),
                 body: Box::new(Effect::Search {
-                    who: PlayerRef::You,
+                    who: them(),
                     filter: R::Creature,
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    to: ZoneDest::Battlefield { controller: them(), tapped: false },
                 }),
             },
         }],

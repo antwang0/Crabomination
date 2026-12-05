@@ -770,22 +770,31 @@ fn oko_makes_an_elk_then_copies_a_creature_at_combat() {
     assert_eq!((cp.power, cp.toughness), (3, 3), "copied the Elk");
 }
 
-/// Kaervek recasts a black graveyard card as a copy when you commit a crime.
+/// Kaervek: "exile up to one target black card from your graveyard and copy
+/// it. You may cast the copy. If you do, you lose 2 life." The copy's costs
+/// are paid (2024-04-12 ruling); without the mana the card is still exiled and
+/// no life is lost.
 #[test]
 fn kaervek_recasts_a_black_graveyard_card_on_a_crime() {
-    let mut g = main_phase();
-    g.add_card_to_battlefield(0, catalog::kaervek_the_punisher());
-    g.add_card_to_graveyard(0, catalog::dark_ritual());
-    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
-    g.players[0].mana_pool.add(Color::Red, 1);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
-    g.perform_action(GameAction::CastSpell {
-        card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![],
-        mode: None, x_value: None,
-    })
-    .expect("commit a crime");
-    drain_stack(&mut g);
-    assert!(g.players[0].life < 20, "paid life for the recast copy");
+    for (paid, life) in [(true, 18), (false, 20)] {
+        let mut g = main_phase();
+        g.add_card_to_battlefield(0, catalog::kaervek_the_punisher());
+        let ritual = g.add_card_to_graveyard(0, catalog::dark_ritual());
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        if paid {
+            g.players[0].mana_pool.add(Color::Black, 1);
+        }
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![],
+            mode: None, x_value: None,
+        })
+        .expect("commit a crime");
+        drain_stack(&mut g);
+        assert!(g.exile.iter().any(|c| c.id == ritual), "the original is exiled");
+        assert_eq!(g.players[0].life, life, "2 life only if the copy was cast");
+    }
 }
 
 /// Tinybones steals a permanent card out of the player he hit, paying its cost

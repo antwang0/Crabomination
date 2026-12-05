@@ -2196,11 +2196,13 @@ fn ajani_nacatl_pariah_flips_and_cataclysms() {
         .find(|c| c.is_token && c.definition.name == "Cat Warrior")
         .map(|c| c.id)
         .expect("ETB Cat token");
-    // The token Cat dies → Ajani returns transformed as a planeswalker.
+    // The token Cat dies → Ajani may return transformed as a planeswalker.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     let mut evs = Vec::new();
     g.sacrifice_one(cat, 0, &mut evs);
     g.dispatch_triggers_for_events(&evs);
     drain_stack(&mut g);
+    g.decider = Box::new(crabomination::decision::AutoDecider);
     let walker = g.battlefield_find(ajani).expect("Ajani back");
     assert!(walker.transformed, "returned transformed");
     assert!(walker.definition.is_planeswalker());

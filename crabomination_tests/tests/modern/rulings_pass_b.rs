@@ -1,0 +1,273 @@
+//! Seated cards held to their Scryfall rulings, pod seat ranks 6651+ (the
+//! `modern_decks` forty-first run). Each test names the Oracle line it pins.
+
+use crabomination::card::{CardId, CardType, CounterType, CreatureType};
+use crabomination::catalog;
+use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+use crabomination::game::effects::EffectContext;
+use crabomination::game::types::{Attack, AttackTarget, StackItem};
+use crabomination::game::*;
+use crabomination::game::{drain_stack, multi_player_game};
+use crabomination::mana::Color;
+use crabomination::TurnStep;
+
+fn pod(n: usize) -> GameState {
+    let mut g = multi_player_game(n);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g
+}
+
+fn ready(g: &mut GameState, seat: usize, def: crabomination::card::CardDefinition) -> CardId {
+    let id = g.add_card_to_battlefield(seat, def);
+    g.clear_sickness(id);
+    id
+}
+
+/// Resolve `effect` as seat `controller`'s ability of `source`, then its triggers.
+fn run_as(g: &mut GameState, source: CardId, controller: usize, effect: &Effect) {
+    let ctx = EffectContext::for_ability(source, controller, None);
+    let ev = g.resolve_effect(effect, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(g);
+}
+
+fn destroy(g: &mut GameState, id: CardId) {
+    run_as(g, id, 0, &Effect::Destroy { what: Selector::ExactObjects(vec![id]) });
+}
+
+/// Seat `seat` attacks with `attacks`, nobody blocks, combat damage is dealt.
+fn swing(g: &mut GameState, seat: usize, attacks: &[(CardId, usize)]) {
+    g.active_player_idx = seat;
+    g.priority.player_with_priority = seat;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(
+        attacks.iter().map(|&(a, p)| Attack { attacker: a, target: AttackTarget::Player(p) }).collect(),
+    ))
+    .expect("attack");
+    drain_stack(g);
+    g.step = TurnStep::DeclareBlockers;
+    for p in (0..g.players.len()).filter(|&p| p != seat) {
+        g.priority.player_with_priority = p;
+        let _ = g.perform_action(GameAction::DeclareBlockers(vec![]));
+    }
+    g.step = TurnStep::CombatDamage;
+    g.priority.player_with_priority = seat;
+    let ev = g.resolve_combat().expect("damage");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(g);
+}
+
+fn on_battlefield(g: &GameState, seat: usize, name: &str) -> usize {
+    g.battlefield.iter().filter(|c| c.controller == seat && c.definition.name == name).count()
+}
+
+/// Pattern of Rebirth: "that creature's controller may search their library"
+/// — on an opponent's creature, the opponent fetches, not the Aura's owner.
+#[test]
+fn pattern_of_rebirth_searches_for_the_creatures_controller() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::pattern_of_rebirth());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(bear);
+    g.add_card_to_library(0, catalog::hill_giant());
+    g.add_card_to_library(1, catalog::hill_giant());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    destroy(&mut g, bear);
+    assert_eq!(on_battlefield(&g, 1, "Hill Giant"), 1, "the Bears' controller fetched");
+    assert_eq!(on_battlefield(&g, 0, "Hill Giant"), 0);
+}
+
+/// Sigil of Sleep: the trigger is the Aura's (CR 603.3a) — its controller,
+/// not the enchanted creature's, controls the bounce.
+#[test]
+fn sigil_of_sleep_trigger_is_the_auras() {
+    let mut g = pod(2);
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::hill_giant());
+    let aura = g.add_card_to_battlefield(0, catalog::sigil_of_sleep());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(theirs);
+    let ctx = EffectContext::for_ability(theirs, 1, None);
+    let hit = Effect::DealDamage { to: Selector::Player(PlayerRef::Seat(0)), amount: Value::ONE };
+    let ev = g.resolve_effect(&hit, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    let ctrl = g.stack.iter().find_map(|s| match s {
+        StackItem::Trigger { controller, .. } => Some(*controller),
+        _ => None,
+    });
+    assert_eq!(ctrl, Some(0), "Sigil's controller owns the trigger");
+}
+
+/// One with Nature: "you may search your library" — "you" is the Aura's
+/// controller, even when the enchanted creature is an opponent's.
+#[test]
+fn one_with_nature_fetches_for_the_auras_controller() {
+    let mut g = pod(2);
+    let theirs = ready(&mut g, 1, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::one_with_nature());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(theirs);
+    g.add_card_to_library(0, catalog::forest());
+    g.add_card_to_library(1, catalog::forest());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    swing(&mut g, 1, &[(theirs, 0)]);
+    assert_eq!(on_battlefield(&g, 0, "Forest"), 1, "the Aura's controller fetched");
+    assert_eq!(on_battlefield(&g, 1, "Forest"), 0);
+}
+
+/// Skyknight Squire: "three or more +1/+1 counters … it has flying and is a
+/// Knight in addition to its other types."
+#[test]
+fn skyknight_squire_is_a_knight_at_three_counters() {
+    let mut g = pod(2);
+    let sq = g.add_card_to_battlefield(0, catalog::skyknight_squire());
+    let knight = |g: &GameState| {
+        g.computed_permanent(sq).unwrap().subtypes().creature_types.contains(&CreatureType::Knight)
+    };
+    assert!(!knight(&g));
+    g.battlefield_find_mut(sq).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+    assert!(knight(&g), "a Knight with three counters");
+}
+
+/// Ajani, Nacatl Pariah: "you may exile Ajani, then return him … transformed"
+/// — declining leaves him on his front face.
+#[test]
+fn ajani_nacatl_pariah_flip_is_optional() {
+    let mut g = pod(2);
+    let ajani = g.add_card_to_battlefield(0, catalog::ajani_nacatl_pariah());
+    let cat = g.add_card_to_battlefield(0, catalog::sacred_cat());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    destroy(&mut g, cat);
+    assert_eq!(g.battlefield_find(ajani).map(|c| c.transformed), Some(false), "declined: still the front face");
+}
+
+/// Dokuchi Silencer: "you may discard a creature card" — a land in hand
+/// can't pay for the removal.
+#[test]
+fn dokuchi_silencer_discards_only_a_creature_card() {
+    let mut g = pod(2);
+    let ninja = ready(&mut g, 0, catalog::dokuchi_silencer());
+    let victim = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.add_card_to_hand(0, catalog::forest());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    swing(&mut g, 0, &[(ninja, 1)]);
+    assert!(g.battlefield_find(victim).is_some(), "no creature card to discard");
+    assert_eq!(g.players[0].hand.len(), 1, "the Forest stays");
+}
+
+/// Dina, Essence Brewer: "Sacrifice another creature" — Dina alone can't pay.
+#[test]
+fn dina_cannot_sacrifice_herself() {
+    let mut g = pod(2);
+    let dina = ready(&mut g, 0, catalog::dina_essence_brewer());
+    g.players[0].mana_pool.add_colorless(2);
+    let r = g.perform_action(GameAction::ActivateAbility {
+        card_id: dina,
+        ability_index: 0,
+        target: Some(Target::Permanent(dina)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    });
+    assert!(r.is_err(), "no other creature to sacrifice");
+    assert!(g.battlefield_find(dina).is_some());
+}
+
+/// Fecundity: "that creature's controller may draw a card" — their choice.
+#[test]
+fn fecundity_draw_is_optional() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::fecundity());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_library(1, catalog::forest());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    destroy(&mut g, bear);
+    assert_eq!(g.players[1].hand.len(), 0, "declined the draw");
+}
+
+/// Field of Souls: "put into your graveyard" reads the owner — a creature you
+/// own under an opponent's control counts; one you merely control doesn't.
+#[test]
+fn field_of_souls_reads_the_owners_graveyard() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::field_of_souls());
+    let mine_lent = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(mine_lent).unwrap().controller = 1;
+    let theirs_stolen = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.battlefield_find_mut(theirs_stolen).unwrap().controller = 0;
+    destroy(&mut g, theirs_stolen);
+    assert_eq!(on_battlefield(&g, 0, "Spirit"), 0, "into its owner's graveyard, not yours");
+    destroy(&mut g, mine_lent);
+    assert_eq!(on_battlefield(&g, 0, "Spirit"), 1, "your card, your graveyard");
+}
+
+/// Sire of Stagnation: "that player exiles the top two cards" — in a pod, only
+/// the land's controller, not every opponent.
+#[test]
+fn sire_of_stagnation_exiles_from_the_lands_controller_only() {
+    let mut g = pod(3);
+    g.add_card_to_battlefield(0, catalog::sire_of_stagnation());
+    for p in 0..3 {
+        for _ in 0..3 {
+            g.add_card_to_library(p, catalog::island());
+        }
+    }
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    let land = g.add_card_to_hand(1, catalog::forest());
+    g.perform_action(GameAction::PlayLand(land)).expect("land");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].library.len(), 1, "the land's controller exiled two");
+    assert_eq!(g.players[2].library.len(), 3, "the other opponent untouched");
+}
+
+/// Sarkhan the Masterless +1: "becomes a 4/4 red Dragon creature" (CR 205.1b)
+/// — no longer a planeswalker this turn, so damage removes no loyalty.
+#[test]
+fn sarkhan_the_masterless_plus_one_is_a_red_dragon_not_a_planeswalker() {
+    let mut g = pod(2);
+    let sark = g.add_card_to_battlefield(0, catalog::sarkhan_the_masterless());
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: sark, ability_index: 0, target: None, x_value: None })
+        .expect("+1");
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(sark).unwrap();
+    assert!(cp.card_types().contains(&CardType::Creature));
+    assert!(!cp.card_types().contains(&CardType::Planeswalker), "not a planeswalker this turn");
+    assert!(cp.colors.contains(Color::Red) && cp.colors.len() == 1, "red");
+    assert_eq!((cp.power, cp.toughness), (4, 4));
+    let loyalty = g.battlefield_find(sark).unwrap().counter_count(CounterType::Loyalty);
+    run_as(&mut g, sark, 1, &Effect::DealDamage { to: Selector::ExactObjects(vec![sark]), amount: Value::Const(2) });
+    assert_eq!(g.battlefield_find(sark).map(|c| c.counter_count(CounterType::Loyalty)), Some(loyalty), "no loyalty lost");
+}
+
+/// Vaan, Street Thief: "whenever one or more … deal combat damage to a
+/// player" has no once-a-turn cap — two players hit, two exiles.
+#[test]
+fn vaan_triggers_for_each_player_hit() {
+    let mut g = pod(3);
+    let vaan = ready(&mut g, 0, catalog::vaan_street_thief());
+    let pirate = ready(&mut g, 0, catalog::kitesail_freebooter());
+    for p in 1..3 {
+        g.add_card_to_library(p, catalog::island());
+        g.add_card_to_library(p, catalog::island());
+    }
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false), DecisionAnswer::Bool(false)]));
+    swing(&mut g, 0, &[(vaan, 1), (pirate, 2)]);
+    assert_eq!(g.players[1].library.len(), 1, "seat 1's top exiled");
+    assert_eq!(g.players[2].library.len(), 1, "seat 2's top exiled too");
+}
+
+/// The Akroan War III: "each tapped creature deals damage to itself" — the
+/// creature is the source, so its lifelink gains its controller life.
+#[test]
+fn the_akroan_war_creatures_deal_damage_to_themselves() {
+    let mut g = pod(2);
+    let saga = g.add_card_to_battlefield(0, catalog::the_akroan_war());
+    let lifelinker = g.add_card_to_battlefield(1, catalog::vampire_nighthawk());
+    g.battlefield_find_mut(lifelinker).unwrap().tapped = true;
+    let chapter = catalog::the_akroan_war().saga_chapters[2].1.clone();
+    let life = g.players[1].life;
+    run_as(&mut g, saga, 0, &chapter);
+    assert_eq!(g.players[1].life, life + 2, "lifelink: the Nighthawk dealt the damage");
+}

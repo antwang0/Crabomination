@@ -222,6 +222,8 @@ mod recent81 {
         // Bolt my own creature so the full SBA+dispatch path fires Fecundity.
         let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
         g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+        // "may draw" (a scripted yes).
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
         let hand = g.players[0].hand.len();
         cast_at(&mut g, bolt, Target::Permanent(bear));
         assert_eq!(g.players[0].hand.len(), hand - 1 + 1, "bolt cast, then drew when the creature died");
@@ -238,6 +240,8 @@ mod recent81 {
         for _ in 0..2 { g.add_card_to_library(1, catalog::plains()); }
         let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
         g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+        // "may draw" (a scripted yes).
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
         let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
         cast_at(&mut g, bolt, Target::Permanent(bear));
         assert_eq!(g.players[1].hand.len(), theirs + 1, "the opponent draws for their creature");

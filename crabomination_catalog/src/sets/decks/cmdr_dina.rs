@@ -77,8 +77,8 @@ pub fn dina_essence_brewer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(2)]),
+            // "Sacrifice another creature" — never Dina herself.
             sac_other_filter: Some((R::Creature, 1)),
-            sac_other_may_be_source: true,
             effect: Effect::Seq(vec![
                 Effect::GainLife { who: Selector::You, amount: Value::SacrificedPower },
                 Effect::AddCounter {

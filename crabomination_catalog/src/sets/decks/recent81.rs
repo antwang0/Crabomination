@@ -388,17 +388,19 @@ pub fn underworld_coinsmith() -> CardDefinition {
 // ── Misc ───────────────────────────────────────────────────────────────────────
 
 /// Fecundity — {2}{G} Enchantment. Whenever a creature dies, that creature's
-/// controller draws a card (the "may" is taken; either seat's creature).
+/// controller may draw a card (their choice — `MayDoBy`).
 pub fn fecundity() -> CardDefinition {
+    let them = || PlayerRef::ControllerOf(Box::new(Selector::TriggerSource));
     CardDefinition {
         name: "Fecundity",
         cost: cost(&[generic(2), g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer),
-            effect: Effect::Draw {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
-                amount: Value::ONE,
+            effect: Effect::MayDoBy {
+                who: them(),
+                description: "Draw a card?".into(),
+                body: Box::new(Effect::Draw { who: Selector::Player(them()), amount: Value::ONE }),
             },
         }],
         ..Default::default()

@@ -5772,7 +5772,9 @@ pub fn the_akroan_war() -> CardDefinition {
                     selector: Selector::EachPermanent(
                         SelectionRequirement::Creature.and(SelectionRequirement::Tapped),
                     ),
-                    body: Box::new(Effect::DealDamage {
+                    // "deals damage to itself" — the creature is the source.
+                    body: Box::new(Effect::DealDamageFrom {
+                        source: Selector::TriggerSource,
                         to: Selector::TriggerSource,
                         amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
                     }),
