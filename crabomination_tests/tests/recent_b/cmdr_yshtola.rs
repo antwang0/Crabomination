@@ -207,6 +207,10 @@ fn eye_of_nidhogg_dragonizes() {
     cast_at(&mut g, e, &[Target::Permanent(bear)]).expect("cast");
     assert_eq!(pt(&g, bear), (4, 2));
     assert!(has(&g, bear, &Keyword::Flying) && has(&g, bear, &Keyword::Deathtouch));
+    // Ruling: "It's just a black Dragon" — no longer a Bear.
+    let c = g.computed_permanent(bear).unwrap();
+    let types = &c.subtypes().creature_types;
+    assert!(types.contains(&CreatureType::Dragon) && !types.contains(&CreatureType::Bear), "{types:?}");
 }
 
 /// Fandaniel: an opponent without a creature pays life per spell card.
