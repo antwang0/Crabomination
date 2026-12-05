@@ -869,9 +869,10 @@ pub fn memory_lapse() -> CardDefinition {
     }
 }
 
-/// Vines of Vastwood — {G} Instant, Kicker {G}. Target creature gains
-/// hexproof until end of turn (can't be targeted by opponents); if kicked,
-/// it also gets +4/+4 EOT (CR 702.32).
+/// Vines of Vastwood — {G} Instant, Kicker {G}. Target creature can't be the
+/// target of spells or abilities *your* opponents control this turn — not
+/// hexproof (ruling): on an opponent's creature it shuts out its controller.
+/// Your own creature gets the equivalent hexproof grant. Kicked: +4/+4 (CR 702.32).
 pub fn vines_of_vastwood() -> CardDefinition {
     CardDefinition {
         name: "Vines of Vastwood",
@@ -879,10 +880,20 @@ pub fn vines_of_vastwood() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Kicker(cost(&[g()]))],
         effect: Effect::Seq(vec![
-            Effect::GrantKeyword {
-                what: target_filtered(SelectionRequirement::Creature),
-                keyword: Keyword::Hexproof,
-                duration: Duration::EndOfTurn,
+            Effect::UntargetableByYourOpponentsThisTurn { what: target_filtered(SelectionRequirement::Creature) },
+            // On your own creature that is hexproof; the grant keeps the bot's
+            // protective readers (`keyword_shield`) seeing it.
+            Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: Selector::Target(0),
+                    filter: SelectionRequirement::ControlledByYou,
+                },
+                then: Box::new(Effect::GrantKeyword {
+                    what: Selector::Target(0),
+                    keyword: Keyword::Hexproof,
+                    duration: Duration::EndOfTurn,
+                }),
+                else_: Box::new(Effect::Noop),
             },
             Effect::If {
                 cond: Predicate::SpellWasKicked,
