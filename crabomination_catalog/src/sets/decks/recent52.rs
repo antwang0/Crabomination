@@ -442,14 +442,11 @@ pub fn ghostly_dancers() -> CardDefinition {
         event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
         // Untargeted "or": the controller picks which (CR 700.2 shape).
         effect: Effect::ChooseMode(vec![
-            Effect::Move {
-                what: Selector::one_of(Selector::CardsInZone {
-                    who: PlayerRef::You,
-                    zone: crate::card::Zone::Graveyard,
-                    filter: R::Enchantment,
-                }),
-                to: ZoneDest::Hand(PlayerRef::You),
-            },
+            crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Enchantment },
+                PlayerRef::You,
+                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+            ),
             Effect::UnlockRoomDoor { what: Selector::one_of(Selector::EachPermanent(locked_room)) },
         ]),
     }];
