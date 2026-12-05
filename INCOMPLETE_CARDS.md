@@ -541,6 +541,53 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 6651-7450 (2026-12-05, `modern_decks` forty-first)
+
+Eight read-only agents, 800 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Kaervek, the Punisher | required target; copy cast free; 2 life even when declined | up to one; exile it; pay the copy's costs; life only if cast |
+| Sire of Stagnation | every opponent exiled two | "that player" (the land's controller) |
+| Sarkhan the Masterless +1 | still a colorless planeswalker | a red Dragon, no longer a planeswalker (CR 205.1b) |
+| Mardu Siegebreaker | every copy attacked one defender | one copy attacking each opponent (`JoinCombatAttackingPlayer`) |
+| Dokuchi Silencer | any card paid | a creature card |
+| Dina, Essence Brewer | could sacrifice herself | another creature |
+| Lifespinner | three *other* Spirits | itself may be one |
+| Pattern of Rebirth | the Aura's controller searched | the creature's controller |
+| Sigil of Sleep, One with Nature | the host's trigger | the Aura's (CR 603.3a) |
+| Field of Souls | creatures you controlled | cards put into *your* graveyard (owner) |
+| Fecundity, Ajani Nacatl Pariah | mandatory (Ajani returned under the controller) | may (Ajani under his owner) |
+| Vaan, Street Thief | once per turn | once per damage batch |
+| The Akroan War III | the Saga dealt the damage | each creature damages itself (lifelink, infect) |
+| Unholy Grotto | Zombie *creature* card | any Zombie card |
+| Ashcoat of the Shadow Swarm, Quickling, Scavenger's Talent | first in zone order / a fixed target | your pick on resolution (a sacrificed creature may return) |
+| Oath of Eorl III | your Human | any Human |
+| Skyknight Squire | never a Knight | a Knight at three counters |
+| Vines of Vastwood | hexproof | "your opponents" (`UntargetableByYourOpponentsThisTurn`) |
+| Ascendant Evincar | pumped itself | other black creatures |
+| Myojin of Blooming Dawn | a plain counter by ETB trigger (no indestructible) | an indestructible keyword counter as it enters |
+| The Sensational She-Hulk | a declined offer spent the turn | once each turn on take |
+| Linvala, Shield of Sea Gate; Naktamun Lorespinner | intervening if checked once | CR 603.4: rechecked |
+| Katara, Water Tribe's Hope | X = 0 allowed | X can't be 0 |
+| Mobilizer Mech | required target | up to one |
+| Blade of the Oni | set the host black | adds black |
+| Cactus Preserve | colorless animation | green |
+| Arena Rector, Nightmare Shepherd | acted even if not exiled | "if you do" |
+| Bounteous Kirin (+ every cast trigger) | X counted as 0 | X counts on the stack (CR 202.3e) |
+| Twists and Turns | rest bottomed in order | random order |
+| Veiling Oddity | creatures there on resolution | a turn rule |
+| Plargg, Dean of Chaos | a declined card stayed exiled | bottomed at random |
+
+Residue (🟡): **Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen. **Battlefield
+Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
+per player; no shuffle when it already left the graveyard. **Unable to Scream** — no "can't be turned face up".
+**Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode). Cube-frozen (apply
+at the next retrain): **Embrace the Paradox** (`choose_one_then` over the hand's lands), **Phyrexian Revoker** (stops
+mana abilities too; abilities in hand), **Nowhere to Run** (prints no shroud; ward doesn't trigger — needs a static),
+**Overlord of the Balemurk** (`choose_one_then`), **Metamorphosis Fanatic** (up to one target), **Solemnity**
+(planeswalkers and battles still take counters).
+
 ## Rulings pass over pod seat ranks 6251-6650 (2026-12-05, `modern_decks` fortieth)
 
 Four read-only agents, 400 cards (~1 real bug per 17). Fixed:
