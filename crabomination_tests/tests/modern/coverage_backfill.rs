@@ -1067,6 +1067,26 @@ fn fathom_mage_draws_when_it_evolves() {
     assert_eq!(g.players[0].hand.len(), hand_before, "evolve counter drew a card");
 }
 
+/// Fathom Mage ruling: "If multiple +1/+1 counters are put on Fathom Mage at
+/// once, its last ability triggers that many times" — two counters, two draws.
+#[test]
+fn fathom_mage_draws_once_per_counter() {
+    use crabomination::card::CounterType;
+    use crabomination::effect::{Effect, Selector, Value};
+    use crabomination::game::effects::EffectContext;
+    let mut g = two_player_game();
+    let mage = g.add_card_to_battlefield(0, catalog::fathom_mage());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    let two = Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::Const(2) };
+    let events = g.resolve_effect(&two, &EffectContext::for_ability(mage, 0, None)).expect("counters");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 2);
+}
+
 /// Phyrexian Rager ETB: draw a card and lose 1 life.
 #[test]
 fn phyrexian_rager_etb_draws_and_loses_one() {
