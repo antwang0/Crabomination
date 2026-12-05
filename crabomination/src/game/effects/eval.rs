@@ -7368,6 +7368,9 @@ impl GameState {
                         .battlefield
                         .iter()
                         .any(|c| c.id != card.id && c.definition.name == card.definition.name),
+                    R::SharesNameWithAnotherPermanentYouControl => self.battlefield.iter().any(|c| {
+                        c.id != card.id && c.controller == controller && c.definition.name == card.definition.name
+                    }),
                     R::NameNotSharedWithYourPermanents => !self.battlefield.iter().any(|c| {
                         c.controller == controller && c.definition.name == card.definition.name
                     }),
@@ -8465,6 +8468,9 @@ impl GameState {
                 .battlefield
                 .iter()
                 .any(|c| c.id != card.id && c.definition.name == card.definition.name),
+            R::SharesNameWithAnotherPermanentYouControl => self.battlefield.iter().any(|c| {
+                c.id != card.id && c.controller == controller && c.definition.name == card.definition.name
+            }),
             R::NameNotSharedWithYourPermanents => !self.battlefield.iter().any(|c| {
                 c.controller == controller && c.definition.name == card.definition.name
             }),
