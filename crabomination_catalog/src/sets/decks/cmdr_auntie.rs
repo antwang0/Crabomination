@@ -722,15 +722,17 @@ pub fn aberrant_return() -> CardDefinition {
         "Aberrant Return",
         cost(&[generic(4), b(), b()]),
         CardType::Sorcery,
-        Effect::ApplyToTargets {
-            min_targets: 1,
-            max_targets: 3,
-            filter: R::Creature.and(R::InGraveyard),
-            effect: Box::new(Effect::Seq(vec![
-                Effect::Move { what: Selector::Target(0), to: to_battlefield(false) },
-                minus(Selector::Target(0), 1),
-            ])),
-        },
+        // CR 614.1c — "enters with an additional -1/-1 counter": one rider
+        // for the resolution, placed by each entry.
+        Effect::Seq(vec![
+            Effect::EntryCounterRider { filter: R::Creature, kind: CounterType::MinusOneMinusOne, amount: Value::ONE },
+            Effect::ApplyToTargets {
+                min_targets: 1,
+                max_targets: 3,
+                filter: R::Creature.and(R::InGraveyard),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: to_battlefield(false) }),
+            },
+        ]),
     )
 }
 

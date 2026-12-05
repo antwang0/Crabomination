@@ -606,39 +606,32 @@ pub fn pest_control() -> CardDefinition {
     }
 }
 
-/// Wrath of the Skies — {X}{W}{W} Sorcery — Convoke. Destroy each nonland
-/// permanent with mana value X.
-///
-/// Implemented as `ForEach(EachPermanent(Nonland))` body that destroys the
-/// current entity if its mana value equals X (the X paid into the spell's
-/// cost). `Value::ManaValueOf(Selector::TriggerSource)` reads the iterated
-/// permanent's CMC. Convoke now lets the caster tap creatures to pay
-/// generic mana toward the X cost.
+/// Wrath of the Skies — {X}{W}{W} Sorcery. You get X {E}, then may pay any
+/// amount of {E}; destroy each artifact, creature, and enchantment with mana
+/// value at most the {E} paid.
 pub fn wrath_of_the_skies() -> CardDefinition {
+    let mv_of = || Value::ManaValueOf(Box::new(Selector::TriggerSource));
     CardDefinition {
         name: "Wrath of the Skies",
         cost: cost(&[x(), w(), w()]),
         card_types: vec![CardType::Sorcery],
-        // No Convoke on the printed card (`audit_keyword_drift.py`).
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(SelectionRequirement::Nonland),
-            body: Box::new(Effect::If {
-                cond: Predicate::All(vec![
-                    Predicate::ValueAtLeast(
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                        Value::XFromCost,
+        effect: Effect::Seq(vec![
+            Effect::AddEnergy(Value::XFromCost),
+            Effect::PayAnyEnergy {
+                then: Box::new(Effect::ForEach {
+                    selector: Selector::EachPermanent(
+                        SelectionRequirement::Artifact
+                            .or(SelectionRequirement::Creature)
+                            .or(SelectionRequirement::Enchantment),
                     ),
-                    Predicate::ValueAtMost(
-                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
-                        Value::XFromCost,
-                    ),
-                ]),
-                then: Box::new(Effect::Destroy {
-                    what: Selector::TriggerSource,
+                    body: Box::new(Effect::If {
+                        cond: Predicate::ValueAtMost(mv_of(), Value::EnergyPaidThisEffect),
+                        then: Box::new(Effect::Destroy { what: Selector::TriggerSource }),
+                        else_: Box::new(Effect::Noop),
+                    }),
                 }),
-                else_: Box::new(Effect::Noop),
-            }),
-        },
+            },
+        ]),
         ..Default::default()
     }
 }

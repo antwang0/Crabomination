@@ -4719,7 +4719,7 @@ pub fn gideons_triumph() -> CardDefinition {
 /// that many +1/+1 counters (`SacrificeAnyNumber` over creatures/PWs, ×2).
 pub fn devouring_hellion() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::SacrificeAnyNumber {
+        as_enters_effect: Some(Effect::SacrificeAnyNumber {
             who: PlayerRef::You,
             filter: (R::Creature.or(R::Planeswalker)).and(R::OtherThanSource),
             per_each: Box::new(Effect::AddCounter {
@@ -4727,7 +4727,7 @@ pub fn devouring_hellion() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(2),
             }),
-        })],
+        }),
         ..vanilla(
             "Devouring Hellion",
             cost(&[generic(2), r()]),

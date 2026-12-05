@@ -655,3 +655,193 @@ fn rampant_frogantua_counts_every_loser() {
     let _ = g.check_state_based_actions();
     assert_eq!(g.computed_permanent(frog).unwrap().power, 3 + 40);
 }
+
+/// CR 614.1c / 702.33e — "if this creature was kicked, it enters with N
+/// +1/+1 counters" is a replacement, not an ETB trigger: the counters are on
+/// it as the spell resolves, with nothing left on the stack to respond to.
+/// Same for Myojin of Night's Reach's divinity counter (cast from hand).
+#[test]
+fn enters_with_counters_are_a_replacement_not_a_trigger() {
+    let mut g = pod(2);
+    let kavu = g.add_card_to_hand(0, catalog::untamed_kavu());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    g.perform_action(GameAction::CastSpellKicked { card_id: kavu, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("kicked");
+    g.resolve_top_of_stack().expect("resolve");
+    assert!(g.stack.is_empty(), "no ETB trigger to respond to");
+    assert_eq!(g.battlefield_find(kavu).unwrap().counter_count(CounterType::PlusOnePlusOne), 3);
+
+    let myojin = g.add_card_to_hand(0, catalog::myojin_of_nights_reach());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    g.players[0].mana_pool.add_colorless(5);
+    g.perform_action(GameAction::CastSpell { card_id: myojin, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("resolve");
+    assert!(g.stack.is_empty());
+    assert_eq!(g.battlefield_find(myojin).unwrap().counter_count(CounterType::Divinity), 1);
+}
+
+// ── ranks 8651-9450 (`modern_decks` forty-second) ───────────────────────────
+
+fn tap_for_mana(g: &mut GameState, seat: usize, card_id: CardId) {
+    g.priority.player_with_priority = seat;
+    g.perform_action(GameAction::ActivateAbility { card_id, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None })
+        .expect("mana ability");
+    drain_stack(g);
+}
+
+/// Avalanche of Sector 7: "an opponent activates an ability of an artifact
+/// they control" counts mana abilities (ruling 2025-06-06).
+#[test]
+fn avalanche_of_sector_7_hears_mana_abilities() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::avalanche_of_sector_7());
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    let life = g.players[1].life;
+    tap_for_mana(&mut g, 1, ring);
+    assert_eq!(g.players[1].life, life - 1);
+}
+
+/// Price of Glory: "taps a land for mana" — a mana rock off-turn is spared,
+/// a land is destroyed.
+#[test]
+fn price_of_glory_destroys_only_lands() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::price_of_glory());
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    let forest = g.add_card_to_battlefield(1, catalog::forest());
+    tap_for_mana(&mut g, 1, ring);
+    assert!(g.battlefield_find(ring).is_some(), "not a land");
+    tap_for_mana(&mut g, 1, forest);
+    assert!(g.battlefield_find(forest).is_none(), "a land tapped off its controller's turn");
+}
+
+/// Broadcast Takeover: "Untap them" — the stolen artifacts, not yours.
+#[test]
+fn broadcast_takeover_untaps_only_the_stolen_artifacts() {
+    let mut g = pod(2);
+    let mine = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let theirs = g.add_card_to_battlefield(1, catalog::sol_ring());
+    g.battlefield_find_mut(mine).unwrap().tapped = true;
+    g.battlefield_find_mut(theirs).unwrap().tapped = true;
+    run_as(&mut g, mine, 0, &catalog::broadcast_takeover().effect);
+    let t = g.battlefield_find(theirs).unwrap();
+    assert_eq!((t.controller, t.tapped), (0, false), "stolen and untapped");
+    assert!(g.battlefield_find(mine).unwrap().tapped, "your own rock stays tapped");
+}
+
+/// Jace, Architect of Thought +1: "whenever a creature an opponent controls
+/// attacks" — whoever it attacks (ruling 2012-10-01).
+#[test]
+fn jace_architect_plus_one_shrinks_attacks_on_other_players() {
+    let mut g = pod(3);
+    let jace = g.add_card_to_battlefield(0, catalog::jace_architect_of_thought());
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: jace, ability_index: 0, target: None, x_value: None })
+        .expect("+1");
+    drain_stack(&mut g);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let life = g.players[2].life;
+    swing(&mut g, 1, &[(bear, 2)]);
+    assert_eq!(g.players[2].life, life - 1, "2/2 at -1/-0 hits seat 2 for 1");
+}
+
+/// 70,000 Light-Years from Home: "put it into their hand" — the exiled
+/// creature's controller gets the basic, not the caster.
+#[test]
+fn seventy_thousand_light_years_gives_the_basic_to_its_searcher() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_library(1, catalog::plains());
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let mut ctx = EffectContext::for_ability(src, 0, None);
+    ctx.targets = vec![crabomination::game::Target::Permanent(bear)];
+    let ev = g.resolve_effect(&catalog::seventy_thousand_light_years_from_home().effect, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&ev);
+    assert_eq!(g.players[1].hand.iter().filter(|c| c.definition.name == "Plains").count(), 1);
+    assert!(g.players[0].hand.is_empty());
+}
+
+/// "Tap an untapped artifact you control" (no "other"): a lone Lodestone Myr
+/// pays with itself, summoning sick or not (CR 302.6 binds only {T}).
+#[test]
+fn tap_an_untapped_x_you_control_may_tap_the_source() {
+    let mut g = pod(2);
+    let myr = g.add_card_to_battlefield(0, catalog::lodestone_myr());
+    activate_x(&mut g, myr, 0, None).expect("taps itself");
+    drain_stack(&mut g);
+    let c = g.battlefield_find(myr).unwrap();
+    assert!(c.tapped);
+    assert_eq!(g.computed_permanent(myr).unwrap().power, 3);
+}
+
+/// Gemstone Mine: "enters with three mining counters"; removing one is part
+/// of the cost, so with none left it can't be activated.
+#[test]
+fn gemstone_mine_counter_is_a_cost() {
+    let mut g = pod(2);
+    let mine = g.add_card_to_hand(0, catalog::gemstone_mine());
+    g.perform_action(GameAction::PlayLand(mine)).expect("land drop");
+    assert_eq!(g.battlefield_find(mine).unwrap().counter_count(CounterType::Charge), 3);
+    g.battlefield_find_mut(mine).unwrap().remove_counters(CounterType::Charge, 3);
+    assert!(activate_x(&mut g, mine, 0, None).is_err(), "no counter, no mana");
+}
+
+/// Liliana, Heretical Healer: "If you do, create a Zombie" — two creatures
+/// dying at once flip her once and make one Zombie (ruling).
+#[test]
+fn liliana_heretical_healer_makes_one_zombie() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::liliana_heretical_healer());
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(0, catalog::hill_giant());
+    run_as(&mut g, a, 0, &Effect::Destroy { what: Selector::ExactObjects(vec![a, b]) });
+    assert_eq!(on_battlefield(&g, 0, "Zombie"), 1);
+}
+
+/// Meltstrider Eulogist: "a creature you control with a +1/+1 counter" —
+/// itself included (ruling 2025-07-25).
+#[test]
+fn meltstrider_eulogist_hears_its_own_death() {
+    let mut g = pod(2);
+    let m = g.add_card_to_battlefield(0, catalog::meltstrider_eulogist());
+    g.battlefield_find_mut(m).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.add_card_to_library(0, catalog::forest());
+    destroy(&mut g, m);
+    assert_eq!(g.players[0].hand.len(), 1);
+}
+
+/// Chance-Met Elves: "Whenever you scry" — a surveil doesn't count.
+#[test]
+fn chance_met_elves_ignores_surveil() {
+    let mut g = pod(2);
+    let elves = g.add_card_to_battlefield(0, catalog::chance_met_elves());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    run_as(&mut g, elves, 0, &Effect::Surveil { who: PlayerRef::You, amount: Value::ONE });
+    assert_eq!(g.battlefield_find(elves).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+    run_as(&mut g, elves, 0, &Effect::Scry { who: PlayerRef::You, amount: Value::ONE });
+    assert_eq!(g.battlefield_find(elves).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+}
+
+/// Red Sun's Twilight: "Destroy up to X target artifacts" — X=1 takes one.
+#[test]
+fn red_suns_twilight_caps_targets_at_x() {
+    let mut g = pod(2);
+    let a = g.add_card_to_battlefield(1, catalog::sol_ring());
+    let b = g.add_card_to_battlefield(1, catalog::sol_ring());
+    let spell = g.add_card_to_hand(0, catalog::red_suns_twilight());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.players[0].mana_pool.add_colorless(1);
+    let r = g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(crabomination::game::Target::Permanent(a)),
+        additional_targets: vec![crabomination::game::Target::Permanent(b)],
+        mode: None,
+        x_value: Some(1),
+    });
+    drain_stack(&mut g);
+    let alive = [a, b].iter().filter(|id| g.battlefield_find(**id).is_some()).count();
+    assert!(r.is_err() || alive == 1, "at most one artifact destroyed at X=1");
+}

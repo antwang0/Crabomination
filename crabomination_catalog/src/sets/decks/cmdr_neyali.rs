@@ -419,6 +419,7 @@ pub fn otharri_suns_glory() -> CardDefinition {
         ]))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r(), w()]),
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::HasCreatureType(CreatureType::Rebel).and(R::ControlledByYou)),
             from_graveyard: true,
             effect: Effect::Move {

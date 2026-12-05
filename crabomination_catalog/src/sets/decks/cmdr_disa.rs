@@ -297,11 +297,16 @@ pub fn find_finality() -> CardDefinition {
                 effect: Effect::Seq(vec![
                     Effect::MayDo {
                         description: "Put two +1/+1 counters on a creature you control?".into(),
-                        body: Box::new(Effect::AddCounter {
-                            what: Selector::one_of(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
-                            kind: CounterType::PlusOnePlusOne,
-                            amount: Value::Const(2),
-                        }),
+                        // You pick which creature survives the -4/-4.
+                        body: Box::new(crate::effect::shortcut::choose_one_then(
+                            Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                            PlayerRef::You,
+                            Effect::AddCounter {
+                                what: crate::effect::shortcut::chosen_one(),
+                                kind: CounterType::PlusOnePlusOne,
+                                amount: Value::Const(2),
+                            },
+                        )),
                     },
                     Effect::PumpPT {
                         what: Selector::EachPermanent(R::Creature),

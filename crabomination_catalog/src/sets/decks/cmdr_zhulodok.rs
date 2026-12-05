@@ -293,8 +293,7 @@ pub fn myriad_construct() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Kicker(cost(&[generic(3)]))],
-        triggered_abilities: vec![
-            etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::SpellWasKicked,
                 then: Box::new(Effect::AddCounter {
                     what: Selector::This,
@@ -305,6 +304,7 @@ pub fn myriad_construct() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec {
                     causer_filter: Some(R::IsSpellOnStack),

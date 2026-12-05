@@ -629,7 +629,7 @@ pub fn fire_nation_raider() -> CardDefinition {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
-            then: Box::new(investigate(1)),
+            then: Box::new(crate::effect::shortcut::create_clue()),
             else_: Box::new(Effect::Noop),
         }))],
         ..Default::default()
@@ -1196,7 +1196,7 @@ pub fn callous_inspector() -> CardDefinition {
                 to: Selector::You,
                 amount: Value::ONE,
             },
-            investigate(1),
+            crate::effect::shortcut::create_clue(),
         ]))],
         ..Default::default()
     }
@@ -1281,7 +1281,7 @@ pub fn june_bounty_hunter() -> CardDefinition {
                     .and(SelectionRequirement::OtherThanSource),
                 1,
             )),
-            effect: investigate(1),
+            effect: crate::effect::shortcut::create_clue(),
             ..Default::default()
         }],
         ..Default::default()
@@ -1335,7 +1335,7 @@ pub fn azula_on_the_hunt() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::ONE,
             },
-            investigate(1),
+            crate::effect::shortcut::create_clue(),
         ]))],
         ..Default::default()
     }
@@ -2737,7 +2737,7 @@ pub fn fire_nation_warship() -> CardDefinition {
                 EventKind::PermanentDied,
                 EventScope::SelfSource,
             ),
-            effect: investigate(1),
+            effect: crate::effect::shortcut::create_clue(),
         }],
         ..Default::default()
     }
@@ -3318,7 +3318,7 @@ pub fn air_nomad_legacy() -> CardDefinition {
         name: "Air Nomad Legacy",
         cost: cost(&[w(), u()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![etb(investigate(1))],
+        triggered_abilities: vec![etb(crate::effect::shortcut::create_clue())],
         static_abilities: vec![StaticAbility {
             description: "Creatures you control with flying get +1/+1.",
             effect: StaticEffect::PumpPT {
@@ -3349,7 +3349,7 @@ pub fn true_ancestry() -> CardDefinition {
                     what: target_filtered(SelectionRequirement::Permanent.from_your_graveyard()),
                     to: ZoneDest::Hand(PlayerRef::You),
                 },
-                investigate(1),
+                crate::effect::shortcut::create_clue(),
             ])),
         },
         ..Default::default()
@@ -3364,7 +3364,7 @@ pub fn tolls_of_war() -> CardDefinition {
         cost: cost(&[w(), b()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            etb(investigate(1)),
+            etb(crate::effect::shortcut::create_clue()),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentSacrificed, EventScope::YourControl)
                     .with_filter(Predicate::IsTurnOf(PlayerRef::You))
@@ -3706,7 +3706,7 @@ pub fn sold_out() -> CardDefinition {
                     what: Selector::Target(0),
                     filter: SelectionRequirement::DealtDamageThisTurn,
                 },
-                then: Box::new(investigate(1)),
+                then: Box::new(crate::effect::shortcut::create_clue()),
                 else_: Box::new(Effect::Noop),
             },
             Effect::Exile {
@@ -3963,7 +3963,7 @@ pub fn lost_days() -> CardDefinition {
                     pos: crate::effect::LibraryPosition::FromTop(1),
                 },
             },
-            investigate(1),
+            crate::effect::shortcut::create_clue(),
         ]),
         ..Default::default()
     }

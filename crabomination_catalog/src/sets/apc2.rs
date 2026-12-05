@@ -783,7 +783,7 @@ pub fn emblazoned_golem() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
         keywords: vec![Keyword::Kicker(cost(&[x()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -791,7 +791,7 @@ pub fn emblazoned_golem() -> CardDefinition {
                 amount: Value::XFromCost,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..creature("Emblazoned Golem", cost(&[generic(2)]), vec![CreatureType::Golem], 1, 2)
     }
 }

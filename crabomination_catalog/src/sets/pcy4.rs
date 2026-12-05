@@ -696,6 +696,7 @@ pub fn keldon_battlewagon() -> CardDefinition {
             },
         }],
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             effect: Effect::PumpPT {
                 what: Selector::This,

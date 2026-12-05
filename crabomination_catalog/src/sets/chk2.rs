@@ -767,6 +767,7 @@ pub fn aura_of_dominion() -> CardDefinition {
         },
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             effect: Effect::Untap {
                 what: Selector::AttachedTo(Box::new(Selector::This)),
@@ -1069,6 +1070,7 @@ pub fn honor_worn_shaku() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                tap_other_may_be_source: true,
                 tap_other_filter: Some(
                     R::HasSupertype(Supertype::Legendary).and(R::ControlledByYou),
                 ),
@@ -1091,6 +1093,7 @@ pub fn hair_strung_koto() -> CardDefinition {
         cost: cost(&[generic(6)]),
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             effect: Effect::Mill {
                 who: Selector::Player(PlayerRef::Target(0)),

@@ -432,7 +432,7 @@ pub fn prismatic_boon() -> CardDefinition {
         cost(&[x(), w(), u()]),
         Effect::CapTargetsAtX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 6,
+                max_targets: 8,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::GrantProtectionFromChosenColor {
