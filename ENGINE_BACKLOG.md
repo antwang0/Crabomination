@@ -695,10 +695,49 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 (Commander run, `modern_decks` thirty-ninth) — rulings passes over seat ranks 3851-5450
+## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` thirty-ninth) — rulings passes over seat ranks 3851-5450, four classes
 
-Claimed before launching agents (same ranking: factory idents counted across `pod/decks.rs` `&[CardFactory]` arrays,
-basics dropped, ties alphabetical). Also claimed: the thirty-eighth's residue Lich-Knights' Conquest, Dragon's Fire.
+Ranking (reproducible): factory idents counted across `pod/decks.rs` `&[CardFactory]` arrays, basics dropped, ties
+alphabetical (23,265 idents). Sixteen read-only agents, 100 cards each; card tables in INCOMPLETE_CARDS "ranks
+3851-4250" … "5051-5450". Yield ~1 real bug per 17-27 cards, flat across the bands.
+- ✅ **`SacrificeAnyNumber` asks which (CR 701.21a):** a UI or scripted seat gets `ChooseCards`; a headless seat keeps
+  the cheapest-first count. `PickValue::Free(n)` carries the arm's free count so the bot policy that answers an
+  as-enters ask for a prompting seat (Living Death + Feasting Hobbit, `resolve_as_enters_driven`) gives up exactly
+  what the headless path does. An `Amount(n)` answer still names the front of the order (scripted tests).
+- ✅ **Class: "plays a land" heard any land entering** (`LandPlayed` fires on puts too; amount 0):
+  `shortcut::land_was_played()` on Horn of Greed, Cemetery Gatekeeper, Ghost-Spider, City of Traitors (which also
+  sacrificed a land of your choice instead of itself). Burgeoning, The Endstone: cube-frozen.
+- ✅ **Class: `Selector::one_of` / `take(CardsInZone{hand|graveyard}, 1)` in a `Move`** took the first card in zone
+  order where the card prints a choice — 13 seated cards → `choose_one_then` (Stoneforge Mystic, 154 seats; Bonny
+  Pall, 38). Ratchet `zone_take_one_moves_do_not_grow` (floor 110: generated Strixhaven fillers, cube-frozen, Corpse
+  Dance's "top"). ⚠ Ghostly Dancers reverted: `ChooseMode`'s picker can't see a `choose_one_then` mode is empty.
+- ✅ **Class: the AFR creature lands used the fastland threshold** (`two_other_lands_enters_tapped`, `afr_land`).
+- ✅ Primitives: `StaticEffect::EquipCostReductionOtherEquipment`, `SelectionRequirement::EnchantedByAnotherAura` (the
+  CR 704.5m Aura sweep now passes the Aura as the filter's source).
+- ✅ Bonecrusher Giant's 2 damage hit **its own controller** (`Triggerer` on `BecameTarget` is the targeted
+  permanent's controller; `TriggerEventPlayer` is the targeting caster). The other `Triggerer` kinds read right.
+- ✅ Bot: `aura_offer_lifts_it_off_another_seat` (Ajani's Chosen won't free a Pacifism'd creature).
+- OPEN (each read, filed in INCOMPLETE_CARDS): Satoru's "no mana spent", Transmute Artifact's in-effect sacrifice,
+  Muxus's "all", Snort's empty-hand opt-in, Shrieking Drake's untargeted bounce, Orvar's pick, Sorin Lord of
+  Innistrad's −6 iteration, Reach the Horizon's distinct names, Inquisitive Glimmer's unlock discount, Historian's
+  Boon's trigger timing, Lair of the Hydra's X ≥ 1, Skyknight Squire's Knight type, Dominus of Fealty's own-target,
+  Dragon's Fire's resolution-time power. **Cube-frozen with exact fixes named** (apply at the next retrain): Collector
+  Ouphe, Goblin King, Leyline of the Guildpact, Malevolent Rumble, Burgeoning, The Endstone, Stubborn Denial, Get
+  Lost, Vorinclex Voice of Hunger, Den of the Bugbear, Eldrazi Confluence, Search for Azcanta.
+- GATES: see the closing commit.
+
+## The Commander NEXT's lines as `modern_decks` (thirty-ninth run) found them (moved verbatim, 2026-12-05)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py`, run `cr_903_5a_target_decks_are_legal_commander_decks`. `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a band / residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit `.rs` while a build compiles** (editing while nextest *runs* prebuilt binaries is safe). `CRAB_ANSWER_LOG=strict` on every test command (it is part of the build fingerprint — drop it and the suite recompiles). Full suite: `--no-fail-fast -E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~19 min run). Card changes: `--bench --decks cube|sos|sealed --games 200 --seed 30710` against 747,536 / 463,898 / 1,066,392. A cold release `bot_ladder` is ~12 min here; the audit build (`overflow` + debug-assertions, `target-audit`) ~13 min.
+3. **State (2026-12-05, `modern_decks` thirty-eighth): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅. This run: classes over shipped cards — 24 plain flickers that added a +1/+1 counter, kindred Equipment scoped to your creatures (Obsidian Battle-Axe & 3), "you may discard your hand" as an unpayable `Const(99)` may-cost (ratchet), `EventSpec::per_counter`; Draugr's snow-as-any-type, Jasmine's gained-keyword attacker, Neoform; rulings passes over seat ranks 3451-3850. Detail: ENGINE_BACKLOG `modern_decks` thirty-eighth.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); driver: a scratch `sweep.sh` looping seats 2..8 (`--threads 2`, `ulimit -v 8000000`). `CRAB_POD_CONCEDE=20` fuzzes CR 800.4 leaves. Audit sweep: `scripts/pod_sweep.py <audit bin> SEED 4 2 --jobs 2 --env CRAB_ANSWER_LOG=strict` (every deck once, ~30 min). A failure prints `--pod-decks .. --first I --games 1`; `CRAB_POD_TRACE=0` names the stack tops.
+5. **Gates (thirty-eighth, tip `e7b97d159`):** `--bench` 193,642 / 27.64 / 605.1 / 0 stalls byte-identical, determinism + thread determinism ok; pools identical; pods 30760 / 30780 / 30800 × 2..8 × 1,000 + 30790 concede-fuzzed × 500: 24,500 games, 0 panics, 0 stalls, 14 undecided (10 draws, 4 board caps); audit sweep 30770 (every deck once) 0 aborts. Suite 30,160 / 0 / 14 strict; workspace clippy 0. **Next seed 30810.**
+6. 💡 **What paid this run, in order:** (a) a **doc-rider census** — an Effect variant whose doc promises a rider vs its users' Oracle (found the 24-card flicker class in one hit; the rest is noise, read each); (b) **rulings passes** (~1 bug / 17 cards at 3451-3650); (c) the residual rank list is now choice-exposure rows only (Battletide, Night Shift, Xenosquirrels — a prompt for a UI seat, not a rules bug).
+7. 📐 **Shapes to reuse:** a "may" body's cost reads through `may_do_cost_unpayable` — write "your hand" as `Value::HandSizeOf(You)`, never a big constant. "Return it at the next end step" is `ExileReturnToOwnerNextEndStep`; the counter variant is only for printed counters. A trigger "whenever a counter is put on" (singular) takes `.per_counter()`.
+8. ⚠ INCOMPLETE_CARDS' prose "Residue" lines drift stale (three were long fixed) — read the def before working one.
+9. 💡 **Residue left:** Fury (cube-frozen: two targets, not any number), Dragon's Fire (cast-time power), Lich-Knights' Conquest (`SacrificeAnyNumber` asks how many, not which), Draugr's other-seat Draugr grant, Jasmine's non-keyword granted abilities; rad-counter event, Mycosynth reads bypassing `off_battlefield_colors`, Mindbreak Trap past 8 targets.
+10. **Leads left (read, not fixed):** name-override layer (Honest Work), Exchange of Words layer 3; no-progress locks (Omen Machine, Platinum Angel). Board caps left are legitimate exponentials (this run: an X=195 Springleaf Parade off mana-making tokens).
 
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` thirty-eighth) — classes, rulings pass 3451-3650
 
