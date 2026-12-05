@@ -185,6 +185,29 @@ fn waterbend_x_reads_the_chosen_x() {
     assert!(!g.battlefield.iter().any(|c| c.id == a || c.id == b), "X=2 exiled both");
 }
 
+/// Rulings pass 3851-4250 (bug fix), CR 601.2c: "X target creatures" — two
+/// targets at X=1 is an illegal cast (it once flickered any number for {X}=0).
+#[test]
+fn waterbenders_restoration_takes_exactly_x_targets() {
+    let mut g = two_player_game();
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    ready(&mut g, a); ready(&mut g, b);
+    let spell = g.add_card_to_hand(0, catalog::waterbenders_restoration());
+    g.players[0].mana_pool.add(Color::Blue, 3);
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let res = g.perform_action(GameAction::CastSpellWaterbend {
+        card_id: spell,
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(b)],
+        mode: None,
+        x_value: Some(1),
+        helpers: vec![],
+    });
+    assert!(res.is_err(), "two targets for X=1");
+}
+
 #[test]
 fn activated_waterbend_sets_base_pt() {
     // Flexible Waterbender — Waterbend {3}: base P/T becomes 5/2. Pay the {3}

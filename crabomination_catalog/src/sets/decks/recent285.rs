@@ -60,8 +60,8 @@ pub fn parting_gust() -> CardDefinition {
 }
 
 /// Starfall Invocation — {3}{W}{W} Sorcery. Gift a card. Destroy all creatures;
-/// if the gift was promised, return a creature card from your graveyard to the
-/// battlefield.
+/// if the gift was promised, return a creature card put into your graveyard
+/// this way to the battlefield.
 pub fn starfall_invocation() -> CardDefinition {
     CardDefinition {
         name: "Starfall Invocation",
@@ -80,13 +80,16 @@ pub fn starfall_invocation() -> CardDefinition {
                 Effect::Destroy {
                     what: Selector::EachPermanent(R::Creature),
                 },
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
+                // "a creature card put into your graveyard this way", chosen
+                // on resolution (ruling) — not a cast-time target.
+                crate::effect::shortcut::choose_one_then(
+                    Selector::DestroyedThisResolution { filter: R::Creature.and(R::InYourGraveyard) },
+                    PlayerRef::You,
+                    Effect::Move {
+                        what: crate::effect::shortcut::chosen_one(),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     },
-                },
+                ),
             ]),
         })),
         ..Default::default()

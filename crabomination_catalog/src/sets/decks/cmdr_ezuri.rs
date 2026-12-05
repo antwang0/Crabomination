@@ -220,13 +220,15 @@ pub fn skullwinder() -> CardDefinition {
                 to: ZoneDest::Hand(PlayerRef::You),
             },
             Effect::ChooseOpponentThen {
-                then: Box::new(Effect::AsPlayer {
-                    who: PlayerRef::ChosenPlayerOfSource,
-                    body: Box::new(Effect::ReturnGraveyardCardsToHand {
-                        filter: R::Any,
-                        max: Value::Const(1),
-                    }),
-                }),
+                // "That player returns a card" — mandatory, their pick.
+                then: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone { who: PlayerRef::ChosenPlayerOfSource, zone: crate::card::Zone::Graveyard, filter: R::Any },
+                    PlayerRef::ChosenPlayerOfSource,
+                    Effect::Move {
+                        what: crate::effect::shortcut::chosen_one(),
+                        to: ZoneDest::Hand(PlayerRef::ChosenPlayerOfSource),
+                    },
+                )),
             },
         ]))],
         ..creature("Skullwinder", cost(&[generic(2), g()]), vec![CreatureType::Snake], 1, 3)

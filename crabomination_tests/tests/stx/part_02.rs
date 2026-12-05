@@ -1797,13 +1797,15 @@ fn sevinnes_reclamation_rejects_high_mv_target() {
 
 #[test]
 fn light_of_promise_adds_counter_on_lifegain_event() {
-    // Push (modern_decks): NEW STX card. The printed "Whenever you gain
-    // life, put that many +1/+1 counters on target creature you control"
-    // trigger places exactly 1 +1/+1 counter for a 1-life event.
+    // Rulings pass 3851-4250 (bug fix): the Aura grants the trigger to the
+    // enchanted creature ("this creature"); it once targeted any creature of
+    // yours and never attached. A 1-life event places exactly 1 counter.
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let other = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.clear_sickness(bear);
-    let _enc = g.add_card_to_battlefield(0, catalog::light_of_promise());
+    let enc = g.add_card_to_battlefield(0, catalog::light_of_promise());
+    g.battlefield_find_mut(enc).unwrap().attached_to = Some(bear);
 
     g.players[0].life += 1;
     g.dispatch_triggers_for_events(&[GameEvent::LifeGained { player: 0, amount: 1 }]);
@@ -1812,6 +1814,7 @@ fn light_of_promise_adds_counter_on_lifegain_event() {
     let counters = g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne);
     assert_eq!(counters, 1,
         "Bear should have exactly one +1/+1 counter from a 1-life event");
+    assert_eq!(g.battlefield_find(other).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
 }
 
 #[test]
@@ -1824,7 +1827,8 @@ fn light_of_promise_scales_with_lump_sum_lifegain() {
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.clear_sickness(bear);
-    let _enc = g.add_card_to_battlefield(0, catalog::light_of_promise());
+    let enc = g.add_card_to_battlefield(0, catalog::light_of_promise());
+    g.battlefield_find_mut(enc).unwrap().attached_to = Some(bear);
 
     g.players[0].life += 4;
     g.dispatch_triggers_for_events(&[GameEvent::LifeGained { player: 0, amount: 4 }]);

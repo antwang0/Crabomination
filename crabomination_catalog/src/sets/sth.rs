@@ -682,7 +682,8 @@ pub fn horn_of_greed() -> CardDefinition {
         cost: cost(&[generic(3)]),
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LandPlayed, EventScope::AnyPlayer),
+            event: EventSpec::new(EventKind::LandPlayed, EventScope::AnyPlayer)
+                .with_filter(crate::effect::shortcut::land_was_played()),
             effect: Effect::Draw {
                 who: Selector::Player(PlayerRef::TriggerEventPlayer),
                 amount: Value::ONE,

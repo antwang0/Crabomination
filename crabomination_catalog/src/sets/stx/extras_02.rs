@@ -1065,19 +1065,8 @@ pub fn sevinnes_reclamation() -> CardDefinition {
 
 // ── Light of Promise (STX) ──────────────────────────────────────────────────
 
-/// Light of Promise — {2}{W} Enchantment (STX 2021).
-/// "Whenever you gain life, put that many +1/+1 counters on target
-/// creature you control."
-///
-/// ✅ Push (modern_decks): the printed "that many" scaling **now
-/// lands** via the new `Value::TriggerEventAmount` primitive. The
-/// trigger fires on each `LifeGained/YourControl` event; the
-/// dispatcher threads the event's `amount` field through to
-/// `EffectContext.event_amount`, and the trigger body reads it via
-/// `Value::TriggerEventAmount` to place that many +1/+1 counters on
-/// a target friendly creature. Incidental 1-life-per-gain (Pest-
-/// style drain) drops 1 counter; lump-sum gains (Bookwurm's 4-life
-/// ETB, Beledros's Lifelink swings) correctly scale.
+/// Light of Promise — {2}{W} Aura. Enchanted creature has "Whenever you
+/// gain life, put that many +1/+1 counters on this creature."
 pub fn light_of_promise() -> CardDefinition {
     CardDefinition {
         name: "Light of Promise",
@@ -1087,16 +1076,19 @@ pub fn light_of_promise() -> CardDefinition {
             enchantment_subtypes: vec![crate::card::EnchantmentSubtype::Aura],
             ..Default::default()
         },
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl),
-            effect: Effect::AddCounter {
-                what: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                ),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::TriggerEventAmount,
-            },
-        }],
+        effect: Effect::Attach { what: Selector::This, to: target_filtered(SelectionRequirement::Creature) },
+        // The trigger is the enchanted creature's: "you" is its controller.
+        equipped_bonus: Some(crate::card::EquipBonus {
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::LifeGained, EventScope::YourControl),
+                effect: Effect::AddCounter {
+                    what: Selector::This,
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::TriggerEventAmount,
+                },
+            }],
+            ..Default::default()
+        }),
         ..Default::default()
     }
 }

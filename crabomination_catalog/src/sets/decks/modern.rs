@@ -56380,7 +56380,7 @@ pub fn daybreak_coronet() -> CardDefinition {
     aura_with(
         "Daybreak Coronet",
         cost(&[w(), w()]),
-        SelectionRequirement::Creature.and(SelectionRequirement::IsEnchanted),
+        SelectionRequirement::Creature.and(SelectionRequirement::EnchantedByAnotherAura),
         3,
         3,
         vec![Keyword::FirstStrike, Keyword::Vigilance, Keyword::Lifelink],

@@ -281,12 +281,10 @@ pub fn gwen_stacy() -> CardDefinition {
                 effect: counter(),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: R::EnteredFromExileThisTurn,
-                    },
-                ),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(Predicate::All(vec![
+                    crate::effect::shortcut::land_was_played(),
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
+                ])),
                 effect: counter(),
             },
         ],

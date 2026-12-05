@@ -1901,3 +1901,171 @@ fn crossway_troublemakers_pays_life_it_has() {
     resolve_trigger(&mut g, ct, &pay);
     assert_eq!((g.players[0].life, g.players[0].hand.len()), (1, 0));
 }
+
+// ── Rulings pass over pod seat ranks 3851-4250 (2026-12-05) ────────────────
+
+/// City of Traitors: "When you play another land" — a land put onto the
+/// battlefield doesn't trigger it (2004-10-04 ruling); playing one does.
+#[test]
+fn city_of_traitors_sacrifices_only_to_a_land_play() {
+    let mut g = main_phase();
+    let city = g.add_card_to_battlefield(0, catalog::city_of_traitors());
+    let put = g.add_card_to_battlefield(0, catalog::forest());
+    g.dispatch_triggers_for_events(&[GameEvent::LandPlayed { player: 0, card_id: put, played: false, from_hand: false }]);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(city).is_some(), "a ramped land is not a land play");
+    let land = g.add_card_to_hand(0, catalog::forest());
+    g.perform_action(GameAction::PlayLand(land)).expect("land drop");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(city).is_none(), "the land play sacrifices it");
+    assert!(g.battlefield_find(put).is_some() && g.battlefield_find(land).is_some(), "itself, not another land");
+}
+
+/// Horn of Greed: "Whenever a player plays a land" — not a land put onto the
+/// battlefield (the "plays a land" class: CR 305.1).
+#[test]
+fn horn_of_greed_draws_only_for_a_land_play() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::horn_of_greed());
+    for _ in 0..3 {
+        g.add_card_to_library(1, catalog::island());
+    }
+    let put = g.add_card_to_battlefield(1, catalog::forest());
+    let hand = g.players[1].hand.len();
+    g.dispatch_triggers_for_events(&[GameEvent::LandPlayed { player: 1, card_id: put, played: false, from_hand: false }]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), hand);
+    g.dispatch_triggers_for_events(&[GameEvent::LandPlayed { player: 1, card_id: put, played: true, from_hand: true }]);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), hand + 1);
+}
+
+/// Bladehold War-Whip: "Equip abilities you activate of *other* Equipment
+/// cost {1} less" — its own equip {3}{R}{W} is paid in full.
+#[test]
+fn bladehold_war_whip_discounts_only_other_equipment() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let whip = g.add_card_to_battlefield(0, catalog::bladehold_war_whip());
+    let saw = g.add_card_to_battlefield(0, catalog::bonesplitter());
+    g.perform_action(GameAction::Equip { equipment: saw, target: bear }).expect("Bonesplitter's {1} is free");
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    assert!(g.perform_action(GameAction::Equip { equipment: whip, target: bear }).is_err(), "{{2}}{{R}}{{W}} is short");
+}
+
+/// Bladegraft Aspirant: "Activated abilities of Equipment you control that
+/// target this creature cost {1} less" — not an equip onto another creature.
+#[test]
+fn bladegraft_aspirant_discounts_equips_onto_itself() {
+    let mut g = main_phase();
+    let asp = g.add_card_to_battlefield(0, catalog::bladegraft_aspirant());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let saw = g.add_card_to_battlefield(0, catalog::bonesplitter());
+    assert!(g.perform_action(GameAction::Equip { equipment: saw, target: bear }).is_err());
+    g.perform_action(GameAction::Equip { equipment: saw, target: asp }).expect("free onto the Aspirant");
+}
+
+/// Daybreak Coronet: "Enchant creature with another Aura attached to it" —
+/// once the other Aura leaves, the Coronet is put into the graveyard
+/// (2007-05-01 ruling, CR 704.5m).
+#[test]
+fn daybreak_coronet_falls_off_without_another_aura() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let other = g.add_card_to_battlefield(0, catalog::pacifism());
+    g.battlefield_find_mut(other).unwrap().attached_to = Some(bear);
+    let crown = g.add_card_to_battlefield(0, catalog::daybreak_coronet());
+    g.battlefield_find_mut(crown).unwrap().attached_to = Some(bear);
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(crown).is_some(), "legal beside Pacifism");
+    g.battlefield_find_mut(other).unwrap().attached_to = None;
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(crown).is_none(), "its own attachment doesn't count");
+}
+
+/// Empyrial Plate: "+1/+1 for each card in *your* hand" — the Plate
+/// controller's hand, even on a creature another player controls.
+#[test]
+fn empyrial_plate_counts_its_controllers_hand() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let plate = g.add_card_to_battlefield(0, catalog::empyrial_plate());
+    g.battlefield_find_mut(plate).unwrap().attached_to = Some(bear);
+    g.players[1].hand.clear();
+    g.players[0].hand.clear();
+    for _ in 0..3 {
+        g.add_card_to_hand(0, catalog::island());
+    }
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 5);
+}
+
+/// Starfall Invocation: "return a creature card put into your graveyard this
+/// way" — chosen as it resolves among the destroyed (ruling), not a creature
+/// card already in the graveyard.
+#[test]
+fn starfall_invocation_returns_a_creature_it_destroyed() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let old = g.add_card_to_graveyard(0, catalog::hill_giant());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let src = g.add_card_to_hand(0, catalog::starfall_invocation());
+    let gifted = catalog::starfall_invocation().gift.unwrap().gifted_effect;
+    resolve_trigger(&mut g, src, &gifted);
+    assert!(g.battlefield_find(bear).is_some(), "the destroyed bear returns");
+    assert!(g.battlefield_find(theirs).is_none());
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == old), "the older card stays");
+}
+
+/// Skullwinder: "That player returns a card from their graveyard to their
+/// hand" — mandatory; an empty pick still returns one.
+#[test]
+fn skullwinder_opponent_must_return_a_card() {
+    let mut g = main_phase();
+    let sw = g.add_card_to_battlefield(0, catalog::skullwinder());
+    let card = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![])]));
+    let etb = catalog::skullwinder().triggered_abilities[0].effect.clone();
+    resolve_trigger(&mut g, sw, &etb);
+    assert!(g.players[1].hand.iter().any(|c| c.id == card));
+}
+
+/// Ajani's Chosen: "If that enchantment is an Aura, you may attach it to the
+/// token" — your Aura on an opponent's creature may move too.
+#[test]
+fn ajanis_chosen_moves_an_aura_off_an_opponents_creature() {
+    let mut g = main_phase();
+    let ac = g.add_card_to_battlefield(0, catalog::ajanis_chosen());
+    let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let pac = g.add_card_to_battlefield(0, catalog::pacifism());
+    g.battlefield_find_mut(pac).unwrap().attached_to = Some(foe);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let trig = catalog::ajanis_chosen().triggered_abilities[0].effect.clone();
+    let mut ctx = crabomination::game::effects::EffectContext::for_ability(ac, 0, None);
+    ctx.trigger_source = Some(crabomination::game::effects::EntityRef::Permanent(pac));
+    let events = g.resolve_effect(&trig, &ctx).expect("resolves");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    let host = g.battlefield_find(pac).and_then(|c| c.attached_to);
+    assert!(host.is_some_and(|h| h != foe), "Pacifism moved to the Cat");
+}
+
+/// Lich-Knights' Conquest (CR 701.21a): the caster chooses *which*
+/// artifacts, enchantments and tokens to sacrifice.
+#[test]
+fn lich_knights_conquest_sacrifices_the_chosen_permanents() {
+    let mut g = main_phase();
+    let keep = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let give = g.add_card_to_battlefield(0, catalog::mind_stone());
+    let dead = g.add_card_to_graveyard(0, catalog::serra_angel());
+    let lkc = g.add_card_to_hand(0, catalog::lich_knights_conquest());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![give])]));
+    g.perform_action(GameAction::CastSpell { card_id: lkc, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(keep).is_some() && g.battlefield_find(give).is_none());
+    assert!(g.battlefield_find(dead).is_some(), "one sacrifice, one creature back");
+}

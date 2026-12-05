@@ -876,7 +876,8 @@ pub fn empyrial_plate() -> CardDefinition {
             scale: Some(EquipScale {
                 per_power: 1,
                 per_toughness: 1,
-                count_host_controller_hand: true,
+                // "your hand" is the Plate controller's, even on a stolen host.
+                count_source_controller_hand: true,
                 ..Default::default()
             }),
             ..Default::default()

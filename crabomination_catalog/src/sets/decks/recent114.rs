@@ -167,8 +167,10 @@ pub fn ajanis_chosen() -> CardDefinition {
                         filter: SelectionRequirement::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
                     },
                     Predicate::EntityMatches {
+                        // Any creature's Aura of yours — a removal Aura on an
+                        // opponent's creature may move to the Cat too.
                         what: Selector::AttachedTo(Box::new(Selector::TriggerSource)),
-                        filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                        filter: SelectionRequirement::Creature,
                     },
                 ]),
                 then: Box::new(Effect::MayDo {
