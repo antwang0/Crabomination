@@ -20914,6 +20914,16 @@ impl GameState {
                 .any(|o| o.attached_to == Some(id) && self.computed_has_card_type(o, crate::card::CardType::Enchantment))
     }
 
+    /// An enchantment other than `source` is attached to `id` (Daybreak Coronet).
+    pub(crate) fn enchanted_by_aura_other_than(&self, id: CardId, source: Option<CardId>) -> bool {
+        self.attachment_in_scope()
+            && self.battlefield.iter().any(|o| {
+                o.attached_to == Some(id)
+                    && Some(o.id) != source
+                    && self.computed_has_card_type(o, crate::card::CardType::Enchantment)
+            })
+    }
+
     /// An Aura `seat` controls is attached to `id`.
     #[inline]
     pub(crate) fn enchanted_by_aura_of(&self, id: CardId, seat: usize) -> bool {
@@ -24331,7 +24341,7 @@ impl GameState {
     /// Strong Back's "equip abilities you activate that target enchanted
     /// creature cost {N} less" is the same discount, gated on `target` being
     /// the creature the Aura enchants.
-    fn equip_cost_reduction_for(&self, player: usize, target: crate::card::CardId) -> u32 {
+    fn equip_cost_reduction_for(&self, player: usize, equipment: crate::card::CardId, target: crate::card::CardId) -> u32 {
         // Through `active_static`: Nahiri, Storm of Stone's discount is
         // "as long as it's your turn" (`WhileYourTurn`) and was never read.
         self.battlefield
@@ -24340,6 +24350,9 @@ impl GameState {
             .flat_map(|c| c.definition.static_abilities.iter().filter_map(move |sa| self.active_static(&sa.effect, c).map(|e| (c, e))))
             .filter_map(|(c, e)| match *e {
                 crate::effect::StaticEffect::EquipCostReduction { amount } => Some(amount),
+                crate::effect::StaticEffect::EquipCostReductionOtherEquipment { amount } if c.id != equipment => {
+                    Some(amount)
+                }
                 crate::effect::StaticEffect::EquipCostReductionTargetingSelf { amount } if c.id == target => {
                     Some(amount)
                 }
@@ -24472,7 +24485,7 @@ impl GameState {
         // CR 702.6 — "Equip costs you pay cost {N} less" (Auriok Steelshaper),
         // and Belt of Giant Strength's own "{X} less, where X is the power of
         // the creature it targets".
-        let mut reduction = self.equip_cost_reduction_for(p, target);
+        let mut reduction = self.equip_cost_reduction_for(p, self.battlefield[equip_pos].id, target);
         // Professor Hojo — an equip targets a creature you control.
         let hojo_first = fortify.is_none() && self.own_creature_ability_unspent(p);
         if hojo_first {
@@ -36329,6 +36342,7 @@ fn static_effect_to_effects(
             // Consulted directly in `equip()`, not a layer effect.
             | StaticEffect::ControllerEquipAtInstantSpeed
             | StaticEffect::EquipCostReduction { .. }
+            | StaticEffect::EquipCostReductionOtherEquipment { .. }
             | StaticEffect::EquipCostReductionTargetingSelf { .. }
             | StaticEffect::CostReductionTargetingHost { .. }
             // Read by `draw_one`, not a layer effect.
@@ -37020,6 +37034,7 @@ fn requirement_live_leaves(req: &SelectionRequirement) -> u8 {
         | R::IsAttackingAlone
         | R::IsBlockingAlone
         | R::IsEnchanted
+        | R::EnchantedByAnotherAura
         | R::EnchantedByYourAura
         | R::IsSource
         | R::TurnedFaceUpThisTurn

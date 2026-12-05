@@ -7791,6 +7791,11 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     if body.is_some_and(|b| equip_offer_arms_another_seat(state, source, b)) {
         return false;
     }
+    // "You may attach it to the token" for an Aura of yours on another seat's
+    // creature (Ajani's Chosen): that Aura is removal — lifting it frees them.
+    if body.is_some_and(|b| aura_offer_lifts_it_off_another_seat(state, b)) {
+        return false;
+    }
     // CR 603.12 — a "when you do" payoff picks its target only after the
     // cost is paid; with no legal target, the cost buys nothing (Armix's
     // discard with no defending creature).
@@ -7909,6 +7914,23 @@ fn equip_offer_arms_another_seat(state: &GameState, source: CardId, body: &Effec
         return false;
     };
     state.battlefield.find_by_id(*id).is_some_and(|c| !state.same_team(c.controller, eq.controller))
+}
+
+/// An `Attach { TriggerSource, .. }` moving the triggering Aura off a creature
+/// another team controls (Ajani's Chosen with Pacifism on their creature).
+fn aura_offer_lifts_it_off_another_seat(state: &GameState, body: &Effect) -> bool {
+    use crate::effect::Selector;
+    use crate::game::effects::EntityRef;
+    use crate::game::types::ResumeContext;
+    let Effect::Attach { what: Selector::TriggerSource, .. } = body else { return false };
+    let Some(pd) = &state.pending_decision else { return false };
+    let ResumeContext::Trigger { trigger_source_ent: Some(EntityRef::Permanent(id)), .. } = &pd.resume else {
+        return false;
+    };
+    let Some(aura) = state.battlefield.find_by_id(*id) else { return false };
+    aura.attached_to
+        .and_then(|h| state.battlefield.find_by_id(h))
+        .is_some_and(|h| !state.same_team(h.controller, aura.controller))
 }
 
 /// The prompting card's definition, in any zone the bot can see: the
@@ -8806,6 +8828,10 @@ fn decide_choose_cards(
     max: u32,
 ) -> crate::decision::DecisionAnswer {
     use crate::decision::DecisionAnswer;
+    if let crate::decision::PickValue::Free(n) = value {
+        let n = n.max(min).min(max) as usize;
+        return DecisionAnswer::Cards(candidates.iter().take(n).map(|(id, _)| *id).collect());
+    }
     let gain = matches!(value, crate::decision::PickValue::Gain);
     // **An answer shorter than `min` is rejected, and a rejected answer ends
     // the match**: `drive_bots` counts only accepted actions as progress, so a

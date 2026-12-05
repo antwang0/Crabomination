@@ -3141,6 +3141,12 @@ fn recover_subject_is_yours(another: bool) -> crate::effect::Predicate {
     crate::effect::Predicate::EntityMatches { what: Selector::TriggerSource, filter }
 }
 
+/// CR 305.1: a `LandPlayed` trigger's filter for "plays a land" — the event
+/// also fires for a land put onto the battlefield (amount 0, [`event_amount`]).
+pub fn land_was_played() -> crate::effect::Predicate {
+    crate::effect::Predicate::ValueAtLeast(crate::effect::Value::TriggerEventAmount, crate::effect::Value::Const(1))
+}
+
 /// Landfall (Zendikar ability word): "whenever a land you control enters, …".
 /// `EventKind::LandPlayed` fires on any land entry, not only a land *play*.
 pub fn landfall(effect: Effect) -> TriggeredAbility {

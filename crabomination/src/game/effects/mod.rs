@@ -35484,29 +35484,60 @@ impl GameState {
                     candidates.sort_by_key(|id| !tapped(id));
                     free = free.max(candidates.iter().filter(|id| tapped(id)).count() as u32);
                 }
-                let decision = Decision::ChooseAmount {
-                    source,
-                    prompt: "Sacrifice how many?".to_string(),
-                    kind: AmountKind::Cost { free },
-                    max,
-                };
-                let answer = match take_opt_scratch!(self.stashed_resolution_answer) {
-                    Some(a) => a,
-                    None if self.seat_prompts(p) => {
-                        self.suspend_signal = Some(Box::new((
-                            decision,
-                            PendingEffectState::seated(p, PendingEffectState::AmountAnswerPending { max }),
-                            effect.clone(),
-                        )));
-                        return Ok(());
+                // CR 701.21a: the sacrificing player chooses *which*. A UI or
+                // scripted seat names the permanents; a headless seat answers
+                // the count and gives up the front of the cheapest-first order.
+                let picked: Vec<CardId> = if self.seat_prompts(p)
+                    || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto)
+                {
+                    let cands: Vec<(CardId, String)> = candidates
+                        .iter()
+                        .map(|id| (*id, self.battlefield_find(*id).map(|c| c.definition.name.to_string()).unwrap_or_default()))
+                        .collect();
+                    let seat = self.route_ask_choice(p, source);
+                    let answer = match take_opt_scratch!(self.stashed_resolution_answer) {
+                        Some(a) => a,
+                        None => {
+                            let decision = Decision::ChooseCards {
+                                source,
+                                prompt: "Sacrifice any number".to_string(),
+                                candidates: cands,
+                                min: 0,
+                                max,
+                                eligible: None,
+                                value: PickValue::Free(free),
+                            };
+                            if self.seat_suspends(seat) {
+                                self.suspend_signal = Some(Box::new((
+                                    decision,
+                                    PendingEffectState::CardsAnswerPending { player: seat },
+                                    effect.with_asked_seat(seat),
+                                )));
+                                return Ok(());
+                            }
+                            self.decider.decide(&decision)
+                        }
+                    };
+                    match answer {
+                        DecisionAnswer::Cards(v) => candidates.iter().copied().filter(|c| v.contains(c)).collect(),
+                        // A count names the front of the cheapest-first order.
+                        DecisionAnswer::Amount(n) => candidates.iter().take(n as usize).copied().collect(),
+                        _ => Vec::new(),
                     }
-                    None => self.decider.decide(&decision),
+                } else {
+                    let decision = Decision::ChooseAmount {
+                        source,
+                        prompt: "Sacrifice how many?".to_string(),
+                        kind: AmountKind::Cost { free },
+                        max,
+                    };
+                    let n = match self.decider.decide(&decision) {
+                        DecisionAnswer::Amount(v) => v.min(max),
+                        _ => 0,
+                    } as usize;
+                    candidates.iter().take(n).copied().collect()
                 };
-                let n = match answer {
-                    DecisionAnswer::Amount(v) => v.min(max),
-                    _ => 0,
-                } as usize;
-                for &cid in candidates.iter().take(n) {
+                for &cid in &picked {
                     // The shared sacrifice: its CR 701.16 gate, events and the
                     // resolution stamps every "sacrificed this way" value reads
                     // (`SacrificedCount` — Last-Ditch Effort; `SacrificedThisResolutionBy`

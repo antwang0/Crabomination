@@ -265,6 +265,8 @@ fn an_as_enters_ask_inside_living_death_is_answered_in_place() {
         let Some(pending) = g.pending_decision.as_ref() else { break };
         let answer = match &pending.decision {
             Decision::ChooseAmount { max, .. } => DecisionAnswer::Amount(*max),
+            // CR 701.21a: Devour asks which permanents (`SacrificeAnyNumber`).
+            Decision::ChooseCards { candidates, .. } => DecisionAnswer::Cards(candidates.iter().map(|c| c.0).collect()),
             _ => DecisionAnswer::Bool(true),
         };
         g.submit_decision(answer).expect("answer");

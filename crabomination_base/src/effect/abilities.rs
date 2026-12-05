@@ -2656,6 +2656,9 @@ pub enum StaticEffect {
     /// Brass Squire-style discounts). Reduces the controller's equip-cost
     /// generic by `amount`, never below the colored portion.
     EquipCostReduction { amount: u32 },
+    /// "Equip abilities you activate of other Equipment you control cost {N}
+    /// less" (Bladehold War-Whip): `EquipCostReduction` sparing its own equip.
+    EquipCostReductionOtherEquipment { amount: u32 },
     /// "Equip abilities you activate that target this creature cost {N}
     /// less to activate" (Fervent Champion, Helitrooper, Cloud, Planet's
     /// Champion) — `EquipCostReduction` gated on the equip's target being

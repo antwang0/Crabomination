@@ -8664,7 +8664,8 @@ impl GameState {
                     return Some(c.id);
                 }
                 let filter = c.definition.aura_enchant_filter()?;
-                if !self.evaluate_requirement(filter, &Target::Permanent(host), c.controller) {
+                // The Aura is the filter's source ("another Aura" — Daybreak Coronet).
+                if !self.evaluate_requirement_static(filter, &Target::Permanent(host), c.controller, Some(c.id)) {
                     Some(c.id)
                 } else {
                     None

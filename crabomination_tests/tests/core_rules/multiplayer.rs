@@ -9906,8 +9906,9 @@ fn cr_608_2d_the_sacrificing_player_chooses_how_many() {
     g.perform_action(GameAction::CastSpell { card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None })
         .expect("cast");
     g.resolve_top_of_stack().expect("resolve");
-    let d = g.pending_decision.as_ref().expect("the amount is asked");
-    assert!(matches!(d.decision, Decision::ChooseAmount { .. }), "{:?}", d.decision);
+    // CR 701.21a: the ask names which permanents (it once asked only how many).
+    let d = g.pending_decision.as_ref().expect("the sacrifice is asked");
+    assert!(matches!(d.decision, Decision::ChooseCards { .. }), "{:?}", d.decision);
     assert_eq!(d.acting_player(), 1, "asked of the sacrificing player");
 }
 
