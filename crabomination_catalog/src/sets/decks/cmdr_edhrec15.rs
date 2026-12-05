@@ -270,13 +270,11 @@ pub fn gretchen_titchwillow() -> CardDefinition {
                 draw(1),
                 may(
                     "put a land card from your hand onto the battlefield",
-                    Effect::Move {
-                        what: Selector::take(
-                            Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Land },
-                            Value::ONE,
-                        ),
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    },
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Land },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false } },
+                    ),
                 ),
             ]),
             ..Default::default()

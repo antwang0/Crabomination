@@ -549,7 +549,7 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::
 |---|---|---|
 | Bonecrusher Giant | its 2 damage hit **its own controller**, and abilities triggered it | "the target of a spell … that spell's controller" |
 | Tyvar, the Pummeler | could tap itself to pay; never tapped | "Tap another untapped creature … Tap it." |
-| Stoneforge Mystic, Corpse Churn, Toph, Sorin (Vengeful Bloodlord), Vanille, Hama, Acolyte of Affliction, Extus, Ardent Dustspeaker | `Selector::one_of(CardsInZone)` took the first card in zone order | the player's pick (`choose_one_then`) — the `one_of` spelling of the thirty-second's `take` class |
+| Stoneforge Mystic, Bonny Pall, Corpse Churn, Gretchen Titchwillow, Toph, Sorin (Vengeful Bloodlord), Eccentric Farmer, Vanille, Hama, Acolyte of Affliction, Extus, Ardent Dustspeaker | `Selector::one_of(CardsInZone)` took the first card in zone order | the player's pick (`choose_one_then`) — the `one_of` spelling of the thirty-second's `take` class; ratchet `zone_take_one_moves_do_not_grow` (floor 110: generated Strixhaven fillers, cube-frozen, Corpse Dance's "top") |
 | Hall of Storm Giants, Cave of the Frost Dragon, Hive of the Eye Tyrant, Lair of the Hydra | the fastland threshold (untapped beside two lands) | "two or more other lands" (`two_other_lands_enters_tapped`) |
 | Naga Fleshcrafter | copied only your creatures; Renew lacked "each other creature … becomes a copy" | any creature; `BecomeCopyOfFor` |
 | Ascendant Packleader | ETB trigger | enters-with replacement (CR 614.1c) |
