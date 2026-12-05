@@ -541,9 +541,9 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
-## Rulings pass over pod seat ranks 6651-8250 (2026-12-05, `modern_decks` forty-first)
+## Rulings pass over pod seat ranks 6651-8650 (2026-12-05, `modern_decks` forty-first)
 
-Sixteen read-only agents, 1,600 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
+Twenty read-only agents, 2,000 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
 
 | Card | Was | Printed |
 |---|---|---|
@@ -598,6 +598,16 @@ Sixteen read-only agents, 1,600 cards (~1 real bug per 20). Tests in `modern::ru
 | Twisted Fealty (Wicked Role) | black; fired on any leave | colorless; on going to a graveyard |
 | Cunning Maneuver | investigated | creates a Clue (not investigating) |
 | Auspicious Starrix | misses milled | stay exiled |
+| 22 "Affinity for X" cards (Thoughtcast, Frogmyr Enforcer, Furnace Hellkite, Junk Winder, Rebel Salvo, …) | counted every seat's permanents | "you control" (CR 702.41a) |
+| Willbender | `ChangeTargetOfAbility` on a spell: nothing changed | changes the spell's target |
+| Vivien, Monsters' Advocate −2 | a noncreature spell used it up | waits for a creature spell |
+| Warden of the Inner Sky | {T} + three others; +1/+1 counters only | no {T} (itself may tap); any counters |
+| Al Bhed Salvagers | creatures only | creatures or artifacts |
+| Ashe, Princess of Dalmasca | every artifact to hand | one, optional; rest random |
+| Yuna, Hope of Spira | required target | up to one |
+| Rampant Frogantua | capped at three losers | every loser |
+| Solar Blaze | the spell dealt the damage | each creature to itself |
+| Sunken Citadel | colour chosen by ETB trigger | as it enters |
 
 Residue (🟡): **Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen. **Battlefield
 Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
@@ -611,13 +621,18 @@ damager, and nothing once Vraska died (needs each damage event's source bound to
 second return is the priciest, mandatory, and runs if the first never entered. **What Must Be Done** / **Denry
 Klin** — "enters with" counters added after entry. **Dauntless Dourbark** — a Forest Treefolk counts once.
 **Glaring Spotlight** — later creatures can be blocked. **Glen Elendra Guardian** — the owner draws (printed: the
-countered spell's controller). Cube-frozen (apply
+countered spell's controller). **Willbender** — can't target abilities. **Venser, the Sojourner** −1 — a snapshot
+keyword grant, not a turn rule. **Nissa, Sage Animist** −7 — untargeted, first six lands (two different sets).
+**Kodama of the Center Tree** — soulshift X misses itself. **Oubliette** — phases in untapped. **Labyrinth Raptor** —
+the Raptor's defender picks for another attack. **Opal-Eye** — redirects only damage to you and yours. **Triumph of
+Gerrard** (cube-frozen) — untargeted greatest-power pick. Cube-frozen (apply
 at the next retrain): **Embrace the Paradox** (`choose_one_then` over the hand's lands), **Phyrexian Revoker** (stops
 mana abilities too; abilities in hand), **Nowhere to Run** (prints no shroud; ward doesn't trigger — needs a static),
 **Overlord of the Balemurk** (`choose_one_then`), **Metamorphosis Fanatic** (up to one target), **Solemnity**
 (planeswalkers and battles still take counters), **Hellrider** (pings the player Hellrider attacks for every attacker:
 `Selector::AttackedByTriggerSource`), **Goblin Chainwhirler** (misses planeswalkers), **Kinsbaile Cavalier** (excludes
-itself from double strike), **Ardent Plea** (`cascade(3)`, not 2).
+itself from double strike), **Ardent Plea** (`cascade(3)`, not 2), the affinity six (`.and(ControlledByYou)`: Urza
+Chief Artificer, Somber Hoverguard, Broodstar, Sojourner's Companion, Qumulox, Thought Monitor), **Triumph of Gerrard**.
 
 ## Rulings pass over pod seat ranks 6251-6650 (2026-12-05, `modern_decks` fortieth)
 

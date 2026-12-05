@@ -695,16 +695,16 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 — rulings band seat ranks 8251-8650 (`modern_decks` forty-first, second half)
+## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-first) — rulings passes over seat ranks 6651-8650, three engine fixes, an affinity class
 
-Four read-only agents × 100; fixes land on this branch. Don't duplicate.
-
-## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-first) — rulings passes over seat ranks 6651-8250, three engine fixes
-
-Sixteen read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the
+Twenty read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the
 fortieth's classes; the last eight also asked for seat scope, "if you do" after a failed step, owner-vs-controller
 graveyards, invented once-per-turn caps, "enters with" as a trigger, and the damage source). Yield ~1 real bug per 20,
-flat. Card table: INCOMPLETE_CARDS "ranks 6651-8250"; tests in `modern::rulings_pass_b` and beside each card.
+flat. Card table: INCOMPLETE_CARDS "ranks 6651-8650"; tests in `modern::rulings_pass_b` and beside each card.
+- ✅ **Class: "Affinity for X" counted every seat's permanents** (CR 702.41a). `affinity_filter` is read over the whole
+  battlefield (`cost_reduction_for_spell_full`) because non-affinity users ("each creature on the battlefield") share
+  it; 22 affinity cards lacked `ControlledByYou` (census: oracle "Affinity for" + filter without a controller scope).
+  Six cube-frozen. ⚠ A new affinity card must scope its own filter.
 - ✅ **Cast triggers read a spell's mana value with X counted** (CR 202.3e; Bounteous Kirin's ruling): the
   battlefield cast-trigger path, the next-spell delayed watcher and `event_amount_for`'s SpellCast arm read the printed
   cost. ⚠ The `YourNextSpellCastThisTurn` block (`fire_spell_cast_triggers`, `cast_mv` via `find_card_anywhere`) still
