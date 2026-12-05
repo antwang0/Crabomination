@@ -465,12 +465,11 @@ pub fn primalcrux() -> CardDefinition {
 /// card to draw two. Equip {3}.
 pub fn ragged_short_spear() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MayDo {
+        triggered_abilities: vec![etb(Effect::MayDiscard {
             description: "Discard a card to draw two?".into(),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-                draw(2),
-            ])),
+            count: Value::ONE,
+            then: Box::new(draw(2)),
+            else_: None,
         })],
         ..equipment(
             "Ragged Short Spear",

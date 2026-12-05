@@ -6754,18 +6754,11 @@ pub fn summon_fat_chocobo() -> CardDefinition {
 /// I — Surveil 1. II — when you next cast an instant or sorcery this turn, copy
 /// it (you may choose new targets). III — copy it twice.
 pub fn summon_gf_cerberus() -> CardDefinition {
-    let copy_next = |count: i32| Effect::OnYourNextSpellCastThisTurn {
-        body: Box::new(Effect::If {
-            cond: Predicate::EntityMatches {
-                what: Selector::TriggerSource,
-                filter: SelectionRequirement::HasCardType(CardType::Instant)
-                    .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
-            },
-            then: Box::new(Effect::CopySpellMayChooseTargets {
-                what: Selector::TriggerSource,
-                count: Value::Const(count),
-            }),
-            else_: Box::new(Effect::Noop),
+    // Other spells leave it armed ("when you next cast an instant or sorcery").
+    let copy_next = |count: i32| Effect::OnYourNextInstantSorceryThisTurn {
+        body: Box::new(Effect::CopySpellMayChooseTargets {
+            what: Selector::TriggerSource,
+            count: Value::Const(count),
         }),
     };
     CardDefinition {
@@ -9127,9 +9120,15 @@ pub fn stiltzkin_moogle_merchant() -> CardDefinition {
                     to: Some(PlayerRef::Target(1)),
                     duration: Duration::Permanent,
                 },
-                Effect::Draw {
-                    who: Selector::You,
-                    amount: Value::ONE,
+                // "If they do, you draw a card."
+                Effect::If {
+                    cond: Predicate::EntityMatches {
+                        what: Selector::Target(0),
+                        filter: SelectionRequirement::Permanent
+                            .and(SelectionRequirement::Not(Box::new(SelectionRequirement::ControlledByYou))),
+                    },
+                    then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
             ..Default::default()

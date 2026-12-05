@@ -457,12 +457,11 @@ pub fn iceman_and_firestar() -> CardDefinition {
             },
             TriggeredAbility {
                 event: cast(Color::Red),
-                effect: Effect::MayDo {
+                effect: Effect::MayDiscard {
                     description: "Discard a card to draw a card?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-                        Effect::Draw { who: Selector::You, amount: Value::ONE },
-                    ])),
+                    count: Value::ONE,
+                    then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                    else_: None,
                 },
             },
         ],

@@ -92,9 +92,10 @@ pub fn succumb_to_the_cold() -> CardDefinition {
         name: "Succumb to the Cold",
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
+        // "one or two target creatures".
         effect: Effect::ApplyToTargets {
             max_targets: 2,
-            min_targets: 0,
+            min_targets: 1,
             filter: R::Creature.and(R::ControlledByOpponent),
             effect: Box::new(Effect::Seq(vec![
                 Effect::Tap {

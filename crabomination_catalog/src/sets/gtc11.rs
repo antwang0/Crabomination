@@ -53,15 +53,15 @@ pub fn lord_of_the_void() -> CardDefinition {
                     link_to_source: false,
                     face_down: false,
                 },
-                Effect::Move {
-                    what: Selector::one_of(Selector::ExiledThisResolution {
-                        filter: R::Creature,
-                    }),
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
+                // "a creature card from among them" — your pick.
+                crate::effect::shortcut::choose_one_then(
+                    Selector::ExiledThisResolution { filter: R::Creature },
+                    PlayerRef::You,
+                    Effect::Move {
+                        what: crate::effect::shortcut::chosen_one(),
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                     },
-                },
+                ),
             ]),
         }],
         ..Default::default()

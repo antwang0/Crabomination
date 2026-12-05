@@ -148,6 +148,7 @@ pub fn make_your_own_luck() -> CardDefinition {
         cost: cost(&[generic(3), g(), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::ClearLastMoved,
             Effect::MoveChosen {
                 from: Selector::TopOfLibrary {
                     who: PlayerRef::You,
@@ -158,10 +159,14 @@ pub fn make_your_own_luck() -> CardDefinition {
                 up_to: true,
                 to: ZoneDest::ExilePlotted,
             },
+            // "Put the rest into your hand" — the three less the one exiled.
             Effect::Move {
                 what: Selector::TopOfLibrary {
                     who: PlayerRef::You,
-                    count: Value::Const(3),
+                    count: Value::Diff(
+                        Box::new(Value::Const(3)),
+                        Box::new(Value::CountOf(Box::new(Selector::LastMoved))),
+                    ),
                 },
                 to: ZoneDest::Hand(PlayerRef::You),
             },

@@ -3580,8 +3580,9 @@ pub fn get_out() -> CardDefinition {
             Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,
+                // "you own" — wherever they are controlled (ruling 2024-09-20).
                 filter: (SelectionRequirement::Creature.or(SelectionRequirement::Enchantment))
-                    .and(SelectionRequirement::ControlledByYou),
+                    .and(SelectionRequirement::OwnedByYou),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

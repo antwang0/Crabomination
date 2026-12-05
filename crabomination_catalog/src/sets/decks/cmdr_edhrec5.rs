@@ -2125,7 +2125,11 @@ pub fn runo_stromkirk() -> CardDefinition {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
                 effect: Effect::If {
                     cond: Predicate::EntityMatches { what: top(), filter: R::Creature.and(R::ManaValueAtLeast(6)) },
-                    then: Box::new(Effect::Transform { what: Selector::This }),
+                    // "You may reveal that card."
+                    then: Box::new(Effect::MayDo {
+                        description: "Reveal it and transform Runo?".into(),
+                        body: Box::new(Effect::Transform { what: Selector::This }),
+                    }),
                     else_: Box::new(Effect::Noop),
                 },
             },

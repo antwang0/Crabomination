@@ -224,10 +224,8 @@ pub fn elrond_of_the_white_council() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Vote {
             tally: VoteTally::PerVote,
             options: vec![
-                VoteOption::new(
-                    "aid",
-                    Effect::AddCounter { what: yours(R::Creature), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-                ),
+                // "Then for each aid vote" — after the fellowship steals, so
+                // they get counters too (`PerVote` runs options in order).
                 VoteOption::new(
                     "fellowship",
                     Effect::ChooseOneAmong {
@@ -243,6 +241,10 @@ pub fn elrond_of_the_white_council() -> CardDefinition {
                         ])),
                         other: Box::new(Effect::Noop),
                     },
+                ),
+                VoteOption::new(
+                    "aid",
+                    Effect::AddCounter { what: yours(R::Creature), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 ),
             ],
         })],

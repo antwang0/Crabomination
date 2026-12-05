@@ -1792,10 +1792,21 @@ pub fn essence_reliquary() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
-            effect: Effect::Move {
-                what: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            },
+            // "… and all Auras you control attached to it" — the Auras first,
+            // while the target still anchors them.
+            effect: Effect::Seq(vec![
+                Effect::Move {
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(0)))),
+                        filter: R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).and(R::ControlledByYou),
+                    },
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
+                Effect::Move {
+                    what: target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource)),
+                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

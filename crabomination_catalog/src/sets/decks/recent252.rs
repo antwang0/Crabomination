@@ -333,7 +333,7 @@ pub fn polygraph_orb() -> CardDefinition {
                     },
                 ],
                 otherwise: Box::new(Effect::LoseLife {
-                    who: Selector::Player(PlayerRef::EachOpponent),
+                    who: Selector::Player(PlayerRef::Triggerer),
                     amount: Value::Const(3),
                 }),
             },

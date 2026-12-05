@@ -2334,6 +2334,7 @@ pub fn defiant_salvager() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sorcery_speed: true,
+            sac_other_may_be_source: true,
             sac_other_filter: Some((R::Artifact.or(R::Creature), 1)),
             effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
             ..Default::default()

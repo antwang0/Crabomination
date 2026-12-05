@@ -638,9 +638,10 @@ pub fn living_hive() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
+            // "that many" — the damage dealt, not its power (trample).
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::This)),
+                count: Value::TriggerEventAmount,
                 definition: std::sync::Arc::new(TokenDefinition {
                     name: "Insect".into(),
                     colors: vec![Color::Green],
@@ -813,19 +814,24 @@ pub fn sun_droplet() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::AnyPlayer,
                 ),
-                effect: Effect::MayDo {
-                    description: "Remove a charge counter from Sun Droplet to gain 1 life?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::RemoveCounter {
-                            what: Selector::This,
-                            kind: CounterType::Charge,
-                            amount: Value::ONE,
-                        },
-                        Effect::GainLife {
-                            who: Selector::You,
-                            amount: Value::ONE,
-                        },
-                    ])),
+                // "If you do": no counter, no life.
+                effect: Effect::If {
+                    cond: Predicate::SourceHasCountersAtLeast { counter: CounterType::Charge, n: 1 },
+                    then: Box::new(Effect::MayDo {
+                        description: "Remove a charge counter from Sun Droplet to gain 1 life?".into(),
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::RemoveCounter {
+                                what: Selector::This,
+                                kind: CounterType::Charge,
+                                amount: Value::ONE,
+                            },
+                            Effect::GainLife {
+                                who: Selector::You,
+                                amount: Value::ONE,
+                            },
+                        ])),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             },
         ],

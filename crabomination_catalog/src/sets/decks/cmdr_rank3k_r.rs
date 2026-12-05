@@ -82,13 +82,12 @@ pub fn jiang_yanggu_alone() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
-                Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    // "attacks a player alone" — not a planeswalker or battle.
-                    filter: R::IsAttackingAlone.and(R::IsAttackingOpponentPlayer),
-                },
-            ),
+            // "attacks a player alone" — alone at that player; attacks on
+            // other players or permanents don't count (ruling 2026-08-21).
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(Predicate::All(vec![
+                Predicate::TriggerSourceAttacksItsPlayerAlone,
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsAttackingOpponentPlayer },
+            ])),
             effect: Effect::Seq(vec![
                 Effect::Discard {
                     who: Selector::You,
