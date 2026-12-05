@@ -2083,15 +2083,13 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
                 // Sphinx of New Prahv: opponents' spells targeting the Sphinx
                 // itself cost {amount} more.
                 StaticEffect::TaxOpponentSpellsTargetingThis { amount }
-                    if !state.same_team(src.controller, caster) =>
+                    if !state.same_team(src.controller, caster)
+                        && target
+                            .into_iter()
+                            .chain(additional)
+                            .any(|t| matches!(t, crate::game::Target::Permanent(pid) if *pid == src.id)) =>
                 {
-                    if target
-                        .into_iter()
-                        .chain(additional)
-                        .any(|t| matches!(t, crate::game::Target::Permanent(pid) if *pid == src.id))
-                    {
-                        tax += amount;
-                    }
+                    tax += amount;
                 }
                 _ => {}
             }

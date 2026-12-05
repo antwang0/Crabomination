@@ -2578,7 +2578,7 @@ fn jubilant_skybonder_taxes_opponent_spells_targeting_flyers() {
     let crow = g.add_card_to_battlefield(0, catalog::storm_crow());
     let at_crow = crabomination::game::Target::Permanent(crow);
     let multi = crabomination::game::actions::extra_cost_for_spell_targets;
-    assert_eq!(multi(&g, 1, &bolt, Some(&at_flyer), &[at_crow.clone()]), 4, "two flyers: {{2}} each");
+    assert_eq!(multi(&g, 1, &bolt, Some(&at_flyer), std::slice::from_ref(&at_crow)), 4, "two flyers: {{2}} each");
     assert_eq!(multi(&g, 1, &bolt, Some(&at_flyer), &[at_flyer.clone(), at_ground]), 2, "one flyer twice: once");
 }
 
