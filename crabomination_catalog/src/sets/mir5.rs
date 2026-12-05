@@ -476,8 +476,8 @@ pub fn purgatory() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
-                    .with_filter(Predicate::EntityMatchesAny { what: Selector::TriggerSource, filter: R::NotToken }),
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
+                    .with_filter(Predicate::EntityMatchesAny { what: Selector::TriggerSource, filter: (R::NotToken).and(crate::card::SelectionRequirement::OwnedByYou) }),
                 effect: Effect::ExileTaggedWithSource { what: Selector::TriggerSource },
             },
             TriggeredAbility {

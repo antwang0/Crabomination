@@ -984,9 +984,11 @@ pub fn play_with_fire() -> CardDefinition {
                 to: crate::effect::shortcut::target_any(),
                 amount: Value::Const(2),
             },
-            Effect::Scry {
-                who: PlayerRef::You,
-                amount: Value::Const(1),
+            // "If a player is dealt damage this way, scry 1."
+            Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: SelectionRequirement::Player },
+                then: Box::new(Effect::Scry { who: PlayerRef::You, amount: Value::Const(1) }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         ..Default::default()
@@ -57644,6 +57646,8 @@ pub fn cao_cao_lord_of_wei() -> CardDefinition {
                     Predicate::CurrentStepIs(TurnStep::Upkeep),
                     Predicate::CurrentStepIs(TurnStep::Draw),
                     Predicate::CurrentStepIs(TurnStep::PreCombatMain),
+                    // "before attackers are declared" includes beginning of combat.
+                    Predicate::CurrentStepIs(TurnStep::BeginCombat),
                 ]),
             ])),
             effect: Effect::Discard {

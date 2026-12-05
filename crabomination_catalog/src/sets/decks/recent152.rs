@@ -168,13 +168,9 @@ pub fn otterball_antics() -> CardDefinition {
             },
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::CastFromHand)),
+                // "put a +1/+1 counter on that creature" — the new Otter.
                 then: Box::new(Effect::AddCounter {
-                    what: Selector::take(
-                        Selector::EachPermanent(
-                            R::HasCreatureType(CreatureType::Otter).and(R::ControlledByYou),
-                        ),
-                        Value::ONE,
-                    ),
+                    what: Selector::LastCreatedToken,
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
                 }),

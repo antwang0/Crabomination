@@ -496,7 +496,9 @@ pub fn bayou_dragonfly() -> CardDefinition {
 pub fn dirtcowl_wurm() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl),
+            // "plays a land" — a land put onto the battlefield isn't played (ruling).
+            event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl)
+                .with_filter(Predicate::ValueAtLeast(Value::TriggerEventAmount, Value::ONE)),
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,

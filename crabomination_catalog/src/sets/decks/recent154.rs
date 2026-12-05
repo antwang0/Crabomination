@@ -37,14 +37,18 @@ pub fn harnesser_of_storms() -> CardDefinition {
                     },
                 )
             },
-            effect: Effect::ExileTopAndGrantMayPlay {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                duration: MayPlayDuration::EndOfThisTurn,
-                pay_any_color: false,
-                max_mana_value: None,
-                pay_own_cost: true,
-                uncast_penalty: None,
+            // "you may exile the top card of your library".
+            effect: Effect::MayDo {
+                description: "Exile the top card of your library?".into(),
+                body: Box::new(Effect::ExileTopAndGrantMayPlay {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    duration: MayPlayDuration::EndOfThisTurn,
+                    pay_any_color: false,
+                    max_mana_value: None,
+                    pay_own_cost: true,
+                    uncast_penalty: None,
+                }),
             },
         }],
         ..Default::default()

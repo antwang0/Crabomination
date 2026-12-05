@@ -2537,6 +2537,8 @@ pub fn molten_exhale() -> CardDefinition {
             ),
             amount: Value::Const(4),
         },
+        // "as though it had flash if you behold a Dragon".
+        flash_additional_cost: may_behold_a_dragon(),
         ..Default::default()
     }
 }

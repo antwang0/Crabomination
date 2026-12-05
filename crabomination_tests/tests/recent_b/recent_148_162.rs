@@ -761,6 +761,8 @@ mod recent154 {
         g.add_card_to_battlefield(0, catalog::harnesser_of_storms());
         let top = g.next_id();
         g.players[0].add_to_library_top(top, catalog::grizzly_bears());
+        // "you may exile the top card" — accept.
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
         let bolt = g.add_card_to_hand(0, catalog::lightning_strike());
         fill_mana(&mut g);
         g.active_player_idx = 0;

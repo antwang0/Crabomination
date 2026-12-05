@@ -85,8 +85,8 @@ pub fn cover_of_darkness() -> CardDefinition {
 }
 
 /// Elvish Clancaller — {G}{G} 1/1 Elf. Other Elves you control get +1/+1.
-/// {3}{G}{G}, {T}: Search your library for a card named Elvish Clancaller,
-/// reveal it, put it into your hand, then shuffle.
+/// {4}{G}{G}, {T}: Search your library for a card named Elvish Clancaller, put
+/// it onto the battlefield, then shuffle.
 pub fn elvish_clancaller() -> CardDefinition {
     let others = || {
         Selector::EachPermanent(
@@ -119,7 +119,7 @@ pub fn elvish_clancaller() -> CardDefinition {
             effect: Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasName("Elvish Clancaller".into()),
-                to: ZoneDest::Hand(PlayerRef::You),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
             ..Default::default()
         }],

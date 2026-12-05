@@ -275,8 +275,8 @@ pub fn colfenors_urn() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::ToughnessAtLeast(4) },
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: (R::ToughnessAtLeast(4)).and(crate::card::SelectionRequirement::OwnedByYou) },
                 ),
                 effect: Effect::MayDo {
                     description: "Exile it with Colfenor's Urn?".into(),

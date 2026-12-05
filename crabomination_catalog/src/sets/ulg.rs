@@ -1356,10 +1356,10 @@ pub fn scrapheap() -> CardDefinition {
         cost: cost(&[generic(3)]),
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl)
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Artifact.or(R::Enchantment),
+                    filter: (R::Artifact.or(R::Enchantment)).and(crate::card::SelectionRequirement::OwnedByYou),
                 }),
             effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
         }],

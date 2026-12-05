@@ -822,6 +822,8 @@ pub fn coffin_queen() -> CardDefinition {
                 EventKind::PermanentLeavesBattlefield,
                 EventScope::SelfSource,
             )),
+            // "or you lose control of this creature" (CR 800.4).
+            recall(EventSpec::new(EventKind::LostControl { yours: false }, EventScope::SelfSource)),
         ],
         ..creature(
             "Coffin Queen",
