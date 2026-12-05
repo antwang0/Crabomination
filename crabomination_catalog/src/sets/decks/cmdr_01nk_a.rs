@@ -463,7 +463,7 @@ pub fn veterans_armaments() -> CardDefinition {
         },
         keywords: vec![Keyword::Equip(cost(&[generic(2)]))],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::HasCreatureType(CreatureType::Soldier)),

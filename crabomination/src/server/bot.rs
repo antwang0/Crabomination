@@ -7786,6 +7786,11 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     if body.is_some_and(|b| grant_targets_opponents_permanent(state, b)) {
         return false;
     }
+    // An Equipment's "you may attach this to it" on another seat's creature
+    // (Obsidian Battle-Axe's any-Warrior trigger) arms their creature.
+    if body.is_some_and(|b| equip_offer_arms_another_seat(state, source, b)) {
+        return false;
+    }
     // CR 603.12 — a "when you do" payoff picks its target only after the
     // cost is paid; with no legal target, the cost buys nothing (Armix's
     // discard with no defending creature).
@@ -7887,6 +7892,23 @@ fn grant_targets_opponents_permanent(state: &GameState, body: &Effect) -> bool {
         return false;
     };
     state.battlefield.find_by_id(*id).is_some_and(|c| !state.same_team(c.controller, *controller))
+}
+
+/// An Equipment's `Attach { This, TriggerSource }` whose subject is another
+/// team's creature (the kindred Equipment fire on any player's creature).
+fn equip_offer_arms_another_seat(state: &GameState, source: CardId, body: &Effect) -> bool {
+    use crate::effect::Selector;
+    use crate::game::effects::EntityRef;
+    use crate::game::types::ResumeContext;
+    let Effect::Attach { what: Selector::This, to: Selector::TriggerSource } = body else { return false };
+    let Some(eq) = state.battlefield.find_by_id(source).filter(|c| c.definition.is_equipment()) else {
+        return false;
+    };
+    let Some(pd) = &state.pending_decision else { return false };
+    let ResumeContext::Trigger { trigger_source_ent: Some(EntityRef::Permanent(id)), .. } = &pd.resume else {
+        return false;
+    };
+    state.battlefield.find_by_id(*id).is_some_and(|c| !state.same_team(c.controller, eq.controller))
 }
 
 /// The prompting card's definition, in any zone the bot can see: the

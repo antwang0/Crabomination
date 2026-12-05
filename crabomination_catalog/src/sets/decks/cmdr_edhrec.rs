@@ -2222,8 +2222,8 @@ pub fn likeness_looter() -> CardDefinition {
 
 /// Thornbite Staff — {2} Kindred Artifact — Shaman Equipment. Equipped
 /// creature has "{2}, {T}: 1 damage to any target" and "whenever a creature
-/// dies, untap this creature." A Shaman creature entering under your control
-/// may pick it up. Equip {4}.
+/// dies, untap this creature." Whenever a Shaman creature enters (any
+/// player's), you may attach it to it. Equip {4}.
 pub fn thornbite_staff() -> CardDefinition {
     use crate::card::{ArtifactSubtype, EquipBonus};
     CardDefinition {
@@ -2250,7 +2250,7 @@ pub fn thornbite_staff() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::HasCreatureType(CreatureType::Shaman)),

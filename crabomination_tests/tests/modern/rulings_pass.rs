@@ -1746,3 +1746,40 @@ fn cr_602_1_aura_abilities_are_the_auras_controllers() {
         }
     }
 }
+
+/// Obsidian Battle-Axe: "Whenever a Warrior creature enters, you may attach
+/// this Equipment to it" — any player's Warrior triggers it; the bot declines
+/// arming another seat's and takes its own.
+#[test]
+fn obsidian_battle_axe_triggers_on_any_warrior() {
+    use crabomination::server::bot::optional_trigger_beneficial;
+    const ASK: &str = "Attach Obsidian Battle-Axe to it?";
+    let mut g = main_phase();
+    let axe = g.add_card_to_battlefield(0, catalog::obsidian_battle_axe());
+    g.players[0].wants_ui = true;
+    for (seat, expect) in [(1, false), (0, true)] {
+        g.active_player_idx = seat;
+        g.priority.player_with_priority = seat;
+        let warrior = g.add_card_to_hand(seat, catalog::kargan_intimidator());
+        g.players[seat].mana_pool.add(Color::Red, 2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: warrior,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast the Warrior");
+        for _ in 0..8 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        assert!(g.pending_decision.is_some(), "seat {seat}'s Warrior asks the Axe's controller");
+        assert_eq!(optional_trigger_beneficial(&g, axe, ASK), expect, "seat {seat}");
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Bool(expect))).expect("answer");
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(axe).and_then(|c| c.attached_to), expect.then_some(warrior));
+    }
+}

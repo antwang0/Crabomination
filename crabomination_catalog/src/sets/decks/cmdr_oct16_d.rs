@@ -1818,8 +1818,8 @@ fn becomes(t: CreatureType) -> Effect {
 
 /// Obsidian Battle-Axe — {3} Kindred Artifact — Warrior Equipment. +2/+1 and
 /// haste. Whenever a Warrior creature enters, you may attach it to it. Equip
-/// {3}. (Only your own Warriors are offered: attaching to an opponent's is
-/// legal but never what the "may" is for.)
+/// {3}. (Any player's Warrior triggers it; the
+/// bot declines arming another seat's.)
 pub fn obsidian_battle_axe() -> CardDefinition {
     CardDefinition {
         name: "Obsidian Battle-Axe",
@@ -1832,7 +1832,7 @@ pub fn obsidian_battle_axe() -> CardDefinition {
         },
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(warrior()) }),
             effect: Effect::MayDo {
                 description: "Attach Obsidian Battle-Axe to it?".into(),

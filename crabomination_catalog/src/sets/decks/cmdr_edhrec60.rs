@@ -219,7 +219,7 @@ pub fn ruthless_knave() -> CardDefinition {
 }
 
 /// Cloak and Dagger — {2} Kindred Artifact — Rogue Equipment. Equipped
-/// creature gets +2/+0 and has shroud. Whenever a Rogue creature you control
+/// creature gets +2/+0 and has shroud. Whenever a Rogue creature (any player's)
 /// enters, you may attach this to it. Equip {3}.
 pub fn cloak_and_dagger() -> CardDefinition {
     CardDefinition {
@@ -234,7 +234,7 @@ pub fn cloak_and_dagger() -> CardDefinition {
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
         equipped_bonus: Some(EquipBonus { power: 2, keywords: vec![Keyword::Shroud], ..Default::default() }),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::HasCreatureType(CreatureType::Rogue)),
