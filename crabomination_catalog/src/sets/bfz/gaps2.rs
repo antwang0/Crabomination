@@ -261,8 +261,9 @@ pub fn sire_of_stagnation() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::LandPlayed, EventScope::OpponentControl),
             effect: Effect::Seq(vec![
+                // "that player" — the land's controller, not every opponent.
                 Effect::ExileTopOfLibrary {
-                    who: Selector::Player(PlayerRef::EachOpponent),
+                    who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
                     amount: Value::Const(2),
                     link_to_source: false,
                     face_down: false,

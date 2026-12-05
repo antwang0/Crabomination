@@ -317,6 +317,16 @@ pub fn skyknight_squire() -> CardDefinition {
                 n: 3,
                 keyword: Keyword::Flying,
             },
+        }, StaticAbility {
+            description: "With three or more +1/+1 counters on it, it is a Knight.",
+            effect: StaticEffect::WhileCountersAtLeast {
+                kind: CounterType::PlusOnePlusOne,
+                n: 3,
+                inner: Box::new(StaticEffect::AddCreatureTypeToMatching {
+                    applies_to: Selector::This,
+                    creature_type: CreatureType::Knight,
+                }),
+            },
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)

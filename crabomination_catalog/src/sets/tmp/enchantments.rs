@@ -264,15 +264,15 @@ pub fn orims_prayer() -> CardDefinition {
     }
 }
 
-/// Field of Souls — {2}{W}{W}. Every nontoken creature of yours that dies
-/// leaves a Spirit behind.
+/// Field of Souls — {2}{W}{W}. Every nontoken creature put into *your*
+/// graveyard from the battlefield (owner, not controller) leaves a Spirit.
 pub fn field_of_souls() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::NotToken),
+                    filter: R::Creature.and(R::NotToken).and(R::OwnedByYou),
                 },
             ),
             effect: Effect::CreateToken {

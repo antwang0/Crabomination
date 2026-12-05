@@ -1628,10 +1628,12 @@ pub fn frozen_solid() -> CardDefinition {
     }
 }
 
-/// One with Nature — the enchanted creature's hits fetch a basic.
+/// One with Nature — the enchanted creature's hits fetch a basic for the
+/// Aura's controller (CR 603.3a: the Aura's own trigger).
 pub fn one_with_nature() -> CardDefinition {
     CardDefinition {
         equipped_bonus: Some(crate::card::EquipBonus {
+            triggers_on_equipment: true,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::MayDo {

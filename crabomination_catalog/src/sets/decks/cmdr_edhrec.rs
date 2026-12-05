@@ -3731,14 +3731,15 @@ pub fn ashcoat_of_the_shadow_swarm() -> CardDefinition {
                     description: "Mill four and return up to two Rat creature cards?".into(),
                     body: Box::new(Effect::Seq(vec![
                         Effect::Mill { who: Selector::You, amount: Value::Const(4) },
-                        Effect::Move {
-                            what: Selector::Take {
-                                inner: Box::new(Selector::EachMatching {
-                                    zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
-                                    filter: R::Creature.and(R::HasCreatureType(CreatureType::Rat)),
-                                }),
-                                count: Box::new(Value::Const(2)),
+                        // "You choose which Rat creature cards" (2023 ruling).
+                        Effect::MoveChosen {
+                            from: Selector::EachMatching {
+                                zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
+                                filter: R::Creature.and(R::HasCreatureType(CreatureType::Rat)),
                             },
+                            filter: None,
+                            count: Value::Const(2),
+                            up_to: true,
                             to: ZoneDest::Hand(PlayerRef::You),
                         },
                     ])),

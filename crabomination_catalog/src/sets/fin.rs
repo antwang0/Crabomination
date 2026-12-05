@@ -9367,9 +9367,10 @@ pub fn vaan_street_thief() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![
             TriggeredAbility {
+                // "Whenever one or more …" — once per damage batch, not per turn.
                 event: EventSpec {
-                    once_per_turn: true,
-                    once_per_batch: false,
+                    once_per_turn: false,
+                    once_per_batch: true,
                     ..EventSpec::new(
                         EventKind::DealsCombatDamageToPlayer,
                         EventScope::YourControl,

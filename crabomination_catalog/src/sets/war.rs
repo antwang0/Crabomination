@@ -4029,13 +4029,31 @@ pub fn sarkhan_the_masterless() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::BecomeCreature {
-                    what: Selector::EachPermanent(R::Planeswalker.and(R::ControlledByYou)),
-                    power: Value::Const(4),
-                    toughness: Value::Const(4),
-                    creature_types: vec![CreatureType::Dragon],
-                    keywords: vec![Keyword::Flying],
-                    duration: Duration::EndOfTurn,
+                // CR 205.1b — "becomes a 4/4 red Dragon creature": no longer a
+                // planeswalker this turn (damage removes no loyalty), and red.
+                effect: Effect::ForEach {
+                    selector: Selector::EachPermanent(R::Planeswalker.and(R::ControlledByYou)),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::SetCardTypesFor {
+                            what: Selector::TriggerSource,
+                            card_types: vec![CardType::Creature],
+                            duration: Duration::EndOfTurn,
+                        },
+                        Effect::BecomeCreature {
+                            what: Selector::TriggerSource,
+                            power: Value::Const(4),
+                            toughness: Value::Const(4),
+                            creature_types: vec![CreatureType::Dragon],
+                            keywords: vec![Keyword::Flying],
+                            duration: Duration::EndOfTurn,
+                        },
+                        Effect::BecomeColor {
+                            what: Selector::TriggerSource,
+                            colors: vec![crate::mana::Color::Red],
+                            duration: Duration::EndOfTurn,
+                            additive: false,
+                        },
+                    ])),
                 },
                 ..Default::default()
             },

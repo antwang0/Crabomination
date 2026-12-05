@@ -1204,9 +1204,8 @@ pub fn unholy_grotto() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Move {
                     what: target_filtered(
-                        R::Creature
-                            .and(R::HasCreatureType(CreatureType::Zombie))
-                            .and(R::InYourGraveyard),
+                        // "target Zombie card" — a Kindred Zombie qualifies too.
+                        R::HasCreatureType(CreatureType::Zombie).and(R::InYourGraveyard),
                     ),
                     to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
                 },

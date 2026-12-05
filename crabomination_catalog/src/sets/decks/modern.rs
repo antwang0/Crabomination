@@ -55698,7 +55698,11 @@ pub fn ajani_nacatl_pariah() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: SelectionRequirement::HasCreatureType(CreatureType::Cat),
                     }),
-                effect: Effect::ExileSelfReturnTransformed,
+                // "You may exile Ajani, then return him … under his owner's control."
+                effect: Effect::MayDo {
+                    description: "Exile Ajani and return him transformed?".into(),
+                    body: Box::new(Effect::ExileSelfReturnTransformedToOwner),
+                },
             },
         ],
         back_face: Some(Box::new(avenger)),

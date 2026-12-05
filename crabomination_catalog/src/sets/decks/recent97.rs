@@ -127,10 +127,11 @@ pub fn dokuchi_silencer() -> CardDefinition {
         keywords: vec![Keyword::Ninjutsu(cost(&[generic(1), b()]))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::MayDiscard {
+            effect: Effect::MayDiscardMatching {
                 description: "Discard a creature card to destroy a creature or planeswalker?"
                     .into(),
                 count: Value::Const(1),
+                filter: R::Creature,
                 then: Box::new(Effect::Reflexive {
                     body: Box::new(Effect::Destroy {
                         what: target_filtered(

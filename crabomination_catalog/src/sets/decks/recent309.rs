@@ -1427,26 +1427,34 @@ pub fn oko_the_ringleader() -> CardDefinition {
 }
 
 /// Kaervek, the Punisher — {1}{B}{B} 3/3 Human Warlock. Each crime you commit
-/// recasts a black card from your graveyard as a copy for 2 life. (The
-/// original stays in the graveyard — the copy path doesn't exile it.)
+/// exiles up to one black card from your graveyard and copies it; you may cast
+/// the copy (paying its costs), and if you do, you lose 2 life.
 pub fn kaervek_the_punisher() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CommittedCrime, EventScope::YourControl),
-            effect: Effect::Seq(vec![
-                Effect::CastWithoutPayingImmediate {
-                    reduce_generic: 0,
-                                pay_own_cost: false,
-                    what: target_filtered(R::InYourGraveyard.and(R::HasColor(Color::Black))),
-                    source_zone: crate::card::Zone::Graveyard,
-                    exile_after: true,
-                    copy: true,
-                },
-                Effect::LoseLife {
-                    who: Selector::You,
-                    amount: Value::Const(2),
-                },
-            ]),
+            effect: Effect::OptionalTargets {
+                min: 0,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Move {
+                        what: target_filtered(R::InYourGraveyard.and(R::HasColor(Color::Black))),
+                        to: crate::effect::ZoneDest::Exile,
+                    },
+                    Effect::CastWithoutPayingImmediate {
+                        what: Selector::LastMoved,
+                        source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
+                        copy: true,
+                        reduce_generic: 0,
+                        pay_own_cost: true,
+                    },
+                    Effect::If {
+                        cond: Predicate::CastImmediatelyThisResolution,
+                        then: Box::new(Effect::LoseLife { who: Selector::You, amount: Value::Const(2) }),
+                        else_: Box::new(Effect::Noop),
+                    },
+                ])),
+            },
         }],
         ..legend(
             "Kaervek, the Punisher",

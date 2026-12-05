@@ -606,7 +606,8 @@ pub fn oath_of_eorl() -> CardDefinition {
                     Effect::ApplyToTargets {
                         max_targets: 1,
                         min_targets: 0,
-                        filter: yours().and(human()),
+                        // "up to one target Human" — anyone's.
+                        filter: R::Creature.and(human()),
                         effect: Box::new(Effect::AddKeywordCounter {
                             what: Selector::Target(0),
                             keyword: Keyword::Indestructible,
