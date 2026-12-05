@@ -2327,7 +2327,7 @@ fn every_partner_with_card_carries_its_search_trigger() {
 fn zone_take_one_moves_do_not_grow() {
     use crabomination::card::Zone;
     use crabomination::effect::{Effect, Selector, Value};
-    const FLOOR: usize = 110;
+    const FLOOR: usize = 109;
     let mut seen: HashSet<&'static str> = HashSet::new();
     let mut hits: Vec<&'static str> = Vec::new();
     let bad = |e: &Effect| {
