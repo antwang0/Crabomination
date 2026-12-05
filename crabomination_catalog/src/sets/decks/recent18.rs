@@ -461,10 +461,15 @@ pub fn kitsa_otterball_elite() -> CardDefinition {
                     Value::PowerOf(Box::new(Selector::This)),
                     Value::Const(3),
                 )),
-                effect: Effect::CopySpell {
+                // "instant or sorcery spell"; "you may choose new targets".
+                effect: Effect::CopySpellMayChooseTargets {
                     what: target_filtered(
                         SelectionRequirement::IsSpellOnStack
-                            .and(SelectionRequirement::ControlledByYou),
+                            .and(SelectionRequirement::ControlledByYou)
+                            .and(
+                                SelectionRequirement::HasCardType(CardType::Instant)
+                                    .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
+                            ),
                     ),
                     count: Value::ONE,
                 },

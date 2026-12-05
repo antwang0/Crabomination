@@ -32,6 +32,7 @@ pub fn squee_the_immortal() -> CardDefinition {
 /// Dark Depths — Legendary Snow Land; ten ice counters; {3}: remove one.
 /// No counters left: sacrifice it for Marit Lage (20/20 flying indestructible).
 pub fn dark_depths() -> CardDefinition {
+    use crate::effect::Predicate;
     CardDefinition {
         name: "Dark Depths",
         supertypes: vec![Supertype::Legendary, Supertype::Snow],
@@ -39,42 +40,30 @@ pub fn dark_depths() -> CardDefinition {
         enters_with_counters: Some((CounterType::Ice, Value::Const(10))),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
+            effect: Effect::RemoveCounter { what: Selector::This, kind: CounterType::Ice, amount: Value::ONE },
+            ..Default::default()
+        }],
+        // CR 603.8 — a state trigger, so any way the counters go (Vampire
+        // Hexmage, a counterless copy) makes Marit Lage.
+        state_trigger: Some(crate::card::StateTriggeredAbility {
+            condition: Predicate::ValueAtMost(
+                Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Ice },
+                Value::Const(0),
+            ),
             effect: Effect::Seq(vec![
-                Effect::RemoveCounter {
-                    what: Selector::This,
-                    kind: CounterType::Ice,
-                    amount: Value::ONE,
-                },
-                // The "when it has no ice counters" state trigger is folded
-                // into the removal.
+                Effect::SacrificeSource,
+                // "If you do": a second trigger finds it already gone.
                 Effect::If {
-                    cond: crate::effect::Predicate::ValueAtMost(
-                        Value::CountersOn {
-                            what: Box::new(Selector::This),
-                            kind: CounterType::Ice,
-                        },
-                        Value::Const(0),
-                    ),
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::SacrificeSource,
-                        // "If you do": a second trigger finds it already gone.
-                        Effect::If {
-                            cond: crate::effect::Predicate::PlayerSacrificedThisResolution(crate::effect::PlayerRef::You),
-                            then: Box::new(Effect::Seq(vec![
-                                Effect::CreateToken {
-                                    who: PlayerRef::You,
-                                    count: Value::ONE,
-                                    definition: std::sync::Arc::new(marit_lage()),
-                                },
-                            ])),
-                            else_: Box::new(Effect::Noop),
-                        },
-                    ])),
+                    cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        definition: std::sync::Arc::new(marit_lage()),
+                    }),
                     else_: Box::new(Effect::Noop),
                 },
             ]),
-            ..Default::default()
-        }],
+        }),
         ..Default::default()
     }
 }

@@ -1871,3 +1871,33 @@ fn silundi_vision_bottoms_all_six() {
     assert!(g.players[0].hand.iter().any(|c| c.id == bolt));
     assert_eq!(g.players[0].library[0].definition.name, "Island");
 }
+
+// ── Rulings pass over pod seat ranks 3651-3850 (2026-12-05) ────────────────
+
+/// Yorion, Sky Nomad: "exile any number of other nonland permanents you own
+/// and control" — a stolen permanent stays.
+#[test]
+fn yorion_leaves_a_stolen_permanent_alone() {
+    let mut g = main_phase();
+    let yorion = g.add_card_to_battlefield(0, catalog::yorion_sky_nomad());
+    let mine = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let stolen = g.add_card_to_battlefield(1, catalog::sol_ring());
+    g.battlefield_find_mut(stolen).unwrap().controller = 0;
+    let etb = catalog::yorion_sky_nomad().triggered_abilities[0].effect.clone();
+    resolve_trigger(&mut g, yorion, &etb);
+    assert!(g.battlefield_find(mine).is_none(), "your own Sol Ring is exiled");
+    assert_eq!(g.battlefield_find(stolen).map(|c| c.controller), Some(0), "the stolen one stays yours");
+}
+
+/// Crossway Troublemakers: "you may pay 2 life" (CR 119.4) — not at 1 life.
+#[test]
+fn crossway_troublemakers_pays_life_it_has() {
+    let mut g = main_phase();
+    let ct = g.add_card_to_battlefield(0, catalog::crossway_troublemakers());
+    g.add_card_to_library(0, catalog::island());
+    g.players[0].life = 1;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let pay = catalog::crossway_troublemakers().triggered_abilities.last().unwrap().effect.clone();
+    resolve_trigger(&mut g, ct, &pay);
+    assert_eq!((g.players[0].life, g.players[0].hand.len()), (1, 0));
+}
