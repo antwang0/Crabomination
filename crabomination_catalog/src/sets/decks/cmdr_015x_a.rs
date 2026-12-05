@@ -1640,6 +1640,7 @@ pub fn definitely_not_a_turtle() -> CardDefinition {
                     R::Land.or(R::HasCreatureType(CreatureType::Turtle).and(R::HasSupertype(Supertype::Legendary))),
                 ),
                 optional: true,
+                rest_bottom_random: true,
                 ..Default::default()
             },
         )))],

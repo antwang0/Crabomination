@@ -865,6 +865,9 @@ pub fn kolvori_god_of_kinship() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Const(6),
                 pick_filter: Some(R::Creature.and(R::HasSupertype(Supertype::Legendary))),
+                // "You may reveal …"; "the rest … in a random order".
+                optional: true,
+                rest_bottom_random: true,
                 ..Default::default()
             })),
             ..Default::default()

@@ -776,6 +776,7 @@ pub fn dains_company() -> CardDefinition {
             pick_filter: Some(R::HasCreatureType(CreatureType::Dwarf).or(R::HasArtifactSubtype(ArtifactSubtype::Equipment))),
             take: Some(Value::ONE),
             optional: true,
+            rest_bottom_random: true,
             ..Default::default()
         })))],
         ..creature("Dáin's Company", cost(&[r(), w()]), vec![CreatureType::Dwarf, CreatureType::Warrior], 2, 2)

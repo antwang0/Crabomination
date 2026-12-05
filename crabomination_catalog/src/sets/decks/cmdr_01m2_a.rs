@@ -717,6 +717,7 @@ pub fn coralhelm_chronicler() -> CardDefinition {
                 count: Value::Const(5),
                 pick_filter: Some(R::HasKickerAbility),
                 optional: true,
+                rest_bottom_random: true,
                 ..Default::default()
             }))),
         ],

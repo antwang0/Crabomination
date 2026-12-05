@@ -447,7 +447,11 @@ pub fn ghostly_dancers() -> CardDefinition {
                 PlayerRef::You,
                 Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
             ),
-            Effect::UnlockRoomDoor { what: Selector::one_of(Selector::EachPermanent(locked_room)) },
+            crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(locked_room),
+                PlayerRef::You,
+                Effect::UnlockRoomDoor { what: crate::effect::shortcut::chosen_one() },
+            ),
         ]),
     }];
     triggered_abilities.extend(crate::effect::shortcut::eerie(Effect::CreateToken {

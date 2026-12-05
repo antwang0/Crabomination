@@ -396,6 +396,7 @@ pub fn reality_heist() -> CardDefinition {
                 take: Some(Value::Const(2)),
                 pick_filter: Some(R::HasCardType(CardType::Artifact)),
                 optional: true,
+                rest_bottom_random: true,
                 ..Default::default()
             })),
         )

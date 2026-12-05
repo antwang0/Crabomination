@@ -243,6 +243,7 @@ pub fn floriferous_vinewall() -> CardDefinition {
             count: Value::Const(6),
             pick_filter: Some(R::Land),
             optional: true,
+            rest_bottom_random: true,
             ..Default::default()
         })))],
         ..creature(
