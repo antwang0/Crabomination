@@ -894,18 +894,12 @@ pub fn erebos_bleak_hearted() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours),
-            effect: Effect::MayDo {
+            // CR 119.4 — "pay 2 life" can't be paid below 2 life.
+            effect: Effect::MayPayLife {
                 description: "Pay 2 life to draw a card?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::LoseLife {
-                        who: Selector::You,
-                        amount: Value::Const(2),
-                    },
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                    },
-                ])),
+                amount: Value::Const(2),
+                body: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(1) }),
+                else_: None,
             },
         }],
         activated_abilities: vec![ActivatedAbility {

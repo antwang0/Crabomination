@@ -3768,6 +3768,34 @@ fn expand_the_sphere_deploys_and_compensates() {
     assert_eq!(g.players[1].poison_counters, 2, "one short → one proliferate");
 }
 
+/// Rulings pass: "If you put fewer than two lands onto the battlefield this
+/// way" counts the lands actually put — declining both proliferates twice.
+#[test]
+fn expand_the_sphere_declined_lands_still_proliferate() {
+    let mut g = two_player_game();
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    g.players[1].poison_counters = 1;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let spell = g.add_card_to_hand(0, catalog::expand_the_sphere());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast");
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Cards(vec![]),
+    ]));
+    drain_stack(&mut g);
+    assert!(!g.battlefield.iter().any(|c| c.definition.name == "Forest"), "both declined");
+    assert_eq!(g.players[1].poison_counters, 3, "two short → two proliferates");
+}
+
 /// Goliath Hatchery mints two Beasts; Corrupted upkeep draws by best toxic.
 #[test]
 fn goliath_hatchery_tokens_and_draw() {
