@@ -37828,7 +37828,8 @@ pub fn can_block_attacker_typed(
                     blocker_enchanted,
                     monarch,
                     filter,
-                ) =>
+                ) && !(names_creatures_with_abilities(filter)
+                    && attacker_kws.iter().any(|k| !matches!(k, Keyword::CantBeBlockedBy(_)))) =>
             {
                 return false;
             }
@@ -37845,6 +37846,18 @@ pub fn can_block_attacker_typed(
         return false;
     }
     true
+}
+
+/// Jasmine Boreal's "creatures you control with no abilities can't be blocked
+/// by creatures with abilities": the grant reads the printed card, so an
+/// attacker that has since gained a keyword no longer qualifies.
+fn names_creatures_with_abilities(filter: &crate::card::SelectionRequirement) -> bool {
+    use crate::card::SelectionRequirement as R;
+    match filter {
+        R::Not(inner) => matches!(**inner, R::HasNoAbilities),
+        R::And(a, b) => names_creatures_with_abilities(a) || names_creatures_with_abilities(b),
+        _ => false,
+    }
 }
 
 /// Lightweight evaluation of a block-restriction filter against a blocker's
