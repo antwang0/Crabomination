@@ -5787,8 +5787,9 @@ pub enum Effect {
         /// normal mana cost from exile.
         #[serde(default)]
         free: bool,
-        /// `Some`: the may-play applies only below this mana value, else the card
-        /// goes to hand (Solstice Revelations).
+        /// `Some`: below this mana value the cast is offered during resolution
+        /// only (no `duration` grant); a declined or too-big card goes to hand
+        /// (Solstice Revelations, Breaching Dragonstorm).
         #[serde(default)]
         hand_unless_mv_below: Option<Value>,
         /// Grant the cast to the exiling player (library owner), not the controller
