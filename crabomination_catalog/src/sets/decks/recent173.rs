@@ -128,7 +128,7 @@ pub fn voyage_home() -> CardDefinition {
         name: "Voyage Home",
         cost: cost(&[generic(5), w(), u()]),
         card_types: vec![CardType::Sorcery],
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         effect: Effect::Seq(vec![
             Effect::Draw {
                 who: Selector::You,

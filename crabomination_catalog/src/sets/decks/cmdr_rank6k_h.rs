@@ -22,7 +22,7 @@ pub fn utrom_monitor() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Flying],
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         ..Default::default()
     }
 }

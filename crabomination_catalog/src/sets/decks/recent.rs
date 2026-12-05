@@ -4141,7 +4141,7 @@ pub fn refurbished_familiar() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Flying],
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![etb(Effect::Seq(vec![
             Effect::Discard {
                 who: Selector::Player(PlayerRef::EachOpponent),

@@ -900,7 +900,7 @@ pub fn icebreaker_kraken() -> CardDefinition {
     let snow_land = || R::Land.and(R::IsSnow).and(R::ControlledByYou);
     CardDefinition {
         supertypes: vec![Supertype::Snow],
-        affinity_filter: Some(snow_land()),
+        affinity_filter: Some(snow_land().and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![etb(Effect::TargetPlayerThen {
             filter: R::OpponentPlayer,
             then: Box::new(Effect::SkipNextUntap {

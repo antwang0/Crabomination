@@ -764,7 +764,7 @@ pub fn slag_strider() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_other_filter: Some((R::Artifact, 1)),

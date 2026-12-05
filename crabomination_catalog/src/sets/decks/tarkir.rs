@@ -2182,7 +2182,7 @@ pub fn salt_road_packbeast() -> CardDefinition {
         },
         power: 4,
         toughness: 3,
-        affinity_filter: Some(SelectionRequirement::Creature),
+        affinity_filter: Some(SelectionRequirement::Creature.and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![etb(Effect::Draw {
             who: Selector::You,
             amount: Value::Const(1),

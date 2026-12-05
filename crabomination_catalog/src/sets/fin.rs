@@ -1551,7 +1551,8 @@ pub fn al_bhed_salvagers() -> CardDefinition {
         power: 2,
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl),
+            // "This creature or another creature or artifact you control dies".
+            event: EventSpec::new(EventKind::CreatureOrArtifactDied, EventScope::YourControl),
             // "target opponent loses 1 life and you gain 1 life".
             effect: crate::effect::shortcut::drain_target_opponent(1),
         }],
@@ -1618,12 +1619,16 @@ pub fn ashe_princess_of_dalmasca() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::RevealTopTakeMatchingToHand {
+            // "You may reveal an artifact card … put the rest on the bottom in
+            // a random order" — one, optional.
+            effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,
                 count: Value::Const(5),
-                filter: SelectionRequirement::Artifact,
-                distinct_powers: false,
-            },
+                pick_filter: Some(SelectionRequirement::Artifact),
+                optional: true,
+                rest_bottom_random: true,
+                ..Default::default()
+            })),
         }],
         ..Default::default()
     }
@@ -3194,23 +3199,27 @@ pub fn yuna_hope_of_spira() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::End),
                 EventScope::ActivePlayer,
             ),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(
-                        SelectionRequirement::HasCardType(CardType::Enchantment)
-                            .and(SelectionRequirement::InYourGraveyard),
-                    ),
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
-                    },
-                },
-                Effect::AddCounter {
-                    what: Selector::LastMoved,
-                    kind: CounterType::Finality,
-                    amount: Value::ONE,
-                },
-            ]),
+            // "Return up to one target enchantment card".
+            effect: Effect::OptionalTargets {
+                min: 0,
+                body: Box::new(Effect::Seq(vec![
+                        Effect::Move {
+                            what: target_filtered(
+                                SelectionRequirement::HasCardType(CardType::Enchantment)
+                                    .and(SelectionRequirement::InYourGraveyard),
+                            ),
+                            to: ZoneDest::Battlefield {
+                                controller: PlayerRef::You,
+                                tapped: false,
+                            },
+                        },
+                        Effect::AddCounter {
+                            what: Selector::LastMoved,
+                            kind: CounterType::Finality,
+                            amount: Value::ONE,
+                        },
+                    ])),
+            },
         }],
         ..Default::default()
     }
@@ -4971,7 +4980,7 @@ pub fn valkyrie_aerial_unit() -> CardDefinition {
         power: 5,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![etb_surveil(2)],
         ..Default::default()
     }

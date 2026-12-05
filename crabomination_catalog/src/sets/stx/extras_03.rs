@@ -465,7 +465,7 @@ pub fn furnace_hellkite() -> CardDefinition {
     CardDefinition {
         name: "Furnace Hellkite",
         cost: cost(&[generic(5), r(), r()]),
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         card_types: vec![CardType::Artifact, CardType::Creature],
         subtypes: Subtypes {
             creature_types: vec![CreatureType::Dragon],

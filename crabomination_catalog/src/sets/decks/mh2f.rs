@@ -60,7 +60,7 @@ pub fn ethersworn_sphinx() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(crate::card::SelectionRequirement::ControlledByYou)),
         triggered_abilities: vec![crate::effect::shortcut::cascade(9)],
         ..Default::default()
     }

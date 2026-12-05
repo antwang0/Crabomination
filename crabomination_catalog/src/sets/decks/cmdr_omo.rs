@@ -405,7 +405,8 @@ pub fn rampant_frogantua() -> CardDefinition {
     };
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        static_abilities: vec![lost(1), lost(2), lost(3)],
+        // Up to seven losers in an eight-seat pod.
+        static_abilities: (1..=7).map(lost).collect(),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::MayDo {

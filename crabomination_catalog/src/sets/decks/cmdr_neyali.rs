@@ -294,7 +294,7 @@ pub fn goldwardens_gambit() -> CardDefinition {
         name: "Goldwardens' Gambit",
         cost: cost(&[generic(6), r(), r()]),
         card_types: vec![CardType::Sorcery],
-        affinity_filter: Some(equipment()),
+        affinity_filter: Some(equipment().and(crate::card::SelectionRequirement::ControlledByYou)),
         effect: Effect::Seq(vec![
             make(PlayerRef::You, Value::Const(5), rebel()),
             Effect::GrantKeyword {
