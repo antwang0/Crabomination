@@ -157,12 +157,15 @@ pub fn waterbenders_restoration() -> CardDefinition {
             amount: Value::XFromCost,
             optional: false,
         }),
-        effect: Effect::ApplyToTargets {
-            filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            max_targets: u8::MAX,
-            min_targets: 0,
-            effect: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
-                what: Selector::Target(0),
+        // CR 601.2c: "X target creatures" — exactly X, not any number.
+        effect: Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                max_targets: u8::MAX,
+                min_targets: 0,
+                effect: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
+                    what: Selector::Target(0),
+                }),
             }),
         },
         ..Default::default()

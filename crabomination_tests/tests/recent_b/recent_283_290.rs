@@ -214,11 +214,14 @@ mod recent285 {
         g.add_card_to_graveyard(0, catalog::eagle_of_deliverance()); // a fatter body to bring back
         let gifted = catalog::starfall_invocation().gift.unwrap().gifted_effect.clone();
         let gy_eagle = g.players[0].graveyard[0].id;
-        let ctx = EffectContext { targets: vec![Target::Permanent(gy_eagle)], ..EffectContext::for_spell(0, None, 0, 0) };
+        let ctx = EffectContext::for_spell(0, None, 0, 0);
         g.resolve_effect(&gifted, &ctx).unwrap();
         drain_stack(&mut g);
-        assert!(!g.battlefield.iter().any(|c| c.id == mine || c.id == theirs), "board wiped");
-        assert!(g.battlefield.iter().any(|c| c.id == gy_eagle && c.controller == 0), "graveyard creature reanimated");
+        assert!(!g.battlefield.iter().any(|c| c.id == theirs), "board wiped");
+        // "a creature card put into your graveyard this way" — the bear, not
+        // the Eagle that was already there.
+        assert!(g.battlefield.iter().any(|c| c.id == mine && c.controller == 0), "the destroyed bear returns");
+        assert!(g.players[0].graveyard.iter().any(|c| c.id == gy_eagle));
     }
 }
 

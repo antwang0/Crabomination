@@ -3771,8 +3771,10 @@ pub fn cemetery_gatekeeper() -> CardDefinition {
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::AnyPlayer)
-                    .with_filter(Predicate::SharesCardTypeWithExiledBySource),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
+                    crate::effect::shortcut::land_was_played(),
+                    Predicate::SharesCardTypeWithExiledBySource,
+                ])),
                 effect: Effect::DealDamage {
                     to: Selector::Player(PlayerRef::Triggerer),
                     amount: Value::Const(2),

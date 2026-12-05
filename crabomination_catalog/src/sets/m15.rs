@@ -1896,16 +1896,19 @@ pub fn sliver_hive() -> CardDefinition {
 pub fn genesis_hydra() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
-        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::LookPickToHand(Box::new(LookPick {
-            who: PlayerRef::You,
-            count: Value::XFromCost,
-            pick_filter: Some(R::Nonland.and(R::ManaValueAtMostXFromCost)),
-            take: Some(Value::Const(1)),
-            to_battlefield: true,
-            optional: true,
-            rest_bottom_random: true,
-    ..Default::default()
-})))],
+        // "Then shuffle the rest into your library" — a shuffle, even of none.
+        triggered_abilities: vec![crate::effect::shortcut::on_cast(Effect::Seq(vec![
+            Effect::LookPickToHand(Box::new(LookPick {
+                who: PlayerRef::You,
+                count: Value::XFromCost,
+                pick_filter: Some(R::Nonland.and(R::ManaValueAtMostXFromCost)),
+                take: Some(Value::Const(1)),
+                to_battlefield: true,
+                optional: true,
+                ..Default::default()
+            })),
+            Effect::ShuffleLibrary { who: PlayerRef::You },
+        ]))],
         ..creature(
             "Genesis Hydra",
             cost(&[x(), g(), g()]),

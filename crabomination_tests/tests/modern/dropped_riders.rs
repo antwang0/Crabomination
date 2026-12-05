@@ -792,7 +792,8 @@ fn master_biomancer_makes_entering_creatures_mutants() {
 
 /// Ajani's Chosen — "If that enchantment is an Aura, you may attach it to the
 /// token." Holy Strength cast on our bear moves to the new Cat on a yes;
-/// Pacifism on an opponent's creature is never lifted onto our token.
+/// Pacifism on an opponent's creature stays on a no (a yes may move it —
+/// `rulings_pass::ajanis_chosen_moves_an_aura_off_an_opponents_creature`).
 #[test]
 fn ajanis_chosen_may_move_the_aura_onto_the_cat() {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
@@ -812,7 +813,7 @@ fn ajanis_chosen_may_move_the_aura_onto_the_cat() {
     let pac = g.add_card_to_hand(0, catalog::pacifism());
     g.players[0].mana_pool.add(Color::White, 1);
     g.players[0].mana_pool.add_colorless(1);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
     cast(&mut g, pac, Some(Target::Permanent(theirs))).expect("Pacifism");
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(pac).and_then(|a| a.attached_to), Some(theirs), "stays on their creature");

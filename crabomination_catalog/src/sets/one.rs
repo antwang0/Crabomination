@@ -1699,8 +1699,7 @@ pub fn axiom_engraver() -> CardDefinition {
 }
 
 /// Bladegraft Aspirant — {2}{R} 2/3 Phyrexian Warrior with menace. Equipment
-/// spells cost {1} less; equip abilities cost {1} less (the printed
-/// "targeting this creature" scope widened to all your equips).
+/// spells cost {1} less; equip abilities targeting it cost {1} less.
 pub fn bladegraft_aspirant() -> CardDefinition {
     CardDefinition {
         name: "Bladegraft Aspirant",
@@ -1722,8 +1721,8 @@ pub fn bladegraft_aspirant() -> CardDefinition {
                 },
             },
             StaticAbility {
-                description: "Equip abilities you activate cost {1} less to activate.",
-                effect: StaticEffect::EquipCostReduction { amount: 1 },
+                description: "Activated abilities of Equipment you control that target this creature cost {1} less to activate.",
+                effect: StaticEffect::EquipCostReductionTargetingSelf { amount: 1 },
             },
         ],
         ..Default::default()
@@ -2736,7 +2735,7 @@ pub fn bladehold_war_whip() -> CardDefinition {
     );
     def.static_abilities = vec![StaticAbility {
         description: "Equip abilities you activate of other Equipment cost {1} less to activate.",
-        effect: StaticEffect::EquipCostReduction { amount: 1 },
+        effect: StaticEffect::EquipCostReductionOtherEquipment { amount: 1 },
     }];
     def
 }

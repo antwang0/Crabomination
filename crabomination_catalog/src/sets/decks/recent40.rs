@@ -69,16 +69,14 @@ pub fn city_of_traitors() -> CardDefinition {
         card_types: vec![CardType::Land],
         activated_abilities: vec![tap_for_colorless(2)],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::HasCardType(CardType::Land),
-                }),
-            effect: Effect::Sacrifice {
-                who: Selector::This,
-                count: Value::Const(1),
-                filter: R::HasCardType(CardType::Land),
-            },
+            // "When you play another land" — a land put onto the battlefield
+            // doesn't trigger it (2004-10-04 ruling).
+            event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(Predicate::All(vec![
+                crate::effect::shortcut::land_was_played(),
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OtherThanSource },
+            ])),
+            // "sacrifice this land" — not a land of the controller's choice.
+            effect: Effect::SacrificeSource,
         }],
         ..Default::default()
     }

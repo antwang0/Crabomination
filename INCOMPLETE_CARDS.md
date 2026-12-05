@@ -541,6 +541,33 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 3851-4250 (2026-12-05, `modern_decks` thirty-ninth)
+
+Four read-only agents, 400 cards (~1 real bug per 27). Fixed (tests in `modern::rulings_pass`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Light of Promise | never attached; its trigger counted any creature of yours as a target | Aura granting "this creature" the trigger |
+| Waterbender's Restoration | flickered any number of creatures for any {X} | "X target creatures" (`TargetsExactlyX`) |
+| City of Traitors | any land entering triggered it, and the trigger sacrificed a land of your choice | "when you play another land, sacrifice this land" |
+| Horn of Greed, Cemetery Gatekeeper, Ghost-Spider | `LandPlayed` heard lands put onto the battlefield | "plays a land" (`shortcut::land_was_played`, CR 305.1) |
+| Bladehold War-Whip | discounted its own equip | "of other Equipment" (`EquipCostReductionOtherEquipment`) |
+| Bladegraft Aspirant | discounted every equip | "that target this creature" |
+| Daybreak Coronet | counted itself as the other Aura (never fell off) | "another Aura attached" (`EnchantedByAnotherAura`, CR 704.5m) |
+| Empyrial Plate | counted the host controller's hand | "your hand" |
+| Genesis Hydra | bottomed the rest in random order | "shuffle the rest into your library" |
+| Starfall Invocation | the gift reanimated a cast-time target already in the graveyard | "a creature card put into your graveyard this way", chosen on resolution |
+| Skullwinder | the opponent could decline the return | "That player returns a card" |
+| Ajani's Chosen | your Aura on an opponent's creature couldn't move | "you may attach it to the token" (bot declines lifting removal) |
+| Lich-Knights' Conquest | the engine picked which permanents (cheapest first) | the caster chooses (CR 701.21a; `PickValue::Free` keeps the bot's count) |
+
+Cube-frozen (🟡, apply at the next net retrain): **Collector Ouphe** — artifact *mana* abilities stay usable (the
+lock exempts `ability_is_mana`; Oracle has no exemption). **Goblin King** — pumps only your Goblins (Oracle: every
+Goblin). **Leyline of the Guildpact** — colours your lands too ("nonland permanent"). **Malevolent Rumble** — the
+pick isn't `optional` ("you may"). **Burgeoning**, **The Endstone** — the "plays a land" class above
+(`land_was_played`). Read and kept: Dragon's Fire's resolution-time power (the beheld Dragon's power is read at cast;
+it only diverges when it changes in response).
+
 ## Rulings pass over pod seat ranks 3651-3850 (2026-12-05, `modern_decks` thirty-eighth)
 
 Four read-only agents, 200 cards (~1 real bug per 25). Fixed (tests in `modern::rulings_pass` / `recent105`):
@@ -580,7 +607,7 @@ Four read-only agents, 200 cards (~1 real bug per 17). Fixed (tests in `modern::
 
 Residue (🟡): **Fury** — "divided among any number of targets" is capped at two (`max_targets: 2`); Fury is in the cube
 pool (frozen). **Dragon's Fire** — the beheld Dragon's power is read at cast and floored at 3 (the ruling reads it as
-the spell resolves, LKI). **Lich-Knights' Conquest** — `SacrificeAnyNumber` asks how many, not which. Read and kept:
+the spell resolves, LKI). ~~**Lich-Knights' Conquest** — `SacrificeAnyNumber` asks how many, not which~~ (fixed, thirty-ninth). Read and kept:
 Lathiel's "up to that many" counters always place all; Oblivion Sower puts every exiled land.
 
 ## Rulings pass over pod seat ranks 3051-3450 (2026-12-04, `modern_decks` thirty-fourth)
