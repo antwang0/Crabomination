@@ -3335,13 +3335,14 @@ mod recent27 {
         );
     }
 
-    /// Shrieking Drake bounces a creature you control on entry.
+    /// Shrieking Drake bounces a creature you control on entry — a choice on
+    /// resolution, not a target (rulings pass: "return a creature you control").
     #[test]
     fn shrieking_drake_bounces_own() {
         let mut g = two_player_game();
         let ally = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-            crabomination::decision::DecisionAnswer::Target(crabomination::game::types::Target::Permanent(ally)),
+            crabomination::decision::DecisionAnswer::Amount(0), // the Bears, first in battlefield order
         ]));
         g.move_card_to_battlefield_for_test(0, catalog::shrieking_drake());
         drain_stack(&mut g);
