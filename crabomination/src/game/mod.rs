@@ -2214,6 +2214,11 @@ pub struct ColdState {
     /// cleanup.
     #[serde(default)]
     pub shroud_waivers: Vec<(CardId, usize)>,
+    /// `(permanent, seat)`: the permanent can't be targeted this turn by
+    /// spells or abilities that seat's opponents control (Vines of Vastwood).
+    /// Cleared at cleanup.
+    #[serde(default)]
+    pub untargetable_by_opponents_of: Vec<(CardId, usize)>,
     /// Permanents whose activated abilities can't be activated this turn
     /// (Interdict). Non-mana activations from these sources are rejected
     /// until cleanup.

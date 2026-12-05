@@ -2125,6 +2125,7 @@ impl Effect {
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
             | Effect::PhaseOut { what, .. }
             | Effect::PhaseOutUntilYourNextTurnEnds { what }
+            | Effect::UntargetableByYourOpponentsThisTurn { what }
             | Effect::GrantSuspend { what, .. }
             | Effect::Clockspin { what }
             | Effect::RestrictMayPlayToCasting { what }
@@ -3123,6 +3124,7 @@ impl Effect {
             // Player filter (Mistbind Clique); plain selectors keep theirs.
             Effect::PhaseOut { what, .. }
             | Effect::PhaseOutUntilYourNextTurnEnds { what }
+            | Effect::UntargetableByYourOpponentsThisTurn { what }
             | Effect::TurnFaceDown { what }
             | Effect::TurnFaceDownAs { what, .. }
             | Effect::OwnerShufflesInExilesTopPlaysOrCasts { what }
@@ -4447,6 +4449,7 @@ impl Effect {
             | Effect::TapBlockedByAndSkipUntap { .. } => format!("tap {}", self.target_phrase()),
             Effect::PhaseOut { .. } => format!("phase out {}", self.target_phrase()),
             Effect::PhaseOutUntilYourNextTurnEnds { .. } => format!("phase out {} until the end of your next turn", self.target_phrase()),
+            Effect::UntargetableByYourOpponentsThisTurn { .. } => format!("{} can't be the target of spells or abilities your opponents control this turn", self.target_phrase()),
             Effect::RemoveFromCombat { .. } => {
                 format!("remove {} from combat", self.target_phrase())
             }
@@ -4927,6 +4930,7 @@ impl Effect {
             // (Mistbind Clique); the plain selector forms don't.
             Effect::PhaseOut { what, .. }
             | Effect::PhaseOutUntilYourNextTurnEnds { what }
+            | Effect::UntargetableByYourOpponentsThisTurn { what }
             | Effect::GrantSuspend { what, .. }
             | Effect::Clockspin { what }
             | Effect::RestrictMayPlayToCasting { what }
@@ -5986,6 +5990,7 @@ impl Effect {
                 }
                 Effect::PhaseOut { what, .. }
             | Effect::PhaseOutUntilYourNextTurnEnds { what }
+            | Effect::UntargetableByYourOpponentsThisTurn { what }
                 | Effect::GrantSuspend { what, .. }
             | Effect::Clockspin { what }
             | Effect::RestrictMayPlayToCasting { what }

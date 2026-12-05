@@ -5715,6 +5715,7 @@ impl GameState {
         // CR 702.143b — foretold-this-turn cards become castable next turn.
         // Autumn Willow's "until end of turn" shroud waiver (CR 514.2).
         clear_cold!(self.shroud_waivers);
+        clear_cold!(self.untargetable_by_opponents_of);
         clear_cold!(self.abilities_locked_this_turn);
         clear_cold!(self.exerted_this_turn);
         clear_cold!(self.exile_instead_for_controllers_this_turn);
