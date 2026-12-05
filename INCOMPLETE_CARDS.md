@@ -541,6 +541,29 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 3451-3650 (2026-12-05, `modern_decks` thirty-eighth)
+
+Four read-only agents, 200 cards (~1 real bug per 17). Fixed (tests in `modern::rulings_pass` and the card files):
+
+| Card | Was | Printed |
+|---|---|---|
+| Clive, Ifrit's Dominant | drew the old hand size plus the devotion (`DiscardHandDrawThatMany`) | "discard your hand, then draw cards equal to your devotion to red" |
+| Crawling Infestation | made Insects on any turn | "during your turn" |
+| The Millennium Calendar | counted untaps in an opponent's untap step | "during your untap step" |
+| Loyal Unicorn | shielded the creatures present at resolution only | "creatures you control this turn" (later arrivals too) |
+| Vaultborn Tyrant | a noncreature with power 4+ (a Vehicle) triggered it | "another creature you control with power 4 or greater" |
+| Andúril, Narsil Reforged | its attack trigger was the host's ("you" / the city's blessing read the creature's controller) | the Equipment's own trigger (`triggers_on_equipment`) |
+| Silundi Vision | revealed until the first instant/sorcery; the cards under it stayed on top | look at six, may take one, the rest to the bottom at random |
+| Sakashima's Will | mode 1 never declared its opponent target, so auto-targeted casts did nothing | "Target opponent chooses a creature they control" |
+| Season of Gathering | mode 1 targeted the creature | chosen as it resolves (ruling) |
+| Nautiloid Ship | took the priciest exiled creature | your pick |
+| Call of the Ring | "pay 2 life" was a life loss (payable at 1 life) | CR 119.4 `MayPayLife` |
+
+Residue (🟡): **Fury** — "divided among any number of targets" is capped at two (`max_targets: 2`); Fury is in the cube
+pool (frozen). **Dragon's Fire** — the beheld Dragon's power is read at cast and floored at 3 (the ruling reads it as
+the spell resolves, LKI). **Lich-Knights' Conquest** — `SacrificeAnyNumber` asks how many, not which. Read and kept:
+Lathiel's "up to that many" counters always place all; Oblivion Sower puts every exiled land.
+
 ## Rulings pass over pod seat ranks 3051-3450 (2026-12-04, `modern_decks` thirty-fourth)
 
 Eight read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern::rulings_pass`):

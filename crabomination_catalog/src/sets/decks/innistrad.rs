@@ -5551,11 +5551,12 @@ pub fn crawling_infestation() -> CardDefinition {
                 },
             },
             TriggeredAbility {
+                // "during your turn" (rulings pass 3451-3650).
                 event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::YourControl)
-                    .with_filter(Predicate::EntityMatches {
-                        what: Selector::TriggerSource,
-                        filter: SelectionRequirement::Creature,
-                    })
+                    .with_filter(Predicate::All(vec![
+                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: SelectionRequirement::Creature },
+                        Predicate::IsTurnOf(PlayerRef::You),
+                    ]))
                     .once_per_turn(),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,

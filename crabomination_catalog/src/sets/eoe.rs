@@ -5269,9 +5269,11 @@ pub fn vaultguard_trooper() -> CardDefinition {
                 then: Box::new(Effect::MayDo {
                     description: "Discard your hand to draw two?".into(),
                     body: Box::new(Effect::Seq(vec![
+                        // The hand's size, not a `Const(99)` the may-cost screen
+                        // reads as 99 cards to pay (it was never offered).
                         Effect::Discard {
                             who: Selector::You,
-                            amount: Value::Const(99),
+                            amount: Value::HandSizeOf(PlayerRef::You),
                             random: false,
                         },
                         crate::effect::shortcut::if_discarded(Effect::Draw {

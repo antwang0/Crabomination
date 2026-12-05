@@ -983,9 +983,9 @@ pub fn clive_ifrits_dominant() -> CardDefinition {
         power: 5,
         toughness: 5,
         triggered_abilities: vec![etb(Effect::MayDo {
-            description: "Discard your hand and draw that many?".into(),
+            description: "Discard your hand, then draw cards equal to your devotion to red?".into(),
             body: Box::new(Effect::Seq(vec![
-                Effect::DiscardHandDrawThatMany { who: Selector::You },
+                Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
                 Effect::Draw {
                     who: Selector::You,
                     amount: Value::DevotionTo(vec![Color::Red]),

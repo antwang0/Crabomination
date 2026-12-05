@@ -861,12 +861,17 @@ pub fn sakashimas_will() -> CardDefinition {
             modes: vec![
                 // The opponent's pick is not targeted (hexproof doesn't stop
                 // it); the target is the opponent.
-                Effect::OpponentChoosesPermanentThen {
-                    filter: R::Creature,
-                    body: Box::new(Effect::GainControl { what: Selector::Target(0), to: None, duration: Duration::Permanent }),
-                    chooser: Some(PlayerRef::Target(0)),
-                    theirs: true,
-                    untargeted: true,
+                // `TargetPlayerThen` declares the opponent target (a bare
+                // chooser slot was never targeted — rulings pass 3451-3650).
+                Effect::TargetPlayerThen {
+                    filter: R::OpponentPlayer,
+                    then: Box::new(Effect::OpponentChoosesPermanentThen {
+                        filter: R::Creature,
+                        body: Box::new(Effect::GainControl { what: Selector::Target(0), to: None, duration: Duration::Permanent }),
+                        chooser: Some(PlayerRef::Target(0)),
+                        theirs: true,
+                        untargeted: true,
+                    }),
                 },
                 choose_one_then(
                     Selector::EachPermanent(yours()),

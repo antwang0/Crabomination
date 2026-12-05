@@ -1783,3 +1783,91 @@ fn obsidian_battle_axe_triggers_on_any_warrior() {
         assert_eq!(g.battlefield_find(axe).and_then(|c| c.attached_to), expect.then_some(warrior));
     }
 }
+
+// ── Rulings pass over pod seat ranks 3451-3650 (2026-12-05) ────────────────
+
+fn resolve_trigger(g: &mut GameState, source: CardId, effect: &Effect) {
+    let events = g
+        .resolve_effect(effect, &crabomination::game::effects::EffectContext::for_ability(source, 0, None))
+        .expect("resolves");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(g);
+}
+
+/// Clive, Ifrit's Dominant: "you may discard your hand, then draw cards equal
+/// to your devotion to red" — not the old hand size plus the devotion.
+#[test]
+fn clive_draws_its_devotion_not_its_hand() {
+    let mut g = main_phase();
+    let clive = g.add_card_to_hand(0, catalog::clive_ifrits_dominant());
+    for _ in 0..3 {
+        g.add_card_to_hand(0, catalog::grizzly_bears());
+    }
+    for _ in 0..10 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.players[0].mana_pool.add(Color::Red, 6);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.perform_action(GameAction::CastSpell { card_id: clive, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast Clive");
+    drain_stack(&mut g);
+    // Devotion to red: Clive's own {R}{R}. (The discard is the hand's size: a
+    // `Const(100)` discard read as an unpayable may-cost and was never offered.)
+    assert_eq!(g.players[0].graveyard.len(), 3, "the hand is discarded");
+    assert_eq!(g.players[0].hand.len(), 2);
+}
+
+/// Crawling Infestation: "creature cards are put into your graveyard from
+/// anywhere during your turn" — not on an opponent's turn.
+#[test]
+fn crawling_infestation_only_on_your_turn() {
+    for (active, insects) in [(1usize, 0usize), (0, 1)] {
+        let mut g = main_phase();
+        g.active_player_idx = active;
+        g.add_card_to_battlefield(0, catalog::crawling_infestation());
+        let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let destroy = Effect::Destroy { what: crabomination::effect::Selector::Target(0) };
+        let ctx = crabomination::game::effects::EffectContext::for_ability(bears, 0, Some(Target::Permanent(bears)));
+        let events = g.resolve_effect(&destroy, &ctx).expect("destroy");
+        g.dispatch_triggers_for_events(&events);
+        drain_stack(&mut g);
+        let n = g.battlefield.iter().filter(|c| c.is_token && c.definition.name == "Insect").count();
+        assert_eq!(n, insects, "active seat {active}");
+    }
+}
+
+/// Call of the Ring: "you may pay 2 life" (CR 119.4) — at 1 life there is no
+/// life to pay and no draw.
+#[test]
+fn call_of_the_ring_cant_pay_life_it_lacks() {
+    let mut g = main_phase();
+    let ring = g.add_card_to_battlefield(0, catalog::call_of_the_ring());
+    g.add_card_to_library(0, catalog::island());
+    g.players[0].life = 1;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let pay = catalog::call_of_the_ring().triggered_abilities[1].effect.clone();
+    resolve_trigger(&mut g, ring, &pay);
+    assert_eq!((g.players[0].life, g.players[0].hand.len()), (1, 0));
+}
+
+/// Silundi Vision: "look at the top six … put the rest on the bottom" — the
+/// cards under the instant don't stay on top.
+#[test]
+fn silundi_vision_bottoms_all_six() {
+    let mut g = main_phase();
+    g.players[0].library.clear();
+    let bolt = g.add_card_to_library(0, catalog::lightning_bolt());
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let sv = g.add_card_to_hand(0, catalog::silundi_vision());
+    g.players[0].mana_pool.add(Color::Blue, 3);
+    g.perform_action(GameAction::CastSpell { card_id: sv, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == bolt));
+    assert_eq!(g.players[0].library[0].definition.name, "Island");
+}

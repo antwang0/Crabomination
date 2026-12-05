@@ -145,18 +145,15 @@ pub fn call_of_the_ring() -> CardDefinition {
                         filter: SelectionRequirement::Creature,
                     },
                 ),
-                effect: Effect::MayDo {
+                // CR 119.4 — paying life needs the life to pay.
+                effect: Effect::MayPayLife {
                     description: "Call of the Ring: pay 2 life to draw a card?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::LoseLife {
-                            who: Selector::You,
-                            amount: Value::Const(2),
-                        },
-                        Effect::Draw {
-                            who: Selector::You,
-                            amount: Value::Const(1),
-                        },
-                    ])),
+                    amount: Value::Const(2),
+                    body: Box::new(Effect::Draw {
+                        who: Selector::You,
+                        amount: Value::Const(1),
+                    }),
+                    else_: None,
                 },
             },
         ],

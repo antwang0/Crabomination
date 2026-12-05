@@ -695,10 +695,26 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 (Commander run, `modern_decks` thirty-eighth) — rulings pass over seat ranks 3451-3650
+## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` thirty-eighth) — classes, rulings pass 3451-3650
 
-Claimed: four read-only agents × 50 cards (ranks by seat count over `pod/decks.rs`). Results land here and in
-INCOMPLETE_CARDS "ranks 3451-3650".
+- ✅ **Class: plain flickers added a +1/+1 counter.** `ExileReturnNextEndStep` (Semester's End's counter variant)
+  had 29 users; 24 print a plain flicker (Turn to Mist, Liberate, Charming Prince, Yorion, Ghostway, Abuelo, Kykar,
+  The Eternal Wanderer +1, …) → `ExileReturnToOwnerNextEndStep`. The counter variant reads the card as it returns
+  (+1/+1 only if it enters as a creature; loyalty only with `loyalty: true`). Found by a doc-rider census (scratch
+  script: an Effect variant's doc promising a rider vs its users' Oracle) — mostly noise beyond this hit.
+- ✅ **Class: kindred Equipment "Whenever a [type] creature enters"** fire on any player's creature (Obsidian
+  Battle-Axe, Thornbite Staff, Cloak and Dagger, Veteran's Armaments; the "Equipment auto-attach scope" lead);
+  bot: `equip_offer_arms_another_seat`.
+- ✅ **Class: "you may discard your hand" as `Discard { You, Const(99) }`** read as an unpayable may-cost — never
+  offered (Clive, Vaultguard Trooper). Ratchet `no_optional_discard_your_hand_is_a_huge_constant`.
+- ✅ `EventSpec::per_counter` (Fathom Mage, Bloodcrazed Hoplite: one trigger per counter); Draugr Necromancer snow
+  mana as any type (`snow_pays_unreachable_pips`); Jasmine Boreal's attacker that gained a keyword
+  (`names_creatures_with_abilities`); Neoform's counter on `LastMoved`.
+- ✅ Rulings pass 3451-3650 (four agents, 200 cards, ~1 bug / 17): eleven fixes, table in INCOMPLETE_CARDS. Open:
+  Fury (cube-frozen, two targets), Dragon's Fire (cast-time power), Lich-Knights' Conquest (`SacrificeAnyNumber`
+  asks how many, not which).
+- ⚠ INCOMPLETE_CARDS' prose "Residue" lines drift stale (Carpet of Flowers, Emergence Zone, Spell Swindle were
+  long fixed): read the def before working a residue line.
 
 ## FIXED/OPEN 2026-12-04 (Commander run, `modern_decks` thirty-seventh) — the thirty-sixth's OPEN residue
 
