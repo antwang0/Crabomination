@@ -5112,6 +5112,7 @@ impl GameState {
             !(matches!(
                 dt.kind,
                 crate::game::types::DelayedKind::CreatureAttacksYouUntilYourNextTurn
+                    | crate::game::types::DelayedKind::OpponentCreatureAttacksUntilYourNextTurn
                     | crate::game::types::DelayedKind::MatchingCreatureEntersUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::SourceDealsCombatDamageUntilYourNextTurn(_)
                     | crate::game::types::DelayedKind::SourceDealsCombatDamageToPlayerUntilYourNextTurn(_)

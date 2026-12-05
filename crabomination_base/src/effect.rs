@@ -12286,6 +12286,10 @@ pub enum DelayedTriggerKind {
     /// planeswalker you control, …" (Jace, Architect of Thought's +1). The
     /// attacker is the trigger source.
     CreatureAttacksYouUntilYourNextTurn,
+    /// "Until your next turn, whenever a creature an opponent controls
+    /// attacks, …" — whichever player or planeswalker it attacks (Jace,
+    /// Architect of Thought's +1 ruling). The attacker is the trigger source.
+    OpponentCreatureAttacksUntilYourNextTurn,
     YourNextUpkeep,
     /// "At the beginning of the next upkeep" — whoever's turn it is, and not
     /// the current one when registered during an upkeep (The Eagles Are
