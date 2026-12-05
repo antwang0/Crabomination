@@ -51,6 +51,9 @@ pub(crate) fn delayed_kind_from_effect(
         DelayedTriggerKind::CreatureAttacksYouUntilYourNextTurn => {
             DelayedKind::CreatureAttacksYouUntilYourNextTurn
         }
+        DelayedTriggerKind::OpponentCreatureAttacksUntilYourNextTurn => {
+            DelayedKind::OpponentCreatureAttacksUntilYourNextTurn
+        }
         DelayedTriggerKind::TargetsNextEndStep => match target_player {
             Some(player) => DelayedKind::PlayersNextEndStep { player, after_turn: turn },
             None => DelayedKind::NextEndStep,

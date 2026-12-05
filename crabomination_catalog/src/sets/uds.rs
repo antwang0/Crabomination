@@ -1738,6 +1738,7 @@ pub fn master_healer() -> CardDefinition {
 pub fn field_surgeon() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             effect: Effect::PreventNextDamage {
                 target: target_filtered(R::Creature),

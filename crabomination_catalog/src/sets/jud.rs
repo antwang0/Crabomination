@@ -451,6 +451,7 @@ pub fn arcane_teachings() -> CardDefinition {
 pub fn dwarven_bloodboiler() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::ControlledByYou.and(R::HasCreatureType(CreatureType::Dwarf))),
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),

@@ -4150,7 +4150,8 @@ pub fn meltstrider_eulogist() -> CardDefinition {
         power: 3,
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
+            // "a creature you control" — itself included (ruling 2025-07-25).
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::WithCounter(CounterType::PlusOnePlusOne),

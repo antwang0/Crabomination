@@ -549,25 +549,20 @@ fn hallowed_healer_upgrades_past_threshold() {
 /// Master Apothecary taps a fellow Cleric rather than itself.
 #[test]
 fn master_apothecary_taps_a_cleric() {
+    // "Tap an untapped Cleric you control" has no {T} and no "other": a lone
+    // Apothecary pays with itself (Patron Wizard's ruling, CR 302.6); with a
+    // second Cleric the auto-pick spares the source.
     let mut g = main_phase();
     let apothecary = g.add_card_to_battlefield(0, catalog::master_apothecary());
-    mana(&mut g, 0);
-    assert!(
-        g.perform_action(GameAction::ActivateAbility {
-            card_id: apothecary,
-            ability_index: 0,
-            target: Some(Target::Player(0)),
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .is_err(),
-        "no other untapped Cleric to tap"
-    );
     let helper = g.add_card_to_battlefield(0, catalog::dedicated_martyr());
     g.battlefield_find_mut(helper).unwrap().summoning_sick = false;
+    mana(&mut g, 0);
     activate(&mut g, 0, apothecary, 0, Some(Target::Player(0)));
     assert!(g.battlefield_find(helper).unwrap().tapped, "the helper paid the cost");
+    assert!(!g.battlefield_find(apothecary).unwrap().tapped);
+    mana(&mut g, 0);
+    activate(&mut g, 0, apothecary, 0, Some(Target::Player(0)));
+    assert!(g.battlefield_find(apothecary).unwrap().tapped, "then itself");
 }
 
 /// Thought Devourer stacks its hand-size tax with Thought Eater's.

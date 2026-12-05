@@ -7,7 +7,7 @@ use crate::card::{
 };
 use crate::effect::{
     Duration, Effect, PlayerRef, Selector, ZoneDest,
-    shortcut::{draw, etb, target_filtered},
+    shortcut::{draw, target_filtered},
 };
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w, x};
 
@@ -189,7 +189,7 @@ pub fn skizzik() -> CardDefinition {
 pub fn prison_barricade() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Defender, Keyword::Kicker(cost(&[generic(1), w()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -197,7 +197,7 @@ pub fn prison_barricade() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         static_abilities: vec![StaticAbility {
             description: "If this creature was kicked, it can attack as though it didn't have defender.",
             effect: StaticEffect::CanAttackIgnoringDefenderWhile {

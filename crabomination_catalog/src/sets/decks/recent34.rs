@@ -180,10 +180,12 @@ pub fn quest_for_the_holy_relic() -> CardDefinition {
                         tapped: false,
                     },
                 },
-                Effect::Attach {
-                    what: Selector::LastMoved,
-                    to: Selector::GreatestPowerYouControl,
-                },
+                // "attach it to a creature you control" — chosen on resolution.
+                crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
+                    PlayerRef::You,
+                    Effect::Attach { what: Selector::LastMoved, to: crate::effect::shortcut::chosen_one() },
+                ),
             ]),
             ..Default::default()
         }],

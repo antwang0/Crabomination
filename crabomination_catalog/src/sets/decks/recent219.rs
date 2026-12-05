@@ -208,7 +208,7 @@ pub fn myojin_of_nights_reach() -> CardDefinition {
         },
         power: 5,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::EntityMatches { what: Selector::This, filter: R::WasCastFromHand },
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -216,7 +216,7 @@ pub fn myojin_of_nights_reach() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         static_abilities: vec![StaticAbility {
             description: "Has indestructible as long as it has a divinity counter on it.",
             effect: StaticEffect::SelfHasKeywordWhileCountersAtLeast {

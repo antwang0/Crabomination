@@ -514,7 +514,7 @@ pub fn dust_animus() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Flying],
         plot_cost: Some(cost(&[generic(1), w()])),
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SelectorCountAtLeast {
                 sel: Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Untapped)),
                 n: Value::Const(5),
@@ -528,7 +528,7 @@ pub fn dust_animus() -> CardDefinition {
                 Effect::AddKeywordCounter { what: Selector::This, keyword: Keyword::Lifelink, amount: Value::ONE },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

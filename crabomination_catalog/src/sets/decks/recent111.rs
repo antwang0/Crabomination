@@ -224,12 +224,7 @@ pub fn defense_of_the_heart() -> CardDefinition {
                 EventKind::StepBegins(crate::game::types::TurnStep::Upkeep),
                 EventScope::ActivePlayer,
             )
-            .with_filter(Predicate::SelectorCountAtLeast {
-                sel: Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-                ),
-                n: Value::Const(3),
-            }),
+            .with_filter(Predicate::AnOpponentControlsAtLeast { filter: SelectionRequirement::Creature, n: 3 }),
             effect: Effect::OneSearch { body: Box::new(Effect::Seq(vec![
                 Effect::SacrificeSource,
                 Effect::Search {
@@ -356,11 +351,14 @@ pub fn harald_king_of_skemfar() -> CardDefinition {
                 rest_bottom_random: true,
                 who: PlayerRef::You,
                 count: Value::Const(5),
+                // "You may reveal an Elf, Warrior, or Tyvar card".
                 pick_filter: Some(
                     SelectionRequirement::HasCreatureType(CreatureType::Elf)
-                        .or(SelectionRequirement::HasCreatureType(CreatureType::Warrior)),
+                        .or(SelectionRequirement::HasCreatureType(CreatureType::Warrior))
+                        .or(SelectionRequirement::HasPlaneswalkerType(crate::card::PlaneswalkerSubtype::Tyvar)),
                 ),
                 take: Some(Value::Const(1)),
+                optional: true,
     ..Default::default()
 })),
         }],
@@ -630,6 +628,7 @@ pub fn grand_architect() -> CardDefinition {
                 ..Default::default()
             },
             ActivatedAbility {
+                tap_other_may_be_source: true,
                 tap_other_filter: Some(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::HasColor(Color::Blue))

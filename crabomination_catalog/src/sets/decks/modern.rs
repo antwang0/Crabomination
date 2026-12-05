@@ -17800,9 +17800,12 @@ pub fn reprobation() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(SelectionRequirement::Creature),
         },
+        // "is a Coward creature" — loses all other card and creature types.
         equipped_bonus: Some(EquipBonus {
             set_base_pt: Some((0, 1)),
             remove_abilities: true,
+            set_card_types: Some(vec![CardType::Creature]),
+            set_creature_types: Some(vec![crate::card::CreatureType::Coward]),
             ..Default::default()
         }),
         ..Default::default()
@@ -32545,7 +32548,7 @@ pub fn cragplate_baloth() -> CardDefinition {
             Keyword::Hexproof,
             Keyword::Haste,
         ],
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -32553,7 +32556,7 @@ pub fn cragplate_baloth() -> CardDefinition {
                 amount: Value::Const(4),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }
@@ -65522,6 +65525,7 @@ pub fn general_kudro_of_drannith() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::HasCreatureType(CreatureType::Human),
                 2,

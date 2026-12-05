@@ -1758,7 +1758,8 @@ mod recent219 {
     fn myojin_divinity_grants_indestructible() {
         let mut g = two_player_game();
         let myojin = catalog::myojin_of_nights_reach();
-        let effect = myojin.triggered_abilities[0].effect.clone();
+        // CR 614.1c — "enters with a divinity counter" is a replacement.
+        let effect = myojin.as_enters_effect.clone().unwrap();
         let id = g.add_card_to_battlefield(0, catalog::myojin_of_nights_reach());
         g.battlefield_find_mut(id).unwrap().entered_by_cast = true;
         // Cast from hand, as "if you cast it from your hand" asks.

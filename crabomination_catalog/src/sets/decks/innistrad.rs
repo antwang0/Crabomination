@@ -1649,8 +1649,8 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
                 effect: blood(),
             },
             // "Whenever you create a Blood token, if you control five or more
-            // Blood tokens, transform this creature."
-            TriggeredAbility {
+            // Blood tokens, transform this creature." — CR 603.4 intervening if.
+            crate::effect::shortcut::intervening_if(TriggeredAbility {
                 event: EventSpec::new(EventKind::TokenCreated, EventScope::YourControl)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
@@ -1660,6 +1660,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
                     cond: Predicate::SelectorCountAtLeast {
                         sel: Selector::EachPermanent(
                             SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Blood)
+                                .and(SelectionRequirement::IsToken)
                                 .and(SelectionRequirement::ControlledByYou),
                         ),
                         n: Value::Const(5),
@@ -1669,7 +1670,7 @@ pub fn voldaren_bloodcaster() -> CardDefinition {
                     }),
                     else_: Box::new(Effect::Noop),
                 },
-            },
+            }),
         ],
         back_face: Some(Box::new(summoner)),
         ..Default::default()

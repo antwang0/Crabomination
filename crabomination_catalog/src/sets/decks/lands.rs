@@ -228,12 +228,9 @@ pub fn gemstone_mine() -> CardDefinition {
             discard_cost: None,
             tap_cost: true,
             mana_cost: ManaCost::default(),
+            // "{T}, Remove a mining counter": a cost, so no counter, no mana.
+            remove_counter_cost: Some((CounterType::Charge, 1)),
             effect: Effect::Seq(vec![
-                Effect::RemoveCounter {
-                    what: Selector::This,
-                    kind: CounterType::Charge,
-                    amount: Value::Const(1),
-                },
                 Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::AnyOneColor(Value::Const(1)),
@@ -264,14 +261,8 @@ pub fn gemstone_mine() -> CardDefinition {
             from_hand: false,
             ..Default::default()
         }],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::Charge,
-                amount: Value::Const(3),
-            },
-        }],
+        // CR 614.1c — "enters with three mining counters".
+        enters_with_counters: Some((CounterType::Charge, Value::Const(3))),
         ..Default::default()
     }
 }

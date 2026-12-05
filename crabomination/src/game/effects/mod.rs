@@ -2924,14 +2924,22 @@ impl GameState {
     }
 
     fn apply_as_enters_effect_inner(&mut self, card_id: CardId, driven: bool) {
-        let Some((effect, controller, x)) = self.battlefield_find(card_id).and_then(|c| {
-            c.definition.as_enters_effect.clone().map(|e| (e, c.controller, c.cast_x_value))
-        }) else {
+        let Some((effect, controller, x, kicked, kicked_options, kick_count)) =
+            self.battlefield_find(card_id).and_then(|c| {
+                c.definition.as_enters_effect.clone().map(|e| {
+                    (e, c.controller, c.cast_x_value, c.kicked, c.kicked_options.clone(), c.kick_count)
+                })
+            })
+        else {
             return;
         };
-        // The replacement reads the cast's own `{X}` (Frankenstein's Monster).
+        // The replacement reads the cast's own `{X}` (Frankenstein's Monster)
+        // and its kicker (CR 614.1c, 702.33e: "if it was kicked, it enters with …").
         let mut ctx = EffectContext::for_ability(card_id, controller, None);
         ctx.x_value = x;
+        ctx.kicked = kicked;
+        ctx.kicked_options = kicked_options;
+        ctx.kick_count = kick_count;
         // `_driven`: this runs inside the battlefield hop with no stack item
         // to park on, and `as_enters_effect` is often an ask (named type,
         // chosen colour, Devour, …); a dropped suspension meant the choice
@@ -10461,10 +10469,10 @@ impl GameState {
                             let source = ctx.source.unwrap_or(CardId(0));
                             // A sweep hits the payer's board too (Territorial
                             // Aetherkite): say so, or a policy pays it all.
-                            let kind = if energy_sweep::energy_sweep_filter(then).is_some() {
-                                AmountKind::SweepDamage
-                            } else {
-                                AmountKind::Upside
+                            let kind = match energy_sweep::energy_sweep_filter(then) {
+                                Some((_, energy_sweep::SweepKind::Damage)) => AmountKind::SweepDamage,
+                                Some((_, energy_sweep::SweepKind::DestroyManaValue)) => AmountKind::SweepManaValue,
+                                None => AmountKind::Upside,
                             };
                             self.suspend_signal = Some(Box::new((
                                 Decision::ChooseAmount {

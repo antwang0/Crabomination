@@ -991,10 +991,16 @@ pub fn liliana_heretical_healer() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::NotToken }),
-            effect: Effect::Seq(vec![
-                Effect::ExileSelfReturnTransformedToOwner,
-                make(PlayerRef::You, 1, token("Zombie", vec![Color::Black], vec![CreatureType::Zombie], 2, 2, vec![])),
-            ]),
+            // "If you do": only the trigger that still finds the creature
+            // Liliana flips her and makes a Zombie (ruling: one of several).
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::Creature },
+                then: Box::new(Effect::Seq(vec![
+                    Effect::ExileSelfReturnTransformedToOwner,
+                    make(PlayerRef::You, 1, token("Zombie", vec![Color::Black], vec![CreatureType::Zombie], 2, 2, vec![])),
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         back_face: Some(back(necromancer, vec![Color::Black])),
         ..creature(

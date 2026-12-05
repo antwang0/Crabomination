@@ -954,7 +954,7 @@ pub fn builders_bane() -> CardDefinition {
             // The slot ceiling is static; `CapTargetsAtX` trims it to the paid X.
             Effect::CapTargetsAtX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 6,
+                    max_targets: 8,
                     min_targets: 0,
                     filter: R::Artifact,
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),

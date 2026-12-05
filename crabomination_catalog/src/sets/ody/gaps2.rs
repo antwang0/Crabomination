@@ -522,9 +522,13 @@ pub fn price_of_glory() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::TappedForMana, EventScope::AnyPlayer)
-                .with_filter(Predicate::Not(Box::new(Predicate::IsTurnOf(
-                    PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
-                )))),
+                // "taps a land for mana" — not a mana rock or creature.
+                .with_filter(Predicate::All(vec![
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Land },
+                    Predicate::Not(Box::new(Predicate::IsTurnOf(
+                        PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    ))),
+                ])),
             effect: Effect::Destroy { what: Selector::TriggerSource },
         }],
         ..enchantment("Price of Glory", cost(&[generic(2), r()]))

@@ -9996,6 +9996,7 @@ pub fn kingpins_enforcers() -> CardDefinition {
         keywords: vec![Keyword::Lifelink],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
+            sac_other_may_be_source: true,
             sac_other_filter: Some((
                 SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
                 1,

@@ -438,6 +438,7 @@ pub fn purple_pentapus() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::Surveil { who: PlayerRef::You, amount: Value::ONE })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             from_graveyard: true,
             effect: Effect::Move {

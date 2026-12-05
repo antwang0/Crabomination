@@ -4874,6 +4874,7 @@ fn decide_pending_policy_inner(
                 AmountKind::DestroyPowerCutoff => best_destroy_power_cutoff(state, seat, *max, w),
                 AmountKind::EachSacrificesCount => best_each_sacrifices_count(state, seat, *max, w),
                 AmountKind::SweepDamage => best_sweep_damage(state, seat, *source, *max, w),
+                AmountKind::SweepManaValue => best_sweep_mana_value(state, seat, *max, w),
                 AmountKind::Life => {
                     // Life payments: keep a buffer, never sink deep.
                     let spare = (state.effective_life(seat) - 10).max(0) as u32;
@@ -23968,6 +23969,33 @@ fn best_sweep_damage(state: &GameState, seat: usize, source: CardId, max: u32, w
     for n in 1..=max {
         let score: i32 =
             lethal_at.iter().filter(|(t, _)| *t <= n as i32).fold(0i32, |a, (_, v)| a.saturating_add(*v));
+        if score > best.0 {
+            best = (score, n);
+        }
+    }
+    best.1
+}
+
+/// The "destroy each nonland permanent with mana value ≤ n" cutoff that kills
+/// the most opposing value net of the chooser's own (Wrath of the Skies).
+fn best_sweep_mana_value(state: &GameState, seat: usize, max: u32, w: &EvalWeights) -> u32 {
+    let at: Vec<(u32, i32)> = state
+        .battlefield
+        .iter()
+        .filter_map(|c| {
+            let cp = state.computed_permanent_on(c)?;
+            if cp.card_types().contains(&crate::card::CardType::Land)
+                || cp.keywords().contains(&crate::card::Keyword::Indestructible)
+            {
+                return None;
+            }
+            let v = permanent_value(state, c.id, w);
+            Some((c.definition.cost.cmc(), if c.controller == seat { -v } else { v }))
+        })
+        .collect();
+    let mut best = (0i32, 0u32);
+    for n in 0..=max {
+        let score: i32 = at.iter().filter(|(mv, _)| *mv <= n).fold(0i32, |a, (_, v)| a.saturating_add(*v));
         if score > best.0 {
             best = (score, n);
         }

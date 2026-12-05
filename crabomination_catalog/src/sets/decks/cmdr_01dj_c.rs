@@ -552,6 +552,7 @@ pub fn mach_1_swooping_scoundrel() -> CardDefinition {
 pub fn villainous_syndication() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(my_villains()),
             sorcery_speed: true,
             effect: Effect::Seq(vec![

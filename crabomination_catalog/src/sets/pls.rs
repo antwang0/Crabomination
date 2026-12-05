@@ -140,7 +140,7 @@ pub fn arctic_merfolk() -> CardDefinition {
             count: 1,
             count_x: false,
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter {
                 what: Selector::This,
@@ -148,7 +148,7 @@ pub fn arctic_merfolk() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..creature("Arctic Merfolk", cost(&[generic(1), u()]), vec![CreatureType::Merfolk], 1, 1)
     }
 }

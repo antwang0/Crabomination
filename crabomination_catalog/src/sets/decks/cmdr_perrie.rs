@@ -299,21 +299,20 @@ pub fn declaration_in_stone() -> CardDefinition {
 /// counters. Its own entry triggers it too, so the chosen counter doubles.
 pub fn denry_klin_editor_in_chief() -> CardDefinition {
     CardDefinition {
+        // CR 614.1c — the chosen counter is there as it enters, so its own
+        // second ability sees it and copies it onto itself.
+        as_enters_effect: Some(Effect::AsEntersChooseMode(vec![
+            counter(Selector::This, CounterType::PlusOnePlusOne),
+            keyword_counter(Selector::This, Keyword::FirstStrike),
+            keyword_counter(Selector::This, Keyword::Vigilance),
+        ])),
         triggered_abilities: vec![
-            etb(Effect::Seq(vec![
-                Effect::ChooseMode(vec![
-                    counter(Selector::This, CounterType::PlusOnePlusOne),
-                    keyword_counter(Selector::This, Keyword::FirstStrike),
-                    keyword_counter(Selector::This, Keyword::Vigilance),
-                ]),
-                Effect::CopyCountersOnto { from: Selector::This, to: Selector::This },
-            ])),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                     Predicate::All(vec![
                         Predicate::EntityMatches {
                             what: Selector::TriggerSource,
-                            filter: R::Creature.and(R::NotToken).and(R::OtherThanSource),
+                            filter: R::Creature.and(R::NotToken),
                         },
                         Predicate::EntityMatches { what: Selector::This, filter: R::WithAnyCounter },
                     ]),

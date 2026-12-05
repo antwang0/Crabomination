@@ -1100,6 +1100,7 @@ pub fn embalmers_tools() -> CardDefinition {
             StaticEffect::GraveyardCreatureAbilitiesCostLess { amount: 1 },
         )],
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::HasCreatureType(CreatureType::Zombie))),
             effect: Effect::Mill { who: target_filtered(R::Player), amount: Value::ONE },
             ..Default::default()

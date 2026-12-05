@@ -271,8 +271,13 @@ pub fn what_must_be_done() -> CardDefinition {
             Effect::Destroy {
                 what: Selector::EachPermanent(R::Artifact.or(R::Creature)),
             },
+            // CR 614.1c — "it enters with two additional +1/+1 counters".
             Effect::Seq(vec![
-                Effect::ClearLastMoved,
+                Effect::EntryCounterRider {
+                    filter: R::Creature,
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::Const(2),
+                },
                 Effect::Move {
                     what: target_filtered(
                         R::historic().and(R::PermanentCard).and(R::InYourGraveyard),
@@ -281,18 +286,6 @@ pub fn what_must_be_done() -> CardDefinition {
                         controller: PlayerRef::You,
                         tapped: false,
                     },
-                },
-                Effect::If {
-                    cond: Predicate::EntityMatches {
-                        what: Selector::LastMoved,
-                        filter: R::Creature,
-                    },
-                    then: Box::new(Effect::AddCounter {
-                        what: Selector::LastMoved,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::Const(2),
-                    }),
-                    else_: Box::new(Effect::Noop),
                 },
             ]),
         ]),

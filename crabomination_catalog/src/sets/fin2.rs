@@ -428,9 +428,12 @@ pub fn sidequest_play_blitzball() -> CardDefinition {
                 )),
                 effect: Effect::Seq(vec![
                     Effect::Transform { what: Selector::This },
-                    Effect::AttachSourceTo {
-                        host: Selector::GreatestPowerYouControl,
-                    },
+                    // "attach it to a creature you control" — your pick.
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                        PlayerRef::You,
+                        Effect::AttachSourceTo { host: crate::effect::shortcut::chosen_one() },
+                    ),
                 ]),
             },
         ],

@@ -207,9 +207,7 @@ pub fn gnarlid_colony() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Kicker(cost(&[generic(2), g()]))],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::If {
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::SpellWasKicked,
                 then: Box::new(Effect::AddCounter {
                     what: Selector::This,
@@ -217,8 +215,7 @@ pub fn gnarlid_colony() -> CardDefinition {
                     amount: Value::Const(2),
                 }),
                 else_: Box::new(Effect::Noop),
-            },
-        }],
+            }),
         static_abilities: vec![StaticAbility {
             description: "Each creature you control with a +1/+1 counter on it has trample.",
             effect: StaticEffect::GrantKeyword {

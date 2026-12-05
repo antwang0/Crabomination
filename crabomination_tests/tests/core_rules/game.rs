@@ -3124,9 +3124,11 @@ fn devourer_of_destiny_opening_hand_digs_four_exiles_rest() {
 }
 
 #[test]
-fn wrath_of_the_skies_destroys_permanents_with_mana_value_x() {
-    // Cast Wrath of the Skies with X=2: only nonland permanents whose CMC
-    // is exactly 2 should die. Lands and other-CMC permanents survive.
+fn wrath_of_the_skies_destroys_up_to_the_energy_paid() {
+    // Oracle: "You get X {E}, then you may pay any amount of {E}. Destroy each
+    // artifact, creature, and enchantment with mana value less than or equal
+    // to the amount of {E} paid." X=2: the headless seat pays 2, so the 1- and
+    // 2-drops die; lands and the 6-drop survive.
     let mut g = two_player_game();
     let forest = g.add_card_to_battlefield(1, catalog::forest());
     let llanowar = g.add_card_to_battlefield(1, catalog::llanowar_elves()); // CMC 1
@@ -3134,7 +3136,6 @@ fn wrath_of_the_skies_destroys_permanents_with_mana_value_x() {
     let dragon = g.add_card_to_battlefield(1, catalog::shivan_dragon());    // CMC 6
 
     let wrath = g.add_card_to_hand(0, catalog::wrath_of_the_skies());
-    // Cost is {X}{W}{W}; pay {2}{W}{W} for X=2.
     g.players[0].mana_pool.add(Color::White, 2);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
@@ -3147,14 +3148,12 @@ fn wrath_of_the_skies_destroys_permanents_with_mana_value_x() {
     .expect("Wrath of the Skies should cast for {2}{W}{W}");
     drain_stack(&mut g);
 
-    assert!(g.battlefield.iter().any(|c| c.id == forest),
-        "Lands aren't destroyed by Wrath of the Skies");
-    assert!(g.battlefield.iter().any(|c| c.id == llanowar),
-        "1-CMC creature shouldn't be destroyed when X=2");
-    assert!(!g.battlefield.iter().any(|c| c.id == bear),
-        "2-CMC creature should die when X=2");
-    assert!(g.battlefield.iter().any(|c| c.id == dragon),
-        "6-CMC creature shouldn't be destroyed when X=2");
+    let alive = |id| g.battlefield.iter().any(|c| c.id == id);
+    assert!(alive(forest), "lands aren't destroyed");
+    assert!(!alive(llanowar), "MV 1 <= 2 energy paid");
+    assert!(!alive(bear), "MV 2 <= 2 energy paid");
+    assert!(alive(dragon), "MV 6 > 2 energy paid");
+    assert_eq!(g.players[0].energy, 0, "the X energy was paid");
 }
 
 #[test]
