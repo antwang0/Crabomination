@@ -72,11 +72,16 @@ pub fn azure_beastbinder() -> CardDefinition {
                     ),
                     duration: Duration::UntilNextTurn,
                 },
-                Effect::SetBasePT {
-                    what: Selector::Target(0),
-                    power: Value::Const(2),
-                    toughness: Value::Const(2),
-                    duration: Duration::UntilNextTurn,
+                // "If it's a creature, it also has base power and toughness 2/2".
+                Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::Creature },
+                    then: Box::new(Effect::SetBasePT {
+                        what: Selector::Target(0),
+                        power: Value::Const(2),
+                        toughness: Value::Const(2),
+                        duration: Duration::UntilNextTurn,
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ])) },
         }],

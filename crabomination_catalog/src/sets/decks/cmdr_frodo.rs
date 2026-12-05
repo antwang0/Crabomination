@@ -187,7 +187,8 @@ pub fn assemble_the_entmoot() -> CardDefinition {
 pub fn banquet_guests() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample],
-        affinity_filter: Some(food()),
+        // "for each Food you control"
+        affinity_filter: Some(food().and(R::ControlledByYou)),
         enters_with_counters: Some((
             CounterType::PlusOnePlusOne,
             Value::Times(Box::new(Value::XFromCost), Box::new(Value::Const(2))),

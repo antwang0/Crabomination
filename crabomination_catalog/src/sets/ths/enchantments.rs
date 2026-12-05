@@ -206,8 +206,8 @@ pub fn erebos_god_of_the_dead() -> CardDefinition {
             energy_cost: 0,
             discard_cost: None,
             mana_cost: cost(&[generic(1), b()]),
+            // "{1}{B}, Pay 2 life: Draw a card." — no sacrifice.
             life_cost: 2,
-            sac_other_filter: Some((SelectionRequirement::Creature, 1)),
             effect: Effect::Draw {
                 who: Selector::You,
                 amount: Value::Const(1),

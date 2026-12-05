@@ -541,6 +541,25 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 5051-5450 (2026-12-05, `modern_decks` thirty-ninth)
+
+Four read-only agents, 400 cards (~1 real bug per 30). Fixed (tests in `modern::rulings_pass` where behavioural):
+
+| Card | Was | Printed |
+|---|---|---|
+| Erebos, God of the Dead | the draw also sacrificed a creature (Bleak-Hearted's clause) | "{1}{B}, Pay 2 life: Draw a card." |
+| Dream Trawler | never tapped | "…gains hexproof until end of turn. Tap it." |
+| Banquet Guests | opponents' Foods discounted it | "Affinity for Foods" (yours) |
+| Azure Beastbinder | a noncreature target became a 2/2 | "If it's a creature, …" |
+| Ellywick Tumblestrum (−2), Dredger's Insight | mandatory pick | "you may" |
+
+Residue (🟡): **Reckless Crew** — the Equipment per Dwarf is the first in battlefield order. **Morningtide's Light**
+— "any number of targets" capped at 8 (the `cast_bf_slots` class). **Hammer of Purphoros** — the Golem token isn't an
+enchantment (shared `golem_3_3_token`). **Dredger's Insight** — the pick never passes through the graveyard (no
+leave-graveyard life). **Battle for Bretagard** III — copies every distinct-named token (no pick). Cube / SOS-frozen:
+**Banefire** ("the damage can't be prevented" at X ≥ 5), **The Mightstone and Weakstone** (`ArtifactOnly` blocks
+ability spends; printed "can't be spent to cast nonartifact spells"), **Vastlands Scavenger** (the put is `up_to`).
+
 ## Rulings pass over pod seat ranks 4651-5050 (2026-12-05, `modern_decks` thirty-ninth)
 
 Four read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern::rulings_pass` where behavioural):

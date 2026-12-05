@@ -2276,3 +2276,50 @@ fn vraska_emblem_names_the_damaged_player() {
     assert!(!g.players[2].is_alive(), "the damaged player loses");
     assert!(g.players[1].is_alive() && g.players[0].is_alive());
 }
+
+// ── Rulings pass over pod seat ranks 5051-5450 (2026-12-05) ────────────────
+
+/// Erebos, God of the Dead: "{1}{B}, Pay 2 life: Draw a card." — no creature
+/// to sacrifice (that is Erebos, Bleak-Hearted's clause).
+#[test]
+fn erebos_god_of_the_dead_draws_without_a_sacrifice() {
+    let mut g = main_phase();
+    let erebos = g.add_card_to_battlefield(0, catalog::erebos_god_of_the_dead());
+    g.add_card_to_library(0, catalog::island());
+    let hand = g.players[0].hand.len();
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    let idx = catalog::erebos_god_of_the_dead().activated_abilities.iter().position(|a| a.life_cost == 2).expect("draw ability");
+    activate(&mut g, erebos, idx, None).expect("no creature needed");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 1);
+}
+
+/// Dream Trawler: "Discard a card: This creature gains hexproof until end of
+/// turn. Tap it."
+#[test]
+fn dream_trawler_taps_for_hexproof() {
+    let mut g = main_phase();
+    let dt = g.add_card_to_battlefield(0, catalog::dream_trawler());
+    g.add_card_to_hand(0, catalog::island());
+    activate(&mut g, dt, 0, None).expect("discard");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(dt).unwrap().tapped);
+    assert!(g.computed_permanent(dt).unwrap().keywords().contains(&Keyword::Hexproof));
+}
+
+/// Azure Beastbinder: "If it's a creature, it also has base power and
+/// toughness 2/2" — a noncreature target keeps its printed size.
+#[test]
+fn azure_beastbinder_sizes_only_creatures() {
+    let mut g = main_phase();
+    let ab = g.add_card_to_battlefield(0, catalog::azure_beastbinder());
+    let ring = g.add_card_to_battlefield(1, catalog::smugglers_copter());
+    let fx = catalog::azure_beastbinder().triggered_abilities[0].effect.clone();
+    let ctx = crabomination::game::effects::EffectContext {
+        targets: vec![Target::Permanent(ring)],
+        ..crabomination::game::effects::EffectContext::for_ability(ab, 0, None)
+    };
+    g.resolve_effect(&fx, &ctx).expect("resolves");
+    assert_eq!(g.computed_permanent(ring).unwrap().power, 3, "an uncrewed Vehicle keeps its printed 3/3");
+}
