@@ -53752,11 +53752,10 @@ pub fn sorin_of_house_markov() -> CardDefinition {
                         duration: Duration::Permanent,
                     },
                     Effect::If {
-                        cond: Predicate::SelectorExists(Selector::EachPermanent(
+                        cond: Predicate::SelectorExists(Selector::EachPermanentExceptTargets(
                             SelectionRequirement::HasColor(Color::White)
                                 .and(SelectionRequirement::ControlledByYou)
-                                .and(SelectionRequirement::OtherThanSource)
-                                .and(SelectionRequirement::OtherThanTargetSlot(0)),
+                                .and(SelectionRequirement::OtherThanSource),
                         )),
                         then: Box::new(Effect::AddKeywordCounter {
                             what: Selector::Target(0),
