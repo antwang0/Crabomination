@@ -3201,8 +3201,9 @@ pods             --pod-random x 2..8 x 1,000: 30760 (base) 7,000 games, 0 panics
 audit sweep      overflow + debug-assertions, CRAB_ANSWER_LOG=strict, pod_sweep.py 30770 4 2 (every deck once, 3,188
                  games): 0 aborts, 1 undecided (a Themberchaud draw)
 suite            30,152 / 0 / 14 at e20eda467 (strict, --no-fail-fast, precon pod test excluded), 1,134 s;
-                 SUITE_FINAL
-clippy           CLIPPY_FINAL
+                 30,160 / 0 / 14 at the tip (strict, --no-fail-fast, precon pod test excluded), 1,142 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 3: 1 warning (this run's flicker test,
+                 type_complexity), fixed -> 0; 70 min
 ```
 
 ### 2026-12-04 (Commander run, `modern_decks` thirty-seventh) — guardrail; the thirty-sixth's residue
