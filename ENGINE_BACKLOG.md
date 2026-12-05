@@ -711,7 +711,7 @@ flat. Card table: INCOMPLETE_CARDS "ranks 5451-6250"; tests in `modern::rulings_
   Breaching Dragonstorm): a `CastWithoutPayingImmediate` + "still in exile → hand" instead of a turn-long may-play.
 - ✅ Primitive: `SelectionRequirement::SharesNameWithAnotherPermanentYouControl` (Yenna).
 - OPEN: Gilded Drake's "still resolves if its target becomes illegal" (no fizzle-immunity flag); Mister Hyde's counter
-  pick; Botanical Brawler's per-permanent counter tally; Fire Covenant's 8-target cap; Skyknight Squire's Knight type;
+  pick; Nessian Wilds Ravager (cube-frozen: Monstrosity shipped, prints Tribute 6); Botanical Brawler's per-permanent counter tally; Fire Covenant's 8-target cap; Skyknight Squire's Knight type;
   Lair of the Hydra X ≥ 1. Cube-frozen with exact fixes (INCOMPLETE_CARDS): Grim Affliction, The Endstone, Umezawa's
   Jitte, Welcome to Sweettooth, Restless Spire, Cursed Totem, Blood Seeker — the frozen pile is now 19 cards.
 - 📐 Intervening-if lead (not worked): `scripts/audit_intervening_if.py <dump_cards --trigger-events tsv>` lists ~30

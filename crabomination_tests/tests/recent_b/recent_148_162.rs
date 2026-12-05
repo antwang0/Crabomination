@@ -1409,13 +1409,24 @@ mod recent160 {
         }
         let gy = g.players[0].graveyard.len();
         let plunderer = g.add_card_to_battlefield(0, catalog::gutless_plunderer());
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::ScryOrder {
-            kept_top: vec![],
-            bottom: vec![],
-        }]));
         g.fire_self_etb_triggers(plunderer, 0);
         drain_stack(&mut g);
         assert_eq!(g.players[0].graveyard.len(), gy + 2, "kept one, milled the other two");
+        assert_eq!(g.players[0].library.len(), 1);
+
+        // Rulings pass: which card goes back on top is the player's pick (it
+        // auto-kept the priciest); a prompting seat may also decline.
+        let mut g = two_player_game();
+        g.players[0].attacked_this_turn = true;
+        g.players[0].library.clear();
+        g.add_card_to_library(0, catalog::island());
+        g.add_card_to_library(0, catalog::grizzly_bears());
+        let pick = g.add_card_to_library(0, catalog::forest());
+        let plunderer = g.add_card_to_battlefield(0, catalog::gutless_plunderer());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(pick))]));
+        g.fire_self_etb_triggers(plunderer, 0);
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].library.iter().map(|c| c.id).collect::<Vec<_>>(), vec![pick], "the Forest kept");
     }
 
     /// Hinterland Sanctifier gains life when another creature you control enters.

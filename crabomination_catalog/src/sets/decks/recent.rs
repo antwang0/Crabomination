@@ -8544,10 +8544,10 @@ pub fn rotting_rats() -> CardDefinition {
 }
 
 /// Fledgling Mawcor — {3}{U} 2/2 Beast. Flying. {T}: deal 1 damage to any
-/// target. Unearth {5}{U}.
+/// target. Morph {U}{U}.
 pub fn fledgling_mawcor() -> CardDefinition {
     use crate::card::ActivatedAbility;
-    use crate::effect::shortcut::{deal, target_any, unearth};
+    use crate::effect::shortcut::{deal, target_any};
     CardDefinition {
         name: "Fledgling Mawcor",
         cost: cost(&[generic(3), u()]),
@@ -8565,7 +8565,6 @@ pub fn fledgling_mawcor() -> CardDefinition {
                 effect: deal(1, target_any()),
                 ..Default::default()
             },
-            unearth(cost(&[generic(5), u()])),
         ],
         ..Default::default()
     }
