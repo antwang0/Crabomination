@@ -2237,10 +2237,9 @@ pub fn strixhaven_stadium() -> CardDefinition {
         }],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(
-                    EventKind::DealsCombatDamageToPlayer,
-                    EventScope::OpponentControl,
-                ),
+                // "deals combat damage to you" — not one opponent hitting another.
+                event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::AnyPlayer)
+                    .with_filter(Predicate::SamePlayer(PlayerRef::TriggerEventPlayer, PlayerRef::You)),
                 effect: Effect::RemoveCounter {
                     what: Selector::This,
                     kind: CounterType::Point,

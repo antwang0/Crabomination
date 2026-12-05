@@ -578,9 +578,10 @@ pub fn zurzoth_chaos_rider() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                    // "attack one or more players" — not planeswalkers/battles only.
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::HasCreatureType(CreatureType::Devil),
+                        filter: R::HasCreatureType(CreatureType::Devil).and(R::IsAttackingOpponentPlayer),
                     })
                     .once_per_batch(),
                 effect: Effect::Seq(vec![

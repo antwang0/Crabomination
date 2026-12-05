@@ -7044,8 +7044,9 @@ pub fn altar_of_the_pantheon() -> CardDefinition {
                     pool: ManaPayload::AnyOneColor(Value::Const(1)),
                 },
                 Effect::If {
+                    // "If you control a God, …"
                     cond: Predicate::SelectorCountAtLeast {
-                        sel: Selector::EachPermanent(payoff),
+                        sel: Selector::EachPermanent(payoff.and(SelectionRequirement::ControlledByYou)),
                         n: Value::Const(1),
                     },
                     then: Box::new(Effect::GainLife {

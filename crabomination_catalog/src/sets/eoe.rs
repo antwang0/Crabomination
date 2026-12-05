@@ -8044,11 +8044,18 @@ pub fn dyadrine_synthesis_amalgam() -> CardDefinition {
                     then: Box::new(Effect::MayDo {
                         description: "Remove a +1/+1 counter from each of two creatures to draw and make a Robot?".into(),
                         body: Box::new(Effect::Seq(vec![
-                            Effect::RemoveCounter {
-                                what: Selector::take(countered(), Value::Const(2)),
-                                kind: CounterType::PlusOnePlusOne,
-                                amount: Value::ONE,
-                            },
+                            // Which two creatures is your choice.
+                            crate::effect::shortcut::choose_some_then(
+                                countered(),
+                                PlayerRef::You,
+                                Value::Const(2),
+                                false,
+                                Effect::RemoveCounter {
+                                    what: crate::effect::shortcut::chosen_one(),
+                                    kind: CounterType::PlusOnePlusOne,
+                                    amount: Value::ONE,
+                                },
+                            ),
                             Effect::Draw { who: Selector::You, amount: Value::Const(1) },
                             Effect::CreateToken {
                                 who: PlayerRef::You,

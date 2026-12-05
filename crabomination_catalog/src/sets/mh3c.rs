@@ -966,7 +966,8 @@ pub fn idol_of_false_gods() -> CardDefinition {
             ..Default::default()
         }],
         triggered_abilities: vec![crate::card::TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnotherOfYours).with_filter(
+            // "another Eldrazi you control dies" — a noncreature kindred one too.
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::HasCreatureType(CreatureType::Eldrazi),
