@@ -3181,6 +3181,27 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-05 (Commander run, `modern_decks` forty-second) — guardrail; rulings passes 8651-10250
+
+Engine: `apply_as_enters_effect` stamps three kicker fields (as-enters only); `tap_other_filter`'s candidate walk
+behind a closure, the source admitted only under `tap_other_may_be_source`; one extra `DelayedKind` arm in the
+attack watcher; `energy_sweep` matches one more shape. No frozen-pool card changed (~8 finds filed). `release`,
+4-core Xeon:
+
+```
+--bench          at 7ecf0a044 and eda5be931 (tip): decisions 193,642, 0 stalls — byte-identical; determinism ok.
+                 games/s 367 / 335 (the tip's beside a concurrent clippy; not A/B'd)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 at both: 499,010 / 747,536 /
+                 463,898 / 1,066,392 — identical
+pods             --pod-random x 2..8: 30960 x 1,000 (7ecf0a044) + 30970 x 500 CRAB_POD_CONCEDE=20; 30980 x 1,000
+                 (tip) + 30990 x 500 concede — 21,000 games, 0 panics, 0 stalls, 5 undecided (all draws). Tip
+                 turns/game 18.7 / 29.1 / 38.7 / 49.2 / 59.5 / 70.0 / 80.9 at 2..8 seats. Next seed 31000
+suite            30,247 / 0 / 14 at eda5be931 (strict, precon pod test excluded; the two Elrond tests re-run after
+                 the revert), 1,206 s. Four tests re-pointed this run (Wrath of the Skies MV == X, Master
+                 Apothecary "other", Dust Animus / Myojin's old ETB triggers)
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at eda5be931: 0 warnings, 72m57s
+```
+
 ### 2026-12-05 (Commander run, `modern_decks` forty-first) — guardrail; rulings passes 6651-8650
 
 Engine: SpellCast trigger amounts count X (`spell_mana_value`, gated by `may_have_zone_face` on the
