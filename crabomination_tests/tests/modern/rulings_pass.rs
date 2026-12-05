@@ -2365,3 +2365,34 @@ fn kayas_wrath_counts_only_destroyed_creatures() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].life, life + 1, "one of yours destroyed; the Myr survived");
 }
+
+/// The Omenkeel (Cosima's back face): "You may play lands from among those
+/// cards for as long as they remain exiled" — the exiled lands are playable.
+#[test]
+fn the_omenkeel_lets_you_play_the_exiled_lands() {
+    let mut g = main_phase();
+    let keel = g.add_card_to_battlefield(0, catalog::cosima_god_of_the_voyage());
+    let mut ev = Vec::new();
+    g.transform_permanent(keel, &mut ev);
+    assert_eq!(g.battlefield_find(keel).unwrap().definition.name, "The Omenkeel");
+    g.players[1].library.clear();
+    let land = g.add_card_to_library(1, catalog::forest());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(keel);
+    g.perform_action(GameAction::Crew { vehicle: keel, crew_creatures: vec![bear] }).expect("crew");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+        attacker: keel,
+        target: crabomination::game::types::AttackTarget::Player(1),
+    }]))
+    .expect("attack");
+    g.step = TurnStep::CombatDamage;
+    let ev = g.resolve_combat().expect("damage");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    g.step = TurnStep::PostCombatMain;
+    assert!(g.exile.iter().any(|c| c.id == land), "exiled");
+    g.perform_action(GameAction::PlayLand(land)).expect("play the exiled land");
+    assert_eq!(g.battlefield_find(land).map(|c| c.controller), Some(0));
+}
