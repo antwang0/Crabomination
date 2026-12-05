@@ -350,7 +350,8 @@ pub fn tide_shaper() -> CardDefinition {
             then: Box::new(Effect::BecomeBasicLand {
                 what: target_filtered(R::Land),
                 land_type: LandType::Island,
-                duration: Duration::Permanent,
+                // "for as long as this creature remains on the battlefield".
+                duration: Duration::WhileSourceOnBattlefield,
             }),
             else_: Box::new(Effect::Noop),
         })],

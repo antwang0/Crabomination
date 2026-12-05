@@ -541,6 +541,45 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 11051-11850 (2026-12-05, `modern_decks` forty-third)
+
+Eight read-only agents, 800 cards (~1 real bug per 18), plus two class censuses ("enters tapped" as an ETB
+`Tap{This}`; "enters with a keyword counter" as an ETB trigger). Tests in `modern::rulings_pass_b` (the 11051+
+block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Wild / Reef / Rocky Roads (+ the cycle), the ten DSK 13-life lands, Tonberry, Sleep-Cursed Faerie | an ETB trigger tapped them (tap for mana in response) | enters tapped — CR 614.1c (`EntersTappedUnless` / `EntersTapped`) |
+| Arwen, Mortal Queen | indestructible counter by ETB trigger | enters with it (`SelfEntersWithKeywordCounter`) |
+| Voidmage Prodigy, Barrin, Master Wizard | couldn't sacrifice themselves | "Sacrifice a Wizard / a permanent" includes the source |
+| Ultimecia, Time Sorceress | transformed with fewer than 8 graveyard cards; engine picked | both costs or nothing; your pick |
+| Young Necromancer, Aphemia | engine picked the exiled cards; Aphemia's exile mandatory | your pick (`ExileFromGraveyard`); may |
+| Tempest Djinn | every Island | basic Islands |
+| Tide Shaper | an Island forever | while Tide Shaper remains |
+| Show and Tell | planeswalker cards too | artifact, creature, enchantment or land |
+| Myriad Construct | any spell targeting anything | spells targeting it |
+| Repudiate // Replicate | only abilities of battlefield sources | any activated or triggered ability |
+| Blood Curdle | menace on every creature you control | on one |
+| Blood Clock | engine picked; to the active player's hand | that player picks; owner's hand |
+| Bring the Ending | any opponent poisoned | the spell's controller poisoned |
+| Settle the Score, Sothera | every planeswalker; first exiled card | one, your pick |
+| Panoptic Mirror (and Spellbinder's helper) | first imprinted card | your pick |
+| Sorin, Ravenous Neonate −6 | control only | also a Vampire; lifelink counter with another white permanent |
+| Lo and Li, Twin Tutors | Nobles only | Lesson spells have lifelink too |
+| Mobile Homestead, Matter Reshaper | forced deploy | may (`LookTopMayDeployLand`, `RevealTopPutPermanentMvElseHand` ask) |
+| Sigarda, Champion of Light; Sokka, Swordmaster | forced pick / target | may / up to one |
+| Yathan Tombguard, Savanti Romero | +1/+1 counters only | any counter |
+| Unnatural Selection, Sway of Illusion | Wall choosable; 4 targets | other than Wall; any number |
+
+OPEN (filed, not built):
+- Steam Augury — reuses `FactOrFiction`, so the roles are reversed (you split, the opponent picks); needs a chooser flag.
+- Star Pupil (moves only +1/+1 counters), Nine Lives (no counter when the damage can't be prevented), Rampage of
+  the Clans (indestructible permanents still give a Centaur), Rowdy Research (counts attackers still on the
+  battlefield), Archghoul of Thraben (a Zombie on top always goes to hand), Avacyn's Judgment (madness caps at two
+  targets — raising the cap lets 2 damage be split over more), Breath of Fury's host (engine pick, from band 10251).
+- Cube-frozen exact fixes: Null Rod + Stony Silence (mana abilities too), Bone Shredder (drop `ControlledByOpponent`),
+  Saheeli Rai +1 (no planeswalker damage), Sab-Sunen (`TotalCountersOn`).
+
 ## Rulings pass over pod seat ranks 10251-11050 (2026-12-05, `modern_decks` forty-third)
 
 Eight read-only agents, 800 cards (~1 real bug per 17), plus an owner-vs-controller census over

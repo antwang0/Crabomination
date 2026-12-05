@@ -100,11 +100,14 @@ pub fn arwen_mortal_queen() -> CardDefinition {
     body.extend(marks(Selector::Target(0)));
     body.extend(marks(Selector::This));
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::AddKeywordCounter {
-            what: Selector::This,
-            keyword: Keyword::Indestructible,
-            amount: Value::ONE,
-        })],
+        // CR 614.1c — "enters with an indestructible counter" is a replacement.
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Arwen enters with an indestructible counter on her.",
+            effect: crate::effect::StaticEffect::SelfEntersWithKeywordCounter {
+                keyword: Keyword::Indestructible,
+                if_cast_from_hand: false,
+            },
+        }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             remove_keyword_counter_cost: Some(Keyword::Indestructible),

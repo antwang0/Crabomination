@@ -42,10 +42,12 @@ fn roads_land(name: &'static str, color: Color) -> CardDefinition {
     CardDefinition {
         name,
         card_types: vec![CardType::Land],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::If {
-                cond: Predicate::SelectorCountAtLeast {
+        // CR 614.1c — "enters tapped unless" is a replacement, not a trigger.
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "This land enters tapped unless you control a Mount or Vehicle.",
+            effect: crate::effect::StaticEffect::EntersTappedUnless {
+                applies_to: Selector::This,
+                condition: Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(
                         R::HasCreatureType(CreatureType::Mount)
                             .or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle))
@@ -53,10 +55,6 @@ fn roads_land(name: &'static str, color: Color) -> CardDefinition {
                     ),
                     n: Value::ONE,
                 },
-                then: Box::new(Effect::Noop),
-                else_: Box::new(Effect::Tap {
-                    what: Selector::This,
-                }),
             },
         }],
         activated_abilities: vec![

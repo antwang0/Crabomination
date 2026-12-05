@@ -40,14 +40,19 @@ fn spell(name: &'static str, mana: ManaCost, sorcery: bool, effect: Effect) -> C
 fn cast_free_copy_of_imprint() -> Effect {
     Effect::MayDo {
         description: "Copy the exiled card and cast the copy without paying its mana cost".into(),
-        body: Box::new(Effect::CastWithoutPayingImmediate {
-            reduce_generic: 0,
-                                pay_own_cost: false,
-            what: Selector::CardExiledWithSource,
-            source_zone: Zone::Exile,
-            copy: true,
-            exile_after: false,
-        }),
+        // "a card exiled with" it — your pick when several are (Panoptic Mirror).
+        body: Box::new(crate::effect::shortcut::choose_one_then(
+            Selector::CardExiledWithSource,
+            crate::effect::PlayerRef::You,
+            Effect::CastWithoutPayingImmediate {
+                reduce_generic: 0,
+                pay_own_cost: false,
+                what: crate::effect::shortcut::chosen_one(),
+                source_zone: Zone::Exile,
+                copy: true,
+                exile_after: false,
+            },
+        )),
     }
 }
 

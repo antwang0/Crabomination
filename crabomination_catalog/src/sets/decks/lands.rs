@@ -2621,9 +2621,8 @@ pub fn fountainport() -> CardDefinition {
 
 // ── Duskmourn (DSK) "Gloomlake" painlands ────────────────────────────────────
 //
-// "This land enters tapped unless a player has 13 or less life." Modeled like
-// the check-lands: a SelfSource ETB trigger taps the land unless some player
-// is at 13 or fewer life (CR 614 — the post-ETB life totals are stable).
+// "This land enters tapped unless a player has 13 or less life." A CR 614.1c
+// replacement (`EntersTappedUnless`), checked as the land enters.
 
 /// A DSK painland: `{T}: Add {a} or {b}`; enters tapped unless a player has 13
 /// or less life.
@@ -2632,17 +2631,11 @@ fn dsk_painland(name: &'static str, a: Color, b: Color) -> CardDefinition {
         name,
         card_types: vec![CardType::Land],
         activated_abilities: vec![tap_add(a), tap_add(b)],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::If {
-                cond: Predicate::PlayerLifeAtMost {
-                    who: PlayerRef::EachPlayer,
-                    life: 13,
-                },
-                then: Box::new(Effect::Noop),
-                else_: Box::new(Effect::Tap {
-                    what: Selector::This,
-                }),
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "This land enters tapped unless a player has 13 or less life.",
+            effect: crate::effect::StaticEffect::EntersTappedUnless {
+                applies_to: Selector::This,
+                condition: Predicate::PlayerLifeAtMost { who: PlayerRef::EachPlayer, life: 13 },
             },
         }],
         ..Default::default()

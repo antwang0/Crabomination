@@ -433,17 +433,8 @@ pub fn young_necromancer() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Exile two cards from your graveyard to reanimate a creature?".into(),
             body: Box::new(Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::Take {
-                        inner: Box::new(Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: Zone::Graveyard,
-                            filter: R::Any,
-                        }),
-                        count: Box::new(Value::Const(2)),
-                    },
-                    to: ZoneDest::Exile,
-                },
+                // Your pick of two (`may_cost` refuses fewer than two).
+                Effect::ExileFromGraveyard { who: PlayerRef::You, count: Value::Const(2), filter: R::Any },
                 Effect::Reflexive {
                     body: Box::new(Effect::Move {
                         what: target_filtered(R::Creature.from_your_graveyard()),

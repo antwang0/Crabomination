@@ -1101,3 +1101,139 @@ fn whirlwind_technique_loots_the_target_player() {
     assert_eq!(g.players[1].hand.len(), 1, "seat 1 drew two, discarded one");
     assert_eq!(g.players[0].hand.len(), 0);
 }
+
+// ── ranks 11051-11850 (`modern_decks` forty-third) ──────────────────────────
+
+/// Wild Roads: "enters tapped unless you control a Mount or Vehicle" is a CR
+/// 614.1c replacement — tapped on arrival, no trigger to answer.
+#[test]
+fn cr_614_1c_wild_roads_enters_tapped_without_a_trigger() {
+    let mut g = pod(2);
+    let land = g.add_card_to_hand(0, catalog::wild_roads());
+    g.perform_action(GameAction::PlayLand(land)).expect("play land");
+    assert!(g.battlefield_find(land).unwrap().tapped, "tapped as it entered");
+    assert!(g.stack.is_empty(), "no enters trigger");
+}
+
+/// Voidmage Prodigy: "Sacrifice a Wizard" — the Prodigy may sacrifice itself.
+#[test]
+fn voidmage_prodigy_can_sacrifice_itself() {
+    let mut g = pod(2);
+    let prodigy = ready(&mut g, 0, catalog::voidmage_prodigy());
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(crabomination::game::Target::Player(0)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("bolt");
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: prodigy,
+        ability_index: 0,
+        target: Some(crabomination::game::Target::Permanent(bolt)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("the Prodigy pays with itself");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, 20, "the Bolt was countered");
+}
+
+/// Tempest Djinn: "+1/+0 for each BASIC Island you control".
+#[test]
+fn tempest_djinn_counts_only_basic_islands() {
+    let mut g = pod(2);
+    let djinn = g.add_card_to_battlefield(0, catalog::tempest_djinn());
+    g.add_card_to_battlefield(0, catalog::island());
+    g.add_card_to_battlefield(0, catalog::watery_grave());
+    assert_eq!(g.computed_permanent(djinn).unwrap().power, 1);
+}
+
+/// Show and Tell: "an artifact, creature, enchantment, or land card" — a
+/// planeswalker stays in hand.
+#[test]
+fn show_and_tell_skips_planeswalkers() {
+    let mut g = pod(2);
+    let jace = g.add_card_to_hand(0, catalog::jace_architect_of_thought());
+    run_as(&mut g, jace, 0, &catalog::show_and_tell().effect);
+    assert!(g.battlefield_find(jace).is_none(), "a planeswalker can't be put in");
+}
+
+/// Myriad Construct: "When THIS creature becomes the target of a spell" — a
+/// Bolt at another creature leaves it alone.
+#[test]
+fn myriad_construct_hears_only_itself_targeted() {
+    let mut g = pod(2);
+    let construct = g.add_card_to_battlefield(0, catalog::myriad_construct());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    crabomination::game::cast_at(&mut g, bolt, crabomination::game::Target::Permanent(bear));
+    assert!(g.battlefield_find(construct).is_some());
+}
+
+/// Blood Curdle: "Put a menace counter on A creature you control" — one.
+#[test]
+fn blood_curdle_marks_one_creature() {
+    let mut g = pod(2);
+    let mine = [ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears())];
+    let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let spell = g.add_card_to_hand(0, catalog::blood_curdle());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    crabomination::game::cast_at(&mut g, spell, crabomination::game::Target::Permanent(victim));
+    let marked = mine
+        .iter()
+        .filter(|id| g.computed_permanent(**id).unwrap().keywords().contains(&crabomination::card::Keyword::Menace))
+        .count();
+    assert_eq!(marked, 1);
+}
+
+/// Blood Clock: "that player returns a permanent they control to its OWNER's
+/// hand" — a stolen permanent goes home.
+#[test]
+fn blood_clock_returns_to_the_owner() {
+    let mut g = pod(2);
+    let clock = g.add_card_to_battlefield(0, catalog::blood_clock());
+    let stolen = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(stolen).unwrap().controller = 1;
+    g.active_player_idx = 1;
+    g.players[1].life = 1; // can't pay 2 life
+    let upkeep = catalog::blood_clock().triggered_abilities[0].effect.clone();
+    run_as(&mut g, clock, 0, &upkeep);
+    assert!(g.players[0].hand.iter().any(|c| c.id == stolen), "its owner's hand");
+}
+
+/// Bring the Ending: "if ITS CONTROLLER has three or more poison counters" —
+/// another poisoned opponent doesn't harden the counter.
+#[test]
+fn bring_the_ending_reads_the_spells_controller() {
+    let mut g = pod(3);
+    g.players[2].poison_counters = 3;
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.players[1].mana_pool.add_colorless(2);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(crabomination::game::Target::Player(0)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("bolt");
+    let spell = g.add_card_to_hand(0, catalog::bring_the_ending());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    crabomination::game::cast_at(&mut g, spell, crabomination::game::Target::Permanent(bolt));
+    assert_eq!(g.players[0].life, 17, "seat 1 paid {{2}}; the Bolt resolved");
+}

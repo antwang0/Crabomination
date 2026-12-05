@@ -307,8 +307,9 @@ pub fn myriad_construct() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec {
+                    // "When THIS creature becomes the target of a spell".
                     causer_filter: Some(R::IsSpellOnStack),
-                    ..EventSpec::new(EventKind::BecameTarget, EventScope::AnyPlayer)
+                    ..EventSpec::new(EventKind::BecameTarget, EventScope::SelfSource)
                 },
                 effect: Effect::Seq(vec![
                     Effect::CreateToken {

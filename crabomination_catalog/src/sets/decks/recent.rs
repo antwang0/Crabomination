@@ -59,6 +59,8 @@ pub fn sigarda_champion_of_light() -> CardDefinition {
                         .and(SelectionRequirement::HasCreatureType(CreatureType::Human)),
                 ),
                 take: Some(Value::Const(1)),
+                // "You may reveal a Human creature card".
+                optional: true,
     ..Default::default()
 })),
         })],

@@ -91,9 +91,11 @@ pub fn sleep_cursed_faerie() -> CardDefinition {
             Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(2)]))),
         ],
         enters_with_counters: Some((CounterType::Stun, Value::Const(3))),
-        triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::This,
-        })],
+        // CR 614.1c — "enters tapped" is a replacement, not a trigger.
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "This creature enters tapped.",
+            effect: crate::effect::StaticEffect::EntersTapped { applies_to: Selector::This },
+        }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
             effect: Effect::Untap {

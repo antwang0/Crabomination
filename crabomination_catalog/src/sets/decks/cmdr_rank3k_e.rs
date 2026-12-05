@@ -204,7 +204,8 @@ pub fn curse_of_stalked_prey() -> CardDefinition {
 /// combat on your turn: a +1/+1 counter on it, then draw X and lose X life, X
 /// its counters.
 pub fn savanti_romero_times_exile() -> CardDefinition {
-    let x = || Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne };
+    // "the number of counters on" it — every kind (ruling).
+    let x = || Value::TotalCountersOn { what: Box::new(Selector::This) };
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {

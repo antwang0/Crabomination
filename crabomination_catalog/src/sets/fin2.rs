@@ -899,24 +899,27 @@ pub fn ultimecia_time_sorceress() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::End),
                     EventScope::YourControl,
                 ),
-                effect: Effect::MayPay {
-                    description: "Pay {4}{U}{U}{B}{B} and exile eight graveyard cards?".into(),
-                    mana_cost: cost(&[generic(4), u(), u(), b(), b()]),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::Move {
-                            what: Selector::Take {
-                                inner: Box::new(Selector::CardsInZone {
-                                    who: PlayerRef::You,
-                                    zone: crate::card::Zone::Graveyard,
-                                    filter: R::Any,
-                                }),
-                                count: Box::new(Value::Const(8)),
-                            },
-                            to: ZoneDest::Exile,
-                        },
-                        Effect::Transform { what: Selector::This },
-                    ])),
-                    else_: None,
+                // "pay {4}{U}{U}{B}{B} and exile eight cards from your
+                // graveyard" — both halves of the cost, or no transform.
+                effect: Effect::If {
+                    cond: Predicate::ValueAtLeast(
+                        Value::CountOf(Box::new(Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Any,
+                        })),
+                        Value::Const(8),
+                    ),
+                    then: Box::new(Effect::MayPay {
+                        description: "Pay {4}{U}{U}{B}{B} and exile eight graveyard cards?".into(),
+                        mana_cost: cost(&[generic(4), u(), u(), b(), b()]),
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::ExileFromGraveyard { who: PlayerRef::You, count: Value::Const(8), filter: R::Any },
+                            Effect::Transform { what: Selector::This },
+                        ])),
+                        else_: None,
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             },
         ],

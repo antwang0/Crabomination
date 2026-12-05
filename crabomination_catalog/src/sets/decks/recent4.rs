@@ -369,7 +369,11 @@ pub fn show_and_tell() -> CardDefinition {
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::EachPlayerMayPutPermanentFromHand {
-            filter: SelectionRequirement::Permanent,
+            // "an artifact, creature, enchantment, or land card" — no planeswalkers.
+            filter: SelectionRequirement::Artifact
+                .or(SelectionRequirement::Creature)
+                .or(SelectionRequirement::Enchantment)
+                .or(SelectionRequirement::Land),
             others_only: false,
             repeat: false,
         },

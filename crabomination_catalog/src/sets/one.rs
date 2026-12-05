@@ -969,9 +969,12 @@ pub fn bring_the_ending() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::If {
-            cond: Predicate::CorruptedActive {
-                who: PlayerRef::You,
-            },
+            // "if ITS CONTROLLER has three or more poison counters" — not
+            // "an opponent" (corrupted's usual reading).
+            cond: Predicate::ValueAtLeast(
+                Value::PoisonCountersOf(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
+                Value::Const(3),
+            ),
             then: Box::new(Effect::CounterSpell {
                 what: target_filtered(SelectionRequirement::IsSpellOnStack),
             }),

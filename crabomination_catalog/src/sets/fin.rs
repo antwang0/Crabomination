@@ -904,10 +904,13 @@ pub fn tonberry() -> CardDefinition {
         power: 2,
         toughness: 1,
         enters_with_counters: Some((CounterType::Stun, Value::ONE)),
-        triggered_abilities: vec![etb(Effect::Tap {
-            what: Selector::This,
-        })],
-        static_abilities: vec![StaticAbility {
+        static_abilities: vec![
+            // CR 614.1c — "enters tapped" is a replacement, not a trigger.
+            StaticAbility {
+                description: "Tonberry enters tapped.",
+                effect: StaticEffect::EntersTapped { applies_to: Selector::This },
+            },
+            StaticAbility {
             description: "Tonberry has first strike and deathtouch during your turn.",
             effect: StaticEffect::PumpSelfIf {
                 condition: Predicate::IsTurnOf(PlayerRef::You),

@@ -171,16 +171,15 @@ pub fn sothera_the_supervoid() -> CardDefinition {
                 .with_filter(Predicate::AnyPlayerControlsNoCreatures),
                 effect: Effect::Seq(vec![
                     Effect::SacrificeSource,
-                    Effect::Move {
-                        what: Selector::Take {
-                            inner: Box::new(Selector::CardExiledWithSource),
-                            count: Box::new(Value::ONE),
+                    // "a creature card exiled with it" — your pick.
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::CardExiledWithSource,
+                        PlayerRef::You,
+                        Effect::Move {
+                            what: crate::effect::shortcut::chosen_one(),
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                         },
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        },
-                    },
+                    ),
                     Effect::AddCounter {
                         what: Selector::LastMoved,
                         kind: CounterType::PlusOnePlusOne,

@@ -1329,13 +1329,16 @@ pub fn settle_the_score() -> CardDefinition {
             Effect::Exile {
                 what: target_filtered(SelectionRequirement::Creature),
             },
-            Effect::AddCounter {
-                what: Selector::EachPermanent(
-                    SelectionRequirement::Planeswalker.and(SelectionRequirement::ControlledByYou),
-                ),
-                kind: CounterType::Loyalty,
-                amount: Value::Const(2),
-            },
+            // "two loyalty counters on A planeswalker you control" (ruling: one).
+            crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(SelectionRequirement::Planeswalker.and(SelectionRequirement::ControlledByYou)),
+                PlayerRef::You,
+                Effect::AddCounter {
+                    what: crate::effect::shortcut::chosen_one(),
+                    kind: CounterType::Loyalty,
+                    amount: Value::Const(2),
+                },
+            ),
         ]),
         ..Default::default()
     }
