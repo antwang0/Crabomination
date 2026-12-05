@@ -3198,7 +3198,10 @@ pods             --pod-random x 2..8: 31000 x 1,000 (7,000 games, 10 undecided �
 suite            30,252 / 8 / 14 at b852659e1 (strict, precon pod test excluded), 1,192 s — the 8 pinned the
                  pre-ruling behaviour and were re-pointed (5a1c6c867); the 235 tests naming a changed card re-run
                  green at the tip, plus the new rulings_pass_b blocks (85 tests)
-clippy           --workspace --exclude crabomination_client --all-targets -j 2: running at commit time (result in the next row)
+                 30,267 / 1 / 14 at 19f9378cb, 1,203 s — the one a structural audit (Sorin's -6 filtered a board
+                 selector on a target slot; -> EachPermanentExceptTargets, re-run green)
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at c2ce6d20f: 0 warnings, 74m47s;
+                 release-fast check clean
 ```
 
 ### 2026-12-05 (Commander run, `modern_decks` forty-second) — guardrail; rulings passes 8651-10250
