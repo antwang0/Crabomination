@@ -237,16 +237,18 @@ pub fn extract_from_darkness() -> CardDefinition {
                 who: Selector::Player(PlayerRef::EachPlayer),
                 amount: Value::Const(2),
             },
-            Effect::Move {
-                what: Selector::Take {
-                    inner: Box::new(Selector::EachMatching {
-                        zone: crate::effect::ZoneRef::Graveyard(PlayerRef::EachPlayer),
-                        filter: R::Creature,
-                    }),
-                    count: Box::new(Value::ONE),
+            // "a creature card from a graveyard" — your pick as it resolves.
+            crate::effect::shortcut::choose_one_then(
+                Selector::EachMatching {
+                    zone: crate::effect::ZoneRef::Graveyard(PlayerRef::EachPlayer),
+                    filter: R::Creature,
                 },
-                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-            },
+                PlayerRef::You,
+                Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                },
+            ),
         ]),
         ..Default::default()
     }

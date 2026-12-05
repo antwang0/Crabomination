@@ -541,6 +541,25 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 3651-3850 (2026-12-05, `modern_decks` thirty-eighth)
+
+Four read-only agents, 200 cards (~1 real bug per 25). Fixed (tests in `modern::rulings_pass` / `recent105`):
+
+| Card | Was | Printed |
+|---|---|---|
+| Dark Depths | "no ice counters" checked only inside its {3} ability (Hexmage, a counterless copy did nothing) | CR 603.8 state trigger |
+| Yorion, Sky Nomad | exiled stolen permanents too (they came back to their owner) | "you own and control" |
+| Kitsa, Otterball Elite | copied any spell of yours; the engine picked the copy's targets | "instant or sorcery spell"; "you may choose new targets" |
+| Looter il-Kor | looted off damage to any player | "to an opponent" |
+| Crossway Troublemakers | "pay 2 life" was a life loss | CR 119.4 `MayPayLife` |
+| Extract from Darkness | took the first creature card in zone order | your pick from any graveyard |
+
+Residue (🟡): **Yorion** — "any number" exiles all of them (no pick). **Quartzwood Crasher** — the X/X token is a
+0/0 with X +1/+1 counters. **The Ancient One** — the mill's player target is declared at activation (the ruling
+picks it in a reflexive trigger after the discard) and isn't filtered to players. **Chaos Wand** — the uncast card
+is bottomed after the random misses, not shuffled in with them. **Demonic Junker** — a destroyed stolen creature may
+not count as "you controlled" (unconfirmed).
+
 ## Rulings pass over pod seat ranks 3451-3650 (2026-12-05, `modern_decks` thirty-eighth)
 
 Four read-only agents, 200 cards (~1 real bug per 17). Fixed (tests in `modern::rulings_pass` and the card files):

@@ -8574,7 +8574,9 @@ pub fn looter_il_kor() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Shadow],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
+            // "deals damage to an opponent".
+            event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource)
+                .with_filter(crate::effect::Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer }),
             effect: Effect::Seq(vec![
                 Effect::Draw {
                     who: Selector::You,

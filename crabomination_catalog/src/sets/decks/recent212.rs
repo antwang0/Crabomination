@@ -217,18 +217,12 @@ pub fn crossway_troublemakers() -> CardDefinition {
                     filter: R::HasCreatureType(CreatureType::Vampire),
                 },
             ),
-            effect: Effect::MayDo {
+            // CR 119.4 — a payment, not a loss.
+            effect: Effect::MayPayLife {
                 description: "pay 2 life to draw a card".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::LoseLife {
-                        who: Selector::You,
-                        amount: Value::Const(2),
-                    },
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::ONE,
-                    },
-                ])),
+                amount: Value::Const(2),
+                body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: None,
             },
         }],
         ..Default::default()

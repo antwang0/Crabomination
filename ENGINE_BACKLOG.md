@@ -695,10 +695,6 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 (`modern_decks` thirty-eighth) — rulings pass over seat ranks 3651-3850
-
-Four read-only agents × 50 cards; results in INCOMPLETE_CARDS "ranks 3651-3850".
-
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` thirty-eighth) — classes, rulings pass 3451-3650
 
 - ✅ **Class: plain flickers added a +1/+1 counter.** `ExileReturnNextEndStep` (Semester's End's counter variant)
@@ -714,6 +710,8 @@ Four read-only agents × 50 cards; results in INCOMPLETE_CARDS "ranks 3651-3850"
 - ✅ `EventSpec::per_counter` (Fathom Mage, Bloodcrazed Hoplite: one trigger per counter); Draugr Necromancer snow
   mana as any type (`snow_pays_unreachable_pips`); Jasmine Boreal's attacker that gained a keyword
   (`names_creatures_with_abilities`); Neoform's counter on `LastMoved`.
+- ✅ Rulings pass 3651-3850 (four agents, ~1 bug / 25): six fixes (Dark Depths as a CR 603.8 state trigger, Yorion
+  "you own", Kitsa, Looter il-Kor, Crossway Troublemakers, Extract from Darkness); residue in INCOMPLETE_CARDS.
 - ✅ Rulings pass 3451-3650 (four agents, 200 cards, ~1 bug / 17): eleven fixes, table in INCOMPLETE_CARDS. Open:
   Fury (cube-frozen, two targets), Dragon's Fire (cast-time power), Lich-Knights' Conquest (`SacrificeAnyNumber`
   asks how many, not which).
@@ -757,6 +755,19 @@ Four read-only agents × 50 cards; results in INCOMPLETE_CARDS "ranks 3651-3850"
   counters (All Will Be One — a new `GameEvent` for one card); Draugr Necromancer's snow-only "any type" spend (a
   partial relaxation of the payment solver); Mycosynth reads that bypass `off_battlefield_colors`; Mindbreak Trap /
   Curse of the Swine / Clever Concealment target caps (bite only past 8 targets).
+
+## The Commander NEXT's lines as `modern_decks` (thirty-eighth run) found them (moved verbatim, 2026-12-05)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; rebase, never force; `cargo check -p crabomination_catalog` after each rebase. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py` on top of the other session's seats, run `cr_903_5a_target_decks_are_legal_commander_decks`. New seats go at the end of `target_decks()`. ⚠ `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand. **Claim a residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit the tree while the suite or a release build compiles** (Markdown and `scripts/*.py` are safe; editing while nextest is *running* prebuilt binaries is safe). Release `bot_ladder` 9-13 min warm-ish; `--bench` reads only `--decks fixed` — **card changes need `--bench --decks cube|sos|sealed --games 200 --seed 30710`** against the counts in PERF (747,536 / 463,898 / 1,066,392). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: **`--no-fail-fast`** (nextest stops at the first failure otherwise — cost this run 20 min) and `-E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'`; the unit binary's `cr_903_5a_a_sample_of_the_official…` holds every thread ~20 min debug. ⚠ Pods and a compile OOM the box (15 GB): sweeps under `ulimit -v 8000000`. Workspace clippy ~70-115 min — run it last. ⚠ `GameState` is size-capped: a new transient goes in `ResolutionScratch`.
+3. **State (2026-12-04, `modern_decks` thirty-seventh): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅. This run took the thirty-sixth's OPEN residue: Jubilant Skybonder's tax over every target, The Earth King's trigger-time count, Noxious Assault (sum + placer), Rootpath Purifier vs Blood Moon (CR 613.8), Coat of Arms' computed types, LKI for a trigger whose source / Aura host leaves after it is stacked (Pain for All); `audit_panics` 0 bare (an `OFF_PATH` table). Detail: ENGINE_BACKLOG `modern_decks` thirty-seventh.
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); 2..8 × 1,000 is ~5 min idle (driver: a scratch `sweep.sh` looping seats). A failure prints `--pod-decks .. --first I --games 1`; `CRAB_CAP_DIAG=<n>`, `CRAB_POD_TRACE=0`. rc 134 "memory allocation failed" = runaway collection (bisect under `ulimit -v 3000000`); a block that never returns = stall (`/proc/<pid>/task/*/comm` → `pod-<first>`; `gdb -p`).
+5. **Gates (thirty-seventh):** `--bench` 193,642 / 27.64 / 605.1 / 0 stalls byte-identical; pools identical; pods 30740 + 30750 × 2..8 × 1,000: 14,000 games, 0 panics, 0 stalls, 10 undecided (7 draws, 3 board caps — all mandatory-trigger exponentials or loops). Suite 30,147 / 0 / 14 strict (1,246 s); workspace clippy 0 (71 min; its 2 warnings were this run's, fixed). **Next seed 30760.**
+6. **Next decks:** the legal singles lane is closed (every Dune commander seated). A new set's EDHREC averages are the next source (`edhrec_scan_top.py` → `edhrec_deck.py` → `seat_decks.py`); check `not_legal` against Scryfall *live* (`/cards/collection`, 40 names a request) — the cache goes stale and `fetch_cards.py` reuses a hit.
+7. 📐 **Shapes to reuse:** "that many" of a batched attack trigger → `event_amount` set where the gate is read (`combat.rs` `you_attack` loop), card reads `Value::TriggerEventAmount`. A layer dependency on a rare static → a `#[cold]` gather pass gated on the static's presence (`apply_rootpath_basic`), never a new arg through `requirement_matches_card_typed`.
+8. ⚠ **Board caps left are legitimate exponentials** behind attack taxes / Crawlspace (Koma + Sakashima, Myrel + doublers): mandatory triggers mint the tokens, so `renewal_guard`'s 150-permanent bot gate can't see them, and the bot already attacks with what it can pay for (`trim_attacks_to_payable_tax`). The token engine outruns the damage — accepted at 0.02 %, not a new cap.
+9. 💡 **Residue left (each small, each read):** rad-counter event (All Will Be One), Draugr Necromancer's snow-only any-type spend (payment solver), Mycosynth reads that bypass `off_battlefield_colors`, Mindbreak Trap / Curse of the Swine / Clever Concealment past 8 targets, Coat of Arms vs a type changer emitted after its gather block. Full list: ENGINE_BACKLOG thirty-seventh OPEN.
+10. **Leads left (read, not fixed):** name-override layer (Honest Work), Equipment auto-attach scope, Exchange of Words layer 3; no-progress locks (Omen Machine, Platinum Angel).
 
 ## The Commander NEXT's lines as `modern_decks` (thirty-seventh run) found them (moved verbatim, 2026-12-04)
 

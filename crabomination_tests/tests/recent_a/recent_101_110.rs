@@ -641,6 +641,25 @@ mod recent105 {
         assert_eq!((lage.power(), lage.toughness()), (20, 20));
     }
 
+    /// CR 603.8 — "When Dark Depths has no ice counters on it" is a state
+    /// trigger: Vampire Hexmage removing all ten makes Marit Lage (rulings pass
+    /// 3651-3850; the check used to live only inside the {3} ability).
+    #[test]
+    fn dark_depths_hexmage_makes_marit_lage() {
+        let mut g = two_player_game();
+        let depths = g.move_card_to_battlefield_for_test(0, catalog::dark_depths());
+        drain_stack(&mut g);
+        let hexmage = g.add_card_to_battlefield(0, catalog::vampire_hexmage());
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: hexmage, ability_index: 0, target: Some(Target::Permanent(depths)), additional_targets: vec![], x_value: None, mode: None,
+        }).expect("Hexmage");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(depths).is_none(), "Dark Depths sacrificed");
+        assert!(g.battlefield.iter().any(|c| c.definition.name == "Marit Lage"));
+    }
+
     /// Smokestack accrues soot at your upkeep and makes each player sacrifice
     /// per counter at their upkeep.
     #[test]

@@ -46125,10 +46125,10 @@ pub fn yorion_sky_nomad() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
             what: Selector::ControlledBy {
                 who: PlayerRef::You,
-                filter: SelectionRequirement::And(
-                    Box::new(SelectionRequirement::OtherThanSource),
-                    Box::new(SelectionRequirement::Nonland),
-                ),
+                // "you own and control" — a stolen permanent stays put.
+                filter: SelectionRequirement::OtherThanSource
+                    .and(SelectionRequirement::Nonland)
+                    .and(SelectionRequirement::OwnedByYou),
             },
         })],
         ..Default::default()
