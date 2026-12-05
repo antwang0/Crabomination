@@ -442,6 +442,13 @@ pub const RF_COMBAT: u32 = 1 << 19;
 /// splashing four green cards fetched a Plains or Swamp in 15 of 22
 /// green-starved cycles (`.ladder/x26`, 2026-12-05).
 pub const RF_FETCH: u32 = 1 << 23;
+/// [`EvalWeights::rating_fixes`] bit: `color_fixing` landcycling counts a
+/// colour with up to six sources left (library + graveyard) as a splash, not
+/// four ([`cycling::pick_landcycle`](super::cycling::pick_landcycle)). A W/B
+/// deck with four Forests and a green-making Annex cycled Witchstalker in 22
+/// of 124 green-starved turns: five sources was a "main colour"
+/// (`.ladder/x26`, 2026-12-05).
+pub const RF_SPLASH: u32 = 1 << 24;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
 /// game (2026-11-29: 15 bits vs 11 FRA 52.5-53.2; `gang`, `payoffs` on the
@@ -498,6 +505,7 @@ pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
     ("autotap", RF_AUTOTAP),
     ("combat", RF_COMBAT),
     ("fetch", RF_FETCH),
+    ("splash", RF_SPLASH),
 ];
 
 /// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask.
@@ -4429,7 +4437,7 @@ impl HeuristicBot {
                 // before spending the mana, then play what it found.
                 if state.step == TurnStep::PreCombatMain
                     && state.stack.is_empty()
-                    && let Some(a) = super::cycling::pick_landcycle(state, seat)
+                    && let Some(a) = super::cycling::pick_landcycle(state, seat, &self.weights)
                         .or_else(|| super::cycling::pick_land_recursion(state, seat))
                 {
                     return Some(BotStep::plain(a));
@@ -4488,7 +4496,7 @@ impl HeuristicBot {
                 // Spare mana with nothing to cast: cycle, else a scry /
                 // surveil / loot sink (pods only).
                 if matches!(action.action, GameAction::PassPriority)
-                    && let Some(cycle) = super::cycling::pick_landcycle(state, seat)
+                    && let Some(cycle) = super::cycling::pick_landcycle(state, seat, &self.weights)
                         .or_else(|| super::cycling::pick_cycle(state, seat, &self.weights))
                         .or_else(|| super::command_zone::pick_command_zone_ability(state, seat, &self.weights))
                         .or_else(|| super::library_top::pick_library_top(state, seat))

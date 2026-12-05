@@ -61,7 +61,7 @@ pub(super) fn pick_cycle(state: &GameState, seat: usize, w: &EvalWeights) -> Opt
 /// land makes a splash colour (four or fewer sources in the deck) that a
 /// spell in hand, castable with one more land, is stranded on — if the
 /// cycler itself could not be cast next turn.
-pub(super) fn pick_landcycle(state: &GameState, seat: usize) -> Option<GameAction> {
+pub(super) fn pick_landcycle(state: &GameState, seat: usize, w: &EvalWeights) -> Option<GameAction> {
     use crate::card::Keyword;
     use crate::game::types::TurnStep;
     if !super::bot::pod_sinks_on(state, seat) || !state.stack.is_empty() {
@@ -111,12 +111,14 @@ pub(super) fn pick_landcycle(state: &GameState, seat: usize) -> Option<GameActio
                             })
                     });
                     // A splash colour: four or fewer lands that make it in
-                    // the whole deck. A main colour turns up on its own.
+                    // the whole deck (six under `RF_SPLASH`). A main colour
+                    // turns up on its own.
+                    let splash_max = if w.rating_fixes & super::bot::RF_SPLASH != 0 { 6 } else { 4 };
                     let splash = || {
                         let covers = |d: &crate::card::CardDefinition| super::bot::land_covers(d, missing);
                         let n = p.library.iter().filter(|l| covers(&l.definition)).count()
                             + p.graveyard.iter().filter(|l| covers(&l.definition)).count();
-                        n <= 4
+                        n <= splash_max
                     };
                     // Each of the three conditions was needed: without them
                     // the colour path cost FRA head-to-heads 0.2 (49.7-49.9
@@ -295,16 +297,16 @@ mod tests {
         for _ in 0..3 {
             g.add_card_to_battlefield(0, crate::catalog::plains());
         }
-        assert_eq!(pick_landcycle(&g, 0), None, "flag off");
+        assert_eq!(pick_landcycle(&g, 0, &Default::default()), None, "flag off");
         g.players[0].duel_sinks = true;
-        assert_eq!(pick_landcycle(&g, 0), Some(GameAction::Landcycle { card_id: battalion }));
+        assert_eq!(pick_landcycle(&g, 0, &Default::default()), Some(GameAction::Landcycle { card_id: battalion }));
         // Two kinds of basic left: the engine asks which one first (a
         // promptable seat), and the landcycle is still offered.
         g.add_card_to_library(0, crate::catalog::forest());
         g.players[0].wants_ui = true;
-        assert_eq!(pick_landcycle(&g, 0), Some(GameAction::Landcycle { card_id: battalion }), "a pick first");
+        assert_eq!(pick_landcycle(&g, 0, &Default::default()), Some(GameAction::Landcycle { card_id: battalion }), "a pick first");
         g.add_card_to_hand(0, crate::catalog::plains());
-        assert_eq!(pick_landcycle(&g, 0), None, "a land in hand already");
+        assert_eq!(pick_landcycle(&g, 0, &Default::default()), None, "a land in hand already");
     }
 
     /// `color_fixing`: three Plains and two Forests, a Plains in hand,
@@ -330,13 +332,18 @@ mod tests {
         g.add_card_to_library(0, crate::catalog::swamp());
         g.add_card_to_library(0, crate::catalog::plains());
         g.players[0].duel_sinks = true;
-        assert_eq!(pick_landcycle(&g, 0), None, "flag off: a land in hand");
+        assert_eq!(pick_landcycle(&g, 0, &Default::default()), None, "flag off: a land in hand");
         g.players[0].color_fixing = true;
-        assert_eq!(pick_landcycle(&g, 0), Some(GameAction::Landcycle { card_id: stalker }));
+        assert_eq!(pick_landcycle(&g, 0, &Default::default()), Some(GameAction::Landcycle { card_id: stalker }));
         for _ in 0..4 {
             g.add_card_to_library(0, crate::catalog::swamp());
         }
-        assert_eq!(pick_landcycle(&g, 0), None, "five Swamps in the deck: a main colour");
+        assert_eq!(pick_landcycle(&g, 0, &Default::default()), None, "five Swamps in the deck: a main colour");
+        let splash = EvalWeights { rating_fixes: super::super::bot::RF_SPLASH, ..Default::default() };
+        assert_eq!(pick_landcycle(&g, 0, &splash), Some(GameAction::Landcycle { card_id: stalker }), "RF_SPLASH: five is a splash");
+        g.add_card_to_library(0, crate::catalog::swamp());
+        g.add_card_to_library(0, crate::catalog::swamp());
+        assert_eq!(pick_landcycle(&g, 0, &splash), None, "RF_SPLASH: seven is a main colour");
     }
 
     /// CR 702.29c — Decree of Pain is cycled at an opponent's end step for
