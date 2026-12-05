@@ -3181,6 +3181,26 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-05 (Commander run, `modern_decks` forty-third) — guardrail; rulings passes 10251-11850
+
+Engine: `Cloak.under_you` (one `bool` read per cloak); `may_cost` gains a `RemoveKeywordCounter` arm (a match arm
+before the existing ones); `LookTopMayDeployLand` / `RevealTopPutPermanentMvElseHand` ask one bool (both only on
+their cards' resolutions). No frozen-pool card changed (~10 finds filed). `release`, 4-core Xeon:
+
+```
+--bench          at 5a1c6c867: decisions 193,642 / 605.1, 0 stalls — byte-identical; determinism ok;
+                 241,412 dec/s (not A/B'd)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31000 x 1,000 (7,000 games, 10 undecided — draws) + 31010 x 500 with
+                 CRAB_POD_CONCEDE=20 (3,500, 1 draw) — 0 panics, 0 stalls. Turns/game 19.0 / 29.3 / 39.2 / 49.3 /
+                 59.9 / 70.1 / 80.2 at 2..8 seats. Next seed 31020
+suite            30,252 / 8 / 14 at b852659e1 (strict, precon pod test excluded), 1,192 s — the 8 pinned the
+                 pre-ruling behaviour and were re-pointed (5a1c6c867); the 235 tests naming a changed card re-run
+                 green at the tip, plus the new rulings_pass_b blocks (85 tests)
+clippy           --workspace --exclude crabomination_client --all-targets -j 2: running at commit time (result in the next row)
+```
+
 ### 2026-12-05 (Commander run, `modern_decks` forty-second) — guardrail; rulings passes 8651-10250
 
 Engine: `apply_as_enters_effect` stamps three kicker fields (as-enters only); `tap_other_filter`'s candidate walk
