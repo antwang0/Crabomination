@@ -800,8 +800,8 @@ pub fn strago_and_relm() -> CardDefinition {
 }
 
 /// Summon: Esper Valigarmanda — a Saga Drake: exile an instant or sorcery from
-/// each graveyard, then {R} per lore counter and those cards castable with
-/// any mana.
+/// each graveyard, then {R} per lore counter and one of those cards cast now
+/// (ruling 2025-06-06: during resolution) with any type of mana.
 pub fn summon_esper_valigarmanda() -> CardDefinition {
     let spells_and_mana = || {
         Effect::Seq(vec![
@@ -812,18 +812,15 @@ pub fn summon_esper_valigarmanda() -> CardDefinition {
                     Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Lore },
                 ),
             },
-            Effect::GrantMayPlay {
-                what: Selector::CardsInZone {
+            crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone {
                     who: PlayerRef::EachPlayer,
                     zone: Zone::Exile,
                     filter: R::ExiledWithSource.and(instant_or_sorcery()),
                 },
-                duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                to_owner: false,
-                exile_after: false,
-                pay_own_cost: true,
-                any_color: true,
-            },
+                PlayerRef::You,
+                Effect::CastImmediateAnyManaType { what: crate::effect::shortcut::chosen_one(), source_zone: Zone::Exile },
+            ),
         ])
     };
     CardDefinition {
