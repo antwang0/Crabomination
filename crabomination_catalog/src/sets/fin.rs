@@ -6038,7 +6038,8 @@ pub fn opera_love_song() -> CardDefinition {
             },
             Effect::ApplyToTargets {
                 max_targets: 2,
-                min_targets: 0,
+                // "One or two target creatures".
+                min_targets: 1,
                 filter: SelectionRequirement::Creature,
                 effect: Box::new(Effect::PumpPT {
                     what: Selector::Target(0),

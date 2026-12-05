@@ -203,8 +203,23 @@ mod recent92 {
         g.add_card_to_battlefield(0, catalog::swarm_intelligence());
         g.players[0].life = 20;
         g.players[1].life = 20;
+        // Rulings pass: "you MAY copy that spell" — accept here.
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Bool(true),
+        ]));
         bolt_face(&mut g);
         assert_eq!(damage_dealt(&g), 6, "bolt + one copy each dealt 3");
+    }
+
+    /// Declining the copy (Swarm Intelligence prints "you may").
+    #[test]
+    fn swarm_intelligence_copy_is_optional() {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::swarm_intelligence());
+        g.players[0].life = 20;
+        g.players[1].life = 20;
+        bolt_face(&mut g);
+        assert_eq!(damage_dealt(&g), 3, "declined: the Bolt alone");
     }
 
     #[test]

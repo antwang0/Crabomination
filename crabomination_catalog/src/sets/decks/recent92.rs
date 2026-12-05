@@ -29,6 +29,11 @@ fn copy_cast_spell(count: Value) -> Effect {
     }
 }
 
+/// [`copy_cast_spell`] behind a printed "you may copy that spell".
+fn may_copy_cast_spell() -> Effect {
+    Effect::MayDo { description: "Copy that spell?".into(), body: Box::new(copy_cast_spell(Value::ONE)) }
+}
+
 /// Firemind Vessel — {4} Artifact. Enters tapped. {T}: add two mana of
 /// different colors.
 pub fn firemind_vessel() -> CardDefinition {
@@ -70,13 +75,13 @@ pub fn thousand_year_storm() -> CardDefinition {
     }
 }
 
-/// Swarm Intelligence — {6}{U} Enchantment. Cast an I/S → copy that spell.
+/// Swarm Intelligence — {6}{U} Enchantment. Cast an I/S → you may copy that spell.
 pub fn swarm_intelligence() -> CardDefinition {
     CardDefinition {
         name: "Swarm Intelligence",
         cost: cost(&[generic(6), u()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![on_cast_is(copy_cast_spell(Value::Const(1)))],
+        triggered_abilities: vec![on_cast_is(may_copy_cast_spell())],
         ..Default::default()
     }
 }

@@ -56721,10 +56721,8 @@ pub fn dress_down() -> CardDefinition {
                     EventKind::StepBegins(crate::game::types::TurnStep::End),
                     EventScope::AnyPlayer,
                 ),
-                effect: Effect::Move {
-                    what: Selector::This,
-                    to: crate::effect::ZoneDest::Graveyard,
-                },
+                // "sacrifice this enchantment" (CR 701.21).
+                effect: Effect::SacrificeSource,
             },
         ],
         static_abilities: vec![StaticAbility {
@@ -65153,7 +65151,10 @@ pub fn keep_safe() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CounterSpell {
-                what: target_filtered(SelectionRequirement::SpellTargetsControllerOrControlled),
+                // "a spell that targets a permanent you control" — not you.
+                what: target_filtered(SelectionRequirement::SpellTargetsMatching(Box::new(
+                    SelectionRequirement::ControlledByYou,
+                ))),
             },
             Effect::Draw {
                 who: Selector::You,

@@ -2396,3 +2396,29 @@ fn the_omenkeel_lets_you_play_the_exiled_lands() {
     g.perform_action(GameAction::PlayLand(land)).expect("play the exiled land");
     assert_eq!(g.battlefield_find(land).map(|c| c.controller), Some(0));
 }
+
+/// Strixhaven Stadium: "Whenever a creature deals combat damage to **you**" —
+/// in a pod, one opponent hitting another removes no point counter.
+#[test]
+fn strixhaven_stadium_ignores_opponents_hitting_each_other() {
+    use crabomination::card::CounterType;
+    let mut g = crabomination::game::multi_player_game(3);
+    let stadium = g.add_card_to_battlefield(0, catalog::strixhaven_stadium());
+    g.battlefield_find_mut(stadium).unwrap().add_counters(CounterType::Point, 2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+        attacker: bear,
+        target: crabomination::game::types::AttackTarget::Player(2),
+    }]))
+    .expect("attack");
+    g.step = TurnStep::CombatDamage;
+    let ev = g.resolve_combat().expect("damage");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(g.players[2].life, g.players[0].life - 2, "seat 2 was hit");
+    assert_eq!(g.battlefield_find(stadium).unwrap().counter_count(CounterType::Point), 2, "not you: no counter removed");
+}
