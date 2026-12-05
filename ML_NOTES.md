@@ -10924,3 +10924,17 @@ makes the most hand spells castable first (`source_cover` /
 a tie on spells unlocked). Gauntlet with − without, s43 / s97: won2 −0.1 /
 0.0, +2 green 0.0 / +0.4, +4 green −0.2 / +0.2, +2 red +0.2 / +0.2 — the
 decision is too rare to move games. Off by default; not gated.
+
+**x27: the landcycling splash limit (`RF_SPLASH`, `rf:splash`, off).**
+`color_fixing` landcycles only for a colour with four or fewer sources left,
+so the four-green splash (4 Forests + Vigorbloom Annex) never cycled for
+green. Under `rf:splash` the limit is six. Pre-registered
+(`.ladder/x27/run.sh`; candidate iff g4 gains at both seeds, no deck
+< −0.5, FRA h2h cells >= 49.8 and pooled >= 50.0). Census (g4, 300 x 2):
+green-starved turns with Witchstalker unused 120 -> 67, cycles while
+missing green 22 -> 38, but also while missing black (a five-Swamp main
+colour) 33 -> 57. Gauntlet A − P, s43 / s97: won2 −0.03 / −0.03, +2 green
++0.23 / +0.27, +4 green +0.31 / +0.47, +2 red +0.02 / +0.05. FRA h2h
+(scored fixes pilots, 125 x 48): 50.03 / 49.93, pooled **49.98 -> NOT a
+candidate**. The four-source limit costs nothing that matters; flag kept
+off for diagnosis.
