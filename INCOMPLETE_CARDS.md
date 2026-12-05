@@ -655,8 +655,7 @@ Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::
 
 Residue: ~~Comet Storm~~ (thirty-fifth: `CapTargetsAt` 1 + times kicked, as Strength of the Tajuru).
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
-is zero, so the swap would idle bots). **Spell Swindle** — an uncounterable target
-gives 0 Treasures. **Roiling Canopy** — the
+is zero, so the swap would idle bots). ~~Spell Swindle~~ (`CounterSpell` reads an uncounterable target's mana value). **Roiling Canopy** — the
 recheck counts the triggering Forest. **Mimic Vat** — returns the old card before checking the new one can be exiled.
 **The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the
 sacrifice, outside the reflexive trigger.
@@ -705,7 +704,7 @@ Four read-only agents, 195 cards (~1 real bug per 12). Fixed (tests in `modern::
 Residue (🟡): **Necromancy** — no "cast at instant speed → sacrifice at cleanup" tracking. **Ultima, Origin of
 Oblivion** — blighted lands recover when Ultima leaves (the effect is Ultima's static, not counter-bound). **Scourge of
 the Throne** — a filtered-out first attack doesn't spend "first time each turn". **Atogatog** — its "Sacrifice an Atog"
-cost still excludes itself (helper shape). **Fathom Mage** — one draw per counter event, not per counter (unverified).
+cost still excludes itself (helper shape). ~~Fathom Mage~~ (2026-12-05: `EventSpec::per_counter`, Bloodcrazed Hoplite too).
 
 ## Rulings pass over pod seat ranks 1451-1650 (2026-12-04, `modern_decks` thirty-second)
 
@@ -728,9 +727,8 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 | Currency Converter | exiled the discard from any zone | only from your graveyard |
 | Throne of Geth | couldn't sacrifice itself | any artifact, itself included |
 
-Residue (🟡): **Emergence Zone** — `GrantSorceriesAsFlash` is Teferi's until-your-next-turn flag; "this turn" needs a
-turn-scoped one. **Carpet of Flowers** — precombat main only; the postcombat main and the "haven't added mana with this
-ability this turn" gate are missing. ~~Pain for All~~ (thirty-sixth: the host is excluded; thirty-seventh: the dead host's LKI power).
+Residue (🟡): ~~Emergence Zone~~ (`GrantSpellsFlashThisTurn`). ~~Carpet of Flowers~~ (both main phases, `SourceMarkedThisTurn`;
+stale rows struck 2026-12-05). ~~Pain for All~~ (thirty-sixth: the host is excluded; thirty-seventh: the dead host's LKI power).
 **Divine Gambit**, **Another Chance** ("up to two"), **Back for Seconds**, **Michelangelo** — still `Selector::take` over a
 hand/graveyard where a choice is printed (the take-as-choice class; ENGINE_BACKLOG thirty-second).
 

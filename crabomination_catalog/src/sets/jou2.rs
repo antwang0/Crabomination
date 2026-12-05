@@ -840,7 +840,8 @@ pub fn bloodcrazed_hoplite() -> CardDefinition {
                 event: EventSpec::new(
                     EventKind::CounterAdded(CounterType::PlusOnePlusOne),
                     EventScope::SelfSource,
-                ),
+                )
+                .per_counter(),
                 effect: Effect::RemoveCounter {
                     what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                     kind: CounterType::PlusOnePlusOne,

@@ -5851,7 +5851,8 @@ pub fn fathom_mage() -> CardDefinition {
                 event: EventSpec::new(
                     EventKind::CounterAdded(CounterType::PlusOnePlusOne),
                     EventScope::SelfSource,
-                ),
+                )
+                .per_counter(),
                 effect: Effect::MayDo {
                     description: "Draw a card?".into(),
                     body: Box::new(Effect::Draw {
