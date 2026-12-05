@@ -26939,6 +26939,12 @@ impl GameState {
                         ),
                         actor: crate::game::effects::events::event_actor(self, ev),
                     });
+                    if ta.event.per_counter
+                        && let GameEvent::CounterAdded { count, .. } | GameEvent::KeywordCounterAdded { count, .. } = ev
+                        && let Some(first) = candidates.last().cloned()
+                    {
+                        candidates.extend(std::iter::repeat_n(first, (*count as usize).saturating_sub(1)));
+                    }
                     if ta.event.once_per_turn && trig_idx != usize::MAX {
                         once_fired_this_batch.insert(once_key);
                     }

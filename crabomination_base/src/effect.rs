@@ -3952,6 +3952,10 @@ pub struct EventSpec {
     /// subject (Nadu's granted trigger is per creature). `None` = uncapped.
     #[serde(default)]
     pub per_subject_cap: Option<u8>,
+    /// "Whenever a counter is put on …" (singular): one trigger per counter of a
+    /// `CounterAdded` event, not one per event (Fathom Mage ruling).
+    #[serde(default)]
+    pub per_counter: bool,
     /// The event's actor must be an opponent of the trigger's controller, for
     /// scopes that don't already gate the actor (Opaline Sliver).
     #[serde(default)]
@@ -4060,6 +4064,7 @@ impl EventSpec {
             batch_counts_card_types: false,
             batch_counts_subjects: false,
             per_subject_cap: None,
+            per_counter: false,
             actor_is_opponent: false,
             exclude_attacker_taps: false,
             exclude_tap_cost_abilities: false,
@@ -4140,6 +4145,12 @@ impl EventSpec {
         self
     }
     /// Mark this trigger "only once each turn" (CR 603.3d).
+    /// One trigger per counter placed ("whenever a counter is put on").
+    pub fn per_counter(mut self) -> Self {
+        self.per_counter = true;
+        self
+    }
+
     pub fn once_per_turn(mut self) -> Self {
         self.once_per_turn = true;
         self
