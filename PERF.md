@@ -3181,6 +3181,29 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-05 (Commander run, `modern_decks` thirty-ninth) — guardrail; rulings passes 3851-5450
+
+Engine: `SacrificeAnyNumber`'s card ask (prompting / scripted seats only; the headless arm is unchanged);
+`EnchantedByAnotherAura` (one scan, only under that leaf); the CR 704.5m Aura sweep now passes its Aura as source
+(`evaluate_requirement_static`, same cost); `theft.rs` shuffles only a 2+-card library-bottom rest. `release`,
+4-core Xeon:
+
+```
+--bench          at a5d1cc01c (base), 01b6d8c3c and 68b3adde4 (tip): decisions 193,642, 0 stalls — byte-identical;
+                 determinism ok
+bench_ab.py      base vs tip, 16 pairs: +2.33 % median, +1.82 % mean, sd 3.69 (workload identical -> noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 at base and tip: 499,010 / 747,536 /
+                 463,898 / 1,066,392 — identical (no pool card changed; 18 frozen-pool finds filed, not fixed)
+pods             --pod-random x 2..8 x 1,000: 30810 (01b6d8c3c) 7,000 games, 0 panics, 0 stalls, 3 undecided (2 draws,
+                 1 board cap); 30820 (tip) 7,000, 0 panics, 0 stalls, 6 undecided (4 draws, 2 board caps); 30830 x 500
+                 at 4 seats with CRAB_POD_CONCEDE=20: 500, all decided; turns/game 19.0 / 29.1 / 38.7 / 49.7 / 59.9 /
+                 70.1 / 81.0 at 2..8 seats. Next seed 30840
+suite            30,170 / 1 / 14 at 01b6d8c3c (the CR 608.2d test's decision type, re-pointed); 30,186 / 0 / 14 at the
+                 tip (strict, --no-fail-fast, precon pod test excluded), 1,176 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 3 at 83cd106e0: 0 warnings, 70m35s;
+                 the band-4 delta (catalog + tests `modern`) re-checked at the tip
+```
+
 ### 2026-12-05 (Commander run, `modern_decks` thirty-eighth) — guardrail; card classes, two rulings bands
 
 Engine: `EventSpec::per_counter` (one `bool` read per pushed trigger candidate, then an `extend` only for a
