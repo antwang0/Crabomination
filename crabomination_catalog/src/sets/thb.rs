@@ -432,11 +432,15 @@ pub fn dream_trawler() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             discard_cost: Some((SelectionRequirement::Any, 1)),
-            effect: Effect::GrantKeyword {
-                what: Selector::This,
-                keyword: Keyword::Hexproof,
-                duration: Duration::EndOfTurn,
-            },
+            // "…gains hexproof until end of turn. Tap it."
+            effect: Effect::Seq(vec![
+                Effect::GrantKeyword {
+                    what: Selector::This,
+                    keyword: Keyword::Hexproof,
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::Tap { what: Selector::This },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

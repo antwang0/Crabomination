@@ -502,6 +502,7 @@ pub fn dredgers_insight() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Const(4),
                 rest_to_graveyard: true,
+                optional: true,
                 pick_filter: Some(
                     SelectionRequirement::Artifact
                         .or(SelectionRequirement::Creature)
