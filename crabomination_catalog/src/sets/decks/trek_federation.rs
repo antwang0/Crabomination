@@ -527,7 +527,7 @@ pub fn temporal_tribulation() -> CardDefinition {
             max_targets: 2,
             min_targets: 2,
             filter: R::Permanent.and(R::ControlledByYou),
-            effect: Box::new(Effect::ExileReturnNextEndStep { what: Selector::Target(0) }),
+            effect: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false, what: Selector::Target(0) }),
         },
         ..Default::default()
     }

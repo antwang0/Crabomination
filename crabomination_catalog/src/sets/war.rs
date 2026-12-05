@@ -5067,7 +5067,7 @@ pub fn teferis_time_twist() -> CardDefinition {
         name: "Teferi's Time Twist",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ExileReturnNextEndStep {
+        effect: Effect::ExileReturnNextEndStep { loyalty: false,
             what: target_filtered(R::Permanent.and(R::ControlledByYou)),
         },
         ..Default::default()

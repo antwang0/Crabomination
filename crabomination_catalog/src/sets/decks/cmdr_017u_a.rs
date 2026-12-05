@@ -128,7 +128,7 @@ pub fn baboon_spirit() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), u()]),
-            effect: Effect::ExileReturnNextEndStep {
+            effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                 what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
             },
             ..Default::default()

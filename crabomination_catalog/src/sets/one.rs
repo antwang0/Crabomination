@@ -6755,7 +6755,7 @@ pub fn the_eternal_wanderer() -> CardDefinition {
         loyalty_abilities: vec![
             LoyaltyAbility {
                 loyalty_cost: 1,
-                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnNextEndStep {
+                effect: Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                     what: target_filtered(
                         SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
                     ),

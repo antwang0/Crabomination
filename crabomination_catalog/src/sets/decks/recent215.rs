@@ -255,7 +255,7 @@ pub fn kykar_zephyr_awakener() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(cast_is_noncreature()),
             effect: Effect::ChooseMode(vec![
-                Effect::ExileReturnNextEndStep {
+                Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                     what: target_filtered(
                         R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                     ),

@@ -6662,7 +6662,7 @@ pub fn abuelo_ancestral_echo() -> CardDefinition {
         ],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w(), u()]),
-            effect: Effect::ExileReturnNextEndStep {
+            effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                 what: target_filtered(
                     SelectionRequirement::Creature
                         .or(SelectionRequirement::Artifact)

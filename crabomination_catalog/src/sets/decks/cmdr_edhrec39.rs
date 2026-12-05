@@ -366,7 +366,7 @@ pub fn hama_the_bloodbender() -> CardDefinition {
 /// target creature or land you control, returning it at the next end step.
 pub fn roll_roll_roll_roll() -> CardDefinition {
     let chapter = || {
-        up_to_one(Effect::ExileReturnNextEndStep {
+        up_to_one(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
             what: target_filtered(yours(R::Creature.or(R::Land))),
         })
     };

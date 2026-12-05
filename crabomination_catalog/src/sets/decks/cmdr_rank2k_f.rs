@@ -315,7 +315,7 @@ pub fn guardian_of_ghirapur() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 0,
-            body: Box::new(Effect::ExileReturnNextEndStep {
+            body: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                 what: target_filtered(yours(R::Creature.or(R::Artifact)).and(R::OtherThanSource)),
             }),
         })],

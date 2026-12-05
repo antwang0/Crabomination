@@ -634,8 +634,8 @@ Residue (🟡): **Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts
 **Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
 the graveyard and takes the first land. ~~Heartstone~~ (thirty-sixth:
 `CreatureActivatedAbilitiesCostLess`). ~~All Will Be One~~ (thirty-sixth: `PoisonAdded.placer`, energy heard; rad
-counters still missed — no rad event). **Neoform** — counters every creature that entered this turn, not the searched card. **Teferi's
-Time Twist** — Semester's End's return (loyalty counter on a walker; +1/+1 on a non-creature). **Balefire Dragon** —
+counters still missed — no rad event). ~~Neoform~~ (2026-12-05: `LastMoved`). ~~Teferi's
+Time Twist~~ (2026-12-05: the counter is read as the card returns; 24 plain flickers moved off the counter variant). **Balefire Dragon** —
 damage is its power, not the damage dealt. **Rites of Flourishing** — an upkeep grant, not a static.
 
 ## Rulings pass over pod seat ranks 2051-2250 (2026-12-04, `modern_decks` thirty-third)

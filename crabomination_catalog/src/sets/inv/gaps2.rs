@@ -1632,7 +1632,7 @@ pub fn liberate() -> CardDefinition {
     instant(
         "Liberate",
         cost(&[generic(1), w()]),
-        Effect::ExileReturnNextEndStep {
+        Effect::ExileReturnToOwnerNextEndStep { tapped: false,
             what: target_filtered(R::Creature.and(R::ControlledByYou)),
         },
     )

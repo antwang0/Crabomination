@@ -161,7 +161,7 @@ pub fn waterbenders_restoration() -> CardDefinition {
             filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             max_targets: u8::MAX,
             min_targets: 0,
-            effect: Box::new(Effect::ExileReturnNextEndStep {
+            effect: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                 what: Selector::Target(0),
             }),
         },

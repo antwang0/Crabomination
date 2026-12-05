@@ -415,7 +415,7 @@ pub fn prismatic_omen() -> CardDefinition {
 /// Norin the Wary — {R} 2/1 Legendary Human Warrior. Any spell cast or
 /// creature attacking exiles him until the next end step.
 pub fn norin_the_wary() -> CardDefinition {
-    let dodge = Effect::ExileReturnNextEndStep {
+    let dodge = Effect::ExileReturnToOwnerNextEndStep { tapped: false,
         what: Selector::This,
     };
     CardDefinition {

@@ -36,7 +36,7 @@ pub fn parting_gust() -> CardDefinition {
         cost: cost(&[w(), w()]),
         card_types: vec![CardType::Instant],
         // No gift: exile-and-return (with a +1/+1 counter) at the next end step.
-        effect: Effect::ExileReturnNextEndStep {
+        effect: Effect::ExileReturnNextEndStep { loyalty: false,
             what: target_filtered(R::Creature.and(R::NotToken)),
         },
         gift: Some(Box::new(Gift {

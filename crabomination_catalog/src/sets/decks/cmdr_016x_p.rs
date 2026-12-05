@@ -275,7 +275,7 @@ pub fn avalanche_caller() -> CardDefinition {
 /// another snow permanent, exile target permanent other than it; it returns
 /// under its owner's control at the next end step.
 pub fn blizzard_strix() -> CardDefinition {
-    let mut t = etb(Effect::ExileReturnNextEndStep { what: target_filtered(R::Permanent.and(R::OtherThanSource)) });
+    let mut t = etb(Effect::ExileReturnToOwnerNextEndStep { tapped: false, what: target_filtered(R::Permanent.and(R::OtherThanSource)) });
     t.event = t.event.with_filter(Predicate::ValueAtLeast(
         Value::count(Selector::EachPermanent(R::IsSnow.and(R::ControlledByYou).and(R::OtherThanSource))),
         Value::ONE,

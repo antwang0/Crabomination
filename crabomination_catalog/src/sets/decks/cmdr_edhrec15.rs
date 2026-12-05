@@ -2640,7 +2640,7 @@ pub fn long_road_home() -> CardDefinition {
         "Long Road Home",
         cost(&[generic(1), w()]),
         CardType::Instant,
-        Effect::ExileReturnNextEndStep { what: target_filtered(R::Creature) },
+        Effect::ExileReturnNextEndStep { loyalty: false, what: target_filtered(R::Creature) },
     )
 }
 

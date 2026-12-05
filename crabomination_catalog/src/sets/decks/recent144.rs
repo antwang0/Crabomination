@@ -199,7 +199,7 @@ pub fn twining_twins() -> CardDefinition {
             name: "Swift Spiral",
             cost: cost(&[generic(1), w()]),
             card_types: vec![CardType::Instant],
-            effect: Effect::ExileReturnNextEndStep {
+            effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                 what: target_filtered(R::Creature.and(R::NotToken)),
             },
         })),

@@ -2118,7 +2118,7 @@ impl Effect {
             | Effect::ExileLinked { what }
             | Effect::ExileUntilSourceLeaves { what, .. }
             | Effect::ExileUntilOpponentMonarch { what }
-            | Effect::ExileReturnNextEndStep { what }
+            | Effect::ExileReturnNextEndStep { what, .. }
             | Effect::Assimilate { what }
             | Effect::FlipUntilLossThenTokenCopies { what }
             | Effect::ExileReturnAtYourNextUpkeep { what }
@@ -3033,7 +3033,7 @@ impl Effect {
             | Effect::ExileOntoAttractionWithMidway { what }
             | Effect::ExileUntilSourceLeaves { what, .. }
             | Effect::ExileUntilOpponentMonarch { what }
-            | Effect::ExileReturnNextEndStep { what }
+            | Effect::ExileReturnNextEndStep { what, .. }
             | Effect::Assimilate { what }
             | Effect::FlipUntilLossThenTokenCopies { what }
             | Effect::ExileReturnAtYourNextUpkeep { what }
@@ -6111,7 +6111,7 @@ impl Effect {
                 | Effect::ExileUntilSourceLeaves { what, .. }
                 | Effect::ExileReturnAtYourNextUpkeep { what }
             | Effect::ExileReturnToOwnerNextEndStep { what, .. }
-                | Effect::ExileReturnNextEndStep { what }
+                | Effect::ExileReturnNextEndStep { what, .. }
                 | Effect::Assimilate { what }
                 | Effect::FlipUntilLossThenTokenCopies { what }
                 | Effect::RemoveAllCountersDiscountNextSpell { what }

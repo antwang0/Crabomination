@@ -222,7 +222,7 @@ pub fn explosive_getaway() -> CardDefinition {
                 max_targets: 1,
                 min_targets: 0,
                 filter: R::Artifact.or(R::Creature),
-                effect: Box::new(Effect::ExileReturnNextEndStep {
+                effect: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                     what: Selector::Target(0),
                 }),
             },
