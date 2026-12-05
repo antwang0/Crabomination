@@ -1142,6 +1142,8 @@ pub fn claws_of_gix() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_other_filter: Some((R::Permanent, 1)),
+            // "Sacrifice a permanent" — Claws itself counts.
+            sac_other_may_be_source: true,
             effect: Effect::GainLife { who: Selector::You, amount: Value::ONE },
             ..Default::default()
         }],
@@ -1188,9 +1190,14 @@ pub fn crystal_chimes() -> CardDefinition {
             mana_cost: cost(&[generic(3)]),
             tap_cost: true,
             sac_cost: true,
-            effect: Effect::ReturnGraveyardCardsToHand {
-                filter: R::Enchantment,
-                max: Value::Const(99),
+            // "Return all enchantment cards" — not a choice.
+            effect: Effect::Move {
+                what: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Enchantment,
+                },
+                to: ZoneDest::Hand(PlayerRef::You),
             },
             ..Default::default()
         }],

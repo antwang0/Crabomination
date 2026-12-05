@@ -135,7 +135,7 @@ pub fn servant_of_the_stinger() -> CardDefinition {
 }
 
 /// Rattleback Apothecary — {2}{B} 3/2 Gorgon Warlock. Deathtouch. Whenever you
-/// commit a crime (once each turn), target creature you control gains your
+/// commit a crime, target creature you control gains your
 /// choice of menace or lifelink until end of turn.
 pub fn rattleback_apothecary() -> CardDefinition {
     CardDefinition {
@@ -150,8 +150,7 @@ pub fn rattleback_apothecary() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CommittedCrime, EventScope::YourControl)
-                .once_per_turn(),
+            event: EventSpec::new(EventKind::CommittedCrime, EventScope::YourControl),
             effect: Effect::ChooseMode(vec![
                 Effect::GrantKeyword {
                     what: target_filtered(R::Creature.and(R::ControlledByYou)),
