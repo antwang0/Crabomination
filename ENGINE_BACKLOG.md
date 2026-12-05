@@ -695,9 +695,40 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 (Commander run, `modern_decks` forty-third) — rulings bands 10251-11050 (done) and 11051-11850
+## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-third) — rulings passes over seat ranks 10251-11850, two classes
 
-Eight read-only agents per band over `scripts/seat_rank.py`. Next free band after this claim: **11851+**.
+Sixteen read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the
+forty-first/forty-second classes, in a scratch `brief.md`; agents can't write files — take their final message).
+Yield ~1 real bug per 17-18, up from the forty-second's 22. Card tables: INCOMPLETE_CARDS "ranks 10251-11050" and
+"ranks 11051-11850"; tests `modern::rulings_pass_b` (the 10251+ and 11051+ blocks). Next free band **11851+**.
+- ✅ **Class: "enters tapped (unless …)" written as an ETB `Tap{This}` trigger** (CR 614.1c) — the land entered
+  untapped and could tap for mana in response. Census: an `EntersBattlefield`/`SelfSource` trigger (or `etb(..)`)
+  whose body holds `Tap { what: This }`. 4 shapes, ~16 cards: the Roads cycle, the ten DSK 13-life lands (in many
+  seats), Tonberry, Sleep-Cursed Faerie → `EntersTappedUnless` / `EntersTapped`. The census is now empty.
+- ✅ **Class: "enters with a [keyword] counter" as an ETB trigger** — `etb(AddKeywordCounter{This})`: Kappa
+  Tech-Wrecker, Biting-Palm Ninja, Arwen → `SelfEntersWithKeywordCounter` (the forty-second's census read plain
+  counters only). The six `stx/*_b18x` hits are custom batch cards. Tests now enter through
+  `move_card_to_battlefield_for_test` or a cast (`fire_self_etb_triggers` no longer adds them).
+- ✅ **Owner vs controller on graveyard triggers** (the forty-second's lead): `FromYourGraveyard` matches the event's
+  *controller*; Nether Traitor ("put into your graveyard") wants the owner, Syrix ("you control") the controller →
+  `FromYourGraveyardAnyPlayer` + an `OwnedByYou` / `ControlledByYou` filter (Prized Amalgam has the same fix,
+  cube-frozen). The other 15 users
+  print "you control" / "under your control" (census over `CreatureDied` / `EntersBattlefield` users). Glen
+  Elendra's "its controller draws" was `OwnerOf` (the only `CounterSpell`+`OwnerOf` draw).
+- ✅ Engine: `Effect::Cloak.under_you` (serde default false — Etrata cloaks the opponent's card under its controller);
+  `may_cost` refuses a `RemoveKeywordCounter{This}` the source can't pay; `LookTopMayDeployLand` and
+  `RevealTopPutPermanentMvElseHand` ask (`FreeUpside`, so bots still take them; the latter answers every seat
+  before moving).
+- ⚠ Two agent claims were wrong: Greenwarden's "if you do" (the `may_cost` move-this arm already refuses) and
+  `EventScope::ActivePlayer` step triggers (`fire_step_triggers` reads it as "your step"). Both are in the brief's
+  do-not-report list now.
+- OPEN: Confusion in the Ranks (target chosen by the entering permanent's controller, computed types), Autumn's Veil
+  (blue/black-only variants), Fork (red copy), Steam Augury (pile roles reversed; `FactOrFiction` needs a chooser
+  flag), Fairgrounds Trumpeter / Rowdy Research (per-turn tallies), Devouring Greed (additional cost), Star Pupil,
+  Nine Lives, Rampage of the Clans, Archghoul of Thraben, Avacyn's Judgment; auto-picks Breath of Fury (engine
+  arm), Harold and Bob, Assimilation Assessor, Aerith Rescue Mission, Desperate Gambit. Cube-frozen exact fixes:
+  Thopter Foundry, Killian's Confidence, Prized Amalgam, Null Rod + Stony Silence (mana abilities), Bone Shredder,
+  Saheeli Rai, Sab-Sunen (the frozen pile is now ~48 cards).
 
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-second) — rulings passes over seat ranks 8651-10250, six classes
 
