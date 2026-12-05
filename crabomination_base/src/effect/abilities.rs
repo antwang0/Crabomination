@@ -5005,6 +5005,12 @@ pub struct ActivatedAbility {
     /// `GameError::SelectionRequirementViolated` when nothing matches.
     #[serde(default)]
     pub tap_other_filter: Option<SelectionRequirement>,
+    /// "Tap an untapped [X] you control" with no "other" (Patron Wizard): the
+    /// source may pay `tap_other_filter` itself (no {T}, so summoning sickness
+    /// doesn't stop it, CR 302.6). The auto-pick takes it only when nothing
+    /// else matches.
+    #[serde(default)]
+    pub tap_other_may_be_source: bool,
     /// Optional cost: tap *N* untapped, different permanents the activator
     /// controls matching this filter (CR 602.5b "Tap N untapped … you
     /// control:" costs — Heritage Druid's "Tap three untapped Elves you

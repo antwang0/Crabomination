@@ -1533,6 +1533,16 @@ pub fn investigate(n: u32) -> Effect {
     investigate_by(PlayerRef::You, Value::Const(n as i32))
 }
 
+/// "Create a Clue token" — a Clue that isn't an investigation, so "whenever
+/// you investigate" doesn't hear it (CR 701.16a; Azula, On the Hunt's ruling).
+pub fn create_clue() -> Effect {
+    Effect::CreateToken {
+        who: PlayerRef::You,
+        count: Value::ONE,
+        definition: std::sync::Arc::new(crate::tokens::clue_token()),
+    }
+}
+
 /// CR 701.16a — `who` investigates `count` times ("its controller
 /// investigates", "investigate X times").
 pub fn investigate_by(who: PlayerRef, count: Value) -> Effect {

@@ -1336,6 +1336,9 @@ pub enum DelayedKind {
     /// Fires per qualifying attacker (the attacker is the trigger source);
     /// expires when the controller's next turn begins.
     CreatureAttacksYouUntilYourNextTurn,
+    /// As `CreatureAttacksYouUntilYourNextTurn`, but any attacker an opponent
+    /// controls, whoever it attacks (Jace, Architect of Thought's +1).
+    OpponentCreatureAttacksUntilYourNextTurn,
     /// "Until end of turn, whenever a creature matching the filter attacks,
     /// [body]" (Summon: Leviathan II/III). Fires per qualifying attacker —
     /// any player's — with the attacker as the trigger source; the body runs
