@@ -106,16 +106,22 @@ fn lightning_berserker_pumps_for_red() {
     assert_eq!((s.power(), s.toughness()), (2, 1), "one red pumps +1/+0");
 }
 
+/// `audit_keyword_drift --invented` (alternative-cost helpers): Alesha prints
+/// no Dash — the alternative cast is refused; hard cast, she has first strike.
 #[test]
-fn alesha_dashes_and_has_first_strike() {
+fn alesha_has_first_strike_and_no_dash() {
     let mut g = two_player_game();
     let id = g.add_card_to_hand(0, catalog::alesha_who_smiles_at_death());
     g.players[0].mana_pool.add(Color::Red, 1);
-    g.players[0].mana_pool.add_colorless(1);
-    dash(&mut g, id);
-    let s = g.battlefield_find(id).unwrap();
-    assert!(s.has_keyword(&Keyword::FirstStrike), "Alesha has first strike");
-    assert!(s.granted_keywords_eot.contains(&Keyword::Haste), "dashed Alesha has haste");
+    g.players[0].mana_pool.add_colorless(2);
+    assert!(g.perform_action(GameAction::CastSpellAlternative {
+        card_id: id, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).is_err(), "no Dash");
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("hard cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(id).unwrap().has_keyword(&Keyword::FirstStrike), "Alesha has first strike");
 }
 
 #[test]
