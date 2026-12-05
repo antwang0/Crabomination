@@ -409,3 +409,95 @@ fn bounteous_kirin_reads_x_on_the_stack() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].life, life + 5 + 3, "Kirin 5 (MV with X), the Shoal 3");
 }
+
+// ── Seat ranks 7451-7850 ────────────────────────────────────────────────────
+
+/// One Last Job: "return target Aura or Equipment card … attached to a
+/// creature you control" — the Equipment comes back on your creature.
+#[test]
+fn one_last_job_returns_equipment_attached() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::hill_giant());
+    let gear = g.add_card_to_graveyard(0, catalog::bonesplitter());
+    let job = g.add_card_to_hand(0, catalog::one_last_job());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpellSpree {
+        card_id: job, spree_modes: vec![2], target: Some(Target::Permanent(gear)), additional_targets: vec![], x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(gear).and_then(|c| c.attached_to), Some(bear));
+}
+
+/// Claws of Gix: "Sacrifice a permanent" — Claws itself may be the one.
+#[test]
+fn claws_of_gix_can_sacrifice_itself() {
+    let mut g = pod(2);
+    let claws = g.add_card_to_battlefield(0, catalog::claws_of_gix());
+    g.players[0].mana_pool.add_colorless(1);
+    let life = g.players[0].life;
+    activate_x(&mut g, claws, 0, None).expect("sacrifice itself");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life + 1);
+    assert!(g.battlefield_find(claws).is_none());
+}
+
+/// Crystal Chimes: "Return all enchantment cards from your graveyard".
+#[test]
+fn crystal_chimes_returns_every_enchantment() {
+    let mut g = pod(2);
+    let chimes = g.add_card_to_battlefield(0, catalog::crystal_chimes());
+    for _ in 0..3 {
+        g.add_card_to_graveyard(0, catalog::rancor());
+    }
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add_colorless(3);
+    activate_x(&mut g, chimes, 0, None).expect("activate");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.iter().filter(|c| c.definition.name == "Rancor").count(), 3);
+    assert_eq!(g.players[0].graveyard.iter().filter(|c| c.definition.name == "Grizzly Bears").count(), 1);
+}
+
+/// Piercing Exhale: "target creature you control deals damage" — the creature
+/// is the source, so its lifelink gains life.
+#[test]
+fn piercing_exhale_creature_is_the_source() {
+    let mut g = pod(2);
+    let hawk = g.add_card_to_battlefield(0, catalog::vampire_nighthawk());
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let ex = g.add_card_to_hand(0, catalog::piercing_exhale());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    let life = g.players[0].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: ex, target: Some(Target::Permanent(hawk)), additional_targets: vec![Target::Permanent(giant)], mode: None, x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life + 2, "lifelink");
+    assert!(g.battlefield_find(giant).is_none(), "deathtouch");
+}
+
+/// Relic Vial: look-back (ruling) — your only Cleric dying still triggers it.
+#[test]
+fn relic_vial_hears_its_last_cleric_die() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::relic_vial());
+    let cleric = g.add_card_to_battlefield(0, catalog::cathedral_acolyte());
+    let theirs = g.players[1].life;
+    destroy(&mut g, cleric);
+    assert_eq!(g.players[1].life, theirs - 1);
+}
+
+/// Starscream, Seeker Leader: "that player becomes the monarch" — the damaged
+/// player, not a chosen opponent (3 seats).
+#[test]
+fn starscream_seeker_leader_crowns_the_damaged_player() {
+    let mut g = pod(3);
+    let ss = ready(&mut g, 0, catalog::starscream_seeker_leader());
+    run_as(&mut g, ss, 0, &Effect::AnimateAsCreature { what: Selector::ExactObjects(vec![ss]), duration: crabomination::effect::Duration::EndOfTurn });
+    swing(&mut g, 0, &[(ss, 2)]);
+    assert_eq!(g.monarch, Some(2));
+}

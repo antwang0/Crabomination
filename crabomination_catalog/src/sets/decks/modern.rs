@@ -53820,9 +53820,10 @@ pub fn cori_steel_cutter() -> CardDefinition {
                     count: Value::Const(1),
                     definition: std::sync::Arc::new(monk),
                 },
-                Effect::Attach {
-                    what: Selector::This,
-                    to: Selector::LastCreatedToken,
+                // "You may attach this Equipment to it."
+                Effect::MayDo {
+                    description: "Attach Cori-Steel Cutter to the Monk?".into(),
+                    body: Box::new(Effect::Attach { what: Selector::This, to: Selector::LastCreatedToken }),
                 },
             ]),
         }],

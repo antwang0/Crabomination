@@ -73,7 +73,8 @@ fn myojin_of_towering_might_distributes_eight() {
     let mut g = pod(2);
     let myojin = g.add_card_to_hand(0, catalog::myojin_of_towering_might());
     cast_at(&mut g, myojin, None).expect("cast");
-    assert_eq!(g.battlefield_find(myojin).unwrap().counter_count(CounterType::Indestructible), 1);
+    // A replacement keyword counter (CR 122.1b), not an ETB trigger.
+    assert_eq!(g.battlefield_find(myojin).unwrap().keyword_counters.get(&Keyword::Indestructible), Some(&1));
     let bears = ready(&mut g, 0, catalog::grizzly_bears());
     fill_pool(&mut g);
     g.perform_action(GameAction::ActivateAbility {

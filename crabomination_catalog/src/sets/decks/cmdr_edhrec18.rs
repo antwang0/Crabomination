@@ -838,11 +838,13 @@ pub fn megatron_tyrant() -> CardDefinition {
 pub fn starscream_seeker_leader() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility {
+            // "That player becomes the monarch" — the damaged player; the
+            // "if there is no monarch" is rechecked on resolution (CR 603.4).
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                     .with_filter(Predicate::Not(Box::new(Predicate::IsMonarch { who: PlayerRef::EachPlayer }))),
-                effect: crate::effect::shortcut::on_target_opponent(Effect::BecomeMonarch { who: PlayerRef::Target(0) }),
-            },
+                effect: Effect::BecomeMonarch { who: PlayerRef::TriggerEventPlayer },
+            }),
             TriggeredAbility { event: EventSpec::new(EventKind::BecameMonarch, EventScope::YourControl), effect: convert() },
         ],
         ..vehicle(

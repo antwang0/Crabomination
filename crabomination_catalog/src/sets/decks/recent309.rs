@@ -798,17 +798,22 @@ pub fn one_last_job() -> CardDefinition {
                 ),
                 mode(
                     cost(&[generic(1)]),
-                    Effect::Move {
-                        what: target_filtered(R::InYourGraveyard.and(
-                            R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).or(
-                                R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
-                            ),
-                        )),
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
+                    // "… attached to a creature you control" — the host is
+                    // chosen on resolution (CR 303.4f), never an opponent's.
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                        PlayerRef::You,
+                        Effect::Move {
+                            what: target_filtered(R::InYourGraveyard.and(
+                                R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura).or(
+                                    R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+                                ),
+                            )),
+                            to: ZoneDest::BattlefieldAttached {
+                                host: Box::new(crate::effect::shortcut::chosen_one()),
+                            },
                         },
-                    },
+                    ),
                 ),
             ],
         },

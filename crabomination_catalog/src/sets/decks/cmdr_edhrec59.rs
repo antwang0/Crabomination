@@ -76,13 +76,17 @@ pub fn myojin_of_towering_might() -> CardDefinition {
         duration: Duration::EndOfTurn,
     }));
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::EntityMatches { what: Selector::This, filter: R::WasCastFromHand },
-            then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::Indestructible, amount: Value::ONE }),
-            else_: Box::new(Effect::Noop),
-        })],
+        // "Enters with an indestructible counter" — a replacement, not an ETB
+        // trigger (the Myojin of Cryptic Dreams shape).
+        static_abilities: vec![crate::effect::StaticAbility {
+            description: "Myojin of Towering Might enters with an indestructible counter on it if you cast it from your hand.",
+            effect: crate::effect::StaticEffect::SelfEntersWithKeywordCounter {
+                keyword: Keyword::Indestructible,
+                if_cast_from_hand: true,
+            },
+        }],
         activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::Indestructible, 1)),
+            remove_keyword_counter_cost: Some(Keyword::Indestructible),
             effect: Effect::Seq(body),
             ..Default::default()
         }],

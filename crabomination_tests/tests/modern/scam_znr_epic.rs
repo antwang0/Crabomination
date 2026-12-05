@@ -227,6 +227,8 @@ fn sorin_transforms_after_three_life_gained() {
 fn cori_steel_cutter_flurry_mints_and_attaches() {
     let mut g = two_player_game();
     let cutter = g.add_card_to_battlefield(0, catalog::cori_steel_cutter());
+    // "You may attach this Equipment to it" — yes.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     for _ in 0..2 {
         let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
         g.players[0].mana_pool.add(Color::Red, 1);

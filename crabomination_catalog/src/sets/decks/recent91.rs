@@ -283,22 +283,16 @@ pub fn pyromancer_ascension() -> CardDefinition {
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
-                    .with_filter(cast_is_instant_or_sorcery()),
-                effect: Effect::If {
-                    cond: Predicate::ValueAtLeast(
-                        Value::CountersOn {
-                            what: Box::new(Selector::This),
-                            kind: CounterType::Quest,
-                        },
+                // "While this has two or more quest counters" is a trigger
+                // condition, read as the spell is cast — not on resolution.
+                event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(Predicate::All(vec![
+                    cast_is_instant_or_sorcery(),
+                    Predicate::ValueAtLeast(
+                        Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Quest },
                         Value::Const(2),
                     ),
-                    then: Box::new(Effect::CopySpellMayChooseTargets {
-                        what: Selector::TriggerSource,
-                        count: Value::Const(1),
-                    }),
-                    else_: Box::new(Effect::Noop),
-                },
+                ])),
+                effect: Effect::CopySpellMayChooseTargets { what: Selector::TriggerSource, count: Value::Const(1) },
             },
         ],
         ..Default::default()

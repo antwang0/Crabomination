@@ -2575,16 +2575,17 @@ pub fn piercing_exhale() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::DealDamage {
+            // The creature deals the damage (deathtouch, lifelink count).
+            Effect::DealDamageFrom {
+                source: Selector::TargetFiltered {
+                    slot: 0,
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                },
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
                 },
-                amount: Value::PowerOf(Box::new(Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
-                })),
+                amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },
             Effect::If {
                 cond: Predicate::SpellWasKicked,

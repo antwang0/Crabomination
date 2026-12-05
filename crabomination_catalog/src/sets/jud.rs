@@ -1885,10 +1885,11 @@ pub fn spirit_cairn() -> CardDefinition {
 pub fn soulcatchers_aerie() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
+            // "Put into your graveyard" — the owner's.
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::HasCreatureType(CreatureType::Bird),
+                    filter: R::HasCreatureType(CreatureType::Bird).and(R::OwnedByYou),
                 },
             ),
             effect: Effect::AddCounter {
