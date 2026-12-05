@@ -82,7 +82,7 @@ pub fn turn_to_mist() -> CardDefinition {
         "Turn to Mist",
         cost(&[generic(1), hybrid(Color::White, Color::Blue)]),
         CardType::Instant,
-        Effect::ExileReturnNextEndStep { what: target_filtered(R::Creature) },
+        Effect::ExileReturnToOwnerNextEndStep { tapped: false, what: target_filtered(R::Creature) },
     )
 }
 

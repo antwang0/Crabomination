@@ -803,6 +803,40 @@ fn semesters_end_returns_a_stolen_creature_to_its_owner() {
     assert_eq!(back.counter_count(crabomination::card::CounterType::PlusOnePlusOne), 1);
 }
 
+/// The flicker family, by Oracle: "return it ... at the beginning of the next
+/// end step" adds no counter (Turn to Mist, Liberate, Abuelo, Yorion and 20
+/// more were giving a +1/+1 counter); Teferi's Time Twist's counter needs it to
+/// enter as a creature; Semester's End's loyalty counter a planeswalker.
+#[test]
+fn flickers_add_only_the_counter_their_oracle_prints() {
+    use crabomination::card::CounterType;
+    let bears = || catalog::grizzly_bears();
+    let cases: Vec<(&str, fn() -> crabomination::card::CardDefinition, fn() -> crabomination::card::CardDefinition, CounterType, u32)> = vec![
+        ("Turn to Mist", catalog::turn_to_mist, bears, CounterType::PlusOnePlusOne, 0),
+        ("Liberate", catalog::liberate, bears, CounterType::PlusOnePlusOne, 0),
+        ("Teferi's Time Twist", catalog::teferis_time_twist, bears, CounterType::PlusOnePlusOne, 1),
+        ("Teferi's Time Twist", catalog::teferis_time_twist, catalog::sol_ring, CounterType::PlusOnePlusOne, 0),
+        ("Teferi's Time Twist", catalog::teferis_time_twist, catalog::jace_beleren, CounterType::Loyalty, 3),
+        ("Semester's End", catalog::semesters_end, catalog::jace_beleren, CounterType::Loyalty, 4),
+    ];
+    for (name, spell, what, kind, want) in cases {
+        let mut g = main_phase();
+        let target = g.add_card_to_battlefield(0, what());
+        let id = g.add_card_to_hand(0, spell());
+        g.players[0].mana_pool.add(crabomination::mana::Color::White, 4);
+        g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 4);
+        g.perform_action(crabomination::game::types::GameAction::CastSpell {
+            card_id: id, target: Some(Target::Permanent(target)), additional_targets: vec![], mode: None, x_value: None,
+        })
+        .expect(name);
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(target).is_none(), "{name}: exiled");
+        to_end_step(&mut g);
+        let back = g.battlefield_find(target).unwrap_or_else(|| panic!("{name}: returned"));
+        assert_eq!(back.counter_count(kind), want, "{name} on {}", back.definition.name);
+    }
+}
+
 /// CR 404.2 — a graveyard is a face-up pile: a processor cost (Void
 /// Attendant) that takes a face-down exiled card (a hideaway pick) puts it
 /// there face up. It arrived face down (pod seed 818272).

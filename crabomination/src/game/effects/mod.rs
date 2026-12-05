@@ -15959,35 +15959,40 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileReturnNextEndStep { what } => {
-                // Exile each resolved permanent now; register a per-card
-                // NextEndStep delayed trigger that returns it under its owner's
-                // control with an extra +1/+1 (creature) or loyalty (PW)
-                // counter. Semester's End.
+            Effect::ExileReturnNextEndStep { what, loyalty } => {
+                // Exile each resolved permanent now; a per-card NextEndStep
+                // delayed trigger returns it under its owner's control with an
+                // extra +1/+1 counter if it enters as a creature, or a loyalty
+                // counter if it enters as a planeswalker and `loyalty` (Semester's
+                // End) — read as it returns, not as it left.
                 use crate::card::CounterType;
                 use crate::game::types::{DelayedKind, DelayedTrigger};
                 let source = ctx.source.unwrap_or(CardId(0));
+                let counter = |kind: CounterType, filter: crate::card::SelectionRequirement| Effect::If {
+                    cond: crate::effect::Predicate::EntityMatches { what: Selector::Target(0), filter },
+                    then: Box::new(Effect::AddCounter {
+                        what: Selector::Target(0),
+                        kind,
+                        amount: crate::effect::Value::Const(1),
+                    }),
+                    else_: Box::new(Effect::Noop),
+                };
                 for ent in self.resolve_selector(what, ctx) {
                     let EntityRef::Permanent(cid) = ent else { continue; };
-                    let is_pw = self
-                        .battlefield_find(cid)
-                        .is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Planeswalker));
+                    if self.battlefield_find(cid).is_none() {
+                        continue;
+                    }
                     self.remove_from_battlefield_to_exile(cid);
                     if ctx.controller < self.players.len() {
                         self.players[ctx.controller].cards_exiled_this_turn =
                             self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
                     }
                     events.push(GameEvent::PermanentExiled { card_id: cid });
-                    let counter_kind = if is_pw {
-                        CounterType::Loyalty
-                    } else {
-                        CounterType::PlusOnePlusOne
-                    };
                     // "Under its owner's control", and only while the card is
                     // still in exile (CR 400.7): a commander that went home in
                     // between took the counter in the command zone (pod seed
                     // 818238, the CR 400.7 invariant).
-                    let body = linked_return::exiled_card_only(Effect::Seq(vec![
+                    let mut body = vec![
                         Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Battlefield {
@@ -15995,17 +16000,16 @@ impl GameState {
                                 tapped: false,
                             },
                         },
-                        Effect::AddCounter {
-                            what: Selector::Target(0),
-                            kind: counter_kind,
-                            amount: crate::effect::Value::Const(1),
-                        },
-                    ]));
+                        counter(CounterType::PlusOnePlusOne, crate::card::SelectionRequirement::Creature),
+                    ];
+                    if *loyalty {
+                        body.push(counter(CounterType::Loyalty, crate::card::SelectionRequirement::Planeswalker));
+                    }
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
                         kind: DelayedKind::NextEndStep,
-                        effect: body,
+                        effect: linked_return::exiled_card_only(Effect::Seq(body)),
                         target: Some(Target::Permanent(cid)),
                         bound_token: None,
                         bound_subject: None,

@@ -1171,7 +1171,7 @@ pub fn getaway_glamer() -> CardDefinition {
             modes: vec![
                 SpreeMode {
                     cost: cost(&[generic(1)]),
-                    effect: Effect::ExileReturnNextEndStep {
+                    effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                         what: target_filtered(R::Creature.and(R::NotToken)),
                     },
                 },

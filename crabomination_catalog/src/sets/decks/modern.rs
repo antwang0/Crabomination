@@ -35568,7 +35568,7 @@ pub fn skyskipper_duo() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnNextEndStep {
+        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
             what: target_filtered(
                 SelectionRequirement::Creature
                     .and(SelectionRequirement::ControlledByYou)
@@ -36240,7 +36240,7 @@ pub fn charming_prince() -> CardDefinition {
                     who: Selector::You,
                     amount: Value::Const(3),
                 },
-                Effect::ExileReturnNextEndStep {
+                Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                     what: target_filtered(
                         SelectionRequirement::Creature
                             .and(SelectionRequirement::OwnedByYou)
@@ -36378,7 +36378,7 @@ pub fn mistmeadow_witch() -> CardDefinition {
         toughness: 1,
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w(), u()]),
-            effect: Effect::ExileReturnNextEndStep {
+            effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                 what: target_filtered(SelectionRequirement::Creature),
             },
             ..Default::default()
@@ -46122,7 +46122,7 @@ pub fn yorion_sky_nomad() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Flying, Keyword::Companion],
         companion: Some(crate::card::CompanionRule::DeckSizeAtLeastOverMinimum(20)),
-        triggered_abilities: vec![etb(Effect::ExileReturnNextEndStep {
+        triggered_abilities: vec![etb(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
             what: Selector::ControlledBy {
                 who: PlayerRef::You,
                 filter: SelectionRequirement::And(

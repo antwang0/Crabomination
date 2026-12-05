@@ -5469,7 +5469,7 @@ pub fn fleeting_spirit() -> CardDefinition {
             },
             ActivatedAbility {
                 discard_cost: Some((SelectionRequirement::Any, 1)),
-                effect: Effect::ExileReturnNextEndStep {
+                effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                     what: Selector::This,
                 },
                 ..Default::default()

@@ -7293,9 +7293,15 @@ pub enum Effect {
     /// Agrus Kos, Eternal Soldier: copy the ability targeting only the source
     /// once per other creature you control it could target (CR 707.10).
     CopyAbilityTargetingSourceForEachOtherCreature,
-    /// Semester's End: exile, then return at the next end step with an extra
-    /// +1/+1 (creature) or loyalty (planeswalker) counter.
-    ExileReturnNextEndStep { what: Selector },
+    /// Exile, then return under its owner's control at the next end step with
+    /// an extra +1/+1 counter if it enters as a creature (Teferi's Time Twist),
+    /// or a loyalty counter if it enters as a planeswalker and `loyalty`
+    /// (Semester's End). The plain flicker is `ExileReturnToOwnerNextEndStep`.
+    ExileReturnNextEndStep {
+        what: Selector,
+        #[serde(default)]
+        loyalty: bool,
+    },
     /// Exile each resolved permanent, returning it under its owner's control at
     /// the controller's next upkeep (Kaya, Ghost Assassin's 0).
     ExileReturnAtYourNextUpkeep { what: Selector },

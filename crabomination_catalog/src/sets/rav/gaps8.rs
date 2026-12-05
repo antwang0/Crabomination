@@ -559,7 +559,7 @@ pub fn voyager_staff() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             mana_cost: cost(&[generic(2)]),
-            effect: Effect::ExileReturnNextEndStep {
+            effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
                 what: target_filtered(R::Creature),
             },
             ..Default::default()

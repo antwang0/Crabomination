@@ -759,7 +759,7 @@ pub fn skybind() -> CardDefinition {
         name: "Skybind",
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![constellation(Effect::ExileReturnNextEndStep {
+        triggered_abilities: vec![constellation(Effect::ExileReturnToOwnerNextEndStep { tapped: false,
             what: target_filtered(R::Permanent.and(R::Enchantment.negate())),
         })],
         ..Default::default()

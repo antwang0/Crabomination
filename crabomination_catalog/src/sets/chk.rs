@@ -3698,7 +3698,7 @@ pub fn otherworldly_journey() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Instant],
         subtypes: arcane(),
-        effect: Effect::ExileReturnNextEndStep {
+        effect: Effect::ExileReturnNextEndStep { loyalty: false,
             what: target_filtered(SelectionRequirement::Creature),
         },
         ..Default::default()

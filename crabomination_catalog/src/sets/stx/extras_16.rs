@@ -501,7 +501,7 @@ pub fn semesters_end() -> CardDefinition {
             filter: SelectionRequirement::Creature
                 .or(SelectionRequirement::Planeswalker)
                 .and(SelectionRequirement::ControlledByYou),
-            effect: Box::new(Effect::ExileReturnNextEndStep {
+            effect: Box::new(Effect::ExileReturnNextEndStep { loyalty: true,
                 what: Selector::Target(0),
             }),
         },

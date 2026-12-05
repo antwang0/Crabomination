@@ -321,7 +321,7 @@ pub fn ghostway() -> CardDefinition {
         name: "Ghostway",
         cost: cost(&[generic(2), w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ExileReturnNextEndStep {
+        effect: Effect::ExileReturnToOwnerNextEndStep { tapped: false,
             what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
         },
         ..Default::default()
