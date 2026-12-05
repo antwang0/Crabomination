@@ -541,9 +541,9 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
-## Rulings pass over pod seat ranks 6651-7450 (2026-12-05, `modern_decks` forty-first)
+## Rulings pass over pod seat ranks 6651-7850 (2026-12-05, `modern_decks` forty-first)
 
-Eight read-only agents, 800 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
+Twelve read-only agents, 1,200 cards (~1 real bug per 20). Tests in `modern::rulings_pass_b` and beside each card. Fixed:
 
 | Card | Was | Printed |
 |---|---|---|
@@ -566,7 +566,7 @@ Eight read-only agents, 800 cards (~1 real bug per 20). Tests in `modern::ruling
 | Skyknight Squire | never a Knight | a Knight at three counters |
 | Vines of Vastwood | hexproof | "your opponents" (`UntargetableByYourOpponentsThisTurn`) |
 | Ascendant Evincar | pumped itself | other black creatures |
-| Myojin of Blooming Dawn | a plain counter by ETB trigger (no indestructible) | an indestructible keyword counter as it enters |
+| Myojin of Blooming Dawn, Myojin of Towering Might | the counter by a respondable ETB trigger | an indestructible keyword counter as it enters (replacement) |
 | The Sensational She-Hulk | a declined offer spent the turn | once each turn on take |
 | Linvala, Shield of Sea Gate; Naktamun Lorespinner | intervening if checked once | CR 603.4: rechecked |
 | Katara, Water Tribe's Hope | X = 0 allowed | X can't be 0 |
@@ -578,15 +578,32 @@ Eight read-only agents, 800 cards (~1 real bug per 20). Tests in `modern::ruling
 | Twists and Turns | rest bottomed in order | random order |
 | Veiling Oddity | creatures there on resolution | a turn rule |
 | Plargg, Dean of Chaos | a declined card stayed exiled | bottomed at random |
+| Starscream, Seeker Leader | a targeted opponent became monarch; "no monarch" checked once | the damaged player; rechecked |
+| One Last Job (Aura/Equipment mode) | returned unattached (an Aura to any host) | attached to a creature you control |
+| Piercing Exhale | the spell dealt the damage | the creature (deathtouch, lifelink) |
+| Relic Vial | missed its last Cleric dying | look-back (ruling) |
+| Pyromancer Ascension | counters read on resolution | read as the spell is cast (ruling) |
+| Rattleback Apothecary | once each turn | every crime |
+| Coiling Rebirth | copied a legendary creature too | only a nonlegendary one |
+| Cori-Steel Cutter | always moved to the Monk | may |
+| Claws of Gix | couldn't sacrifice itself | any permanent |
+| Crystal Chimes | up to any number | all |
+| Soulcatchers' Aerie | Birds you controlled | Birds put into *your* graveyard |
 
 Residue (🟡): **Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen. **Battlefield
 Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
 per player; no shuffle when it already left the graveyard. **Unable to Scream** — no "can't be turned face up".
-**Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode). Cube-frozen (apply
+**Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode).
+**Spellweaver Helix** — `ImprintFromGraveyard` takes the fullest graveyard's first two sorceries, no targets, no may.
+**Dollmaker's Shop** — once per declaration, not once per attacked player. **Flayer of the Hatebound** — hears
+graveyard *casts* and any graveyard; misses yours entering under another's control. **Reason // Believe** — a creature
+is always put onto the battlefield (the hand option is never offered). Cube-frozen (apply
 at the next retrain): **Embrace the Paradox** (`choose_one_then` over the hand's lands), **Phyrexian Revoker** (stops
 mana abilities too; abilities in hand), **Nowhere to Run** (prints no shroud; ward doesn't trigger — needs a static),
 **Overlord of the Balemurk** (`choose_one_then`), **Metamorphosis Fanatic** (up to one target), **Solemnity**
-(planeswalkers and battles still take counters).
+(planeswalkers and battles still take counters), **Hellrider** (pings the player Hellrider attacks for every attacker:
+`Selector::AttackedByTriggerSource`), **Goblin Chainwhirler** (misses planeswalkers), **Kinsbaile Cavalier** (excludes
+itself from double strike).
 
 ## Rulings pass over pod seat ranks 6251-6650 (2026-12-05, `modern_decks` fortieth)
 
