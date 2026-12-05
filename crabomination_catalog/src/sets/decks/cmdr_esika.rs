@@ -369,12 +369,28 @@ pub fn cosima_god_of_the_voyage() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::HasArtifactSubtype(ArtifactSubtype::Vehicle) },
             ),
-            effect: Effect::ExileTopOfLibrary {
-                who: Selector::Player(PlayerRef::TriggerEventPlayer),
-                amount: Value::TriggerEventAmount,
-                link_to_source: true,
-                face_down: false,
-            },
+            // "You may play lands from among those cards for as long as they
+            // remain exiled."
+            effect: Effect::Seq(vec![
+                Effect::ExileTopOfLibrary {
+                    who: Selector::Player(PlayerRef::TriggerEventPlayer),
+                    amount: Value::TriggerEventAmount,
+                    link_to_source: true,
+                    face_down: false,
+                },
+                Effect::GrantMayPlay {
+                    what: Selector::CardsInZone {
+                        who: PlayerRef::EachPlayer,
+                        zone: crate::card::Zone::Exile,
+                        filter: R::ExiledWithSource.and(R::Land),
+                    },
+                    duration: crate::card::MayPlayDuration::WhileExiled,
+                    to_owner: false,
+                    exile_after: false,
+                    pay_own_cost: false,
+                    any_color: false,
+                },
+            ]),
         }],
         ..Default::default()
     };
