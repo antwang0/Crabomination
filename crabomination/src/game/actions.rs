@@ -15618,6 +15618,13 @@ impl GameState {
             }
             apply_colored_cost_statics(self, p, card_ref, cost);
             apply_spell_cost_floor(self, cost);
+            // Draugr Necromancer (CR 609.4b): snow mana spends as any type on
+            // the ice-countered cards it lets you cast.
+            if card_ref.may_play_until.is_some_and(|m| {
+                matches!(m.duration, crate::card::MayPlayDuration::WhileExiledIfHolderControlsCounterCaster { .. })
+            }) {
+                self.snow_pays_unreachable_pips(p, cost);
+            }
         }
         // "It costs [N] more to cast this way unless the spell targets a
         // permanent matching [filter]" (Mavinda's {8} rider). Evaluated
@@ -19818,6 +19825,25 @@ impl GameState {
     /// Count untapped permanents `player` controls that can tap for `color`,
     /// for `auto_tap_for_cost_inner`'s hybrid-half choice. "Any one color"
     /// sources (Birds of Paradise) count for every colour.
+    /// "Spend mana from snow sources as though it were mana of any type": each
+    /// colored pip `player`'s pool and untapped sources can't reach becomes {S}.
+    fn snow_pays_unreachable_pips(&self, player: usize, cost: &mut crate::mana::ManaCost) {
+        let mut reach = [u32::MAX; 5];
+        for s in cost.symbols.iter_mut() {
+            if let ManaSymbol::Colored(c) = *s {
+                let r = &mut reach[color_index(c)];
+                if *r == u32::MAX {
+                    *r = self.players[player].mana_pool.amount(c) + self.untapped_producers_of(player, c);
+                }
+                if *r > 0 {
+                    *r -= 1;
+                } else {
+                    *s = ManaSymbol::Snow;
+                }
+            }
+        }
+    }
+
     fn untapped_producers_of(&self, player: usize, color: ManaColor) -> u32 {
         self.with_frozen_layers(|g| g.untapped_producers_of_inner(player, color))
     }

@@ -280,6 +280,45 @@ fn draugr_necromancer_exiles_with_ice_and_casts_them() {
     assert_eq!((b.owner, b.controller), (1, 0));
 }
 
+/// Draugr Necromancer: "you may spend mana from snow sources as though it were
+/// mana of any type to cast those spells" (CR 609.4b) — a snow Swamp pays an
+/// iced Savannah Lions' {W}; a plain Swamp doesn't.
+#[test]
+fn draugr_necromancer_snow_mana_pays_any_type() {
+    let mut g = pod(3);
+    g.add_card_to_battlefield(0, catalog::draugr_necromancer());
+    let lions = g.add_card_to_battlefield(1, catalog::savannah_lions());
+    flood(&mut g, 0);
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(Target::Permanent(lions)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("bolt");
+    settle(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == lions), "iced");
+    g.players[0].mana_pool = Default::default();
+    let cast = |g: &mut GameState| {
+        g.perform_action(GameAction::CastFromZoneWithoutPaying {
+            card_id: lions,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+    };
+    let swamp = g.add_card_to_battlefield(0, catalog::swamp());
+    assert!(cast(&mut g).is_err(), "a non-snow Swamp can't pay {{W}}");
+    g.battlefield_find_mut(swamp).unwrap().tapped = true;
+    g.add_card_to_battlefield(0, catalog::snow_covered_swamp());
+    cast(&mut g).expect("snow mana pays {W}");
+    settle(&mut g);
+    assert_eq!(g.battlefield_find(lions).map(|c| c.controller), Some(0));
+}
+
 /// Vivid — Sanar (blue and red) reveals until two nonland cards and exiles one
 /// of each color, castable this turn paying their costs; the rest are shuffled
 /// back.
