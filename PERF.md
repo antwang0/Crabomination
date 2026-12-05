@@ -3181,6 +3181,25 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-05 (Commander run, `modern_decks` forty-first) — guardrail; rulings passes 6651-8650
+
+Engine: SpellCast trigger amounts count X (`spell_mana_value`, gated by `may_have_zone_face` on the
+`event_amount_for` arm); one `is_empty` guard on each target-legality walker (Vines registry); attacking/blocking
+alone adds the departed lists. `release`, 4-core Xeon:
+
+```
+--bench          at 61f6047dc, aa331cb4a and 18f7c73b0 (tip): decisions 193,642, 27.64 turns/game, 0 stalls —
+                 byte-identical; determinism ok. games/s 398 / 391 / 378 (each beside a concurrent compile; not A/B'd)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 at all three: 499,010 / 747,536 /
+                 463,898 / 1,066,392 — identical (no pool card changed; 16 frozen-pool finds filed, not fixed)
+pods             --pod-random x 2..8 x 1,000: 30890 (61f6047dc), 30920 (aa331cb4a), 30940 (tip); x 500 with
+                 CRAB_POD_CONCEDE=20: 30900, 30930, 30950 — 31,500 games, 0 panics, 0 stalls, 12 undecided (8 draws,
+                 4 board caps). Tip turns/game 18.7 / 29.6 / 39.3 / 50.1 / 60.1 / 70.3 / 81.2 at 2..8 seats. Next seed 30960
+suite            30,232 / 0 / 14 at the tip (strict, precon pod test excluded), 1,203 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at aa331cb4a: 0 warnings, 75m36s (the
+                 tip's later commits are catalog + tests: `cargo clippy -p 'crabomination_catalog*'` 0)
+```
+
 ### 2026-12-05 (Commander run, `modern_decks` fortieth) — guardrail; rulings passes 5451-6650
 
 Engine: `skip_fruitless_auto_mode` gains a `ChooseOneAmong`/`ChooseSomeAmong` arm (one selector resolve, auto seats
