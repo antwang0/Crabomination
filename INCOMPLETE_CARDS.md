@@ -541,6 +541,37 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 6251-6650 (2026-12-05, `modern_decks` fortieth)
+
+Four read-only agents, 400 cards (~1 real bug per 17). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Thran Spider, Dáin's Company, Definitely Not a Turtle, Once Upon a Time, Domri Chaos Bringer, Coralhelm Chronicler, Astor, Nahiri Heir of the Ancients, Floriferous Vinewall, Adaptive Omnitool, Worzel, Reality Heist | the rest bottomed in revealed order | "in a random order" (`audit_bottom_random` read only `name:`-field cards; helper-named ones were skipped) |
+| Kolvori, God of Kinship | forced pick, ordered bottom | "you may reveal"; random order |
+| Deploy the Gatewatch | both planeswalkers forced | "up to two" |
+| Altar of the Pantheon | any player's God | "If you control a God …" |
+| Zurzoth, Chaos Rider | Devils attacking planeswalkers only fired it | "attack one or more players" |
+| Strixhaven Stadium | any opponent's creature hitting any player | "combat damage to you" |
+| Swarm Intelligence | mandatory copy | "you may copy" |
+| Opera Love Song | zero targets allowed | "one or two target creatures" |
+| Keep Safe | spells targeting only you | "targets a permanent you control" |
+| Idol of False Gods | creature deaths only | "another Eldrazi you control dies" (kindred noncreature too) |
+| Dress Down | moved to the graveyard | sacrificed |
+| Dyadrine, Synthesis Amalgam | first two creatures in order | your pick |
+| Ghostly Dancers | first locked Room | your pick |
+
+Residue (🟡): **Kaervek, the Punisher** — the copy is cast free and the 2 life is lost even when declined (printed: you
+pay the copy's costs; life only if you cast it — needs an "if you cast it" guard). **Pattern of Rebirth** — the Aura's
+controller searches (printed: the creature's controller). **Sigil of Sleep** — the trigger is granted to the host (it
+is the Aura's). **Protector of the Wastes** — "controlled by different players" is opponents-only. **Armory
+Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). **Kasmina** −8 — hardcoded
+green/blue (printed: shares a color with this planeswalker). **Lost Jitte** — two triggers (trample double-counts,
+planeswalker damage none). **Magma Opus** — the tap is untargeted. **Dennick, Pious Apparition** — hears creature
+deaths (printed: creature *cards* put into graveyards from anywhere). **Lobelia** — grants the priciest exiled card.
+Cube-frozen: **Baloth Prime** (enters tapped with six stun counters is an ETB trigger), **Goblin Lackey** (a Goblin
+*permanent* card).
+
 ## Rulings pass over pod seat ranks 5451-6250 (2026-12-05, `modern_decks` fortieth)
 
 Eight read-only agents, 800 cards (~1 real bug per 24). Fixed:
