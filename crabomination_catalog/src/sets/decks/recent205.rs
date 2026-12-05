@@ -116,7 +116,7 @@ pub fn osseous_sticktwister() -> CardDefinition {
                     },
                 ],
                 otherwise: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::EachOpponent),
+                    to: Selector::Player(PlayerRef::Triggerer),
                     amount: Value::PowerOf(Box::new(Selector::This)),
                 }),
             },

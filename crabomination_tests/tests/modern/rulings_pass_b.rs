@@ -845,3 +845,46 @@ fn red_suns_twilight_caps_targets_at_x() {
     let alive = [a, b].iter().filter(|id| g.battlefield_find(**id).is_some()).count();
     assert!(r.is_err() || alive == 1, "at most one artifact destroyed at X=1");
 }
+
+// ── ranks 9451-10250 (`modern_decks` forty-second) ──────────────────────────
+
+/// Make Your Own Luck: "look at the top three … exile a nonland card … put
+/// the rest into your hand" — two cards, not a fourth from below.
+#[test]
+fn make_your_own_luck_hands_over_only_the_rest() {
+    let mut g = pod(2);
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    let src = g.add_card_to_battlefield(0, catalog::forest());
+    run_as(&mut g, src, 0, &catalog::make_your_own_luck().effect);
+    let exiled = g.exile.iter().filter(|c| c.definition.name == "Grizzly Bears").count();
+    assert_eq!(g.players[0].hand.len() + exiled, 3, "three looked at, three placed");
+    assert_eq!(g.players[0].library.len(), 2);
+}
+
+/// Perforating Artist: "each opponent loses 3 life unless that player …" —
+/// only the opponent who couldn't pay loses, and once.
+#[test]
+fn punisher_otherwise_hits_only_the_decliner() {
+    let mut g = pod(3);
+    let artist = g.add_card_to_battlefield(0, catalog::perforating_artist());
+    g.add_card_to_hand(1, catalog::forest());
+    let (l1, l2) = (g.players[1].life, g.players[2].life);
+    run_as(&mut g, artist, 0, &catalog::perforating_artist().triggered_abilities[0].effect);
+    assert_eq!(g.players[1].life, l1, "seat 1 discarded");
+    assert_eq!(g.players[2].life, l2 - 3, "seat 2 had nothing to give");
+}
+
+/// Sun Droplet: "you may remove a charge counter. If you do, you gain 1
+/// life" — no counter, no life.
+#[test]
+fn sun_droplet_needs_a_counter_to_gain() {
+    let mut g = pod(2);
+    let drop = g.add_card_to_battlefield(0, catalog::sun_droplet());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let life = g.players[0].life;
+    let upkeep = catalog::sun_droplet().triggered_abilities.iter().find(|t| matches!(t.event.kind, crabomination::effect::EventKind::StepBegins(_))).unwrap().effect.clone();
+    run_as(&mut g, drop, 0, &upkeep);
+    assert_eq!(g.players[0].life, life);
+}

@@ -481,12 +481,11 @@ pub fn quicksmith_genius() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: your_artifact_enters(R::Artifact),
-            effect: Effect::MayDo {
+            effect: Effect::MayDiscard {
                 description: "Discard a card, then draw a card.".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-                    draw(1),
-                ])),
+                count: Value::ONE,
+                then: Box::new(draw(1)),
+                else_: None,
             },
         }],
         ..creature(

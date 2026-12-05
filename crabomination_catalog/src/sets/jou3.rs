@@ -543,8 +543,11 @@ pub fn sage_of_hours() -> CardDefinition {
                         5,
                     ),
                 },
-                Effect::RemoveAllCounters {
+                // "Remove all +1/+1 counters" — that kind only.
+                Effect::RemoveCounter {
                     what: Selector::This,
+                    kind: CounterType::PlusOnePlusOne,
+                    amount: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
                 },
             ]),
             ..Default::default()

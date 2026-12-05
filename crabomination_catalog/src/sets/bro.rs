@@ -353,8 +353,7 @@ pub fn diabolic_intent() -> CardDefinition {
 
 /// Recommission — {1}{W} Sorcery. Return target artifact or creature card with
 /// mana value 3 or less from your graveyard to the battlefield; if a creature
-/// enters this way it gets an additional +1/+1 counter. (The counter is placed
-/// on whatever returns; it's inert on a noncreature artifact.)
+/// enters this way it enters with an additional +1/+1 counter (CR 614.1c).
 pub fn recommission() -> CardDefinition {
     use crate::card::CounterType;
     use crate::effect::ZoneDest;
@@ -363,6 +362,11 @@ pub fn recommission() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
+            Effect::EntryCounterRider {
+                filter: SelectionRequirement::Creature,
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::Const(1),
+            },
             Effect::Move {
                 what: target_filtered(
                     SelectionRequirement::Creature.or(SelectionRequirement::Artifact)
@@ -373,11 +377,6 @@ pub fn recommission() -> CardDefinition {
                     controller: PlayerRef::You,
                     tapped: false,
                 },
-            },
-            Effect::AddCounter {
-                what: Selector::LastMoved,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(1),
             },
         ]),
         ..Default::default()

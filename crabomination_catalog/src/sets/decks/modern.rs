@@ -60935,13 +60935,17 @@ pub fn flamekin_harbinger() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::Search {
-            who: PlayerRef::You,
-            filter: SelectionRequirement::HasCreatureType(CreatureType::Elemental),
-            to: ZoneDest::Library {
+        // "you may search".
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Search for an Elemental card?".into(),
+            body: Box::new(Effect::Search {
                 who: PlayerRef::You,
-                pos: crate::effect::LibraryPosition::Top,
-            },
+                filter: SelectionRequirement::HasCreatureType(CreatureType::Elemental),
+                to: ZoneDest::Library {
+                    who: PlayerRef::You,
+                    pos: crate::effect::LibraryPosition::Top,
+                },
+            }),
         })],
         ..Default::default()
     }

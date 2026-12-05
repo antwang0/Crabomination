@@ -1288,7 +1288,9 @@ pub fn saradoc_master_of_buckland() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::NotToken).and(R::PowerAtMost(2)),
+                    // "Saradoc or another … with power 2 or less": Saradoc
+                    // itself at any power (ruling 2023-06-16).
+                    filter: R::Creature.and(R::NotToken).and(R::PowerAtMost(2).or(R::IsSource)),
                 },
             ),
             effect: make(1, token("Halfling", 1, 1, vec![Color::White], vec![CreatureType::Halfling])),

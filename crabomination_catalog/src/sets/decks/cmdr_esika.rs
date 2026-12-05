@@ -725,7 +725,11 @@ pub fn jace_vryns_prodigy() -> CardDefinition {
                     name: "Jace, Telepath Unbound".into(),
                     triggered: vec![TriggeredAbility {
                         event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl),
-                        effect: Effect::Mill { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::Const(5) },
+                        // "target opponent mills five cards" — one, not each.
+                        effect: crate::effect::shortcut::on_target_opponent(Effect::Mill {
+                            who: Selector::Player(PlayerRef::Target(0)),
+                            amount: Value::Const(5),
+                        }),
                     }],
                     statics: vec![],
                 },

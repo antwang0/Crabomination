@@ -775,16 +775,20 @@ pub fn combustion_technique() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Instant],
         subtypes: lesson(),
-        effect: Effect::DealDamage {
-            to: target_filtered(SelectionRequirement::Creature),
-            amount: Value::Sum(vec![
-                Value::Const(2),
-                Value::CardsInGraveyardMatching {
-                    who: PlayerRef::You,
-                    filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
-                },
-            ]),
-        },
+        // "If that creature would die this turn, exile it instead."
+        effect: Effect::Seq(vec![
+            Effect::ExileIfWouldDieThisTurn { what: target_filtered(SelectionRequirement::Creature) },
+            Effect::DealDamage {
+                to: Selector::Target(0),
+                amount: Value::Sum(vec![
+                    Value::Const(2),
+                    Value::CardsInGraveyardMatching {
+                        who: PlayerRef::You,
+                        filter: SelectionRequirement::HasSpellSubtype(SpellSubtype::Lesson),
+                    },
+                ]),
+            },
+        ]),
         ..Default::default()
     }
 }
@@ -2828,8 +2832,11 @@ pub fn sokka_lateral_strategist() -> CardDefinition {
         keywords: vec![Keyword::Vigilance],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(
+                // "Sokka and at least one other creature attack" — this combat.
                 Predicate::ValueAtLeast(
-                    Value::CreaturesAttackedWithThisTurn(PlayerRef::You),
+                    Value::CountOf(Box::new(Selector::EachPermanent(
+                        SelectionRequirement::IsAttacking.and(SelectionRequirement::ControlledByYou),
+                    ))),
                     Value::Const(2),
                 ),
             ),

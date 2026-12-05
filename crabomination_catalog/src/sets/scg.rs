@@ -568,7 +568,8 @@ pub fn bladewings_thrall() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::FromYourGraveyard)
+            // "When a Dragon enters" — anyone's Dragon (ruling).
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::FromYourGraveyardAnyPlayer)
                 .with_filter(Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::HasCreatureType(CreatureType::Dragon),

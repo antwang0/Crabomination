@@ -5823,7 +5823,8 @@ pub fn squirming_emergence() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Move {
             what: target_filtered(
-                SelectionRequirement::InGraveyard
+                // "in your graveyard".
+                SelectionRequirement::InYourGraveyard
                     .and(SelectionRequirement::PermanentCard)
                     .and(SelectionRequirement::Nonland)
                     .and(SelectionRequirement::ManaValueAtMostPermanentsInYourGraveyard),

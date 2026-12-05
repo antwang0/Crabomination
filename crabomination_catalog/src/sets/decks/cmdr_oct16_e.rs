@@ -1667,12 +1667,11 @@ pub fn reckless_racer() -> CardDefinition {
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
-            effect: Effect::MayDo {
+            effect: Effect::MayDiscard {
                 description: "Discard a card to draw a card?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-                    Effect::Draw { who: Selector::You, amount: Value::ONE },
-                ])),
+                count: Value::ONE,
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: None,
             },
         }],
         ..creature("Reckless Racer", cost(&[generic(2), r()]), vec![CreatureType::Human, CreatureType::Pilot], 2, 3)
@@ -1981,12 +1980,11 @@ fn on_any_exert(effect: Effect) -> TriggeredAbility {
 }
 
 fn loot() -> Effect {
-    Effect::MayDo {
+    Effect::MayDiscard {
         description: "Discard a card to draw a card?".into(),
-        body: Box::new(Effect::Seq(vec![
-            Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
-            Effect::Draw { who: Selector::You, amount: Value::ONE },
-        ])),
+        count: Value::ONE,
+        then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+        else_: None,
     }
 }
 
