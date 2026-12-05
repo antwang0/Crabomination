@@ -248,6 +248,27 @@ fn root_log() -> bool {
     *ON.get_or_init(|| std::env::var_os("CRAB_MCTS_ROOT").is_some_and(|v| v != "0"))
 }
 
+/// `CRAB_MCTS_ROLLOUT` — read once. Every rollout's end board on stderr
+/// (each arm rollout is preceded by its arm), for reading what a line's
+/// rollouts actually played (x23, 2026-12-04). Diagnostic only: serial
+/// searches give readable output.
+fn rollout_log() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("CRAB_MCTS_ROLLOUT").is_some_and(|v| v != "0"))
+}
+
+/// One rollout's end board, per seat: life, battlefield, graveyard, hand.
+fn rollout_board(g: &GameState) -> String {
+    let mut out = format!("T{} {:?}", g.turn_number, g.step);
+    for (i, p) in g.players.iter().enumerate() {
+        let bf: Vec<&str> = g.battlefield.iter().filter(|c| c.controller == i).map(|c| c.definition.name).collect();
+        let gy: Vec<&str> = p.graveyard.iter().map(|c| c.definition.name).collect();
+        let hand: Vec<&str> = p.hand.iter().map(|c| c.definition.name).collect();
+        out += &format!(" | p{i} {} bf {bf:?} gy {gy:?} hand {hand:?}", p.life);
+    }
+    out
+}
+
 /// The next seed off the pinned search stream, when there is one.
 fn search_draw() -> Option<u64> {
     SEARCH.with(|s| s.borrow_mut().as_mut().map(|r| r.random()))
@@ -713,7 +734,8 @@ impl MctsConfig {
 /// [`MctsConfig::heuristic_rollouts`] (the scored pilot on the profile's
 /// weights plays the rollouts, not the uniform baseline); `-hr` is
 /// [`EvalWeights::hold_removal`] on the pilot's weights and `-ho`
-/// [`MctsConfig::menu_hold_arm`].
+/// [`MctsConfig::menu_hold_arm`]; `-cs<N>` sets
+/// [`MctsConfig::gumbel_c_scale`] in hundredths.
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -732,6 +754,9 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     // 2026-12-01 speed knobs: `smNN` stop margin (hundredths), `mtN` menu
     // threads.
     let (mut stop_margin, mut menu_threads) = (0.0f64, 0usize);
+    // 2026-12-04 x23: `csNN` the Gumbel σ scale in hundredths
+    // ([`MctsConfig::gumbel_c_scale`], default 10).
+    let mut c_scale = MctsConfig::default().gumbel_c_scale;
     for p in parts {
         if p == "crn" {
             crn = true;
@@ -796,6 +821,10 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             stop_margin = n.parse::<f64>().ok()? / 100.0;
         } else if let Some(n) = p.strip_prefix("mt") {
             menu_threads = n.parse().ok()?;
+        } else if let Some(n) = p.strip_prefix("cs")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            c_scale = n as f64 / 100.0;
         } else {
             horizon = p.strip_prefix('h')?.parse().ok()?;
         }
@@ -839,6 +868,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         menu_instant_anchor: instant_anchor,
         stop_margin,
         menu_threads,
+        gumbel_c_scale: c_scale,
         ..MctsConfig::default()
     })
 }
@@ -1545,6 +1575,9 @@ impl MctsBot {
         });
         drop(_t);
         let r = self.reward(&g, seat);
+        if rollout_log() {
+            eprintln!("rollout-end r {r:.3} {}", rollout_board(&g));
+        }
         if self.cfg.win_discount > 0.0 && g.is_game_over() {
             let k = (self.cfg.win_discount * g.turn_number.saturating_sub(start_turn) as f64).min(0.5);
             return if r > 0.5 { (r - k).max(0.5) } else if r < 0.5 { (r + k).min(0.5) } else { r };
@@ -2595,6 +2628,9 @@ impl MctsBot {
                 }
             }
         }
+        if rollout_log() {
+            eprintln!("arm-rollout {arm:?}{}", if hold { " (hold)" } else { "" });
+        }
         Some(self.rollout_holding(g, seat, hold.then_some(state.turn_number)))
     }
 
@@ -3260,6 +3296,9 @@ mod tests {
         assert!((all.win_discount - 0.02).abs() < 1e-9 && all.two_seat_leaf && all.menu_no_noise && all.menu_state_keys);
         assert!(all.menu_declare_fix && all.menu_anchor_material && (all.menu_anchor - 0.10).abs() < 1e-9);
         assert!(fixed.win_discount == 0.0 && !fixed.two_seat_leaf && !fixed.menu_no_noise && !fixed.menu_state_keys);
+        assert!((base.gumbel_c_scale - 0.1).abs() < 1e-9, "the default σ scale");
+        let cs = menu_profile("mcts-net67-menu-mc-df-anm10-cs25").expect("the σ scale (x23)");
+        assert!((cs.gumbel_c_scale - 0.25).abs() < 1e-9 && cs.menu_declare_fix && cs.menu_arms == 8);
         // The builder the client and the lobby play is the profile gated.
         let gated = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr").expect("the adopted bundle");
         let built = material.with_search_fixes();

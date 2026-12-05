@@ -10849,3 +10849,41 @@ better as the no-search pilot's evaluator, but under the client's search it is
 level with fra-champion. More data per round is not the lever for the search
 pilot. The 4-net ensemble (x22 part 1) is still the only leaf that gains under
 search.
+
+## x23: the three Craw Wurm save-the-answer items, and the σ scale (2026-12-04)
+
+`CRAB_MCTS_ROOT=1` root dumps and a new `CRAB_MCTS_ROLLOUT=1` trace (every
+rollout's end board, after its arm) on the client pilot; files in
+`.ladder/x23/`.
+
+**The three plain-card Craw Wurm items are shell artifacts.** The blunder
+shells fill every library with Islands (`blunder::base`), and the search
+redeals the opponent's hidden hand (`determinize: 1` in the default
+weights). The Wurm in hand is shuffled into a library of Islands, so the
+search sees it in about 10 % of rollouts. Counter item, material leaf, 107
+rollouts per arm: after "pass" the opponent ends with no Wurm in 97 and the
+Wurm countered in 10; after "counter the Bears" no Wurm in 90 and the Wurm
+landed in 17. From what the seat may know, countering the Bears is right.
+The Murder and two-drop items hide their Wurm the same way. To be fair
+tests these need a realistic opponent library or a revealed Wurm; the
+real-board items (`real_counter_*`, `real_removal_*`) are the meaningful
+save-the-answer reads.
+
+Also seen on the way:
+- `-ia`'s instant anchor overrides the search on the counter item under the
+  champion leaf ("anchor 1 search 0 pick 1": the search preferred passing,
+  0.031 vs 0.023).
+- **The σ scale.** The menu search's final pick is logit + σ(q̂) with q̂
+  min-max normalized over the arms. One terrible arm (Murder on our own
+  Guard, q 0.017) stretches the range, so the real gap (0.106 vs 0.115)
+  becomes +1.3 against a 1.9-logit prior lean. New profile suffix
+  `-cs<N>` (gumbel_c_scale in hundredths, default 10). Blunder set, 20
+  reps, CRAB_NET = champion: P 65.7/75, `-cs20` 66.6, **`-cs30` 67.7**
+  (gains `attack_then_bolt_for_lethal`, `ping_for_lethal`,
+  `landcycle_the_witness_for_the_splash`; the Murder item now holds on our
+  turn but fires on the attacking Scout on theirs).
+  Ladder gate (`.ladder/x23/run.sh`, seeds 503 / 601, 120 x 12 paired,
+  pre-registered: CANDIDATE iff the four cells pool >= 50.5 and no cell
+  < 48.5): FRA 49.8 / 49.5, SOS 48.5 / 50.3, pooled **49.52 -> NOT a
+  candidate**. The σ scale buys blunder items, not games; default stays 0.1.
+  The flag and the `CRAB_MCTS_ROLLOUT` trace stay for diagnosis.
