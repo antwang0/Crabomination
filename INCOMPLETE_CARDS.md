@@ -553,7 +553,7 @@ Eight read-only agents, 800 cards (~1 real bug per 24). Fixed:
 | Yenna, Redtooth Regent | any player's same-named permanent blocked the target | "another permanent you control" |
 | Expand the Sphere | proliferated per land *available*, before the pick | per land short of two actually put |
 | Erebos, Bleak-Hearted | `LoseLife` at any life | pay 2 life (CR 119.4) |
-| Ardent Elementalist, Alesha (Who Smiles at Death), Mist Dancer | Blitz / Dash / encore the card doesn't print | none (`audit_keyword_drift` now reads `alternative_cost` helpers) |
+| Ardent Elementalist, Alesha (Who Smiles at Death), Mist Dancer, Fledgling Mawcor | Blitz / Dash / encore / unearth the card doesn't print | none (`audit_keyword_drift` now reads `alternative_cost` helpers) |
 | Waxen Shapethief | copy gained Shapeshifter | no exception |
 | Hunter's Talent L3, Barrensteppe Siege (Mardu), Ensign Harry Kim | intervening "if" checked once | CR 603.4: at trigger and on resolution |
 | Tasha, the Witch Queen −3 | cast the priciest paged card | your pick |
