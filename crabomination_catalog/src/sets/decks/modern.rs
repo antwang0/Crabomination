@@ -65615,7 +65615,8 @@ pub fn auspicious_starrix() -> CardDefinition {
             },
             cap: Value::MutateCount,
             life_per_revealed: 0,
-            miss_dest: crate::effect::RevealMissDest::Graveyard,
+            // The other exiled cards stay in exile.
+            miss_dest: crate::effect::RevealMissDest::Exile,
         })],
         ..Default::default()
     }

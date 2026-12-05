@@ -673,17 +673,19 @@ pub fn diviner_of_mist() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
             mill(4),
-            Effect::CastWithoutPayingImmediate {
-                what: Selector::take_priciest(
-                    your_graveyard(instant_or_sorcery().and(R::ManaValueAtMost(4))),
-                    Value::ONE,
-                ),
-                source_zone: Zone::Graveyard,
-                exile_after: true,
-                copy: false,
-                reduce_generic: 0,
-                pay_own_cost: false,
-            },
+            // You pick the spell (not the priciest).
+            crate::effect::shortcut::choose_one_then(
+                your_graveyard(instant_or_sorcery().and(R::ManaValueAtMost(4))),
+                PlayerRef::You,
+                Effect::CastWithoutPayingImmediate {
+                    what: crate::effect::shortcut::chosen_one(),
+                    source_zone: Zone::Graveyard,
+                    exile_after: true,
+                    copy: false,
+                    reduce_generic: 0,
+                    pay_own_cost: false,
+                },
+            ),
         ]))],
         ..creature("Diviner of Mist", cost(&[generic(4), u()]), vec![CreatureType::Dragon], 4, 5)
     }

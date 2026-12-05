@@ -231,6 +231,8 @@ fn jolted_awake_energy_reanimates() {
     let dead = g.add_card_to_graveyard(0, catalog::grizzly_bears()); // MV 2
     let spell = g.add_card_to_hand(0, catalog::jolted_awake());
     g.players[0].mana_pool.add(Color::White, 1);
+    // "You may pay" — yes.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     g.perform_action(GameAction::CastSpell {
         card_id: spell,
         target: Some(crabomination::game::types::Target::Permanent(dead)),

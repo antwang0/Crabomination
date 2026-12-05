@@ -501,3 +501,63 @@ fn starscream_seeker_leader_crowns_the_damaged_player() {
     swing(&mut g, 0, &[(ss, 2)]);
     assert_eq!(g.monarch, Some(2));
 }
+
+// ── Seat ranks 7851-8250 ────────────────────────────────────────────────────
+
+/// Winter Orb (current Oracle): while untapped, at most one land untaps.
+#[test]
+fn winter_orb_lets_one_land_untap() {
+    let mut g = pod(2);
+    let orb = g.add_card_to_battlefield(0, catalog::winter_orb());
+    let lands: Vec<CardId> = (0..3).map(|_| g.add_card_to_battlefield(0, catalog::forest())).collect();
+    for id in &lands {
+        g.battlefield_find_mut(*id).unwrap().tapped = true;
+    }
+    g.do_untap();
+    assert_eq!(lands.iter().filter(|id| !g.battlefield_find(**id).unwrap().tapped).count(), 1);
+    for id in &lands {
+        g.battlefield_find_mut(*id).unwrap().tapped = true;
+    }
+    g.battlefield_find_mut(orb).unwrap().tapped = true;
+    g.do_untap();
+    assert_eq!(lands.iter().filter(|id| !g.battlefield_find(**id).unwrap().tapped).count(), 3, "a tapped Orb is off");
+}
+
+/// Ajani Fells the Godsire II: "then put a vigilance counter on a creature you
+/// control" — no target, so the new Cat qualifies with no other creature.
+#[test]
+fn ajani_fells_the_godsire_counter_can_land_on_the_cat() {
+    let mut g = pod(2);
+    let saga = g.add_card_to_battlefield(0, catalog::ajani_fells_the_godsire());
+    let chapter = catalog::ajani_fells_the_godsire().saga_chapters[1].1.clone();
+    run_as(&mut g, saga, 0, &chapter);
+    let cat = g.battlefield.iter().find(|c| c.is_token && c.controller == 0).expect("Cat").id;
+    assert_eq!(g.battlefield_find(cat).unwrap().keyword_counters.get(&crabomination::card::Keyword::Vigilance), Some(&1));
+}
+
+/// Jolted Awake: "then you may pay {E}" — declining keeps the energy.
+#[test]
+fn jolted_awake_payment_is_optional() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let ja = g.add_card_to_hand(0, catalog::jolted_awake());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    g.perform_action(GameAction::CastSpell { card_id: ja, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].energy, 2, "kept the energy");
+    assert!(g.battlefield_find(bear).is_none());
+}
+
+/// Banon: "pay {1} and discard a card" is one cost — an empty hand draws nothing.
+#[test]
+fn banon_needs_a_card_to_discard() {
+    let mut g = pod(2);
+    let banon = ready(&mut g, 0, catalog::banon_the_returners_leader());
+    g.add_card_to_library(0, catalog::island());
+    g.players[0].mana_pool.add_colorless(1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    swing(&mut g, 0, &[(banon, 1)]);
+    assert_eq!(g.players[0].hand.len(), 0, "no discard, no draw");
+}

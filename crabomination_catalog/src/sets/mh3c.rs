@@ -252,11 +252,17 @@ pub fn ajani_fells_the_godsire() -> CardDefinition {
                         count: Value::ONE,
                         definition: std::sync::Arc::new(cat_warrior()),
                     },
-                    Effect::AddKeywordCounter {
-                        what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                        keyword: Keyword::Vigilance,
-                        amount: Value::ONE,
-                    },
+                    // "Then put a vigilance counter on a creature you control" —
+                    // chosen on resolution, so the new Cat qualifies.
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                        PlayerRef::You,
+                        Effect::AddKeywordCounter {
+                            what: crate::effect::shortcut::chosen_one(),
+                            keyword: Keyword::Vigilance,
+                            amount: Value::ONE,
+                        },
+                    ),
                 ]),
             ),
             (

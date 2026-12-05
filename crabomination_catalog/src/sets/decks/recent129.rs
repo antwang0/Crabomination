@@ -201,7 +201,7 @@ pub fn twisted_fealty() -> CardDefinition {
     let wicked_role = TokenDefinition {
         name: "Wicked".into(),
         card_types: vec![CardType::Enchantment],
-        colors: vec![Color::Black],
+        // Roles are colorless (ruling).
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura, EnchantmentSubtype::Role],
             ..Default::default()
@@ -212,10 +212,8 @@ pub fn twisted_fealty() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::PermanentLeavesBattlefield,
-                EventScope::SelfSource,
-            ),
+            // "Put into a graveyard" — not exile or bounce.
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::SelfSource),
             effect: Effect::LoseLife {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 amount: Value::Const(1),

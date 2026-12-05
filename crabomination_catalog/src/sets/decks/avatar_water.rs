@@ -757,21 +757,26 @@ pub fn crashing_wave() -> CardDefinition {
             optional: false,
         }),
         effect: Effect::Seq(vec![
-            Effect::ApplyToTargets {
-                filter: SelectionRequirement::Creature,
-                max_targets: u8::MAX,
-                min_targets: 0,
-                effect: Box::new(Effect::Tap {
-                    what: Selector::Target(0),
+            // "Tap up to X target creatures".
+            Effect::CapTargetsAtX {
+                body: Box::new(Effect::ApplyToTargets {
+                    filter: SelectionRequirement::Creature,
+                    max_targets: u8::MAX,
+                    min_targets: 0,
+                    effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
                 }),
             },
-            Effect::DistributeCounters {
+            // "Then distribute three stun counters among any number of tapped
+            // creatures your opponents control" — untargeted, after the taps
+            // (ruling: the creatures it just tapped qualify).
+            Effect::DistributeCountersAmong {
+                what: Selector::EachPermanent(
+                    SelectionRequirement::Creature
+                        .and(SelectionRequirement::ControlledByOpponent)
+                        .and(SelectionRequirement::Tapped),
+                ),
                 total: Value::Const(3),
                 counter: CounterType::Stun,
-                filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByOpponent)
-                    .and(SelectionRequirement::Tapped),
-                max_targets: 3,
             },
         ]),
         ..Default::default()

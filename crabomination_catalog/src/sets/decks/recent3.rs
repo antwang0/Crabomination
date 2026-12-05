@@ -316,17 +316,22 @@ pub fn lilianas_caress() -> CardDefinition {
     }
 }
 
-/// Winter Orb — {2} Artifact. Lands don't untap during their controllers'
-/// untap steps. (Reuses the `PreventUntap` static.)
+/// Winter Orb — {2} Artifact. While untapped, players can't untap more than
+/// one land during their untap steps (current Oracle; the Static Orb shape).
 pub fn winter_orb() -> CardDefinition {
     CardDefinition {
         name: "Winter Orb",
         cost: cost(&[generic(2)]),
         card_types: vec![CardType::Artifact],
         static_abilities: vec![StaticAbility {
-            description: "Lands don't untap during their controllers' untap steps.",
-            effect: StaticEffect::PreventUntap {
-                applies_to: Selector::EachPermanent(SelectionRequirement::Land),
+            // Current Oracle: while untapped, at most one land untaps per step.
+            description: "As long as Winter Orb is untapped, players can't untap more than one land during their untap steps.",
+            effect: StaticEffect::WhileCondition {
+                condition: crate::effect::Predicate::EntityMatches {
+                    what: Selector::This,
+                    filter: SelectionRequirement::Untapped,
+                },
+                inner: Box::new(StaticEffect::MaxUntapsPerStep { filter: SelectionRequirement::Land, max: 1 }),
             },
         }],
         ..Default::default()

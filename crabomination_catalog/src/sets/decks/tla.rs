@@ -604,7 +604,12 @@ pub fn cunning_maneuver() -> CardDefinition {
                 toughness: Value::ONE,
                 duration: Duration::EndOfTurn,
             },
-            investigate(1),
+            // "Create a Clue token" — not investigating (ruling).
+            Effect::CreateToken {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(crabomination_base::tokens::clue_token()),
+            },
         ]),
         ..Default::default()
     }
