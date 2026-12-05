@@ -13877,7 +13877,7 @@ pub fn hide_in_plain_sight() -> CardDefinition {
                 rest_bottom_random: true,
                 ..Default::default()
             })),
-            Effect::Cloak { who: PlayerRef::You, amount: Value::Const(2), from_hand: false },
+            Effect::Cloak { who: PlayerRef::You, amount: Value::Const(2), from_hand: false, under_you: false },
         ]),
         ..Default::default()
     }
@@ -55161,11 +55161,9 @@ pub fn karplusan_minotaur() -> CardDefinition {
                 },
             },
             TriggeredAbility {
+                // "any target of an opponent's choice".
                 event: EventSpec::new(EventKind::LostCoinFlip, EventScope::YourControl),
-                effect: Effect::DealDamage {
-                    to: target_any(),
-                    amount: Value::Const(1),
-                },
+                effect: Effect::OpponentChoosesTargetForDamage { amount: Value::ONE },
             },
         ],
         ..Default::default()
@@ -57923,14 +57921,22 @@ pub fn sword_of_sinew_and_steel() -> CardDefinition {
     sword(
         "Sword of Sinew and Steel",
         [Color::Black, Color::Red],
-        Effect::MayDo {
-            description: "Destroy target planeswalker or artifact?".into(),
-            body: Box::new(Effect::Destroy {
-                what: target_filtered(
-                    SelectionRequirement::Planeswalker.or(SelectionRequirement::Artifact),
-                ),
-            }),
-        },
+        // "up to one target planeswalker and up to one target artifact" —
+        // two independent optional slots (an empty one holds its place).
+        Effect::SlotGroups(vec![
+            Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 0,
+                filter: SelectionRequirement::Planeswalker,
+                effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+            },
+            Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 0,
+                filter: SelectionRequirement::Artifact,
+                effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+            },
+        ]),
     )
 }
 

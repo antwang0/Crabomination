@@ -534,8 +534,12 @@ pub fn syrix_carrier_of_the_flame() -> CardDefinition {
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyard).with_filter(
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: phoenix().and(R::OwnedByYou) },
+                // "another Phoenix you CONTROL dies" — a stolen one counts.
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::FromYourGraveyardAnyPlayer).with_filter(
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: phoenix().and(R::ControlledByYou).and(R::OtherThanSource),
+                    },
                 ),
                 effect: Effect::CastWithoutPayingImmediate {
                     what: Selector::This,

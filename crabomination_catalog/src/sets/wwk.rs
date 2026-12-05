@@ -516,14 +516,18 @@ pub fn dread_statuary() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(4)]),
-                effect: Effect::BecomeCreature {
-                    what: Selector::This,
-                    power: Value::Const(4),
-                    toughness: Value::Const(2),
-                    creature_types: vec![CreatureType::Golem],
-                    keywords: vec![],
-                    duration: Duration::EndOfTurn,
-                },
+                effect: Effect::Seq(vec![
+                    Effect::BecomeCreature {
+                        what: Selector::This,
+                        power: Value::Const(4),
+                        toughness: Value::Const(2),
+                        creature_types: vec![CreatureType::Golem],
+                        keywords: vec![],
+                        duration: Duration::EndOfTurn,
+                    },
+                    // "a 4/2 Golem artifact creature" — the artifact type rides the turn.
+                    Effect::AddCardTypeIndefinitely { what: Selector::This, card_type: CardType::Artifact, until_eot: true },
+                ]),
                 ..Default::default()
             },
         ],

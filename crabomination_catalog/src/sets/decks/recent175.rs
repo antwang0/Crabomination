@@ -344,10 +344,11 @@ pub fn coalstoke_gearhulk() -> CardDefinition {
             grant(Keyword::Menace),
             grant(Keyword::Deathtouch),
             grant(Keyword::Haste),
-            Effect::AtNextEndStep {
-                body: Box::new(Effect::Exile {
-                    what: Selector::Target(0),
-                }),
+            // "At the beginning of YOUR next end step" — not an opponent's
+            // when it enters on their turn.
+            Effect::DelayUntil {
+                kind: crate::effect::DelayedTriggerKind::YourNextEndStep,
+                body: Box::new(Effect::Exile { what: Selector::Target(0) }),
             },
         ]))],
         ..Default::default()

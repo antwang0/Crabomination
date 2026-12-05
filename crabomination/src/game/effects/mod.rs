@@ -27920,7 +27920,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::Cloak { who, amount, from_hand } => {
+            Effect::Cloak { who, amount, from_hand, under_you } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 // Expose the cloaked permanents on `Selector::LastMoved` so a
@@ -27938,7 +27938,7 @@ impl GameState {
                     if let Some(c) = zone.iter_mut().find(|c| c.id == top_id) {
                         c.cloaked = true;
                     }
-                    self.manifest_card(top_id, p, ctx, events);
+                    self.manifest_card(top_id, if *under_you { ctx.controller } else { p }, ctx, events);
                     cloaked.push(top_id);
                 }
                 self.scratch.last_moved_cards = cloaked;

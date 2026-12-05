@@ -332,18 +332,22 @@ pub fn donnie_and_april_adorkable_duo() -> CardDefinition {
                     // CR 700.2 — each mode targets a different player: this
                     // mode's slot is the second, so it can't repeat the first's.
                     selector: target_filtered(R::Player.and(R::OtherThanTargetSlot(0))),
-                    body: Box::new(Effect::Move {
-                        what: Selector::Take {
-                            inner: Box::new(Selector::CardsInZone {
-                                who: PlayerRef::Triggerer,
+                    // "Target player returns an … card" — that player picks it.
+                    body: Box::new(Effect::EachPlayerDoes {
+                        who: PlayerRef::Triggerer,
+                        body: Box::new(Effect::MoveChosen {
+                            from: Selector::CardsInZone {
+                                who: PlayerRef::You,
                                 zone: Zone::Graveyard,
                                 filter: R::HasCardType(CardType::Artifact)
                                     .or(R::HasCardType(CardType::Instant))
                                     .or(R::HasCardType(CardType::Sorcery)),
-                            }),
-                            count: Box::new(Value::ONE),
-                        },
-                        to: ZoneDest::Hand(PlayerRef::Triggerer),
+                            },
+                            filter: None,
+                            count: Value::ONE,
+                            up_to: false,
+                            to: ZoneDest::Hand(PlayerRef::You),
+                        }),
                     }),
                 },
             ],

@@ -146,7 +146,8 @@ pub fn faiths_fetters() -> CardDefinition {
         },
         effect: Effect::Attach {
             what: Selector::This,
-            to: crate::effect::shortcut::target_any(),
+            // "Enchant permanent" — any permanent, never a player.
+            to: target_filtered(SelectionRequirement::Permanent),
         },
         triggered_abilities: vec![etb(Effect::GainLife {
             who: Selector::You,

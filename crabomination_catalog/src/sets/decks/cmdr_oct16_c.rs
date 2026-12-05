@@ -886,11 +886,15 @@ pub fn galion_elvenkings_butler() -> CardDefinition {
     let mine = || Box::new(Selector::This);
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
-        triggered_abilities: vec![on_attack(Effect::SetBasePT {
-            what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
-            power: Value::PowerOf(mine()),
-            toughness: Value::ToughnessOf(mine()),
-            duration: Duration::EndOfTurn,
+        // "choose up to one other target creature you control".
+        triggered_abilities: vec![on_attack(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::SetBasePT {
+                what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::OtherThanSource)),
+                power: Value::PowerOf(mine()),
+                toughness: Value::ToughnessOf(mine()),
+                duration: Duration::EndOfTurn,
+            }),
         })],
         ..creature("Galion, Elvenking's Butler", cost(&[generic(2), g(), g()]), vec![CreatureType::Elf, CreatureType::Advisor], 4, 4)
     }

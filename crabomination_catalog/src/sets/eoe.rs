@@ -4489,7 +4489,7 @@ pub fn desculpting_blast() -> CardDefinition {
             creature_types: vec![CreatureType::Drone],
             ..Default::default()
         },
-        keywords: vec![Keyword::Flying],
+        keywords: vec![Keyword::Flying, Keyword::CanBlockOnlyFlying],
         ..Default::default()
     };
     CardDefinition {

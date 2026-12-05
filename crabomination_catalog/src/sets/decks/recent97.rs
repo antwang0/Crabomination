@@ -26,12 +26,12 @@ pub fn kappa_tech_wrecker() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Ninjutsu(cost(&[generic(1), g()]))],
+        // CR 614.1c — "enters with a deathtouch counter" is a replacement, not a trigger.
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Enters with a deathtouch counter on it.",
+            effect: crate::effect::StaticEffect::SelfEntersWithKeywordCounter { keyword: Keyword::Deathtouch, if_cast_from_hand: false },
+        }],
         triggered_abilities: vec![
-            etb(Effect::AddKeywordCounter {
-                what: Selector::This,
-                keyword: Keyword::Deathtouch,
-                amount: Value::Const(1),
-            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::MayDo {
@@ -79,17 +79,20 @@ pub fn biting_palm_ninja() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Ninjutsu(cost(&[generic(2), b()]))],
+        // CR 614.1c — "enters with a menace counter" is a replacement, not a trigger.
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Enters with a menace counter on it.",
+            effect: crate::effect::StaticEffect::SelfEntersWithKeywordCounter { keyword: Keyword::Menace, if_cast_from_hand: false },
+        }],
         triggered_abilities: vec![
-            etb(Effect::AddKeywordCounter {
-                what: Selector::This,
-                keyword: Keyword::Menace,
-                amount: Value::Const(1),
-            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::MayDo {
                     description: "Remove a menace counter to strip a card from their hand?".into(),
-                    body: Box::new(Effect::Seq(vec![
+                    // "When you do" — no counter, no exile.
+                    body: Box::new(Effect::If {
+                        cond: Predicate::SourceHasKeywordCounter(Keyword::Menace),
+                        then: Box::new(Effect::Seq(vec![
                         Effect::RemoveKeywordCounter {
                             what: Selector::This,
                             keyword: Keyword::Menace,
@@ -103,6 +106,8 @@ pub fn biting_palm_ninja() -> CardDefinition {
                             face_down: false,
                         },
                     ])),
+                        else_: Box::new(Effect::Noop),
+                    }),
                 },
             },
         ],
@@ -523,7 +528,7 @@ pub fn gloomshrieker() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         dies_to_exile: true,
         triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(R::InYourGraveyard),
+            what: target_filtered(R::PermanentCard.and(R::InYourGraveyard)),
             to: ZoneDest::Hand(PlayerRef::You),
         })],
         ..Default::default()

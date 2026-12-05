@@ -746,6 +746,8 @@ pub fn kiora_master_of_the_depths() -> CardDefinition {
                     rest_to_graveyard: true,
                     pick_filter: Some(R::Creature.or(R::Land)),
                     take: Some(Value::Const(2)),
+                    // "a creature card and/or a land card" — at most one of each.
+                    one_each: vec![R::Creature, R::Land],
                     optional: true,
     ..Default::default()
 })),

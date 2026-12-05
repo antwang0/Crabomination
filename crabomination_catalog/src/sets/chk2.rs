@@ -1807,10 +1807,13 @@ pub fn kusari_gama() -> CardDefinition {
                 ..Default::default()
             }],
             triggered_abilities: vec![TriggeredAbility {
+                // "deals damage to a BLOCKING creature" — not the attacker
+                // it blocks (slot 0 is the damaged creature).
                 event: EventSpec::new(
                     EventKind::DealsCombatDamageToCreature,
                     EventScope::SelfSource,
-                ),
+                )
+                .with_filter(Predicate::EntityMatches { what: Selector::Target(0), filter: R::IsBlocking }),
                 // CR 506.2 — "defending player" via the *blocker that was
                 // damaged*, which this trigger binds as slot 0 and whose
                 // controller is that player by definition. `DefendingPlayer`

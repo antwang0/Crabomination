@@ -893,7 +893,12 @@ pub fn kytheon_hero_of_akros() -> CardDefinition {
             // Gideon during its controller's next turn if able.
             loyalty(
                 2,
-                Effect::LureTargetToSourceNextTurn { what: target_filtered(R::Creature.and(R::ControlledByOpponent)) },
+                Effect::OptionalTargets {
+                    min: 0,
+                    body: Box::new(Effect::LureTargetToSourceNextTurn {
+                        what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                    }),
+                },
             ),
             loyalty(
                 1,

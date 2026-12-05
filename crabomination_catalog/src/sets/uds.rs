@@ -199,7 +199,7 @@ pub fn thorn_elemental() -> CardDefinition {
 /// Taunting Elf — {G} 0/1 that every able blocker must block.
 pub fn taunting_elf() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::MustBeBlocked],
+        keywords: vec![Keyword::AllMustBlock],
         ..creature("Taunting Elf", cost(&[g()]), vec![CreatureType::Elf], 0, 1)
     }
 }
@@ -703,6 +703,8 @@ pub fn extruder() -> CardDefinition {
         keywords: vec![Keyword::Echo(cost(&[generic(4)]))],
         activated_abilities: vec![ActivatedAbility {
             sac_other_filter: Some((R::Artifact, 1)),
+            // Ruling: Extruder may sacrifice itself to pay.
+            sac_other_may_be_source: true,
             effect: Effect::AddCounter {
                 what: target_filtered(R::Creature),
                 kind: CounterType::PlusOnePlusOne,

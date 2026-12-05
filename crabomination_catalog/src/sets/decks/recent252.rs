@@ -591,6 +591,7 @@ pub fn cryptic_coat() -> CardDefinition {
                 who: PlayerRef::You,
                 amount: Value::ONE,
                 from_hand: false,
+                under_you: false,
             },
             Effect::Attach {
                 what: Selector::This,

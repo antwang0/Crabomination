@@ -277,6 +277,8 @@ pub fn carth_the_lion() -> CardDefinition {
         who: PlayerRef::You,
         count: Value::Const(7),
         pick_filter: Some(R::Planeswalker),
+        // "You may reveal a planeswalker card".
+        optional: true,
     ..Default::default()
 }));
     CardDefinition {

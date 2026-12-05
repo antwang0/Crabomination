@@ -78,9 +78,10 @@ pub fn domri_rade() -> CardDefinition {
                         slot: 0,
                         filter: R::Creature.and(R::ControlledByYou),
                     },
+                    // "fights another target creature".
                     defender: Selector::TargetFiltered {
                         slot: 1,
-                        filter: R::Creature,
+                        filter: R::Creature.and(R::OtherThanTargetSlot(0)),
                     },
                 },
                 ..Default::default()

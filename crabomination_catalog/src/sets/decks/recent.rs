@@ -6946,11 +6946,14 @@ pub fn betor_kin_to_all() -> CardDefinition {
         power: 5,
         toughness: 7,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — "if creatures you control have total toughness 10 or
+        // greater" gates the trigger itself, and is checked again on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::TurnStep::End),
                 EventScope::ActivePlayer,
-            ),
+            )
+            .with_filter(Predicate::ValueAtLeast(Value::TotalToughnessControlled, Value::Const(10))),
             effect: Effect::Seq(vec![
                 Effect::If {
                     cond: Predicate::ValueAtLeast(
@@ -6989,7 +6992,7 @@ pub fn betor_kin_to_all() -> CardDefinition {
                     else_: Box::new(Effect::Noop),
                 },
             ]),
-        }],
+        })],
         ..Default::default()
     }
 }
@@ -8753,17 +8756,15 @@ pub fn goblin_boarders() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::PlayerAttackedThisTurn {
-                who: PlayerRef::You,
+        // Raid — CR 614.1c: "enters with a +1/+1 counter" is a replacement.
+        enters_with_counters: Some((
+            CounterType::PlusOnePlusOne,
+            Value::IfPred {
+                pred: Box::new(Predicate::PlayerAttackedThisTurn { who: PlayerRef::You }),
+                then: Box::new(Value::ONE),
+                else_: Box::new(Value::ZERO),
             },
-            then: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(1),
-            }),
-            else_: Box::new(Effect::Noop),
-        })],
+        )),
         ..Default::default()
     }
 }

@@ -453,6 +453,7 @@ pub fn unexplained_absence() -> CardDefinition {
                         who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
                         amount: Value::ONE,
                         from_hand: false,
+                        under_you: false,
                     },
                     Effect::Exile { what: Selector::Target(0) },
                 ])),
@@ -480,7 +481,7 @@ pub fn veiled_ascension() -> CardDefinition {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::ActivePlayer),
                 effect: Effect::MayDo {
                     description: "Cloak the top card of your library?".into(),
-                    body: Box::new(Effect::Cloak { who: PlayerRef::You, amount: Value::ONE, from_hand: false }),
+                    body: Box::new(Effect::Cloak { who: PlayerRef::You, amount: Value::ONE, from_hand: false, under_you: false }),
                 },
             },
         ],

@@ -1000,7 +1000,7 @@ pub fn frenzied_gorespawn() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayerAttacks),
                 effect: Effect::GrantKeyword {
-                    what: Selector::EachPermanent(R::IsAttackingAnOpponent),
+                    what: Selector::EachPermanent(R::IsAttackingOpponentPlayer),
                     keyword: Keyword::Menace,
                     duration: Duration::EndOfTurn,
                 },

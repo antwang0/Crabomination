@@ -100,7 +100,7 @@ pub fn angel_of_salvation() -> CardDefinition {
 
 /// Artistic Refusal — convoke; counter a spell and/or loot two.
 pub fn artistic_refusal() -> CardDefinition {
-    spell(
+    CardDefinition { keywords: vec![crate::card::Keyword::Convoke], ..spell(
         "Artistic Refusal",
         cost(&[generic(4), u(), u()]),
         CardType::Instant,
@@ -113,7 +113,7 @@ pub fn artistic_refusal() -> CardDefinition {
             max: 2,
             allow_repeats: false,
         },
-    )
+    ) }
 }
 
 /// Cut Short — convoke; destroy a tapped creature or a planeswalker activated

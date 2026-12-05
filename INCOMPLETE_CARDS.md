@@ -541,6 +541,56 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 10251-11050 (2026-12-05, `modern_decks` forty-third)
+
+Eight read-only agents, 800 cards (~1 real bug per 17), plus an owner-vs-controller census over
+`FromYourGraveyard` triggers. Tests in `modern::rulings_pass_b` (the 10251+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Taunting Elf | one blocker enough (`MustBeBlocked`) | every able blocker (`AllMustBlock`) |
+| Gloomshrieker | any card from your graveyard | a permanent card |
+| Faith's Fetters | creature / player (`target_any`) | enchant permanent |
+| Sword of Sinew and Steel | one planeswalker *or* artifact | up to one of each (two slots) |
+| Kusari-Gama | fired when the equipped creature blocked | only damage to a blocking creature |
+| Karplusan Minotaur | lost flip: you picked the target | an opponent picks |
+| Etrata, Deadly Fugitive | the damaged opponent got the cloak | you do (`Cloak.under_you`) |
+| Biting-Palm Ninja | exiled with no menace counter; counter by ETB trigger | "when you do"; CR 614.1c (also `may_cost` reads keyword counters) |
+| Kappa Tech-Wrecker, Goblin Boarders | counter by ETB trigger | CR 614.1c replacement |
+| Artistic Refusal | no convoke | convoke |
+| Blade of Shared Souls | copy kept after the Blade moved | while attached (CR 611.2c) |
+| Gev, Scaled Scorch | only cast creature spells | any creature entering |
+| Nether Traitor | your creatures dying | creatures you own (owner's graveyard) |
+| Syrix, Carrier of the Flame | Phoenixes you own | Phoenixes you control |
+| Glen Elendra Guardian | the spell's owner drew | its controller |
+| Whirlwind Technique | you looted | target player |
+| Coalstoke Gearhulk | the next end step (anyone's) | your next end step |
+| Domri Rade −2 | a creature could fight itself | another target creature |
+| Gideon, Battle-Forged +2, Galion | mandatory target | up to one |
+| Carth the Lion, Devourer of Destiny | forced pick | may |
+| Kiora, Master of the Depths −2 | two creatures or two lands | a creature and/or a land |
+| Clive's Hideaway | couldn't play a hidden land | play |
+| Academy Wall | declined loot let it trigger again | triggers once each turn |
+| Blaster Hulk | eight {E} always paid | may pay |
+| Jerren, Betor | resolution-only / no 13-life recheck | intervening if (CR 603.4) |
+| Jadzia Dax | +1/+1 counters only | every counter |
+| Dread Statuary | a Golem creature | Golem artifact creature |
+| Desculpting Blast | Drone blocked anything | blocks only flyers |
+| Frenzied Gorespawn | creatures attacking planeswalkers too | attacking a player (ruling) |
+| Fall of the Thran, Donnie & April | first cards in zone order | the player picks |
+
+OPEN (filed, not built):
+- Confusion in the Ranks — the engine picks the exchange partner (highest MV, printed types); needs a targeted
+  choice by the entering permanent's controller over computed types.
+- Autumn's Veil — blue/black-only uncounterability and creature-only blue/black targeting need new variants.
+- Fork — the copy isn't red (no colour-override on spell copies).
+- Fairgrounds Trumpeter — the tally counts counters placed by each creature's controller on creatures only.
+- Devouring Greed — the Spirit sacrifice is at resolution, not an additional cost.
+- Auto-picks: Breath of Fury (new host), Harold and Bob (Forest), Assimilation Assessor, Aerith Rescue Mission mode
+  2 (stun on slot 0), Desperate Gambit (highest-power source).
+- Cube-frozen exact fixes: Thopter Foundry (`sac_other_may_be_source`), Killian's Confidence (`.once_per_batch()`),
+  Prized Amalgam (`FromYourGraveyardAnyPlayer` + `OwnedByYou`).
+
 ## Rulings pass over pod seat ranks 8651-10250 (2026-12-05, `modern_decks` forty-second)
 
 Sixteen read-only agents, 1,600 cards (~1 real bug per 22), plus six class censuses. Tests in
