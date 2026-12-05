@@ -684,25 +684,27 @@ pub fn summon_good_king_mog_xii() -> CardDefinition {
     let copy_a_token = || Effect::OnEachSpellCastThisTurn {
         body: Box::new(Effect::If {
             cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Noncreature },
-            then: Box::new(Effect::CreateTokenCopyOf {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                source: Selector::Take {
-                    inner: Box::new(yours(R::IsToken.and(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga).negate()))),
-                    count: Box::new(Value::ONE),
+            // "a copy of a non-Saga token you control" — your pick.
+            then: Box::new(crate::effect::shortcut::choose_one_then(
+                yours(R::IsToken.and(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga).negate())),
+                PlayerRef::You,
+                Effect::CreateTokenCopyOf {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    source: crate::effect::shortcut::chosen_one(),
+                    extra_creature_types: vec![],
+                    extra_card_types: vec![],
+                    override_pt: None,
+                    override_colors: None,
+                    enters_tapped: false,
+                    non_legendary: false,
+                    legendary: false,
+                    extra_keywords: vec![],
+                    no_mana_cost: false,
+                    enters_with_counters: None,
+                    remove_keywords: vec![],
                 },
-                extra_creature_types: vec![],
-                extra_card_types: vec![],
-                override_pt: None,
-                override_colors: None,
-                enters_tapped: false,
-                non_legendary: false,
-                legendary: false,
-                extra_keywords: vec![],
-                no_mana_cost: false,
-                enters_with_counters: None,
-                remove_keywords: vec![],
-            }),
+            )),
             else_: Box::new(Effect::Noop),
         }),
     };

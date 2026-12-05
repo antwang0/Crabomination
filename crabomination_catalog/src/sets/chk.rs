@@ -5756,7 +5756,8 @@ pub fn ethereal_haze() -> CardDefinition {
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
         subtypes: arcane(),
-        effect: Effect::PreventAllCombatDamageThisTurn,
+        // "all damage that would be dealt by creatures" — not combat only.
+        effect: Effect::PreventAllDamageByMatchingThisTurn { filter: SelectionRequirement::Creature },
         ..Default::default()
     }
 }

@@ -2207,3 +2207,72 @@ fn chevill_hears_only_opponents_bounties() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].life, life + 3, "one trigger, for the opponent's bounty");
 }
+
+// ── Rulings pass over pod seat ranks 4651-5050 (2026-12-05) ────────────────
+
+/// Saffi Eriksdotter: "When target creature is put into *your* graveyard this
+/// turn, return that card" — an opponent's creature stays dead.
+#[test]
+fn saffi_returns_only_a_card_put_into_your_graveyard() {
+    for (owner, back) in [(0, true), (1, false)] {
+        let mut g = main_phase();
+        let saffi = g.add_card_to_battlefield(0, catalog::saffi_eriksdotter());
+        let bear = g.add_card_to_battlefield(owner, catalog::grizzly_bears());
+        activate(&mut g, saffi, 0, Some(Target::Permanent(bear))).expect("sacrifice Saffi");
+        drain_stack(&mut g);
+        let ev = g
+            .resolve_effect(&Effect::Destroy { what: crabomination::effect::Selector::Target(0) }, &crabomination::game::effects::EffectContext {
+                targets: vec![Target::Permanent(bear)],
+                ..crabomination::game::effects::EffectContext::for_ability(bear, 1, None)
+            })
+            .expect("destroy");
+        g.dispatch_triggers_for_events(&ev);
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(bear).is_some(), back, "owner {owner}");
+    }
+}
+
+/// Ethereal Haze: "Prevent all damage that would be dealt by creatures this
+/// turn" — a creature's ability damage too, not only combat damage.
+#[test]
+fn ethereal_haze_prevents_a_creatures_ping() {
+    let mut g = main_phase();
+    let haze = g.add_card_to_hand(1, catalog::ethereal_haze());
+    let pyro = g.add_card_to_battlefield(0, catalog::prodigal_pyromancer());
+    g.clear_sickness(pyro);
+    let eff = catalog::ethereal_haze().effect;
+    let _ = haze;
+    g.resolve_effect(&eff, &crabomination::game::effects::EffectContext::for_ability(haze, 1, None)).expect("haze");
+    let life = g.players[1].life;
+    activate(&mut g, pyro, 0, Some(Target::Player(1))).expect("ping");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life);
+}
+
+/// Vraska, Golgari Queen's emblem: "Whenever a creature you control deals
+/// combat damage to a player, that player loses the game" — the damaged
+/// player, not one its controller picks (it was a bare `Target(0)`).
+#[test]
+fn vraska_emblem_names_the_damaged_player() {
+    let mut g = crabomination::game::multi_player_game(3);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let emblem_fx = catalog::vraska_golgari_queen().loyalty_abilities[2].effect.clone();
+    let v = g.add_card_to_battlefield(0, catalog::vraska_golgari_queen());
+    resolve_trigger(&mut g, v, &emblem_fx);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+        attacker: bear,
+        target: crabomination::game::types::AttackTarget::Player(2),
+    }]))
+    .expect("attack");
+    g.step = TurnStep::CombatDamage;
+    let ev = g.resolve_combat().expect("damage");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert!(!g.players[2].is_alive(), "the damaged player loses");
+    assert!(g.players[1].is_alive() && g.players[0].is_alive());
+}

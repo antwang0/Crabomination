@@ -3901,7 +3901,8 @@ pub fn interplanar_beacon() -> CardDefinition {
                 effect: Effect::AddMana {
                     who: PlayerRef::You,
                     pool: ManaPayload::Restricted(
-                        Box::new(ManaPayload::AnyColors(Value::Const(2))),
+                        // "two mana of different colors"
+                        Box::new(ManaPayload::DifferentColors(Value::Const(2))),
                         crate::mana::SpendRestriction::PlaneswalkerSpellsOnly,
                     ),
                 },

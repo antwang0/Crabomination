@@ -69,12 +69,20 @@ pub fn saffi_eriksdotter() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::WhenTargetDiesThisTurn {
-                body: Box::new(Effect::Move {
-                    what: Selector::TriggerSource,
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::OwnerOfMoved,
-                        tapped: false,
+                // "When target creature is put into *your* graveyard this turn".
+                body: Box::new(Effect::If {
+                    cond: Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: SelectionRequirement::InYourGraveyard,
                     },
+                    then: Box::new(Effect::Move {
+                        what: Selector::TriggerSource,
+                        to: ZoneDest::Battlefield {
+                            controller: PlayerRef::OwnerOfMoved,
+                            tapped: false,
+                        },
+                    }),
+                    else_: Box::new(Effect::Noop),
                 }),
                 slot: 0,
                 filter: Some(SelectionRequirement::Creature),
