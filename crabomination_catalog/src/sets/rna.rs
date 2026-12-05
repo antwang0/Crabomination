@@ -2970,12 +2970,13 @@ pub fn kayas_wrath() -> CardDefinition {
         name: "Kaya's Wrath",
         cost: cost(&[w(), w(), b(), b()]),
         card_types: vec![CardType::Sorcery],
+        // Ruling: an indestructible creature isn't "destroyed this way".
         effect: Effect::Seq(vec![
+            Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::count(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
+                amount: Value::CreaturesDestroyedThisResolutionControlledBy(PlayerRef::You),
             },
-            Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
         ]),
         ..Default::default()
     }

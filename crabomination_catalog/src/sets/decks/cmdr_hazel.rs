@@ -182,8 +182,12 @@ pub fn gourmands_talent() -> CardDefinition {
     let first_gain = |level: u8, effect: Effect| TriggeredAbility {
         event: EventSpec {
             once_per_turn: true,
-            ..EventSpec::new(EventKind::LifeGained, EventScope::YourControl)
-                .with_filter(Predicate::SourceClassLevelAtLeast(level))
+            // "for the first time each turn": a level gained after an
+            // earlier gain this turn doesn't fire on the second.
+            ..EventSpec::new(EventKind::LifeGained, EventScope::YourControl).with_filter(Predicate::All(vec![
+                Predicate::SourceClassLevelAtLeast(level),
+                Predicate::FirstLifeGainThisTurn { who: PlayerRef::You },
+            ]))
         },
         effect,
     };

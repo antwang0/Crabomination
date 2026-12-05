@@ -82,12 +82,16 @@ pub fn gutless_plunderer() -> CardDefinition {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
-            then: Box::new(Effect::LookTopKeepOneRestToGraveyard {
+            // "You may put one of those cards back on top … the rest into your
+            // graveyard": your pick, and none is allowed.
+            then: Box::new(Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+                who: PlayerRef::You,
                 count: Value::Const(3),
-                who: Some(PlayerRef::You),
-                exile_rest: false,
-                rest_bottom_random: false,
-            }),
+                rest_to_graveyard: true,
+                keep_on_top: true,
+                optional: true,
+                ..Default::default()
+            }))),
             else_: Box::new(Effect::Noop),
         }))],
         ..Default::default()
