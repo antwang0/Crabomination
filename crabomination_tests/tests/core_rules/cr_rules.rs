@@ -7544,8 +7544,8 @@ fn cr_509_1b_menace_rejects_a_lone_blocker() {
 #[test]
 fn cr_702_2e_deathtouch_counter_is_lethal_in_combat() {
     let mut g = two_player_game();
-    let kappa = g.add_card_to_battlefield(0, catalog::kappa_tech_wrecker());
-    g.fire_self_etb_triggers(kappa, 0);
+    // The counter arrives with the entry (CR 614.1c), through the real funnel.
+    let kappa = g.move_card_to_battlefield_for_test(0, catalog::kappa_tech_wrecker());
     drain_stack(&mut g);
     let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // 2/2
     g.clear_sickness(kappa);
@@ -13802,13 +13802,13 @@ fn cr_603_12_reflexive_that_player_is_the_damaged_seat() {
         let mut g = crabomination::game::multi_player_game(3);
         g.active_player_idx = 0;
         g.priority.player_with_priority = 0;
-        let a = g.add_card_to_battlefield(0, attacker());
+        // The keyword counter its reflexive cost removes arrives with the
+        // entry (CR 614.1c), through the real funnel.
+        let a = g.move_card_to_battlefield_for_test(0, attacker());
         if let Some(e) = extra {
             g.add_card_to_battlefield(0, e());
         }
         g.clear_sickness(a);
-        // Kappa's ETB deathtouch counter is what its reflexive cost removes.
-        g.fire_self_etb_triggers(a, 0);
         drain_stack(&mut g);
         g.priority.player_with_priority = 0;
         let rings = [g.add_card_to_battlefield(1, catalog::sol_ring()), g.add_card_to_battlefield(2, catalog::sol_ring())];

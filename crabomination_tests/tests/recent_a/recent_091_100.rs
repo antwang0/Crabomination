@@ -1038,9 +1038,12 @@ mod recent97 {
     #[test]
     fn kappa_enters_with_deathtouch_counter() {
         let mut g = two_player_game();
-        let kappa = g.add_card_to_battlefield(0, catalog::kappa_tech_wrecker());
-        g.fire_self_etb_triggers(kappa, 0);
-        drain_stack(&mut g);
+        // CR 614.1c — the counter comes with a real entry (cast), not a trigger.
+        let kappa = g.add_card_to_hand(0, catalog::kappa_tech_wrecker());
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+        g.players[0].mana_pool.add_colorless(1);
+        crabomination::game::cast(&mut g, kappa);
         assert!(
             g.computed_permanent(kappa).unwrap().keywords().contains(&Keyword::Deathtouch),
             "deathtouch counter grants the keyword"
@@ -1052,9 +1055,12 @@ mod recent97 {
     fn kappa_combat_exiles_artifact() {
         let mut g = two_player_game();
         let art = g.add_card_to_battlefield(1, catalog::bonesplitter());
-        let kappa = g.add_card_to_battlefield(0, catalog::kappa_tech_wrecker());
-        g.fire_self_etb_triggers(kappa, 0);
-        drain_stack(&mut g);
+        // CR 614.1c — the counter comes with a real entry (cast), not a trigger.
+        let kappa = g.add_card_to_hand(0, catalog::kappa_tech_wrecker());
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+        g.players[0].mana_pool.add_colorless(1);
+        crabomination::game::cast(&mut g, kappa);
         g.clear_sickness(kappa);
         g.active_player_idx = 0;
         g.priority.player_with_priority = 0;
@@ -1106,9 +1112,12 @@ mod recent97 {
     #[test]
     fn biting_palm_enters_with_menace_counter() {
         let mut g = two_player_game();
-        let ninja = g.add_card_to_battlefield(0, catalog::biting_palm_ninja());
-        g.fire_self_etb_triggers(ninja, 0);
-        drain_stack(&mut g);
+        // CR 614.1c — the counter comes with a real entry (cast), not a trigger.
+        let ninja = g.add_card_to_hand(0, catalog::biting_palm_ninja());
+        g.step = TurnStep::PreCombatMain;
+        g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
+        g.players[0].mana_pool.add_colorless(2);
+        crabomination::game::cast(&mut g, ninja);
         assert!(
             g.computed_permanent(ninja).unwrap().keywords().contains(&Keyword::Menace),
             "menace counter grants the keyword"

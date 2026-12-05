@@ -839,8 +839,8 @@ fn etrata_grants_flip_up_and_cloaks_on_damage() {
     advance_to(&mut g, TurnStep::CombatDamage);
     drain_stack(&mut g);
     assert!(
-        g.battlefield.iter().any(|c| c.controller == 1 && c.face_down),
-        "the top of their library is cloaked"
+        g.battlefield.iter().any(|c| c.controller == 0 && c.owner == 1 && c.face_down),
+        "the top of their library is cloaked — under Etrata's controller"
     );
 }
 

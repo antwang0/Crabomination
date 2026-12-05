@@ -48,7 +48,7 @@ fn uds_keyword_bodies_carry_their_keywords() {
         (catalog::elvish_lookout, Keyword::Shroud),
         (catalog::hulking_ogre, Keyword::CantBlock),
         (catalog::metathran_soldier, Keyword::Unblockable),
-        (catalog::taunting_elf, Keyword::MustBeBlocked),
+        (catalog::taunting_elf, Keyword::AllMustBlock),
         (catalog::thorn_elemental, Keyword::AssignsDamageAsThoughUnblocked),
         (catalog::voice_of_duty, Keyword::Protection(Color::Green)),
         (catalog::voice_of_reason, Keyword::Protection(Color::Blue)),

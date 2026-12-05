@@ -11566,7 +11566,16 @@ mod recent8 {
         let id = g.add_card_to_hand(0, catalog::whirlwind_technique());
         g.players[0].mana_pool.add(Color::Blue, 2);
         g.players[0].mana_pool.add_colorless(4);
-        cast_at(&mut g, id, Target::Permanent(victim));
+        // Slot 0 is the looting player, the airbend targets follow.
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: Some(Target::Player(0)),
+            additional_targets: vec![Target::Permanent(victim)],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        drain_stack(&mut g);
         assert!(g.exile.iter().any(|c| c.id == victim), "airbent a creature");
     }
 

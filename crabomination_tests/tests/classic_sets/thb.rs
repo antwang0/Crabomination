@@ -546,6 +546,8 @@ fn aphemia_end_step_zombie() {
     g.priority.player_with_priority = 0;
     g.add_card_to_battlefield(0, catalog::aphemia_the_cacophony());
     let ench = g.add_card_to_graveyard(0, catalog::shark_typhoon());
+    // "you may exile" — accept.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     g.fire_step_triggers(TurnStep::End);
     drain_stack(&mut g);
     assert!(g.exile.iter().any(|c| c.id == ench), "enchantment exiled");
