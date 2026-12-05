@@ -3181,6 +3181,30 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-05 (Commander run, `modern_decks` thirty-eighth) — guardrail; card classes, two rulings bands
+
+Engine: `EventSpec::per_counter` (one `bool` read per pushed trigger candidate, then an `extend` only for a
+`CounterAdded` hit); `names_creatures_with_abilities` (only inside a `CantBeBlockedBy` arm whose filter already
+matched); `snow_pays_unreachable_pips` (exile casts under Draugr's duration only); `ExileReturnNextEndStep`'s
+counter read at return (two `If` nodes in a delayed body). `release`, 4-core Xeon:
+
+```
+--bench          at 6161151fc (base), c2772b172 and e7b97d159 (tip): decisions 193,642 / 27.64 / 605.1 / 0 stalls —
+                 byte-identical; determinism ok; thread_determinism ok (3 vs 1); 233,193 dec/s at the tip (box noise)
+pools            --bench --decks cube|sos|sealed --games 200 --seed 30710 at base and tip: 747,536 / 463,898 / 1,066,392
+                 — identical (no pool card changed)
+pods             --pod-random x 2..8 x 1,000: 30760 (base) 7,000 games, 0 panics, 0 stalls, 3 draws; 30780 (c2772b172)
+                 7,000, 0 panics, 7 undecided (5 draws, 2 board caps: an X=195 Springleaf Parade off mana tokens; a
+                 Rabble Rousing token board); 30790 x 500 with CRAB_POD_CONCEDE=20: 3,500, 0 panics, 1 draw;
+                 30800 (tip e7b97d159) 7,000, 0 panics, 0 stalls, 3 undecided (1 draw, 2 board caps); turns/game 19.1 / 28.8 /
+                 39.2 / 49.5 / 59.4 / 70.3 / 80.6 at 2..8 seats. Next seed 30810
+audit sweep      overflow + debug-assertions, CRAB_ANSWER_LOG=strict, pod_sweep.py 30770 4 2 (every deck once, 3,188
+                 games): 0 aborts, 1 undecided (a Themberchaud draw)
+suite            30,152 / 0 / 14 at e20eda467 (strict, --no-fail-fast, precon pod test excluded), 1,134 s;
+                 SUITE_FINAL
+clippy           CLIPPY_FINAL
+```
+
 ### 2026-12-04 (Commander run, `modern_decks` thirty-seventh) — guardrail; the thirty-sixth's residue
 
 Engine: `extra_cost_for_spell_targets` (the target tax over every target); `YouAttack` `event_amount` for
