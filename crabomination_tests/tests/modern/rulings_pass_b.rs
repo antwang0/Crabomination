@@ -361,3 +361,34 @@ fn plargg_declined_card_goes_to_the_bottom() {
     assert!(g.exile.iter().all(|c| c.id != bolt), "not left in exile");
     assert!(g.players[0].library.iter().any(|c| c.id == bolt), "bottomed");
 }
+
+/// Mardu Siegebreaker: "for each opponent, create a tapped token that's a copy
+/// of the exiled card attacking that opponent" — at 3 seats, one token at each.
+#[test]
+fn mardu_siegebreaker_copies_attack_each_opponent() {
+    let mut g = pod(3);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let sb = g.add_card_to_hand(0, catalog::mardu_siegebreaker());
+    for c in [Color::Red, Color::White, Color::Black] {
+        g.players[0].mana_pool.add(c, 1);
+    }
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell { card_id: sb, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == bear), "the ETB exiled the Bears");
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: sb, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    let token_targets: Vec<AttackTarget> = g
+        .attacking
+        .iter()
+        .filter(|a| g.battlefield_find(a.attacker).is_some_and(|c| c.is_token))
+        .map(|a| a.target)
+        .collect();
+    assert_eq!(token_targets.len(), 2);
+    assert!(token_targets.contains(&AttackTarget::Player(1)) && token_targets.contains(&AttackTarget::Player(2)));
+}

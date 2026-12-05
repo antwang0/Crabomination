@@ -73,26 +73,30 @@ pub fn mardu_siegebreaker() -> CardDefinition {
                     return_to: ExileReturnZone::Battlefield,
                 }),
             }),
-            on_attack(Effect::Seq(vec![
-                Effect::CreateTokenCopyOf {
-                    who: PlayerRef::You,
-                    count: Value::OpponentCount,
-                    source: Selector::CardExiledWithSource,
-                    enters_tapped: true,
-                    extra_creature_types: Vec::new(),
-                    extra_card_types: Vec::new(),
-                    override_pt: None,
-                    override_colors: None,
-                    non_legendary: false,
-                    legendary: false,
-                    extra_keywords: Vec::new(),
-                    no_mana_cost: false,
-                    enters_with_counters: None,
-                    remove_keywords: vec![],
-                },
-                Effect::JoinCombatAttacking { what: Selector::LastCreatedTokens },
-                Effect::SacrificeLastCreatedTokensAtNextEndStep,
-            ])),
+            // "For each opponent, create a tapped token that's a copy of the
+            // exiled card attacking that opponent" — one per seat, not all at one.
+            on_attack(Effect::ForEachOpponent {
+                body: Box::new(Effect::Seq(vec![
+                    Effect::CreateTokenCopyOf {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        source: Selector::CardExiledWithSource,
+                        enters_tapped: true,
+                        extra_creature_types: Vec::new(),
+                        extra_card_types: Vec::new(),
+                        override_pt: None,
+                        override_colors: None,
+                        non_legendary: false,
+                        legendary: false,
+                        extra_keywords: Vec::new(),
+                        no_mana_cost: false,
+                        enters_with_counters: None,
+                        remove_keywords: vec![],
+                    },
+                    Effect::JoinCombatAttackingPlayer { what: Selector::LastCreatedTokens, defender: PlayerRef::Triggerer },
+                    Effect::SacrificeLastCreatedTokensAtNextEndStep,
+                ])),
+            }),
         ],
         ..Default::default()
     }
