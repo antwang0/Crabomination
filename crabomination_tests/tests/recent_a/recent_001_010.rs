@@ -10075,6 +10075,25 @@ mod recent5 {
         drain_stack(&mut g);
         let tutored = g.battlefield_find(target).expect("tutored creature on battlefield");
         assert_eq!(tutored.counter_count(CounterType::PlusOnePlusOne), 1, "entered with a +1/+1 counter");
+        // Residual fixed 2026-12-05: only the searched card gets the counter,
+        // not another creature that entered this turn.
+        let mut g = two_player_game();
+        let bears: Vec<_> = (0..2).map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears())).collect();
+        for b in &bears {
+            g.battlefield_find_mut(*b).unwrap().entered_turn = Some(g.turn_number);
+        }
+        let target = g.add_card_to_library(0, catalog::hypnotic_specter());
+        let id = g.add_card_to_hand(0, catalog::neoform());
+        g.players[0].mana_pool.add(Color::Green, 1);
+        g.players[0].mana_pool.add(Color::Blue, 1);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(target))]));
+        g.perform_action(GameAction::CastSpell {
+            card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+        }).expect("cast Neoform");
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(target).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+        let survivor = bears.iter().find_map(|b| g.battlefield_find(*b)).expect("one Bears stays");
+        assert_eq!(survivor.counter_count(CounterType::PlusOnePlusOne), 0);
     }
 
     /// Eldritch Evolution tutors a creature with MV up to sacrificed+2 and exiles
