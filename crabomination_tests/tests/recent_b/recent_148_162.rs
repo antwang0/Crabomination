@@ -1409,10 +1409,9 @@ mod recent160 {
         }
         let gy = g.players[0].graveyard.len();
         let plunderer = g.add_card_to_battlefield(0, catalog::gutless_plunderer());
-        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::ScryOrder {
-            kept_top: vec![],
-            bottom: vec![],
-        }]));
+        // "You may put one of those cards back on top" — a card pick now.
+        let top = g.players[0].library[0].id;
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![top])]));
         g.fire_self_etb_triggers(plunderer, 0);
         drain_stack(&mut g);
         assert_eq!(g.players[0].graveyard.len(), gy + 2, "kept one, milled the other two");
