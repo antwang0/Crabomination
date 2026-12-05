@@ -984,6 +984,8 @@ mod recent289 {
         let crew = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.clear_sickness(crew);
         g.perform_action(GameAction::Crew { vehicle: home, crew_creatures: vec![crew] }).expect("crew");
+        // "you may put it onto the battlefield tapped" — accept.
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
         attack_with(&mut g, home);
         let forest = g.battlefield.iter().find(|c| c.definition.name == "Forest").expect("land deployed");
         assert!(forest.tapped, "the deployed land enters tapped");

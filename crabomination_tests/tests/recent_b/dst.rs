@@ -1311,9 +1311,11 @@ fn panoptic_mirror_recasts_the_imprinted_spell_for_free() {
         g.exile.iter().any(|c| c.id == bolt && c.exiled_with == Some(mirror)),
         "the Bolt is imprinted",
     );
-    // Two yes/no asks: the printed "you may copy", then the free cast itself.
+    // The printed "you may copy", which imprinted card (a choice once several
+    // are), then the free cast itself.
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
         crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Cards(vec![bolt]),
         crabomination::decision::DecisionAnswer::Bool(true),
     ]));
     g.step = TurnStep::Untap;

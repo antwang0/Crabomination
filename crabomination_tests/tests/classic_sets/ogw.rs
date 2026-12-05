@@ -928,6 +928,8 @@ fn matter_reshaper_dies_puts_cheap_permanent() {
     // Top card is a 2-MV creature → onto battlefield.
     let bear = g.add_card_to_library(0, catalog::grizzly_bears());
     let id = g.add_card_to_battlefield(0, catalog::matter_reshaper());
+    // "You may put that card onto the battlefield" — accept.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     g.battlefield_find_mut(id).unwrap().damage = 99;
     g.check_state_based_actions();
     drain_stack(&mut g);
