@@ -376,7 +376,8 @@ pub fn dwarven_recruiter() -> CardDefinition {
             who: PlayerRef::You,
             filter: R::HasCreatureType(CreatureType::Dwarf),
             to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
-            count: Value::Const(4),
+            // "any number of Dwarf cards" — no cap.
+            count: Value::LibrarySizeOf(PlayerRef::You),
         })],
         ..creature("Dwarven Recruiter", cost(&[generic(2), r()]), vec![CreatureType::Dwarf], 2, 2)
     }
