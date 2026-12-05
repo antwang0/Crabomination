@@ -4185,7 +4185,7 @@ pub fn yenna_redtooth_regent() -> CardDefinition {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     source: target_filtered(
-                        R::Enchantment.and(R::ControlledByYou).and(R::Not(Box::new(R::SharesNameWithAnotherPermanent))),
+                        R::Enchantment.and(R::ControlledByYou).and(R::Not(Box::new(R::SharesNameWithAnotherPermanentYouControl))),
                     ),
                     extra_creature_types: vec![],
                     extra_card_types: vec![],

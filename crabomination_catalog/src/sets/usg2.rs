@@ -2559,13 +2559,24 @@ pub fn catastrophe() -> CardDefinition {
     )
 }
 
-/// Gilded Drake — {1}{U} 3/3 flier you trade away on arrival.
+/// Gilded Drake — {1}{U} 3/3 flier you trade away on arrival: "up to one"
+/// target, and sacrificed when no exchange is made.
 pub fn gilded_drake() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::ExchangeControl {
-            a: Selector::This,
-            b: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+        triggered_abilities: vec![etb(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::Seq(vec![
+                Effect::ExchangeControl {
+                    a: Selector::This,
+                    b: target_filtered(R::Creature.and(R::ControlledByOpponent)),
+                },
+                Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::This, filter: R::ControlledByYou },
+                    then: Box::new(Effect::SacrificePermanent { what: Selector::This }),
+                    else_: Box::new(Effect::Noop),
+                },
+            ])),
         })],
         ..creature("Gilded Drake", cost(&[generic(1), u()]), vec![CreatureType::Drake], 3, 3)
     }

@@ -13,7 +13,7 @@ use crate::card::{
     EventSpec, Keyword, LandType, LevelBand, SelectionRequirement as R, Selector, StaticAbility, StaticEffect,
     Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{encore, etb, mentor, on_attack, target_filtered};
+use crate::effect::shortcut::{etb, mentor, on_attack, target_filtered};
 use crate::effect::{Effect, PlayerRef, Predicate, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{cost, g, generic, u, Color, ManaCost};
@@ -324,8 +324,7 @@ pub fn kumena_tyrant_of_orazca() -> CardDefinition {
     }
 }
 
-/// Mist Dancer — flying; other Merfolk you control get +1/+0 and flying;
-/// encore {5}{U}{U}.
+/// Mist Dancer — flying; other Merfolk you control get +1/+0 and flying.
 pub fn mist_dancer() -> CardDefinition {
     let others = || Selector::EachPermanent(R::Creature.and(is_merfolk()).and(R::ControlledByYou).and(R::OtherThanSource));
     CardDefinition {
@@ -340,7 +339,6 @@ pub fn mist_dancer() -> CardDefinition {
                 effect: StaticEffect::GrantKeyword { applies_to: others(), keyword: Keyword::Flying },
             },
         ],
-        activated_abilities: vec![encore(cost(&[generic(5), u(), u()]))],
         ..merfolk("Mist Dancer", cost(&[generic(4), u()]), vec![CreatureType::Merfolk, CreatureType::Wizard], 3, 3)
     }
 }

@@ -495,6 +495,20 @@ fn gilded_drake_swaps_itself_for_a_creature() {
     assert_eq!(g.battlefield_find(theirs).unwrap().controller, 0);
 }
 
+/// Rulings pass (Oracle: "up to one target … If you don't or can't make an
+/// exchange, sacrifice this creature"): with no creature to take, the Drake
+/// is sacrificed rather than kept as a 3/3 flier for two.
+#[test]
+fn gilded_drake_is_sacrificed_without_an_exchange() {
+    let mut g = two_player_game();
+    let drake = g.add_card_to_hand(0, catalog::gilded_drake());
+    mana(&mut g, 0);
+    cast(&mut g, drake, None);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(drake).is_none(), "sacrificed");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == drake));
+}
+
 /// Endoskeleton's boost lasts exactly as long as it stays tapped (CR 611.2c).
 #[test]
 fn endoskeleton_boost_ends_when_it_untaps() {

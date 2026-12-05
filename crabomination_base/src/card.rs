@@ -4282,6 +4282,9 @@ pub enum SelectionRequirement {
     /// Another permanent on the battlefield shares this permanent's name
     /// (Winnow). Never matches when the object is the only copy out.
     SharesNameWithAnotherPermanent,
+    /// [`Self::SharesNameWithAnotherPermanent`] among the evaluating player's
+    /// permanents only (Yenna's "another permanent you control").
+    SharesNameWithAnotherPermanentYouControl,
     /// Has the same name as the ability's source (Callidus Assassin's "other
     /// target creature with the same name as this creature"). The source-less
     /// card walker reads it as false.

@@ -887,18 +887,23 @@ pub fn tasha_the_witch_queen() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -3,
                 // The cast's own "may" (`Decision::OptionalTrigger`, CastFree).
-                effect: Effect::CastWithoutPayingImmediate {
-                    what: Selector::best_of(Selector::CardsInZone {
+                // "a spell from among" them: the controller's pick.
+                effect: crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone {
                         who: PlayerRef::EachPlayer,
                         zone: crate::card::Zone::Exile,
                         filter: R::WithCounter(CounterType::Page).and(R::Land.negate()),
-                    }),
-                    source_zone: crate::card::Zone::Exile,
-                    exile_after: false,
-                    copy: false,
-                    reduce_generic: 0,
-                    pay_own_cost: false,
-                },
+                    },
+                    PlayerRef::You,
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::chosen_one(),
+                        source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    },
+                ),
                 ..Default::default()
             },
         ],

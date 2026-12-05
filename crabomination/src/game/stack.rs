@@ -287,6 +287,13 @@ impl GameState {
                 let ctx = crate::game::effects::EffectContext::for_trigger(source, controller, None, 0);
                 self.resolve_selector(what, &ctx).is_empty()
             }
+            // A resolution-time pick (`choose_one_then`) over nothing.
+            Effect::ChooseOneAmong { what, other, .. } | Effect::ChooseSomeAmong { what, other, .. }
+                if matches!(**other, Effect::Noop) && !m.requires_target() =>
+            {
+                let ctx = crate::game::effects::EffectContext::for_trigger(source, controller, None, 0);
+                self.resolve_selector(what, &ctx).is_empty()
+            }
             // `Player::tap_timing`: a plain tap or untap of one target
             // creature (Divining Duelist's first two modes).
             Effect::Tap { what } if tap_timing && targeted(what) => {

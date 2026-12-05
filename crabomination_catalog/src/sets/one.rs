@@ -7264,29 +7264,15 @@ pub fn contagious_vorrac() -> CardDefinition {
 }
 
 /// Expand the Sphere — {3}{G} Sorcery. Dig 6 for up to two lands onto the
-/// battlefield tapped; proliferate once per land short of two.
+/// battlefield tapped; then proliferate once per land short of two actually
+/// put ("this way" — declining a land still proliferates for it).
 pub fn expand_the_sphere() -> CardDefinition {
     CardDefinition {
         name: "Expand the Sphere",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::Repeat {
-                count: Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::Min(
-                        Box::new(Value::Const(2)),
-                        Box::new(Value::CountMatching {
-                            sel: Box::new(Selector::TopOfLibrary {
-                                who: PlayerRef::You,
-                                count: Value::Const(6),
-                            }),
-                            filter: SelectionRequirement::Land,
-                        }),
-                    )),
-                ))),
-                body: Box::new(Effect::Proliferate),
-            },
+            Effect::ClearLastMoved,
             Effect::LookTopPutMatchingOntoBattlefield {
                 count: Value::Const(6),
                 filter: SelectionRequirement::Land,
@@ -7294,6 +7280,13 @@ pub fn expand_the_sphere() -> CardDefinition {
                 max: Some(2),
                 tapped: true,
                 exile_rest: false, rest_to_graveyard: false, mandatory: false,
+            },
+            Effect::Repeat {
+                count: Value::NonNeg(Box::new(Value::Diff(
+                    Box::new(Value::Const(2)),
+                    Box::new(Value::CountOf(Box::new(Selector::LastMoved))),
+                ))),
+                body: Box::new(Effect::Proliferate),
             },
         ]),
         ..Default::default()

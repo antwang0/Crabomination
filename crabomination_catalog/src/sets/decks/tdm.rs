@@ -1293,21 +1293,19 @@ pub fn barrensteppe_siege() -> CardDefinition {
             },
             EnterMode {
                 label: "Mardu",
-                triggered_abilities: vec![TriggeredAbility {
-                    event: end_step(),
-                    effect: Effect::If {
-                        cond: Predicate::CreaturesDiedThisTurnAtLeast {
-                            who: PlayerRef::You,
-                            at_least: Value::ONE,
-                        },
-                        then: Box::new(Effect::Sacrifice {
-                            who: Selector::Player(PlayerRef::EachOpponent),
-                            count: Value::ONE,
-                            filter: R::Creature,
-                        }),
-                        else_: Box::new(Effect::Noop),
+                // CR 603.4 — an intervening "if": checked as it triggers
+                // and again on resolution.
+                triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
+                    event: end_step().with_filter(Predicate::CreaturesDiedThisTurnAtLeast {
+                        who: PlayerRef::You,
+                        at_least: Value::ONE,
+                    }),
+                    effect: Effect::Sacrifice {
+                        who: Selector::Player(PlayerRef::EachOpponent),
+                        count: Value::ONE,
+                        filter: R::Creature,
                     },
-                }],
+                })],
                 ..Default::default()
             },
         ]),
