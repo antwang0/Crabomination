@@ -6998,14 +6998,18 @@ impl GameState {
                     }
                     // CR 506.5: attacking alone = card is in attacking AND
                     // there is exactly one declared attacker.
+                    // One that has since left the battlefield still counts
+                    // (`left_while_attacking`): a death trigger looks back
+                    // (CR 603.10a; Thijarian Witness).
                     R::IsAttackingAlone => {
-                        self.attacking.len() == 1
-                            && self.attacking.iter().any(|a| a.attacker == card.id)
+                        self.attacking.len() + self.left_while_attacking.len() == 1
+                            && self.is_or_was_attacking(card.id)
                     }
                     // CR 506.5: blocking alone = card is in block_map keys
                     // AND there is exactly one declared blocker.
                     R::IsBlockingAlone => {
-                        self.block_map.len() == 1 && self.block_map.contains_key(&card.id)
+                        self.block_map.len() + self.left_while_blocking.len() == 1
+                            && (self.block_map.contains_key(&card.id) || self.left_while_blocking.contains(&card.id))
                     }
                     R::IsSpellOnStack => self.stack.iter().any(|si| matches!(si, StackItem::Spell { card: c, .. } if c.id == card.id)),
                     // CR 115 — a stack spell that targets the chooser or a
@@ -8712,12 +8716,21 @@ impl GameState {
             // CR 603.10 — a blocker that just left reads as blocking (Death
             // Tyrant's "a blocking creature an opponent controls dies").
             R::IsBlocking => self.left_while_blocking.contains(&card.id),
+            // CR 506.5 / 603.10a — "if it was attacking or blocking alone"
+            // (Thijarian Witness) reads the declared combat, departed included.
+            R::IsAttackingAlone => {
+                self.attacking.len() + self.left_while_attacking.len() == 1
+                    && self.left_while_attacking.contains(&card.id)
+            }
+            R::IsBlockingAlone => {
+                self.block_map.len() + self.left_while_blocking.len() == 1
+                    && self.left_while_blocking.contains(&card.id)
+            }
             // Battlefield-state predicates can't be evaluated for library cards.
             // Zevlor's "when you next cast" gate reads the cast card here.
             R::SpellTargetsOnlyOneOpponentOrTheirs => self.spell_targets_only_one_opponent_or_theirs(card.id, controller),
             R::Tapped | R::Untapped | R::Unattached | R::AttachedToYou
             | R::IsUnblocked | R::IsBlocked | R::InCombatWithSource
-            | R::IsAttackingAlone | R::IsBlockingAlone
             | R::FaceDown | R::HasAbilityOnStack | R::HasTriggeredAbilityOnStack
             | R::IsSpellOnStack | R::SpellNotCastFromHand | R::SpellNoManaSpent
             | R::SpellTargetsControllerOrControlled

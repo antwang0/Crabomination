@@ -561,3 +561,19 @@ fn banon_needs_a_card_to_discard() {
     swing(&mut g, 0, &[(banon, 1)]);
     assert_eq!(g.players[0].hand.len(), 0, "no discard, no draw");
 }
+
+/// Thijarian Witness: "whenever another creature dies, if it was attacking …
+/// alone" — combat is read back to the declaration (CR 506.5, 603.10a); the
+/// dying attacker left `attacking` before the filter ran, so it never fired.
+#[test]
+fn thijarian_witness_hears_a_lone_attacker_die() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(1, catalog::thijarian_witness());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    destroy(&mut g, bear);
+    assert!(g.exile.iter().any(|c| c.id == bear), "the Witness exiled the lone attacker");
+}
