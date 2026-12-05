@@ -281,16 +281,27 @@ pub fn scavengers_talent() -> CardDefinition {
                     description: "Sacrifice three other nonland permanents".into(),
                     filter: R::ControlledByYou.and(R::Land.negate()),
                     count: Value::Const(3),
-                    then: Box::new(Effect::Seq(vec![
-                        Effect::SpellEntersWithCounters { what: Selector::Target(0), kind: CounterType::Finality, amount: Value::ONE },
-                        Effect::Move {
-                            what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::You,
-                                tapped: false,
-                            },
+                    // "Return a creature card" — chosen on resolution, so one
+                    // of the sacrificed creatures may come back (2024-07-26).
+                    then: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Creature,
                         },
-                    ])),
+                        PlayerRef::You,
+                        Effect::Seq(vec![
+                            Effect::SpellEntersWithCounters {
+                                what: crate::effect::shortcut::chosen_one(),
+                                kind: CounterType::Finality,
+                                amount: Value::ONE,
+                            },
+                            Effect::Move {
+                                what: crate::effect::shortcut::chosen_one(),
+                                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                            },
+                        ]),
+                    )),
                     else_: None,
                 },
             },

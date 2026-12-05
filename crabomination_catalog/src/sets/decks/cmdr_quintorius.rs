@@ -523,7 +523,8 @@ pub fn mistveil_plains() -> CardDefinition {
 /// player has one or fewer cards in hand.
 pub fn naktamun_lorespinner() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — the "if" is rechecked on resolution (ruling).
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::ActivePlayer).with_filter(
                 Predicate::Any(vec![
                     Predicate::ValueAtLeast(Value::OpponentsWithHandSizeAtMost(1), Value::ONE),
@@ -531,7 +532,7 @@ pub fn naktamun_lorespinner() -> CardDefinition {
                 ]),
             ),
             effect: Effect::AddCounterCapped { what: Selector::This, kind: CounterType::Prepared, amount: Value::ONE, cap: Value::ONE },
-        }],
+        })],
         prepare_spell: Some(Arc::new(crate::sets::lea::wheel_of_fortune())),
         ..creature("Naktamun Lorespinner", cost(&[generic(2), r()]), vec![CreatureType::Jackal, CreatureType::Wizard], 3, 3)
     }

@@ -619,7 +619,7 @@ pub fn ascendant_evincar() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Other black creatures get +1/+1.",
-                effect: anthem(R::Creature.and(R::HasColor(Color::Black)), 1, 1, true),
+                effect: anthem(R::Creature.and(R::HasColor(Color::Black)).and(R::OtherThanSource), 1, 1, true),
             },
             StaticAbility {
                 description: "Nonblack creatures get -1/-1.",

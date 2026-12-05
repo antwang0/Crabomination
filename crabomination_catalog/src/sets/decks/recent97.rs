@@ -364,7 +364,8 @@ pub fn blade_of_the_oni() -> CardDefinition {
             keywords: vec![Keyword::Menace],
             set_base_pt: Some((5, 5)),
             add_creature_types: vec![CreatureType::Demon],
-            set_colors: Some(vec![Color::Black]),
+            // "a black Demon in addition to its other colors and types".
+            add_colors: vec![Color::Black],
             ..Default::default()
         }),
         ..Default::default()

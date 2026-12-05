@@ -374,15 +374,15 @@ pub fn jennifer_walters() -> CardDefinition {
     let she_hulk = CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Trample],
         static_abilities: vec![lock()],
-        triggered_abilities: vec![TriggeredAbility {
+        // "Do this only once each turn" — a declined offer doesn't spend it.
+        triggered_abilities: vec![crate::effect::shortcut::once_each_turn_on_take(TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature })
-                .once_per_turn(),
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
             effect: Effect::MayDo {
                 description: "Have The Sensational She-Hulk deal that much damage to any target?".into(),
                 body: Box::new(Effect::DealDamage { to: target_filtered(R::any_target()), amount: Value::TriggerEventAmount }),
             },
-        }],
+        })],
         color_indicator: vec![Color::Green, Color::White],
         ..legend("The Sensational She-Hulk", cost(&[generic(3), g(), w(), w()]), vec![CreatureType::Gamma, CreatureType::Hero], 6, 6)
     };
@@ -496,7 +496,8 @@ pub fn linvala_shield_of_sea_gate() -> CardDefinition {
     let team = |k: Keyword| Effect::GrantKeyword { what: yours(R::Creature), keyword: k, duration: Duration::EndOfTurn };
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — the "if" is rechecked on resolution (ruling).
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl)
                 .with_filter(Predicate::ValueAtLeast(Value::PartyCount, Value::Const(4))),
             effect: Effect::Seq(vec![
@@ -508,7 +509,7 @@ pub fn linvala_shield_of_sea_gate() -> CardDefinition {
                 lock(Keyword::CantBlock),
                 lock(Keyword::CantActivateAbilities),
             ]),
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             sac_cost: true,
             effect: Effect::ChooseMode(vec![team(Keyword::Hexproof), team(Keyword::Indestructible)]),

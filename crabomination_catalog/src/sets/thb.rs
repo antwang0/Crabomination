@@ -5901,24 +5901,30 @@ pub fn nightmare_shepherd() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Exile it to make a 1/1 Nightmare copy?".into(),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::CreateTokenCopyOf {
-                        extra_keywords: vec![],
-                        who: PlayerRef::You,
-                        count: Value::ONE,
-                        source: Selector::TriggerSource,
-                        extra_creature_types: vec![CreatureType::Nightmare],
-                        extra_card_types: vec![],
-                        override_pt: Some((1, 1)),
-                        override_colors: None,
-                        enters_tapped: false,
-                        non_legendary: false,
-                        legendary: false,
-                        no_mana_cost: false,
-                        enters_with_counters: None,
-                        remove_keywords: vec![],
-                    },
-                    Effect::Exile {
-                        what: Selector::TriggerSource,
+                    // "If you do" — the copy only once the card is in exile.
+                    Effect::Exile { what: Selector::TriggerSource },
+                    Effect::If {
+                        cond: Predicate::EntityMatches {
+                            what: Selector::TriggerSource,
+                            filter: SelectionRequirement::InExile,
+                        },
+                        then: Box::new(Effect::CreateTokenCopyOf {
+                            extra_keywords: vec![],
+                            who: PlayerRef::You,
+                            count: Value::ONE,
+                            source: Selector::TriggerSource,
+                            extra_creature_types: vec![CreatureType::Nightmare],
+                            extra_card_types: vec![],
+                            override_pt: Some((1, 1)),
+                            override_colors: None,
+                            enters_tapped: false,
+                            non_legendary: false,
+                            legendary: false,
+                            no_mana_cost: false,
+                            enters_with_counters: None,
+                            remove_keywords: vec![],
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
             },

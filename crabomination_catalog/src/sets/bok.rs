@@ -1236,6 +1236,8 @@ pub fn lifespinner() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Spirit), 3)),
+            // "Sacrifice three Spirits" — Lifespinner is one.
+            sac_other_may_be_source: true,
             effect: Effect::Search {
                 who: PlayerRef::You,
                 filter: R::HasSupertype(crate::card::Supertype::Legendary)

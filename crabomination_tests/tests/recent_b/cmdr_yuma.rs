@@ -312,7 +312,8 @@ fn yuma_trades_a_land_for_a_card() {
     assert_eq!(g.players[0].hand.len(), h + 1);
 }
 
-/// Cactus Preserve becomes an X/X reach Plant, X your commander's mana value.
+/// Cactus Preserve becomes an X/X *green* reach Plant, X your commander's mana
+/// value.
 #[test]
 fn cactus_preserve_animates() {
     let mut g = pod(2);
@@ -323,6 +324,7 @@ fn cactus_preserve_animates() {
     let c = g.computed_permanent(cp).unwrap();
     assert_eq!((c.power, c.toughness), (8, 8));
     assert!(c.keywords().contains(&Keyword::Reach));
+    assert!(c.colors.contains(crabomination::mana::Color::Green), "green");
 }
 
 /// Shefet Dunes sacrifices a Desert (itself) for +1/+1 on your creatures.

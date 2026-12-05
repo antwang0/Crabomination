@@ -155,7 +155,8 @@ fn myojin_of_blooming_dawn_spends_its_counter_on_spirits() {
     ready(&mut g, 0, catalog::plains());
     let myojin = g.add_card_to_hand(0, catalog::myojin_of_blooming_dawn());
     cast(&mut g, myojin, &[]).expect("myojin");
-    assert_eq!(g.battlefield_find(myojin).unwrap().counter_count(CounterType::Indestructible), 1);
+    // CR 122.1b — an indestructible keyword counter, placed as it enters.
+    assert_eq!(g.battlefield_find(myojin).unwrap().keyword_counters.get(&crabomination::card::Keyword::Indestructible), Some(&1));
     activate(&mut g, myojin, 0, None).expect("remove the counter");
     assert_eq!(tokens_named(&g, "Spirit"), 3, "Myojin and two Plains");
 }

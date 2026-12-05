@@ -60218,8 +60218,8 @@ pub fn thieving_sprite() -> CardDefinition {
 }
 
 /// Quickling — {1}{U} Faerie Rogue 2/2. Flash, flying; ETB: sacrifice it
-/// unless you return another creature you control to hand (auto-picks the
-/// bounce when one exists).
+/// unless you return another creature you control to hand (you pick which; the
+/// bounce is always taken when one exists).
 pub fn quickling() -> CardDefinition {
     CardDefinition {
         name: "Quickling",
@@ -60240,15 +60240,16 @@ pub fn quickling() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),
                 )),
-                then: Box::new(Effect::Move {
-                    what: Selector::Take {
-                        inner: Box::new(Selector::EachPermanent(
-                            SelectionRequirement::Creature
-                                .and(SelectionRequirement::ControlledByYou)
-                                .and(SelectionRequirement::OtherThanSource),
-                        )),
-                        count: Box::new(Value::ONE),
-                    },
+                // You pick which creature (the Glint Hawk shape).
+                then: Box::new(Effect::MoveChosen {
+                    from: Selector::EachPermanent(
+                        SelectionRequirement::Creature
+                            .and(SelectionRequirement::ControlledByYou)
+                            .and(SelectionRequirement::OtherThanSource),
+                    ),
+                    filter: None,
+                    count: Value::ONE,
+                    up_to: false,
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 }),
                 else_: Box::new(Effect::SacrificeSource),
