@@ -535,7 +535,7 @@ pub fn guardian_sunmare() -> CardDefinition {
                 .with_filter(Predicate::SourceSaddled),
             effect: Effect::Search {
                 who: PlayerRef::You,
-                filter: R::Nonland.and(R::ManaValueAtMost(3)),
+                filter: R::Nonland.and(R::PermanentCard).and(R::ManaValueAtMost(3)),
                 to: ZoneDest::Battlefield {
                     controller: PlayerRef::You,
                     tapped: false,

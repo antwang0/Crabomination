@@ -683,7 +683,7 @@ pub fn ardent_elementalist() -> CardDefinition {
 }
 
 /// Goldhound — {R} 1/1 Artifact Creature — Dog. {T}, Sacrifice: Add one mana of
-/// any color. Blitz {R}.
+/// any color. First strike, menace.
 pub fn goldhound() -> CardDefinition {
     use crate::card::ActivatedAbility;
     CardDefinition {
@@ -709,7 +709,6 @@ pub fn goldhound() -> CardDefinition {
             sac_cost: true,
             ..Default::default()
         }],
-        alternative_cost: Some(crate::effect::shortcut::blitz(cost(&[r()]))),
         ..Default::default()
     }
 }
@@ -36422,7 +36421,7 @@ pub fn master_splicer() -> CardDefinition {
                 toughness: 3,
                 card_types: vec![CardType::Artifact, CardType::Creature],
                 subtypes: Subtypes {
-                    creature_types: vec![CreatureType::Golem],
+                    creature_types: vec![CreatureType::Phyrexian, CreatureType::Golem],
                     ..Default::default()
                 },
                 ..Default::default()

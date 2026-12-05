@@ -541,6 +541,30 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 4651-5050 (2026-12-05, `modern_decks` thirty-ninth)
+
+Four read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern::rulings_pass` where behavioural):
+
+| Card | Was | Printed |
+|---|---|---|
+| Vraska, Golgari Queen (−9 emblem) | a bare `Target(0)` — its controller picked the loser | "that player loses the game" (`PlayerDamaged` + `YourCreatureCombatDamagedOpponent`) |
+| Saffi Eriksdotter | returned an opponent's creature to its owner | "put into *your* graveyard" |
+| Ethereal Haze | combat damage only | "all damage … dealt by creatures" |
+| Guardian Sunmare | could fetch an instant or sorcery onto the battlefield | "nonland permanent card" |
+| Curtains' Call | up to two targets | "two target creatures" |
+| Interplanar Beacon | two mana of one colour allowed | "two mana of different colors" |
+| Goldhound | had blitz {R} | no blitz |
+| Master Splicer | Golem token wasn't a Phyrexian | "Phyrexian Golem" |
+| Summon: Good King Mog XII | copied the first token in zone order | "a non-Saga token you control" (your pick) |
+| Black Cat, Cunning Thief | the rest bottomed in looked-at order | "in a random order" (`theft.rs`) |
+
+Residue (🟡): **Satoru, the Infiltrator** — "or no mana was spent to cast them" missing (a free cast never draws).
+**Transmute Artifact** — the sacrifice is a cast cost (ruling: an effect). **Muxus** — "all" Goblins is a pick of
+any number; the rest isn't shuffled. **Snort** — an opponent who opts in with an empty hand takes no damage.
+**Shrieking Drake** — the bounce is targeted (printed a resolution choice). **Orvar** — copies the priciest of several
+targeted permanents (ruling: your choice). Cube-frozen: **Eldrazi Confluence** (mode 3 bounces instead of a tapped
+flicker), **Search for Azcanta** (the transform and the Azcanta pick aren't "may").
+
 ## Rulings pass over pod seat ranks 4251-4650 (2026-12-05, `modern_decks` thirty-ninth)
 
 Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::rulings_pass`):
@@ -561,7 +585,7 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::
 Residue (🟡): **Ghostly Dancers** — mode 1 still takes the first enchantment card (the mode picker can't see that a
 `choose_one_then` mode is empty, so the rewrite picked the dead mode). **Lair of the Hydra** — X can be 0. **Skyknight
 Squire** — no Knight type at 3+ counters. **Dominus of Fealty** — can't target your own permanent (the untap/haste
-use). **Black Cat** — the rest is bottomed in looked-at order. **Sorin, Lord of Innistrad** −6 — each target's
+use). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
 destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). **Reach the Horizon** —
 no distinct-names check. **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
 chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may. Cube-frozen: **Stubborn Denial** (the

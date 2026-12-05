@@ -153,7 +153,14 @@ impl GameState {
                 pos: crate::effect::LibraryPosition::Bottom,
             }
         };
-        for id in looked.into_iter().filter(|id| !picks.contains(id)) {
+        let mut rest: Vec<CardId> = looked.into_iter().filter(|id| !picks.contains(id)).collect();
+        // "the rest on the bottom … in a random order" (Black Cat); a single
+        // card draws no randomness.
+        if !rest_to_graveyard && rest.len() > 1 {
+            use rand::seq::SliceRandom;
+            rest.shuffle(&mut self.rng.draw());
+        }
+        for id in rest {
             self.move_card_to(id, &dest, ctx, events);
         }
         Ok(())

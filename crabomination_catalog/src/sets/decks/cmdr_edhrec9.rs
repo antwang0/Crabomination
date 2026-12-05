@@ -415,9 +415,11 @@ pub fn vraska_golgari_queen() -> CardDefinition {
                     who: PlayerRef::You,
                     name: "Vraska, Golgari Queen".into(),
                     triggered: vec![TriggeredAbility {
-                        event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
-                            .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature }),
-                        effect: Effect::LoseGame { who: PlayerRef::Target(0) },
+                        // The emblem shape for "a creature you control deals combat
+                        // damage to a player" (`emblem_event_matches`).
+                        event: EventSpec::new(EventKind::PlayerDamaged, EventScope::YourCreatureCombatDamagedOpponent),
+                        // "that player loses the game" — the damaged player.
+                        effect: Effect::LoseGame { who: PlayerRef::TriggerEventPlayer },
                     }],
                     statics: vec![],
                 },
