@@ -1775,8 +1775,8 @@ pub fn honden_of_nights_reach() -> CardDefinition {
 }
 
 /// Honden of Infinite Rage — {2}{R} Legendary Enchantment — Shrine. At the
-/// beginning of your upkeep, Honden of Infinite Rage deals 2 damage to any
-/// target for each Shrine you control.
+/// beginning of your upkeep, it deals damage to any target equal to the number
+/// of Shrines you control.
 pub fn honden_of_infinite_rage() -> CardDefinition {
     CardDefinition {
         name: "Honden of Infinite Rage",
@@ -1786,7 +1786,7 @@ pub fn honden_of_infinite_rage() -> CardDefinition {
         subtypes: shrine(),
         triggered_abilities: vec![honden_upkeep(Effect::DealDamage {
             to: crate::effect::shortcut::target_any(),
-            amount: Value::Times(Box::new(Value::Const(2)), Box::new(shrines_you_control())),
+            amount: shrines_you_control(),
         })],
         ..Default::default()
     }

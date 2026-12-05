@@ -241,10 +241,10 @@ pub fn decaying_soil() -> CardDefinition {
                 inner: Box::new(StaticEffect::GrantTriggeredAbility {
                     filter: R::IsSource,
                     ability: Box::new(TriggeredAbility {
-                        event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
+                        event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
                             .with_filter(Predicate::EntityMatches {
                                 what: Selector::TriggerSource,
-                                filter: R::NotToken,
+                                filter: (R::NotToken).and(crate::card::SelectionRequirement::OwnedByYou),
                             }),
                         effect: Effect::UnlessPlayerPays {
                             who: PlayerRef::You,

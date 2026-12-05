@@ -210,7 +210,8 @@ pub fn desert_warfare() -> CardDefinition {
             watch(EventKind::PermanentSacrificed),
             watch(EventKind::PutIntoGraveyardFromHand),
             watch(EventKind::CardMilled),
-            TriggeredAbility {
+            // CR 603.4 — "if you control five or more Deserts", rechecked.
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl)
                     .with_filter(Predicate::SelectorCountAtLeast { sel: deserts(), n: Value::Const(5) }),
                 effect: Effect::CreateToken {
@@ -218,7 +219,7 @@ pub fn desert_warfare() -> CardDefinition {
                     count: Value::count(deserts()),
                     definition: Arc::new(warrior),
                 },
-            },
+            }),
         ],
         ..spell("Desert Warfare", cost(&[generic(3), g()]), CardType::Enchantment, Effect::Noop)
     }

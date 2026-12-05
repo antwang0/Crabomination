@@ -156,7 +156,10 @@ pub fn enigma_sphinx() -> CardDefinition {
         triggered_abilities: vec![
             cascade(7),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
+                // "put into YOUR graveyard" — a stolen Sphinx goes to its owner's.
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OwnedByYou },
+                ),
                 effect: Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::FromTop(2) },

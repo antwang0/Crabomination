@@ -812,7 +812,7 @@ pub fn mortuary() -> CardDefinition {
         cost: cost(&[generic(3), b()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: crate::card::SelectionRequirement::OwnedByYou }),
             effect: Effect::Move {
                 what: Selector::TriggerSource,
                 to: ZoneDest::Library {
@@ -1786,11 +1786,11 @@ pub fn sacred_ground() -> CardDefinition {
         cost: cost(&[generic(1), w()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
                 Predicate::All(vec![
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::Land,
+                        filter: (R::Land).and(crate::card::SelectionRequirement::OwnedByYou),
                     },
                     Predicate::CausedByOpponentSpellOrAbility,
                 ]),
@@ -2225,10 +2225,10 @@ pub fn jinxed_ring() -> CardDefinition {
         cost: cost(&[generic(2)]),
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::IsToken.negate(),
+                    filter: (R::IsToken.negate()).and(crate::card::SelectionRequirement::OwnedByYou),
                 },
             ),
             effect: Effect::DealDamage { to: Selector::You, amount: Value::ONE },

@@ -662,16 +662,15 @@ pub fn lazav_wearer_of_faces() -> CardDefinition {
                     }),
                 effect: Effect::MayDo {
                     description: "Become a copy of a creature card exiled with Lazav".into(),
-                    body: Box::new(Effect::BecomeCopyOf {
+                    // "… until end of turn" — Lazav reverts at cleanup.
+                    body: Box::new(Effect::BecomeCopyOfFor {
                         what: Selector::This,
                         source: Selector::MatchingAmong {
                             inner: Box::new(Selector::CardExiledWithSource),
                             filter: R::Creature,
                         },
-                        extra_creature_types: vec![],
-                        keep_own_triggered: false,
-                        keep_own_activated: false,
-                        keep_name: false,
+                        duration: crate::effect::Duration::EndOfTurn,
+                        non_legendary: false,
                     }),
                 },
             },

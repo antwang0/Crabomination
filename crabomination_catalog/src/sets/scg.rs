@@ -109,7 +109,8 @@ fn on_cycle_may(effect: Effect) -> TriggeredAbility {
 /// attached to that creature."
 fn dragon_aura_return() -> TriggeredAbility {
     TriggeredAbility {
-        event: EventSpec::new(EventKind::EntersBattlefield, EventScope::FromYourGraveyard)
+        // "a creature … enters" — anyone's.
+        event: EventSpec::new(EventKind::EntersBattlefield, EventScope::FromYourGraveyardAnyPlayer)
             .with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: R::Creature.and(R::ManaValueAtLeast(6)),

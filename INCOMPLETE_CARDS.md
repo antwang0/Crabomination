@@ -541,6 +541,38 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 11851-12650 (2026-12-05, `modern_decks` forty-third, late)
+
+Eight read-only agents, 800 cards (~1 real bug per 25), plus one class census. Tests in `modern::rulings_pass_b`
+(the 11851+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Mortuary, Sacred Ground, Jinxed Ring, Scrapheap, Purgatory, Decaying Soil, Pia's Revolution, Colfenor's Urn, Sigil of the New Dawn (+ Mazzy, which also says "you control") | "put into your graveyard" read the dying permanent's controller | its owner (`AnyPlayer` + `OwnedByYou`) |
+| Honden of Infinite Rage | twice the Shrine count | the Shrine count |
+| Elvish Clancaller | the found copy went to hand | onto the battlefield |
+| Enigma Sphinx | a stolen Sphinx tucked itself | only into your own graveyard |
+| Curator of Destinies | Fact or Fiction roles (opponent split, you chose) | you split, an opponent chooses |
+| Lazav, Wearer of Faces | a permanent copy | until end of turn |
+| Coffin Queen | kept the creature after a control change | "or you lose control of" it |
+| Dirtcowl Wurm | any land entering | lands played |
+| Dragon Breath / Fangs / Shield / Wings (shared return) | only your creatures entering | any creature with MV ≥ 6 |
+| Desert Warfare | no recheck | intervening if (CR 603.4) |
+| Molten Exhale | sorcery only | flash if you behold a Dragon |
+| Ixalli's Lorekeeper | Dinosaur spells only | spells or abilities of Dinosaurs |
+| Harnesser of Storms, Complicate | mandatory | may |
+| Mistmeadow Vanisher | mandatory flicker | up to one |
+| Nurturing Pixie | counter with nothing returned | only if a permanent returned |
+| Play with Fire | scry at any target | only off a player |
+| Otterball Antics | counter on some Otter | on the new token |
+| Cao Cao, Lord of Wei | not at beginning of combat | any time before attackers |
+
+OPEN (filed, not built): Nissa, Worldwaker −7 (search caps at 5 and animates every land you control — needs "any
+number" + `LastMoved`), Calix −3 (exile until a *target* enchantment leaves — no primitive), Jump Scare (Horror
+enchantment until end of turn — no end-of-turn card-type add). Cube-frozen exact fixes: Damping Sphere (scale per
+spell), Part the Waterveil (awaken {6}{U}{U}{U}), Nervous Gardener (basic land *type*), Corrupt (life = damage dealt).
+⚠ Karai's "sneak marks_kicked" report was wrong: `cmdr_01dj_b.rs` has its own `sneak()` that sets it.
+
 ## Rulings pass over pod seat ranks 11051-11850 (2026-12-05, `modern_decks` forty-third)
 
 Eight read-only agents, 800 cards (~1 real bug per 18), plus two class censuses ("enters tapped" as an ETB

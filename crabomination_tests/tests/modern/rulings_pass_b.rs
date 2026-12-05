@@ -1237,3 +1237,60 @@ fn bring_the_ending_reads_the_spells_controller() {
     crabomination::game::cast_at(&mut g, spell, crabomination::game::Target::Permanent(bolt));
     assert_eq!(g.players[0].life, 17, "seat 1 paid {{2}}; the Bolt resolved");
 }
+
+// ── ranks 11851-12650 (`modern_decks` forty-third) ──────────────────────────
+
+/// Honden of Infinite Rage: "damage … equal to the number of Shrines you
+/// control" — one Shrine, one damage (it dealt twice that).
+#[test]
+fn honden_of_infinite_rage_deals_one_per_shrine() {
+    let mut g = pod(2);
+    let honden = g.add_card_to_battlefield(0, catalog::honden_of_infinite_rage());
+    let upkeep = catalog::honden_of_infinite_rage().triggered_abilities[0].effect.clone();
+    run_targeted(&mut g, honden, 0, &upkeep, vec![crabomination::game::Target::Player(1)]);
+    assert_eq!(g.players[1].life, 19);
+}
+
+/// Mortuary (and the "put into YOUR graveyard" family): the owner's
+/// graveyard — a creature you own dying under an opponent tops your library.
+#[test]
+fn mortuary_hears_the_owners_graveyard() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::mortuary());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().controller = 1;
+    let stolen = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.battlefield_find_mut(stolen).unwrap().controller = 0;
+    destroy(&mut g, bear);
+    destroy(&mut g, stolen);
+    assert_eq!(g.players[0].library.first().map(|c| c.id), Some(bear), "ours, though stolen");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == stolen), "theirs stays");
+}
+
+/// Dirtcowl Wurm: "Whenever an opponent plays a land" — a land put onto the
+/// battlefield isn't played (ruling).
+#[test]
+fn dirtcowl_wurm_ignores_put_lands() {
+    let mut g = pod(2);
+    let wurm = g.add_card_to_battlefield(0, catalog::dirtcowl_wurm());
+    g.move_card_to_battlefield_for_test(1, catalog::forest());
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(wurm).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+}
+
+/// Play with Fire: "If a player is dealt damage this way, scry 1" — at a
+/// creature, no scry (the library order is untouched).
+#[test]
+fn play_with_fire_scries_only_off_a_player() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let spell = g.add_card_to_hand(0, catalog::play_with_fire());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.decider = Box::new(ScriptedDecider::new([]));
+    crabomination::game::cast_at(&mut g, spell, crabomination::game::Target::Permanent(bear));
+    assert!(g.battlefield_find(bear).is_none());
+    let face = g.add_card_to_hand(0, catalog::play_with_fire());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    crabomination::game::cast_at(&mut g, face, crabomination::game::Target::Player(1));
+    assert_eq!(g.players[1].life, 18);
+}

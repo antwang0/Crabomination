@@ -93,9 +93,17 @@ pub fn curator_of_destinies() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::CantBeCountered, Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::FactOrFiction {
-            count: Value::Const(5),
-            to_bottom: false,
+        // You split; an opponent picks the pile you keep (FactOrFiction has
+        // the roles the other way round).
+        triggered_abilities: vec![etb(Effect::SeparateIntoPiles {
+            what: crate::effect::Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(5) },
+            splitter: PlayerRef::You,
+            chooser: PlayerRef::HostileOpponent,
+            chosen: Box::new(Effect::Move {
+                what: crate::effect::Selector::SeparatedPile { chosen: true },
+                to: ZoneDest::Hand(PlayerRef::You),
+            }),
+            other: Box::new(Effect::Move { what: crate::effect::Selector::SeparatedPile { chosen: false }, to: ZoneDest::Graveyard }),
         })],
         ..Default::default()
     }

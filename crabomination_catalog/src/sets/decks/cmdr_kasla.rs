@@ -236,9 +236,13 @@ pub fn meeting_of_minds() -> CardDefinition {
 /// nontoken permanent until the next end step.
 pub fn mistmeadow_vanisher() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![on_tapped(Effect::ExileReturnToOwnerNextEndStep {
-            what: target_filtered(R::Permanent.and(R::Nonland).and(R::NotToken)),
-            tapped: false,
+        // "exile up to one target nonland, nontoken permanent".
+        triggered_abilities: vec![on_tapped(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::ExileReturnToOwnerNextEndStep {
+                what: target_filtered(R::Permanent.and(R::Nonland).and(R::NotToken)),
+                tapped: false,
+            }),
         })],
         ..creature(
             "Mistmeadow Vanisher",

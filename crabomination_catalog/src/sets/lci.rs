@@ -4695,7 +4695,8 @@ pub fn ixallis_lorekeeper() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::AnyOneColor(Value::Const(1))),
-                    crate::mana::SpendRestriction::CreatureOfType(CreatureType::Dinosaur),
+                    // "a Dinosaur spell or … an ability of a Dinosaur source".
+                    crate::mana::SpendRestriction::TypeSpellOrItsAbility(CreatureType::Dinosaur),
                 ),
             },
             ..Default::default()

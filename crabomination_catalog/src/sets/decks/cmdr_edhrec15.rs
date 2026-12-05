@@ -2763,7 +2763,7 @@ pub fn mazzy_truesword_paladin() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl)
-                    .with_filter(trigger_is(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura))),
+                    .with_filter(trigger_is((R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)).and(crate::card::SelectionRequirement::OwnedByYou))),
                 effect: Effect::Seq(vec![
                     Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile },
                     Effect::GrantMayPlay {

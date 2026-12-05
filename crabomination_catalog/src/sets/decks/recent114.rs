@@ -398,7 +398,7 @@ pub fn sigil_of_the_new_dawn() -> CardDefinition {
         cost: cost(&[generic(3), w()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl),
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: crate::card::SelectionRequirement::OwnedByYou }),
             effect: Effect::MayPay {
                 description: "Return the dead creature to your hand?".into(),
                 mana_cost: cost(&[generic(1), w()]),

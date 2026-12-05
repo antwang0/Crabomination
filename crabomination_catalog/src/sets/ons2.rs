@@ -1895,7 +1895,11 @@ pub fn complicate() -> CardDefinition {
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Cycling(cost(&[generic(2), u()]))],
         effect: tax(3),
-        triggered_abilities: vec![on_cycle(tax(1))],
+        // "When you cycle this card, you may counter target spell unless …".
+        triggered_abilities: vec![on_cycle(Effect::MayDo {
+            description: "Counter target spell unless its controller pays {1}?".into(),
+            body: Box::new(tax(1)),
+        })],
         ..Default::default()
     }
 }
