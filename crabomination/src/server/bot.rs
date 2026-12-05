@@ -434,6 +434,14 @@ pub const RF_AUTOTAP: u32 = 1 << 22;
 /// attack sims assume takes a free kill before a trade; a chump needs a
 /// swing that threatens.
 pub const RF_COMBAT: u32 = 1 << 19;
+/// [`EvalWeights::rating_fixes`] bit: a basic-land fetch (landcycling,
+/// tutors) first takes the land that makes the most hand spells castable on
+/// colour ([`rank_library_search`]), then the pip-demand order. The demand
+/// order alone counts pips: a hand of {2}{W}{W}{B} and another white card
+/// outvoted one {G} with white on the board and no green, and a W/B deck
+/// splashing four green cards fetched a Plains or Swamp in 15 of 22
+/// green-starved cycles (`.ladder/x26`, 2026-12-05).
+pub const RF_FETCH: u32 = 1 << 23;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
 /// game (2026-11-29: 15 bits vs 11 FRA 52.5-53.2; `gang`, `payoffs` on the
@@ -489,6 +497,7 @@ pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
     ("lands", RF_LANDS),
     ("autotap", RF_AUTOTAP),
     ("combat", RF_COMBAT),
+    ("fetch", RF_FETCH),
 ];
 
 /// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask.
@@ -8721,8 +8730,33 @@ pub(crate) fn rank_library_search(
         })
         && seat_wants_converge(state, seat);
 
+    // `RF_FETCH`: our lands' colours as a cover, and the hand spells not
+    // castable on colour off it (mana count aside).
+    let fetch_fix = w.rating_fixes & RF_FETCH != 0;
+    let land_bits = |d: &CardDefinition| {
+        let out = land_color_output(d);
+        COLORS.map(|c| out.contains(c))
+    };
+    let (our_sources, colour_stuck): (Vec<[bool; 5]>, Vec<&crate::mana::ManaCost>) = if fetch_fix {
+        let ours: Vec<[bool; 5]> = state
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat && c.definition.is_land())
+            .map(|c| land_bits(&c.definition))
+            .collect();
+        let cover = super::encode::source_cover(&ours);
+        let stuck = state.players[seat]
+            .hand
+            .iter()
+            .filter(|c| !c.definition.is_land() && !super::encode::affordable_covered(&c.definition.cost, u32::MAX, &cover))
+            .map(|c| &c.definition.cost)
+            .collect();
+        (ours, stuck)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let lib = &state.players[seat].library;
-    let mut basics: Vec<(i64, u32, crate::card::CardId)> = Vec::new();
+    let mut basics: Vec<(i64, u32, i64, u32, crate::card::CardId)> = Vec::new();
     let mut others: Vec<(u8, std::cmp::Reverse<u32>, crate::card::CardId)> = Vec::new();
     for (id, _) in candidates {
         // A pick from another seat's library — a search we control
@@ -8755,7 +8789,24 @@ pub(crate) fn rank_library_search(
                 })
                 .max()
                 .unwrap_or((0, 0));
-            basics.push((-score.0, (-score.1) as u32, *id));
+            // Hand spells this land alone makes castable on colour.
+            let unlocks = if fetch_fix && !colour_stuck.is_empty() {
+                let mut with = our_sources.clone();
+                with.push(land_bits(&card.definition));
+                let cover = super::encode::source_cover(&with);
+                colour_stuck.iter().filter(|c| super::encode::affordable_covered(c, u32::MAX, &cover)).count() as i64
+            } else {
+                0
+            };
+            // Tie: the colour with fewer sources left to draw — a main
+            // colour's next land turns up on its own, a splash's may not.
+            let left = if fetch_fix {
+                let out = land_color_output(&card.definition);
+                lib.iter().filter(|l| l.definition.is_land() && land_color_output(&l.definition).intersects(out)).count() as u32
+            } else {
+                0
+            };
+            basics.push((-unlocks, left, -score.0, (-score.1) as u32, *id));
         } else {
             // 0 = castable off the lands we already have, 1 = not yet.
             let castable = if w.legacy_fetch { 0 } else { u8::from(cmc > lands) };
@@ -8776,7 +8827,7 @@ pub(crate) fn rank_library_search(
             return others
                 .into_iter()
                 .map(|(_, _, id)| id)
-                .chain(basics.into_iter().map(|(_, _, id)| id))
+                .chain(basics.into_iter().map(|(_, _, _, _, id)| id))
                 .collect();
         }
     }
@@ -8784,7 +8835,7 @@ pub(crate) fn rank_library_search(
     // long-standing "singleplayer tutors fix mana" behaviour.
     basics
         .into_iter()
-        .map(|(_, _, id)| id)
+        .map(|(_, _, _, _, id)| id)
         .chain(others.into_iter().map(|(_, _, id)| id))
         .collect()
 }
@@ -33485,6 +33536,27 @@ mod tests {
             fetched.first() == Some(&plains) || fetched.first() == Some(&swamp),
             "a new colour outranks the covered one, got {fetched:?}"
         );
+    }
+
+    /// `RF_FETCH` (x26, 2026-12-05): white on the board, a hand of white
+    /// pips and one {G} spell. Pip demand fetches the Plains; the fix takes
+    /// the Forest, the only land that makes a spell castable.
+    #[test]
+    fn rf_fetch_takes_the_land_that_unlocks_a_spell() {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::plains());
+        g.add_card_to_battlefield(0, catalog::plains());
+        g.add_card_to_battlefield(0, catalog::swamp());
+        g.add_card_to_hand(0, catalog::serra_angel());
+        g.add_card_to_hand(0, catalog::serra_angel());
+        g.add_card_to_hand(0, catalog::grizzly_bears());
+        let plains = g.add_card_to_library(0, crate::cube::card_arc(catalog::plains));
+        let forest = g.add_card_to_library(0, crate::cube::card_arc(catalog::forest));
+        let candidates = vec![(plains, "Plains".to_string()), (forest, "Forest".to_string())];
+        let control = rank_library_search(&g, 0, &candidates, &EvalWeights::default());
+        assert_eq!(control.first(), Some(&plains), "pip demand fetches the Plains");
+        let w = EvalWeights { rating_fixes: RF_FETCH, ..EvalWeights::default() };
+        assert_eq!(rank_library_search(&g, 0, &candidates, &w).first(), Some(&forest));
     }
 
     /// 2026-09-06 targeting work: a hostile player slot goes across the
