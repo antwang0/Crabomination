@@ -18071,7 +18071,7 @@ impl GameState {
                     self.push_stack(
                         TriggerPush::new(dt.source, dt.controller, dt.effect.clone())
                             .trigger_source(Some(crate::game::effects::EntityRef::Card(cast_card)))
-                            .event_amount(cast.definition.cost.cmc())
+                            .event_amount(Self::spell_mana_value(&cast, cast_x))
                             .x_value(cast_x)
                             .build(),
                     );
@@ -18353,12 +18353,13 @@ impl GameState {
             // value" riders scale (Shark Typhoon) and a target filter relative
             // to it (`ManaValueEqualsTriggerAmount` — Skyfire Kirin, Hammerhead
             // Tyrant) sees it at targeting, not only at resolution.
+            // CR 202.3e — X counts on the stack (Bounteous Kirin's ruling).
             let spell_mv = self
                 .stack
                 .iter()
                 .find_map(|si| match si {
-                    StackItem::Spell { card, .. } if card.id == cast_card => {
-                        Some(card.definition.cost.cmc())
+                    StackItem::Spell { card, x_value, .. } if card.id == cast_card => {
+                        Some(Self::spell_mana_value(card, *x_value))
                     }
                     _ => None,
                 })
