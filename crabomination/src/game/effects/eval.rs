@@ -6954,6 +6954,7 @@ impl GameState {
                     // sets `attached_to`, so require the attachment be an
                     // enchantment to exclude it.
                     R::IsEnchanted => self.permanent_is_enchanted(*cid),
+                    R::EnchantedByAnotherAura => self.enchanted_by_aura_other_than(*cid, source),
                     R::EnchantedByYourAura => self.enchanted_by_aura_of(*cid, controller),
                     R::IsCommander => match hint {
                         Some(c) if c.id == *cid => self.is_commander_instance(c),
@@ -8675,7 +8676,7 @@ impl GameState {
             // Answerable off live state even for a card that has left the
             // battlefield: the Aura's `attached_to` still points at it during
             // the death replacement (Necromancer's Magemark).
-            R::IsEnchanted => self.permanent_is_enchanted(card.id),
+            R::IsEnchanted | R::EnchantedByAnotherAura => self.permanent_is_enchanted(card.id),
             R::EnchantedByYourAura => self.enchanted_by_aura_of(card.id, controller),
             // CR 700.9 + 603.10a — off the battlefield, a death snapshot's
             // counters and what rode it as it left (`auras_at_death`): "a

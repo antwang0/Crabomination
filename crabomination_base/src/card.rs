@@ -3865,6 +3865,10 @@ pub enum SelectionRequirement {
     /// (Killian, Decisive Mentor; Eriette of the Charmed Apple). Battlefield
     /// only.
     EnchantedByYourAura,
+    /// An Aura other than the source is attached to the candidate — "enchant
+    /// creature with another Aura attached to it" (Daybreak Coronet). Without
+    /// a source in scope it reads as [`Self::IsEnchanted`].
+    EnchantedByAnotherAura,
     /// The permanent is a commander — any player's (`Player.commanders`):
     /// CR 903.3, a commander stays one under another player's control, so
     /// "commanders you control" pairs this with the controller scope (Falthis,
