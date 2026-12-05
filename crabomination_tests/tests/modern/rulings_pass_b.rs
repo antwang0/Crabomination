@@ -271,3 +271,19 @@ fn the_akroan_war_creatures_deal_damage_to_themselves() {
     run_as(&mut g, saga, 0, &chapter);
     assert_eq!(g.players[1].life, life + 2, "lifelink: the Nighthawk dealt the damage");
 }
+
+/// Vines of Vastwood: "can't be the target of spells or abilities your
+/// opponents control" — not hexproof (ruling): on an opponent's creature it
+/// shuts out that opponent, and the caster can still target it.
+#[test]
+fn vines_of_vastwood_shuts_out_the_casters_opponents() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let vines = g.add_card_to_hand(0, catalog::vines_of_vastwood());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.perform_action(GameAction::CastSpell { card_id: vines, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("Vines on their Bears");
+    drain_stack(&mut g);
+    assert!(g.check_target_legality(&Target::Permanent(bear), 1).is_err(), "its own controller can't target it");
+    assert!(g.check_target_legality(&Target::Permanent(bear), 0).is_ok(), "the caster still can");
+}
