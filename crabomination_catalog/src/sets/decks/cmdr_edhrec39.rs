@@ -119,17 +119,17 @@ pub fn myojin_of_blooming_dawn() -> CardDefinition {
         ..Default::default()
     };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::EntityMatches { what: Selector::This, filter: R::WasCastFromHand },
-            then: Box::new(Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::Indestructible,
-                amount: Value::ONE,
-            }),
-            else_: Box::new(Effect::Noop),
-        })],
+        // "Enters with an indestructible counter" is a replacement, not a
+        // trigger (the Myojin of Cryptic Dreams shape).
+        static_abilities: vec![crate::effect::StaticAbility {
+            description: "Myojin of Blooming Dawn enters with an indestructible counter on it if you cast it from your hand.",
+            effect: crate::effect::StaticEffect::SelfEntersWithKeywordCounter {
+                keyword: crate::card::Keyword::Indestructible,
+                if_cast_from_hand: true,
+            },
+        }],
         activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::Indestructible, 1)),
+            remove_keyword_counter_cost: Some(crate::card::Keyword::Indestructible),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::count(Selector::EachPermanent(R::ControlledByYou)),

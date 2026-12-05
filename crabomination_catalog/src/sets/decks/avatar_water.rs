@@ -539,6 +539,8 @@ pub fn katara_water_tribes_hope() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: ManaCost::new(vec![ManaSymbol::X]),
             waterbend: true,
+            // "X can't be 0."
+            x_nonzero: true,
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::SetBasePT {
                 what: Selector::EachPermanent(

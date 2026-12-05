@@ -187,16 +187,13 @@ pub fn arena_rector() -> CardDefinition {
         triggered_abilities: vec![on(
             EventKind::CreatureDied,
             EventScope::SelfSource,
-            Effect::MayDo {
-                description: "Exile Arena Rector to fetch a planeswalker?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move { what: Selector::This, to: ZoneDest::Exile },
-                    Effect::Search {
-                        who: PlayerRef::You,
-                        filter: R::Planeswalker,
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    },
-                ])),
+            // "If you do" — no search unless it reached exile (ruling).
+            Effect::MayExileSelfThen {
+                body: Box::new(Effect::Search {
+                    who: PlayerRef::You,
+                    filter: R::Planeswalker,
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                }),
             },
         )],
         ..creature("Arena Rector", cost(&[generic(3), w()]), vec![CreatureType::Human, CreatureType::Cleric], 1, 2)

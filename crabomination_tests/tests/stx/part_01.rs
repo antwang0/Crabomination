@@ -3152,7 +3152,7 @@ fn plargg_dean_of_chaos_taps_and_discards_to_loot() {
 fn plargg_dean_of_chaos_reveals_and_free_casts_cheap_card() {
     let mut g = two_player_game();
     // Top of library: a too-expensive card, then Grizzly Bears (MV 2).
-    g.add_card_to_library(0, catalog::grizzly_bears());
+    let bears = g.add_card_to_library(0, catalog::grizzly_bears());
     g.add_card_to_library(0, catalog::serra_angel()); // MV 5 — skipped to bottom.
     let plargg = g.add_card_to_battlefield(0, catalog::plargg_dean_of_chaos());
     g.clear_sickness(plargg);
@@ -3160,7 +3160,7 @@ fn plargg_dean_of_chaos_reveals_and_free_casts_cheap_card() {
     g.players[0].mana_pool.add(Color::Red, 1);
     // Accept the optional "cast it without paying" offer.
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Cards(vec![bears]),
     ]));
 
     g.perform_action(GameAction::ActivateAbility {

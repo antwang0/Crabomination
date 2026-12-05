@@ -351,7 +351,11 @@ pub fn mobilizer_mech() -> CardDefinition {
             // The crew event's subject is the Vehicle: "this Vehicle becomes crewed".
             event: EventSpec::new(EventKind::CrewsOrSaddles { main_phase_only: false }, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::IsSource }),
-            effect: animate_until_eot(target_filtered(vehicle().and(R::ControlledByYou).and(R::OtherThanSource))),
+            // "up to one other target Vehicle".
+            effect: Effect::OptionalTargets {
+                min: 0,
+                body: Box::new(animate_until_eot(target_filtered(vehicle().and(R::ControlledByYou).and(R::OtherThanSource)))),
+            },
         }],
         ..vehicle_card("Mobilizer Mech", cost(&[generic(1), u()]), 3, 4, 3)
     }

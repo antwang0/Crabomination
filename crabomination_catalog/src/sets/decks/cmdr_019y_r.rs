@@ -5,7 +5,7 @@ use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword, LandType,
     Predicate, SelectionRequirement as R, Subtypes, TriggeredAbility,
 };
-use crate::effect::{Duration, Effect, PlayerRef, Selector};
+use crate::effect::{Effect, PlayerRef, Selector};
 use crate::mana::{Color, ManaCost, b, cost, generic, u};
 
 fn creature(name: &'static str, mana: ManaCost, types: Vec<CreatureType>, p: i32, t: i32) -> CardDefinition {
@@ -34,11 +34,8 @@ pub fn veiling_oddity() -> CardDefinition {
                     what: Selector::This,
                     filter: R::WithCounter(CounterType::Time).negate(),
                 }),
-            effect: Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature),
-                keyword: Keyword::Unblockable,
-                duration: Duration::EndOfTurn,
-            },
+            // A turn rule: creatures entering later are unblockable too (ruling).
+            effect: Effect::GrantKeywordToMatchingThisTurn { filter: R::Creature, keyword: Keyword::Unblockable },
         }],
         ..creature("Veiling Oddity", cost(&[generic(3), u()]), vec![CreatureType::Illusion], 2, 3)
     }

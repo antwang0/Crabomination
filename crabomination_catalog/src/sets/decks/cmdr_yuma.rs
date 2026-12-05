@@ -84,14 +84,18 @@ pub fn cactus_preserve() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(3)]),
-                effect: Effect::BecomeCreature {
-                    what: Selector::This,
-                    power: x.clone(),
-                    toughness: x,
-                    creature_types: vec![CreatureType::Plant],
-                    keywords: vec![Keyword::Reach],
-                    duration: Duration::EndOfTurn,
-                },
+                // "an X/X green Plant creature".
+                effect: crate::effect::shortcut::colored_animation(
+                    Effect::BecomeCreature {
+                        what: Selector::This,
+                        power: x.clone(),
+                        toughness: x,
+                        creature_types: vec![CreatureType::Plant],
+                        keywords: vec![Keyword::Reach],
+                        duration: Duration::EndOfTurn,
+                    },
+                    &[Color::Green],
+                ),
                 ..Default::default()
             },
         ],

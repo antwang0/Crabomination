@@ -166,6 +166,7 @@ pub fn twists_and_turns() -> CardDefinition {
                     count: Value::Const(4),
                     pick_filter: Some(R::Creature),
                     optional: true,
+                    rest_bottom_random: true,
                     ..Default::default()
                 })),
                 ..Default::default()

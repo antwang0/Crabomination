@@ -287,3 +287,77 @@ fn vines_of_vastwood_shuts_out_the_casters_opponents() {
     assert!(g.check_target_legality(&Target::Permanent(bear), 1).is_err(), "its own controller can't target it");
     assert!(g.check_target_legality(&Target::Permanent(bear), 0).is_ok(), "the caster still can");
 }
+
+fn activate_x(g: &mut GameState, card_id: CardId, ability_index: usize, x: Option<u32>) -> Result<Vec<GameEvent>, GameError> {
+    g.perform_action(GameAction::ActivateAbility { card_id, ability_index, target: None, additional_targets: vec![], x_value: x, mode: None })
+}
+
+/// Ascendant Evincar: "Other black creatures get +1/+1" — not itself.
+#[test]
+fn ascendant_evincar_pumps_only_other_black_creatures() {
+    let mut g = pod(2);
+    let evincar = g.add_card_to_battlefield(0, catalog::ascendant_evincar());
+    let cp = g.computed_permanent(evincar).unwrap();
+    assert_eq!((cp.power, cp.toughness), (3, 3), "printed 3/3");
+}
+
+/// Blade of the Oni: "a black Demon in addition to its other colors".
+#[test]
+fn blade_of_the_oni_adds_black() {
+    let mut g = pod(2);
+    let host = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let blade = g.add_card_to_battlefield(0, catalog::blade_of_the_oni());
+    g.battlefield_find_mut(blade).unwrap().attached_to = Some(host);
+    let cp = g.computed_permanent(host).unwrap();
+    assert!(cp.colors.contains(Color::White) && cp.colors.contains(Color::Black), "white and black");
+}
+
+/// Katara, Water Tribe's Hope: "X can't be 0."
+#[test]
+fn katara_water_tribes_hope_rejects_x_zero() {
+    let mut g = pod(2);
+    let katara = g.add_card_to_battlefield(0, catalog::katara_water_tribes_hope());
+    assert!(activate_x(&mut g, katara, 0, Some(0)).is_err());
+}
+
+/// Lifespinner: "Sacrifice three Spirits" — Lifespinner, a Spirit, is one.
+#[test]
+fn lifespinner_can_sacrifice_itself() {
+    let mut g = pod(2);
+    let spinner = ready(&mut g, 0, catalog::lifespinner());
+    let others: Vec<_> = (0..2).map(|_| g.add_card_to_battlefield(0, catalog::lifespinner())).collect();
+    activate_x(&mut g, spinner, 0, None).expect("itself plus two");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(spinner).is_none() && others.iter().all(|o| g.battlefield_find(*o).is_none()));
+}
+
+/// Myojin of Blooming Dawn: "enters with an indestructible counter … if you
+/// cast it from your hand" — a replacement, so it is indestructible on arrival.
+#[test]
+fn myojin_of_blooming_dawn_enters_indestructible() {
+    let mut g = pod(2);
+    let myojin = g.add_card_to_hand(0, catalog::myojin_of_blooming_dawn());
+    g.players[0].mana_pool.add(Color::White, 3);
+    g.players[0].mana_pool.add_colorless(5);
+    crabomination::game::cast(&mut g, myojin);
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(myojin).expect("on the battlefield");
+    assert!(cp.keywords().contains(&crabomination::card::Keyword::Indestructible));
+}
+
+/// Plargg, Dean of Chaos: "put all revealed cards not cast this way on the
+/// bottom" — a declined cast bottoms the found card too.
+#[test]
+fn plargg_declined_card_goes_to_the_bottom() {
+    let mut g = pod(2);
+    let plargg = ready(&mut g, 0, catalog::plargg_dean_of_chaos());
+    let bolt = g.add_card_to_library(0, catalog::lightning_bolt());
+    g.add_card_to_library(0, catalog::island());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![])]));
+    activate_x(&mut g, plargg, 1, None).expect("dig");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().all(|c| c.id != bolt), "not left in exile");
+    assert!(g.players[0].library.iter().any(|c| c.id == bolt), "bottomed");
+}

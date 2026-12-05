@@ -491,11 +491,6 @@ pub fn crux_of_fate() -> CardDefinition {
 /// value 3 or less; you may cast it without paying its mana cost; put the
 /// rest on the bottom in a random order.`
 pub fn plargg_dean_of_chaos() -> CardDefinition {
-    let nonleg_cheap = SelectionRequirement::Nonland
-        .and(SelectionRequirement::Not(Box::new(
-            SelectionRequirement::HasSupertype(crate::card::Supertype::Legendary),
-        )))
-        .and(SelectionRequirement::ManaValueAtMost(3));
     CardDefinition {
         name: "Plargg, Dean of Chaos",
         cost: cost(&[generic(1), r()]),
@@ -518,28 +513,18 @@ pub fn plargg_dean_of_chaos() -> CardDefinition {
                 },
                 ..Default::default()
             },
-            // {4}{R}, {T}: reveal-until cheap nonlegendary nonland, cast it free.
+            // {4}{R}, {T}: reveal until a cheap nonlegendary nonland card, may
+            // cast it free; every revealed card not cast goes to the bottom at
+            // random (a declined cast included).
             ActivatedAbility {
                 mana_cost: cost(&[generic(4), r()]),
                 tap_cost: true,
-                effect: Effect::Seq(vec![
-                    Effect::RevealUntilFind {
-                        who: PlayerRef::You,
-                        find: nonleg_cheap,
-                        to: ZoneDest::Exile,
-                        cap: Value::Const(1000),
-                        life_per_revealed: 0,
-                        miss_dest: crate::effect::RevealMissDest::BottomRandom,
-                    },
-                    Effect::CastWithoutPayingImmediate {
-                        reduce_generic: 0,
-                                pay_own_cost: false,
-                        what: Selector::LastMoved,
-                        source_zone: crate::card::Zone::Exile,
-                        exile_after: false,
-                        copy: false,
-                    },
-                ]),
+                effect: Effect::RevealUntilMayCastFree {
+                    max_mv: Value::Const(3),
+                    filter: Some(SelectionRequirement::Not(Box::new(SelectionRequirement::HasSupertype(
+                        crate::card::Supertype::Legendary,
+                    )))),
+                },
                 ..Default::default()
             },
         ],
