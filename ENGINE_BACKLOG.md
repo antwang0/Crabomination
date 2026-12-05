@@ -695,10 +695,29 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-05 (Commander run, `modern_decks` fortieth) — rulings passes over seat ranks 5451-6250
+## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` fortieth) — rulings passes over seat ranks 5451-6250, two classes
 
-Claimed before launching agents (`scripts/seat_rank.py 5451 6250`). Also claimed: the thirty-ninth NEXT's item 9
-(`ChooseMode`'s picker can't see an empty `choose_one_then` mode).
+Eight read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the
+thirty-ninth's classes + "a keyword/alt cost the card doesn't print", "up to one target"). Yield ~1 real bug per 24,
+flat. Card table: INCOMPLETE_CARDS "ranks 5451-6250"; tests in `modern::rulings_pass` and beside each card.
+- ✅ **`ChooseMode`'s auto picker sees an empty `choose_one_then` mode** (`skip_fruitless_auto_mode`, `stack.rs`):
+  `ChooseOneAmong` / `ChooseSomeAmong` over an empty selector is fruitless. Ghostly Dancers rewritten (ratchet
+  `zone_take_one_moves_do_not_grow` 110 → 109); the remaining modal `one_of` sites are unblocked.
+- ✅ **Class: an alternative cost the card doesn't print.** `audit_keyword_drift --invented` never read the
+  `alternative_cost: Some(helper(..))` vehicle; now it does (Ardent Elementalist's Blitz, Alesha's Dash; the "Beam me up"
+  pair allowlisted as flashback). INVENTED 0. ⚠ Activated-ability keyword helpers (`encore(..)`, `unearth(..)`,
+  `scavenge(..)` in `activated_abilities`) are still unread by it — Mist Dancer's invented encore was an agent find.
+- ✅ **`ExileTopUntilNonlandMayPlay` with an MV gate casts during resolution, else to hand** (Solstice Revelations,
+  Breaching Dragonstorm): a `CastWithoutPayingImmediate` + "still in exile → hand" instead of a turn-long may-play.
+- ✅ Primitive: `SelectionRequirement::SharesNameWithAnotherPermanentYouControl` (Yenna).
+- OPEN: Gilded Drake's "still resolves if its target becomes illegal" (no fizzle-immunity flag); Mister Hyde's counter
+  pick; Botanical Brawler's per-permanent counter tally; Fire Covenant's 8-target cap; Skyknight Squire's Knight type;
+  Lair of the Hydra X ≥ 1. Cube-frozen with exact fixes (INCOMPLETE_CARDS): Grim Affliction, The Endstone, Umezawa's
+  Jitte, Welcome to Sweettooth, Restless Spire, Cursed Totem, Blood Seeker — the frozen pile is now 19 cards.
+- 📐 Intervening-if lead (not worked): `scripts/audit_intervening_if.py <dump_cards --trigger-events tsv>` lists ~30
+  state-condition rows (Gatekeepers, Bat Whisperer, Kavaron Skywarden, Wardens of the Cycle, …) still checked only on
+  resolution — all unseated today; wrap each with `shortcut::intervening_if`, one test per shape.
+- GATES: see the closing commit.
 
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` thirty-ninth) — rulings passes over seat ranks 3851-5450, four classes
 
