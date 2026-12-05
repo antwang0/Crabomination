@@ -723,7 +723,8 @@ flat. Card table: INCOMPLETE_CARDS "ranks 5451-6250"; tests in `modern::rulings_
 - 📐 Intervening-if lead (not worked): `scripts/audit_intervening_if.py <dump_cards --trigger-events tsv>` lists ~30
   state-condition rows (Gatekeepers, Bat Whisperer, Kavaron Skywarden, Wardens of the Cycle, …) still checked only on
   resolution — all unseated today; wrap each with `shortcut::intervening_if`, one test per shape.
-- GATES: see the closing commit.
+- GATES (tip `43cb88033`): suite 30,194 / 0 / 14 strict; clippy 0; `--bench` + four pools byte-identical; pods 10,500
+  at the tip, 0 panics, 0 stalls, 1 draw (PERF fortieth row).
 
 ## The Commander NEXT's lines as `modern_decks` (fortieth run) found them (moved verbatim, 2026-12-05)
 
