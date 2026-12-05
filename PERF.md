@@ -3181,6 +3181,25 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-05 (Commander run, `modern_decks` fortieth) — guardrail; rulings passes 5451-6650
+
+Engine: `skip_fruitless_auto_mode` gains a `ChooseOneAmong`/`ChooseSomeAmong` arm (one selector resolve, auto seats
+only); `SharesNameWithAnotherPermanentYouControl` (only under that leaf); MV-gated `ExileTopUntilNonlandMayPlay`
+casts during resolution. No frozen-pool card changed (23 finds filed). `release`, 4-core Xeon:
+
+```
+--bench          at e224b3ba1 and 43cb88033 (tip): decisions 193,642, 0 stalls — byte-identical; determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 at both: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical to the thirty-ninth's base
+pods             --pod-random x 2..8: 30840, 30850 x 1,000 (e224b3ba1) and 30860 x 500 concede-fuzzed: 0 panics;
+                 30870 x 1,000 (tip) 7,000 games, 0 panics, 0 stalls, 1 undecided (draw, 8 seats); 30880 x 500 with
+                 CRAB_POD_CONCEDE=20: 3,500, all decided; turns/game 18.8 / 28.8 / 39.1 / 49.1 / 59.7 / 69.7 / 80.4 at
+                 2..8 seats. Next seed 30890
+suite            30,190 / 2 / 14 at e224b3ba1 (two tests pinning Alesha's invented Dash / Gutless Plunderer's old ask,
+                 re-pointed); 30,194 / 0 / 14 at the tip (strict, precon pod test excluded), 1,139 s
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at 43cb88033: 0 warnings, 71m26s
+```
+
 ### 2026-12-05 (Commander run, `modern_decks` thirty-ninth) — guardrail; rulings passes 3851-5450
 
 Engine: `SacrificeAnyNumber`'s card ask (prompting / scripted seats only; the headless arm is unchanged);
