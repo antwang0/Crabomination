@@ -491,10 +491,11 @@ pub fn ogre_marauder() -> CardDefinition {
 pub fn shirei_shizos_caretaker() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PermanentDied, EventScope::YourControl).with_filter(
+            // "put into your graveyard": yours by owner, whoever controlled it.
+            event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: R::Creature.and(R::PowerAtMost(1)),
+                    filter: R::Creature.and(R::PowerAtMost(1)).and(R::OwnedByYou),
                 },
             ),
             effect: Effect::MayDo {

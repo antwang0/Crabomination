@@ -1997,6 +1997,7 @@ pub fn volraths_gardens() -> CardDefinition {
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature.and(R::ControlledByYou)),
             sorcery_speed: true,
             effect: Effect::GainLife { who: Selector::You, amount: Value::Const(2) },

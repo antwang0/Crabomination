@@ -568,6 +568,7 @@ pub fn furious_assault() -> CardDefinition {
 pub fn kyren_negotiations() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::Creature),
             effect: Effect::DealDamage {
                 to: target_filtered(R::Player.or(R::Planeswalker)),

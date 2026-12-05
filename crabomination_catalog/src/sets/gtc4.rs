@@ -304,6 +304,7 @@ pub fn crackling_perimeter() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Enchantment],
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::HasLandType(crate::card::LandType::Gate)),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::EachOpponent),

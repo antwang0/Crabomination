@@ -630,11 +630,11 @@ pub fn grixis_illusionist() -> CardDefinition {
 pub fn pixie_illusionist() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[generic(3), g()]))],
-        triggered_abilities: vec![etb(Effect::If {
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::Const(2) }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         activated_abilities: vec![illusionist_ability()],
         ..plain_creature("Pixie Illusionist", cost(&[u()]), vec![CreatureType::Faerie, CreatureType::Wizard], 1, 1)
     }

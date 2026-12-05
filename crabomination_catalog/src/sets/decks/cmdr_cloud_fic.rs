@@ -97,14 +97,23 @@ pub fn avalanche_of_sector_7() -> CardDefinition {
                 toughness: Value::Const(3),
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::OpponentControl)
+        // Mana abilities count (ruling 2025-06-06): a `{T}` one is read off
+        // `TappedForMana`, any other off `ActivationTrait::ManaWithoutTap`.
+        triggered_abilities: [
+            EventKind::AbilityActivated,
+            EventKind::TappedForMana,
+            EventKind::AbilityActivatedWith(crate::effect::ActivationTrait::ManaWithoutTap),
+        ]
+        .into_iter()
+        .map(|kind| TriggeredAbility {
+            event: EventSpec::new(kind, EventScope::OpponentControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact }),
             effect: Effect::DealDamage {
                 to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
                 amount: Value::ONE,
             },
-        }],
+        })
+        .collect(),
         ..creature(
             "Avalanche of Sector 7",
             cost(&[generic(2), r()]),

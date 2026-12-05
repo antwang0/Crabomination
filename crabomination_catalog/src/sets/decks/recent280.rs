@@ -93,7 +93,7 @@ pub fn chance_met_elves() -> CardDefinition {
         power: 3,
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::ScriedOrSurveiled, EventScope::YourControl)
+            event: EventSpec::new(EventKind::Scried, EventScope::YourControl)
                 .once_per_turn(),
             effect: Effect::AddCounter {
                 what: Selector::This,

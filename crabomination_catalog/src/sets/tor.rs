@@ -623,6 +623,13 @@ pub fn chainer_dementia_master() -> CardDefinition {
                     creature_types: vec![CreatureType::Nightmare],
                     duration: Duration::Permanent,
                 },
+                // "That creature is black" — black only (ruling 2022-12-08).
+                Effect::BecomeColor {
+                    what: Selector::LastMoved,
+                    colors: vec![crate::mana::Color::Black],
+                    duration: Duration::Permanent,
+                    additive: false,
+                },
             ]),
             ..Default::default()
         }],

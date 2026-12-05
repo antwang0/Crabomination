@@ -93,7 +93,8 @@ pub fn seventy_thousand_light_years_from_home() -> CardDefinition {
             Effect::Search {
                 who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
                 filter: R::IsBasicLand,
-                to: ZoneDest::Hand(PlayerRef::You),
+                // "put it into their hand" — the searcher's, not the caster's.
+                to: ZoneDest::Hand(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
             },
         ]),
         ..Default::default()

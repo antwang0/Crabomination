@@ -134,10 +134,8 @@ pub fn avatar_of_fury() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         self_cost_reduction_if: Some((
-            Predicate::SelectorCountAtLeast {
-                sel: Selector::EachPermanent(R::Land.and(R::ControlledByOpponent)),
-                n: Value::Const(7),
-            },
+            // "If an opponent controls seven or more lands" — one opponent, not the table.
+            Predicate::AnOpponentControlsAtLeast { filter: R::Land, n: 7 },
             6,
         )),
         activated_abilities: vec![ActivatedAbility {

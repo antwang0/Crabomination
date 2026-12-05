@@ -393,6 +393,7 @@ pub fn meria_scholar_of_antiquity() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
+                tap_other_may_be_source: true,
                 tap_other_filter: Some(nontoken_artifact()),
                 effect: Effect::AddMana { who: PlayerRef::You, pool: ManaPayload::Colors(vec![Color::Green]) },
                 ..Default::default()

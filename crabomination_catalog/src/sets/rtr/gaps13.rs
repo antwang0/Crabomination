@@ -84,7 +84,7 @@ pub fn jace_architect_of_thought() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: 1,
                 effect: Effect::DelayUntil {
-                    kind: DelayedTriggerKind::CreatureAttacksYouUntilYourNextTurn,
+                    kind: DelayedTriggerKind::OpponentCreatureAttacksUntilYourNextTurn,
                     body: Box::new(Effect::PumpPT {
                         what: Selector::TriggerSource,
                         power: Value::Const(-1),
@@ -105,15 +105,15 @@ pub fn jace_architect_of_thought() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -8,
                 effect: Effect::Seq(vec![
-                    // "For each player, search that player's library …" —
-                    // `EachPlayerDoes` rather than `Search { who: EachPlayer }`,
-                    // whose arm resolves `who` singularly and so searched only
-                    // the first living seat. The cast half stays outside the
-                    // fan-out: it is the walker's controller who may cast them.
-                    Effect::EachPlayerDoes {
-                        who: PlayerRef::EachPlayer,
-                        body: Box::new(Effect::Search {
-                            who: PlayerRef::You,
+                    // "For each player, search that player's library …" — you
+                    // search each library and pick (ruling): `ForEach` keeps
+                    // you as controller, `SearchPickedBy` routes the pick to you.
+                    // The cast half stays outside the fan-out.
+                    Effect::ForEach {
+                        selector: Selector::Player(PlayerRef::EachPlayer),
+                        body: Box::new(Effect::SearchPickedBy {
+                            who: PlayerRef::Triggerer,
+                            picker: PlayerRef::You,
                             filter: R::Nonland,
                             to: ZoneDest::Exile,
                         }),

@@ -26,6 +26,7 @@ pub fn galecaster_colossus() -> CardDefinition {
         power: 5,
         toughness: 6,
         activated_abilities: vec![ActivatedAbility {
+            tap_other_may_be_source: true,
             tap_other_filter: Some(R::HasCreatureType(CreatureType::Wizard)),
             effect: Effect::Move {
                 what: target_filtered(R::Permanent.and(R::Nonland).and(R::ControlledByOpponent)),

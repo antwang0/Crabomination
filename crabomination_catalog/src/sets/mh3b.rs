@@ -316,9 +316,7 @@ pub fn voidpouncer() -> CardDefinition {
             Keyword::Devoid,
             Keyword::Kicker(cost(&[generic(2), colorless(1)])),
         ],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::If {
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::SpellWasKicked,
                 then: Box::new(Effect::Seq(vec![
                     Effect::AddCounter {
@@ -338,8 +336,7 @@ pub fn voidpouncer() -> CardDefinition {
                     },
                 ])),
                 else_: Box::new(Effect::Noop),
-            },
-        }],
+            }),
         ..Default::default()
     }
 }

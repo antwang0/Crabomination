@@ -7,7 +7,7 @@ use crate::card::{
     Subtypes, TokenDefinition, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{
-    draw, etb, investigate, mint_treasures, target_any, target_filtered,
+    draw, etb, mint_treasures, target_any, target_filtered,
 };
 use crate::effect::{LookPick, 
     Duration, Effect, ManaPayload, PlayerRef, Predicate, StaticEffect, ZoneDest, ZoneRef,
@@ -137,7 +137,7 @@ pub fn fae_offering() -> CardDefinition {
                     ),
                 ])),
             effect: Effect::Seq(vec![
-                investigate(1),
+                crate::effect::shortcut::create_clue(),
                 Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,

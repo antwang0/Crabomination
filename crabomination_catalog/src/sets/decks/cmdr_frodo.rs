@@ -484,14 +484,19 @@ pub fn lobelia_defender_of_bag_end() -> CardDefinition {
             tap_cost: true,
             sac_other_filter: Some((R::Artifact, 1)),
             effect: Effect::ChooseMode(vec![
-                Effect::GrantMayPlay {
-                    what: Selector::best_of(Selector::CardExiledWithSource),
-                    duration: MayPlayDuration::EndOfThisTurn,
-                    to_owner: false,
-                    exile_after: false,
-                    pay_own_cost: false,
-                    any_color: false,
-                },
+                // "a card exiled with Lobelia" — your pick, not the priciest.
+                crate::effect::shortcut::choose_one_then(
+                    Selector::CardExiledWithSource,
+                    PlayerRef::You,
+                    Effect::GrantMayPlay {
+                        what: crate::effect::shortcut::chosen_one(),
+                        duration: MayPlayDuration::EndOfThisTurn,
+                        to_owner: false,
+                        exile_after: false,
+                        pay_own_cost: false,
+                        any_color: false,
+                    },
+                ),
                 Effect::Drain { from: Selector::Player(PlayerRef::EachOpponent), to: Selector::You, amount: Value::Const(2) },
             ]),
             ..Default::default()

@@ -270,7 +270,7 @@ pub fn the_rollercrusher_ride() -> CardDefinition {
         }],
         triggered_abilities: vec![etb(Effect::CapTargetsAtX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 5,
+                max_targets: 8,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::DealDamage {
