@@ -1810,3 +1810,97 @@ fn nantuko_cultivator_discards_only_lands() {
     run_as(&mut g, cult, 0, &body);
     assert!(g.players[0].hand.iter().any(|c| c.id == bolt));
 }
+
+// ── ranks 17051-17850 (`modern_decks` forty-sixth) ──────────────────────────
+
+/// Self-Destruct: "Target creature you control deals X damage to any other
+/// target and X damage to itself" — the creature is the source (lifelink).
+#[test]
+fn self_destruct_makes_the_creature_the_source() {
+    let mut g = pod(2);
+    let hawk = g.add_card_to_battlefield(0, catalog::vampire_nighthawk());
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let life = g.players[0].life;
+    run_targeted(&mut g, src, 0, &catalog::self_destruct().effect, vec![Target::Permanent(hawk), Target::Player(1)]);
+    assert_eq!(g.players[0].life, life + 4, "two lifelinked hits of 2");
+}
+
+/// Sisters of Stone Death: "Put a creature card exiled with it onto the
+/// battlefield" — one card, not all of them.
+#[test]
+fn sisters_of_stone_death_returns_one_card() {
+    let mut g = pod(2);
+    let sisters = g.add_card_to_battlefield(0, catalog::sisters_of_stone_death());
+    let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(1, catalog::hill_giant());
+    run_as(&mut g, sisters, 0, &Effect::ExileTaggedWithSource { what: Selector::ExactObjects(vec![a, b]) });
+    let body = catalog::sisters_of_stone_death().activated_abilities[2].effect.clone();
+    run_as(&mut g, sisters, 0, &body);
+    let back = [a, b].iter().filter(|id| g.battlefield_find(**id).is_some()).count();
+    assert_eq!(back, 1);
+}
+
+/// Rowdy Snowballers: "tap target creature an opponent controls and put a
+/// stun counter on it".
+#[test]
+fn rowdy_snowballers_stuns() {
+    let mut g = pod(2);
+    let r = g.add_card_to_battlefield(0, catalog::rowdy_snowballers());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let body = catalog::rowdy_snowballers().triggered_abilities[0].effect.clone();
+    run_targeted(&mut g, r, 0, &body, vec![Target::Permanent(bear)]);
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::Stun), 1);
+}
+
+/// Recall: "return a card … for each card discarded this way" — not the whole
+/// graveyard.
+#[test]
+fn recall_returns_one_card_per_discard() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].hand.clear();
+    g.add_card_to_hand(0, catalog::forest());
+    for _ in 0..3 {
+        g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    }
+    let mut ctx = EffectContext::for_ability(src, 0, None);
+    ctx.x_value = 1;
+    g.resolve_effect(&catalog::recall().effect, &ctx).unwrap();
+    assert_eq!(g.players[0].hand.len(), 1, "one discarded, one returned");
+}
+
+/// Ogre-Head Helm (2022 ruling): on the equipped creature's trigger, "sacrifice
+/// it" is the creature, not the Helm.
+#[test]
+fn ogre_head_helm_sacrifices_the_equipped_creature() {
+    let mut g = pod(2);
+    let helm = g.add_card_to_battlefield(0, catalog::ogre_head_helm());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(helm).unwrap().attached_to = Some(bear);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let body = catalog::ogre_head_helm().equipped_bonus.unwrap().triggered_abilities[0].effect.clone();
+    run_as(&mut g, helm, 0, &body);
+    assert!(g.battlefield_find(bear).is_none(), "the creature went");
+    assert!(g.battlefield_find(helm).is_some(), "the Helm stays");
+}
+
+/// Pain's Reward (ruling): bidding runs until everyone but the high bidder
+/// declines — the opener may top the bid that topped theirs.
+#[test]
+fn pains_reward_opener_may_rebid() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Amount(3),
+        DecisionAnswer::Amount(5),
+        DecisionAnswer::Amount(7),
+        DecisionAnswer::Amount(0),
+    ]));
+    run_as(&mut g, src, 0, &catalog::pains_reward().effect);
+    assert_eq!((g.players[0].life, g.players[1].life), (l0 - 7, l1));
+    assert_eq!(g.players[0].hand.len(), 4);
+}

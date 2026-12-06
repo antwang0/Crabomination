@@ -1355,7 +1355,7 @@ pub fn rofellos_gift() -> CardDefinition {
                 },
                 filter: None,
                 count: Value::CardsRevealedThisEffect,
-                up_to: true,
+                up_to: false, // "return … for each card revealed" is mandatory
                 to: ZoneDest::Hand(PlayerRef::You),
             }),
         },

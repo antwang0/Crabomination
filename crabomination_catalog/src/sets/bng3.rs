@@ -605,8 +605,8 @@ pub fn akroan_conscriptor() -> CardDefinition {
 }
 
 /// Satyr Firedancer — {1}{R} 1/1. Whenever an instant or sorcery you control
-/// deals damage to a player, it deals that much to target creature that player
-/// controls.
+/// deals damage to an opponent, it deals that much to target creature that
+/// player controls.
 pub fn satyr_firedancer() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Enchantment, CardType::Creature],

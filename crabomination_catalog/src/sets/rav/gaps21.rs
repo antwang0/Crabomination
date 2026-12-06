@@ -219,12 +219,13 @@ pub fn sisters_of_stone_death() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), b()]),
-                effect: Effect::Move {
-                    what: Selector::CardExiledWithSource,
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
-                    },
+                // "Put A creature card exiled with it" — one, your pick.
+                effect: Effect::MoveChosen {
+                    from: Selector::CardExiledWithSource,
+                    filter: Some(R::Creature),
+                    count: Value::ONE,
+                    up_to: false,
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
                 ..Default::default()
             },

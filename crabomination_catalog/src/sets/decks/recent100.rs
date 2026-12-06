@@ -488,7 +488,8 @@ pub fn risona_asari_commander() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::Haste],
         triggered_abilities: vec![
-            TriggeredAbility {
+            // CR 603.4 — "if it doesn't have an indestructible counter" is rechecked.
+            crate::effect::shortcut::recheck_filter(TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource)
                     .with_filter(Predicate::Not(Box::new(Predicate::EntityMatches {
                         what: Selector::This,
@@ -499,7 +500,7 @@ pub fn risona_asari_commander() -> CardDefinition {
                     kind: CounterType::Indestructible,
                     amount: Value::Const(1),
                 },
-            },
+            }),
             TriggeredAbility {
                 event: EventSpec::new(
                     EventKind::ControllerDealtCombatDamage,

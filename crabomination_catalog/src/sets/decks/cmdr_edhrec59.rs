@@ -122,17 +122,19 @@ pub fn ghostly_touch() -> CardDefinition {
 /// damage to a player, you may sacrifice it; if you do, discard your hand,
 /// then draw three. Reconfigure {3} (CR 702.151).
 pub fn ogre_head_helm() -> CardDefinition {
-    let wheel = || Effect::MayDo {
-        description: "Sacrifice Ogre-Head Helm to discard your hand and draw three?".into(),
+    // "Sacrifice it": the Helm itself, or — on the equipped creature's
+    // trigger — that creature (2022 ruling), not the Helm.
+    let wheel = |it: R| Effect::MayDo {
+        description: "Sacrifice it to discard your hand and draw three?".into(),
         body: Box::new(Effect::Seq(vec![
-            Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::IsSource },
+            Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: it },
             Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
             Effect::Draw { who: Selector::You, amount: Value::Const(3) },
         ])),
     };
-    let on_damage = || TriggeredAbility {
+    let on_damage = |it: R| TriggeredAbility {
         event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-        effect: wheel(),
+        effect: wheel(it),
     };
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
@@ -142,11 +144,11 @@ pub fn ogre_head_helm() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Reconfigure(cost(&[generic(3)]))],
-        triggered_abilities: vec![on_damage()],
+        triggered_abilities: vec![on_damage(R::IsSource)],
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 2,
-            triggered_abilities: vec![on_damage()],
+            triggered_abilities: vec![on_damage(R::IsHostOfSource)],
             triggers_on_equipment: true,
             ..Default::default()
         }),

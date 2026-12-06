@@ -580,12 +580,12 @@ pub fn recall() -> CardDefinition {
         exile_on_resolve: true,
         effect: Effect::Seq(vec![
             Effect::Discard { who: you(), amount: Value::XFromCost, random: false },
-            Effect::Move {
-                what: Selector::CardsInZone {
-                    who: PlayerRef::You,
-                    zone: crate::card::Zone::Graveyard,
-                    filter: R::Any,
-                },
+            // "A card … for each card discarded this way" — not the whole graveyard.
+            Effect::MoveChosen {
+                from: Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Any },
+                filter: None,
+                count: Value::CardsDiscardedThisEffect,
+                up_to: false,
                 to: ZoneDest::Hand(PlayerRef::You),
             },
         ]),

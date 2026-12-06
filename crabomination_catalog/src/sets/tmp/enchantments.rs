@@ -665,7 +665,8 @@ pub fn recycle() -> CardDefinition {
                 effect: draw(1),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    .with_filter(crate::effect::shortcut::land_was_played()), // CR 305.1
                 effect: draw(1),
             },
         ],

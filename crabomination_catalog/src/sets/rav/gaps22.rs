@@ -130,7 +130,8 @@ pub fn reroute() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::ChangeTargetOfAbility {
-                what: target_filtered(R::HasAbilityOnStack),
+                // "Target activated ability" — not a triggered one.
+                what: target_filtered(R::HasAbilityOnStack.and(R::HasTriggeredAbilityOnStack.negate())),
             },
             Effect::Draw {
                 who: Selector::You,

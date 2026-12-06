@@ -561,7 +561,7 @@ pub fn plasmancer() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![etb(Effect::Search {
             who: PlayerRef::You,
-            filter: R::IsBasicLand.and(R::HasName("Swamp".into())),
+            filter: R::IsBasicLand.and(R::HasLandType(crate::card::LandType::Swamp)),
             to: ZoneDest::Hand(PlayerRef::You),
         })],
         ..artifact_creature("Plasmancer", cost(&[generic(2), b(), b()]), vec![CreatureType::Necron, CreatureType::Wizard], 3, 3)

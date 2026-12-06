@@ -491,7 +491,15 @@ pub fn smugglers_buggy() -> CardDefinition {
                                 total_mana_value: None,
                                 exile_after: false,
                             },
-                            Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+                            // "If you do" — a land (or a failed cast) stays exiled.
+                            Effect::If {
+                                cond: Predicate::Not(Box::new(Predicate::SelectorExists(Selector::CardExiledWithSource))),
+                                then: Box::new(Effect::Move {
+                                    what: Selector::This,
+                                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                                }),
+                                else_: Box::new(Effect::Noop),
+                            },
                         ])),
                     }),
                     else_: Box::new(Effect::Noop),
