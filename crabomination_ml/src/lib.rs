@@ -2967,6 +2967,14 @@ pub struct SampleWindow {
     /// Everything before this (all-time coordinate) has had its λ-target
     /// computed at least once — the incremental-relabel high-water mark.
     relabel_mark: u64,
+    /// Per-row hardness, parallel to `rows`: the teacher ensemble's spread
+    /// (std of member win probabilities) from
+    /// [`relabel_teacher_new_rows_chunked`](Self::relabel_teacher_new_rows_chunked);
+    /// 0 until a teacher pass reaches the row.
+    hardness: VecDeque<f32>,
+    /// Running mean of `hardness` over teacher-labelled rows (EMA), the
+    /// scale [`sample_weighted_with_targets`](Self::sample_weighted_with_targets) normalizes by.
+    hardness_mean: f32,
 }
 
 impl SampleWindow {
@@ -2978,6 +2986,8 @@ impl SampleWindow {
             pushed_total: 0,
             evicted_total: 0,
             relabel_mark: 0,
+            hardness: VecDeque::with_capacity(cap.min(1 << 20)),
+            hardness_mean: 0.0,
         }
     }
 
@@ -2995,6 +3005,7 @@ impl SampleWindow {
         while self.rows.len() > self.cap {
             self.rows.pop_front();
             self.targets.pop_front();
+            self.hardness.pop_front();
             self.evicted_total += 1;
         }
     }
@@ -3003,10 +3014,12 @@ impl SampleWindow {
         if self.rows.len() == self.cap {
             self.rows.pop_front();
             self.targets.pop_front();
+            self.hardness.pop_front();
             self.evicted_total += 1;
         }
         self.pushed_total += 1;
         self.targets.push_back(row.win);
+        self.hardness.push_back(0.0);
         self.rows.push_back(row);
     }
 
@@ -3179,6 +3192,97 @@ impl SampleWindow {
             }
         }
         w.relabel_mark = end;
+    }
+
+    /// [`relabel_lambda_new_rows_chunked`](Self::relabel_lambda_new_rows_chunked)
+    /// with a fixed teacher (x28, 2026-12-05). `teach` returns, per row,
+    /// `(bootstrap, direct, hardness)`: the λ-return bootstraps through
+    /// `bootstrap`, and the fit target is `alpha · direct + (1 − alpha) ·
+    /// λ-return`. Distillation is `alpha = 1` with `direct` the teacher
+    /// ensemble's mean; `alpha = 0` with the student as `bootstrap` is the
+    /// plain recipe plus a hardness read. Each row is labelled once: a fixed
+    /// teacher does not go stale.
+    pub fn relabel_teacher_new_rows_chunked(
+        window: &std::sync::Mutex<SampleWindow>,
+        lambda: f32,
+        alpha: f32,
+        chunk: usize,
+        teach: impl Fn(&[&TrainRow]) -> Vec<(f32, f32, f32)>,
+    ) {
+        let (start, end) = {
+            let w = window.lock().unwrap();
+            (w.relabel_mark.max(w.evicted_total), w.pushed_total)
+        };
+        if start >= end {
+            return;
+        }
+        let mut evals: Vec<Option<(f32, f32, f32)>> = vec![None; (end - start) as usize];
+        let mut at = start;
+        while at < end {
+            let hi = (at + chunk.max(1) as u64).min(end);
+            let w = window.lock().unwrap();
+            let lo = at.max(w.evicted_total);
+            if lo < hi {
+                let (a, b) = ((lo - w.evicted_total) as usize, (hi - w.evicted_total) as usize);
+                let refs: Vec<&TrainRow> = w.rows.range(a..b).collect();
+                let e = teach(&refs);
+                if e.len() != refs.len() {
+                    return; // failed forward: keep the mark, retry next pass
+                }
+                for (k, v) in e.into_iter().enumerate() {
+                    evals[(lo - start) as usize + k] = Some(v);
+                }
+            }
+            drop(w);
+            at = hi;
+        }
+        let mut w = window.lock().unwrap();
+        let lo = start.max(w.evicted_total);
+        if lo < end {
+            let (a, b) = ((lo - w.evicted_total) as usize, (end - w.evicted_total) as usize);
+            let ev: Vec<(f32, f32, f32)> =
+                (lo..end).map(|g| evals[(g - start) as usize].unwrap_or((0.5, 0.5, 0.0))).collect();
+            let rows: Vec<&TrainRow> = w.rows.range(a..b).collect();
+            let boot: Vec<f32> = ev.iter().map(|e| e.0).collect();
+            let fresh = lambda_targets(&rows, &boot, lambda);
+            drop(rows);
+            for ((slot, t), e) in w.targets.range_mut(a..b).zip(fresh).zip(&ev) {
+                *slot = (alpha * e.1 + (1.0 - alpha) * t).clamp(0.0, 1.0);
+            }
+            for (slot, e) in w.hardness.range_mut(a..b).zip(&ev) {
+                *slot = e.2;
+            }
+            let n = ev.len() as f32;
+            let m = ev.iter().map(|e| e.2).sum::<f32>() / n.max(1.0);
+            w.hardness_mean = if w.hardness_mean == 0.0 { m } else { 0.9 * w.hardness_mean + 0.1 * m };
+        }
+        w.relabel_mark = end;
+    }
+
+    /// [`sample_labelled_with_targets`](Self::sample_labelled_with_targets)
+    /// with rows drawn in proportion to `1 + beta · min(h / mean h, 4)` (h =
+    /// the row's [`hardness`](Self::relabel_teacher_new_rows_chunked)), by
+    /// rejection. `beta = 0` is uniform.
+    pub fn sample_weighted_with_targets<'a, R: Rng>(
+        &'a self,
+        n: usize,
+        beta: f32,
+        rng: &mut R,
+    ) -> Vec<(&'a TrainRow, f32)> {
+        let labelled = (self.relabel_mark.saturating_sub(self.evicted_total) as usize).min(self.rows.len());
+        if labelled == 0 || beta <= 0.0 || self.hardness_mean <= 0.0 {
+            return self.sample_labelled_with_targets(n, rng);
+        }
+        let top = 1.0 + 4.0 * beta;
+        let mut out = Vec::with_capacity(n);
+        while out.len() < n {
+            let i = rng.random_range(0..labelled);
+            let q = 1.0 + beta * (self.hardness[i] / self.hardness_mean).min(4.0);
+            if rng.random::<f32>() * top < q {
+                out.push((&self.rows[i], self.targets[i]));
+            }
+        }
+        out
     }
 
     /// Read-only view of the current fit targets, for tests and logging.
@@ -5183,6 +5287,41 @@ mod tests {
 
     /// `selfplay_train`'s checkpoint scores the (never relabelled) holdout
     /// with [`lambda_targets`], which must match the window's relabel pass.
+    /// x28: with `alpha = 1` a teacher pass fits the teacher's own value of
+    /// each row (distillation); with `alpha = 0` it is the λ-return through
+    /// the bootstrap, as the plain relabel. Hardness rows are drawn more often.
+    #[test]
+    fn teacher_relabel_distills_and_weights_hard_rows() {
+        let rows: Vec<TrainRow> = (0..2).flat_map(|t| (0..5).map(move |ply| traj_row(t, ply, 1.0))).collect();
+        let fill = |w: &std::sync::Mutex<SampleWindow>| {
+            for r in &rows {
+                w.lock().unwrap().push(r.clone());
+            }
+        };
+        let teach = |rs: &[&TrainRow]| -> Vec<(f32, f32, f32)> {
+            rs.iter().map(|r| (0.1 * r.ply as f32, 0.2, if r.traj == 0 { 1.0 } else { 0.0 })).collect()
+        };
+        let w = std::sync::Mutex::new(SampleWindow::new(64));
+        fill(&w);
+        SampleWindow::relabel_teacher_new_rows_chunked(&w, 0.7, 1.0, 3, teach);
+        assert!(w.lock().unwrap().targets().iter().all(|&t| (t - 0.2).abs() < 1e-6));
+
+        let w0 = std::sync::Mutex::new(SampleWindow::new(64));
+        fill(&w0);
+        SampleWindow::relabel_teacher_new_rows_chunked(&w0, 0.7, 0.0, 3, teach);
+        let refs: Vec<&TrainRow> = rows.iter().collect();
+        let preds: Vec<f32> = rows.iter().map(|r| 0.1 * r.ply as f32).collect();
+        let direct = lambda_targets(&refs, &preds, 0.7);
+        assert_eq!(w0.lock().unwrap().targets().iter().copied().collect::<Vec<_>>(), direct);
+
+        let g = w.lock().unwrap();
+        let mut rng = <rand::rngs::StdRng as rand::SeedableRng>::seed_from_u64(7);
+        let draws = g.sample_weighted_with_targets(4000, 2.0, &mut rng);
+        let hard = draws.iter().filter(|(r, _)| r.traj == 0).count() as f64 / 4000.0;
+        // Hardness 1 vs 0 at mean 0.5: weights 1 + 2·2 = 5 vs 1, so 5/6.
+        assert!((hard - 5.0 / 6.0).abs() < 0.03, "{hard}");
+    }
+
     #[test]
     fn lambda_targets_matches_what_the_window_relabels_to() {
         for lambda in [0.0f32, 0.3, 0.7, 1.0] {
