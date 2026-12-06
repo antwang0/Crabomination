@@ -541,6 +541,29 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 15851-16250 (2026-12-06, `modern_decks` forty-fifth, second band)
+
+Four read-only agents, 400 cards (~1 real bug per 22). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Distorting Wake | up to 8 targets for any X | exactly X (`TargetsExactlyX`) |
+| Firecat Blitz | flashback sacrificed one Mountain for any X | X Mountains (`AdditionalCastCost::SacrificeXFromCost`) |
+| Divert | any spell | a spell with a single target |
+| Dreamdew Entrancer | target mandatory | up to one |
+| Enter the God-Eternals | gained 4 regardless | life equal to the damage dealt |
+| Devoted Caretaker | protection from instants only | and from sorceries |
+| Ferocious Tigorilla | keyword counter by ETB trigger | enters with (CR 614.1c) |
+| Cut Propulsion | the spell dealt the damage, twice when flying | the creature, one event of 2x power |
+| Didgeridoo, Dr. Eggman | `MayDo` (AutoDecider declines) around an already-optional put | the put's own up-to pick |
+
+OPEN (filed, not built): Cultural Exchange and Daring Thief (`ExchangeControlChoosing` narrows `filter` with
+`ControlledByYou`, so an opponent-side filter matches nothing — the spells do nothing; N-for-N between two target
+players / a targeted shared-type swap need new shapes), Drop of Honey (upkeep check, not a state trigger; tied-least
+pick), Equipoise (`Take` picks), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
+round-robin), False Peace (one combat phase, not all of their next turn's), Decree of Savagery / Decree of Silence /
+Deceiver of Form (cycle "may" as `MayDo`, declined headless).
+
 ## Rulings pass over pod seat ranks 15051-15850 (2026-12-06, `modern_decks` forty-fifth)
 
 Eight read-only agents, 800 cards (~1 real bug per 18). Tests in `modern::rulings_pass_b` (the 15051+ block) and

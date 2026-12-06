@@ -3197,7 +3197,7 @@ pods             --pod-random x 2..8: 31060 x 300 (2,100 games, 2 draws) + 31061
                  Turns/game 18.9 / 28.6 / 38.6 / 48.8 / 59.5 / 69.9 / 80.3 at 2..8 seats (31061). Next seed 31070
 suite            30,299 / 2 / 14 at 0660190a9's parent (strict, precon pod test excluded), 1,185 s — the 2 pinned
                  pre-ruling shapes (Zimone read lands played; Bloodhall Ooze's bare MayDo) and were re-pointed
-clippy           --workspace --exclude crabomination_client --all-targets -j 2: (running at commit time)
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at 0660190a9: 0 warnings, 72m51s
 ```
 
 ### 2026-12-06 (Commander run, `modern_decks` forty-fourth) — guardrail; rulings passes 12651-15050
