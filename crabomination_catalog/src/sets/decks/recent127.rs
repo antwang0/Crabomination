@@ -475,7 +475,8 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
         cost: cost(&[generic(4), g(), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0), // the creature deals it
                 to: target_filtered(R::Creature.and(R::ControlledByYou)),
                 amount: Value::ZERO,
             },
@@ -486,7 +487,8 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
                 },
                 amount: power_of_0.clone(),
             },
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 2,
                     filter: R::Creature,

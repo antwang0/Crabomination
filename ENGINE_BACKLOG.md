@@ -700,7 +700,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Rank 17851 is Storm Fleet Pyromancer, 18650 Axelrod Gunnarson. Pick 18651+ next. Table: INCOMPLETE_CARDS "ranks
 17851-18650". 💡 Class seen three times this run: "target creature deals damage" written as plain `DealDamage`
 (Kiku x2, Self-Destruct, Traitor's Roar, Aether Charge, cube-frozen Rabid Bite) — a census over `DealDamage` whose
-`amount` is `PowerOf(Target(n))` with oracle "deals damage equal to its power" would find the rest.
+`amount` is `PowerOf(Target(n))` with oracle "deals damage equal to its power" would find the rest. ✅ Census
+run (dump_cards rows, oracle "target creature … deals damage" / "deals damage equal to its power to", plain
+`DealDamage` reading `PowerOf(Target(0))`): Repentance, Knockout Maneuver, Diplomatic Relations, Wolf Strike,
+Betrayal at the Vault, Clear Shot, Spirit Flare, Hunter's Edge, Tracker (the return hit), Devouring Tendrils, Deadshot
+→ `DealDamageFrom { source: Target(0) }` (test `creature_deals_its_power_spells_make_the_creature_the_source`). Left:
+Selfless Exorcist (a graveyard card as the source), Garruk Relentless's 0 (mixed body).
 
 ## CLAIMED 2026-12-06 — rulings band seat ranks 17051-17850 (`modern_decks` forty-sixth) — DONE
 

@@ -1943,3 +1943,28 @@ fn traitors_roar_makes_the_creature_the_source() {
     run_targeted(&mut g, src, 0, &catalog::traitors_roar().effect, vec![Target::Permanent(hawk)]);
     assert_eq!(g.players[1].life, life, "lost 2, gained 2");
 }
+
+/// Census (forty-sixth): "target creature deals damage equal to its power"
+/// — the creature is the source, so a lifelinker's controller gains it.
+#[test]
+fn creature_deals_its_power_spells_make_the_creature_the_source() {
+    for (name, def, two_slots) in [
+        ("Deadshot", catalog::deadshot(), true),
+        ("Clear Shot", catalog::clear_shot(), true),
+        ("Hunter's Edge", catalog::hunters_edge(), true),
+        ("Repentance", catalog::repentance(), false),
+    ] {
+        let mut g = pod(2);
+        let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let hawk = g.add_card_to_battlefield(0, catalog::vampire_nighthawk());
+        let foe = g.add_card_to_battlefield(1, catalog::hill_giant());
+        let life = g.players[0].life;
+        let targets = if two_slots {
+            vec![Target::Permanent(hawk), Target::Permanent(foe)]
+        } else {
+            vec![Target::Permanent(hawk)]
+        };
+        run_targeted(&mut g, src, 0, &def.effect, targets);
+        assert!(g.players[0].life > life, "{name}: lifelink paid its controller");
+    }
+}

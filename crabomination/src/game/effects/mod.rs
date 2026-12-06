@@ -17276,7 +17276,7 @@ impl GameState {
                     "Open the bidding with how much life?".to_string(),
                     src,
                     open_cap,
-                    bid_kind.clone(),
+                    bid_kind,
                     effect,
                 ) else {
                     return Ok(());
@@ -17298,7 +17298,7 @@ impl GameState {
                             format!("Top the bid of {high} life? (0 to pass)"),
                             src,
                             p_cap,
-                            bid_kind.clone(),
+                            bid_kind,
                             effect,
                         ) else {
                             return Ok(());

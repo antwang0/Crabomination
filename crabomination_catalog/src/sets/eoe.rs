@@ -3614,7 +3614,8 @@ pub fn diplomatic_relations() -> CardDefinition {
                 keyword: Keyword::Vigilance,
                 duration: Duration::EndOfTurn,
             },
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature

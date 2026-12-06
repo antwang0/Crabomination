@@ -3245,7 +3245,8 @@ pub fn knockout_maneuver() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(1),
             },
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature

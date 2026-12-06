@@ -407,7 +407,8 @@ pub fn hunters_edge() -> CardDefinition {
                 kind: crate::card::CounterType::PlusOnePlusOne,
                 amount: Value::ONE,
             },
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature

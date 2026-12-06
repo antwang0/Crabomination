@@ -175,7 +175,8 @@ pub fn repentance() -> CardDefinition {
     sorcery(
         "Repentance",
         cost(&[generic(2), w()]),
-        Effect::DealDamage {
+        Effect::DealDamageFrom {
+            source: Selector::Target(0), // the creature deals it
             to: target_filtered(R::Creature),
             amount: Value::PowerOf(Box::new(Selector::Target(0))),
         },
@@ -517,7 +518,8 @@ pub fn deadshot() -> CardDefinition {
         cost(&[generic(3), r()]),
         Effect::Seq(vec![
             Effect::Tap { what: target_filtered(R::Creature) },
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0), // "It deals damage"
                 to: Selector::TargetFiltered { slot: 1, filter: R::Creature.and(R::OtherThanTargetSlot(0))},
                 amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },
