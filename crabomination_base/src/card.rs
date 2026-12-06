@@ -6845,6 +6845,9 @@ pub enum AdditionalCastCost {
     /// your graveyard" (Haunting Misery). Like `DiscardXFromCost`, X is the
     /// cast's declared `x_value` even though the mana cost has no `{X}` pip.
     ExileFromGraveyardXFromCost { filter: SelectionRequirement },
+    /// "Sacrifice X [filter]", X the cast's chosen X (Firecat Blitz's
+    /// flashback). Concretized to a counted `SacrificePermanent` at cast time.
+    SacrificeXFromCost { filter: SelectionRequirement },
     /// "Discard X cards at random", where X is the cast's chosen X
     /// (Devastating Dreams). Concretized to a `DiscardRandom` at cast time.
     DiscardXRandomFromCost,

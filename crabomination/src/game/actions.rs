@@ -1701,6 +1701,7 @@ pub(crate) fn flashback_additional_costs(
             A::ExileFromGraveyardXFromCost { filter } => {
                 A::ExileFromGraveyard { filter: filter.clone(), count: x }
             }
+            A::SacrificeXFromCost { filter } => A::SacrificePermanent { filter: filter.clone(), count: x },
             other => other.clone(),
         })
         .collect()
@@ -11605,6 +11606,12 @@ impl GameState {
                         count: x_value.unwrap_or(0),
                     };
                 }
+                crate::card::AdditionalCastCost::SacrificeXFromCost { filter } => {
+                    *c = crate::card::AdditionalCastCost::SacrificePermanent {
+                        filter: filter.clone(),
+                        count: x_value.unwrap_or(0),
+                    };
+                }
                 // CR 601.2b — the caster picks one option now (Dusk Mangler).
                 crate::card::AdditionalCastCost::OneOf(options) => {
                     if let Some(pick) = self.pick_one_of_cost(p, options) {
@@ -12474,7 +12481,8 @@ impl GameState {
             A::DiscardXFromCost
             | A::DiscardXRandomFromCost
             | A::PayLifeX
-            | A::ExileFromGraveyardXFromCost { .. } => true,
+            | A::ExileFromGraveyardXFromCost { .. }
+            | A::SacrificeXFromCost { .. } => true,
             // "Sacrifice one or more" — zero is a legal choice, so the cost
             // is always payable (the cast pipeline concretizes it into a
             // counted SacrificePermanent before payment).
@@ -12728,7 +12736,8 @@ impl GameState {
                 | A::DiscardXFromCost
                 | A::DiscardXRandomFromCost
                 | A::PayLifeX
-                | A::ExileFromGraveyardXFromCost { .. } => {}
+                | A::ExileFromGraveyardXFromCost { .. }
+                | A::SacrificeXFromCost { .. } => {}
                 A::SacrificePermanent { filter, count } => {
                     // Honor the player's explicit pick(s) when present and
                     // valid; auto-pick the `count` cheapest matching permanents
