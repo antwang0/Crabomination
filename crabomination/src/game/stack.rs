@@ -1187,13 +1187,15 @@ impl GameState {
             }
             TurnStep::Cleanup => {
                 // Reset per-turn spell counter and the Gravestorm
-                // permanents-died tally. Snapshot the turn's total first so
-                // the classic werewolf "no spells cast last turn" check (read
-                // at the next upkeep) sees it.
+                // permanents-died tally. Snapshot the most spells any one
+                // player cast first, for the werewolf checks at the next
+                // upkeep: "no spells were cast" (0) and "a player cast two or
+                // more spells" (one player's count, not the table's sum).
                 // CR 514.3 — the cleanup discard has no causing spell or
                 // ability, so no earlier resolution may be attributed to it.
                 self.resolution_causer = None;
-                self.spells_cast_last_turn = self.spells_cast_this_turn;
+                self.spells_cast_last_turn =
+                    self.players.iter().map(|pl| pl.spells_cast_this_game_turn).max().unwrap_or(0);
                 self.spells_cast_this_turn = 0;
                 self.last_cast_spell_colors.clear();
                 self.noncreature_spells_cast_this_turn = 0;

@@ -538,14 +538,19 @@ pub fn counterpoint() -> CardDefinition {
             x: Value::ManaValueOf(Box::new(Selector::Target(0))),
             body: Box::new(Effect::Seq(vec![
                 counter_target_spell(),
-                Effect::CastWithoutPayingImmediate {
-                    what: Selector::take_priciest(your_graveyard(kinds.and(R::ManaValueAtMostXFromCost)), Value::ONE),
-                    source_zone: crate::card::Zone::Graveyard,
-                    exile_after: false,
-                    copy: false,
-                    reduce_generic: 0,
-                    pay_own_cost: false,
-                },
+                // "You may cast a … spell" — the caster picks which.
+                crate::effect::shortcut::choose_one_then(
+                    your_graveyard(kinds.and(R::ManaValueAtMostXFromCost)),
+                    PlayerRef::You,
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::shortcut::chosen_one(),
+                        source_zone: crate::card::Zone::Graveyard,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    },
+                ),
             ])),
         },
     )

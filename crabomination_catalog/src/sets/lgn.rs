@@ -2458,6 +2458,8 @@ pub fn dark_supplicant() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Cleric), 3)),
+            // "Sacrifice three Clerics" — it's a Cleric, so it may be one.
+            sac_other_may_be_source: true,
             effect: Effect::SearchZones {
                 who: PlayerRef::You,
                 zones: vec![Zone::Graveyard, Zone::Hand, Zone::Library],

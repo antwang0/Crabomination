@@ -283,18 +283,19 @@ pub fn devouring_tendrils() -> CardDefinition {
                 slot: 1,
             },
             Effect::DealDamageFrom {
-                source: Selector::Target(0), // the creature deals it
+                // The creature deals it; its slot-0 filter sits on the source
+                // so the cast-time target walk surfaces it (CR 601.2c).
+                source: Selector::TargetFiltered {
+                    slot: 0,
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                },
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature
                         .or(SelectionRequirement::Planeswalker)
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
-                amount: Value::PowerOf(Box::new(Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
-                })),
+                amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },
         ]),
         ..Default::default()

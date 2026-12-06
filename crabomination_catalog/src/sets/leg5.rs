@@ -146,16 +146,15 @@ pub fn marble_priest() -> CardDefinition {
     }
 }
 
-/// Clergy of the Holy Nimbus — free regeneration, which your opponents can
-/// switch off for {1}. (The printed replacement is modelled as a `{0}`
-/// regenerate the controller activates.)
+/// Clergy of the Holy Nimbus — "if this creature would be destroyed,
+/// regenerate it" (a replacement), which your opponents can switch off for {1}.
 pub fn clergy_of_the_holy_nimbus() -> CardDefinition {
     CardDefinition {
+        static_abilities: vec![StaticAbility {
+            description: "If this creature would be destroyed, regenerate it.",
+            effect: StaticEffect::RegeneratesInsteadOfDestroyed,
+        }],
         activated_abilities: vec![
-            ActivatedAbility {
-                effect: Effect::Regenerate { what: Selector::This },
-                ..Default::default()
-            },
             ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             opponents_only: true,

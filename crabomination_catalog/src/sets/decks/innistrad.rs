@@ -1804,19 +1804,21 @@ pub fn courier_bat() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::OptionalTargets { min: 0, body: Box::new(Effect::If {
-            cond: Predicate::LifeGainedThisTurnAtLeast {
-                who: PlayerRef::You,
-                at_least: Value::Const(1),
+        // CR 603.4 — "if you gained life this turn" is an intervening if.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource).with_filter(
+                Predicate::LifeGainedThisTurnAtLeast { who: PlayerRef::You, at_least: Value::Const(1) },
+            ),
+            effect: Effect::OptionalTargets {
+                min: 0,
+                body: Box::new(Effect::Move {
+                    what: target_filtered(
+                        SelectionRequirement::InYourGraveyard.and(SelectionRequirement::Creature),
+                    ),
+                    to: ZoneDest::Hand(PlayerRef::You),
+                }),
             },
-            then: Box::new(Effect::Move {
-                what: target_filtered(
-                    SelectionRequirement::InYourGraveyard.and(SelectionRequirement::Creature),
-                ),
-                to: ZoneDest::Hand(PlayerRef::You),
-            }),
-            else_: Box::new(Effect::Noop),
-        }) })],
+        }],
         ..Default::default()
     }
 }

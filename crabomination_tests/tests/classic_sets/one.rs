@@ -4138,9 +4138,8 @@ fn capricious_hellraiser_ritual() {
     g.step = crabomination::game::types::TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     let hell = g.add_card_to_hand(0, catalog::capricious_hellraiser());
-    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Bool(true),
-    ]));
+    // The controller chooses which exiled card to copy (the default pick),
+    // then casts it.
     g.players[0].mana_pool.add(crabomination::mana::Color::Red, 3); // {3} shaved off
     g.perform_action(GameAction::CastSpell {
         card_id: hell, target: None, additional_targets: vec![], mode: None, x_value: None,

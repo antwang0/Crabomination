@@ -434,7 +434,11 @@ pub fn ayesha_tanaka() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::CounterUnless {
-                what: Selector::TargetFiltered { slot: 0, filter: R::Artifact },
+                // "target activated ability from an artifact source" (Rust's filter).
+                what: Selector::TargetFiltered {
+                    slot: 0,
+                    filter: R::Artifact.and(R::HasAbilityOnStack).and(R::HasTriggeredAbilityOnStack.negate()),
+                },
                 cost: crate::card::WardCost::Mana(cost(&[w()])),
             },
             ..Default::default()

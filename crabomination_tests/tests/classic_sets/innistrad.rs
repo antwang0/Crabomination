@@ -2674,3 +2674,21 @@ fn edgars_awakening_discarded_for_b_returns_a_creature_card() {
     assert!(g.players[0].hand.iter().any(|c| c.id == bear), "the Bear came back to hand");
     assert_eq!(g.players[0].mana_pool.total(), 0, "{{B}} paid");
 }
+
+/// Werewolves' "if a player cast two or more spells last turn" reads one
+/// player's count: two seats casting one spell each isn't it (the snapshot
+/// used to be the table's total, so night-side werewolves and Call of the
+/// Full Moon flipped back on two different players' spells).
+#[test]
+fn werewolf_two_spells_last_turn_is_one_players_count() {
+    for (counts, want) in [([1, 1], 1), ([2, 0], 2), ([0, 0], 0)] {
+        let mut g = two_player_game();
+        g.step = TurnStep::End;
+        for (seat, n) in counts.into_iter().enumerate() {
+            g.players[seat].spells_cast_this_game_turn = n;
+        }
+        g.spells_cast_this_turn = counts.iter().sum();
+        let _ = g.advance_step(Vec::new());
+        assert_eq!(g.spells_cast_last_turn, want, "{counts:?}");
+    }
+}

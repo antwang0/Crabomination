@@ -481,7 +481,8 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
                 to: target_filtered(R::Creature.and(R::ControlledByYou)),
                 amount: Value::ZERO,
             },
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0), // the creature deals it
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature,
@@ -503,7 +504,7 @@ pub fn betrayal_at_the_vault() -> CardDefinition {
 
 /// Dust Animus — {1}{W} 2/3 Spirit with flying, Plot {1}{W}. If you control five
 /// or more untapped lands, it enters with two +1/+1 counters and a lifelink
-/// counter (CR 122.1b; put on by its ETB rather than as it enters).
+/// counter (CR 122.1b, as it enters).
 pub fn dust_animus() -> CardDefinition {
     CardDefinition {
         name: "Dust Animus",

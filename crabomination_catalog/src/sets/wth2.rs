@@ -1224,11 +1224,15 @@ pub fn bone_dancer() -> CardDefinition {
                 .to_string(),
             body: Box::new(Effect::Seq(vec![
                 Effect::Move {
-                    what: Selector::one_of(Selector::CardsInZone {
-                        who: PlayerRef::DefendingPlayer,
-                        zone: Zone::Graveyard,
-                        filter: R::Creature,
-                    }),
+                    // "the top creature card" — the newest graveyard entry.
+                    what: Selector::TakeLast {
+                        inner: Box::new(Selector::CardsInZone {
+                            who: PlayerRef::DefendingPlayer,
+                            zone: Zone::Graveyard,
+                            filter: R::Creature,
+                        }),
+                        count: Box::new(Value::ONE),
+                    },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
                 Effect::GrantKeyword {

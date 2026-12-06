@@ -171,16 +171,9 @@ pub fn cursed_windbreaker() -> CardDefinition {
             Effect::ManifestDread {
                 who: PlayerRef::You,
             },
-            // The manifest is the (only) face-down creature you control; attach
-            // to it. `LastMoved` is unreliable here — ManifestDread's second
-            // card goes to the graveyard after the manifest.
-            Effect::Attach {
-                what: Selector::This,
-                to: Selector::take(
-                    Selector::EachPermanent(R::FaceDown.and(R::ControlledByYou)),
-                    Value::ONE,
-                ),
-            },
+            // `ManifestDread` leaves the manifested creature as `LastMoved`
+            // (not the first face-down creature you control).
+            Effect::Attach { what: Selector::This, to: Selector::LastMoved },
         ]))],
         ..Default::default()
     }

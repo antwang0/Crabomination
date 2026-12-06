@@ -1020,13 +1020,19 @@ pub fn booby_trap() -> CardDefinition {
                     Predicate::EntityMatchesAny { what: Selector::TriggerSource, filter: R::NamedBySource },
                 ]),
             ),
-            effect: Effect::Seq(vec![
-                Effect::SacrificeSelected { what: Selector::This },
-                Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ChosenPlayerOfSource),
-                    amount: Value::Const(10),
-                },
-            ]),
+            // "sacrifice this artifact. If you do, it deals 10 damage" — a
+            // second trigger finds it gone (ruling).
+            effect: Effect::If {
+                cond: Predicate::SourceOnBattlefield,
+                then: Box::new(Effect::Seq(vec![
+                    Effect::SacrificeSelected { what: Selector::This },
+                    Effect::DealDamage {
+                        to: Selector::Player(PlayerRef::ChosenPlayerOfSource),
+                        amount: Value::Const(10),
+                    },
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         ..artifact("Booby Trap", cost(&[generic(6)]), vec![])
     }

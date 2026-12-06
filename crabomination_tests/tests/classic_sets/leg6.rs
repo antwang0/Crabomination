@@ -3,7 +3,7 @@
 
 use crabomination::card::{CardId, Keyword};
 use crabomination::catalog;
-use crabomination::game::types::{Attack, AttackTarget, GameAction, Target};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, StackItem, Target};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
@@ -447,7 +447,16 @@ fn ayesha_tanaka_counters_an_unpaid_artifact_ability() {
     })
     .expect("activate");
     let before = g.stack.len();
-    activate(&mut g, 0, ayesha, Some(Target::Permanent(doll)));
+    // CR 115.1 — the target is the activated ability itself (its stamped id).
+    let aid = g
+        .stack
+        .iter()
+        .find_map(|si| match si {
+            StackItem::Trigger { source, ability_id, .. } if *source == doll => Some(CardId(*ability_id)),
+            _ => None,
+        })
+        .expect("the Doll's ability is on the stack");
+    activate(&mut g, 0, ayesha, Some(Target::Permanent(aid)));
     assert!(g.stack.len() < before, "the ability is gone");
     assert_eq!(g.players[0].life, 20);
 }

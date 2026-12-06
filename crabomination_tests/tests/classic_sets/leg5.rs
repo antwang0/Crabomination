@@ -168,23 +168,13 @@ fn enchanted_being_still_takes_ordinary_damage() {
     assert!(g.battlefield_find(being).is_none(), "3 damage kills the 2/2");
 }
 
-/// Clergy of the Holy Nimbus regenerates for free — until an opponent pays.
+/// Clergy of the Holy Nimbus regenerates by replacement — until an opponent pays.
 #[test]
 fn clergy_regenerates_until_an_opponent_pays() {
     let mut g = main_phase();
     let clergy = g.add_card_to_battlefield(0, catalog::clergy_of_the_holy_nimbus());
-    mana(&mut g, 0);
-    g.priority.player_with_priority = 0;
-    g.perform_action(GameAction::ActivateAbility {
-        card_id: clergy,
-        ability_index: 0,
-        target: None,
-        additional_targets: vec![],
-        mode: None,
-        x_value: None,
-    })
-    .expect("free regenerate");
-    drain_stack(&mut g);
+    // "If this creature would be destroyed, regenerate it" — a replacement,
+    // nothing to activate.
     let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
     cast(&mut g, 1, bolt, Some(Target::Permanent(clergy)));
     assert!(g.battlefield_find(clergy).is_some(), "regenerated");
@@ -193,7 +183,7 @@ fn clergy_regenerates_until_an_opponent_pays() {
     g.priority.player_with_priority = 1;
     g.perform_action(GameAction::ActivateAbility {
         card_id: clergy,
-        ability_index: 1,
+        ability_index: 0,
         target: None,
         additional_targets: vec![],
         mode: None,

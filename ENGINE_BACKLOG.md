@@ -695,9 +695,35 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-06 — rulings band seat ranks 18651-19450 (`modern_decks` forty-seventh)
+## CLAIMED 2026-12-06 — rulings band seat ranks 18651-19450 (`modern_decks` forty-seventh) — DONE
 
-Rank 18651 is Axiom Engraver, 19450 Distress. In progress.
+Rank 18651 is Axiom Engraver, 19450 Distress. Pick 19451+ next. Table: INCOMPLETE_CARDS "ranks 18651-19450".
+
+## FIXED/OPEN 2026-12-06 (Commander run, `modern_decks` forty-seventh) — CR 614.1c class + band 18651-19450
+
+- ✅ **Class: "if kicked / if <condition>, it enters with N counters" as an ETB trigger** (CR 614.1c; Torpor Orb
+  stopped it, the counters landed after the first SBA check). Census: Scryfall oracle "kicked … enters with … counter"
+  / "enters with … counters on it" against definitions with an `etb`/self-`EntersBattlefield` `AddCounter` and no
+  `enters_with_counters` / `as_enters_effect` (a scratch regex census over the cache). Fixed: the
+  INV/PLS kicker commons (`sets::kicked_counters`, `kicked_value`), the Volver cycle (`Value::Sum` of
+  `SpellWasKickedWith` halves — the spell-resolution entry now stamps `kicked_options` on `etb_ctx`), Kangee, Dralnu's
+  Pet, Effortless Master, Blacksnag Buzzard, Storm Fleet Aerialist, Mounted Dreadknight, Cackling Slasher, Ancient
+  Imperiosaur, Freestrider Commando, Brimstone Vandal (day as it enters). ⚠ An as-enters `ChooseMode` reads the
+  push-time `ctx.mode` (always 0 off the stack) — Boot Nipper / Wingfold Pteron / Helica Glider stay ETB triggers until
+  an asking as-enters mode pick exists. The other ~160 census rows are keyword-driven (modular, fading, devour, …).
+- ✅ **Engine: werewolves' "a player cast two or more spells last turn"** read the table's total —
+  `spells_cast_last_turn` now snapshots the most any one player cast (`== 0` still means "no spells").
+- ✅ **Engine: `NameCardTargetDiscardsMatching`** (Cabal Therapy family) asks for a nonland name and a land name strips
+  nothing (CR 201.4a). ⚠ A restricted `NameCard`'s headless suggestions are still the opponents' activated-ability
+  permanents — Council of the Absolute ("noncreature, nonland") names nothing without one; a library fallback broke
+  Psychic Paper's pinned keep-the-name pick, so it wasn't taken.
+- ✅ **Engine: `CounterUnless` reads a stamped ability id** (CR 115.1, as `CounterAbility` does) — Ayesha Tanaka now
+  uses Rust's "activated ability from an artifact source" filter.
+- ✅ **Primitive: `Selector::TakeLast`** — the last `count` in resolution order, i.e. "the top card of a graveyard"
+  (Bone Dancer; Corpse Dance is frozen).
+- ✅ Devouring Tendrils' slot-0 filter moved onto its damage source: the forty-sixth's census commit (`62d61a0f9`) left
+  `cr_601_2c_every_catalog_target_filter_is_surfaced` red.
+- OPEN: INCOMPLETE_CARDS "ranks 18651-19450" OPEN line.
 
 ## CLAIMED 2026-12-06 — rulings band seat ranks 17851-18650 (`modern_decks` forty-sixth) — DONE
 

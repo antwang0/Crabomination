@@ -301,7 +301,10 @@ pub fn field_of_souls() -> CardDefinition {
 pub fn death_pits_of_rath() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealtDamage, EventScope::AnyPlayer),
+            // "Whenever a creature is dealt damage" — not a planeswalker.
+            event: EventSpec::new(EventKind::DealtDamage, EventScope::AnyPlayer).with_filter(
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
+            ),
             effect: Effect::DestroyNoRegen { what: Selector::TriggerSource },
         }],
         ..enchantment("Death Pits of Rath", cost(&[generic(3), b(), b()]), vec![])

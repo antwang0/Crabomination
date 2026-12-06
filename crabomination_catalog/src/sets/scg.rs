@@ -636,7 +636,17 @@ pub fn cabal_conditioning() -> CardDefinition {
     sorcery(
         "Cabal Conditioning",
         cost(&[generic(6), b()]),
-        Effect::Discard { who: Selector::Player(PlayerRef::Target(0)), amount: greatest_mv(), random: false },
+        // "Any number of target players each discard …" (eight slots: a pod's seats).
+        Effect::ApplyToTargets {
+            max_targets: 8,
+            min_targets: 0,
+            filter: R::Player,
+            effect: Box::new(Effect::Discard {
+                who: Selector::Player(PlayerRef::Target(0)),
+                amount: greatest_mv(),
+                random: false,
+            }),
+        },
     )
 }
 

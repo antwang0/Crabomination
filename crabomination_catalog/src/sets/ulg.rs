@@ -611,7 +611,7 @@ pub fn devout_harpist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::Destroy {
-                what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
+                what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToCreature)),
             },
             ..Default::default()
         }],

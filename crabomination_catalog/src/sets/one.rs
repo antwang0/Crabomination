@@ -5208,6 +5208,7 @@ pub fn chittering_skitterling() -> CardDefinition {
                 SelectionRequirement::Artifact.or(SelectionRequirement::Creature),
                 1,
             )),
+            sac_other_may_be_source: true,
             once_per_turn: true,
             condition: Some(Predicate::CorruptedActive {
                 who: PlayerRef::You,
@@ -7924,17 +7925,22 @@ pub fn capricious_hellraiser() -> CardDefinition {
                 },
                 to: ZoneDest::Exile,
             },
-            // Cast a *copy* — the exiled original stays put (CR 707.12).
-            Effect::CastWithoutPayingImmediate {
-                reduce_generic: 0,
-                                pay_own_cost: false,
-                what: Selector::ExiledThisResolution {
+            // "Choose a noncreature, nonland card from among them and copy
+            // it" — the controller picks; the exiled original stays (CR 707.12).
+            crate::effect::shortcut::choose_one_then(
+                Selector::ExiledThisResolution {
                     filter: SelectionRequirement::Noncreature.and(SelectionRequirement::Nonland),
                 },
-                source_zone: crate::card::Zone::Exile,
-                exile_after: false,
-                copy: true,
-            },
+                PlayerRef::You,
+                Effect::CastWithoutPayingImmediate {
+                    reduce_generic: 0,
+                    pay_own_cost: false,
+                    what: crate::effect::shortcut::chosen_one(),
+                    source_zone: crate::card::Zone::Exile,
+                    exile_after: false,
+                    copy: true,
+                },
+            ),
         ]))],
         ..Default::default()
     }

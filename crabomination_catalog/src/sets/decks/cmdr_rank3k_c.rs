@@ -832,21 +832,26 @@ pub fn baru_fist_of_krosa() -> CardDefinition {
         }],
         activated_abilities: vec![ActivatedAbility {
             discard_cost: Some((R::HasName("Baru, Fist of Krosa".to_string()), 1)),
-            effect: Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: Arc::new(TokenDefinition {
-                    name: "Wurm".into(),
-                    static_abilities: vec![crate::card::StaticAbility {
-                        description: "This creature's power and toughness are each equal to the number of lands you control.",
-                        effect: crate::card::StaticEffect::SelfBasePtFromValue { power: lands(), toughness: lands() },
-                    }],
-                    card_types: vec![CardType::Creature],
-                    colors: vec![Color::Green],
-                    subtypes: Subtypes { creature_types: vec![CreatureType::Wurm], ..Default::default() },
-                    ..Default::default()
-                }),
-            },
+            // X is locked in as the ability resolves (ruling), not a live CDA.
+            effect: Effect::Seq(vec![
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: Arc::new(TokenDefinition {
+                        name: "Wurm".into(),
+                        card_types: vec![CardType::Creature],
+                        colors: vec![Color::Green],
+                        subtypes: Subtypes { creature_types: vec![CreatureType::Wurm], ..Default::default() },
+                        ..Default::default()
+                    }),
+                },
+                Effect::SetBasePT {
+                    what: Selector::LastCreatedToken,
+                    power: lands(),
+                    toughness: lands(),
+                    duration: Duration::Permanent,
+                },
+            ]),
             ..Default::default()
         }],
         ..legend("Baru, Fist of Krosa", cost(&[generic(3), g(), g()]), vec![CreatureType::Human, CreatureType::Druid], 4, 4)

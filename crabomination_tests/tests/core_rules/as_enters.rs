@@ -211,6 +211,9 @@ fn cr_614_12a_the_choose_a_name_class_names_as_it_enters() {
         // The namer's heuristic wants an opponent permanent with an activated
         // ability to point at; give it one.
         g.add_card_to_battlefield(1, catalog::prodigal_sorcerer());
+        // A "noncreature, nonland" namer (Council of the Absolute) needs a
+        // noncreature one.
+        g.add_card_to_battlefield(1, catalog::sol_ring());
         let id = g.move_card_to_battlefield_for_test(0, factory());
         let inst = g.battlefield_find(id).unwrap_or_else(|| panic!("{name} entered"));
         assert!(

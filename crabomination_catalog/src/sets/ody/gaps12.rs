@@ -99,7 +99,9 @@ fn detonate() -> Effect {
                 kind: CounterType::Fuse,
                 amount: Value::Const(100),
             },
-            Effect::DealDamage {
+            // "That creature deals 4 damage to its controller."
+            Effect::DealDamageFrom {
+                source: Selector::TriggerSource,
                 to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
                 amount: Value::Const(4),
             },

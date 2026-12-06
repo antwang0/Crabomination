@@ -541,6 +541,54 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 18651-19450 (2026-12-06, `modern_decks` forty-seventh)
+
+Eight read-only agents, 800 cards (~43 findings, ~1 real bug per 19). Tests in `modern::rulings_pass_b` (the 18651+
+block) and beside each card. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Call of the Full Moon + every classic night-side werewolf | two players' one spell each = "two spells" | one player cast two or more (engine snapshot) |
+| Cabal Therapy, Cabal Therapist | a land name stripped lands | "a nonland card name" (CR 201.4a) |
+| Death Pits of Rath | destroyed damaged planeswalkers | "a creature is dealt damage" |
+| Bitter Ordeal | the target's owner picked the exiled card | you search (`SearchPickedBy`) |
+| Booby Trap | 10 damage even when the sacrifice failed | "If you do" (source on the battlefield) |
+| Cabal Conditioning | one target player | any number of target players |
+| Council of the Absolute | could name a creature / land | noncreature, nonland name |
+| Descendant of Soramaro | scry (bottoming) | put back in any order |
+| Demonic Torment | prevented noncombat damage too | combat damage only |
+| Demonfire | always counterable | hellbent: can't be countered |
+| Devout Harpist | any Aura | an Aura attached to a creature |
+| Clergy of the Holy Nimbus | an activated `{0}` regenerate | the replacement |
+| Body Snatcher | optional exile gating the return | both mandatory |
+| Bloodcurdler | no threshold end-step exile | exile two cards from your graveyard |
+| Betrayal at the Vault, Bomb Squad | the spell / ability dealt the damage | the creature (`DealDamageFrom`) |
+| Banshee's Blade | two counters on trample-through | one per combat damage step |
+| Baru, Fist of Krosa | live X/X Wurm | size locked on resolution (ruling) |
+| Chariot of the Sun | counters counted twice | base toughness 1 only |
+| Choco, Seeker of Paradise | once per turn per Bird | once per attack declaration |
+| Capricious Hellraiser, Chandra Pyromaster −7, Counterpoint | engine picked the card | you choose |
+| Courier Bat | condition read on resolution | intervening if (CR 603.4) |
+| Bringer of the Black Dawn | lose 2 life (payable below 2) | pay 2 life |
+| Brimstone Vandal | day by ETB trigger | as it enters (CR 614.1c) |
+| Bone Dancer | the oldest creature card | the top one (`Selector::TakeLast`) |
+| Cursed Windbreaker | first face-down creature | the manifested one |
+| Dathon, His Heart Open | a counter of every kind | one kind (auto-picked) |
+| Dark Supplicant, Chittering Skitterling, Dispersing Orb | couldn't sacrifice itself | "sacrifice a/three …" includes it |
+
+The forty-sixth's "Ardent Soldier / the Volver cycle" row is ✅ (`8228b9450`: kicker counters and seven conditional
+"enters with" cards moved to `enters_with_counters` / `as_enters_effect`).
+
+Also fixed: Ayesha Tanaka (triggered abilities and idle artifacts were targetable — `CounterUnless` now reads a
+stamped ability id). OPEN (filed, not built): Boot Nipper / Wingfold Pteron / Helica Glider ("enters with your choice of" counter is an ETB
+trigger: an as-enters `ChooseMode` reads the push-time mode, so it needs an asking as-enters mode pick); Break the Spell
+(the draw reads the target before the destroy — needs LKI on "destroyed this way"); Chained Throatseeker (attack gate
+sums every opponent's poison — needs a per-defender restriction); Decorated Griffin (combat-only prevent-next shield for
+players); Codie, Vociferous Codex (`Discover` where the card grants an end-of-turn free cast).
+Frozen (net-retrain pile): Corpse Dance (top creature card → `TakeLast`), Conflagrate (4-target cap), Concealing
+Curtains (draw without a discard), Bubble Smuggler (`turned_face_up_counters`), Borderland Marauder (attack trigger),
+Collected Company ("up to two" `optional`), Aether Figment (kicker counters by ETB trigger).
+
 ## Rulings pass over pod seat ranks 17851-18650 (2026-12-06, `modern_decks` forty-sixth, third band)
 
 Eight read-only agents, 800 cards (~45 findings, ~1 real bug per 18). Tests in `modern::rulings_pass_b` (the 17851+
@@ -570,8 +618,8 @@ immediate cast), Wave of Rats (any damage vs combat damage — needs a combat-on
 player's untap step read off the Aura's controller), Usher of the Fallen (Soldier token, not Human Warrior), Trickbind
 (no activation lock), Trap Runner (no timing gate), Undercity Scavenger (`MayDo` around a sacrifice — use `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
-not optional), Avacyn's Collar (trigger on the host), Asmira (controller-keyed death tally), Ardent Soldier / the
-Volver cycle (kicker counters by ETB trigger, CR 614.1c), Alhammarret (no reveal), Agency Coroner (suspected clause),
+not optional), Avacyn's Collar (trigger on the host), Asmira (controller-keyed death tally), ~~Ardent Soldier / the
+Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), Agency Coroner (suspected clause),
 Aegis Sculptor (`Take` pick), Abomination (one remembered blocker), Afflicted Deserter (owner, not controller),
 Suq'Ata Firewalker (hexproof-from vs "can't be the target"), target caps (Touch of Darkness cycle 3, Waxmane Baku 6,
 Yannik 5). Cube-frozen: Vengevine (≥ 2, not exactly the second creature spell).
