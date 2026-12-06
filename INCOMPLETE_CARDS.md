@@ -589,7 +589,7 @@ Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` 
 
 | Card | Was | Printed |
 |---|---|---|
-| Bind, Squelch, Azorius Guildmage, Interdict, Rust, Ouphe Vandals | could counter triggered abilities | "activated ability" (`HasTriggeredAbilityOnStack.negate()`) |
+| Bind, Squelch, Azorius Guildmage, Rust, Ouphe Vandals | could counter triggered abilities | "activated ability" (`HasTriggeredAbilityOnStack.negate()`) |
 | Aerie Auxiliary, Expedition Raptor, Saddleback Lagac, Soulblade Renewer, Captured by Lagacs, Together Forever | support could target its own source | "other target creatures" on a permanent (CR 701.41a; `shortcut::support`) |
 | Umbilicus (`PlayerReturnsPermanentUnlessPaysLife`) | unpayable at exactly 2 life | CR 119.4: payable at life ≥ amount |
 | Blight Herder, Ulamog's Nullifier, Ulamog's Despoiler (`Effect::Process`) | one exiled card paid "two" | all N or nothing |
@@ -623,7 +623,7 @@ type change), Treachery (your lands only, engine-picked), Varina (recounts attac
 Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), Surestrike Trident (the
 `tap_other_filter` host tap ignores summoning sickness — CR 302.6), Overburden (the bounced land is engine-picked
 by the wrong chooser), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), Apostle's
-Blessing (protection from artifacts is expressible now: `ProtectionFromMatching`). Cube-frozen exact fixes:
+Blessing (protection from artifacts is expressible now: `ProtectionFromMatching`). Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector). Cube-frozen exact fixes:
 Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
 damage; Instigator's Goblin needs `R::Creature`), Somber Hoverguard (affinity `ControlledByYou`).
 
