@@ -2538,6 +2538,10 @@ impl GameState {
                 .resolve_player(p, ctx)
                 .map(|p| self.players[p].lands_played_this_turn as i32)
                 .unwrap_or(0),
+            Value::LandsEnteredThisTurn(p) => self
+                .resolve_player(p, ctx)
+                .map(|p| self.players[p].lands_entered_this_turn as i32)
+                .unwrap_or(0),
             Value::ArtifactsEnteredThisTurn(p) => self
                 .resolve_player(p, ctx)
                 .map(|p| self.players[p].artifacts_entered_this_turn as i32)
@@ -4708,6 +4712,13 @@ impl GameState {
                 let your_hand = self.players[you].hand.len();
                 self.players.iter().enumerate().any(|(i, p)| {
                     i != you && !p.eliminated && !self.same_team(i, you) && p.hand.len() > your_hand
+                })
+            }
+            Predicate::AnOpponentHasAtLeastAsManyCardsInHand => {
+                let you = ctx.controller;
+                let your_hand = self.players[you].hand.len();
+                self.players.iter().enumerate().any(|(i, p)| {
+                    i != you && !p.eliminated && !self.same_team(i, you) && p.hand.len() >= your_hand
                 })
             }
             Predicate::CovenActive { who } => {

@@ -24210,7 +24210,12 @@ impl GameState {
                 self.battlefield
                     .iter()
                     .filter(|c| (with_source || c.id != card_id) && c.controller == p && !c.tapped)
-                    .filter(|c| !needs_host_of_source || host == Some(c.id))
+                    // A host tap is the host's own granted "{T}" (Leonin
+                    // Bola), so it obeys CR 302.6 summoning sickness.
+                    .filter(|c| {
+                        !needs_host_of_source
+                            || (host == Some(c.id) && !self.tap_ability_summoning_sick(c, p))
+                    })
                     .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
                     .map(|c| c.id)
                     .collect()

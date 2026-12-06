@@ -30536,16 +30536,30 @@ impl GameState {
 
             Effect::DeployExiledCreature { what, haste, return_to_hand_eot } => {
                 // Anzrag's Rampage — "you MAY put a creature card exiled this
-                // way onto the battlefield"; free upside, so it always takes.
-                let pick = self
+                // way onto the battlefield": the controller's pick (headless:
+                // the first, the old auto-pick).
+                let creatures: Vec<(CardId, String)> = self
                     .resolve_selector(what, ctx)
                     .into_iter()
                     .filter_map(|e| e.as_card_id())
-                    .find(|id| {
+                    .filter_map(|id| {
                         self.exile
                             .iter()
-                            .any(|c| c.id == *id && self.computed_is_creature(c))
-                    });
+                            .find(|c| c.id == id && self.computed_is_creature(c))
+                            .map(|c| (c.id, c.definition.name.to_string()))
+                    })
+                    .collect();
+                let auto = creatures.first().map(|c| c.0);
+                let Some(pick) = self.may_pick_one(
+                    ctx.controller,
+                    "You may put a creature card exiled this way onto the battlefield",
+                    ctx.source.unwrap_or(CardId(0)),
+                    creatures,
+                    auto,
+                    effect,
+                ) else {
+                    return Ok(());
+                };
                 let Some(id) = pick else { return Ok(()) };
                 let dest = ZoneDest::Battlefield {
                     controller: crate::effect::PlayerRef::Seat(ctx.controller),
@@ -31037,11 +31051,16 @@ impl GameState {
                         &ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false },
                         ctx, events,
                     );
-                    // "It gains 'at your end step, return this to its owner's hand.'"
+                    // "It gains 'at the beginning of YOUR end step, return
+                    // this to its owner's hand'" — cast on another seat's
+                    // turn, it waits for p's end step.
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: p,
                         source: ctx.source.unwrap_or(pid),
-                        kind: crate::game::types::DelayedKind::NextEndStep,
+                        kind: crate::game::types::DelayedKind::PlayersNextEndStep {
+                            player: p,
+                            after_turn: self.turn_number.saturating_sub(1),
+                        },
                         effect: Effect::Move {
                             what: Selector::Target(0),
                             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

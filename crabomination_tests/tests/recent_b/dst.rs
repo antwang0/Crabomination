@@ -446,6 +446,7 @@ fn spawning_pit_banks_charges_for_a_spawn() {
 fn leonin_bola_taps_and_unattaches() {
     let mut g = main_phase();
     let kor = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(kor);
     let bola = g.add_card_to_battlefield(0, catalog::leonin_bola());
     g.battlefield_find_mut(bola).unwrap().attached_to = Some(kor);
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
@@ -458,6 +459,26 @@ fn leonin_bola_taps_and_unattaches() {
     assert!(g.battlefield_find(victim).unwrap().tapped);
     assert!(g.battlefield_find(kor).unwrap().tapped, "the host paid the tap cost");
     assert_eq!(g.battlefield_find(bola).unwrap().attached_to, None);
+}
+
+/// CR 302.6: Bola grants the host a "{T}" ability, so a host that came under
+/// your control this turn can't pay it (2004-12-01 ruling: Bola "grants an
+/// ability to the equipped creature").
+#[test]
+fn leonin_bola_host_tap_obeys_summoning_sickness() {
+    let mut g = main_phase();
+    let kor = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bola = g.add_card_to_battlefield(0, catalog::leonin_bola());
+    g.battlefield_find_mut(bola).unwrap().attached_to = Some(kor);
+    g.battlefield_find_mut(kor).unwrap().summoning_sick = true;
+    let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let act = GameAction::ActivateAbility {
+        card_id: bola, ability_index: 0, target: Some(Target::Permanent(victim)),
+        additional_targets: vec![], x_value: None, mode: None,
+    };
+    assert!(g.perform_action(act.clone()).is_err(), "a sick host can't tap");
+    g.battlefield_find_mut(kor).unwrap().summoning_sick = false;
+    g.perform_action(act).expect("a settled host taps");
 }
 
 /// Tanglewalker only slips your team past while a defender has an artifact land.
@@ -682,6 +703,7 @@ fn lichs_tomb_trades_permanents_for_life() {
 fn heartseeker_unattaches_to_kill() {
     let mut g = main_phase();
     let kor = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(kor);
     let blade = g.add_card_to_battlefield(0, catalog::heartseeker());
     g.battlefield_find_mut(blade).unwrap().attached_to = Some(kor);
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
