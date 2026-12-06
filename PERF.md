@@ -3181,6 +3181,25 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-06 (Commander run, `modern_decks` forty-fifth) — guardrail; rulings band 15051-15850
+
+Engine: host-tap costs read `tap_ability_summoning_sick` (only under `IsHostOfSource`); one new `Predicate` and one
+new `Value` arm; `EquipScale` sharing branch reads one more bool; `DeployExiledCreature` asks. No net-frozen card
+changed (Promise of Power filed). `release`, 4-core Xeon:
+
+```
+--bench          at 0660190a9: decisions 193,642 / 605.1, 0 stalls — byte-identical; determinism ok;
+                 202,717 / 204,333 / 231,378 / 231,183 dec/s over four runs (0.96 s wall; not A/B'd)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31060 x 300 (2,100 games, 2 draws) + 31061 x 1,000 (7,000, 5 draws + 1
+                 board cap) + 31062 x 500 with CRAB_POD_CONCEDE=20 (3,500, 1 draw) — 0 panics, 0 stalls.
+                 Turns/game 18.9 / 28.6 / 38.6 / 48.8 / 59.5 / 69.9 / 80.3 at 2..8 seats (31061). Next seed 31070
+suite            30,299 / 2 / 14 at 0660190a9's parent (strict, precon pod test excluded), 1,185 s — the 2 pinned
+                 pre-ruling shapes (Zimone read lands played; Bloodhall Ooze's bare MayDo) and were re-pointed
+clippy           --workspace --exclude crabomination_client --all-targets -j 2: (running at commit time)
+```
+
 ### 2026-12-06 (Commander run, `modern_decks` forty-fourth) — guardrail; rulings passes 12651-15050
 
 Engine: `PlayerReturnsPermanentUnlessPaysLife` `>` → `>=`; `Effect::Process` one length check; `CastImmediateAnyManaType`
