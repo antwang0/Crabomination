@@ -913,8 +913,8 @@ pub fn dragonclaw_strike() -> CardDefinition {
 // ── TDM batch 4: activation lock, big Turtle, graveyard recursion ──────────
 
 /// Clarion Conqueror — {2}{W} 3/3 Dragon with flying. Activated abilities of
-/// artifacts, creatures, and planeswalkers can't be activated (mana abilities
-/// still work; the planeswalker/loyalty half rides the artifact+creature locks).
+/// artifacts, creatures, and planeswalkers can't be activated. ⚠ The printed
+/// lock has no mana-ability exception; the shared artifact/creature locks keep one.
 pub fn clarion_conqueror() -> CardDefinition {
     CardDefinition {
         name: "Clarion Conqueror",
@@ -935,6 +935,11 @@ pub fn clarion_conqueror() -> CardDefinition {
             StaticAbility {
                 description: "Activated abilities of creatures can't be activated.",
                 effect: StaticEffect::CreatureActivatedAbilitiesLocked,
+            },
+            // "… and planeswalkers": their loyalty abilities (The Immortal Sun's lock).
+            StaticAbility {
+                description: "Activated abilities of planeswalkers can't be activated.",
+                effect: StaticEffect::NoLoyaltyAbilities,
             },
         ],
         ..Default::default()
