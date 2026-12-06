@@ -10938,3 +10938,43 @@ colour) 33 -> 57. Gauntlet A − P, s43 / s97: won2 −0.03 / −0.03, +2 green
 (scored fixes pilots, 125 x 48): 50.03 / 49.93, pooled **49.98 -> NOT a
 candidate**. The four-source limit costs nothing that matters; flag kept
 off for diagnosis.
+
+## x28: distill the ensemble, its spread in the search, hard rows (2026-12-06)
+
+Pre-registered in `.ladder/x28/run.sh` (source = the commit that adds this
+section). Teacher = the client's FRA leaf, the four r88 F nets: holdout AUC
+0.850 (one net ~0.844), member spread (std of the four win probabilities)
+p50 0.026, p90 0.053, p99 0.082.
+
+New: `selfplay_train --teacher a,b,..` labels each new row once from fixed
+nets (`SampleWindow::relabel_teacher_new_rows_chunked`): fit target =
+`alpha · mean + (1 − alpha) · λ-return` (`--teacher-alpha`), and the spread
+is the row's hardness, drawn ∝ `1 + beta · min(spread / mean, 4)` under
+`--hard-beta`. `net_eval::Ensemble` takes a `kappa=K` item in the net list:
+value = mean − K · std. All off by default. The teacher pass costs ~55 % of
+the learner's time; four runs at once still made 68-75 games/s (r88: 40).
+
+Four F-recipe runs (250k games, all at once): D = distill (alpha 1), H =
+the plain λ-return with hard rows (alpha 0, beta 2), seeds 43 / 97. Holdout
+AUC D 0.846 / 0.847, H 0.845 / 0.845.
+
+| arm | scored vs fra-champion (s1409 / s1511) | search (120 x 12 paired, s1409 / s1511) | blunders /75 |
+|---|---|---|---|
+| ENS4 | — | — | 71.0 |
+| K = +1 on ENS4 | — | 49.4 / 49.6 vs ENS4 | 70.9 |
+| K = −1 on ENS4 | — | 49.3 / 49.0 vs ENS4 | 70.8 |
+| D s43 | −0.30 / −0.20 | **50.1 / 50.5 vs ENS4** | 70.8 |
+| D s97 | −1.20 / −0.60 | — | — |
+| H s43 | −0.80 / −0.70 | — | — |
+| H s97 | −0.70 / −0.10 | **52.2 / 50.1 vs fra-champion** | — |
+
+- **Idea 1, distillation: PROPOSED and ADOPTED 2026-12-06** (the user's
+  call). D s43 ties the ensemble (pooled 50.3, bar 49.7, no cell < 48.5;
+  blunders within 1) at one forward instead of four:
+  `nets/fra-distill.safetensors` is the client's FRA leaf.
+- **Idea 2, the spread in the search: closed.** Neither sign helps.
+- **Idea 3, hard rows: NOT proposed by the rule** (the x22 rule needs the
+  scored delta > +1.0; H is −0.40), but under the search it beats
+  fra-champion by about what the whole ensemble did (51.15 pooled vs
+  51.2). Fourth time the scored read and the search read disagree (x20 FT,
+  x22 G4, x28 D and H). Re-test on fresh seeds: x30.

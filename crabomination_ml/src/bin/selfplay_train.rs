@@ -363,6 +363,16 @@ struct Args {
     /// 11's full pass spent 66 M forward-rows against 13.5 M trained. Ignored
     /// at λ = 1.
     relabel_new: bool,
+    /// x28 (2026-12-05): fixed teacher value nets (`a,b,..`). Each new row is
+    /// labelled once from them (`SampleWindow::relabel_teacher_new_rows_chunked`):
+    /// the fit target is `teacher_alpha · mean + (1 − alpha) · λ-return`, and
+    /// the members' spread is the row's hardness for `--hard-beta`.
+    teacher: Vec<PathBuf>,
+    /// Distillation share of the fit target; 1 = the teacher mean alone, 0 =
+    /// the student's λ-return (teacher read for hardness only).
+    teacher_alpha: f32,
+    /// Hard-row oversampling: rows drawn ∝ `1 + beta · min(spread / mean, 4)`.
+    hard_beta: f32,
     /// Round 72: off-policy, advantage-weighted policy-gradient steps on
     /// the decision stream (`Trainer::train_pg_step`). Implies
     /// `--record-decisions --policy-head`; needs `--use-best` (the pilot
@@ -543,6 +553,9 @@ fn parse_args() -> Args {
         holdout: 0.05,
         stop_after_stale: 0,
         relabel_new: false,
+        teacher: Vec::new(),
+        teacher_alpha: 1.0,
+        hard_beta: 0.0,
         pg: false,
         pg_only: false,
         pg_every: 1,
@@ -709,6 +722,9 @@ fn parse_args() -> Args {
                     other => panic!("--pilot: {other:?} (expected net67 or det1)"),
                 }
             }
+            "--teacher" => a.teacher = val().split(',').filter(|x| !x.is_empty()).map(PathBuf::from).collect(),
+            "--teacher-alpha" => a.teacher_alpha = val().parse().expect("--teacher-alpha"),
+            "--hard-beta" => a.hard_beta = val().parse().expect("--hard-beta"),
             "--relabel-mode" => {
                 let mode = val();
                 a.relabel_new = match mode.as_str() {
@@ -2149,6 +2165,52 @@ fn main() {
         if args.bce { "bce" } else { "mse" }
     );
     std::fs::create_dir_all(&args.out).expect("create --out dir");
+    // x28: the fixed teacher ensemble, if any, and a read of it on the holdout.
+    let teachers: Vec<Trainer> = args
+        .teacher
+        .iter()
+        .map(|p| {
+            let c = file_net_config(p, vocab.size()).unwrap_or_else(|| panic!("--teacher: cannot read {}", p.display()));
+            let mut t = Trainer::new(&c, 0.0).expect("teacher init");
+            t.load(p).unwrap_or_else(|e| panic!("--teacher {}: {e}", p.display()));
+            t
+        })
+        .collect();
+    assert!(
+        teachers.is_empty() || (args.relabel_new && args.lambda < 1.0 && args.bucket <= 1 && args.early_ply_weight >= 1.0),
+        "--teacher needs --relabel-mode new, --lambda < 1 and plain sampling"
+    );
+    let teach_rows = |rows: &[&TrainRow]| -> Option<(Vec<f32>, Vec<f32>)> {
+        let preds: Vec<Vec<f32>> =
+            teachers.iter().map(|t| t.predict_win_batch(rows, 512)).collect::<Result<_, _>>().ok()?;
+        let n = teachers.len() as f32;
+        let mean: Vec<f32> = (0..rows.len()).map(|i| preds.iter().map(|p| p[i]).sum::<f32>() / n).collect();
+        let sd: Vec<f32> = (0..rows.len())
+            .map(|i| (preds.iter().map(|p| (p[i] - mean[i]).powi(2)).sum::<f32>() / n).sqrt())
+            .collect();
+        Some((mean, sd))
+    };
+    if !teachers.is_empty()
+        && let Some(path) = &args.holdout_file
+        && let Ok(bytes) = std::fs::read(path)
+        && let Some(rows) = crabomination_nn::read_shard(&bytes)
+    {
+        let refs: Vec<&TrainRow> = rows.iter().collect();
+        if let Some((mean, mut sd)) = teach_rows(&refs) {
+            let a = auc(mean.iter().zip(&rows).map(|(&p, r)| (p, r.win)));
+            sd.sort_by(f32::total_cmp);
+            let q = |f: f64| sd[((sd.len() - 1) as f64 * f) as usize];
+            eprintln!(
+                "teacher: {} nets, holdout AUC {a:.4}, spread p50 {:.4} p90 {:.4} p99 {:.4}, alpha {}, hard beta {}",
+                teachers.len(),
+                q(0.5),
+                q(0.9),
+                q(0.99),
+                args.teacher_alpha,
+                args.hard_beta
+            );
+        }
+    }
     let latest = args.out.join("latest.safetensors");
     if latest.exists() {
         trainer.load(&latest).expect("resume from latest.safetensors (delete it to start fresh)");
@@ -2571,7 +2633,25 @@ fn main() {
                     let t0 = Instant::now();
                     let value =
                         |rows: &[&TrainRow]| trainer.predict_win_batch(rows, 512).unwrap_or_default();
-                    if args.relabel_new && std::env::var_os("CRAB_RELABEL_ONE_LOCK").is_none() {
+                    if !teachers.is_empty() {
+                        // x28: distill (alpha 1: the teacher mean) or the
+                        // student's λ-return; the spread rides as hardness.
+                        let alpha = args.teacher_alpha;
+                        crabomination_ml::SampleWindow::relabel_teacher_new_rows_chunked(
+                            &shared.window,
+                            args.lambda,
+                            alpha,
+                            8192,
+                            |rows: &[&TrainRow]| {
+                                let Some((mean, sd)) = teach_rows(rows) else { return Vec::new() };
+                                let boot = if alpha >= 1.0 { mean.clone() } else { value(rows) };
+                                if boot.len() != rows.len() {
+                                    return Vec::new();
+                                }
+                                (0..rows.len()).map(|i| (boot[i], mean[i], sd[i])).collect()
+                            },
+                        );
+                    } else if args.relabel_new && std::env::var_os("CRAB_RELABEL_ONE_LOCK").is_none() {
                         // Chunked: actors push between chunks (x20 item 16).
                         crabomination_ml::SampleWindow::relabel_lambda_new_rows_chunked(
                             &shared.window,
@@ -2597,7 +2677,15 @@ fn main() {
                     }
                     bucket_queue.pop().expect("a bucketed batch")
                 } else {
-                    sample_owned(&shared, args.batch, &mut rng, args.sample_labelled)
+                    if args.hard_beta > 0.0 {
+                        let w = shared.window.lock().unwrap();
+                        w.sample_weighted_with_targets(args.batch, args.hard_beta, &mut rng)
+                            .into_iter()
+                            .map(|(r, t)| (r.clone(), t))
+                            .collect()
+                    } else {
+                        sample_owned(&shared, args.batch, &mut rng, args.sample_labelled)
+                    }
                 };
                 timing.sample += t0.elapsed();
                 let refs: Vec<(&TrainRow, f32)> = rows.iter().map(|(r, t)| (r, *t)).collect();
