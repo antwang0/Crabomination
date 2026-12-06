@@ -3198,6 +3198,9 @@ pods             --pod-random x 2..8: 31060 x 300 (2,100 games, 2 draws) + 31061
 suite            30,299 / 2 / 14 at 0660190a9's parent (strict, precon pod test excluded), 1,185 s — the 2 pinned
                  pre-ruling shapes (Zimone read lands played; Bloodhall Ooze's bare MayDo) and were re-pointed
 clippy           --workspace --exclude crabomination_client --all-targets -j 2 at 0660190a9: 0 warnings, 72m51s
+second band      at 076e2d6a5 (+ `AdditionalCastCost::SacrificeXFromCost`, 10 cards): --bench 193,642 / 605.1
+                 determinism ok; pools 499,010 / 747,536 / 463,898 / 1,066,392 — identical; pods 31063 x 500 x 2..8
+                 (3,500 games, 3 undecided) 0 panics; suite 30,302 / 0 / 14 strict, 1,232 s
 ```
 
 ### 2026-12-06 (Commander run, `modern_decks` forty-fourth) — guardrail; rulings passes 12651-15050
