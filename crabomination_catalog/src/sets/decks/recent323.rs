@@ -872,12 +872,12 @@ pub fn thermal_navigator() -> CardDefinition {
 /// Mycosynth Golem — affinity for itself, and for every artifact creature after.
 pub fn mycosynth_golem() -> CardDefinition {
     CardDefinition {
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(R::ControlledByYou)),
         static_abilities: vec![StaticAbility {
             description: "Your artifact creature spells have affinity for artifacts",
             effect: StaticEffect::GrantAffinityToSpells {
                 spell_filter: R::Artifact.and(R::Creature),
-                permanent_filter: R::Artifact,
+                permanent_filter: R::Artifact.and(R::ControlledByYou),
             },
         }],
         ..artifact_creature(

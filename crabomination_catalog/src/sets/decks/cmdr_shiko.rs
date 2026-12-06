@@ -128,7 +128,15 @@ pub fn adaptive_training_post() -> CardDefinition {
                     ),
                 ]),
             ),
-            effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
+            // ... and again on resolution.
+            effect: Effect::If {
+                cond: Predicate::ValueAtMost(
+                    Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Charge },
+                    Value::Const(2),
+                ),
+                then: Box::new(Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
+            },
         }],
         activated_abilities: vec![ActivatedAbility {
             remove_counter_cost: Some((CounterType::Charge, 3)),

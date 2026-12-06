@@ -1037,7 +1037,9 @@ pub fn surestrike_trident() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_other_filter: Some(R::IsHostOfSource),
             effect: Effect::Seq(vec![
-                Effect::DealDamage {
+                // "This creature deals damage" — the host is the source.
+                Effect::DealDamageFrom {
+                    source: Selector::AttachedTo(Box::new(Selector::This)),
                     to: target_filtered(R::Player.or(R::Planeswalker)),
                     amount: Value::PowerOf(Box::new(Selector::AttachedTo(Box::new(
                         Selector::This,

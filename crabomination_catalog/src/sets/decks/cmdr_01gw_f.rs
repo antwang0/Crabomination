@@ -56,7 +56,8 @@ pub fn edgewall_inn() -> CardDefinition {
             description: "This land enters tapped.",
             effect: StaticEffect::EntersTapped { applies_to: Selector::This },
         }],
-        triggered_abilities: vec![etb(Effect::ChooseColorForSelf)],
+        // "As this land enters, choose a color" (CR 614.12).
+        as_enters_effect: Some(Effect::ChooseColorForSelf),
         activated_abilities: vec![
             ActivatedAbility {
                 tap_cost: true,

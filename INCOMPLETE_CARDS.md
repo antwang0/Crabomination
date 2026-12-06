@@ -541,6 +541,92 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 13451-14250 (2026-12-06, `modern_decks` forty-fourth, second band)
+
+Eight read-only agents, 800 cards (~1 real bug per 20), plus a cascade-gate census, a `GrantMayPlay`-for-"cast now"
+census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13451+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Kalemne, Disciple of Iroas | 2/4 base | 3/3 base |
+| Inspiring Veteran | every other creature | other Knights |
+| Helm of Possession | untapped every untap step (the steal ended) | may choose not to untap |
+| The First Sliver | `cascade(10)` (hit MV ≤ 9) | MV 5 → `cascade(5)` |
+| Gate Colossus, Krang Master Mind, Mycosynth Golem, Plated Onslaught | affinity counted other players' permanents | you control (CR 702.41a) |
+| Goblin Dark-Dwellers, Shiko Paragon of the Way | castable any time this turn (Shiko: the card itself) | now, as the trigger resolves (Shiko: a copy; the card stays exiled) |
+| Eater of the Dead | "if tapped" only at activation (stacked activations each exiled) | rechecked on resolution |
+| Hard-Hitting Question | the spell dealt the damage | the creature does (CR 120.3) |
+| First Response | lost life this turn (never at upkeep) | last turn |
+| Fire Prophecy | creature or planeswalker; forced top-then-draw | creature; may bottom, if you do draw |
+| Broodlord + the Tyranid ravenous helpers | drew off +1/+1 counters ≥ 5 | X ≥ 5 (CR 702.156a ruling) |
+| Ceremonial Knife | Blood only off combat damage to a player | any combat damage |
+| Chant of Vitu-Ghazi | combat damage only | all damage by creatures |
+| Chancellor of Tales, Confiscation Coup | mandatory copy / energy payment | may |
+| Irreverent Gremlin | drew on an empty hand | may discard, if you do draw (`once_each_turn_on_take` now marks `MayDiscard`) |
+| Byway Barterer | no draw after "discarding" an empty hand | draws (ruling) |
+| Complaints Clerk | — | "Whenever you roll a 1" Clown Robot |
+| Cosi's Ravager | player only | player or planeswalker |
+| Drill Too Deep | Spacecraft only | Spacecraft or Planet |
+| Edgewall Inn | color chosen by an ETB trigger | as it enters (CR 614.12) |
+| Experimental Lab // Staff Room | a face-down noncreature got nothing | the counter instead |
+
+OPEN (filed, not built): Clarion Conqueror (planeswalker loyalty activations aren't locked — no lock on the loyalty
+path), Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
+caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked and may take the equip target), Deadly Cover-Up
+(no draw per hand card exiled), Depose // Deploy (RNA `token()` Thopters lack the artifact type), Djinn of Wishes
+(a revealed land is played without asking), Kaya Spirits' Justice (owner vs controller, no batch, no may), Huatli
+Warrior Poet (divided damage capped at 5 targets), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
+the first face-down creature, not the new manifest), Chisei (counter-removal auto-pick, no loyalty), Cryoshatter (the
+Aura's triggers ride the host), Galvanic Relay (no "during your next turn only" duration), Fresh Meat (deaths keyed
+by controller), Fertile Thicket (forced look, auto-picked land). Cube-frozen exact fixes: Consign to Memory
+(colorless spell, triggered ability), Enlisted Wurm (`cascade(6)`), Urza Chief Artificer / Broodstar / Sojourner's
+Companion / Qumulox / Thought Monitor / Frogmite / Myr Enforcer (affinity `ControlledByYou`; allowlisted in `structural_audit::cr_702_41a_affinity_filters_name_a_controller`).
+
+## Rulings pass over pod seat ranks 12651-13450 (2026-12-06, `modern_decks` forty-fourth)
+
+Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` census. Tests in
+`modern::rulings_pass_b` (the 12651+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Bind, Squelch, Azorius Guildmage, Rust, Ouphe Vandals | could counter triggered abilities | "activated ability" (`HasTriggeredAbilityOnStack.negate()`) |
+| Aerie Auxiliary, Expedition Raptor, Saddleback Lagac, Soulblade Renewer, Captured by Lagacs, Together Forever | support could target its own source | "other target creatures" on a permanent (CR 701.41a; `shortcut::support`) |
+| Umbilicus (`PlayerReturnsPermanentUnlessPaysLife`) | unpayable at exactly 2 life | CR 119.4: payable at life ≥ amount |
+| Blight Herder, Ulamog's Nullifier, Ulamog's Despoiler (`Effect::Process`) | one exiled card paid "two" | all N or nothing |
+| Black Sun's Twilight | any creature card, first in zone order | MV ≤ X, your pick (`MoveChosen`) |
+| Season of Weaving | the first artifact/creature in order was copied | you choose (`choose_one_then`) |
+| Keymaster Rogue, Loyal Gryff, Faerie Impostor, Trusted Advisor, Stampeding Wildebeests | the engine picked the bounced creature | your pick (`MoveChosen`) |
+| Avatar Destiny | first milled creature, mandatory | up to one, your pick |
+| Quistis Trepe | the graveyard spell was free | paid, any mana type (`CastImmediateAnyManaType.exile_after`) |
+| Toshiro Umezawa | castable any time that turn | now, as it resolves |
+| Scholar of the Lost Trove | an artifact cast this way was exiled | only an instant or sorcery |
+| Slick Sequence | counted itself as "another spell" | at least two this turn |
+| Sunstar Chaplain | only its own +1/+1 counter paid | a creature you control |
+| Surestrike Trident, Throw from the Saddle, Bartz and Boko | the Equipment / spell / Bartz dealt the damage | the creature does (CR 120.3) |
+| Pyrewood Gearhulk | — | "Damage can't be prevented this turn" |
+| Quicksilver Fountain | any land targeted; every counter removed | a land the upkeep player controls; flood counters only |
+| Predatory Hunger | trigger on the host ("opponent" of the host's controller) | the Aura's own trigger |
+| Tyrant Guard | +1/+1 counters only | any counters |
+| Tajuru Paragon | mandatory pick | may |
+| Sarcophagus, Salt Road Ambushers, Adaptive Training Post | no recheck | intervening if (CR 603.4) |
+| Skullsnatcher | any player's graveyard | the damaged player's |
+| Spinal Embrace | life gained after a control change | only while you control it |
+| Ambush Commander | couldn't sacrifice itself | "Sacrifice an Elf" includes it |
+| Archon of the Wild Rose | any Aura | Auras you control |
+| Blood Speaker | could sacrifice another Blood Speaker; search ran anyway | itself, "if you do" |
+| Birth of the Imperium (`PlayersWithFewerTally`) | teammates counted | opponents |
+
+OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), Rinoa Angel Wing (the
+trigger source returns, not a pick among the batch), Reverse the Sands (swap with one opponent, not a
+redistribution), Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
+type change), Treachery (your lands only, engine-picked), Varina (recounts attacking Zombies on resolution), Aerie
+Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), Surestrike Trident (the
+`tap_other_filter` host tap ignores summoning sickness — CR 302.6), Overburden (the bounced land is engine-picked
+by the wrong chooser), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), Apostle's
+Blessing (protection from artifacts is expressible now: `ProtectionFromMatching`). Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector). Cube-frozen exact fixes:
+Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
+damage; Instigator's Goblin needs `R::Creature`), Somber Hoverguard (affinity `ControlledByYou`).
+
 ## Rulings pass over pod seat ranks 11851-12650 (2026-12-05, `modern_decks` forty-third, late)
 
 Eight read-only agents, 800 cards (~1 real bug per 25), plus one class census. Tests in `modern::rulings_pass_b`

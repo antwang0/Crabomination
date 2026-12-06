@@ -2955,7 +2955,9 @@ fn the_prima_vista_animates_on_big_noncreature() {
 fn quistis_trepe_casts_instant_from_graveyard() {
     let mut g = two_player_game();
     let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
-    g.add_card_to_battlefield(1, catalog::grizzly_bears()); // a legal target for the free Bolt
+    g.add_card_to_battlefield(1, catalog::grizzly_bears()); // a legal target for the Bolt
+    // Not free: its mana value, in mana of any type (here colorless).
+    g.players[0].mana_pool.add_colorless(1);
     // Accept the "you may cast" optional.
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
         crabomination::decision::DecisionAnswer::Bool(true),

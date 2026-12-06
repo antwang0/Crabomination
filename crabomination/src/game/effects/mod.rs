@@ -8390,7 +8390,7 @@ impl GameState {
 
             Effect::Process { count, then } => {
                 // Process N exile cards an opponent owns → their graveyards;
-                // run `then` only if at least one was processed.
+                // "put two cards … If you do" needs all N (Blight Herder).
                 let opponents = self.opponents_of(ctx.controller);
                 let eligible: Vec<CardId> = self
                     .exile
@@ -8399,7 +8399,7 @@ impl GameState {
                     .map(|c| c.id)
                     .take(*count as usize)
                     .collect();
-                if eligible.is_empty() {
+                if eligible.is_empty() || eligible.len() < *count as usize {
                     return Ok(());
                 }
                 let source = ctx.source.unwrap_or(CardId(0));
@@ -12829,8 +12829,8 @@ impl GameState {
                         .map(|c| (c.id, c.definition.name.to_string()))
                         .collect();
                     let Some(&(first, _)) = mine.first() else { continue };
-                    // CR 118.6 — only offer the payment when it's payable.
-                    let paid = self.players[p].life > *life as i32
+                    // CR 119.4 — payable at a life total of at least the amount.
+                    let paid = self.players[p].life >= *life as i32
                         && match self.ask_seat_bool(
                             &mut cursor,
                             p,
@@ -45645,7 +45645,7 @@ impl GameState {
                 what, source_zone, exile_after, pay_own_cost, copy, reduce_generic, None, false, ctx, events,
             ),
 
-            Effect::CastImmediateAnyManaType { what, source_zone } => {
+            Effect::CastImmediateAnyManaType { what, source_zone, exile_after } => {
                 // CR 609.4b — any type spends, so the mana value as generic.
                 let mv = self
                     .resolve_selector(what, ctx)
@@ -45654,7 +45654,7 @@ impl GameState {
                     .and_then(|id| self.find_card_anywhere(id))
                     .map_or(0, |c| c.definition.cost.cmc());
                 let any_type = crate::mana::ManaCost::new(vec![crate::mana::generic(mv)]);
-                self.cast_immediate(what, source_zone, &false, &true, &false, &0, Some(&any_type), false, ctx, events)
+                self.cast_immediate(what, source_zone, exile_after, &true, &false, &0, Some(&any_type), false, ctx, events)
             }
 
             Effect::CastImmediateForLife { what, source_zone } => {

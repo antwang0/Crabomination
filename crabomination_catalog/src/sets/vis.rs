@@ -364,12 +364,9 @@ pub fn stampeding_wildebeests() -> CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
             event: your_upkeep(),
-            effect: Effect::Move {
-                what: Selector::one_of(Selector::EachPermanent(
+            effect: Effect::MoveChosen { from: Selector::EachPermanent(
                     R::Creature.and(R::ControlledByYou).and(R::HasColor(Color::Green)),
-                )),
-                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::LastMoved))),
-            },
+                ), filter: None, count: Value::ONE, up_to: false, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
         }],
         ..creature(
             "Stampeding Wildebeests",

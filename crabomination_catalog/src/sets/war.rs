@@ -5637,7 +5637,7 @@ pub fn tezzeret_master_of_the_bridge() -> CardDefinition {
             description: "Creature and planeswalker spells you cast have affinity for artifacts.",
             effect: StaticEffect::GrantAffinityToSpells {
                 spell_filter: R::Creature.or(R::HasCardType(CardType::Planeswalker)),
-                permanent_filter: R::Artifact,
+                permanent_filter: R::Artifact.and(R::ControlledByYou),
             },
         }],
         loyalty_abilities: vec![

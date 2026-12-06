@@ -67,7 +67,9 @@ pub fn throw_from_the_saddle() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 }),
             },
-            Effect::DealDamage {
+            // "Then it deals damage" — the creature is the source.
+            Effect::DealDamageFrom {
+                source: Selector::Target(0),
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: R::Creature.and(R::ControlledByOpponent),

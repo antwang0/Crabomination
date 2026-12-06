@@ -266,15 +266,9 @@ pub fn faerie_impostor() -> CardDefinition {
             cond: Predicate::SelectorExists(Selector::EachPermanent(
                 R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
             )),
-            then: Box::new(Effect::Move {
-                what: Selector::Take {
-                    inner: Box::new(Selector::EachPermanent(
+            then: Box::new(Effect::MoveChosen { from: Selector::EachPermanent(
                         R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
-                    )),
-                    count: Box::new(Value::ONE),
-                },
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            }),
+                    ), filter: None, count: Value::ONE, up_to: false, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
             else_: Box::new(Effect::SacrificeSource),
         })],
         ..Default::default()

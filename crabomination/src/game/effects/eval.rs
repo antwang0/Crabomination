@@ -856,9 +856,13 @@ impl GameState {
                 let mine = self.player_tally(ctx.controller, *tally);
                 self.living_seats().filter(|&p| self.player_tally(p, *tally) > mine).count() as i32
             }
+            // "each opponent who …" — a teammate never counts (CR 102.3).
             Value::PlayersWithFewerTally(tally) => {
                 let mine = self.player_tally(ctx.controller, *tally);
-                self.living_seats().filter(|&p| self.player_tally(p, *tally) < mine).count() as i32
+                self.opponents_of(ctx.controller)
+                    .into_iter()
+                    .filter(|&p| self.players[p].is_alive() && self.player_tally(p, *tally) < mine)
+                    .count() as i32
             }
             // CR 800.4a — a player who has left the game is nobody's opponent.
             Value::OpponentsWithHandSizeAtMost(n) => self

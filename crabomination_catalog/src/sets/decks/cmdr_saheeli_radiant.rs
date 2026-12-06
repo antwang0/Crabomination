@@ -295,9 +295,13 @@ pub fn confiscation_coup() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             energy(4),
-            Effect::PayEnergyValue {
-                amount: Value::ManaValueOf(Box::new(it())),
-                then: Box::new(Effect::GainControl { what: it(), to: None, duration: Duration::Permanent }),
+            // "Then you may pay" — the energy can be kept.
+            Effect::MayDo {
+                description: "Pay energy to gain control?".into(),
+                body: Box::new(Effect::PayEnergyValue {
+                    amount: Value::ManaValueOf(Box::new(it())),
+                    then: Box::new(Effect::GainControl { what: it(), to: None, duration: Duration::Permanent }),
+                }),
             },
         ]),
         ..Default::default()

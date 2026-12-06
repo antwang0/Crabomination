@@ -2351,3 +2351,37 @@ fn zone_take_one_moves_do_not_grow() {
     hits.sort_unstable();
     assert!(hits.len() <= FLOOR, "{} zone take-one moves (floor {FLOOR}): {hits:?}", hits.len());
 }
+
+/// CR 702.41a — "Affinity for [text]" counts the [text] permanents *you
+/// control*, and `affinity_filter` is read over the whole battlefield, so an
+/// affinity card must scope its own filter. Two censuses (the forty-first and
+/// forty-fourth runs) found 30 that didn't; this is the gate. The allowlist is
+/// cards whose printed reduction really is global, plus the cube-frozen ones
+/// (fix at the next net retrain).
+#[test]
+fn cr_702_41a_affinity_filters_name_a_controller() {
+    const ALLOW: &[&str] = &[
+        // Frozen pools: exact fix is `.and(ControlledByYou)`.
+        "Urza, Chief Artificer", "Somber Hoverguard", "Broodstar", "Sojourner's Companion",
+        "Qumulox", "Thought Monitor", "Frogmite", "Myr Enforcer",
+        // Printed as a global count ("each creature on the battlefield",
+        // "each attacking creature", "each creature that attacked this turn").
+        "Ancient Stone Idol", "Blasphemous Act", "Rowdy Research", "Static Snare",
+        "Stone Idol Trap", "Vanquish the Horde",
+    ];
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut bad: Vec<String> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let Some(f) = &def.affinity_filter else { continue };
+        let dbg = format!("{f:?}");
+        if !dbg.contains("ControlledBy") && !dbg.contains("Yours") && !ALLOW.contains(&def.name) {
+            bad.push(format!("{}: {dbg}", def.name));
+        }
+    }
+    bad.sort();
+    assert!(bad.is_empty(), "affinity filters with no controller scope:\n{}", bad.join("\n"));
+}

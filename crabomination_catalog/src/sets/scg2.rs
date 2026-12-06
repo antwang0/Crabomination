@@ -637,6 +637,8 @@ pub fn ambush_commander() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g()]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Elf), 1)),
+            // "Sacrifice an Elf" — itself included.
+            sac_other_may_be_source: true,
             effect: Effect::PumpPT {
                 what: target_filtered(R::Creature),
                 power: Value::Const(3),
