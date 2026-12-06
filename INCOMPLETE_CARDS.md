@@ -541,6 +541,41 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 17851-18650 (2026-12-06, `modern_decks` forty-sixth, third band)
+
+Eight read-only agents, 800 cards (~45 findings, ~1 real bug per 18). Tests in `modern::rulings_pass_b` (the 17851+
+block) and beside each card. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Sunken Hope | every seat bounced on every upkeep | the active player only |
+| Adventurers' Guildhouse, Cathedral of Serra, Mountain Stronghold, Seafarer's Quay, Unholy Citadel | tapped for {C} | no mana ability |
+| Urza's Filter | your spells only | every player's multicolored spells |
+| Aurification | heard your creatures hitting opponents | "deals damage to you" |
+| Urza's Rage | kicked damage preventable | can't be prevented |
+| Traitor's Roar, Aether Charge | the spell/Aura dealt the damage | the creature (`DealDamageFrom`) |
+| Armor of Thorns | sorcery speed | flash + cleanup sacrifice (shared helper with Lightning Reflexes) |
+| Swerve | any spell | a spell with a single target |
+| Valley Rally | first strike to any creature | a creature you control |
+| Unbridled Growth | your lands only | enchant land |
+| Arc Spitter | also hit the creature it blocked | "blocking it" |
+| Axelrod Gunnarson | any target | player or planeswalker |
+| Animate Land | an Elemental | no creature type |
+| Tezzeret, Agent of Bolas; The Mana Rig | mandatory picks | "may" / "up to two" |
+| Summoner's Egg | imprint mandatory | "you may" |
+
+OPEN (filed, not built): Teferi's Response (`CounterAbility` can't counter a spell; no opponent check), Aura Graft (auto
+host), Aphetto Dredging (auto picks, type named on resolution), Allure of the Unknown (auto opponent/pick; grant not an
+immediate cast), Wave of Rats (any damage vs combat damage — needs a combat-only requirement), Urban Burgeoning (other
+player's untap step read off the Aura's controller), Usher of the Fallen (Soldier token, not Human Warrior), Trickbind
+(no activation lock), Trap Runner (no timing gate), Undercity Scavenger (`MayDo` around a sacrifice — use `MaySacrifice`),
+Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
+not optional), Avacyn's Collar (trigger on the host), Asmira (controller-keyed death tally), Ardent Soldier / the
+Volver cycle (kicker counters by ETB trigger, CR 614.1c), Alhammarret (no reveal), Agency Coroner (suspected clause),
+Aegis Sculptor (`Take` pick), Abomination (one remembered blocker), Afflicted Deserter (owner, not controller),
+Suq'Ata Firewalker (hexproof-from vs "can't be the target"), target caps (Touch of Darkness cycle 3, Waxmane Baku 6,
+Yannik 5). Cube-frozen: Vengevine (≥ 2, not exactly the second creature spell).
+
 ## Rulings pass over pod seat ranks 17051-17850 (2026-12-06, `modern_decks` forty-sixth, second band)
 
 Eight read-only agents, 800 cards (~39 findings, ~1 real bug per 20). Tests in `modern::rulings_pass_b` (the 17051+
