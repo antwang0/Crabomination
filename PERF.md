@@ -3196,7 +3196,9 @@ pods             --pod-random x 2..8: 31070 x 300 + 31071 x 1,000 + 31072 x 500 
                  31073 x 500 at 6a6af090c; 31074 x 500 + 31075 x 300 (concede) at dd5d5c700 — 21,700 games,
                  0 panics, 0 stalls, ~14 undecided (draws + board caps). Turns/game 18.9 / 28.4 / 38.9 / 48.9 /
                  59.7 / 69.9 / 79.4 at 2..8 seats (31074). Next seed 31080
-suite            30,323 / 0 / 14 at dd5d5c700 (strict, precon pod test excluded), 1,194 s
+suite            30,323 / 0 / 14 at dd5d5c700 (strict, precon pod test excluded), 1,194 s; +1 census test after
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at c31ec174b: 2 clone_on_copy
+                 (this run's LifeBidding ask) fixed in the census commit, otherwise 0 — 73m40s
 ```
 
 ### 2026-12-06 (Commander run, `modern_decks` forty-fifth) — guardrail; rulings band 15051-15850
