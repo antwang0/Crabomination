@@ -2363,7 +2363,11 @@ fn cr_702_41a_affinity_filters_name_a_controller() {
     const ALLOW: &[&str] = &[
         // Frozen pools: exact fix is `.and(ControlledByYou)`.
         "Urza, Chief Artificer", "Somber Hoverguard", "Broodstar", "Sojourner's Companion",
-        "Qumulox", "Thought Monitor",
+        "Qumulox", "Thought Monitor", "Frogmite", "Myr Enforcer",
+        // Printed as a global count ("each creature on the battlefield",
+        // "each attacking creature", "each creature that attacked this turn").
+        "Ancient Stone Idol", "Blasphemous Act", "Rowdy Research", "Static Snare",
+        "Stone Idol Trap", "Vanquish the Horde",
     ];
     let mut seen: HashSet<&'static str> = HashSet::new();
     let mut bad: Vec<String> = Vec::new();
