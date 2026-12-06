@@ -96,7 +96,7 @@ mod recent239 {
     use crabomination::card::{AdditionalCastCost, CounterType, Keyword};
     use crabomination::catalog;
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-    use crabomination::effect::{Effect, Predicate};
+    use crabomination::effect::Effect;
     use crabomination::game::GameAction;
     use crabomination::game::effects::EffectContext;
     use crabomination::game::types::{Target, TurnStep};
