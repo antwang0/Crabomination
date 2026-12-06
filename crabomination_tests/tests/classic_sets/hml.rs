@@ -348,10 +348,7 @@ fn didgeridoo_drops_a_minotaur_straight_in() {
     let mut g = main_phase();
     let didg = g.add_card_to_battlefield(0, catalog::didgeridoo());
     let minotaur = g.add_card_to_hand(0, catalog::anaba_shaman());
-    g.decider = Box::new(ScriptedDecider::new([
-        DecisionAnswer::Bool(true),
-        DecisionAnswer::Cards(vec![minotaur]),
-    ]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![minotaur])]));
     activate(&mut g, 0, didg, None);
     assert!(g.battlefield_find(minotaur).is_some());
 }

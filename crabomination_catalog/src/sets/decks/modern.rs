@@ -64342,7 +64342,8 @@ pub fn ferocious_tigorilla() -> CardDefinition {
         },
         power: 4,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+        // "enters with your choice of" — a replacement (CR 614.1c).
+        as_enters_effect: Some(Effect::AsEntersChooseMode(vec![
             Effect::AddKeywordCounter {
                 what: Selector::This,
                 keyword: Keyword::Trample,
@@ -64353,7 +64354,7 @@ pub fn ferocious_tigorilla() -> CardDefinition {
                 keyword: Keyword::Menace,
                 amount: Value::Const(1),
             },
-        ]))],
+        ])),
         ..Default::default()
     }
 }

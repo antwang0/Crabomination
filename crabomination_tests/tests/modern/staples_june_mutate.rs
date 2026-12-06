@@ -3129,25 +3129,26 @@ fn gleaming_overseer_zombie_anthem() {
         "a nontoken Zombie is outside the printed set");
 }
 
-/// Ferocious Tigorilla enters with a chosen trample or menace counter.
+/// Ferocious Tigorilla enters with a chosen trample or menace counter — a
+/// replacement (CR 614.1c), so the counter is there as it lands.
 #[test]
 fn ferocious_tigorilla_etb_keyword_counter() {
     use crabomination::card::Keyword;
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
-    // Mode 1 = menace.
-    let mut g = two_player_game();
-    let t = g.add_card_to_battlefield(0, catalog::ferocious_tigorilla());
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Mode(1)]));
-    g.fire_self_etb_triggers(t, 0);
-    drain_stack(&mut g);
-    assert!(g.computed_permanent(t).unwrap().keywords().contains(&Keyword::Menace), "chose menace");
-    // Mode 0 = trample.
-    let mut g = two_player_game();
-    let t = g.add_card_to_battlefield(0, catalog::ferocious_tigorilla());
-    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Mode(0)]));
-    g.fire_self_etb_triggers(t, 0);
-    drain_stack(&mut g);
-    assert!(g.computed_permanent(t).unwrap().keywords().contains(&Keyword::Trample), "chose trample");
+    for (mode, kw) in [(1, Keyword::Menace), (0, Keyword::Trample)] {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let t = g.add_card_to_hand(0, catalog::ferocious_tigorilla());
+        g.players[0].mana_pool.add(Color::Red, 4);
+        g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Mode(mode)]));
+        g.perform_action(GameAction::CastSpell {
+            card_id: t, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+        .expect("cast");
+        drain_stack(&mut g);
+        assert!(g.computed_permanent(t).unwrap().keywords().contains(&kw), "chose {kw:?}");
+    }
 }
 
 /// Glimpse the Cosmos digs three, takes one, bottoms the rest.

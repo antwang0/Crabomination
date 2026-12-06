@@ -3750,9 +3750,10 @@ pub fn enter_the_god_eternals() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
             deal(4, target_filtered(R::Creature)),
+            // "life equal to the damage dealt this way" (2019-05-03 ruling).
             Effect::GainLife {
                 who: Selector::You,
-                amount: Value::Const(4),
+                amount: Value::DamageDealtThisResolution,
             },
             Effect::Mill {
                 who: Selector::Player(PlayerRef::Target(1)),

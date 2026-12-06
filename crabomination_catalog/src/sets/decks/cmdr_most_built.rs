@@ -1422,20 +1422,18 @@ pub fn dr_eggman() -> CardDefinition {
     let me = PlayerRef::ControllerOf(Box::new(Selector::This));
     let deploy = Effect::EachPlayerDoes {
         who: me,
-        body: Box::new(Effect::MayDo {
-            description: "Put a Construct, Robot, or Vehicle card from your hand onto the battlefield?".into(),
-            body: Box::new(Effect::PutFromHandOntoBattlefield {
-                who: PlayerRef::You,
-                filter: R::HasCreatureType(CreatureType::Construct)
-                    .or(R::HasCreatureType(CreatureType::Robot))
-                    .or(R::HasArtifactSubtype(crate::card::ArtifactSubtype::Vehicle)),
-                count: Value::ONE,
-                tapped: false,
-                haste: false,
-                sacrifice_eot: false,
-                return_eot: false,
-                then: None,
-            }),
+        // PutFromHandOntoBattlefield is itself optional (an up-to pick).
+        body: Box::new(Effect::PutFromHandOntoBattlefield {
+            who: PlayerRef::You,
+            filter: R::HasCreatureType(CreatureType::Construct)
+                .or(R::HasCreatureType(CreatureType::Robot))
+                .or(R::HasArtifactSubtype(crate::card::ArtifactSubtype::Vehicle)),
+            count: Value::ONE,
+            tapped: false,
+            haste: false,
+            sacrifice_eot: false,
+            return_eot: false,
+            then: None,
         }),
     };
     CardDefinition {

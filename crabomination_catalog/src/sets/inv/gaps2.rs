@@ -1552,11 +1552,14 @@ pub fn distorting_wake() -> CardDefinition {
     sorcery(
         "Distorting Wake",
         cost(&[crate::mana::x(), u(), u(), u()]),
-        Effect::ApplyToTargets {
-            max_targets: 8,
-            min_targets: 0,
-            filter: R::Permanent.and(R::Nonland),
-            effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
+        // "Return X target nonland permanents" — exactly X.
+        Effect::TargetsExactlyX {
+            body: Box::new(Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
+                filter: R::Permanent.and(R::Nonland),
+                effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
+            }),
         },
     )
 }
