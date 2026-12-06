@@ -64,10 +64,11 @@ pub fn byway_barterer() -> CardDefinition {
                         amount: Value::HandSizeOf(PlayerRef::You),
                         random: false,
                     },
-                    crate::effect::shortcut::if_discarded(Effect::Draw {
+                    // Ruling: an empty hand may be "discarded" — the draw still happens.
+                    Effect::Draw {
                         who: Selector::You,
                         amount: Value::Const(2),
-                    }),
+                    },
                 ])),
                 description: "Discard your hand, then draw two?".into(),
             },

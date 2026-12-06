@@ -2656,13 +2656,14 @@ pub fn shiko_paragon_of_the_way() -> CardDefinition {
                 },
                 to: ZoneDest::Exile,
             },
-            Effect::GrantMayPlay {
+            // "Copy it, then you may cast the copy" — now, the card stays exiled.
+            Effect::CastWithoutPayingImmediate {
                 what: Selector::LastMoved,
-                duration: MayPlayDuration::EndOfThisTurn,
-                to_owner: false,
-                exile_after: true,
+                source_zone: crate::card::Zone::Exile,
+                exile_after: false,
+                copy: true,
+                reduce_generic: 0,
                 pay_own_cost: false,
-                any_color: false,
             },
         ]))],
         ..Default::default()

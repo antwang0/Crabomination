@@ -2,7 +2,7 @@
 //! Oaths, and the remaining spells. Tests in `classic_sets/ogw`.
 
 use crate::card::{
-    ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, MayPlayDuration, Predicate,
+    ActivatedAbility, CardDefinition, CardType, CreatureType, Keyword, Predicate,
     SelectionRequirement as R, StaticAbility, Subtypes, Supertype, Value,
 };
 use crate::effect::shortcut::{cast_colorless, deal, draw, etb, target_any, target_filtered};
@@ -693,17 +693,18 @@ pub fn goblin_dark_dwellers() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![etb(Effect::GrantMayPlay {
+        // "You may cast target …" — now, as the trigger resolves.
+        triggered_abilities: vec![etb(Effect::CastWithoutPayingImmediate {
             what: target_filtered(
                 R::InYourGraveyard
                     .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)))
                     .and(R::ManaValueAtMost(3)),
             ),
-            duration: MayPlayDuration::EndOfThisTurn,
+            source_zone: crate::card::Zone::Graveyard,
             exile_after: true,
-            to_owner: false,
+            copy: false,
+            reduce_generic: 0,
             pay_own_cost: false,
-            any_color: false,
         })],
         ..Default::default()
     }

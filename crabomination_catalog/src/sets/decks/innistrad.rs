@@ -985,17 +985,11 @@ pub fn loyal_gryff() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Return another creature you control to its owner's hand?".to_string(),
-            body: Box::new(Effect::Move {
-                what: Selector::take(
-                    Selector::EachPermanent(
+            body: Box::new(Effect::MoveChosen { from: Selector::EachPermanent(
                         SelectionRequirement::OtherThanSource
                             .and(SelectionRequirement::Creature)
                             .and(SelectionRequirement::ControlledByYou),
-                    ),
-                    Value::Const(1),
-                ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            }),
+                    ), filter: None, count: Value::ONE, up_to: false, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
         })],
         ..Default::default()
     }
@@ -3378,11 +3372,15 @@ pub fn ceremonial_knife() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             power: 1,
             toughness: 0,
-            triggered_abilities: vec![on_combat_damage_to_player(Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::Const(1),
-                definition: std::sync::Arc::new(crabomination_base::tokens::blood_token()),
-            })],
+            // "Whenever this creature deals combat damage" — to anything.
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
+                effect: Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::Const(1),
+                    definition: std::sync::Arc::new(crabomination_base::tokens::blood_token()),
+                },
+            }],
             ..Default::default()
         }),
         ..Default::default()

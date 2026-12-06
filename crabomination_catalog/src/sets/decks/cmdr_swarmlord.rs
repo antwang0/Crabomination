@@ -46,15 +46,11 @@ fn legend(def: CardDefinition) -> CardDefinition {
     CardDefinition { supertypes: vec![Supertype::Legendary], ..def }
 }
 
-/// CR 702.156 — Ravenous: enters with X +1/+1 counters, and draws a card on
-/// entering if X is 5 or more (read off its counters, as the catalog's
-/// other Ravenous creatures do).
+/// CR 702.156a — Ravenous: enters with X +1/+1 counters, and draws a card on
+/// entering if the X chosen on cast is 5 or more (ruling: not its counters).
 fn ravenous(def: CardDefinition) -> CardDefinition {
     let mut triggered_abilities = vec![etb(Effect::If {
-        cond: Predicate::ValueAtLeast(
-            Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::PlusOnePlusOne },
-            Value::Const(5),
-        ),
+        cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
         then: Box::new(draw(1)),
         else_: Box::new(Effect::Noop),
     })];

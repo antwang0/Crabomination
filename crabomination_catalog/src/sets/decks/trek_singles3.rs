@@ -376,11 +376,12 @@ pub fn sarcophagus_ship_of_the_dead() -> CardDefinition {
                 toughness: 0,
             },
         }],
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — "if it isn't a creature" is rechecked on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
                 .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::Creature.negate() }),
             effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::ONE },
-        }],
+        })],
         activated_abilities: vec![crate::effect::shortcut::station()],
         station: vec![StationBand { min: 10, keywords: vec![Keyword::Flying], pt: Some((4, 4)), ..Default::default() }],
         ..Default::default()

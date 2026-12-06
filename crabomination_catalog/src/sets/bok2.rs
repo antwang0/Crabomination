@@ -850,13 +850,14 @@ pub fn toshiro_umezawa() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::Creature,
                 }),
-            effect: Effect::GrantMayPlay {
+            // "You may cast target instant card" — now, as it resolves (paid).
+            effect: Effect::CastWithoutPayingImmediate {
                 what: target_filtered(R::HasCardType(CardType::Instant).and(R::InYourGraveyard)),
-                duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                to_owner: false,
+                source_zone: crate::card::Zone::Graveyard,
                 exile_after: true,
+                copy: false,
+                reduce_generic: 0,
                 pay_own_cost: true,
-                any_color: false,
             },
         }],
         ..legend(

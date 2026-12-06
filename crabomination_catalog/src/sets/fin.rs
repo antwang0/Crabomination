@@ -5451,16 +5451,14 @@ pub fn quistis_trepe() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::CastWithoutPayingImmediate {
-            reduce_generic: 0,
-                                pay_own_cost: false,
+        // Paid, not free: mana of any type spends (ruling; CR 609.4b).
+        triggered_abilities: vec![etb(Effect::CastImmediateAnyManaType {
             what: target_filtered(
                 SelectionRequirement::HasCardType(CardType::Instant)
                     .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
             ),
             source_zone: crate::card::Zone::Graveyard,
             exile_after: true,
-            copy: false,
         })],
         ..Default::default()
     }
@@ -6454,20 +6452,18 @@ pub fn bartz_and_boko() -> CardDefinition {
             SelectionRequirement::HasCreatureType(CreatureType::Bird)
                 .and(SelectionRequirement::ControlledByYou),
         ),
-        triggered_abilities: vec![etb(Effect::ForEach {
-            selector: Selector::EachPermanent(
+        // Each Bird is its own damage source (CR 120.3).
+        triggered_abilities: vec![etb(Effect::EachDealsDamageEqualToPower {
+            dealers: Selector::EachPermanent(
                 SelectionRequirement::HasCreatureType(CreatureType::Bird)
                     .and(SelectionRequirement::ControlledByYou)
                     .and(SelectionRequirement::OtherThanSource),
             ),
-            body: Box::new(Effect::DealDamage {
-                to: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByOpponent),
-                },
-                amount: Value::PowerOf(Box::new(Selector::TriggerSource)),
-            }),
+            target: Selector::TargetFiltered {
+                slot: 0,
+                filter: SelectionRequirement::Creature
+                    .and(SelectionRequirement::ControlledByOpponent),
+            },
         })],
         ..Default::default()
     }

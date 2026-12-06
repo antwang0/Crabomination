@@ -825,7 +825,7 @@ pub fn summon_esper_valigarmanda() -> CardDefinition {
                     filter: R::ExiledWithSource.and(instant_or_sorcery()),
                 },
                 PlayerRef::You,
-                Effect::CastImmediateAnyManaType { what: crate::effect::shortcut::chosen_one(), source_zone: Zone::Exile },
+                Effect::CastImmediateAnyManaType { what: crate::effect::shortcut::chosen_one(), source_zone: Zone::Exile, exile_after: false },
             ),
         ])
     };

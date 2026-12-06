@@ -283,7 +283,7 @@ pub fn donatello_way_with_machines() -> CardDefinition {
 pub fn krang_master_mind() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
-        affinity_filter: Some(R::Artifact),
+        affinity_filter: Some(R::Artifact.and(R::ControlledByYou)),
         static_abilities: vec![StaticAbility {
             description: "Krang gets +1/+0 for each other artifact you control.",
             effect: StaticEffect::PumpSelfByControlledPermanents {

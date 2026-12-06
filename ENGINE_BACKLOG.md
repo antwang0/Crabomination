@@ -695,6 +695,82 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-06 — rulings band seat ranks 13451-14250 (`modern_decks` forty-fourth) — DONE
+
+Rank 13451 is Bog Initiate. Pick 14251+ next.
+
+## FIXED/OPEN 2026-12-06 (Commander run, `modern_decks` forty-fourth) — rulings band 13451-14250, three censuses
+
+Eight more agents (~1 real bug per 20). Card table: INCOMPLETE_CARDS "ranks 13451-14250"; tests
+`modern::rulings_pass_b` (the 13451+ block) + `structural_audit::cr_702_41a_affinity_filters_name_a_controller`.
+- ✅ **Gate: affinity filters must name a controller** (CR 702.41a). The forty-first's census missed Gate Colossus,
+  Krang, Mycosynth Golem, Plated Onslaught and Tezzeret's / Mycosynth's *granted* affinity
+  (`GrantAffinityToSpells.permanent_filter`, same whole-battlefield read in `actions.rs`); the test walks every
+  factory's `affinity_filter` (Debug string names `ControlledBy`/`Yours`) against an allowlist of six printed
+  global counts + eight cube-frozen cards. ⚠ The granted-affinity filters aren't in the gate yet.
+- ✅ **Census: cascade gate vs printed MV** — `cascade(N)` with N ≠ the card's MV: The First Sliver (10 → 5);
+  Enlisted Wurm (7 → 6) and Ardent Plea (2 → 3) are cube-frozen. The rest of the census rows were the census's
+  name lookup.
+- ✅ **Census: "you may cast target …" as an end-of-turn `GrantMayPlay`** (CR 608.2: cast while the trigger
+  resolves) — Goblin Dark-Dwellers, Shiko (a *copy*; `copy: true` leaves the card exiled). Every other
+  `GrantMayPlay { EndOfThisTurn }` user prints "until end of turn".
+- ✅ Ravenous reads X (CR 702.156a, 2022-10-07 ruling) in both helpers (`modern.rs::ravenous_etb`,
+  `cmdr_swarmlord.rs::ravenous`); `once_each_turn_on_take` now marks a `MayDiscard` body.
+- OPEN (engine): `AdditionalCastCost::ExileFromGraveyard` auto-picks the lowest MV (Draconic Intervention's X);
+  Demonmail Hauberk's equip sacrifice auto-picks (and may take the target); Clarion Conqueror's planeswalker lock
+  (no lock on the loyalty path); an ability → source selector (Interdict's "that permanent"); a "during your next
+  turn only" may-play duration (Galvanic Relay); owner-keyed "died this turn" (Fresh Meat). Cards: INCOMPLETE_CARDS.
+
+## CLAIMED 2026-12-06 — rulings band seat ranks 12651-13450 (`modern_decks` forty-fourth) — DONE
+
+Rank 12651 is Power Pack (`scripts/seat_rank.py 12651 13450`). Pick 13451+ next.
+
+## FIXED/OPEN 2026-12-06 (Commander run, `modern_decks` forty-fourth) — rulings pass 12651-13450, four classes
+
+Eight read-only agents, 100 cards each (brief = the thirty-second's text block + the forty-first..forty-third
+classes + the do-not-report list, in a scratch `brief.md`). ~38 findings, ~1 per 21. Card table: INCOMPLETE_CARDS
+"ranks 12651-13450"; tests `modern::rulings_pass_b` (the 12651+ block).
+- ✅ **Class: "Counter target activated ability" countered triggers** (Bind, Squelch, Azorius Guildmage,
+  Rust, Ouphe Vandals). Census: `CounterAbility` users whose oracle "Counter target …" sentence says "activated"
+  without "triggered" and whose filter lacks `HasTriggeredAbilityOnStack`; fix spelling is
+  `.and(R::HasTriggeredAbilityOnStack.negate())` (no new variant — `cmdr_oct16_e` / `cmdr_016x_p` already used it).
+- ✅ **Class: support targeted its own source** — `shortcut::support` now filters `OtherThanSource` (CR 701.41a; a
+  spell source never matches, so the spell form is unchanged).
+- ✅ **Class: life payment at exactly the amount** (CR 119.4) — `PlayerReturnsPermanentUnlessPaysLife` used `>`.
+  ⚠ Two other `life > cost` sites are deliberate self-protection, not rules: the headless Moonlight Bargain buy
+  (`effects/mod.rs` "buy the card whenever the life is affordable" — an Auto seat would pay to 0) and the
+  pay-mana-and-life rollback ("may need to roll back if `life_cost` would lose the game").
+- ✅ **Class: `Effect::Process { count: 2 }` ran `then` off one card** — needs all N (Blight Herder, Ulamog's
+  Nullifier, Ulamog's Despoiler).
+- ✅ **`Selector::Take` / `one_of` census (the forty-third's lead), seated half:** 136 `Effect::Move { what:
+  Take/one_of/take }` sites (`scratchpad`-style `conv.py`: balanced-paren rewrite to `MoveChosen`). Rewritten where the
+  card prints a choice and the controller chooses: Black Sun's Twilight (+ its missing MV ≤ X), Season of Weaving
+  (`choose_one_then` over `CreateTokenCopyOf`), Keymaster Rogue, Loyal Gryff, Faerie Impostor, Trusted Advisor,
+  Stampeding Wildebeests, Avatar Destiny. Read and left: the Approach cycle / Angrath's Fury (named cards — any pick
+  is the same), Roads Go Ever (two Plains), Corpse Dance (top card is printed), Ichorid / Grapple / Overlord
+  (cube-frozen). OPEN: ~90 unseated STX custom cards (`witherbloom_*`, `lorehold_*`) — they print "return a creature
+  card", worth one batch rewrite with the same script; Overburden (the bounced land's chooser is "that player" —
+  `MoveChosen` asks the controller); Kroxa and Kunoros, Tymaret, Aegis Sculptor (graveyard exile picks).
+- ✅ Engine: `Effect::CastImmediateAnyManaType.exile_after` (serde default false; Quistis Trepe); `Value::
+  PlayersWithFewerTally` counts opponents only (its one user, Birth of the Imperium, prints "each opponent").
+- OPEN: see INCOMPLETE_CARDS "ranks 12651-13450" (Whiskervale Forerunner, Rinoa, Reverse the Sands, Quicksilver
+  Fountain's lingering Island, Treachery, Varina's attack snapshot, Aerie Ouphes' persist LKI, the host-tap
+  summoning-sickness gap on `tap_other_filter: IsHostOfSource`). Cube-frozen exact fixes: Thundertrap Trainer,
+  Thieving Magpie, Warren Instigator, Somber Hoverguard (the frozen pile is now ~52 cards).
+
+## The Commander NEXT's lines as `modern_decks` (forty-fourth run) found them (moved verbatim, 2026-12-06)
+
+1. ⚠ **Several sessions share this branch:** fetch before you start and before every push; merge/rebase, never force; `cargo check -p crabomination_catalog` after each. Seat numbers race: after a conflicted rebase, checkout `--ours` of `pod/decks.rs` + `pod/mod.rs`, re-run `scripts/seat_decks.py`, run `cr_903_5a_target_decks_are_legal_commander_decks`. `scripts/gen_factory_lists.py` rewrites all of `all_factories.rs` — append by hand; never `cargo fmt -p crabomination_catalog` (it reformats `lib.rs` + `all_factories.rs`). **Claim a band / residual in ENGINE_BACKLOG (and push the claim) before writing it.**
+2. ⚠ **One build at a time; `CARGO_INCREMENTAL=0`; never edit `.rs` while a build compiles** (editing while nextest *runs* is fine — don't rebuild under it). `CRAB_ANSWER_LOG=strict` on every test command. Full suite: `--no-fail-fast -E 'not test(cr_903_5a_the_official_precon_seats_play_pod_games)'` (~20 min run + ~25 min cold build). Card changes: `--bench --decks fixed|cube|sos|sealed --games 200 --seed 30710` against 499,010 / 747,536 / 463,898 / 1,066,392. Release `bot_ladder` ~11 min. Fresh container: nextest + mold (CLAUDE.md).
+3. **State (2026-12-05, `modern_decks` forty-third): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅. This run: rulings passes over seat ranks 10251-12650 (24 agents, ~1 bug / 20) → ~100 card fixes and four classes: "put into your graveyard" read the controller (10), "enters tapped (unless)" as an ETB `Tap{This}` (~16 cards incl. the ten DSK 13-life lands), "enters with a keyword counter" as an ETB trigger (3), `FromYourGraveyard` owner vs controller (Nether Traitor, Syrix). Engine: `Cloak.under_you`, `may_cost` keyword counters, two forced deploys now ask. Detail: ENGINE_BACKLOG forty-third; tables INCOMPLETE_CARDS "ranks 10251-11050" / "11051-11850".
+4. **The smoke test is `--pod-random`** (`bot_ladder --commander --pod-random --seats N --games G --seed S`); driver: a scratch `sweep.sh` looping seats 2..8 (`--threads 2`, `ulimit -v 8000000`). `CRAB_POD_CONCEDE=20` fuzzes CR 800.4 leaves. A failure prints `--pod-decks .. --first I --games 1`.
+5. **Gates (forty-third):** see PERF's forty-third row. **Next seed 31030.**
+6. 💡 **The rulings pass: ~1 bug / 17 at 10251-11850, ~1 / 25 at 11851-12650** — next free band **12651+** (`scripts/seat_rank.py 12651 13450`; check ENGINE_BACKLOG claims first). Brief: ENGINE_BACKLOG thirty-second's text block + the forty-first..forty-third classes + the forty-third's do-not-report list (Greenwarden-style `may_cost` moves, `ActivePlayer` step triggers). Subagents can't write files — take the final message. ⚠ Read the engine before trusting a "variant X does Y" claim (two were wrong this run).
+7. 💡 **Class leads not worked:** `choose_one_then` asks a scripted/prompting seat even with one candidate (tests must answer `Cards`); `Selector::Take` over a graveyard / exile / battlefield where the card prints a choice — still common (Blood Clock, Sothera, Fall of the Thran were three this run; census `Take {` + oracle "a/an … of your choice / you choose"); `ImprintFromGraveyard`'s auto-pick (Spellweaver Helix); "if you do" after a failing sacrifice / pay step.
+8. 💡 **The frozen-pool pile is ~48 cards with exact fixes** (ENGINE_BACKLOG thirty-ninth..forty-third OPEN; INCOMPLETE_CARDS cube-frozen rows; this run added Null Rod + Stony Silence's mana-ability lock). Land them in one commit at the next net retrain.
+9. 📐 **Shapes to reuse:** "enters tapped (unless X)" = `StaticEffect::EntersTapped(Unless)`; "enters with a [keyword] counter" = `SelfEntersWithKeywordCounter`; a player's pick of N graveyard cards = `ExileFromGraveyard` / `MoveChosen` under `EachPlayerDoes` (rebinds `You`); "up to one target X and up to one target Y" = `SlotGroups([ApplyToTargets{max 1,min 0}, …])`; "your next end step" = `DelayUntil { YourNextEndStep }`.
+10. **Residue left (filed):** INCOMPLETE_CARDS "ranks 10251-11050" / "11051-11850" OPEN rows (Confusion in the Ranks, Autumn's Veil, Fork, Steam Augury, Breath of Fury, …) + the forty-second's; leads: name-override layer, Exchange of Words layer 3, no-progress locks.
+
 ## FIXED/OPEN 2026-12-05 (Commander run, `modern_decks` forty-third) — rulings passes over seat ranks 10251-11850, two classes
 
 Sixteen read-only agents, 100 cards each (`scripts/seat_rank.py`; brief = the thirty-second's text block + the

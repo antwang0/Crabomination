@@ -380,13 +380,21 @@ pub fn hidetsugu_and_kairi() -> CardDefinition {
 pub fn scholar_of_the_lost_trove() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::CastWithoutPayingImmediate {
-            what: target_filtered(instant_or_sorcery().or(R::Artifact).and(R::InYourGraveyard)),
-            source_zone: Zone::Graveyard,
-            exile_after: true,
-            copy: false,
-            reduce_generic: 0,
-            pay_own_cost: false,
+        // Only an instant or sorcery cast this way is exiled (2020-06-23 ruling).
+        triggered_abilities: vec![etb({
+            let cast = |exile_after| Effect::CastWithoutPayingImmediate {
+                what: target_filtered(instant_or_sorcery().or(R::Artifact).and(R::InYourGraveyard)),
+                source_zone: Zone::Graveyard,
+                exile_after,
+                copy: false,
+                reduce_generic: 0,
+                pay_own_cost: false,
+            };
+            Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: instant_or_sorcery() },
+                then: Box::new(cast(true)),
+                else_: Box::new(cast(false)),
+            }
         })],
         ..creature("Scholar of the Lost Trove", cost(&[generic(5), u(), u()]), vec![CreatureType::Sphinx], 5, 5)
     }

@@ -117,11 +117,12 @@ pub fn keymaster_rogue() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Unblockable],
-        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::Move {
-            what: Selector::Take {
-                inner: Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou))),
-                count: Box::new(V::ONE),
-            },
+        // "Return a creature you control" — your pick.
+        triggered_abilities: vec![crate::effect::shortcut::etb(Effect::MoveChosen {
+            from: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+            filter: None,
+            count: V::ONE,
+            up_to: false,
             to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         })],
         ..Default::default()

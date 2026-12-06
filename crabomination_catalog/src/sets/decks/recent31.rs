@@ -715,9 +715,9 @@ pub fn the_first_sliver() -> CardDefinition {
         power: 7,
         toughness: 7,
         triggered_abilities: vec![
-            cascade(10),
+            cascade(5),
             // "Sliver spells you cast have cascade." Only active while The First
-            // Sliver is on the battlefield, so its own cast uses just cascade(10).
+            // Sliver is on the battlefield, so its own cast uses just cascade(5).
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches {

@@ -2009,14 +2009,17 @@ pub fn black_suns_twilight() -> CardDefinition {
                 },
                 Effect::If {
                     cond: Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
-                    then: Box::new(Effect::Move {
-                        what: Selector::Take {
-                            inner: Box::new(Selector::EachMatching {
-                                zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
-                                filter: SelectionRequirement::Creature,
-                            }),
-                            count: Box::new(Value::ONE),
+                    // "a creature card with mana value X or less" — your pick.
+                    then: Box::new(Effect::MoveChosen {
+                        from: Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: SelectionRequirement::Creature
+                                .and(SelectionRequirement::ManaValueAtMostXFromCost),
                         },
+                        filter: None,
+                        count: Value::ONE,
+                        up_to: false,
                         to: ZoneDest::Battlefield {
                             controller: PlayerRef::You,
                             tapped: true,
@@ -2898,7 +2901,7 @@ pub fn plated_onslaught() -> CardDefinition {
         name: "Plated Onslaught",
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Instant],
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou)),
         effect: Effect::PumpPT {
             what: Selector::EachPermanent(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
