@@ -2049,3 +2049,40 @@ fn cabal_therapy_naming_a_land_discards_nothing() {
     run_targeted(&mut g, src, 0, &catalog::cabal_therapy().effect, vec![Target::Player(1)]);
     assert_eq!(g.players[1].hand.len(), 1);
 }
+
+// ── Seat ranks 19451-20250 (the `modern_decks` forty-seventh run, second band) ──
+
+/// Glorious Enforcer: "if you have more life than an opponent" compares YOU
+/// with each opponent — at three seats, two opponents apart in life don't
+/// count when you're the lowest.
+#[test]
+fn glorious_enforcer_compares_your_life_at_three_seats() {
+    for (lives, fires) in [([10, 20, 15], false), ([16, 20, 15], true)] {
+        let mut g = pod(3);
+        g.add_card_to_battlefield(0, catalog::glorious_enforcer());
+        for (seat, life) in lives.into_iter().enumerate() {
+            g.players[seat].life = life;
+        }
+        g.step = TurnStep::BeginCombat;
+        g.fire_step_triggers(TurnStep::BeginCombat);
+        assert_eq!(!g.stack.is_empty(), fires, "{lives:?}");
+    }
+}
+
+/// Grim Feast: "a creature is put into an opponent's graveyard" — the owner's
+/// graveyard (CR 404.2), not whoever controlled it.
+#[test]
+fn grim_feast_reads_the_owners_graveyard() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::grim_feast());
+    // Our own creature dying under an opponent's control: no life.
+    let ours = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.battlefield_find_mut(ours).unwrap().owner = 0;
+    let life = g.players[0].life;
+    destroy(&mut g, ours);
+    assert_eq!(g.players[0].life, life);
+    // An opponent's creature: gain its toughness.
+    let theirs = g.add_card_to_battlefield(1, catalog::hill_giant());
+    destroy(&mut g, theirs);
+    assert_eq!(g.players[0].life, life + 3);
+}

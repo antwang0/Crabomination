@@ -787,6 +787,7 @@ pub fn extract() -> CardDefinition {
     sorcery(
         "Extract",
         cost(&[u()]),
-        Effect::Search { who: PlayerRef::Target(0), filter: R::Any, to: ZoneDest::Exile },
+        // You search target player's library and pick.
+        Effect::SearchPickedBy { who: PlayerRef::Target(0), picker: PlayerRef::You, filter: R::Any, to: ZoneDest::Exile },
     )
 }

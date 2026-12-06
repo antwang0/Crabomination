@@ -298,6 +298,11 @@ fn filigree_racer_grants_jump_start() {
     let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
     let fodder = g.add_card_to_hand(0, catalog::grizzly_bears());
     g.players[0].energy = 2;
+    // "you may pay {E}{E}" — say yes.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     let pay = catalog::filigree_racer().triggered_abilities[1].effect.clone();
     let mut ctx = EffectContext::for_spell(0, Some(Target::Permanent(bolt)), 0, 0);
     ctx.source = Some(racer);

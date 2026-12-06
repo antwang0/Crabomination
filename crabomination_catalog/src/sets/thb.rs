@@ -154,7 +154,8 @@ pub fn haktos_the_unscarred() -> CardDefinition {
         power: 6,
         toughness: 1,
         keywords: vec![Keyword::MustAttack],
-        triggered_abilities: vec![etb(Effect::RollDie {
+        // CR 614.1c — "As Haktos enters, choose 2, 3, or 4 at random".
+        as_enters_effect: Some(Effect::RollDie {
             sides: 3,
             count: Value::ONE,
             modifier: Value::ONE,
@@ -162,7 +163,7 @@ pub fn haktos_the_unscarred() -> CardDefinition {
             results: vec![(2, 2, grant(2)), (3, 3, grant(3)), (4, 4, grant(4))],
             ignore_lowest: 0,
             on_doubles: None,
-        })],
+        }),
         ..Default::default()
     }
 }
@@ -6614,8 +6615,11 @@ pub fn elspeth_undaunted_hero() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -2,
-                effect: Effect::Search {
+                // "Search your library and/or graveyard for a card named Sunlit Hoplite".
+                effect: Effect::SearchZones {
                     who: PlayerRef::You,
+                    zones: vec![crate::card::Zone::Library, crate::card::Zone::Graveyard],
+                    library_optional: true,
                     filter: SelectionRequirement::HasName("Sunlit Hoplite".into()),
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,

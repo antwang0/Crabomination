@@ -576,7 +576,8 @@ pub fn gelid_shackles() -> CardDefinition {
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         equipped_bonus: Some(EquipBonus {
-            keywords: vec![Keyword::CantBlock, Keyword::CantActivateTapAbilities],
+            // "its activated abilities can't be activated" — every one (ruling).
+            keywords: vec![Keyword::CantBlock, Keyword::CantActivateAbilities],
             ..Default::default()
         }),
         activated_abilities: vec![snow_ability(

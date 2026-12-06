@@ -537,6 +537,7 @@ pub fn ertai_the_corrupted() -> CardDefinition {
             mana_cost: cost(&[u()]),
             tap_cost: true,
             sac_other_filter: Some((R::Creature.or(R::Enchantment), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::CounterSpell { what: target_filtered(R::IsSpellOnStack) },
             ..Default::default()
         }],

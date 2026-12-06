@@ -755,7 +755,9 @@ pub fn electryte() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::DealDamageEqualToPowerToEach {
                 source: Selector::This,
-                targets: Selector::BlockingCreatures,
+                // "each blocking creature" — every blocker in this combat, not
+                // only its own (it usually connects unblocked).
+                targets: Selector::EachPermanent(R::Creature.and(R::IsBlocking)),
                 each_opponent: false,
             },
         }],

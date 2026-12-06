@@ -306,12 +306,16 @@ pub fn filigree_racer() -> CardDefinition {
     let mut d = vehicle("Filigree Racer", cost(&[generic(3), r()]), 5, 5, 1);
     d.triggered_abilities = vec![
         etb(energy(4)),
-        on_attack(Effect::PayEnergy {
-            amount: 2,
-            then: Box::new(Effect::GrantJumpStartThisTurn {
-                what: target_filtered(
-                    R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::InYourGraveyard),
-                ),
+        // "you may pay {E}{E}" — optional.
+        on_attack(Effect::MayDo {
+            description: "Pay {E}{E} to let an instant or sorcery be cast again this turn?".into(),
+            body: Box::new(Effect::PayEnergy {
+                amount: 2,
+                then: Box::new(Effect::GrantJumpStartThisTurn {
+                    what: target_filtered(
+                        R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)).and(R::InYourGraveyard),
+                    ),
+                }),
             }),
         }),
     ];

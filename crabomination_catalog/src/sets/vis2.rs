@@ -1056,14 +1056,18 @@ pub fn forbidden_ritual() -> CardDefinition {
                 description: "Sacrifice a nontoken permanent?".into(),
                 filter: R::NotToken,
                 count: Value::ONE,
-                then: Box::new(Effect::UnlessPlayerPays {
-                    who: PlayerRef::Target(0),
-                    cost: WardCost::SacrificeMatching(Box::new(R::Permanent)),
-                    then: Box::new(Effect::LoseLife {
+                // "loses 2 life unless that player sacrifices a permanent of
+                // their choice or discards a card".
+                then: Box::new(Effect::Punisher {
+                    chooser: Selector::Player(PlayerRef::Target(0)),
+                    options: vec![
+                        Effect::Sacrifice { who: Selector::Player(PlayerRef::You), count: Value::ONE, filter: R::Permanent },
+                        Effect::Discard { who: Selector::Player(PlayerRef::You), amount: Value::ONE, random: false },
+                    ],
+                    otherwise: Box::new(Effect::LoseLife {
                         who: Selector::Player(PlayerRef::Target(0)),
                         amount: Value::Const(2),
                     }),
-                    if_paid: None,
                 }),
                 else_: None,
             }),

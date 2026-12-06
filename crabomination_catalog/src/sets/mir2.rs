@@ -1137,7 +1137,10 @@ pub fn grim_feast() -> CardDefinition {
                 effect: Effect::DealDamage { to: Selector::You, amount: Value::ONE },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
+                // "put into an opponent's graveyard" — its owner's (CR 404.2).
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::OwnedByYou.negate() },
+                ),
                 effect: Effect::GainLife {
                     who: Selector::You,
                     amount: Value::ToughnessOf(Box::new(Selector::TriggerSource)),

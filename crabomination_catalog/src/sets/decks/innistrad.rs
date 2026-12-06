@@ -2959,8 +2959,8 @@ pub fn gavony_dawnguard() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Ward(WardCost::Mana(cost(&[generic(1)])))],
-        triggered_abilities: vec![
-            etb(Effect::If {
+        // CR 614.1c — "it becomes day as this creature enters" is a replacement.
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::Any(vec![
                     Predicate::IsDay,
                     Predicate::IsNight,
@@ -2968,6 +2968,7 @@ pub fn gavony_dawnguard() -> CardDefinition {
                 then: Box::new(Effect::BecomeDay),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::LookPickToHand(Box::new(LookPick {
