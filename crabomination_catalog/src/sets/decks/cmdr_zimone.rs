@@ -214,7 +214,15 @@ pub fn experimental_lab_staff_room() -> CardDefinition {
                     event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl),
                     effect: Effect::If {
                         cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::FaceDown },
-                        then: Box::new(Effect::TurnFaceUpFree { what: Selector::TriggerSource, if_cant: None }),
+                        // A face-down noncreature can't turn up: the counter instead.
+                        then: Box::new(Effect::TurnFaceUpFree {
+                            what: Selector::TriggerSource,
+                            if_cant: Some(Box::new(Effect::AddCounter {
+                                what: Selector::Target(0),
+                                kind: CounterType::PlusOnePlusOne,
+                                amount: Value::ONE,
+                            })),
+                        }),
                         else_: Box::new(Effect::AddCounter {
                             what: Selector::TriggerSource,
                             kind: CounterType::PlusOnePlusOne,

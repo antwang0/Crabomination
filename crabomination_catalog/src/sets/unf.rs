@@ -499,13 +499,27 @@ pub fn the_most_dangerous_gamer() -> CardDefinition {
 }
 
 /// Complaints Clerk — {3}{W} 3/3 Sloth Beast. ETB: open an Attraction.
+/// Whenever you roll a 1, a 1/1 Clown Robot.
 pub fn complaints_clerk() -> CardDefinition {
-    etb_opener(
+    let mut def = etb_opener(
         "Complaints Clerk",
         cost(&[generic(3), w()]),
         vec![CreatureType::Sloth, CreatureType::Beast, CreatureType::Employee],
         3,
         3,
         vec![],
-    )
+    );
+    def.triggered_abilities.push(TriggeredAbility {
+        event: EventSpec::new(
+            EventKind::Performed(crate::effect::KeywordAct::DieResult),
+            EventScope::YourControl,
+        )
+        .with_filter(crate::effect::Predicate::Not(Box::new(crate::effect::Predicate::DieResultAtLeast(2)))),
+        effect: Effect::CreateToken {
+            who: PlayerRef::You,
+            count: Value::ONE,
+            definition: std::sync::Arc::new(clown_robot_token()),
+        },
+    });
+    def
 }

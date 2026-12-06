@@ -826,6 +826,9 @@ pub fn once_each_turn_on_take(mut t: TriggeredAbility) -> TriggeredAbility {
         Effect::MayPayLife { description, amount, body, else_ } => {
             Effect::MayPayLife { description, amount, body: mark(body), else_ }
         }
+        Effect::MayDiscard { description, count, then, else_ } => {
+            Effect::MayDiscard { description, count, then: mark(then), else_ }
+        }
         other => Effect::Seq(vec![Effect::MarkDoneThisTurn, other]),
     };
     // Asked again as it resolves: two triggers from one event both pass the

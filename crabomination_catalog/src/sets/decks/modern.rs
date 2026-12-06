@@ -28590,20 +28590,13 @@ pub fn goldwardens_helm() -> CardDefinition {
     )
 }
 
-/// CR 702.156 — Ravenous ETB trigger: "if X is 5 or more, draw a card when it
-/// enters." Modeled by reading the creature's +1/+1 counter count (which equals
-/// X via `enters_with_counters: XFromCost`); a counter-doubler could shift the
-/// threshold vs. printed X — a benign corner.
+/// CR 702.156a — Ravenous ETB trigger: "if X is 5 or more, draw a card when it
+/// enters." X is the value chosen on cast, not the counters it entered with
+/// (2022-10-07 ruling: a counter doubler doesn't move it).
 fn ravenous_etb() -> TriggeredAbility {
     use crate::effect::shortcut::etb;
     etb(Effect::If {
-        cond: crate::card::Predicate::ValueAtLeast(
-            Value::CountersOn {
-                what: Box::new(Selector::This),
-                kind: CounterType::PlusOnePlusOne,
-            },
-            Value::Const(5),
-        ),
+        cond: crate::card::Predicate::ValueAtLeast(Value::XFromCost, Value::Const(5)),
         then: Box::new(Effect::Draw {
             who: Selector::You,
             amount: Value::Const(1),

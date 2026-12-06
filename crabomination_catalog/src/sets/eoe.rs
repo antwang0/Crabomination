@@ -4029,6 +4029,7 @@ pub fn drill_too_deep() -> CardDefinition {
             Effect::AddCounter {
                 what: target_filtered(
                     SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Spacecraft)
+                        .or(SelectionRequirement::HasLandType(crate::card::LandType::Planet))
                         .and(SelectionRequirement::ControlledByYou),
                 ),
                 kind: CounterType::Charge,

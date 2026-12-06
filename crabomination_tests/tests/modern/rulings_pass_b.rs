@@ -1426,3 +1426,54 @@ fn archon_of_the_wild_rose_ignores_opponents_auras() {
     g.battlefield_find_mut(aura).unwrap().attached_to = Some(bear);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 2);
 }
+
+// ── ranks 13451-14250 (`modern_decks` forty-fourth) ─────────────────────────
+
+/// Kalemne, Disciple of Iroas is a 3/3 with no experience counters.
+#[test]
+fn kalemne_is_three_three_base() {
+    let mut g = pod(2);
+    let k = g.add_card_to_battlefield(0, catalog::kalemne_disciple_of_iroas());
+    let c = g.computed_permanent(k).unwrap();
+    assert_eq!((c.power, c.toughness), (3, 3));
+}
+
+/// Inspiring Veteran: "Other Knights you control get +1/+1" — not a Bear.
+#[test]
+fn inspiring_veteran_pumps_only_knights() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::inspiring_veteran());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let knight = g.add_card_to_battlefield(0, catalog::inspiring_veteran());
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 2);
+    assert_eq!(g.computed_permanent(knight).unwrap().power, 3, "the other Veteran is a Knight");
+}
+
+/// Eater of the Dead: "If this creature is tapped" is checked on resolution —
+/// a second stacked activation finds it untapped and exiles nothing.
+#[test]
+fn eater_of_the_dead_rechecks_tapped() {
+    let mut g = pod(2);
+    let eater = g.add_card_to_battlefield(0, catalog::eater_of_the_dead());
+    let corpse = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let body = catalog::eater_of_the_dead().activated_abilities[0].effect.clone();
+    run_targeted(&mut g, eater, 0, &body, vec![Target::Permanent(corpse)]);
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == corpse), "untapped: nothing");
+    g.battlefield_find_mut(eater).unwrap().tapped = true;
+    run_targeted(&mut g, eater, 0, &body, vec![Target::Permanent(corpse)]);
+    assert!(g.exile.iter().any(|c| c.id == corpse));
+    assert!(!g.battlefield_find(eater).unwrap().tapped);
+}
+
+/// CR 702.156a — Ravenous draws off the X chosen on cast, not its counters.
+#[test]
+fn cr_702_156a_ravenous_reads_x_not_counters() {
+    let mut g = pod(2);
+    let guard = g.add_card_to_battlefield(0, catalog::tyrant_guard());
+    let etb = catalog::tyrant_guard().triggered_abilities[0].effect.clone();
+    let hand = g.players[0].hand.len();
+    let mut ctx = EffectContext::for_ability(guard, 0, None);
+    ctx.x_value = 5;
+    g.resolve_effect(&etb, &ctx).unwrap();
+    assert_eq!(g.players[0].hand.len(), hand + 1, "X=5 with no counters still draws");
+}

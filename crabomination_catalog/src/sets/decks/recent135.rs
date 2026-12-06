@@ -67,9 +67,13 @@ pub fn chancellor_of_tales() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(Predicate::CastSpellIsAdventure),
-            effect: Effect::CopySpellMayChooseTargets {
-                what: Selector::TriggerSource,
-                count: Value::ONE,
+            // "You may copy it."
+            effect: Effect::MayDo {
+                description: "Copy that Adventure spell?".into(),
+                body: Box::new(Effect::CopySpellMayChooseTargets {
+                    what: Selector::TriggerSource,
+                    count: Value::ONE,
+                }),
             },
         }],
         ..Default::default()

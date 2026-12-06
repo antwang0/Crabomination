@@ -461,24 +461,23 @@ fn kentaro_lets_samurai_be_paid_generically() {
     assert!(g.battlefield.iter().any(|c| c.definition.name == "Opal-Eye, Konda's Yojimbo"));
 }
 
-/// Toshiro Umezawa flashes an instant back when an opponent's creature dies.
+/// Toshiro Umezawa: an opponent's creature dying lets you cast an instant from
+/// your graveyard as the trigger resolves (paid), then it's exiled.
 #[test]
-fn toshiro_umezawa_unlocks_a_graveyard_instant() {
+fn toshiro_umezawa_casts_a_graveyard_instant_now() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::toshiro_umezawa());
     let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     let evs = g.remove_to_graveyard_with_triggers(victim);
     g.dispatch_triggers_for_events(&evs);
     drain_stack(&mut g);
-    assert!(
-        g.players[0]
-            .graveyard
-            .iter()
-            .find(|c| c.id == bolt)
-            .is_some_and(|c| c.may_play_until.is_some()),
-        "the Bolt is castable from the graveyard"
-    );
+    assert!(g.exile.iter().any(|c| c.id == bolt), "cast now, then exiled");
+    assert_eq!(g.players[1].life, 17);
 }
 
 /// Fumiko's bushido scales with the attacker count and pushes opponents to

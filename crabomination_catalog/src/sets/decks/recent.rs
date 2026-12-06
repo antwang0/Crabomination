@@ -4113,17 +4113,19 @@ pub fn hard_hitting_question() -> CardDefinition {
         name: "Hard-Hitting Question",
         cost: cost(&[g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::DealDamage {
+        // The creature is the damage source (CR 120.3: deathtouch, lifelink).
+        effect: Effect::DealDamageFrom {
+            source: Selector::TargetFiltered {
+                slot: 0,
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+            },
             to: Selector::TargetFiltered {
                 slot: 1,
                 filter: SelectionRequirement::Creature
                     .or(SelectionRequirement::Planeswalker)
                     .and(SelectionRequirement::ControlledByOpponent),
             },
-            amount: Value::PowerOf(Box::new(Selector::TargetFiltered {
-                slot: 0,
-                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-            })),
+            amount: Value::PowerOf(Box::new(Selector::Target(0))),
         },
         ..Default::default()
     }

@@ -1388,18 +1388,17 @@ pub fn fire_prophecy() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::DealDamage {
-                to: target_filtered(
-                    SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-                ),
+                to: target_filtered(SelectionRequirement::Creature),
                 amount: Value::Const(3),
             },
-            Effect::PutOnLibraryFromHand {
-                who: PlayerRef::You,
-                count: Value::Const(1),
-            },
-            Effect::Draw {
-                who: Selector::You,
-                amount: Value::Const(1),
+            // "You may put a card from your hand on the bottom … If you do, draw."
+            Effect::MayDo {
+                description: "Bottom a card from your hand, then draw a card?".into(),
+                body: Box::new(Effect::BottomChosenFromHandAndDraw {
+                    from: Selector::You,
+                    count: Value::ONE,
+                    filter: SelectionRequirement::Any,
+                }),
             },
         ]),
         ..Default::default()
@@ -1891,13 +1890,13 @@ pub fn spined_karok() -> CardDefinition {
 /// Inspiring Veteran — {R}{W} Creature — Human Knight, 2/2.
 ///
 /// Push (modern_decks) NEW (`stx::extras`): standard Silverquill/STX
-/// uncommon shell — "Other creatures you control get +1/+1." Same
+/// uncommon shell — "Other Knights you control get +1/+1." Same
 /// tribal-anthem template as Hofri Ghostforge / Tenured Inkcaster but
-/// for all-creatures (no tribe filter). Promotes any cluster of
+/// for Knights. Promotes any cluster of
 /// creatures (Inkling tokens, Pest tokens, Spirit tokens) into a
 /// real attacking force.
 ///
-/// Wired via `StaticEffect::PumpPT` filtered by `Creature &
+/// Wired via `StaticEffect::PumpPT` filtered by `Knight & Creature &
 /// ControlledByYou & OtherThanSource` — same shape as Hofri (the
 /// `OtherThanSource` flag matches the printed "other" wording and
 /// excludes the Veteran itself from the anthem).
@@ -1914,10 +1913,11 @@ pub fn inspiring_veteran() -> CardDefinition {
         power: 2,
         toughness: 2,
         static_abilities: vec![StaticAbility {
-            description: "Other creatures you control get +1/+1.",
+            description: "Other Knights you control get +1/+1.",
             effect: StaticEffect::PumpPT {
                 applies_to: Selector::EachPermanent(
                     SelectionRequirement::Creature
+                        .and(SelectionRequirement::HasCreatureType(CreatureType::Knight))
                         .and(SelectionRequirement::ControlledByYou)
                         .and(SelectionRequirement::OtherThanSource),
                 ),

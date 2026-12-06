@@ -178,9 +178,9 @@ pub fn caustic_crawler() -> CardDefinition {
 pub fn cosis_ravager() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![landfall(Effect::MayDo {
-            description: "Deal 1 damage to target player?".into(),
+            description: "Deal 1 damage to target player or planeswalker?".into(),
             body: Box::new(Effect::DealDamage {
-                to: Selector::Player(PlayerRef::Target(0)),
+                to: target_filtered(R::Player.or(R::Planeswalker)),
                 amount: Value::Const(1),
             }),
         })],
