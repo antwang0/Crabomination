@@ -245,8 +245,9 @@ fn vortex_runner_grows_and_unblockable_with_eight_lands() {
 
 #[test]
 fn inspiring_veteran_buffs_other_friendly_creatures() {
+    // "Other Knights you control" — White Knight is a 2/2 Knight.
     let mut g = two_player_game();
-    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bear = g.add_card_to_battlefield(0, catalog::white_knight());
     let veteran = g.add_card_to_battlefield(0, catalog::inspiring_veteran());
 
     let bear_view = g.computed_permanent(bear).expect("bear on bf");
@@ -261,7 +262,7 @@ fn inspiring_veteran_buffs_other_friendly_creatures() {
 #[test]
 fn inspiring_veteran_anthem_expires_when_it_leaves_play() {
     let mut g = two_player_game();
-    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bear = g.add_card_to_battlefield(0, catalog::white_knight());
     let veteran = g.add_card_to_battlefield(0, catalog::inspiring_veteran());
     assert_eq!(g.computed_permanent(bear).unwrap().power, 3);
 

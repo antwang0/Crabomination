@@ -156,6 +156,8 @@ fn confiscation_coup_pays_energy_to_steal() {
     let mut g = main_phase(2);
     let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
     let coup = g.add_card_to_hand(0, catalog::confiscation_coup());
+    // "Then you may pay" — accept.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     cast_at(&mut g, coup, &[Target::Permanent(giant)]).expect("cast");
     assert_eq!(g.battlefield_find(giant).unwrap().controller, 0);
     assert_eq!(g.players[0].energy, 4 - 4);

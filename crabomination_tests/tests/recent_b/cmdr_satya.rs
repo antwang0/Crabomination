@@ -366,6 +366,10 @@ fn overclocked_electromancer_doubles() {
     let mut g = pod(2);
     let oe = g.add_card_to_battlefield(0, catalog::overclocked_electromancer());
     g.players[0].energy = 3;
+    // "You may pay {E}{E}{E}" — accept.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     g.step = TurnStep::BeginCombat;
     g.fire_step_triggers(TurnStep::BeginCombat);
     drain_stack(&mut g);
