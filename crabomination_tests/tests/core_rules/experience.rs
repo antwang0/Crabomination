@@ -118,12 +118,12 @@ fn daxos_gains_experience_on_enchantment_cast() {
 fn kalemne_grows_with_experience() {
     let mut g = two_player_game();
     let k = g.add_card_to_battlefield(0, catalog::kalemne_disciple_of_iroas());
-    // Base 2/4.
+    // Base 3/3 (printed; it was 2/4).
     let cp = g.computed_permanent(k).unwrap();
-    assert_eq!((cp.power, cp.toughness), (2, 4), "base P/T");
+    assert_eq!((cp.power, cp.toughness), (3, 3), "base P/T");
     g.players[0].experience = 3;
     let cp = g.computed_permanent(k).unwrap();
-    assert_eq!((cp.power, cp.toughness), (5, 7), "+1/+1 per experience counter");
+    assert_eq!((cp.power, cp.toughness), (6, 6), "+1/+1 per experience counter");
 }
 
 #[test]

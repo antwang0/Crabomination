@@ -2271,7 +2271,7 @@ fn thunder_of_unity_drains_on_later_entries() {
     assert_eq!(g.players[0].life, 21);
 }
 
-/// Shiko exiles a cheap graveyard card and lets you cast it for free this turn.
+/// Shiko exiles a cheap graveyard card and casts a free copy of it as the ETB resolves.
 #[test]
 fn shiko_frees_a_cheap_graveyard_card() {
     use crabomination::game::effects::EffectContext;
@@ -2282,6 +2282,10 @@ fn shiko_frees_a_cheap_graveyard_card() {
     let shiko = g.add_card_to_battlefield(0, catalog::shiko_paragon_of_the_way());
     let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
     let etb = catalog::shiko_paragon_of_the_way().triggered_abilities[0].effect.clone();
+    // "Copy it, then you may cast the copy" — now, free; the card stays exiled.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     g.resolve_effect(
         &etb,
         &EffectContext {
@@ -2290,17 +2294,9 @@ fn shiko_frees_a_cheap_graveyard_card() {
         },
     )
     .unwrap();
-    assert!(g.exile.iter().any(|c| c.id == bolt), "exiled");
-    g.perform_action(GameAction::CastFromZoneWithoutPaying {
-        card_id: bolt,
-        target: Some(Target::Player(1)),
-        additional_targets: vec![],
-        mode: None,
-        x_value: None,
-    })
-    .expect("free cast off the may-play grant");
     drain_stack(&mut g);
-    assert_eq!(g.players[1].life, 17);
+    assert!(g.exile.iter().any(|c| c.id == bolt), "the card stays exiled");
+    assert_eq!(g.players[1].life, 17, "the copy resolved");
 }
 
 /// Another Round blinks your creatures X + 1 times, so an ETB fires that often.

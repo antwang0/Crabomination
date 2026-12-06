@@ -580,7 +580,7 @@ the first face-down creature, not the new manifest), Chisei (counter-removal aut
 Aura's triggers ride the host), Galvanic Relay (no "during your next turn only" duration), Fresh Meat (deaths keyed
 by controller), Fertile Thicket (forced look, auto-picked land). Cube-frozen exact fixes: Consign to Memory
 (colorless spell, triggered ability), Enlisted Wurm (`cascade(6)`), Urza Chief Artificer / Broodstar / Sojourner's
-Companion / Qumulox / Thought Monitor (affinity `ControlledByYou`).
+Companion / Qumulox / Thought Monitor / Frogmite / Myr Enforcer (affinity `ControlledByYou`; allowlisted in `structural_audit::cr_702_41a_affinity_filters_name_a_controller`).
 
 ## Rulings pass over pod seat ranks 12651-13450 (2026-12-06, `modern_decks` forty-fourth)
 
