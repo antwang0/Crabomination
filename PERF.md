@@ -3204,7 +3204,8 @@ clippy           --workspace --exclude crabomination_client --all-targets -j 2 a
                  release-fast check clean
 late band        (11851-12650, 8d2297909): suite 30,272 / 0 / 14 strict, 1,156 s; --bench 193,642 / 605.1 byte-
                  identical, determinism ok; pools 499,010 / 747,536 / 463,898 / 1,066,392 identical; pods 31020 x 500
-                 x 2..8 (3,500 games): 0 panics, 0 stalls, 7 undecided (5 draws, 2 board caps). Next seed 31030
+                 x 2..8 (3,500 games): 0 panics, 0 stalls, 7 undecided (5 draws, 2 board caps). Next seed 31030;
+                 workspace clippy -j 3 at 63bb8b29f: 0 warnings, 70m37s
 ```
 
 ### 2026-12-05 (Commander run, `modern_decks` forty-second) — guardrail; rulings passes 8651-10250
