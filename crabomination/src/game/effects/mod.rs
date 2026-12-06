@@ -25724,7 +25724,14 @@ impl GameState {
                 // the stack carries spells as `StackItem::Spell` and
                 // activated/triggered abilities as `StackItem::Trigger`.
                 let mut spell_pos: Option<usize> = None;
-                let mut trigger_pos: Option<usize> = None;
+                // CR 115.1 — a targeted ability is named by its own stamped id
+                // (Ayesha Tanaka's "target activated ability"); a bare source id
+                // names that source's topmost ability.
+                let mut trigger_pos: Option<usize> = if crate::game::types::is_stack_ability_id(cid) {
+                    self.stack_ability_pos(cid, None)
+                } else {
+                    None
+                };
                 for (i, si) in self.stack.iter().enumerate().rev() {
                     match si {
                         StackItem::Spell { card, uncounterable: false, .. }
@@ -30196,7 +30203,8 @@ impl GameState {
                     source: ctx.source.unwrap_or(crate::card::CardId(0)),
                     source_name: ctx.source_name.unwrap_or_default().to_string(),
                     suggestions,
-                    restriction: None,
+                    // CR 201.4a — "choose a nonland card name".
+                    restriction: Some("nonland".into()),
                 };
                 let pending = PendingEffectState::NameDiscardMatchingPending { who };
                 if self.seat_prompts(ctx.controller) {
@@ -47874,6 +47882,14 @@ impl GameState {
                 }
                 let mut all = self.resolve_selector(inner, ctx);
                 all.truncate(n);
+                all
+            }
+
+            Selector::TakeLast { inner, count } => {
+                let n = self.evaluate_value(count, ctx).max(0) as usize;
+                let mut all = self.resolve_selector(inner, ctx);
+                let cut = all.len().saturating_sub(n);
+                all.drain(..cut);
                 all
             }
 

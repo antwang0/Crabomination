@@ -384,6 +384,7 @@ pub fn dispersing_orb() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), u()]),
             sac_other_filter: Some((R::Permanent, 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Move {
                 what: target_filtered(R::Permanent),
                 to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),

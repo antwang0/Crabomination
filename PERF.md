@@ -21665,6 +21665,15 @@ is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
 
+### 2026-12-06 (`modern_decks` forty-seventh) — a 3-seat game at 32 ms an action: a deep requirement chain in layers (Commander only)
+
+`--commander --pod-decks 6249,613,2678 --seed 31080 --first 100 --games 1 --threads 1`, `release` (`27eb0308e`):
+**92.2 s** for 2,878 actions (decided, turn 29; Tippy-Toe wins). 6 / 6 gdb samples in the layers path:
+`compute_permanent_gated` → `compute_permanent_second_pass` → `affected_includes_gated` →
+`requirement_matches_card_typed` recursing 10-12 frames deep (a long `And`/`Or` chain), reached from
+`evaluate_requirement_static_hinted` (auto-targeting, `resolve_selector` inside `gather_continuous_effects_inner`).
+The fifteenth's candidate again; the seed-31080 block ran 2..8 × 400 decided otherwise in 3.8-33 s each.
+
 ### 2026-12-03 (`modern_decks` twenty-ninth) — a two-Herald lock: 756 s for one 4-seat game (Commander only)
 
 `--commander --pod-random --seats 4 --seed 30530 --first 538 --games 1 --threads 1`, `release` (`8d34de160`): **756 s**,

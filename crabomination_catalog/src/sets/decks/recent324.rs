@@ -110,9 +110,10 @@ fn bringer(name: &'static str, mana: ManaCost, upkeep: Effect, prompt: &str) -> 
         toughness: 5,
         keywords: vec![Keyword::Trample],
         alternative_cost: Some(wubrg_alt()),
-        triggered_abilities: vec![your_upkeep(Effect::MayDo {
-            description: prompt.into(),
-            body: Box::new(upkeep),
+        // A `MayPayLife` body is its own "you may" (it refuses below the life).
+        triggered_abilities: vec![your_upkeep(match upkeep {
+            pay @ Effect::MayPayLife { .. } => pay,
+            body => Effect::MayDo { description: prompt.into(), body: Box::new(body) },
         })],
         ..Default::default()
     }
@@ -157,20 +158,20 @@ pub fn bringer_of_the_black_dawn() -> CardDefinition {
     bringer(
         "Bringer of the Black Dawn",
         cost(&[generic(7), b(), b()]),
-        Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::You,
-                amount: Value::Const(2),
-            },
-            Effect::Search {
+        // "you may pay 2 life. If you do, search …" — a payment, not a loss.
+        Effect::MayPayLife {
+            description: "Pay 2 life to tutor a card to the top?".into(),
+            amount: Value::Const(2),
+            body: Box::new(Effect::Search {
                 who: PlayerRef::You,
                 filter: R::Any,
                 to: ZoneDest::Library {
                     who: PlayerRef::You,
                     pos: LibraryPosition::Top,
                 },
-            },
-        ]),
+            }),
+            else_: None,
+        },
         "Pay 2 life to tutor a card to the top?",
     )
 }

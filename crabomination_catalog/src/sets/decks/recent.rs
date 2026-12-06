@@ -3713,8 +3713,8 @@ pub fn brimstone_vandal() -> CardDefinition {
         power: 2,
         toughness: 3,
         keywords: vec![Keyword::Menace],
-        triggered_abilities: vec![
-            etb(Effect::If {
+        // CR 614.1c — "it becomes day as this creature enters" is a replacement.
+        as_enters_effect: Some(Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::Any(vec![
                     Predicate::IsDay,
                     Predicate::IsNight,
@@ -3722,6 +3722,7 @@ pub fn brimstone_vandal() -> CardDefinition {
                 then: Box::new(Effect::BecomeDay),
                 else_: Box::new(Effect::Noop),
             }),
+        triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::AnyPlayer),
                 effect: Effect::DealDamage {

@@ -158,7 +158,8 @@ pub fn dathon_his_heart_open() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             sorcery_speed: true,
-            effect: Effect::AddCounterOfEachKindOn {
+            // "Choose a counter … put another counter of that kind" — one kind.
+            effect: Effect::AddCounterOfPresentKind {
                 what: target_filtered(R::Enchantment.and(R::ControlledByYou)),
             },
             ..Default::default()

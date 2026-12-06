@@ -772,12 +772,14 @@ pub fn nightcreep() -> CardDefinition {
 
 /// Demonfire — {X}{R} Sorcery. Deals X damage to any target; a creature dealt
 /// damage this way is exiled instead of dying. Hellbent — with no cards in hand
-/// the damage can't be prevented (the can't-be-countered rider is cast-time).
+/// it can't be countered (read as cast) and the damage can't be prevented.
 pub fn demonfire() -> CardDefinition {
     CardDefinition {
         name: "Demonfire",
         cost: cost(&[x(), r()]),
         card_types: vec![CardType::Sorcery],
+        keywords: vec![Keyword::CantBeCounteredIfCastCondition],
+        as_cast_condition: Some(Predicate::HellbentActive { who: PlayerRef::You }),
         effect: Effect::Seq(vec![
             Effect::If {
                 cond: Predicate::HellbentActive {

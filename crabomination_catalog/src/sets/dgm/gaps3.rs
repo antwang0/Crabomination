@@ -363,9 +363,10 @@ pub fn council_of_the_absolute() -> CardDefinition {
                 effect: StaticEffect::NamedSpellCostReduction { amount: 2 },
             },
         ],
+        // "choose a noncreature, nonland card name".
         as_enters_effect: Some(Effect::NameCard {
             what: Selector::This,
-            restrict_to: None,
+            restrict_to: Some(R::Creature.negate().and(R::Land.negate())),
         }),
         ..Default::default()
     }

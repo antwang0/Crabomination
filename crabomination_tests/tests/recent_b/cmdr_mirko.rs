@@ -342,7 +342,8 @@ fn counterpoint_counters_and_recasts() {
     cast_no_drain(&mut g, 1, giant, None).expect("Giant on the stack");
     flood(&mut g, 0);
     let cp = g.add_card_to_hand(0, catalog::counterpoint());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    // You choose the card (Divination), then may cast it.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![div]), DecisionAnswer::Bool(true)]));
     let hand = g.players[0].hand.len();
     cast(&mut g, 0, cp, Some(Target::Permanent(giant))).expect("Counterpoint");
     assert!(in_graveyard(&g, 1, giant), "countered");

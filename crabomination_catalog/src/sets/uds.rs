@@ -2128,15 +2128,18 @@ pub fn body_snatcher() -> CardDefinition {
                     if_paid: None,
                 },
             },
-            on_dies(Effect::MayExileSelfThen {
-                body: Box::new(Effect::Move {
+            // "exile it and return target creature card" — both mandatory, and
+            // the return doesn't hinge on the exile.
+            on_dies(Effect::Seq(vec![
+                Effect::Move { what: Selector::This, to: ZoneDest::Exile },
+                Effect::Move {
                     what: Selector::TargetFiltered {
                         slot: 0,
                         filter: R::Creature.and(R::InYourGraveyard),
                     },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                }),
-            }),
+                },
+            ])),
         ],
         ..creature(
             "Body Snatcher",

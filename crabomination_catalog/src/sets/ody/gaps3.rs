@@ -388,6 +388,13 @@ pub fn bloodcurdler() -> CardDefinition {
                 EventScope::YourControl,
             ),
             effect: Effect::Mill { who: Selector::You, amount: Value::ONE },
+        },
+        // Threshold's granted "at the beginning of your end step, exile two
+        // cards from your graveyard" — it exists only while threshold holds.
+        TriggeredAbility {
+            event: EventSpec::new(EventKind::StepBegins(crate::game::TurnStep::End), EventScope::YourControl)
+                .with_filter(threshold()),
+            effect: Effect::ExileFromGraveyard { who: PlayerRef::You, count: Value::Const(2), filter: R::Any },
         }],
         static_abilities: vec![threshold_pump(1, 1, vec![])],
         ..creature("Bloodcurdler", cost(&[generic(1), b()]), vec![CreatureType::Horror], 1, 1)

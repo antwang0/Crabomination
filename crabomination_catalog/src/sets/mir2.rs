@@ -1264,7 +1264,9 @@ pub fn chariot_of_the_sun() -> CardDefinition {
                 },
                 Effect::SetBasePT {
                     what: Selector::Target(0),
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
+                    // Only base toughness changes: keep base power, so counters
+                    // and pumps aren't counted twice.
+                    power: Value::BasePowerOf(Box::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 },

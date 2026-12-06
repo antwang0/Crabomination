@@ -9789,16 +9789,14 @@ pub fn choco_seeker_of_paradise() -> CardDefinition {
         toughness: 5,
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec {
-                    once_per_turn: true,
-                    once_per_batch: false,
-                    ..EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
-                        Predicate::EntityMatches {
-                            what: Selector::TriggerSource,
-                            filter: SelectionRequirement::HasCreatureType(CreatureType::Bird),
-                        },
-                    )
-                },
+                // "Whenever one or more Birds you control attack" — once per
+                // attack declaration, so a second combat fires it again.
+                event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource).with_filter(
+                    Predicate::AttackedWithCreatureMatching {
+                        who: PlayerRef::You,
+                        filter: SelectionRequirement::HasCreatureType(CreatureType::Bird),
+                    },
+                ),
                 effect: Effect::LookTopTakeOneDeployLandsRestGraveyard {
                     count: Value::count(Selector::EachPermanent(
                         SelectionRequirement::HasCreatureType(CreatureType::Bird)

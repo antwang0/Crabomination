@@ -542,6 +542,10 @@ pub enum Selector {
     /// Like `Take` but picks `count` entities uniformly at random instead of
     /// the first in resolution order (Capricious Hellraiser's random exile).
     TakeRandom { inner: Box<Selector>, count: Box<Value> },
+    /// Like `Take` but keeps the LAST `count` in resolution order: a zone
+    /// lists bottom-first, so this is "the top creature card of a graveyard"
+    /// (Corpse Dance, Bone Dancer).
+    TakeLast { inner: Box<Selector>, count: Box<Value> },
     /// Like `Take` but keeps the `count` entities with the greatest power
     /// (ties keep resolution order) — a permanent's current power, a card's
     /// printed one: Highcliff Felidar, Stitcher Geralf's exiled cards.
@@ -2310,9 +2314,9 @@ pub enum Predicate {
     /// classic Innistrad day-side werewolf transform check. Backed by
     /// `GameState.spells_cast_last_turn == 0`.
     NoSpellsCastLastTurn,
-    /// Two or more spells were cast during the previous turn — the night-side
-    /// werewolf "transform back" check. Backed by
-    /// `GameState.spells_cast_last_turn >= 2`.
+    /// A player cast two or more spells during the previous turn — the
+    /// night-side werewolf "transform back" check. Backed by
+    /// `GameState.spells_cast_last_turn >= 2` (the most by any one player).
     TwoOrMoreSpellsCastLastTurn,
     /// At least `at_least` of `who`'s creatures died this turn
     /// (`Player.creatures_died_this_turn`). Essenceknit Scholar.

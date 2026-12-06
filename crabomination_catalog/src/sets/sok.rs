@@ -320,7 +320,8 @@ pub fn descendant_of_soramaro() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), u()]),
-            effect: Effect::Scry {
+            // "Look at the top X cards … put them back in any order" — none bottomed.
+            effect: Effect::RearrangeTop {
                 who: PlayerRef::You,
                 amount: Value::HandSizeOf(PlayerRef::You),
             },

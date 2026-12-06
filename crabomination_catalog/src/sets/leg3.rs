@@ -1017,7 +1017,7 @@ pub fn demonic_torment() -> CardDefinition {
             StaticAbility {
                 description: "Prevent all combat damage that would be dealt by enchanted \
                               creature.",
-                effect: StaticEffect::PreventAllDamageByEnchanted,
+                effect: StaticEffect::GrantKeyword { applies_to: host(), keyword: Keyword::DealsNoCombatDamage },
             },
         ],
         ..aura("Demonic Torment", cost(&[generic(2), b()]), R::Creature)

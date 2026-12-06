@@ -1007,11 +1007,9 @@ pub fn chandra_heart_of_fire() -> CardDefinition {
 /// block. 0: exile the top card, play it this turn. −7: exile the top ten,
 /// copy an instant or sorcery among them three times and cast the copies free.
 pub fn chandra_pyromaster() -> CardDefinition {
-    let exiled_spell = || {
-        Selector::best_of(Selector::MatchingAmong {
-            inner: Box::new(Selector::CardExiledWithSource),
-            filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-        })
+    let exiled_spells = Selector::MatchingAmong {
+        inner: Box::new(Selector::CardExiledWithSource),
+        filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
     };
     chandra(
         "Chandra, Pyromaster",
@@ -1045,9 +1043,17 @@ pub fn chandra_pyromaster() -> CardDefinition {
                 -7,
                 Effect::Seq(vec![
                     Effect::ExileTopOfLibrary { who: Selector::You, amount: Value::Const(10), link_to_source: true, face_down: false },
-                    Effect::CopyCardAndCastFree { what: exiled_spell() },
-                    Effect::CopyCardAndCastFree { what: exiled_spell() },
-                    Effect::CopyCardAndCastFree { what: exiled_spell() },
+                    // "Choose an instant or sorcery card exiled this way and
+                    // copy it three times."
+                    crate::effect::shortcut::choose_one_then(
+                        exiled_spells,
+                        PlayerRef::You,
+                        Effect::Seq(vec![
+                            Effect::CopyCardAndCastFree { what: crate::effect::shortcut::chosen_one() },
+                            Effect::CopyCardAndCastFree { what: crate::effect::shortcut::chosen_one() },
+                            Effect::CopyCardAndCastFree { what: crate::effect::shortcut::chosen_one() },
+                        ]),
+                    ),
                 ]),
             ),
         ],

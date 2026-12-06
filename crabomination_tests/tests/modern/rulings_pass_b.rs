@@ -1968,3 +1968,84 @@ fn creature_deals_its_power_spells_make_the_creature_the_source() {
         assert!(g.players[0].life > life, "{name}: lifelink paid its controller");
     }
 }
+
+// ── Seat ranks 18651-19450 (the `modern_decks` forty-seventh run) ──
+
+/// Death Pits of Rath: "Whenever a creature is dealt damage, destroy it" —
+/// a damaged planeswalker survives.
+#[test]
+fn death_pits_of_rath_reads_creatures_only() {
+    let mut g = pod(2);
+    let pits = g.add_card_to_battlefield(0, catalog::death_pits_of_rath());
+    let bear = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let walker = g.add_card_to_battlefield(1, catalog::liliana_of_the_veil());
+    g.battlefield_find_mut(walker).unwrap().add_counters(CounterType::Loyalty, 3);
+    for id in [bear, walker] {
+        run_as(&mut g, pits, 0, &Effect::DealDamage { to: Selector::ExactObjects(vec![id]), amount: Value::Const(1) });
+    }
+    assert!(g.battlefield_find(bear).is_none(), "the creature is destroyed");
+    assert!(g.battlefield_find(walker).is_some(), "the planeswalker isn't");
+}
+
+/// Bone Dancer / Corpse Dance: "the top creature card" of a graveyard is the
+/// newest one (`Selector::TakeLast`), not the oldest.
+#[test]
+fn take_last_reads_the_top_of_a_graveyard() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let old = g.add_card_to_graveyard(1, catalog::hill_giant());
+    let new = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let top = Selector::TakeLast {
+        inner: Box::new(Selector::CardsInZone {
+            who: PlayerRef::Seat(1),
+            zone: crabomination::card::Zone::Graveyard,
+            filter: crabomination::card::SelectionRequirement::Creature,
+        }),
+        count: Box::new(Value::ONE),
+    };
+    run_as(&mut g, src, 0, &Effect::Move { what: top, to: crabomination::effect::ZoneDest::Exile });
+    assert!(g.exile.iter().any(|c| c.id == new), "the top card left");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == old));
+}
+
+/// Baru, Fist of Krosa (ruling): "The size of the Wurm token is determined
+/// when the activated ability resolves" — a later land doesn't grow it.
+#[test]
+fn baru_wurm_size_is_locked_on_resolution() {
+    let mut g = pod(2);
+    for _ in 0..3 {
+        g.add_card_to_battlefield(0, catalog::forest());
+    }
+    let baru = g.add_card_to_battlefield(0, catalog::baru_fist_of_krosa());
+    run_as(&mut g, baru, 0, &catalog::baru_fist_of_krosa().activated_abilities[0].effect);
+    let wurm = g.battlefield.iter().find(|c| c.definition.name == "Wurm").map(|c| c.id).expect("a Wurm");
+    g.add_card_to_battlefield(0, catalog::forest());
+    let cp = g.computed_permanent(wurm).unwrap();
+    assert_eq!((cp.power, cp.toughness), (3, 3));
+}
+
+/// Chariot of the Sun: "has base toughness 1" — base power stays, so a
+/// counter isn't counted twice.
+#[test]
+fn chariot_of_the_sun_sets_only_base_toughness() {
+    let mut g = pod(2);
+    let chariot = g.add_card_to_battlefield(0, catalog::chariot_of_the_sun());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let eff = catalog::chariot_of_the_sun().activated_abilities[0].effect.clone();
+    run_targeted(&mut g, chariot, 0, &eff, vec![Target::Permanent(bear)]);
+    let cp = g.computed_permanent(bear).unwrap();
+    assert_eq!((cp.power, cp.toughness), (3, 2), "base 2/1 plus the counter");
+}
+
+/// Cabal Therapy (CR 201.4a): "choose a nonland card name" — naming a land
+/// strips nothing.
+#[test]
+fn cabal_therapy_naming_a_land_discards_nothing() {
+    let mut g = pod(2);
+    g.add_card_to_hand(1, catalog::forest());
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::NamedCard("Forest".into())]));
+    run_targeted(&mut g, src, 0, &catalog::cabal_therapy().effect, vec![Target::Player(1)]);
+    assert_eq!(g.players[1].hand.len(), 1);
+}

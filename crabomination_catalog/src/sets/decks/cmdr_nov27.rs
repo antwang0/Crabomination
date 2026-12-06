@@ -287,7 +287,8 @@ pub fn bitter_ordeal() -> CardDefinition {
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Gravestorm],
-        effect: Effect::Search { who: PlayerRef::Target(0), filter: R::Any, to: ZoneDest::Exile },
+        // "Search target player's library for a card" — you pick, not its owner.
+        effect: Effect::SearchPickedBy { who: PlayerRef::Target(0), picker: PlayerRef::You, filter: R::Any, to: ZoneDest::Exile },
         ..Default::default()
     }
 }

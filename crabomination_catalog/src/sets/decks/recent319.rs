@@ -273,30 +273,16 @@ pub fn banshees_blade() -> CardDefinition {
                 count_self_counters: Some(CounterType::Charge),
                 ..Default::default()
             }),
-            triggered_abilities: vec![
-                TriggeredAbility {
-                    event: EventSpec::new(
-                        EventKind::DealsCombatDamageToPlayer,
-                        EventScope::SelfSource,
-                    ),
-                    effect: Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::Charge,
-                        amount: Value::ONE,
-                    },
+            // "Whenever equipped creature deals combat damage" — once per
+            // damage step, whoever it hit (CR 510.2).
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
+                effect: Effect::AddCounter {
+                    what: Selector::This,
+                    kind: CounterType::Charge,
+                    amount: Value::ONE,
                 },
-                TriggeredAbility {
-                    event: EventSpec::new(
-                        EventKind::DealsCombatDamageToCreature,
-                        EventScope::SelfSource,
-                    ),
-                    effect: Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::Charge,
-                        amount: Value::ONE,
-                    },
-                },
-            ],
+            }],
             ..Default::default()
         }),
         ..equipment("Banshee's Blade", cost(&[generic(2)]), cost(&[generic(2)]))

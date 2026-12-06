@@ -3171,9 +3171,9 @@ pub struct GameState {
     /// (`cow::tests::game_state_stays_small`). Transient.
     #[serde(skip)]
     pub(crate) casting_hop: Option<(CardId, HopFrom)>,
-    /// Total spells cast during the previous turn (snapshotted from
-    /// `spells_cast_this_turn` at Cleanup). Drives the classic Innistrad
-    /// werewolf transform check ("if no spells were cast last turn …").
+    /// The most spells any single player cast during the previous turn
+    /// (snapshotted at Cleanup). Drives the classic Innistrad werewolf checks:
+    /// "no spells were cast last turn" (0) and "a player cast two or more".
     /// `#[serde(default)]` so older snapshots load as 0.
     #[serde(default)]
     pub spells_cast_last_turn: u32,
@@ -31995,10 +31995,11 @@ impl GameState {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
                 let mut events = vec![];
+                // CR 201.4a — a nonland name only: a named land strips nothing.
                 let matching: Vec<CardId> = self.players[who]
                     .hand
                     .iter()
-                    .filter(|c| c.definition.name == name)
+                    .filter(|c| c.definition.name == name && !c.definition.is_land())
                     .map(|c| c.id)
                     .collect();
                 for cid in matching {

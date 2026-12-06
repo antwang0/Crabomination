@@ -2860,6 +2860,7 @@ impl Effect {
                 | Selector::PowerAbove { inner, .. }
                 | Selector::Take { inner, .. }
                 | Selector::TakeRandom { inner, .. }
+                | Selector::TakeLast { inner, .. }
                 | Selector::TakeGreatestPower { inner, .. }
                 | Selector::TakeGreatestManaValue { inner, .. } => {
                     sel_filter(inner)
@@ -5186,6 +5187,7 @@ impl Effect {
                 Selector::MatchingAmong { inner, .. }
                 | Selector::Take { inner, .. }
                 | Selector::TakeRandom { inner, .. }
+                | Selector::TakeLast { inner, .. }
                 | Selector::TakeGreatestPower { inner, .. }
                 | Selector::TakeGreatestManaValue { inner, .. } => {
                     sel_find(inner, slot)
@@ -6871,6 +6873,7 @@ fn sel_has_target(s: &Selector) -> bool {
         }
         Selector::Take { inner, count }
         | Selector::TakeRandom { inner, count }
+        | Selector::TakeLast { inner, count }
         | Selector::TakeGreatestPower { inner, count }
         | Selector::TakeGreatestManaValue { inner, count } => {
             sel_has_target(inner) || value_has_target(count)
