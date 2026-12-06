@@ -574,23 +574,20 @@ pub fn dizzying_gaze() -> CardDefinition {
 }
 
 /// Predatory Hunger — {G} Aura that fattens its host off opponents' creatures.
+/// The trigger is the Aura's own: "an opponent" is its controller's.
 pub fn predatory_hunger() -> CardDefinition {
-    aura(
-        "Predatory Hunger",
-        cost(&[g()]),
-        EquipBonus {
-            triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl)
-                    .with_filter(Predicate::CastSpellMatches(R::Creature)),
-                effect: Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
-                },
-            }],
-            ..Default::default()
-        },
-    )
+    CardDefinition {
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::SpellCast, EventScope::OpponentControl)
+                .with_filter(Predicate::CastSpellMatches(R::Creature)),
+            effect: Effect::AddCounter {
+                what: Selector::AttachedTo(Box::new(Selector::This)),
+                kind: CounterType::PlusOnePlusOne,
+                amount: Value::ONE,
+            },
+        }],
+        ..aura("Predatory Hunger", cost(&[g()]), EquipBonus::default())
+    }
 }
 
 /// Shackles — {2}{W} Aura that locks a creature down and can be picked back up.

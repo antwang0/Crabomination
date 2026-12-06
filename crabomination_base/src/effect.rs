@@ -746,8 +746,8 @@ pub enum Value {
     /// controller's (Oreskos Explorer: "the number of players who control
     /// more lands than you").
     PlayersWithGreaterTally(crate::card::PlayerTally),
-    /// Living players with a strictly smaller `tally` than the source's
-    /// controller, never the controller (Birth of the Imperium). Mirror of
+    /// Living opponents with a strictly smaller `tally` than the source's
+    /// controller (Birth of the Imperium). Mirror of
     /// `PlayersWithGreaterTally`.
     PlayersWithFewerTally(crate::card::PlayerTally),
     /// CR 700.2 — how many modes were chosen for the resolved spell (Riku of
@@ -8539,7 +8539,7 @@ pub enum Effect {
     /// its mana cost" (World War Hulk I): `Player.free_next_spells`, spent by
     /// the first matching cast, cleared at end of turn.
     GrantNextMatchingSpellFreeThisTurn { filter: crate::card::SelectionRequirement },
-    /// Support N (CR 701.32): a +1/+1 counter on each of up to N optional
+    /// Support N (CR 701.41): a +1/+1 counter on each of up to N optional
     /// `filter` creature targets.
     SupportCounters { max_targets: u8, filter: SelectionRequirement },
     /// CR 601.2d — distribute N `counter` counters among up to `max_targets`
@@ -9367,7 +9367,13 @@ pub enum Effect {
     /// "You may cast [it], and mana of any type can be spent to cast that
     /// spell" as the effect resolves (Tinybones, the Pickpocket): its own cost,
     /// paid as generic mana equal to its mana value (CR 609.4b).
-    CastImmediateAnyManaType { what: Selector, source_zone: crate::card::Zone },
+    CastImmediateAnyManaType {
+        what: Selector,
+        source_zone: crate::card::Zone,
+        /// "If that spell would be put into a graveyard, exile it instead" (Quistis Trepe).
+        #[serde(default)]
+        exile_after: bool,
+    },
     /// "You may cast any number of spells from among them free": re-offers the
     /// remaining cards after each accepted cast, so the controller picks the
     /// order; ends after a pass with no accepts. Lands skipped. `filter` narrows

@@ -236,7 +236,7 @@ pub fn bind() -> CardDefinition {
         "Bind",
         cost(&[generic(1), g()]),
         Effect::Seq(vec![
-            Effect::CounterAbility { what: target_filtered(R::HasAbilityOnStack) },
+            Effect::CounterAbility { what: target_filtered(R::HasAbilityOnStack.and(R::HasTriggeredAbilityOnStack.negate())) },
             draw(1),
         ]),
     )
@@ -739,7 +739,11 @@ pub fn spinal_embrace() -> CardDefinition {
                 },
                 Effect::AtNextEndStep {
                     body: Box::new(Effect::If {
-                        cond: Predicate::SelectorExists(Selector::Target(0)),
+                        // "If you do" — only while you still control it (ruling).
+                        cond: Predicate::EntityMatches {
+                            what: Selector::Target(0),
+                            filter: R::ControlledByYou,
+                        },
                         then: Box::new(Effect::Seq(vec![
                             Effect::GainLife {
                                 who: Selector::You,

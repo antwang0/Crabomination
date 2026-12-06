@@ -828,7 +828,7 @@ pub fn rust() -> CardDefinition {
     instant(
         "Rust",
         cost(&[g()]),
-        Effect::CounterAbility { what: target_filtered(R::Artifact) },
+        Effect::CounterAbility { what: target_filtered(R::Artifact.and(R::HasAbilityOnStack).and(R::HasTriggeredAbilityOnStack.negate())) },
     )
 }
 

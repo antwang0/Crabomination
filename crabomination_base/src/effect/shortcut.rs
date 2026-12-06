@@ -2100,10 +2100,14 @@ pub fn dethrone() -> TriggeredAbility {
     }
 }
 
-/// Support N (CR 701.32): "Put a +1/+1 counter on each of up to N target
-/// creatures." A bare `Effect` for use as a spell effect or ability body.
+/// Support N (CR 701.41): "Put a +1/+1 counter on each of up to N other target
+/// creatures" — "other" binds only on a permanent (CR 701.41a); a spell source
+/// is never a creature target. A bare `Effect` for a spell or ability body.
 pub fn support(n: u8) -> Effect {
-    Effect::SupportCounters { max_targets: n, filter: SelectionRequirement::Creature }
+    Effect::SupportCounters {
+        max_targets: n,
+        filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanSource),
+    }
 }
 
 /// Amass N (CR 701.43): grow (or create) an Army by N +1/+1 counters.

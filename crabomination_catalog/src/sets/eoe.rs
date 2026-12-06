@@ -5190,7 +5190,12 @@ pub fn sunstar_chaplain() -> CardDefinition {
         })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
+            // "from a creature you control" — not only this one.
+            remove_counter_among_filter: Some((
+                Some(CounterType::PlusOnePlusOne),
+                1,
+                SelectionRequirement::Creature,
+            )),
             effect: Effect::Tap {
                 what: target_filtered(
                     SelectionRequirement::Artifact.or(SelectionRequirement::Creature),

@@ -28613,15 +28613,13 @@ fn ravenous_etb() -> TriggeredAbility {
 }
 
 /// Tyrant Guard — {X}{2}{G} Tyranid 3/3. Ravenous. Shieldwall — Sacrifice this:
-/// creatures you control with +1/+1 counters gain hexproof and indestructible
-/// until end of turn.
+/// creatures you control with counters (any kind) gain hexproof and
+/// indestructible until end of turn.
 pub fn tyrant_guard() -> CardDefinition {
     let counter_creatures = Selector::EachPermanent(
         SelectionRequirement::Creature
             .and(SelectionRequirement::ControlledByYou)
-            .and(SelectionRequirement::WithCounter(
-                CounterType::PlusOnePlusOne,
-            )),
+            .and(SelectionRequirement::WithAnyCounter),
     );
     CardDefinition {
         name: "Tyrant Guard",

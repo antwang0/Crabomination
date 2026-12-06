@@ -642,7 +642,8 @@ pub fn slick_sequence() -> CardDefinition {
             Effect::If {
                 cond: Predicate::SpellsCastThisTurnAtLeast {
                     who: PlayerRef::You,
-                    at_least: Value::Const(1),
+                    // "another spell" — this one counts itself.
+                    at_least: Value::Const(2),
                 },
                 then: Box::new(Effect::Draw {
                     who: Selector::You,

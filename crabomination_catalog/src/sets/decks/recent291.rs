@@ -324,8 +324,12 @@ pub fn azorius_guildmage() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), u()]),
+                // "activated ability" — not a trigger.
                 effect: Effect::CounterAbility {
-                    what: Selector::Target(0),
+                    what: crate::effect::shortcut::target_filtered(
+                        R::HasAbilityOnStack
+                            .and(R::HasTriggeredAbilityOnStack.negate()),
+                    ),
                 },
                 ..Default::default()
             },

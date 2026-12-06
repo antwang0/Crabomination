@@ -418,16 +418,10 @@ pub fn trusted_advisor() -> CardDefinition {
             description: "Your maximum hand size is increased by two.",
             effect: StaticEffect::ControllerMaxHandSizeIncreased(2),
         }],
-        triggered_abilities: vec![on_upkeep(Effect::Move {
-            what: Selector::take(
-                Selector::ControlledBy {
+        triggered_abilities: vec![on_upkeep(Effect::MoveChosen { from: Selector::ControlledBy {
                     who: PlayerRef::You,
                     filter: R::Creature.and(R::HasColor(Color::Blue)),
-                },
-                Value::ONE,
-            ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+                }, filter: None, count: Value::ONE, up_to: false, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) })],
         ..creature(
             "Trusted Advisor",
             cost(&[u()]),
