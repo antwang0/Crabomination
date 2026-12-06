@@ -695,9 +695,48 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-06 — rulings band seat ranks 15051-15850 (`modern_decks` forty-fifth)
+## The Commander NEXT's lines as `modern_decks` (forty-fifth run) found them (moved verbatim, 2026-12-06)
+
+3. **State (2026-12-06, `modern_decks` forty-fourth): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅. This run: rulings passes over seat ranks 12651-15050 (24 agents, ~1 bug / 21) → ~75 card fixes; classes: "counter target activated ability" hit triggers, support's "other" (CR 701.41a), life payable at exactly the amount (CR 119.4), `Process` needs all N, `Take`/`one_of` auto-picks → `MoveChosen`, affinity filters (now a `structural_audit` gate), cascade gate vs MV, "cast now" as an end-of-turn grant, ravenous reads X (CR 702.156a). Detail: ENGINE_BACKLOG forty-fourth (two sections); tables INCOMPLETE_CARDS "ranks 12651-13450" / "13451-14250" / "14251-15050".
+5. **Gates (forty-fourth):** see PERF's forty-fourth row. **Next seed 31060.**
+6. 💡 **The rulings pass is flat at ~1 bug / 20-21** — next free band **15051+** (`scripts/seat_rank.py 15051 15850`; check ENGINE_BACKLOG claims first). Brief: ENGINE_BACKLOG thirty-second's text block + the forty-first..forty-fourth classes + do-not-report list (Greenwarden `may_cost` moves, `ActivePlayer` step triggers, Epiphany at the Drownyard is right). Subagents can't write files — take the final message. ⚠ Two agent claims were wrong this run (Epiphany's piles; Interdict's ability-addressed target broke its lock) — read the engine first.
+7. 💡 **Class leads not worked:** the ~90 unseated STX custom `Take`/`one_of` graveyard picks (`conv.py` shape in ENGINE_BACKLOG forty-fourth); `GrantAffinityToSpells.permanent_filter` isn't in the affinity gate; `tap_other_filter: IsHostOfSource` ignores summoning sickness (CR 302.6); WOE Role token colour (verify first); "X/X token" as 0/0 + counters (Promise of Power) vs CR 614.1c.
+8. 💡 **The frozen-pool pile is ~60 cards with exact fixes** (ENGINE_BACKLOG thirty-ninth..forty-fourth OPEN; INCOMPLETE_CARDS cube-frozen rows; this run: Thundertrap Trainer, Thieving Magpie, Warren Instigator, Somber Hoverguard, Consign to Memory, Enlisted Wurm, Frogmite, Myr Enforcer, Rootwater Hunter, Repeal, Scorch Spitter + the affinity allowlist). Land them in one commit at the next net retrain.
+10. **Residue left (filed):** INCOMPLETE_CARDS forty-fourth OPEN rows (Clarion Conqueror's mana-ability exception, Draconic Intervention's exile pick, Demonmail Hauberk, Kotis, Omen Machine, Tempting Wurm, Interdict's ability → source selector, Galvanic Relay's next-turn duration, …); leads: name-override layer, Exchange of Words layer 3, no-progress locks.
+
+## CLAIMED 2026-12-06 — rulings band seat ranks 15051-15850 (`modern_decks` forty-fifth) — DONE
 
 Rank 15051 is Terror of Towashi. Pick 15851+ next.
+
+## FIXED/OPEN 2026-12-06 (Commander run, `modern_decks` forty-fifth) — rulings band 15051-15850 + four leads
+
+Eight read-only agents, 100 cards each (brief = the thirty-second's text block + the forty-first..forty-fourth
+classes + the do-not-report list). ~45 findings, ~1 per 18. Card table: INCOMPLETE_CARDS "ranks 15051-15850";
+tests `modern::rulings_pass_b` (the 15051+ block).
+- ✅ **The forty-fourth's leads:** the affinity gate now walks `GrantAffinityToSpells` / `GrantAffinityToISSpells`
+  (all three users were already scoped); the `tap_other_filter: IsHostOfSource` host tap obeys CR 302.6 (Leonin
+  Bola, Heartseeker, Surestrike Trident print a *granted* {T}); Role tokens are colourless (CR 111.10j-r — the
+  shared `woe_roles` helper and two private copies minted coloured Roles); "X/X token" as 0/0 + counters: the census
+  (`.entering_with(PlusOnePlusOne, ..)` vs oracle "X/X") found Quartzwood Crasher (fixed, `dynamic_pt`) and Promise
+  of Power (cube-frozen).
+- ✅ Engine: `Predicate::AnOpponentHasAtLeastAsManyCardsInHand` (the sok2 "more cards in hand than each opponent"
+  helper read a tie as a win); `Value::LandsEnteredThisTurn` (Bioengineered Future); `EquipScale.
+  count_all_controllers` now reaches the sharing-a-type branch (Alpha Status); `DeployExiledCreature` asks
+  (`may_pick_one`, headless = the old first pick); Aethermage's Touch's return waits for *your* end step.
+- ✅ Zendikon cycle rebuilt as an Aura static (`EquipBonus` set P/T + add Creature + types + the Aura's colour) — the
+  ETB animation was permanent and colourless.
+- OPEN: INCOMPLETE_CARDS "ranks 15051-15850" OPEN line (Transforming Flourish, Tale of Tamiyo IV, Anafenza, Verdant
+  Mastery, Uba Mask, Bucolic Ranch, Call to the Kindred, Cauldron Haze, Consume Spirit). Cube-frozen: Promise of Power.
+- The brief's tail (appended to the thirty-second's text block; reuse it verbatim, add new classes at the end):
+
+```text
+Additional classes later passes found (check these too): "enters tapped" or "enters with N counters" written as an ETB trigger instead of a replacement (CR 614.1c); "tap an untapped X you control" (no "other") that bars the source; "create a Clue token" written as investigate; "an opponent controls N or more" summing all opponents; Punisher `otherwise` naming EachOpponent; "you may discard a card. If you do" drawing on an empty hand; affinity filters without a controller scope; "put into YOUR graveyard" reading controller instead of owner; "counter target activated ability" also countering triggered abilities; support targeting its own source; life payment "at least N" using strict >; `Process { count: N }` with fewer than N; `Selector::take`/`one_of` auto-picks where the oracle prints a choice for the controller (should be `MoveChosen`/`choose_one_then`); "you may cast target …" on a trigger modelled as an end-of-turn grant (CR 608.2: cast during resolution → `CastWithoutPayingImmediate`); ravenous/X reads; cascade(N) vs printed mana value.
+
+Already verified CORRECT, do NOT report: Greenwarden-style `may_cost` moves (the `may_cost` move-this arm already refuses when it can't move); `EventScope::ActivePlayer` step triggers (`fire_step_triggers` reads it as "your step"); `landfall` = `LandPlayed` hears every land entering (not just played); grants cast via `CastFromZoneWithoutPaying` are free; Epiphany at the Drownyard's piles are right. Cards whose definition comments say "cube-frozen" or that sit in the frozen cube pool: still report, but mark "(frozen)".
+```
+- ⚠ Equipment-granted abilities modelled on the Equipment (`tap_other_filter: IsHostOfSource`) are activated by the
+  Equipment's controller; the rulings give the choice to the equipped creature's controller (differs only after a
+  steal). Not built.
 
 ## CLAIMED 2026-12-06 — rulings band seat ranks 14251-15050 (`modern_decks` forty-fourth) — DONE
 

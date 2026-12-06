@@ -541,6 +541,62 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 15051-15850 (2026-12-06, `modern_decks` forty-fifth)
+
+Eight read-only agents, 800 cards (~1 real bug per 18). Tests in `modern::rulings_pass_b` (the 15051+ block) and
+beside each card. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Titan Hunter, Bloodhall Ooze | condition read at trigger time only | intervening if, rechecked (CR 603.4) |
+| Terror of Towashi | returned creature not a Phyrexian | "It's a Phyrexian in addition" |
+| Zimone, All-Questioning | lands *played* this turn | a land *entered* under your control |
+| Zhalfirin Crusader | redirected a chosen source's whole hit | the next 1 damage from any source |
+| Warbriar Blessing | fight mandatory | up to one target |
+| Zoraline, Cosmos Caller | could "pay" 2 life at 0-1 life | CR 119.4 |
+| Warbeast of Gorgoroth | itself needed power 4+ | the power clause binds "another" |
+| Akawalli, the Seething Tower | Descend 8 missing | +2/+2 more, can't be blocked by more than one |
+| Akuta, Born of Ash (+ the sok2 hand-advantage cards) | a hand-size tie counted; returned with no Swamp | strictly more than each opponent; "if you do" |
+| Alpha Status | counted only the host controller's creatures | every creature on the battlefield |
+| Angrath, Minotaur Pirate | +2 on a planeswalker hit no creatures | that planeswalker's controller's creatures |
+| Aethermage's Touch | bounced at any player's end step | your end step |
+| Anzrag's Rampage | engine took the first creature | the controller picks (or declines) |
+| Amy Rose | only your Equipment | any Equipment |
+| Adventurous Impulse | pick forced | "you may reveal" |
+| Unlucky Witness | both exiled cards playable | one of those cards |
+| Uncharted Haven | colour chosen by an ETB trigger | as it enters (CR 614.12) |
+| Arcanum Wings | aura swap at sorcery speed | any time (CR 702.65a) |
+| Armament of Nyx | combat damage only | all damage the creature would deal |
+| Arni Brokenbrow | boast mandatory (could lower his power) | taken only when it raises his power |
+| Asmoranomardicadaistinaculdacar | it dealt the 6 | the target deals damage to itself |
+| Avoid Fate, Ring of Immortals | countered a spell aimed at you | a spell targeting a permanent you control |
+| Bioengineered Future | the enters-with static missing | `Value::LandsEnteredThisTurn` |
+| Bone Harvest | one card | any number (capped at 8) |
+| Bitter Downfall | owner lost 2 | its controller |
+| Bitterheart Witch | opponents only | target player |
+| Brazen Blademaster | artifacts counted on resolution | as it attacks (2023-11-10 ruling) |
+| Zendikon cycle (6) | ETB animation, permanent and colourless | a static of the Aura, in its colour |
+| Cleansing Meditation | returned opponents' enchantments | your graveyard only |
+| Contagious Vorrac | land pick forced; proliferate keyed on "a land was there" | may reveal; proliferate if none taken |
+| Covetous Castaway // Ghostly Castigator | engine took the first three | up to three targets |
+| Cindering Cutthroat | counter by ETB trigger | enters with (CR 614.1c) |
+| Changeling Titan, Changeling Berserker | targeted exile, never sacrificed | champion (CR 702.72a) |
+| Canyon Crab | any spell cast | a spell cast from your hand |
+| Calculating Lich | drained the Lich's own defender | the triggering attacker's |
+| Cavalcade of Calamity | planeswalker attacks hit its controller | the player or planeswalker attacked |
+| Carrion Cruiser | return optional | mandatory, your pick |
+| Quartzwood Crasher | 0/0 + counters | an X/X token |
+| Leonin Bola, Heartseeker, Surestrike Trident | sick host could tap | CR 302.6 (a granted {T}) |
+| Role tokens (all seven) | coloured | colourless (CR 111.10j-r) |
+
+OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy fails; the cast is an end-of-turn
+grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
+Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
+non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), Verdant Mastery (the engine picks the opponent),
+Uba Mask (permission outlives the Mask), Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static), Bucolic Ranch (the unpicked card always bottoms), Call to the Kindred (the
+look is mandatory), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), Cauldron Haze (8 targets), Consume Spirit (no "spend only black mana on X" restriction).
+Cube-frozen exact fix: Promise of Power (`dynamic_pt: (HandSizeOf(You), HandSizeOf(You))` instead of counters).
+
 ## Rulings pass over pod seat ranks 14251-15050 (2026-12-06, `modern_decks` forty-fourth, third band)
 
 Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::rulings_pass_b` (the 14251+ block). Fixed:
@@ -654,8 +710,7 @@ OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is
 trigger source returns, not a pick among the batch), Reverse the Sands (swap with one opponent, not a
 redistribution), Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
 type change), Treachery (your lands only, engine-picked), Varina (recounts attacking Zombies on resolution), Aerie
-Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), Surestrike Trident (the
-`tap_other_filter` host tap ignores summoning sickness — CR 302.6), Overburden (the bounced land is engine-picked
+Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), Overburden (the bounced land is engine-picked
 by the wrong chooser), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), Apostle's
 Blessing (protection from artifacts is expressible now: `ProtectionFromMatching`). Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector). Cube-frozen exact fixes:
 Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
