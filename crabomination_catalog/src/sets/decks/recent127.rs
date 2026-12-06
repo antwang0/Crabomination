@@ -165,7 +165,8 @@ pub fn blacksnag_buzzard() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Flying],
         plot_cost: Some(cost(&[generic(1), b()])),
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 614.1c — "enters with … if …" is a replacement, not a trigger.
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::CreaturesDiedThisTurnTotalAtLeast {
                 at_least: Value::ONE,
             },
@@ -175,7 +176,7 @@ pub fn blacksnag_buzzard() -> CardDefinition {
                 amount: Value::ONE,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

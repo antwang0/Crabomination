@@ -1543,9 +1543,8 @@ mod recent90 {
         // Enters with a +1/+1 counter only after you've attacked this turn.
         let mut g = two_player_game();
         g.players[0].attacked_this_turn = true;
-        let a = g.add_card_to_battlefield(0, catalog::storm_fleet_aerialist());
-        g.fire_self_etb_triggers(a, 0);
-        drain_stack(&mut g);
+        // CR 614.1c — a replacement on the real entry funnel, not an ETB trigger.
+        let a = g.move_card_to_battlefield_for_test(0, catalog::storm_fleet_aerialist());
         let cp = g.computed_permanent(a).unwrap();
         assert_eq!((cp.power, cp.toughness), (2, 3), "Raid → enters 2/3");
     }

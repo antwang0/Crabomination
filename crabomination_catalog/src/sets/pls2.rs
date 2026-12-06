@@ -1601,7 +1601,8 @@ pub fn dralnus_pet() -> CardDefinition {
             count: 1,
             filter: Some(R::Creature),
         }),
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 614.1c — "it enters with flying and with X +1/+1 counters".
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::Seq(vec![
                 Effect::GrantKeyword {
@@ -1616,7 +1617,7 @@ pub fn dralnus_pet() -> CardDefinition {
                 },
             ])),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..creature(
             "Dralnu's Pet",
             cost(&[generic(1), u(), u()]),

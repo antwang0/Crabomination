@@ -669,7 +669,8 @@ pub fn storm_fleet_aerialist() -> CardDefinition {
         power: 1,
         toughness: 2,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 614.1c — "enters with … if …" is a replacement, not a trigger.
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
@@ -679,7 +680,7 @@ pub fn storm_fleet_aerialist() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

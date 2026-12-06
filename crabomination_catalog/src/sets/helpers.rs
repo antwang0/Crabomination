@@ -656,3 +656,15 @@ pub fn search_library_and_or_graveyard(filter: SelectionRequirement) -> Effect {
         to: crate::effect::ZoneDest::Hand(PlayerRef::You),
     }
 }
+
+/// CR 614.1c — "if this was kicked, it enters with `n` +1/+1 counters" as the
+/// `enters_with_counters` replacement (not an ETB trigger).
+pub fn kicked_counters(n: i32) -> Option<(crate::card::CounterType, Value)> {
+    Some((crate::card::CounterType::PlusOnePlusOne, kicked_value(Predicate::SpellWasKicked, n)))
+}
+
+/// `n` if `kicked` holds while the permanent enters, else 0 (a "kicked with
+/// {A}" half of a Volver reads `Predicate::SpellWasKickedWith`).
+pub fn kicked_value(kicked: Predicate, n: i32) -> Value {
+    Value::Times(Box::new(Value::Const(n)), Box::new(Value::OneIf(Box::new(kicked))))
+}

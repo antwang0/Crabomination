@@ -306,7 +306,7 @@ fn ordered_migration_mints_a_bird_per_type() {
 
 // ── Kicker commons ──────────────────────────────────────────────────────────
 
-/// Kavu Titan is a 2/2 unkicked and a 5/5 trampler kicked.
+/// Kavu Titan is a 2/2 unkicked and a 5/5 trampler kicked, even under Torpor Orb.
 #[test]
 fn kavu_titan_kicked_is_a_trampling_five_five() {
     let mut g = main_phase();
@@ -315,6 +315,9 @@ fn kavu_titan_kicked_is_a_trampling_five_five() {
     let cp = g.computed_permanent(plain).unwrap();
     assert_eq!((cp.power, cp.toughness), (2, 2));
 
+    // CR 614.1c — the kicked counters and trample are a replacement, so Torpor
+    // Orb (no ETB triggers) doesn't stop them.
+    g.add_card_to_battlefield(1, catalog::torpor_orb());
     let kicked = g.add_card_to_hand(0, catalog::kavu_titan());
     mana(&mut g, 0);
     g.priority.player_with_priority = 0;

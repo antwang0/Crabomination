@@ -2989,7 +2989,8 @@ pub fn cackling_slasher() -> CardDefinition {
         power: 3,
         toughness: 3,
         keywords: vec![Keyword::Deathtouch],
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 614.1c — "enters with … if …" is a replacement, not a trigger.
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::CreaturesDiedThisTurnTotalAtLeast {
                 at_least: Value::Const(1),
             },
@@ -2999,7 +3000,7 @@ pub fn cackling_slasher() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }
@@ -12185,7 +12186,8 @@ pub fn mounted_dreadknight() -> CardDefinition {
         power: 5,
         toughness: 4,
         keywords: vec![Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 614.1c — "enters with … if …" is a replacement, not a trigger.
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -12195,7 +12197,7 @@ pub fn mounted_dreadknight() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

@@ -1390,14 +1390,11 @@ pub fn ancient_imperiosaur() -> CardDefinition {
             Keyword::Trample,
             Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(2)]))),
         ],
-        triggered_abilities: vec![etb(Effect::AddCounter {
-            what: Selector::This,
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::Times(
-                Box::new(Value::Const(2)),
-                Box::new(Value::count(Selector::CreaturesThatConvokedSource)),
-            ),
-        })],
+        // CR 614.1c — enters with the counters (a replacement, not a trigger).
+        enters_with_counters: Some((
+            CounterType::PlusOnePlusOne,
+            Value::Times(Box::new(Value::Const(2)), Box::new(Value::count(Selector::CreaturesThatConvokedSource))),
+        )),
         ..creature("Ancient Imperiosaur", cost(&[generic(5), g(), g()]), vec![CreatureType::Dinosaur], 6, 6)
     }
 }

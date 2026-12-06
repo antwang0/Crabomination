@@ -880,17 +880,11 @@ mod recent239 {
         let c = g.battlefield_find(spell).unwrap();
         assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 0, "hardcast is a vanilla 3/3");
 
-        // The ETB gates the counters on "no mana spent" (Not CastSpellManaSpentAtLeast
-        // 1) — so a free/plotted cast (0 spent) or a non-cast entry qualifies. That
-        // hardcast above proves the gate reads the cast's mana spend at ETB time.
-        let def = catalog::freestrider_commando();
-        assert!(def.plot_cost.is_some(), "has a Plot cost");
-        match &def.triggered_abilities[0].effect {
-            Effect::If { cond: Predicate::Not(inner), .. } => {
-                assert!(matches!(**inner, Predicate::CastSpellManaSpentAtLeast(1)));
-            }
-            _ => panic!("not a no-mana-spent gate"),
-        }
+        // CR 614.1c — a non-cast entry (0 mana spent) gets the counters, as a
+        // replacement on the entry itself.
+        assert!(catalog::freestrider_commando().plot_cost.is_some(), "has a Plot cost");
+        let put = g.move_card_to_battlefield_for_test(0, catalog::freestrider_commando());
+        assert_eq!(g.battlefield_find(put).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
     }
 
     /// Crimestopper Sprite's ETB taps a creature; with collect-evidence paid, it
