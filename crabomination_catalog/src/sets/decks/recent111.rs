@@ -492,8 +492,9 @@ pub fn oath_of_nissa() -> CardDefinition {
                         .or(SelectionRequirement::Planeswalker),
                 ),
                 take: Some(Value::Const(1)),
-    ..Default::default()
-})),
+                optional: true,
+                ..Default::default()
+            })),
         }],
         ..Default::default()
     }

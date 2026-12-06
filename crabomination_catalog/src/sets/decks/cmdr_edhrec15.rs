@@ -1894,7 +1894,8 @@ pub fn lo_and_li_royal_advisors() -> CardDefinition {
     };
     CardDefinition {
         triggered_abilities: vec![
-            TriggeredAbility { event: EventSpec::new(EventKind::DiscardedOneOrMore, EventScope::OpponentControl), effect: grow() },
+            // "Whenever an opponent discards a card" — once per card.
+            TriggeredAbility { event: EventSpec::new(EventKind::CardDiscarded, EventScope::OpponentControl), effect: grow() },
             // "mills one or more cards" — once per mill, not per card.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Milled, EventScope::OpponentControl).once_per_batch(),

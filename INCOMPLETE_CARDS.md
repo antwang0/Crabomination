@@ -541,6 +541,40 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 14251-15050 (2026-12-06, `modern_decks` forty-fourth, third band)
+
+Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::rulings_pass_b` (the 14251+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Reaper of Sheoldred | poisoned its own controller | the damage source's controller (`LastDamagerControllerOf`) |
+| Mardu Woe-Reaper | could exile a creature on the battlefield | a creature card from a graveyard |
+| Lord Xander, the Collector | half of all permanents (lands too) | half the nonland permanents |
+| Mogg Infestation | two Goblins per creature that died this turn | per creature that died this way |
+| Lo and Li, Royal Advisors | once per discard batch | once per card discarded |
+| Muzzio, Visionary Architect | greatest MV among all your permanents | among artifacts you control |
+| Riddles in the Dark | opponent split, you got the bigger pile | you split, an opponent chooses |
+| Shaman en-Kor | redirected 1 damage from any source | the next damage from a chosen source |
+| Skeletal Scrying | exiled one card for any X | X cards |
+| Rabid Gnaw | the spell dealt the damage | the creature does (CR 120.3) |
+| Pollenbright Wings | Saprolings = the creature's power | = the combat damage dealt |
+| Reflective Golem | any spell that also targeted it | spells that target only it |
+| Spark Reaper | couldn't sacrifice itself | "a creature or planeswalker" includes it |
+| Seedling Charm | any Aura | an Aura attached to a creature |
+| Oath of Nissa, Overclocked Electromancer | mandatory pick / energy payment | may |
+
+OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
+a `CastAnyOrderWithoutPaying` MV-≤-X filter), Omen Machine (exiles until a nonland; lands should enter, the cast is
+mandatory now), Tempting Wurm (one card each, mandatory — needs an "any number" per-opponent pick), Territory Culler
+(the unpicked card is always milled), Stream of Consciousness (no player target), Spy Network (top-card look
+missing), Knight of Valor (flanking blockers shrink too), Living Twister (targets the land), Manifold Mouse (trample
+mode missing), Magmatic Chasm (a snapshot, not a turn rule), Phytotitan (returns on the controller's upkeep, not the
+owner's), Printlifter Ooze (counters added after entry, CR 614.1c), Serpentine Ambush (keeps old creature types,
+CR 205.1b), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), Overburden (the
+chooser). Unverified: WOE Role tokens carry a colour (`woe_roles::role_aura`) — check the token printings before
+changing. Cube-frozen exact fixes: Rootwater Hunter (any target), Repeal (`ManaValueExactlyXFromCost` on the target),
+Scorch Spitter (`AttackedBySource`).
+
 ## Rulings pass over pod seat ranks 13451-14250 (2026-12-06, `modern_decks` forty-fourth, second band)
 
 Eight read-only agents, 800 cards (~1 real bug per 20), plus a cascade-gate census, a `GrantMayPlay`-for-"cast now"

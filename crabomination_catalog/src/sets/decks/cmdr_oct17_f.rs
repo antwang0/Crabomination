@@ -119,13 +119,25 @@ pub fn bilbo_baggins_burglar() -> CardDefinition {
 
 /// Riddles in the Dark — {2}{U} Instant. Look at the top four, split them into
 /// a face-down and a face-up pile; an opponent picks one for your hand, the
-/// other goes to your graveyard (the Fact or Fiction split).
+/// other goes to your graveyard (you split, the opponent chooses).
 pub fn riddles_in_the_dark() -> CardDefinition {
     CardDefinition {
         name: "Riddles in the Dark",
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::FactOrFiction { count: Value::Const(4), to_bottom: false },
+        effect: Effect::SeparateIntoPiles {
+            what: crate::effect::Selector::TopOfLibrary { who: crate::effect::PlayerRef::You, count: Value::Const(4) },
+            splitter: crate::effect::PlayerRef::You,
+            chooser: crate::effect::PlayerRef::HostileOpponent,
+            chosen: Box::new(Effect::Move {
+                what: crate::effect::Selector::SeparatedPile { chosen: true },
+                to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::You),
+            }),
+            other: Box::new(Effect::Move {
+                what: crate::effect::Selector::SeparatedPile { chosen: false },
+                to: crate::effect::ZoneDest::Graveyard,
+            }),
+        },
         ..Default::default()
     }
 }

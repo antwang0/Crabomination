@@ -12885,9 +12885,10 @@ pub fn lord_xander_the_collector() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
+                // "half the nonland permanents they control"
                 effect: Effect::SacrificeHalf {
                     who: target_filtered(SelectionRequirement::OpponentPlayer),
-                    filter: SelectionRequirement::Permanent,
+                    filter: SelectionRequirement::Permanent.and(SelectionRequirement::Nonland),
                     rounded_up: false,
                 },
             },

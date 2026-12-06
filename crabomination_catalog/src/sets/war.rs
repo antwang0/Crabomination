@@ -1021,6 +1021,7 @@ pub fn spark_reaper() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             sac_other_filter: Some((R::Creature.or(R::HasCardType(CardType::Planeswalker)), 1)),
+            sac_other_may_be_source: true,
             effect: Effect::Seq(vec![
                 Effect::GainLife {
                     who: Selector::You,

@@ -302,9 +302,11 @@ pub fn seedling_charm() -> CardDefinition {
         cost(&[g()]),
         Effect::ChooseMode(vec![
             Effect::Move {
-                what: target_filtered(R::Enchantment.and(R::HasEnchantmentSubtype(
-                    EnchantmentSubtype::Aura,
-                ))),
+                what: target_filtered(
+                    R::Enchantment
+                        .and(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura))
+                        .and(R::AttachedToCreature),
+                ),
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
             },
             Effect::Regenerate {

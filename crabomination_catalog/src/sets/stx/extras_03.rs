@@ -171,7 +171,8 @@ pub fn reflective_golem() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::All(vec![
                     cast_is_instant_or_sorcery(),
-                    Predicate::CastSpellTargetsMatch(
+                    // "targets only this creature"
+                    Predicate::CastSpellTargetsOnlyOneMatching(
                         SelectionRequirement::OtherThanSource.negate(),
                     ),
                 ]),

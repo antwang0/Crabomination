@@ -201,9 +201,9 @@ pub fn vampiric_dragon() -> CardDefinition {
 /// Skeletal Scrying — {X}{B} draws X off your graveyard, at X life.
 pub fn skeletal_scrying() -> CardDefinition {
     CardDefinition {
-        additional_cast_cost: vec![crate::card::AdditionalCastCost::ExileFromGraveyard {
+        // "exile X cards from your graveyard"
+        additional_cast_cost: vec![crate::card::AdditionalCastCost::ExileFromGraveyardXFromCost {
             filter: R::Any,
-            count: 1,
         }],
         ..instant(
             "Skeletal Scrying",

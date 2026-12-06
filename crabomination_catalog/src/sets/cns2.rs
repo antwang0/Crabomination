@@ -513,7 +513,8 @@ pub fn muzzio_visionary_architect() -> CardDefinition {
             tap_cost: true,
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
-                count: Value::GreatestManaValueAmongPermanents(PlayerRef::You),
+                // "greatest mana value among artifacts you control"
+                count: Value::ManaValueOf(Box::new(Selector::GreatestManaValueControlledMatching { who: PlayerRef::You, filter: R::Artifact })),
                 pick_filter: Some(R::Artifact),
                 to_battlefield: true,
                 optional: true,
