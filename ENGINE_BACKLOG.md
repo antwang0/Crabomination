@@ -695,9 +695,26 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-06 — rulings band seat ranks 16251-17050 (`modern_decks` forty-sixth)
+## CLAIMED 2026-12-06 — rulings band seat ranks 16251-17050 (`modern_decks` forty-sixth) — DONE
 
 Rank 16251 is Flurry of Horns, 17050 Nazar the Velvet Fang. Pick 17051+ next.
+
+## FIXED/OPEN 2026-12-06 (Commander run, `modern_decks` forty-sixth) — rulings band 16251-17050 + two classes
+
+Eight read-only agents (brief = the thirty-second's text block + the forty-fifth's tail + a line for the forty-fifth's
+own finds). ~47 findings, ~1 per 17. Card table: INCOMPLETE_CARDS "ranks 16251-17050"; tests `modern::rulings_pass_b`.
+- ✅ **Class: "plays a land" triggers heard lands put onto the battlefield** (CR 305.1). `EventKind::LandPlayed` fires on
+  every land entry; the `land_was_played()` filter (event amount ≥ 1) was on some users only. Census (dump_cards rows
+  with a `LandPlayed` spec lacking `TriggerEventAmount`, oracle "play(s) a … land"): Infernal Sovereign, Shanid,
+  Urianger Augurelt, Cemetery Protector, Pangosaur, Hidden Herd / Hidden Stag (the shared `stands_up` helper) fixed;
+  Burgeoning and The Endstone are cube-frozen. 💡 A `structural_audit` gate over the same census would hold it.
+- ✅ The forty-fifth's lead: `ExchangeControlChoosing` with an opponent-side `filter` (it ANDs `ControlledByYou`) —
+  Daring Thief rebuilt as a two-target `ExchangeControl` (`SharesCardTypeWithTargetSlot(0)`); Cultural Exchange as a
+  one-for-one approximation. Shifting Grift is the remaining user (your side only; 🟡 "two target creatures" any side).
+- ⚠ `Effect::GrantKeywordToMatchingThisTurn` matches its filter card-locally (printed keywords), so "creatures without
+  flying can't block this turn" (Gruul Charm) can't move to it without catching granted flyers — needs a computed-read
+  variant; Seismic Stomp / Falter are fine (no keyword in the filter).
+- OPEN: INCOMPLETE_CARDS "ranks 16251-17050" OPEN line.
 
 ## CLAIMED 2026-12-06 — rulings band seat ranks 15851-16250 (`modern_decks` forty-fifth) — DONE
 
