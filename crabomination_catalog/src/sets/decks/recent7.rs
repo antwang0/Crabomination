@@ -36,8 +36,9 @@ pub fn mardu_woe_reaper() -> CardDefinition {
             effect: Effect::MayDo {
                 description: "Exile a creature card from a graveyard to gain 1 life?".into(),
                 body: Box::new(Effect::Seq(vec![
+                    // "target creature card from a graveyard"
                     Effect::Move {
-                        what: target_filtered(SelectionRequirement::Creature),
+                        what: target_filtered(SelectionRequirement::Creature.and(SelectionRequirement::InGraveyard)),
                         to: ZoneDest::Exile,
                     },
                     Effect::GainLife {

@@ -1477,3 +1477,49 @@ fn cr_702_156a_ravenous_reads_x_not_counters() {
     g.resolve_effect(&etb, &ctx).unwrap();
     assert_eq!(g.players[0].hand.len(), hand + 1, "X=5 with no counters still draws");
 }
+
+// ── ranks 14251-15050 (`modern_decks` forty-fourth) ─────────────────────────
+
+/// Mogg Infestation: "for each creature that died this way" — a creature that
+/// died earlier in the turn doesn't add Goblins.
+#[test]
+fn mogg_infestation_counts_only_this_resolution() {
+    let mut g = pod(2);
+    let early = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    destroy(&mut g, early);
+    g.add_card_to_battlefield(1, catalog::hill_giant());
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    run_targeted(&mut g, src, 0, &catalog::mogg_infestation().effect, vec![Target::Player(1)]);
+    assert_eq!(on_battlefield(&g, 1, "Goblin"), 2, "one creature died this way");
+}
+
+/// Mardu Woe-Reaper: "target creature card from a graveyard" — never a
+/// creature on the battlefield.
+#[test]
+fn mardu_woe_reaper_targets_only_graveyard_cards() {
+    let mut g = pod(2);
+    let reaper = g.add_card_to_battlefield(0, catalog::mardu_woe_reaper());
+    let live = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let dead = g.add_card_to_graveyard(1, catalog::hill_giant());
+    let body = catalog::mardu_woe_reaper().triggered_abilities[0].effect.clone();
+    let filter = body.target_filter_for_slot(0).unwrap().clone();
+    let legal = g.legal_targets_for_filter(&filter, false, 0, Some(reaper));
+    assert!(!legal.contains(&Target::Permanent(live)));
+    assert!(legal.contains(&Target::Permanent(dead)));
+}
+
+/// Lord Xander: "sacrifices half the nonland permanents" — lands never go.
+#[test]
+fn lord_xander_sacrifices_only_nonland_permanents() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::lord_xander_the_collector());
+    for _ in 0..4 {
+        g.add_card_to_battlefield(1, catalog::forest());
+    }
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::hill_giant());
+    let dies = catalog::lord_xander_the_collector().triggered_abilities.last().unwrap().effect.clone();
+    run_targeted(&mut g, src, 0, &dies, vec![Target::Player(1)]);
+    assert_eq!(on_battlefield(&g, 1, "Forest"), 4);
+    assert_eq!(on_battlefield(&g, 1, "Grizzly Bears") + on_battlefield(&g, 1, "Hill Giant"), 1);
+}

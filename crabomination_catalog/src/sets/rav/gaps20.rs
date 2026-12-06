@@ -115,7 +115,8 @@ pub fn pollenbright_wings() -> CardDefinition {
             ),
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
-                count: Value::PowerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This)))),
+                // "that many" — the damage dealt.
+                count: Value::TriggerEventAmount,
                 definition: std::sync::Arc::new(saproling()),
             },
         }],

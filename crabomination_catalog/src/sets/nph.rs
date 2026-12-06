@@ -782,8 +782,9 @@ pub fn reaper_of_sheoldred() -> CardDefinition {
         keywords: vec![Keyword::Infect],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealtDamage, EventScope::SelfSource),
+            // "that source's controller" — TriggerSource is the Reaper here.
             effect: Effect::AddPoison {
-                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+                who: Selector::Player(PlayerRef::LastDamagerControllerOf(Box::new(Selector::This))),
                 amount: Value::ONE,
             },
         }],

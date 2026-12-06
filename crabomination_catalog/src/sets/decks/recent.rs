@@ -7208,7 +7208,9 @@ pub fn rabid_gnaw() -> CardDefinition {
                 toughness: Value::Const(0),
                 duration: Duration::EndOfTurn,
             },
-            Effect::DealDamage {
+            // "Then it deals damage" — the creature is the source (CR 120.3).
+            Effect::DealDamageFrom {
+                source: Selector::Target(0),
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: SelectionRequirement::Creature

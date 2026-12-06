@@ -1280,7 +1280,8 @@ pub fn mogg_infestation() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::Target(0),
                 count: Value::Times(
-                    Box::new(Value::CreaturesDiedThisTurn(PlayerRef::Target(0))),
+                    // "each creature that died this way" — not the turn's tally.
+                    Box::new(Value::CreaturesDestroyedThisResolutionControlledBy(PlayerRef::Target(0))),
                     Box::new(Value::Const(2)),
                 ),
                 definition: std::sync::Arc::new(TokenDefinition {
@@ -1411,10 +1412,13 @@ pub fn shaman_en_kor() -> CardDefinition {
             en_kor_shield(),
             ActivatedAbility {
                 mana_cost: cost(&[generic(1), w()]),
-                effect: Effect::RedirectNextDamage {
-                    target: target_filtered(R::Creature),
+                // "The next time a source of your choice would deal damage" —
+                // the whole event, not one point.
+                effect: Effect::RedirectNextDamageTo {
+                    what: target_filtered(R::Creature),
                     to: Selector::This,
-                    amount: Value::ONE,
+                    chosen_source: true,
+                    whole_turn: false,
                 },
                 ..Default::default()
             },

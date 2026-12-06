@@ -404,12 +404,15 @@ pub fn localized_destruction() -> CardDefinition {
 pub fn overclocked_electromancer() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
-            on_your_combat(Effect::PayEnergy {
-                amount: 3,
-                then: Box::new(Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
+            on_your_combat(Effect::MayDo {
+                description: "Pay {E}{E}{E} for a +1/+1 counter?".into(),
+                body: Box::new(Effect::PayEnergy {
+                    amount: 3,
+                    then: Box::new(Effect::AddCounter {
+                        what: Selector::This,
+                        kind: CounterType::PlusOnePlusOne,
+                        amount: Value::ONE,
+                    }),
                 }),
             }),
             on_attack(Effect::DoublePower { what: Selector::This, times: Value::ONE, duration: Duration::EndOfTurn }),
