@@ -65,16 +65,21 @@ pub fn set_slot(slot: u8, net: Option<Arc<dyn NetEvaluator>>) {
 /// wrong cards.
 ///
 /// A path holding commas (`a.safetensors,b.safetensors,..`) loads every file
-/// and installs their [`Ensemble`] (2026-12-02 x20 item 10).
+/// and installs their [`Ensemble`] (2026-12-02 x20 item 10). An item
+/// `kappa=K` sets the ensemble's uncertainty weight (x28; default 0).
 pub fn load_slot(slot: u8, path: &std::path::Path) -> Result<(), String> {
     let text = path.to_string_lossy();
     if text.contains(',') {
-        let nets = text
-            .split(',')
-            .filter(|p| !p.is_empty())
-            .map(|p| load_play_net(std::path::Path::new(p)))
-            .collect::<Result<Vec<_>, _>>()?;
-        set_slot(slot, Some(Arc::new(Ensemble(nets))));
+        let mut kappa = 0.0f32;
+        let mut nets = Vec::new();
+        for p in text.split(',').filter(|p| !p.is_empty()) {
+            if let Some(k) = p.strip_prefix("kappa=") {
+                kappa = k.parse().map_err(|e| format!("{p}: {e}"))?;
+            } else {
+                nets.push(load_play_net(std::path::Path::new(p))?);
+            }
+        }
+        set_slot(slot, Some(Arc::new(Ensemble(nets, kappa))));
         return Ok(());
     }
     set_slot(slot, Some(Arc::new(load_play_net(path)?)));
@@ -87,12 +92,23 @@ pub fn load_slot(slot: u8, path: &std::path::Path) -> Result<(), String> {
 /// nets are usually better calibrated than any one of them, and the net's
 /// forward is a small share of a searched decision (6.7 % at the 2026-12-01
 /// client-pilot breakdown), so n nets cost far less than n times the time.
-pub struct Ensemble(pub Vec<PlayNet>);
+///
+/// The second field, κ, prices the members' disagreement: the value is
+/// `mean − κ · std` (population std of the member probabilities), clamped
+/// to [0, 1]. κ > 0 is pessimistic about positions the nets disagree on,
+/// κ < 0 optimistic; 0 is the plain mean (x28, 2026-12-05).
+pub struct Ensemble(pub Vec<PlayNet>, pub f32);
 
 impl NetEvaluator for Ensemble {
     fn eval(&self, s: EncodedState) -> f32 {
         let n = self.0.len() as f32;
-        self.0.iter().map(|net| net.eval(s.clone())).sum::<f32>() / n
+        if self.1 == 0.0 {
+            return self.0.iter().map(|net| net.eval(s.clone())).sum::<f32>() / n;
+        }
+        let ps: Vec<f32> = self.0.iter().map(|net| net.eval(s.clone())).collect();
+        let mean = ps.iter().sum::<f32>() / n;
+        let sd = (ps.iter().map(|p| (p - mean).powi(2)).sum::<f32>() / n).sqrt();
+        (mean - self.1 * sd).clamp(0.0, 1.0)
     }
     fn eval_policy(&self, s: EncodedState) -> Option<f32> {
         self.0[0].eval_policy(s)
@@ -359,9 +375,13 @@ mod tests {
     /// (logits 0 and ln 3: 0.5 and 0.75, mean 0.625), not of their logits.
     #[test]
     fn an_ensemble_averages_member_probabilities() {
-        let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())]);
+        let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())], 0.0);
         let p = e.eval(EncodedState::default());
         assert!((p - 0.625).abs() < 1e-5, "{p}");
+        // x28: κ = 1 subtracts the members' std (0.125 here).
+        let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())], 1.0);
+        let p = e.eval(EncodedState::default());
+        assert!((p - 0.5).abs() < 1e-5, "{p}");
     }
 
     #[test]
