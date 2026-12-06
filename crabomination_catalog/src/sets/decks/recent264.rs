@@ -200,7 +200,7 @@ pub fn hoarding_recluse() -> CardDefinition {
         triggered_abilities: vec![dies(Effect::OptionalTargets {
             min: 0,
             body: Box::new(Effect::Move {
-                what: target_filtered(R::InGraveyard),
+                what: target_filtered(R::InGraveyard.and(R::OtherThanSource)),
                 to: ZoneDest::Library {
                     who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
                     pos: crate::effect::LibraryPosition::Bottom,

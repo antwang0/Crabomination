@@ -108,7 +108,12 @@ pub fn infernal_sovereign() -> CardDefinition {
             effect: StaticEffect::ControllerSkipsDrawStep,
         }],
         triggered_abilities: vec![
-            TriggeredAbility { event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl), effect: pay() },
+            // "Play a land": a land put onto the battlefield has event amount 0.
+            TriggeredAbility {
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    .with_filter(Predicate::ValueAtLeast(Value::TriggerEventAmount, Value::ONE)),
+                effect: pay(),
+            },
             TriggeredAbility { event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl), effect: pay() },
         ],
         ..creature("Infernal Sovereign", cost(&[generic(4), b(), b()]), vec![CreatureType::Demon], 6, 6)

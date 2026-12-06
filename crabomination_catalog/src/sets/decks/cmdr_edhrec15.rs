@@ -1544,11 +1544,12 @@ pub fn dreampod_druid() -> CardDefinition {
 pub fn krond_the_dawn_clad() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Vigilance],
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — "if it's enchanted" is rechecked on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
                 .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::IsEnchanted }),
             effect: Effect::Exile { what: target_filtered(R::Permanent) },
-        }],
+        })],
         ..legend("Krond the Dawn-Clad", cost(&[g(), g(), g(), w(), w(), w()]), vec![CreatureType::Archon], 6, 6)
     }
 }

@@ -695,11 +695,8 @@ pub fn gurzigost() -> CardDefinition {
 pub fn nantuko_cultivator() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::Discard {
-                who: Selector::You,
-                amount: Value::CardsInHandMatching { who: PlayerRef::You, filter: R::Land },
-                random: false,
-            },
+            // "You may discard any number of land cards" — the controller picks.
+            Effect::DiscardAnyNumber { who: Selector::You, filter: R::Land, max: None },
             Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,

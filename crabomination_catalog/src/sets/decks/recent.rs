@@ -3825,8 +3825,12 @@ pub fn cemetery_protector() -> CardDefinition {
                 effect: token_effect.clone(),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
-                    .with_filter(Predicate::SharesCardTypeWithExiledBySource),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
+                    Predicate::All(vec![
+                        crate::effect::shortcut::land_was_played(),
+                        Predicate::SharesCardTypeWithExiledBySource,
+                    ]),
+                ),
                 effect: token_effect,
             },
         ],
@@ -7016,9 +7020,14 @@ pub fn mistmoon_griffin() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_dies(Effect::ReturnTopCreatureFromGraveyard {
-            who: PlayerRef::You,
-        })],
+        // "Exile it, then return the top creature card" — the Griffin can't recur itself.
+        triggered_abilities: vec![on_dies(Effect::Seq(vec![
+            Effect::Move {
+                what: Selector::MatchingAmong { inner: Box::new(Selector::This), filter: SelectionRequirement::InGraveyard },
+                to: ZoneDest::Exile,
+            },
+            Effect::ReturnTopCreatureFromGraveyard { who: PlayerRef::You },
+        ]))],
         ..Default::default()
     }
 }

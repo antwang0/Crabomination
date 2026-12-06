@@ -1340,7 +1340,7 @@ pub fn mentors_guidance() -> CardDefinition {
                 ),
             )),
             then: Box::new(Effect::CopySpell {
-                what: target_filtered(SelectionRequirement::IsSpellOnStack),
+                what: Selector::TriggerSource,
                 count: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),

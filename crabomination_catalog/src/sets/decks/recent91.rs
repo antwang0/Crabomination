@@ -142,7 +142,7 @@ pub fn the_locust_god() -> CardDefinition {
 
 /// Copy target instant or sorcery spell you control with mana value 2 or less.
 /// The copy may choose new targets.
-fn copy_low_mv_is_ability(mana: crate::mana::ManaCost) -> ActivatedAbility {
+fn copy_low_mv_is_ability(mana: crate::mana::ManaCost, kind: CardType) -> ActivatedAbility {
     ActivatedAbility {
         mana_cost: mana,
         effect: Effect::CopySpellMayChooseTargets {
@@ -151,7 +151,7 @@ fn copy_low_mv_is_ability(mana: crate::mana::ManaCost) -> ActivatedAbility {
                 filter: R::IsSpellOnStack
                     .and(R::ControlledByYou)
                     .and(R::ManaValueAtMost(2))
-                    .and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))),
+                    .and(R::HasCardType(kind)),
             },
             count: Value::Const(1),
         },
@@ -159,9 +159,8 @@ fn copy_low_mv_is_ability(mana: crate::mana::ManaCost) -> ActivatedAbility {
     }
 }
 
-/// Izzet Guildmage — {U/R}{U/R} 2/2 Human Wizard. {2}{U}: copy a target I/S you
-/// control with mv 2 or less; {2}{R}: same. (Both slots accept either type — a
-/// harmless broadening of the printed instant-only / sorcery-only split.)
+/// Izzet Guildmage — {U/R}{U/R} 2/2 Human Wizard. {2}{U}: copy a target instant you
+/// control with mv 2 or less; {2}{R}: the same for a sorcery.
 pub fn izzet_guildmage() -> CardDefinition {
     CardDefinition {
         name: "Izzet Guildmage",
@@ -174,8 +173,8 @@ pub fn izzet_guildmage() -> CardDefinition {
         power: 2,
         toughness: 2,
         activated_abilities: vec![
-            copy_low_mv_is_ability(cost(&[generic(2), u()])),
-            copy_low_mv_is_ability(cost(&[generic(2), r()])),
+            copy_low_mv_is_ability(cost(&[generic(2), u()]), CardType::Instant),
+            copy_low_mv_is_ability(cost(&[generic(2), r()]), CardType::Sorcery),
         ],
         ..Default::default()
     }

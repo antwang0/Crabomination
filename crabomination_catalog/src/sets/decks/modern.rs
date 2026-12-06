@@ -60704,6 +60704,7 @@ pub fn militia_bugler() -> CardDefinition {
             pick_filter: Some(
                 SelectionRequirement::Creature.and(SelectionRequirement::PowerAtMost(2)),
             ),
+    optional: true,
     ..Default::default()
 })))],
         ..Default::default()
@@ -67017,7 +67018,7 @@ pub fn jeskai_charm() -> CardDefinition {
             },
             Effect::DealDamage {
                 to: target_filtered(
-                    SelectionRequirement::Player.or(SelectionRequirement::Planeswalker),
+                    SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker),
                 ),
                 amount: Value::Const(4),
             },

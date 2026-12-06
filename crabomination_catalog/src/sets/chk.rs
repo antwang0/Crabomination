@@ -2898,8 +2898,9 @@ pub fn kiku_nights_flower() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b(), b()]),
             tap_cost: true,
-            effect: Effect::DealDamage {
-                to: target_filtered(SelectionRequirement::Creature),
+            effect: Effect::DealDamageFrom {
+                source: target_filtered(SelectionRequirement::Creature),
+                to: Selector::Target(0),
                 amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },
             ..Default::default()
@@ -3090,8 +3091,10 @@ pub fn kikus_shadow() -> CardDefinition {
         name: "Kiku's Shadow",
         cost: cost(&[b(), b()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::DealDamage {
-            to: target_filtered(SelectionRequirement::Creature),
+// "Target creature deals damage to itself" — the creature is the source.
+        effect: Effect::DealDamageFrom {
+            source: target_filtered(SelectionRequirement::Creature),
+            to: Selector::Target(0),
             amount: Value::PowerOf(Box::new(Selector::Target(0))),
         },
         ..Default::default()
@@ -3402,13 +3405,15 @@ pub fn hokori_dust_drinker() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             ),
-            effect: Effect::Untap {
-                what: Selector::ControlledBy {
+            // "That player untaps a land they control" — their pick.
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::ControlledBy {
                     who: PlayerRef::ActivePlayer,
-                    filter: SelectionRequirement::Land,
+                    filter: SelectionRequirement::Land.and(SelectionRequirement::Tapped),
                 },
-                up_to: Some(Value::ONE),
-            },
+                PlayerRef::ActivePlayer,
+                Effect::Untap { what: crate::effect::shortcut::chosen_one(), up_to: None },
+            ),
         }],
         ..Default::default()
     }

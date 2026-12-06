@@ -237,6 +237,10 @@ fn frodo_suits_up_and_is_shielded() {
     let mut g = pod(2);
     let greaves = ready(&mut g, 0, catalog::vulshok_morningstar());
     let frodo = g.add_card_to_hand(0, catalog::frodo_determined_hero());
+    // "You may attach" — the yes.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     cast_at(&mut g, frodo, Some(Target::Permanent(greaves))).expect("cast");
     assert_eq!(g.battlefield_find(greaves).unwrap().attached_to, Some(frodo));
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());

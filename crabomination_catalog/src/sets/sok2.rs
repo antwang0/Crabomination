@@ -756,6 +756,7 @@ pub fn iizuka_the_ruthless() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             sac_other_filter: Some((R::HasCreatureType(CreatureType::Samurai), 1)),
+            sac_other_may_be_source: true, // Iizuka is a Samurai
             effect: Effect::GrantKeyword {
                 what: Selector::EachPermanent(
                     R::HasCreatureType(CreatureType::Samurai).and(R::ControlledByYou),

@@ -985,7 +985,8 @@ pub fn second_chance() -> CardDefinition {
 /// itself and blows up every land.
 pub fn impending_disaster() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — the seven-land count is rechecked on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl).with_filter(
                 Predicate::SelectorCountAtLeast {
                     sel: Selector::EachPermanent(R::Land),
@@ -996,7 +997,7 @@ pub fn impending_disaster() -> CardDefinition {
                 Effect::SacrificeSource,
                 Effect::Destroy { what: Selector::EachPermanent(R::Land) },
             ]),
-        }],
+        })],
         ..enchantment("Impending Disaster", cost(&[generic(1), r()]))
     }
 }

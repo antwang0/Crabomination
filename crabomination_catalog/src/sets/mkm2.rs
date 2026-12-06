@@ -1049,13 +1049,11 @@ pub fn kylox_visionary_inventor() -> CardDefinition {
             Keyword::Haste,
         ],
         triggered_abilities: vec![on_attack(Effect::Seq(vec![
-            Effect::Sacrifice {
-                who: Selector::You,
-                count: Value::CountMatching {
-                    sel: Box::new(each_your_creature()),
-                    filter: R::OtherThanSource,
-                },
+            // "Sacrifice any number of other creatures" — the controller picks, zero included.
+            Effect::SacrificeAnyNumber {
+                who: PlayerRef::You,
                 filter: R::Creature.and(R::OtherThanSource),
+                per_each: Box::new(Effect::Noop),
             },
             Effect::ExileTopOfLibrary {
                 who: Selector::You,

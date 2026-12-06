@@ -756,16 +756,17 @@ pub fn greenbelt_rampager() -> CardDefinition {
         },
         power: 3,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::AddEnergy(Value::Const(2)),
-            Effect::PayEnergyOrElse {
-                amount: 2,
-                otherwise: Box::new(Effect::Move {
+        // "Pay {E}{E}. If you can't, return it … and you get {E}."
+        triggered_abilities: vec![etb(Effect::PayEnergyOrElse {
+            amount: 2,
+            otherwise: Box::new(Effect::Seq(vec![
+                Effect::Move {
                     what: Selector::This,
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
-                }),
-            },
-        ]))],
+                },
+                Effect::AddEnergy(Value::ONE),
+            ])),
+        })],
         ..Default::default()
     }
 }

@@ -233,14 +233,22 @@ pub fn mordenkainens_polymorph() -> CardDefinition {
         "Mordenkainen's Polymorph",
         cost(&[generic(1), u()]),
         true,
-        Effect::BecomeCreature {
-            what: target_filtered(R::Creature),
-            power: Value::Const(4),
-            toughness: Value::Const(4),
-            creature_types: vec![CreatureType::Dragon],
-            keywords: vec![Keyword::Flying],
-            duration: Duration::EndOfTurn,
-        },
+        Effect::Seq(vec![
+            Effect::BecomeCreature {
+                what: target_filtered(R::Creature),
+                power: Value::Const(4),
+                toughness: Value::Const(4),
+                creature_types: vec![CreatureType::Dragon],
+                keywords: vec![Keyword::Flying],
+                duration: Duration::EndOfTurn,
+            },
+            // "It loses all other creature types" — `BecomeCreature` only adds.
+            Effect::BecomeCreatureType {
+                what: Selector::Target(0),
+                creature_types: vec![CreatureType::Dragon],
+                duration: Duration::EndOfTurn,
+            },
+        ]),
     )
 }
 

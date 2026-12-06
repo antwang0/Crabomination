@@ -1657,3 +1657,156 @@ fn bioengineered_future_counts_lands_that_entered() {
     let bear = g.move_card_to_battlefield_for_test(0, catalog::grizzly_bears());
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
 }
+
+// ── ranks 16251-17050 (`modern_decks` forty-sixth) ──────────────────────────
+
+/// Kiku's Shadow: "Target creature deals damage to itself" — the creature is
+/// the source, so its lifelink pays its controller.
+#[test]
+fn kikus_shadow_makes_the_creature_the_source() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let hawk = g.add_card_to_battlefield(1, catalog::vampire_nighthawk());
+    let life = g.players[1].life;
+    run_targeted(&mut g, src, 0, &catalog::kikus_shadow().effect, vec![Target::Permanent(hawk)]);
+    assert_eq!(g.players[1].life, life + 2);
+}
+
+/// Greenbelt Rampager: "pay {E}{E}. If you can't, return it … and you get {E}"
+/// — with no energy it bounces and leaves one.
+#[test]
+fn greenbelt_rampager_bounces_without_energy() {
+    let mut g = pod(2);
+    let r = g.add_card_to_battlefield(0, catalog::greenbelt_rampager());
+    let body = catalog::greenbelt_rampager().triggered_abilities[0].effect.clone();
+    run_as(&mut g, r, 0, &body);
+    assert!(g.battlefield_find(r).is_none(), "returned to hand");
+    assert_eq!(g.players[0].energy, 1);
+}
+
+/// Mistmoon Griffin: "exile it, then return the top creature card" — the
+/// Griffin can't return itself.
+#[test]
+fn mistmoon_griffin_exiles_itself() {
+    let mut g = pod(2);
+    let griffin = g.add_card_to_graveyard(0, catalog::mistmoon_griffin());
+    let body = catalog::mistmoon_griffin().triggered_abilities[0].effect.clone();
+    run_as(&mut g, griffin, 0, &body);
+    assert!(g.exile.iter().any(|c| c.id == griffin));
+    assert!(g.battlefield_find(griffin).is_none());
+}
+
+/// CR 305.1 — Pangosaur: "Whenever a player plays a land" — a land put onto
+/// the battlefield by an effect isn't played.
+#[test]
+fn cr_305_1_pangosaur_ignores_a_land_put_onto_the_battlefield() {
+    let mut g = pod(2);
+    let pango = g.add_card_to_battlefield(0, catalog::pangosaur());
+    let land = g.add_card_to_hand(0, catalog::forest());
+    run_as(&mut g, pango, 0, &Effect::Move {
+        what: Selector::ExactObjects(vec![land]),
+        to: crabomination::effect::ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+    });
+    assert!(g.battlefield_find(pango).is_some(), "no land was played");
+    let played = g.add_card_to_hand(0, catalog::forest());
+    g.perform_action(GameAction::PlayLand(played)).expect("play");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(pango).is_none(), "a played land returns it");
+}
+
+/// Narset, Jeskai Waymaster (2025 ruling): an empty hand can be discarded and
+/// you still draw.
+#[test]
+fn narset_jeskai_waymaster_draws_off_an_empty_hand() {
+    let mut g = pod(2);
+    let narset = g.add_card_to_battlefield(0, catalog::narset_jeskai_waymaster());
+    g.players[0].hand.clear();
+    g.players[0].spells_cast_this_game_turn = 2;
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let body = catalog::narset_jeskai_waymaster().triggered_abilities[0].effect.clone();
+    run_as(&mut g, narset, 0, &body);
+    assert_eq!(g.players[0].hand.len(), 2);
+}
+
+/// CR 121.2a — Living Conundrum: a draw from an empty library is skipped, so
+/// it doesn't lose the game.
+#[test]
+fn cr_121_2a_living_conundrum_skips_the_empty_library_draw() {
+    let mut g = pod(2);
+    let c = g.add_card_to_battlefield(0, catalog::living_conundrum());
+    g.players[0].library.clear();
+    run_as(&mut g, c, 0, &Effect::Draw { who: Selector::You, amount: Value::Const(1) });
+    g.check_state_based_actions();
+    assert!(!g.players[0].eliminated);
+}
+
+/// Kylox, Visionary Inventor: "sacrifice any number of other creatures" — a
+/// headless seat may keep its board (zero is a number).
+#[test]
+fn kylox_sacrifice_is_any_number() {
+    let mut g = pod(2);
+    let kylox = g.add_card_to_battlefield(0, catalog::kylox_visionary_inventor());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let body = catalog::kylox_visionary_inventor().triggered_abilities[0].effect.clone();
+    run_as(&mut g, kylox, 0, &body);
+    assert!(g.battlefield_find(bear).is_some());
+}
+
+/// Mordenkainen's Polymorph: "becomes a Dragon … (It loses all other creature
+/// types.)"
+#[test]
+fn mordenkainens_polymorph_replaces_creature_types() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    run_targeted(&mut g, src, 0, &catalog::mordenkainens_polymorph().effect, vec![Target::Permanent(bear)]);
+    let c = g.computed_permanent(bear).unwrap();
+    assert_eq!((c.power, c.toughness), (4, 4));
+    assert_eq!(c.subtypes().creature_types, vec![CreatureType::Dragon]);
+}
+
+/// Daring Thief: "exchange control of target nonland permanent you control and
+/// target permanent an opponent controls" — it actually swaps.
+#[test]
+fn daring_thief_swaps_its_two_targets() {
+    let mut g = pod(2);
+    let thief = g.add_card_to_battlefield(0, catalog::daring_thief());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let Effect::MayDo { body, .. } = catalog::daring_thief().triggered_abilities[0].effect.clone() else {
+        panic!("may")
+    };
+    run_targeted(&mut g, thief, 0, &body, vec![Target::Permanent(mine), Target::Permanent(theirs)]);
+    assert_eq!(g.battlefield_find(mine).unwrap().controller, 1);
+    assert_eq!(g.battlefield_find(theirs).unwrap().controller, 0);
+}
+
+/// Fog Patch: "Cast this spell only during the declare blockers step" — not
+/// in the combat damage step.
+#[test]
+fn fog_patch_is_declare_blockers_step_only() {
+    let mut g = pod(2);
+    g.active_player_idx = 1;
+    g.step = TurnStep::CombatDamage;
+    let c = g.add_card_to_hand(0, catalog::fog_patch());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    let cast = GameAction::CastSpell { card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None };
+    assert!(g.perform_action(cast).is_err());
+}
+
+/// Nantuko Cultivator: "you may discard any number of land cards" — never a
+/// nonland card.
+#[test]
+fn nantuko_cultivator_discards_only_lands() {
+    let mut g = pod(2);
+    let cult = g.add_card_to_battlefield(0, catalog::nantuko_cultivator());
+    g.players[0].hand.clear();
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.add_card_to_hand(0, catalog::forest());
+    let body = catalog::nantuko_cultivator().triggered_abilities[0].effect.clone();
+    run_as(&mut g, cult, 0, &body);
+    assert!(g.players[0].hand.iter().any(|c| c.id == bolt));
+}

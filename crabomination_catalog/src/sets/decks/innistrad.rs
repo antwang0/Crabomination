@@ -5081,10 +5081,7 @@ pub fn hungry_for_more() -> CardDefinition {
         },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
-            effect: Effect::Move {
-                what: Selector::This,
-                to: crate::effect::ZoneDest::Graveyard,
-            },
+            effect: Effect::SacrificeSource, // "sacrifice it", not a plain move
         }],
         ..Default::default()
     };

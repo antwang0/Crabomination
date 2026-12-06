@@ -133,7 +133,8 @@ pub fn flubs_the_fool() -> CardDefinition {
         }],
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl),
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl)
+                    .with_filter(crate::effect::shortcut::land_was_played()), // "play a land"
                 effect: draw_or_discard(),
             },
             TriggeredAbility {

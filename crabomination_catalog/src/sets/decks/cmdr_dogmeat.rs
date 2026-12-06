@@ -564,7 +564,8 @@ pub fn gunner_conscript() -> CardDefinition {
 pub fn ian_the_reckless() -> CardDefinition {
     let power = || Value::PowerOf(Box::new(Selector::This));
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — "if it's modified" is rechecked on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource)
                 .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::IsModified }),
             effect: Effect::MayDo {
@@ -574,7 +575,7 @@ pub fn ian_the_reckless() -> CardDefinition {
                     Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: power() },
                 ])),
             },
-        }],
+        })],
         ..legend("Ian the Reckless", cost(&[generic(1), r()]), vec![CreatureType::Human, CreatureType::Warrior], 2, 1)
     }
 }

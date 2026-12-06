@@ -397,9 +397,14 @@ pub fn daring_thief() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![inspired(Effect::MayDo {
             description: "Exchange control of two permanents?".into(),
-            body: Box::new(Effect::ExchangeControlChoosing {
-                filter: R::Permanent.and(R::ControlledByOpponent),
-                with: target_filtered(R::Nonland.and(R::ControlledByYou)),
+            // Two targets: your nonland permanent, then an opponent's permanent
+            // sharing a card type with it.
+            body: Box::new(Effect::ExchangeControl {
+                a: Selector::TargetFiltered { slot: 0, filter: R::Nonland.and(R::ControlledByYou) },
+                b: Selector::TargetFiltered {
+                    slot: 1,
+                    filter: R::Permanent.and(R::ControlledByOpponent).and(R::SharesCardTypeWithTargetSlot(0)),
+                },
             }),
         })],
         ..creature(

@@ -175,7 +175,7 @@ pub fn great_whale() -> CardDefinition {
         power: 5,
         toughness: 5,
         triggered_abilities: vec![etb(Effect::Untap {
-            what: crate::effect::Selector::EachPermanent(R::Land.and(R::ControlledByYou)),
+            what: crate::effect::Selector::EachPermanent(R::Land), // any lands (ruling)
             up_to: Some(Value::Const(7)),
         })],
         ..Default::default()

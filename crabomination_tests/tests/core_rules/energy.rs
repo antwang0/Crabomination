@@ -527,15 +527,17 @@ fn lathnu_hellion_sacrificed_at_end_step_when_energy_unpaid() {
     assert!(g.battlefield_find(h).is_none(), "couldn't pay {{E}}{{E}} → sacrificed");
 }
 
+/// Greenbelt Rampager: "pay {E}{E}" — from energy you already have (the ETB
+/// used to grant the two it then paid, so it never bounced).
 #[test]
 fn greenbelt_rampager_stays_when_energy_recycled() {
-    // ETB nets {E}{E} then pays {E}{E}: AutoDecider keeps it on the battlefield.
     let mut g = two_player_game();
+    g.players[0].energy = 2;
     let id = g.add_card_to_hand(0, catalog::greenbelt_rampager());
     g.players[0].mana_pool.add(Color::Green, 1);
     cast_creature(&mut g, id);
-    assert!(g.battlefield_find(id).is_some(), "paid {{E}}{{E}} from the {{E}}{{E}} gained");
-    assert_eq!(g.players[0].energy, 0, "net-zero energy after the ETB");
+    assert!(g.battlefield_find(id).is_some(), "paid {{E}}{{E}}");
+    assert_eq!(g.players[0].energy, 0);
 }
 
 #[test]
