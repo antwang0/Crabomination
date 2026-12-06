@@ -1451,6 +1451,9 @@ pub enum Value {
     /// Lands the player has played this turn (`Player.lands_played_this_turn`);
     /// `> 0` is landfall's "if a land entered" (Searing Blaze).
     LandsPlayedThisTurn(PlayerRef),
+    /// Lands that entered under the player's control this turn, however they
+    /// got there (`Player.lands_entered_this_turn`; Bioengineered Future).
+    LandsEnteredThisTurn(PlayerRef),
     /// Artifacts that entered the battlefield under the player's control this
     /// turn (`Player.artifacts_entered_this_turn`) — Malcator's end-step gate.
     ArtifactsEnteredThisTurn(PlayerRef),
@@ -2668,6 +2671,9 @@ pub enum Predicate {
     /// hand. Beza, the Bounding Spring's "draw a card if an opponent has more
     /// cards in hand than you".
     AnOpponentHasMoreCardsInHand,
+    /// Some opponent has at least as many cards in hand as `ctx.controller`;
+    /// negated, "you have more cards in hand than each opponent" (Saviors).
+    AnOpponentHasAtLeastAsManyCardsInHand,
     /// Coven: `who` controls three or more creatures with different powers
     /// (Sigarda, Champion of Light).
     CovenActive { who: PlayerRef },
@@ -5337,7 +5343,7 @@ pub enum Effect {
     ReverseTurnOrder,
     /// Wakanda Forever!: reveal the top `count`; one permanent card onto the
     /// battlefield (with an indestructible counter if set), one into hand, the
-    /// rest to the graveyard. The engine picks the two priciest permanents.
+    /// rest to the graveyard. The controller picks both (`effects/wakanda.rs`).
     RevealDeployOneTakeOne { count: Value, indestructible: bool },
     /// "Choose one at random —" (Umaro, Raging Yeti). Not a die roll. The
     /// mode is picked as it resolves, and a targeted mode takes the

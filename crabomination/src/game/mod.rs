@@ -14848,7 +14848,8 @@ impl GameState {
                         .iter()
                         .filter(|c| {
                             c.id != target
-                                && Some(c.controller) == host_controller
+                                && (scale.count_all_controllers
+                                    || Some(c.controller) == host_controller)
                                 && self.computed_is_creature(c)
                                 && (host_changeling
                                     || c.definition

@@ -2355,11 +2355,13 @@ fn zone_take_one_moves_do_not_grow() {
 /// CR 702.41a — "Affinity for [text]" counts the [text] permanents *you
 /// control*, and `affinity_filter` is read over the whole battlefield, so an
 /// affinity card must scope its own filter. Two censuses (the forty-first and
-/// forty-fourth runs) found 30 that didn't; this is the gate. The allowlist is
+/// forty-fourth runs) found 30 that didn't; this is the gate (granted affinity
+/// included since the forty-fifth). The allowlist is
 /// cards whose printed reduction really is global, plus the cube-frozen ones
 /// (fix at the next net retrain).
 #[test]
 fn cr_702_41a_affinity_filters_name_a_controller() {
+    use crabomination::effect::StaticEffect;
     const ALLOW: &[&str] = &[
         // Frozen pools: exact fix is `.and(ControlledByYou)`.
         "Urza, Chief Artificer", "Somber Hoverguard", "Broodstar", "Sojourner's Companion",
@@ -2376,10 +2378,18 @@ fn cr_702_41a_affinity_filters_name_a_controller() {
         if !seen.insert(def.name) {
             continue;
         }
-        let Some(f) = &def.affinity_filter else { continue };
-        let dbg = format!("{f:?}");
-        if !dbg.contains("ControlledBy") && !dbg.contains("Yours") && !ALLOW.contains(&def.name) {
-            bad.push(format!("{}: {dbg}", def.name));
+        // The printed keyword plus the granted forms (Tezzeret, Master of the
+        // Bridge; Mycosynth Golem), which `actions.rs` reads the same way.
+        let granted = def.static_abilities.iter().filter_map(|s| match &s.effect {
+            StaticEffect::GrantAffinityToSpells { permanent_filter, .. }
+            | StaticEffect::GrantAffinityToISSpells { permanent_filter } => Some(permanent_filter),
+            _ => None,
+        });
+        for f in def.affinity_filter.iter().chain(granted) {
+            let dbg = format!("{f:?}");
+            if !dbg.contains("ControlledBy") && !dbg.contains("Yours") && !ALLOW.contains(&def.name) {
+                bad.push(format!("{}: {dbg}", def.name));
+            }
         }
     }
     bad.sort();
