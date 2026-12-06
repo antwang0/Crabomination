@@ -127,14 +127,17 @@ pub fn pollenbright_wings() -> CardDefinition {
 /// creatures would deal this turn.
 ///
 /// The printed "gain life equal to the damage prevented" rider needs a
-/// per-point prevention hook the global combat-damage fog doesn't offer.
+/// per-point prevention hook the prevention shield doesn't offer.
 pub fn chant_of_vitu_ghazi() -> CardDefinition {
     CardDefinition {
         name: "Chant of Vitu-Ghazi",
         cost: cost(&[generic(6), w(), w()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::Convoke],
-        effect: Effect::PreventAllCombatDamageThisTurn,
+        // Noncombat damage by creatures (fights, pingers) is prevented too.
+        effect: Effect::PreventAllDamageByMatchingThisTurn {
+            filter: crate::card::SelectionRequirement::Creature,
+        },
         ..Default::default()
     }
 }

@@ -2901,7 +2901,7 @@ pub fn plated_onslaught() -> CardDefinition {
         name: "Plated Onslaught",
         cost: cost(&[generic(3), w(), w()]),
         card_types: vec![CardType::Instant],
-        affinity_filter: Some(SelectionRequirement::Artifact),
+        affinity_filter: Some(SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou)),
         effect: Effect::PumpPT {
             what: Selector::EachPermanent(
                 SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),

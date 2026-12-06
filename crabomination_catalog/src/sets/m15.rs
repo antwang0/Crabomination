@@ -2068,7 +2068,8 @@ pub fn first_response() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::PlayerLostLifeThisTurn {
+            // "if you lost life last turn"
+            .with_filter(Predicate::PlayerLostLifeLastTurn {
                 who: PlayerRef::You,
             }),
             effect: Effect::CreateToken {

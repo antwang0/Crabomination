@@ -242,19 +242,15 @@ pub fn irreverent_gremlin() -> CardDefinition {
                         .and(SelectionRequirement::PowerAtMost(2))
                         .and(SelectionRequirement::OtherThanSource),
                 }),
-            effect: Effect::MayDo {
+            // "You may discard a card. If you do, draw" — needs a card in hand.
+            effect: Effect::MayDiscard {
                 description: "Discard a card, then draw a card".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Discard {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                        random: false,
-                    },
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::Const(1),
-                    },
-                ])),
+                count: Value::Const(1),
+                then: Box::new(Effect::Draw {
+                    who: Selector::You,
+                    amount: Value::Const(1),
+                }),
+                else_: None,
             },
         })],
         ..Default::default()

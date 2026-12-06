@@ -114,7 +114,7 @@ pub fn cold_storage() -> CardDefinition {
 /// Helm of Possession — {4}. {2}, {T}, Sacrifice a creature: gain control of
 /// target creature while this stays tapped.
 pub fn helm_of_possession() -> CardDefinition {
-    artifact(
+    let mut def = artifact(
         "Helm of Possession",
         cost(&[generic(4)]),
         vec![ActivatedAbility {
@@ -126,7 +126,10 @@ pub fn helm_of_possession() -> CardDefinition {
             },
             ..Default::default()
         }],
-    )
+    );
+    // "You may choose not to untap this artifact" — the steal lasts.
+    def.keywords.push(Keyword::MayChooseNotToUntap);
+    def
 }
 
 // ── Creatures ───────────────────────────────────────────────────────────────

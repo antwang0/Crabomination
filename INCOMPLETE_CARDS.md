@@ -541,6 +541,47 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 13451-14250 (2026-12-06, `modern_decks` forty-fourth, second band)
+
+Eight read-only agents, 800 cards (~1 real bug per 20), plus a cascade-gate census, a `GrantMayPlay`-for-"cast now"
+census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13451+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Kalemne, Disciple of Iroas | 2/4 base | 3/3 base |
+| Inspiring Veteran | every other creature | other Knights |
+| Helm of Possession | untapped every untap step (the steal ended) | may choose not to untap |
+| The First Sliver | `cascade(10)` (hit MV ≤ 9) | MV 5 → `cascade(5)` |
+| Gate Colossus, Krang Master Mind, Mycosynth Golem, Plated Onslaught | affinity counted other players' permanents | you control (CR 702.41a) |
+| Goblin Dark-Dwellers, Shiko Paragon of the Way | castable any time this turn (Shiko: the card itself) | now, as the trigger resolves (Shiko: a copy; the card stays exiled) |
+| Eater of the Dead | "if tapped" only at activation (stacked activations each exiled) | rechecked on resolution |
+| Hard-Hitting Question | the spell dealt the damage | the creature does (CR 120.3) |
+| First Response | lost life this turn (never at upkeep) | last turn |
+| Fire Prophecy | creature or planeswalker; forced top-then-draw | creature; may bottom, if you do draw |
+| Broodlord + the Tyranid ravenous helpers | drew off +1/+1 counters ≥ 5 | X ≥ 5 (CR 702.156a ruling) |
+| Ceremonial Knife | Blood only off combat damage to a player | any combat damage |
+| Chant of Vitu-Ghazi | combat damage only | all damage by creatures |
+| Chancellor of Tales, Confiscation Coup | mandatory copy / energy payment | may |
+| Irreverent Gremlin | drew on an empty hand | may discard, if you do draw (`once_each_turn_on_take` now marks `MayDiscard`) |
+| Byway Barterer | no draw after "discarding" an empty hand | draws (ruling) |
+| Complaints Clerk | — | "Whenever you roll a 1" Clown Robot |
+| Cosi's Ravager | player only | player or planeswalker |
+| Drill Too Deep | Spacecraft only | Spacecraft or Planet |
+| Edgewall Inn | color chosen by an ETB trigger | as it enters (CR 614.12) |
+| Experimental Lab // Staff Room | a face-down noncreature got nothing | the counter instead |
+
+OPEN (filed, not built): Clarion Conqueror (planeswalker loyalty activations aren't locked — no lock on the loyalty
+path), Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
+caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked and may take the equip target), Deadly Cover-Up
+(no draw per hand card exiled), Depose // Deploy (RNA `token()` Thopters lack the artifact type), Djinn of Wishes
+(a revealed land is played without asking), Kaya Spirits' Justice (owner vs controller, no batch, no may), Huatli
+Warrior Poet (divided damage capped at 5 targets), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
+the first face-down creature, not the new manifest), Chisei (counter-removal auto-pick, no loyalty), Cryoshatter (the
+Aura's triggers ride the host), Galvanic Relay (no "during your next turn only" duration), Fresh Meat (deaths keyed
+by controller), Fertile Thicket (forced look, auto-picked land). Cube-frozen exact fixes: Consign to Memory
+(colorless spell, triggered ability), Enlisted Wurm (`cascade(6)`), Urza Chief Artificer / Broodstar / Sojourner's
+Companion / Qumulox / Thought Monitor (affinity `ControlledByYou`).
+
 ## Rulings pass over pod seat ranks 12651-13450 (2026-12-06, `modern_decks` forty-fourth)
 
 Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` census. Tests in

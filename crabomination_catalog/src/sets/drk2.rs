@@ -143,13 +143,18 @@ pub fn eater_of_the_dead() -> CardDefinition {
                 what: Selector::This,
                 filter: R::Tapped,
             }),
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(R::Creature.and(R::InGraveyard)),
-                    to: ZoneDest::Exile,
-                },
-                Effect::Untap { what: Selector::This, up_to: None },
-            ]),
+            // "If this creature is tapped" is checked again as it resolves.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::Tapped },
+                then: Box::new(Effect::Seq(vec![
+                    Effect::Move {
+                        what: target_filtered(R::Creature.and(R::InGraveyard)),
+                        to: ZoneDest::Exile,
+                    },
+                    Effect::Untap { what: Selector::This, up_to: None },
+                ])),
+                else_: Box::new(Effect::Noop),
+            },
             ..Default::default()
         }],
         ..creature("Eater of the Dead", cost(&[generic(4), b()]), vec![CreatureType::Horror], 3, 4)

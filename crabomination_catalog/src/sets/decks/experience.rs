@@ -221,8 +221,8 @@ pub fn kalemne_disciple_of_iroas() -> CardDefinition {
         toughness: 3,
         keywords: vec![Keyword::DoubleStrike, Keyword::Vigilance],
         dynamic_pt: Some(DynamicPt::ControllerExperience {
-            base_p: 2,
-            base_t: 4,
+            base_p: 3,
+            base_t: 3,
         }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(

@@ -3591,7 +3591,7 @@ pub fn saruli_caretaker() -> CardDefinition {
 pub fn gate_colossus() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
-        affinity_filter: Some(R::HasLandType(LandType::Gate)),
+        affinity_filter: Some(R::HasLandType(LandType::Gate).and(R::ControlledByYou)),
         keywords: vec![Keyword::CantBeBlockedByPowerAtMost(2)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::FromYourGraveyard)
