@@ -3200,6 +3200,7 @@ suite            30,280 / 3 / 14 at 6fbb7ec7c (strict, precon pod test excluded)
                  pre-ruling behaviour (Toshiro, Quistis, Interdict's source-addressed target) and were re-pointed
                  or reverted; 30,288 / 4 / 14 at d67347517, 1,127 s — 4 more re-pointed (Inspiring Veteran's
                  Knights, two "may" energy payments), re-run green at 389fe8ee0
+clippy           --workspace --exclude crabomination_client --all-targets -j 3 at 3e86c5dae: 0 warnings, 71m24s
 ```
 
 ### 2026-12-05 (Commander run, `modern_decks` forty-third) — guardrail; rulings passes 10251-11850
