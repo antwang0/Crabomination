@@ -6260,7 +6260,8 @@ pub fn farrels_mantle() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamageFrom {
                         source: host(),
-                        to: target_filtered(R::Creature.and(R::IsAttacking.negate())),
+                        // "another target creature" — any but the host (ruling).
+                        to: target_filtered(R::Creature.and(R::IsHostOfSource.negate())),
                         amount: Value::Sum(vec![Value::PowerOf(Box::new(host())), Value::Const(2)]),
                     },
                     Effect::GrantKeyword { what: host(), keyword: Keyword::DealsNoCombatDamage, duration: Duration::EndOfTurn },

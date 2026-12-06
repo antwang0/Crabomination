@@ -580,11 +580,13 @@ pub fn ior_ruin_expedition() -> CardDefinition {
 pub fn goblin_ruinblaster() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste, Keyword::Kicker(cost(&[r()]))],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::SpellWasKicked,
-            then: Box::new(Effect::Destroy { what: target_filtered(R::IsNonbasicLand) }),
-            else_: Box::new(Effect::Noop),
-        })],
+        // CR 603.4 — "if it was kicked" is an intervening if: no trigger (and
+        // no target) otherwise.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
+                .with_filter(Predicate::SpellWasKicked),
+            effect: Effect::Destroy { what: target_filtered(R::IsNonbasicLand) },
+        }],
         ..creature(
             "Goblin Ruinblaster",
             cost(&[generic(2), r()]),

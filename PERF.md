@@ -3181,6 +3181,21 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-06 (Commander run, `modern_decks` forty-seventh) — guardrail; CR 614.1c class, rulings bands 18651-20250
+
+Engine: `etb_ctx.kicked_options` stamped on spell-resolution entry (guarded clone); the werewolf snapshot is a max over
+seats at cleanup (one pass, was a copy); `CounterUnless` tries `stack_ability_pos` first for a stamped id only;
+`Selector::TakeLast`. No net-frozen card changed (14 filed). `release`, 4-core Xeon:
+
+```
+--bench          at c9ec61580: decisions 193,642 / 605.1, 0 stalls — byte-identical; determinism ok; 206,658 dec/s
+                 (not A/B'd; within the box's spread)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31080 x 400 at 27eb0308e; 31081 x 1,000 at c9ec61580 — 9,800 games, 0 panics,
+                 0 stalls, 6 undecided (5 draws, 1 board cap). One slow 3-seat game (92 s): Perf candidates.
+```
+
 ### 2026-12-06 (Commander run, `modern_decks` forty-sixth) — guardrail; rulings bands 16251-18650
 
 Engine: `LifeBidding` loop re-asks the opener and caps bids at life − 1 (`AmountKind::Cost`); one `exile_rest` branch in

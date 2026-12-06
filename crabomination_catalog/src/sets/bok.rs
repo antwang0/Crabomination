@@ -1123,7 +1123,7 @@ pub fn genju_of_the_fields() -> CardDefinition {
 /// Genju of the Realm — {W}{U}{B}{R}{G}. Any land swings as a legendary 8/12
 /// trampler.
 pub fn genju_of_the_realm() -> CardDefinition {
-    CardDefinition {
+    let mut d = CardDefinition {
         supertypes: vec![crate::card::Supertype::Legendary],
         ..genju(
             "Genju of the Realm",
@@ -1132,7 +1132,20 @@ pub fn genju_of_the_realm() -> CardDefinition {
             (8, 12),
             vec![Keyword::Trample],
         )
-    }
+    };
+    // "Enchant land" (any land) and an uncoloured 8/12 — the cycle's helper
+    // narrows to one basic type and colours the Spirit. (The printed
+    // "legendary" on the animated land isn't modelled.)
+    d.effect = Effect::Attach { what: Selector::This, to: target_filtered(R::Land) };
+    d.activated_abilities[0].effect = Effect::BecomeCreature {
+        what: Selector::AttachedTo(Box::new(Selector::This)),
+        power: Value::Const(8),
+        toughness: Value::Const(12),
+        creature_types: vec![CreatureType::Spirit],
+        keywords: vec![Keyword::Trample],
+        duration: Duration::EndOfTurn,
+    };
+    d
 }
 
 // ── Moonfolk ────────────────────────────────────────────────────────────────

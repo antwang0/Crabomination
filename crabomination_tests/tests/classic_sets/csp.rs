@@ -203,7 +203,7 @@ fn feast_of_flesh_counts_its_own_copies() {
     assert!(g.battlefield_find(victim).is_none(), "2 damage killed the 2/2");
 }
 
-/// Gelid Shackles locks its host out of blocking and tapping.
+/// Gelid Shackles locks its host out of blocking and every activated ability.
 #[test]
 fn gelid_shackles_locks_the_host() {
     let mut g = two_player_game();
@@ -214,7 +214,8 @@ fn gelid_shackles_locks_the_host() {
     drain_stack(&mut g);
     let cp = g.computed_permanent(host).unwrap();
     assert!(cp.keywords().contains(&Keyword::CantBlock));
-    assert!(cp.keywords().contains(&Keyword::CantActivateTapAbilities));
+    // "its activated abilities can't be activated" — every one, not only {T}.
+    assert!(cp.keywords().contains(&Keyword::CantActivateAbilities));
 }
 
 /// Freyalise's Radiance keeps snow permanents tapped.

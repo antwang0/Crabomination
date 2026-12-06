@@ -695,9 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-06 — rulings band seat ranks 19451-20250 (`modern_decks` forty-seventh)
+## CLAIMED 2026-12-06 — rulings band seat ranks 19451-20250 (`modern_decks` forty-seventh) — DONE
 
-In progress.
+Rank 19451 is Disturbed Burial, 20250 Hamlet Captain. Pick 20251+ next. Table: INCOMPLETE_CARDS "ranks 19451-20250"
+(~37 findings, ~1 per 22; no engine change). 💡 Class seen three times: an intervening "if" checked only inside the
+effect (`etb(Effect::If { SpellWasKicked })` — Goblin Ruinblaster, Earwig Squad; Gatekeeper of Malakir is frozen) —
+`scripts/audit_intervening_if.py` is the census.
 
 ## CLAIMED 2026-12-06 — rulings band seat ranks 18651-19450 (`modern_decks` forty-seventh) — DONE
 
@@ -728,6 +731,16 @@ Rank 18651 is Axiom Engraver, 19450 Distress. Pick 19451+ next. Table: INCOMPLET
 - ✅ Devouring Tendrils' slot-0 filter moved onto its damage source: the forty-sixth's census commit (`62d61a0f9`) left
   `cr_601_2c_every_catalog_target_filter_is_surfaced` red.
 - OPEN: INCOMPLETE_CARDS "ranks 18651-19450" OPEN line.
+- The brief's forty-sixth / forty-seventh tail (appended after the forty-fifth's; reuse verbatim, add classes at the
+  end):
+
+```text
+More classes from the forty-sixth pass (check these too): "whenever you play a land" / "plays a land" triggers (EventKind::LandPlayed) without `land_was_played()` filter hear lands merely put onto the battlefield (CR 305.1); "target creature deals damage equal to its power" written as plain `DealDamage` (the spell becomes the source) instead of `DealDamageFrom { source: Target(n) }`; `GrantKeywordToMatchingThisTurn` filters read printed keywords only (a keyword in the filter misses granted keywords); "if it was kicked, it enters with …" / "enters with N counters if …" must be `enters_with_counters` or `as_enters_effect`, NOT an ETB trigger (already fixed class — report any remaining).
+
+Cards in crabomination/src/server/vocab_snapshot.rs are net-frozen: still report, mark "(frozen)".
+
+More classes from the forty-seventh pass (check these too): "sacrifice a/N [type]" costs where the card itself has that type need `sac_other_may_be_source: true`; "choose a … card from among them" written as `Selector::take`/`best_of`/`take_priciest` (the engine picks) instead of `choose_one_then`; "the top [type] card of your graveyard" written as `take`/`one_of` (that's the BOTTOM — use `Selector::TakeLast`); "you may pay N life. If you do" written as `MayDo { LoseLife }` (use `MayPayLife`); "If you do" after a sacrifice of the source not gated (`Predicate::SourceOnBattlefield`); "if [condition]" in an ETB/trigger checked only inside the effect (`Effect::If`) instead of as the EventSpec filter (CR 603.4 intervening if); "combat damage" prevention written as all-damage prevention.
+```
 
 ## CLAIMED 2026-12-06 — rulings band seat ranks 17851-18650 (`modern_decks` forty-sixth) — DONE
 

@@ -264,8 +264,13 @@ pub fn glorious_enforcer() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::BeginCombat),
                 EventScope::AnyPlayer,
             )
-            .with_filter(Predicate::PlayerHasLessLifeThanOpponent {
+            // "if you have more life than an opponent" — you against each.
+            .with_filter(Predicate::ForAnyPlayer {
                 who: PlayerRef::EachOpponent,
+                pred: Box::new(Predicate::ValueAtLeast(
+                    Value::LifeOf(PlayerRef::You),
+                    Value::Sum(vec![Value::LifeOf(PlayerRef::Triggerer), Value::ONE]),
+                )),
             }),
             effect: Effect::GrantKeyword {
                 what: Selector::This,

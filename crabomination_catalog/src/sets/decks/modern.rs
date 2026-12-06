@@ -59652,11 +59652,12 @@ pub fn earwig_squad() -> CardDefinition {
             cost(&[generic(2), b()]),
             vec![CreatureType::Goblin, CreatureType::Rogue],
         )),
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::SpellWasKicked,
-            then: Box::new(Effect::Seq(vec![pick(), pick(), pick()])),
-            else_: Box::new(Effect::Noop),
-        })],
+        // CR 603.4 — "if its prowl cost was paid" is an intervening if.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
+                .with_filter(Predicate::SpellWasKicked),
+            effect: Effect::Seq(vec![pick(), pick(), pick()]),
+        }],
         ..Default::default()
     }
 }

@@ -3922,7 +3922,7 @@ fn cr_702_16_protection_from_mana_value_blocks_targeting() {
     let mut g = two_player_game();
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(1)])); // d3=1 → chosen 2
     let haktos = g.add_card_to_battlefield(0, catalog::haktos_the_unscarred());
-    let eff = catalog::haktos_the_unscarred().triggered_abilities[0].effect.clone();
+    let eff = catalog::haktos_the_unscarred().as_enters_effect.expect("as Haktos enters (CR 614.1c)");
     let ctx = crabomination::game::effects::EffectContext::for_trigger(haktos, 0, None, 0);
     g.resolve_effect(&eff, &ctx).unwrap();
     // Opponent's Lightning Bolt is mana value 1 (≠ 2) → can't target Haktos.
@@ -3944,7 +3944,7 @@ fn cr_509_1b_protection_from_mv_restricts_blockers() {
     let mut g = two_player_game();
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(1)])); // d3=1 → chosen 2
     let haktos = g.add_card_to_battlefield(0, catalog::haktos_the_unscarred());
-    let eff = catalog::haktos_the_unscarred().triggered_abilities[0].effect.clone();
+    let eff = catalog::haktos_the_unscarred().as_enters_effect.expect("as Haktos enters (CR 614.1c)");
     let ctx = crabomination::game::effects::EffectContext::for_trigger(haktos, 0, None, 0);
     g.resolve_effect(&eff, &ctx).unwrap();
     g.clear_sickness(haktos);

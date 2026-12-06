@@ -1872,7 +1872,7 @@ fn forbidden_ritual_trades_permanents_for_life() {
 
 /// The same card with both seats on the UI path, so both nested asks suspend.
 /// Forbidden Ritual stacks three arms in one resolution — `MayRepeat` over
-/// `MaySacrifice` over `UnlessPlayerPays` — and the middle and inner ones share
+/// `MaySacrifice` over a `Punisher` — and the middle and inner ones share
 /// the resolution's single replay channel, asking DIFFERENT seats. It holds
 /// because `MaySacrifice` clears the channel before it runs its body and has no
 /// work left after it, so the resume re-enters at the inner arm with only the
@@ -1902,6 +1902,8 @@ fn forbidden_ritual_nested_asks_each_take_their_own_answer_when_both_suspend() {
             Decision::ChooseTarget { legal, .. } => {
                 DecisionAnswer::Target(legal.first().cloned().expect("a legal pick"))
             }
+            // The punisher's "sacrifice a permanent or discard a card": the first.
+            Decision::ChooseOption { .. } => DecisionAnswer::Amount(0),
             _ => DecisionAnswer::Bool(true),
         };
         g.submit_decision(answer).expect("answer the nested ask");

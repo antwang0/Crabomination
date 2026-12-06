@@ -541,6 +541,42 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 19451-20250 (2026-12-06, `modern_decks` forty-seventh, second band)
+
+Eight read-only agents, 800 cards (~37 findings, ~1 real bug per 22). Tests in `modern::rulings_pass_b` (the 19451+
+block) and beside each card. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Glorious Enforcer | any opponent above another | you above an opponent |
+| Electryte | only its own blockers (dead when unblocked) | each blocking creature |
+| Forgehammer Centurion | can't block the Centurion only | can't block this turn |
+| Forbidden Ritual | sacrifice or lose 2 | sacrifice, discard, or lose 2 (`Punisher`) |
+| Graceful Restoration | mode 2 reached any creature | creature cards from your graveyard |
+| Gelid Shackles | {T} abilities only | every activated ability |
+| Genju of the Realm | enchant Plains, a white Spirit | enchant land, uncoloured (legendary not modelled) |
+| Extract | the target picked | you search |
+| Elspeth, Undaunted Hero −2 | library only | library and/or graveyard |
+| Haktos the Unscarred | protection by ETB trigger | as it enters |
+| Gavony Dawnguard | day by ETB trigger | as it enters |
+| Goblin Ruinblaster, Earwig Squad | trigger + target when unkicked / unprowled | intervening if |
+| Grim Feast | controller's graveyard | owner's graveyard |
+| Gustha's Scepter | first exiled card | you choose |
+| Feedback Bolt | players only | player or planeswalker |
+| Farrel's Mantle | no attacking creature | any but the host |
+| Filigree Racer | {E}{E} always paid | "you may pay" |
+| Ertai, the Corrupted | couldn't sacrifice itself | "a creature or enchantment" |
+
+OPEN (filed, not built): Enthralling Hold (cast-only "tapped" target restriction — needs a field apart from the enchant
+filter); Expose the Culprit (cloaks library cards, not the exiled pile); Gauntlets of Chaos (`AttachedTo(Target(n))` is
+"what it's attached to" — needs Auras attached to the target, gated on the exchange); Feint ("creatures blocking
+target attacker" selector); Fleetfoot Panther (return chosen on resolution, not targeted); Flames of the Blood Hand
+(no planeswalker target); Gaea's Revenge (`HexproofExceptColors` is opponents-only); Gravedig ("target player"
+creates the token); Halfdane (until-your-next-upkeep duration); Doubling Chant (same-name search takes land cards);
+Dredging Claw (ownership of "from your graveyard"); Drafna's Restoration (targets + order); Dodgy Jalopy (scavenge
+amount read on resolution); Droning Bureaucrats (later arrivals); Ersatz Gnomes (spell-colour ability missing);
+Ertai's Meddling (X can't be 0). Frozen: Glint-Nest Crane (`optional`), Gatekeeper of Malakir (intervening if).
+
 ## Rulings pass over pod seat ranks 18651-19450 (2026-12-06, `modern_decks` forty-seventh)
 
 Eight read-only agents, 800 cards (~43 findings, ~1 real bug per 19). Tests in `modern::rulings_pass_b` (the 18651+

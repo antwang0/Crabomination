@@ -823,7 +823,6 @@ fn no_shipped_card_nests_two_answer_log_arms() {
     // has to prove the same two properties before it joins.
     const KNOWN: &[&str] = &[
         "Emberwilde Djinn: MayPayBy > MayPayLife",
-        "Forbidden Ritual: MaySacrifice > UnlessPlayerPays",
         "Giant Albatross: MayPay > DestroyEachUnlessPaysLife",
         // "Unless they pay {B} or {3}": the outer tax clears the log on every
         // path before its `then`, and the inner tax is that `then`'s last act.

@@ -4125,9 +4125,12 @@ pub fn forgehammer_centurion() -> CardDefinition {
                             kind: CounterType::Oil,
                             amount: Value::Const(2),
                         },
+                        // "target creature can't block this turn" — any attacker.
                         Effect::Reflexive {
-                            body: Box::new(Effect::CantBlockSourceThisTurn {
-                                target: target_filtered(SelectionRequirement::Creature),
+                            body: Box::new(Effect::GrantKeyword {
+                                what: target_filtered(SelectionRequirement::Creature),
+                                keyword: Keyword::CantBlock,
+                                duration: Duration::EndOfTurn,
                             }),
                         },
                     ])),

@@ -4214,7 +4214,7 @@ fn haktos_protection_from_each_mv_except_chosen() {
     let mut g = two_player_game();
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(1)])); // d3=1 → chosen 2
     let haktos = g.add_card_to_battlefield(0, catalog::haktos_the_unscarred());
-    let eff = catalog::haktos_the_unscarred().triggered_abilities[0].effect.clone();
+    let eff = catalog::haktos_the_unscarred().as_enters_effect.expect("as Haktos enters (CR 614.1c)");
     let ctx = crabomination::game::effects::EffectContext::for_trigger(haktos, 0, None, 0);
     g.resolve_effect(&eff, &ctx).unwrap();
     assert!(

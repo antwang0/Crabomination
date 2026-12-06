@@ -504,8 +504,9 @@ pub fn feedback_bolt() -> CardDefinition {
         "Feedback Bolt",
         cost(&[generic(4), r()]),
         false,
+        // "target player or planeswalker".
         Effect::DealDamage {
-            to: Selector::Player(PlayerRef::Target(0)),
+            to: target_filtered(R::Player.or(R::Planeswalker)),
             amount: Value::CountOf(Box::new(Selector::EachPermanent(
                 R::Artifact.and(R::ControlledByYou),
             ))),
