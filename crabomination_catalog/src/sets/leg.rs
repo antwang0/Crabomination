@@ -39,14 +39,7 @@ fn band_land(name: &'static str, color: Color) -> CardDefinition {
                 keyword: bands_with_legends(),
             },
         }],
-        activated_abilities: vec![ActivatedAbility {
-            tap_cost: true,
-            effect: Effect::AddMana {
-                who: PlayerRef::You,
-                pool: ManaPayload::Colorless(Value::ONE),
-            },
-            ..Default::default()
-        }],
+        // The band lands print no mana ability.
         ..Default::default()
     }
 }

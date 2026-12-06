@@ -1414,7 +1414,8 @@ pub fn urzas_filter() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         static_abilities: vec![StaticAbility {
             description: "Multicolored spells cost {2} less to cast.",
-            effect: StaticEffect::CostReduction { filter: R::Multicolored, amount: 2 },
+            // Symmetric: every player's multicolored spells.
+            effect: StaticEffect::AllPlayersCostReduction { filter: R::Multicolored, amount: 2 },
         }],
         ..Default::default()
     }

@@ -1336,6 +1336,10 @@ fn summoners_egg_hatches_its_imprint() {
     let hidden = g.add_card_to_hand(0, catalog::grizzly_bears());
     let egg = g.add_card_to_hand(0, catalog::summoners_egg());
     g.players[0].mana_pool.add_colorless(4);
+    // Imprint is "you may".
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     g.perform_action(GameAction::CastSpell {
         card_id: egg, target: None, additional_targets: vec![], mode: None, x_value: None,
     })

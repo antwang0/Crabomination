@@ -341,6 +341,7 @@ pub fn tezzeret_agent_of_bolas() -> CardDefinition {
                     who: PlayerRef::You,
                     count: Value::Const(5),
                     pick_filter: Some(SelectionRequirement::Artifact),
+                    optional: true, // "you may reveal"
     ..Default::default()
 })),
                 ..Default::default()

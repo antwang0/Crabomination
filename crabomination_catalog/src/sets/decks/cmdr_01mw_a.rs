@@ -1755,7 +1755,7 @@ pub fn arc_spitter() -> CardDefinition {
             activated_abilities: vec![ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
                 effect: Effect::DealDamage {
-                    to: crate::effect::shortcut::target_filtered(R::Creature.and(R::BlockingOrBlockedBySource)),
+                    to: crate::effect::shortcut::target_filtered(R::Creature.and(R::BlockingOrBlockedBySource).and(R::IsBlocking)), // "blocking it"
                     amount: Value::ONE,
                 },
                 ..Default::default()

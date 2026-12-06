@@ -2322,7 +2322,9 @@ pub fn aether_charge() -> CardDefinition {
                 }),
             effect: Effect::MayDo {
                 description: "Deal 4 damage to an opponent?".into(),
-                body: Box::new(Effect::DealDamage {
+                // "Have IT deal 4 damage" — the Beast is the source.
+                body: Box::new(Effect::DealDamageFrom {
+                    source: Selector::TriggerSource,
                     to: target_filtered(R::OpponentPlayer.or(R::Planeswalker)),
                     amount: Value::Const(4),
                 }),

@@ -1035,14 +1035,7 @@ pub fn soar() -> CardDefinition {
 pub fn lightning_reflexes() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
-                .with_filter(Predicate::Not(Box::new(Predicate::SourceCastAtSorceryTiming))),
-            effect: Effect::DelayUntil {
-                kind: crate::effect::DelayedTriggerKind::NextCleanupStep,
-                body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
-            },
-        }],
+        triggered_abilities: vec![flash_aura_cleanup_sacrifice()],
         ..aura(
             "Lightning Reflexes",
             cost(&[generic(1), r()]),
@@ -1053,13 +1046,31 @@ pub fn lightning_reflexes() -> CardDefinition {
 }
 
 /// Armor of Thorns — {1}{G} Aura for +2/+2 on a nonblack body.
+/// Flash, sacrificed at the next cleanup when cast off sorcery timing.
 pub fn armor_of_thorns() -> CardDefinition {
-    aura(
-        "Armor of Thorns",
-        cost(&[generic(1), g()]),
-        R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
-        EquipBonus { power: 2, toughness: 2, ..Default::default() },
-    )
+    CardDefinition {
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![flash_aura_cleanup_sacrifice()],
+        ..aura(
+            "Armor of Thorns",
+            cost(&[generic(1), g()]),
+            R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
+            EquipBonus { power: 2, toughness: 2, ..Default::default() },
+        )
+    }
+}
+
+/// "If you cast it any time a sorcery couldn't have been cast, … sacrifices it
+/// at the beginning of the next cleanup step" (the Necromancy shape).
+fn flash_aura_cleanup_sacrifice() -> TriggeredAbility {
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
+            .with_filter(Predicate::Not(Box::new(Predicate::SourceCastAtSorceryTiming))),
+        effect: Effect::DelayUntil {
+            kind: crate::effect::DelayedTriggerKind::NextCleanupStep,
+            body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
+        },
+    }
 }
 
 /// Grave Servitude — {1}{B} Aura: +3/-1 and black.

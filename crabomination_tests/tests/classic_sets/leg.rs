@@ -39,25 +39,19 @@ fn band_lands_grant_their_own_color_only() {
     assert!(bands(&g, green));
 }
 
-/// The other three band lands round out the cycle and tap for {C}.
+/// The band lands print no mana ability (Oracle: the banding grant only) —
+/// they used to tap for {C}.
 #[test]
 fn the_rest_of_the_band_land_cycle_taps_for_colorless() {
-    let mut g = main_phase();
-    for def in
-        [catalog::mountain_stronghold(), catalog::seafarers_quay(), catalog::unholy_citadel()]
-    {
-        let land = g.add_card_to_battlefield(0, def);
-        g.perform_action(GameAction::ActivateAbility {
-            card_id: land,
-            ability_index: 0,
-            target: None,
-            additional_targets: vec![],
-            mode: None,
-            x_value: None,
-        })
-        .expect("tap for mana");
+    for def in [
+        catalog::adventurers_guildhouse(),
+        catalog::cathedral_of_serra(),
+        catalog::mountain_stronghold(),
+        catalog::seafarers_quay(),
+        catalog::unholy_citadel(),
+    ] {
+        assert!(def.activated_abilities.is_empty(), "{} taps for nothing", def.name);
     }
-    assert_eq!(g.players[0].mana_pool.colorless_amount(), 3);
 }
 
 /// Master of the Hunt's Wolves band with each other.

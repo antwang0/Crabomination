@@ -5153,6 +5153,7 @@ pub fn the_mana_rig() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::XFromCost,
                 take: Some(Value::Const(2)),
+                optional: true, // "up to two"
                 ..Default::default()
             })),
             ..Default::default()
