@@ -247,8 +247,9 @@ pub fn bitterheart_witch() -> CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
+            // "attached to target player" — any player.
             effect: Effect::TargetPlayerThen {
-                filter: R::OpponentPlayer,
+                filter: R::Player,
                 then: Box::new(Effect::MayDo {
                     description: "Search for a Curse to attach to that player?".into(),
                     body: Box::new(Effect::SearchAttachToPlayer {

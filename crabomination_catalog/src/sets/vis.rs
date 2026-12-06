@@ -1035,14 +1035,12 @@ pub fn zhalfirin_crusader() -> CardDefinition {
         keywords: vec![Keyword::Flanking],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
-            effect: Effect::PreventNextDamageFromChosenSource {
-                filter: R::Any,
-                reflect: false,
-                to: Some(Selector::This),
-                gain_life: false,
-                redirect_to: Some(target_any()),
-                whole_turn: false,
-                exile_top_per_prevented: false,
+            // "The next 1 damage … to this creature … is dealt to any target
+            // instead" — any source, one point (en-Kor shape).
+            effect: Effect::RedirectNextDamage {
+                target: Selector::This,
+                to: target_any(),
+                amount: Value::ONE,
             },
             ..Default::default()
         }],

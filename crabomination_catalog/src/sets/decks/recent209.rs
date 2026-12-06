@@ -65,9 +65,8 @@ pub fn uncharted_haven() -> CardDefinition {
         name: "Uncharted Haven",
         card_types: vec![CardType::Land],
         static_abilities: vec![crate::sets::enters_tapped()],
-        triggered_abilities: vec![
-            etb(Effect::ChooseColorForSelf),
-        ],
+        // "As it enters, choose a color" is a replacement (CR 614.12).
+        as_enters_effect: Some(Effect::ChooseColorForSelf),
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::AddMana {

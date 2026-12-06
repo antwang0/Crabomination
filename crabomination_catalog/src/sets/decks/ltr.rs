@@ -955,8 +955,9 @@ pub fn bitter_downfall() -> CardDefinition {
             Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Creature),
             },
+            // "Its controller loses 2 life" (last-known after the destroy).
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
         ]),

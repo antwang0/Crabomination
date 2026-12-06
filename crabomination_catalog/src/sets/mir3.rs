@@ -784,9 +784,15 @@ pub fn bone_harvest() -> CardDefinition {
         "Bone Harvest",
         cost(&[generic(2), b()]),
         Effect::Seq(vec![
-            Effect::Move {
-                what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
+            // "any number of target creature cards" (capped at 8).
+            Effect::ApplyToTargets {
+                max_targets: 8,
+                min_targets: 0,
+                filter: R::Creature.and(R::InYourGraveyard),
+                effect: Box::new(Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
+                }),
             },
             Effect::AtNextTurnsUpkeep { body: Box::new(crate::effect::shortcut::draw(1)) },
         ]),

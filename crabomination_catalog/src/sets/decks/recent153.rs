@@ -195,10 +195,8 @@ pub fn canyon_crab() -> CardDefinition {
                 EventScope::ActivePlayer,
             ),
             effect: Effect::If {
-                cond: Predicate::SpellsCastThisTurnEquals {
-                    who: PlayerRef::You,
-                    count: Value::Const(0),
-                },
+                // "if you haven't cast a spell FROM YOUR HAND this turn"
+                cond: Predicate::NoSpellCastFromHandThisTurn { who: PlayerRef::You },
                 then: Box::new(Effect::Seq(vec![
                     Effect::Draw {
                         who: Selector::You,

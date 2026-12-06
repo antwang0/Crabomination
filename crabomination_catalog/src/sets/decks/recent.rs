@@ -2306,18 +2306,14 @@ pub fn covetous_castaway() -> CardDefinition {
         power: 3,
         toughness: 4,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::MayDo {
-            description: "Shuffle up to three target cards from your graveyard into your library"
-                .into(),
-            body: Box::new(Effect::Move {
-                what: Selector::Take {
-                    inner: Box::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: SelectionRequirement::Any,
-                    }),
-                    count: Box::new(Value::Const(3)),
-                },
+        // "you may shuffle up to three target cards from your graveyard" —
+        // the targets are the caster's picks (zero declines).
+        triggered_abilities: vec![etb(Effect::ApplyToTargets {
+            max_targets: 3,
+            min_targets: 0,
+            filter: SelectionRequirement::InYourGraveyard,
+            effect: Box::new(Effect::Move {
+                what: Selector::Target(0),
                 to: ZoneDest::Library {
                     who: PlayerRef::You,
                     pos: crate::effect::LibraryPosition::Shuffled,
@@ -10842,15 +10838,21 @@ pub fn unlucky_witness() -> CardDefinition {
         },
         power: 1,
         toughness: 1,
-        triggered_abilities: vec![on_dies(Effect::ExileTopAndGrantMayPlay {
-            who: PlayerRef::You,
-            count: Value::Const(2),
-            duration: MayPlayDuration::UntilYourNextEndStep,
-            pay_any_color: false,
-            max_mana_value: None,
-            pay_own_cost: true,
-            uncast_penalty: None,
-        })],
+        // "you may play one of those cards" — the first play revokes the other.
+        triggered_abilities: vec![on_dies(Effect::Seq(vec![
+            Effect::ExileTopAndGrantMayPlay {
+                who: PlayerRef::You,
+                count: Value::Const(2),
+                duration: MayPlayDuration::UntilYourNextEndStep,
+                pay_any_color: false,
+                max_mana_value: None,
+                pay_own_cost: true,
+                uncast_penalty: None,
+            },
+            Effect::OneCastAmongGranted {
+                what: Selector::ExiledThisResolution { filter: SelectionRequirement::Any },
+            },
+        ]))],
         ..Default::default()
     }
 }
@@ -13848,8 +13850,8 @@ pub fn arcanum_wings() -> CardDefinition {
             ..Default::default()
         }),
         activated_abilities: vec![crate::effect::ActivatedAbility {
+            // Aura swap has no timing restriction (CR 702.65a).
             mana_cost: cost(&[generic(2), u()]),
-            sorcery_speed: true,
             effect: Effect::AuraSwapFromHand,
             ..Default::default()
         }],

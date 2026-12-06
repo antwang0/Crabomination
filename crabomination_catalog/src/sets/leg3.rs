@@ -113,15 +113,14 @@ fn host() -> Selector {
 }
 
 /// "Target instant or Aura spell that targets a permanent you control"
-/// (Avoid Fate, Ring of Immortals). The engine's target-provenance filter also
-/// catches a spell aimed at you.
+/// (Avoid Fate, Ring of Immortals) — a spell aimed at you doesn't qualify.
 fn instant_or_aura_spell() -> R {
     R::IsSpellOnStack
         .and(
             R::HasCardType(CardType::Instant)
                 .or(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
         )
-        .and(R::SpellTargetsControllerOrControlled)
+        .and(R::SpellTargetsMatching(Box::new(R::Permanent.and(R::ControlledByYou))))
 }
 
 // ── Walls ──────────────────────────────────────────────────────────────────

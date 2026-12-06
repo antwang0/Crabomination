@@ -208,7 +208,7 @@ pub fn the_jolly_balloon_man() -> CardDefinition {
 /// Zoraline, Cosmos Caller — {1}{W}{B} 3/3 flying vigilance Bat Cleric. Bats
 /// drain, and she buys back a cheap permanent whenever she enters or attacks.
 pub fn zoraline_cosmos_caller() -> CardDefinition {
-    let rebuy = || Effect::MayPay {
+    let pay_and_rebuy = || Effect::MayPay {
         description: "Pay {W}{B} and 2 life to reanimate?".into(),
         mana_cost: cost(&[w(), b()]),
         // CR 603.12 — "When you do": the target is chosen after the payment.
@@ -235,6 +235,12 @@ pub fn zoraline_cosmos_caller() -> CardDefinition {
             },
         ])),
         else_: None,
+    };
+    // CR 119.4: the 2 life is payable only with at least 2 life.
+    let rebuy = || Effect::If {
+        cond: Predicate::ValueAtLeast(Value::LifeOf(PlayerRef::You), Value::Const(2)),
+        then: Box::new(pay_and_rebuy()),
+        else_: Box::new(Effect::Noop),
     };
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Vigilance],

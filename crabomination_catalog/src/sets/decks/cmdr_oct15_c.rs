@@ -2070,13 +2070,25 @@ pub fn arni_brokenbrow() -> CardDefinition {
         keywords: vec![Keyword::Haste],
         activated_abilities: vec![crate::effect::shortcut::boast(
             cost(&[generic(1)]),
-            Effect::SetBasePower {
-                what: Selector::This,
-                power: Value::Sum(vec![
-                    Value::ONE,
-                    Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
-                ]),
-                duration: Duration::EndOfTurn,
+            // "You may have" — chosen on resolution; taken only when it raises
+            // his power (the rulings: with nothing bigger, "Arni objects").
+            Effect::If {
+                cond: Predicate::ValueAtLeast(
+                    Value::Sum(vec![
+                        Value::ONE,
+                        Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
+                    ]),
+                    Value::Sum(vec![Value::ONE, Value::PowerOf(Box::new(Selector::This))]),
+                ),
+                then: Box::new(Effect::SetBasePower {
+                    what: Selector::This,
+                    power: Value::Sum(vec![
+                        Value::ONE,
+                        Value::PowerOf(Box::new(Selector::GreatestPowerControlledMatching(R::Creature.and(R::OtherThanSource)))),
+                    ]),
+                    duration: Duration::EndOfTurn,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         )],
         ..creature("Arni Brokenbrow", cost(&[generic(2), r()]), vec![CreatureType::Human, CreatureType::Berserker], 3, 3)

@@ -1371,7 +1371,7 @@ pub fn splashy_spellcaster() -> CardDefinition {
     let sorcerer_role = TokenDefinition {
         name: "Sorcerer".into(),
         card_types: vec![CardType::Enchantment],
-        colors: vec![Color::White],
+        // Roles are colorless (CR 111.10n).
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura, EnchantmentSubtype::Role],
             ..Default::default()

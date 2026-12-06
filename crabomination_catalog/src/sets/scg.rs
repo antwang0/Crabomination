@@ -1421,6 +1421,8 @@ pub fn alpha_status() -> CardDefinition {
                 per_power: 2,
                 per_toughness: 2,
                 count_sharing_type_with_host: true,
+                // "each other creature on the battlefield"
+                count_all_controllers: true,
                 ..Default::default()
             }),
             ..Default::default()

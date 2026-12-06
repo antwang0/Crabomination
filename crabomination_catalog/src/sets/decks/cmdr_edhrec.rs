@@ -4384,7 +4384,8 @@ pub fn amy_rose() -> CardDefinition {
                 Effect::Attach {
                     what: Selector::TargetFiltered {
                         slot: 0,
-                        filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ControlledByYou),
+                        // "target Equipment" — any controller's (it keeps controlling it).
+                        filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
                     },
                     to: Selector::This,
                 },

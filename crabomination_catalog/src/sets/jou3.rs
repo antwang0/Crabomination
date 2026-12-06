@@ -183,8 +183,9 @@ pub fn armament_of_nyx() -> CardDefinition {
                     ..Default::default()
                 },
                 ConditionalEquipBonus {
+                    // "prevent all damage that would be dealt by" — noncombat too.
                     host_filter: R::Enchantment.negate(),
-                    keywords: vec![Keyword::DealsNoCombatDamage],
+                    keywords: vec![Keyword::DealsNoDamage],
                     ..Default::default()
                 },
             ],

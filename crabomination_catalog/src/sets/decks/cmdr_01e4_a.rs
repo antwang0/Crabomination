@@ -4544,7 +4544,11 @@ pub fn profound_journey() -> CardDefinition {
 pub fn angrath_minotaur_pirate() -> CardDefinition {
     use crate::card::{LoyaltyAbility, Supertype};
     let loyalty = |loyalty_cost: i32, effect: Effect| LoyaltyAbility { loyalty_cost, effect, ..Default::default() };
-    let theirs = || Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature };
+    // "that player or that planeswalker's controller" — a player target maps to itself.
+    let theirs = || Selector::ControlledBy {
+        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+        filter: R::Creature,
+    };
     CardDefinition {
         name: "Angrath, Minotaur Pirate",
         cost: cost(&[generic(4), b(), r()]),

@@ -149,7 +149,11 @@ pub fn calculating_lich() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::IsAttackingOpponentPlayer,
             }),
-            effect: Effect::LoseLife { who: Selector::Player(PlayerRef::DefendingPlayer), amount: Value::ONE },
+            // "that player" — the one the triggering creature attacks.
+            effect: Effect::LoseLife {
+                who: Selector::Player(PlayerRef::DefendingPlayerOf(Box::new(Selector::TriggerSource))),
+                amount: Value::ONE,
+            },
         }],
         ..creature(
             "Calculating Lich",

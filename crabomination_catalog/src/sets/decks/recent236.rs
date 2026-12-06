@@ -230,13 +230,21 @@ pub fn terror_of_towashi() -> CardDefinition {
             description: "Terror of Towashi: pay {3}{B} to reanimate?".into(),
             mana_cost: cost(&[generic(3), b()]),
             body: Box::new(Effect::Reflexive {
-                body: Box::new(Effect::Move {
-                    what: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::Move {
+                        what: target_filtered(R::Creature.and(R::InYourGraveyard)),
+                        to: ZoneDest::Battlefield {
+                            controller: PlayerRef::You,
+                            tapped: false,
+                        },
                     },
-                }),
+                    // "It's a Phyrexian in addition to its other types."
+                    Effect::AddCreatureTypes {
+                        what: Selector::LastMoved,
+                        creature_types: vec![CreatureType::Phyrexian],
+                        duration: crate::effect::Duration::Permanent,
+                    },
+                ])),
             }),
             else_: None,
         })],

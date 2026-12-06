@@ -133,7 +133,9 @@ pub fn asmoranomardicadaistinaculdacar() -> CardDefinition {
                 SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Food),
                 2,
             )),
-            effect: Effect::DealDamage {
+            // "Target creature deals 6 damage to itself" — it is the source.
+            effect: Effect::DealDamageFrom {
+                source: Selector::Target(0),
                 to: target_filtered(SelectionRequirement::Creature),
                 amount: Value::Const(6),
             },

@@ -290,12 +290,13 @@ pub fn theater_of_horrors() -> CardDefinition {
 /// 4 damage to that player; {1}{B}, sacrifice a creature: gain 4 life.
 pub fn titan_hunter() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        // Intervening "if" (CR 603.4): rechecked on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: step(TurnStep::End, EventScope::AnyPlayer).with_filter(Predicate::Not(Box::new(
                 Predicate::CreaturesDiedThisTurnTotalAtLeast { at_least: Value::ONE },
             ))),
             effect: Effect::DealDamage { to: Selector::Player(PlayerRef::ActivePlayer), amount: Value::Const(4) },
-        }],
+        })],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), b()]),
             sac_other_filter: Some((R::Creature, 1)),

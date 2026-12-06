@@ -76,7 +76,8 @@ fn calcite_snapper_switches_pt_on_landfall() {
     assert_eq!((cp.power, cp.toughness), (4, 1), "1/4 becomes 4/1");
 }
 
-/// Guardian Zendikon animates the enchanted land into a 2/6 Wall.
+/// Guardian Zendikon animates the enchanted land into a 2/6 white Wall — a
+/// static, not an ETB animation.
 #[test]
 fn guardian_zendikon_animates_the_land() {
     let mut g = two_player_game();
@@ -100,6 +101,11 @@ fn guardian_zendikon_animates_the_land() {
         cp.card_types().contains(&crabomination::card::CardType::Land),
         "it's still a land"
     );
+    assert!(cp.colors.contains(Color::White), "a white Wall");
+    // 2010-03-01 ruling: the Zendikon's effect ends when it leaves.
+    g.destroy_permanent(aura, false, &mut vec![]);
+    let cp = g.computed_permanent(land).unwrap();
+    assert!(!cp.card_types().contains(&crabomination::card::CardType::Creature));
 }
 
 /// Enclave Elite enters with a +1/+1 counter per multikick.

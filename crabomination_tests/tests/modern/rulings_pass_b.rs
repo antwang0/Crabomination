@@ -1535,3 +1535,125 @@ fn clarion_conqueror_locks_loyalty_abilities() {
         .perform_action(GameAction::ActivateLoyaltyAbility { card_id: walker, ability_index: 0, target: Some(Target::Player(1)), x_value: None })
         .is_err());
 }
+
+// ── ranks 15051-15850 (`modern_decks` forty-fifth) ──────────────────────────
+
+/// Titan Hunter: "if no creatures died this turn" is an intervening if (CR
+/// 603.4) — a creature dying with the trigger on the stack stops the damage.
+#[test]
+fn cr_603_4_titan_hunter_rechecks_on_resolution() {
+    let mut g = pod(2);
+    let hunter = g.add_card_to_battlefield(0, catalog::titan_hunter());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    destroy(&mut g, bear);
+    let life = g.players[0].life;
+    let body = catalog::titan_hunter().triggered_abilities[0].effect.clone();
+    run_as(&mut g, hunter, 0, &body);
+    assert_eq!(g.players[0].life, life, "a creature died: no damage");
+}
+
+/// Zhalfirin Crusader: "The next 1 damage … is dealt to any target instead" —
+/// one point of a 2-damage hit moves; the rest stays on the Crusader.
+#[test]
+fn zhalfirin_crusader_redirects_one_point() {
+    let mut g = pod(2);
+    let crusader = g.add_card_to_battlefield(0, catalog::zhalfirin_crusader());
+    let body = catalog::zhalfirin_crusader().activated_abilities[0].effect.clone();
+    run_targeted(&mut g, crusader, 0, &body, vec![Target::Player(1)]);
+    let life = g.players[1].life;
+    let src = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    run_as(&mut g, src, 1, &Effect::DealDamage { to: Selector::ExactObjects(vec![crusader]), amount: Value::Const(2) });
+    assert_eq!(g.players[1].life, life - 1);
+    assert_eq!(g.battlefield_find(crusader).map(|c| c.damage), Some(1));
+}
+
+/// Akuta, Born of Ash: "you may sacrifice a Swamp. If you do, return" — with
+/// no Swamp it stays in the graveyard.
+#[test]
+fn akuta_needs_a_swamp_to_return() {
+    let mut g = pod(2);
+    let akuta = g.add_card_to_graveyard(0, catalog::akuta_born_of_ash());
+    let body = catalog::akuta_born_of_ash().triggered_abilities[0].effect.clone();
+    run_as(&mut g, akuta, 0, &body);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == akuta));
+}
+
+/// Alpha Status: "each other creature on the battlefield that shares a
+/// creature type" — an opponent's Bear counts for my Bear.
+#[test]
+fn alpha_status_counts_every_controllers_creatures() {
+    let mut g = pod(2);
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::alpha_status());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(mine);
+    assert_eq!(g.computed_permanent(mine).unwrap().power, 4);
+}
+
+/// Angrath, Minotaur Pirate +2: "each creature that player or that
+/// planeswalker's controller controls" — aimed at a planeswalker.
+#[test]
+fn angrath_plus_two_hits_the_planeswalkers_controllers_creatures() {
+    let mut g = pod(2);
+    let angrath = g.add_card_to_battlefield(0, catalog::angrath_minotaur_pirate());
+    let walker = g.add_card_to_battlefield(1, catalog::liliana_vess());
+    let elf = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    let plus = catalog::angrath_minotaur_pirate().loyalty_abilities[0].effect.clone();
+    run_targeted(&mut g, angrath, 0, &plus, vec![Target::Permanent(walker)]);
+    assert!(g.battlefield_find(elf).is_none(), "the 1/1 Elf died");
+}
+
+/// Asmoranomardicadaistinaculdacar: "Target creature deals 6 damage to itself"
+/// — it is the source, so a lifelinker's controller gains 6.
+#[test]
+fn asmoranomardicadaistinaculdacar_makes_the_creature_the_source() {
+    let mut g = pod(2);
+    let asmo = g.add_card_to_battlefield(0, catalog::asmoranomardicadaistinaculdacar());
+    let hawk = g.add_card_to_battlefield(1, catalog::vampire_nighthawk());
+    let life = g.players[1].life;
+    let body = catalog::asmoranomardicadaistinaculdacar().activated_abilities[0].effect.clone();
+    run_targeted(&mut g, asmo, 0, &body, vec![Target::Permanent(hawk)]);
+    assert_eq!(g.players[1].life, life + 6);
+}
+
+/// Bitter Downfall: "Its controller loses 2 life" — a stolen creature's
+/// controller, not its owner.
+#[test]
+fn bitter_downfall_drains_the_controller() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let stolen = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.battlefield_find_mut(stolen).unwrap().controller = 0;
+    let (l0, l1) = (g.players[0].life, g.players[1].life);
+    run_targeted(&mut g, src, 0, &catalog::bitter_downfall().effect, vec![Target::Permanent(stolen)]);
+    assert_eq!((g.players[0].life, g.players[1].life), (l0 - 2, l1));
+}
+
+/// Cindering Cutthroat "enters with a +1/+1 counter … if an opponent lost life
+/// this turn" — a replacement (CR 614.1c): the counter is there on entry.
+#[test]
+fn cr_614_1c_cindering_cutthroat_enters_with_its_counter() {
+    let mut g = pod(2);
+    g.players[1].lost_life_this_turn = true;
+    let c = g.add_card_to_hand(0, catalog::cindering_cutthroat());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: c, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast");
+    g.perform_action(GameAction::PassPriority).ok();
+    g.perform_action(GameAction::PassPriority).ok();
+    assert_eq!(g.battlefield_find(c).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+    assert!(g.stack.is_empty(), "no ETB trigger on the stack");
+}
+
+/// Bioengineered Future: creatures enter with a +1/+1 counter per land that
+/// entered under your control this turn.
+#[test]
+fn bioengineered_future_counts_lands_that_entered() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::bioengineered_future());
+    g.players[0].lands_entered_this_turn = 2;
+    let bear = g.move_card_to_battlefield_for_test(0, catalog::grizzly_bears());
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
+}
