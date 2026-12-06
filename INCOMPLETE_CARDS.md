@@ -541,6 +541,42 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 17051-17850 (2026-12-06, `modern_decks` forty-sixth, second band)
+
+Eight read-only agents, 800 cards (~39 findings, ~1 real bug per 20). Tests in `modern::rulings_pass_b` (the 17051+
+block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Pain's Reward | caster never re-asked; bot opened at 65,535 life | turn-order rebids until all but the leader pass; bids ≤ life − 1, priced as a cost |
+| Self-Destruct | the spell dealt both hits | the creature (`DealDamageFrom`) |
+| Step Between Worlds | everyone forced to wheel | each player may (`EachPlayerMayShuffleHandAndGraveyardThenDraw`) |
+| Sisters of Stone Death | returned every exiled card | one, your pick |
+| Rowdy Snowballers | no stun counter | stun counter |
+| Recall | returned the whole graveyard | one per card discarded |
+| Ogre-Head Helm | the equipped creature's trigger sacrificed the Helm | the creature (2022 ruling) |
+| Psychic Surgery | milled (engine ignored `exile_rest` on the `who: Some` path) | exiled |
+| Satyr Firedancer | heard damage to its own controller | "to an opponent" (engine guard; the kind's only user) |
+| Recycle | drew off lands put onto the battlefield | "play a card" (CR 305.1) |
+| Scuttling Doom Engine | opponent only | opponent or planeswalker |
+| Smuggler's Buggy | bounced even when nothing was cast | "if you do" |
+| Risona | trigger-time check only | intervening if (CR 603.4) |
+| Rofellos's Gift | "up to" | mandatory |
+| Orphans of the Wheat | couldn't tap itself | ruling |
+| Plasmancer | name "Swamp" | Swamp subtype |
+| Reroute | could target a triggered ability | activated only |
+
+OPEN (filed, not built): Pavel Chekov (empty-library replacement refused; land/nonland auto pick — shared with
+Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), Oildeep Gearhulk (pick not optional; draw
+ungated), Pit Fight (second target any creature — bot pickers would need the own-side decline), Reroute's "single
+target", Pack Attack (planeswalker attacks count its controller), Orim's Prayer / Oath of Kaya (per-batch shapes),
+Ordeal cycle (sacrificed-another-way payoff), Orca / Scapegoat / Serra's Hymn (target caps 4 / 6 / 4), Start // Finish
+(sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
+pick), Rocket Launcher (needs a "controlled since your most recent turn" predicate), Priest of the Blessed Graf
+(`PlayersWithGreaterTally` counts players — same as opponents without teams). Cube-frozen: Peer Through Depths
+(`optional`), Rabid Bite (`DealDamageFrom`), Nessian Wilds Ravager (monstrosity instead of tribute), Remand (bounces an
+uncounterable spell).
+
 ## Rulings pass over pod seat ranks 16251-17050 (2026-12-06, `modern_decks` forty-sixth)
 
 Eight read-only agents, 800 cards (~47 findings, ~1 real bug per 17). Tests in `modern::rulings_pass_b` (the 16251+
