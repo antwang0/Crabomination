@@ -1071,7 +1071,8 @@ pub fn spy_network() -> CardDefinition {
 pub fn aurification() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::AnyPlayer)
+            // "Deals damage to YOU" — not any player.
+            event: EventSpec::new(EventKind::PlayerDamaged, EventScope::SourceDamagedYou)
                 .with_filter(crate::effect::Predicate::EntityMatches {
                     what: Selector::TriggerSource,
                     filter: R::Creature,

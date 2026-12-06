@@ -232,7 +232,9 @@ pub fn traitors_roar() -> CardDefinition {
                     SelectionRequirement::Creature.and(SelectionRequirement::Untapped),
                 ),
             },
-            Effect::DealDamage {
+            // "It deals damage … to its controller" — the creature is the source.
+            Effect::DealDamageFrom {
+                source: Selector::Target(0),
                 to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
                 amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },

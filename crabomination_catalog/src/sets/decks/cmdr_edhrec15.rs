@@ -2794,7 +2794,7 @@ pub fn mazzy_truesword_paladin() -> CardDefinition {
 pub fn unbridled_growth() -> CardDefinition {
     CardDefinition {
         subtypes: Subtypes { enchantment_subtypes: vec![EnchantmentSubtype::Aura], ..Default::default() },
-        effect: Effect::Attach { what: Selector::This, to: target_filtered(yours(R::Land)) },
+        effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Land) }, // enchant land (any)
         equipped_bonus: Some(EquipBonus { activated_abilities: vec![crate::sets::tap_add_any_color()], ..Default::default() }),
         activated_abilities: vec![ActivatedAbility { sac_cost: true, effect: draw(1), ..Default::default() }],
         ..permanent("Unbridled Growth", cost(&[g()]), CardType::Enchantment)

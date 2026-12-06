@@ -929,7 +929,13 @@ pub fn sunken_hope() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
-            effect: Effect::EachPlayerReturnsAMatchingPermanent { filter: R::Creature, opponents: false },
+            // "That player" (the active one) — not every seat each upkeep.
+            effect: Effect::PlayerReturnsPermanentsToHand {
+                who: PlayerRef::ActivePlayer,
+                count: Value::ONE,
+                filter: R::Creature,
+                up_to: false,
+            },
         }],
         ..enchantment("Sunken Hope", cost(&[generic(3), u(), u()]))
     }

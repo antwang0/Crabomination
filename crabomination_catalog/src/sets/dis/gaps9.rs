@@ -190,7 +190,7 @@ pub fn swerve() -> CardDefinition {
         name: "Swerve",
         cost: cost(&[u(), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ChangeSpellTarget { what: target_filtered(R::IsSpellOnStack) },
+        effect: Effect::ChangeSpellTarget { what: target_filtered(R::SpellWithSingleTarget) },
         ..Default::default()
     }
 }

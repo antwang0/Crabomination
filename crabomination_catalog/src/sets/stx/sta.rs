@@ -99,9 +99,12 @@ pub fn urzas_rage() -> CardDefinition {
         ],
         effect: Effect::If {
             cond: Predicate::SpellWasKicked,
-            then: Box::new(Effect::DealDamage {
-                to: crate::effect::shortcut::target_any(),
-                amount: Value::Const(10),
+            // "… and the damage can't be prevented."
+            then: Box::new(Effect::DamageCantBePrevented {
+                body: Box::new(Effect::DealDamage {
+                    to: crate::effect::shortcut::target_any(),
+                    amount: Value::Const(10),
+                }),
             }),
             else_: Box::new(Effect::DealDamage {
                 to: crate::effect::shortcut::target_any(),

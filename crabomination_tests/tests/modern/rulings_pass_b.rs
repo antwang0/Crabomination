@@ -1904,3 +1904,42 @@ fn pains_reward_opener_may_rebid() {
     assert_eq!((g.players[0].life, g.players[1].life), (l0 - 7, l1));
     assert_eq!(g.players[0].hand.len(), 4);
 }
+
+// ── ranks 17851-18650 (`modern_decks` forty-sixth) ──────────────────────────
+
+/// Sunken Hope: "at the beginning of each player's upkeep, that player
+/// returns a creature" — only the active player bounces.
+#[test]
+fn sunken_hope_bounces_only_the_active_players_creature() {
+    let mut g = pod(3);
+    let hope = g.add_card_to_battlefield(0, catalog::sunken_hope());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let body = catalog::sunken_hope().triggered_abilities[0].effect.clone();
+    run_as(&mut g, hope, 0, &body);
+    assert!(g.battlefield_find(mine).is_none(), "the active player's creature");
+    assert!(g.battlefield_find(theirs).is_some(), "not another seat's");
+}
+
+/// Aurification: "Whenever a creature deals damage to you" — not when your
+/// creature hits an opponent.
+#[test]
+fn aurification_hears_damage_to_you_only() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::aurification());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    run_as(&mut g, bear, 0, &Effect::DealDamage { to: Selector::Player(PlayerRef::Seat(1)), amount: Value::Const(2) });
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::Gold), 0);
+}
+
+/// Traitor's Roar: "It deals damage equal to its power to its controller" —
+/// the creature is the source (lifelink pays its controller back).
+#[test]
+fn traitors_roar_makes_the_creature_the_source() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let hawk = g.add_card_to_battlefield(1, catalog::vampire_nighthawk());
+    let life = g.players[1].life;
+    run_targeted(&mut g, src, 0, &catalog::traitors_roar().effect, vec![Target::Permanent(hawk)]);
+    assert_eq!(g.players[1].life, life, "lost 2, gained 2");
+}

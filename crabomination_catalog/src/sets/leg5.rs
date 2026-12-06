@@ -274,7 +274,8 @@ pub fn axelrod_gunnarson() -> CardDefinition {
             ),
             effect: Effect::Seq(vec![
                 gain_life(1),
-                Effect::DealDamage { to: target_any(), amount: Value::ONE },
+                // "Target player or planeswalker".
+                Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::ONE },
             ]),
         }],
         ..legend(

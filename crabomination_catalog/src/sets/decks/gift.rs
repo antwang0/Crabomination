@@ -471,7 +471,7 @@ pub fn valley_rally() -> CardDefinition {
                 opponent_food(),
                 pump,
                 Effect::GrantKeyword {
-                    what: Selector::Target(0),
+                    what: Selector::TargetFiltered { slot: 0, filter: crate::card::SelectionRequirement::Creature.and(crate::card::SelectionRequirement::ControlledByYou) },
                     keyword: Keyword::FirstStrike,
                     duration: Duration::EndOfTurn,
                 },

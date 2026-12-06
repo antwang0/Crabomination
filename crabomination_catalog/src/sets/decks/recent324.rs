@@ -963,12 +963,16 @@ pub fn summoners_egg() -> CardDefinition {
         power: 0,
         toughness: 4,
         triggered_abilities: vec![
-            crate::effect::shortcut::etb(Effect::ExileChosenFromHand {
-                from: Selector::You,
-                count: Value::ONE,
-                filter: R::Any,
-                link_to_source: true,
-                face_down: true,
+            // Imprint — "you may exile a card from your hand face down".
+            crate::effect::shortcut::etb(Effect::MayDo {
+                description: "Exile a card from your hand face down?".into(),
+                body: Box::new(Effect::ExileChosenFromHand {
+                    from: Selector::You,
+                    count: Value::ONE,
+                    filter: R::Any,
+                    link_to_source: true,
+                    face_down: true,
+                }),
             }),
             crate::effect::shortcut::on_dies(Effect::RevealImprintDeployCreature),
         ],

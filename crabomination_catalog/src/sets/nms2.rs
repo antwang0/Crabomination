@@ -179,7 +179,7 @@ pub fn animate_land() -> CardDefinition {
             what: target_filtered(R::Land),
             power: Value::Const(3),
             toughness: Value::Const(3),
-            creature_types: vec![CreatureType::Elemental],
+            creature_types: vec![], // no creature type printed
             keywords: vec![],
             duration: Duration::EndOfTurn,
         },
