@@ -56906,7 +56906,7 @@ pub fn scuttling_doom_engine() -> CardDefinition {
             SelectionRequirement::PowerAtMost(2),
         ))],
         triggered_abilities: vec![on_dies(Effect::DealDamage {
-            to: target_filtered(SelectionRequirement::OpponentPlayer),
+            to: target_filtered(SelectionRequirement::OpponentPlayer.or(SelectionRequirement::Planeswalker)),
             amount: Value::Const(6),
         })],
         ..Default::default()

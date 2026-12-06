@@ -630,10 +630,15 @@ fn great_train_heist_treasures_only_off_the_chosen_opponent() {
     assert_eq!(treasures(&g), 1, "the chosen opponent pays out");
 }
 
-/// Step Between Worlds refills both players and exiles itself.
+/// Step Between Worlds refills every player who opts in ("each player may")
+/// and exiles itself.
 #[test]
 fn step_between_worlds_refills_and_exiles_itself() {
     let mut g = main_phase();
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     for seat in 0..2 {
         for _ in 0..10 {
             g.add_card_to_library(seat, catalog::grizzly_bears());

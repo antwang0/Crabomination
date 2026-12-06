@@ -6518,18 +6518,20 @@ pub fn self_destruct() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            Effect::DealDamage {
+            // "Target creature you control deals X damage" — the creature is the source.
+            Effect::DealDamageFrom {
+                source: Selector::TargetFiltered {
+                    slot: 0,
+                    filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                },
                 to: Selector::TargetFiltered {
                     slot: 1,
                     filter: (SelectionRequirement::any_target()).and(SelectionRequirement::OtherThanTargetSlot(0)),
                 },
-                amount: Value::PowerOf(Box::new(Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou),
-                })),
+                amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },
-            Effect::DealDamage {
+            Effect::DealDamageFrom {
+                source: Selector::Target(0),
                 to: Selector::Target(0),
                 amount: Value::PowerOf(Box::new(Selector::Target(0))),
             },

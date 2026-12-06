@@ -213,15 +213,8 @@ pub fn step_between_worlds() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         plot_cost: Some(cost(&[generic(4), u(), u()])),
         exile_on_resolve: true,
-        effect: Effect::Seq(vec![
-            Effect::ShuffleHandAndGraveyardIntoLibrary {
-                who: PlayerRef::EachPlayer,
-            },
-            Effect::Draw {
-                who: Selector::Player(PlayerRef::EachPlayer),
-                amount: Value::Const(7),
-            },
-        ]),
+        // "Each player MAY shuffle …. Each player who does draws seven."
+        effect: Effect::EachPlayerMayShuffleHandAndGraveyardThenDraw { draw: 7 },
         ..Default::default()
     }
 }

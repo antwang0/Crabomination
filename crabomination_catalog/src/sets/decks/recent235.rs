@@ -237,8 +237,7 @@ pub fn orphans_of_the_wheat() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::TapAnyNumberThenPumpPerTapped {
             filter: R::Creature
                 .and(R::ControlledByYou)
-                .and(R::Untapped)
-                .and(R::OtherThanSource),
+                .and(R::Untapped), // may tap itself (ruling)
             power: 1,
             toughness: 1,
         })],

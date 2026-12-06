@@ -1132,8 +1132,8 @@ fn satyr_firedancer_forwards_spell_damage() {
     assert_eq!(g.battlefield_find(target).map(|c| c.damage), Some(3), "3 forwarded");
 }
 
-/// "That player controls" — a spell that hits its own caster forwards onto the
-/// caster's creature, not the opponent's.
+/// "Deals damage to an opponent" — a spell that hits its own caster forwards
+/// nothing (the oracle; the trigger used to hear any player).
 #[test]
 fn satyr_firedancer_forwards_to_the_damaged_players_creature() {
     let mut g = main_phase();
@@ -1153,7 +1153,7 @@ fn satyr_firedancer_forwards_to_the_damaged_players_creature() {
     })
     .expect("cast");
     drain_stack(&mut g);
-    assert_eq!(g.battlefield_find(mine).map(|c| c.damage), Some(3));
+    assert_eq!(g.battlefield_find(mine).map(|c| c.damage), Some(0));
     assert_eq!(g.battlefield_find(theirs).map(|c| c.damage), Some(0));
 }
 

@@ -17265,13 +17265,18 @@ impl GameState {
                     order.push(s);
                 }
                 let mut cursor = 0usize;
+                // A bid is life paid: offered up to life - 1, and priced as a
+                // cost (a bot opens and tops at 4, the cards it buys).
+                let cap = |g: &Self, p: usize| u32::try_from(g.players[p].life.saturating_sub(1)).unwrap_or(0);
+                let bid_kind = AmountKind::Cost { free: 4 };
+                let open_cap = cap(self, ctx.controller);
                 let Some(open) = self.ask_seat_amount(
                     &mut cursor,
                     ctx.controller,
                     "Open the bidding with how much life?".to_string(),
                     src,
-                    u32::from(u16::MAX),
-                    AmountKind::Upside,
+                    open_cap,
+                    bid_kind.clone(),
                     effect,
                 ) else {
                     return Ok(());
@@ -17279,17 +17284,21 @@ impl GameState {
                 let (mut high, mut leader) = (open, ctx.controller);
                 'bidding: loop {
                     let mut raised = false;
-                    for &p in order.iter().skip(1) {
+                    // "In turn order, each player may top the high bid" — the
+                    // opener too, once outbid (ruling: until all but the
+                    // high bidder decline).
+                    for &p in order.iter() {
                         if p == leader {
                             continue;
                         }
+                        let p_cap = cap(self, p);
                         let Some(bid) = self.ask_seat_amount(
                             &mut cursor,
                             p,
                             format!("Top the bid of {high} life? (0 to pass)"),
                             src,
-                            u32::from(u16::MAX),
-                            AmountKind::Upside,
+                            p_cap,
+                            bid_kind.clone(),
                             effect,
                         ) else {
                             return Ok(());
@@ -17612,7 +17621,7 @@ impl GameState {
             Effect::LookTopKeepOneRestToGraveyard {
                 who: Some(who),
                 count,
-                exile_rest: _,
+                exile_rest,
                 rest_bottom_random: _,
             } => {
                 // Dimir Charm mode 3. Auto-pick: keep the lowest-MV card on
@@ -17639,6 +17648,12 @@ impl GameState {
                 self.players[seat].library.insert(0, kept);
                 for card in top {
                     let cid = card.id;
+                    // Psychic Surgery: "you may exile one of those cards".
+                    if *exile_rest {
+                        self.exile.push(card);
+                        self.note_exiled_from_library(seat, cid, events);
+                        continue;
+                    }
                     if !self.route_to_graveyard(card, events) {
                         self.note_milled(seat, cid);
                         events.push(GameEvent::CardMilled { player: seat, card_id: cid });

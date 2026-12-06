@@ -2498,6 +2498,11 @@ impl GameState {
             return;
         }
         let Some(seat) = self.resolving_spell_caster else { return };
+        // "Deals damage to an opponent" (Satyr Firedancer, the kind's only
+        // user) — Earthquake hitting its caster is not a trigger.
+        if victim == seat {
+            return;
+        }
         if let (Some(src), Some((res_id, _, _, _))) = (source, &self.scratch.resolving_source)
             && src != *res_id
         {
