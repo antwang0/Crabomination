@@ -1470,6 +1470,7 @@ fn cr_702_156a_ravenous_reads_x_not_counters() {
     let mut g = pod(2);
     let guard = g.add_card_to_battlefield(0, catalog::tyrant_guard());
     let etb = catalog::tyrant_guard().triggered_abilities[0].effect.clone();
+    g.add_card_to_library(0, catalog::forest());
     let hand = g.players[0].hand.len();
     let mut ctx = EffectContext::for_ability(guard, 0, None);
     ctx.x_value = 5;
