@@ -708,7 +708,7 @@ Rank 12651 is Power Pack (`scripts/seat_rank.py 12651 13450`). Pick 13451+ next.
 Eight read-only agents, 100 cards each (brief = the thirty-second's text block + the forty-first..forty-third
 classes + the do-not-report list, in a scratch `brief.md`). ~38 findings, ~1 per 21. Card table: INCOMPLETE_CARDS
 "ranks 12651-13450"; tests `modern::rulings_pass_b` (the 12651+ block).
-- ✅ **Class: "Counter target activated ability" countered triggers** (Bind, Squelch, Azorius Guildmage, Interdict,
+- ✅ **Class: "Counter target activated ability" countered triggers** (Bind, Squelch, Azorius Guildmage,
   Rust, Ouphe Vandals). Census: `CounterAbility` users whose oracle "Counter target …" sentence says "activated"
   without "triggered" and whose filter lacks `HasTriggeredAbilityOnStack`; fix spelling is
   `.and(R::HasTriggeredAbilityOnStack.negate())` (no new variant — `cmdr_oct16_e` / `cmdr_016x_p` already used it).

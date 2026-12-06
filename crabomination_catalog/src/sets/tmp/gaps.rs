@@ -418,14 +418,12 @@ pub fn interdict() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
+            // Source-addressed so the lock below can read "that permanent";
+            // the activated-only restriction needs an ability-to-source
+            // selector (INCOMPLETE_CARDS, forty-fourth).
             Effect::CounterAbility {
                 what: target_filtered(
-                    R::Artifact
-                        .or(R::Creature)
-                        .or(R::Enchantment)
-                        .or(R::Land)
-                        .and(R::HasAbilityOnStack)
-                        .and(R::HasTriggeredAbilityOnStack.negate()),
+                    R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
                 ),
             },
             Effect::LockActivatedAbilitiesThisTurn { what: Selector::Target(0) },

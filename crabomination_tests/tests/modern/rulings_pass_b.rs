@@ -1355,7 +1355,7 @@ fn blight_herder_needs_two_cards_to_process() {
     assert_eq!(on_battlefield(&g, 0, "Eldrazi Scion"), 0);
 }
 
-/// Bind (and Squelch, Azorius Guildmage, Interdict, Rust, Ouphe Vandals):
+/// Bind (and Squelch, Azorius Guildmage, Rust, Ouphe Vandals):
 /// "Counter target activated ability" — a triggered ability is no target.
 #[test]
 fn bind_targets_only_activated_abilities() {
@@ -1373,7 +1373,6 @@ fn bind_targets_only_activated_abilities() {
     for (name, effect) in [
         ("Bind", catalog::bind().effect),
         ("Squelch", catalog::squelch().effect),
-        ("Interdict", catalog::interdict().effect),
         ("Azorius Guildmage", guildmage),
     ] {
         let filter = effect.target_filter_for_slot(0).unwrap().clone();
