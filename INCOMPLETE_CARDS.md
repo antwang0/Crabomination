@@ -541,6 +541,55 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 16251-17050 (2026-12-06, `modern_decks` forty-sixth)
+
+Eight read-only agents, 800 cards (~47 findings, ~1 real bug per 17). Tests in `modern::rulings_pass_b` (the 16251+
+block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Frantic Salvage | every artifact in the graveyard, in zone order | any number, your order (`PutAnyNumberFromGraveyardOnTop`) |
+| Greenbelt Rampager | gave {E}{E} then paid it — never bounced | pay or bounce + {E} |
+| Gomazoa | no shuffle | owners shuffle |
+| Kylox | sacrificed every other creature | any number (`SacrificeAnyNumber`) |
+| Lazav, Familiar Stranger | permanent copy | until end of turn (`BecomeCopyOfFor`) |
+| Living Conundrum | no draw skip (deck-out loses) | skips the empty-library draw (CR 121.2a) |
+| Kiku, Night's Flower; Kiku's Shadow | the spell/ability was the source | the creature (`DealDamageFrom`) |
+| Narset, Jeskai Waymaster | an empty hand never drew | draws (2025 ruling) |
+| Nantuko Cultivator | discarded N cards of any kind | any number of land cards |
+| Mirror of Life Trapping | four cast-zone flags (no command zone) | `EnteredByCast` |
+| Infernal Sovereign + census: Shanid, Urianger Augurelt, Cemetery Protector, Pangosaur, Hidden Herd, Hidden Stag | `LandPlayed` heard lands put onto the battlefield | "plays a land" (`land_was_played`, CR 305.1) |
+| Daring Thief | `ExchangeControlChoosing` with an opponent filter — did nothing | two targets sharing a card type |
+| Cultural Exchange | did nothing (same) | 🟡 one-for-one swap with a target opponent creature |
+| Fog Patch | any combat step after blockers | declare blockers step only |
+| Fortitude | regeneration granted to the host (its controller paid) | the Aura's own ability |
+| Frodo, Determined Hero | attach mandatory | "you may" |
+| Hoarding Recluse | could tuck itself | "other" |
+| Hokori, Dust Drinker | first tapped land in zone order | that player's pick |
+| Lightning Reflexes | sorcery speed | flash + cleanup sacrifice off sorcery timing |
+| Krond, Ian the Reckless, Impending Disaster | trigger-time check only | intervening if (CR 603.4) |
+| Jeskai Charm | could target yourself | opponent or planeswalker |
+| Izzet Guildmage | both abilities copied either type | {U} instant, {R} sorcery |
+| Mistmoon Griffin | stayed in the graveyard | exiles itself first |
+| Mordenkainen's Polymorph | kept its creature types | Dragon only |
+| Mentor's Guidance | copied any target spell | copies itself |
+| Militia Bugler | mandatory pick | "may" |
+| Green Sun's Twilight (X < 5) | two creatures or two lands | one of each at most (`one_each`) |
+| Great Whale | your lands only | any lands (ruling) |
+| Go-Shintai of Life's Origin | a token copy didn't hear itself | ruling |
+| Iizuka the Ruthless | couldn't sacrifice itself | it's a Samurai |
+| Hungry for More | token moved, not sacrificed | sacrifice |
+
+OPEN (filed, not built): Mimeoplasm, Revered One (entering exile + copy pick auto); Monstrous Emergence (auto pick,
+power frozen at cast); Meticulous Excavation (unearth clause); Mercadia's Downfall (one defending player for every
+attacker); Johan (untapped check at declare); Immobilizer Eldrazi (needs a declare-time temporary rule); Invocation of
+Saint Traft (trigger on the Aura, not the host); Frantic Scapegoat (any creature, not the batch); Mogis's Marauder
+(`max_targets: 5` cap); Green Sun's Twilight X ≥ 5 (no one-each, no hand option); Gruul Charm (fixed set at resolution —
+`GrantKeywordToMatchingThisTurn` reads printed keywords, so a granted flyer would be caught); Foreboding Steamboat,
+Ludevic, Grave Sifter (auto picks — sane heuristics, not the controller's choice). Cube-frozen: Kruin Outlaw
+("Other Werewolves"), Groundswell (lands played vs entered), Burgeoning, The Endstone (`LandPlayed` without
+`land_was_played`).
+
 ## Rulings pass over pod seat ranks 15851-16250 (2026-12-06, `modern_decks` forty-fifth, second band)
 
 Four read-only agents, 400 cards (~1 real bug per 22). Fixed:
