@@ -1305,7 +1305,12 @@ pub fn warbeast_of_gorgoroth() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::PowerAtLeast(4) }),
+                // "this creature or another … with power 4 or greater" — the
+                // power clause binds only "another".
+                .with_filter(Predicate::EntityMatches {
+                    what: Selector::TriggerSource,
+                    filter: R::IsSource.or(R::PowerAtLeast(4)),
+                }),
             effect: Effect::Amass { who: PlayerRef::You, count: Value::Const(2), extra_type: Some(CreatureType::Orc) },
         }],
         ..Default::default()

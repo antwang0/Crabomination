@@ -368,8 +368,10 @@ pub fn join_the_ranks() -> CardDefinition {
 
 // ── Zendikon auras ──────────────────────────────────────────────────────────
 
-/// The Zendikon cycle: an Aura that animates the enchanted land and returns it
-/// to hand when it dies.
+/// The Zendikon cycle: "Enchanted land is a P/T [color] [type] creature …. It's
+/// still a land." A static of the Aura (layers 4/5/6/7b), so it ends when the
+/// Zendikon leaves (2010-03-01 ruling); the color is the Aura's own. When the
+/// land dies, its card returns to hand.
 pub(crate) fn zendikon(
     name: &'static str,
     c: crate::mana::ManaCost,
@@ -378,6 +380,7 @@ pub(crate) fn zendikon(
     keywords: Vec<Keyword>,
 ) -> CardDefinition {
     use crate::card::{EventKind, EventScope, EventSpec, TriggeredAbility};
+    let colors = c.colors();
     CardDefinition {
         name,
         cost: c,
@@ -387,23 +390,21 @@ pub(crate) fn zendikon(
             ..Default::default()
         },
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Land) },
-        triggered_abilities: vec![
-            etb(Effect::BecomeCreature {
-                what: Selector::AttachedTo(Box::new(Selector::This)),
-                power: Value::Const(p),
-                toughness: Value::Const(t),
-                creature_types: types,
-                keywords,
-                duration: Duration::Permanent,
-            }),
-            TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
-                effect: Effect::Move {
-                    what: Selector::TriggerSource,
-                    to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
-                },
+        equipped_bonus: Some(EquipBonus {
+            set_base_pt: Some((p, t)),
+            add_card_types: vec![CardType::Creature],
+            add_creature_types: types,
+            set_colors: Some(colors),
+            keywords,
+            ..Default::default()
+        }),
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::CreatureDied, EventScope::EnchantedBySource),
+            effect: Effect::Move {
+                what: Selector::TriggerSource,
+                to: crate::effect::ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
             },
-        ],
+        }],
         ..Default::default()
     }
 }

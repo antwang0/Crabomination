@@ -756,11 +756,21 @@ pub fn beamsaw_prospector() -> CardDefinition {
 }
 
 /// Bioengineered Future — {1}{G}{G} Enchantment. ETB: create a Lander token.
+/// Each creature you control enters with an additional +1/+1 counter for each
+/// land that entered under your control this turn.
 pub fn bioengineered_future() -> CardDefinition {
     CardDefinition {
         name: "Bioengineered Future",
         cost: cost(&[generic(1), g(), g()]),
         card_types: vec![CardType::Enchantment],
+        static_abilities: vec![crate::card::StaticAbility {
+            description: "Each creature you control enters with an additional +1/+1 counter on it for each land that entered the battlefield under your control this turn.",
+            effect: crate::effect::StaticEffect::MatchingEntersWithCountersPer {
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                kind: crate::card::CounterType::PlusOnePlusOne,
+                value: Value::LandsEnteredThisTurn(PlayerRef::You),
+            },
+        }],
         triggered_abilities: vec![etb(Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::Const(1),

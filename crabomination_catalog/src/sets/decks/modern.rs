@@ -16118,7 +16118,7 @@ pub fn tolarian_drake() -> CardDefinition {
 }
 
 /// Changeling Hero — {4}{W} 4/4 Shapeshifter. Changeling.
-/// Champion a creature (CR 702.77) — exiles another creature you control
+/// Champion a creature (CR 702.72) — exiles another creature you control
 /// linked to the Hero (returns when it leaves), or sacrifices the Hero.
 pub fn changeling_hero() -> CardDefinition {
     CardDefinition {
@@ -16177,10 +16177,8 @@ pub fn game_trail_changeling() -> CardDefinition {
 }
 
 /// Changeling Titan — {4}{G} 7/7 Shapeshifter. Changeling, Trample.
-/// Champion a creature (CR 702.77 — see `changeling_hero`).
+/// Champion a creature (CR 702.72 — see `changeling_hero`).
 pub fn changeling_titan() -> CardDefinition {
-    use crate::card::ExileReturnZone;
-    use crate::effect::shortcut::target_filtered;
     CardDefinition {
         name: "Changeling Titan",
         cost: cost(&[generic(4), g()]),
@@ -16192,15 +16190,11 @@ pub fn changeling_titan() -> CardDefinition {
         power: 7,
         toughness: 7,
         keywords: vec![Keyword::Changeling],
+        // Champion a creature (CR 702.72a): sacrifice it unless you exile one.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ExileUntilSourceLeaves {
-                what: target_filtered(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::OtherThanSource),
-                ),
-                return_to: ExileReturnZone::Battlefield,
+            effect: Effect::Champion {
+                filter: SelectionRequirement::Creature,
             },
         }],
         ..Default::default()
@@ -16208,10 +16202,8 @@ pub fn changeling_titan() -> CardDefinition {
 }
 
 /// Changeling Berserker — {3}{R} 5/3 Shapeshifter. Changeling, Haste.
-/// Champion a creature (CR 702.77 — see `changeling_hero`).
+/// Champion a creature (CR 702.72 — see `changeling_hero`).
 pub fn changeling_berserker() -> CardDefinition {
-    use crate::card::ExileReturnZone;
-    use crate::effect::shortcut::target_filtered;
     CardDefinition {
         name: "Changeling Berserker",
         cost: cost(&[generic(3), r()]),
@@ -16223,15 +16215,11 @@ pub fn changeling_berserker() -> CardDefinition {
         power: 5,
         toughness: 3,
         keywords: vec![Keyword::Changeling, Keyword::Haste],
+        // Champion a creature (CR 702.72a): sacrifice it unless you exile one.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::ExileUntilSourceLeaves {
-                what: target_filtered(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::OtherThanSource),
-                ),
-                return_to: ExileReturnZone::Battlefield,
+            effect: Effect::Champion {
+                filter: SelectionRequirement::Creature,
             },
         }],
         ..Default::default()
@@ -34670,7 +34658,8 @@ pub fn cindering_cutthroat() -> CardDefinition {
         },
         power: 3,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::If {
+        // "enters with a +1/+1 counter … if" — a replacement (CR 614.1c).
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::PlayerLostLifeThisTurn {
                 who: PlayerRef::EachOpponent,
             },
@@ -34680,7 +34669,7 @@ pub fn cindering_cutthroat() -> CardDefinition {
                 amount: Value::Const(1),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), hybrid(Color::Black, Color::Red)]),
             effect: Effect::GrantKeyword {
@@ -55569,7 +55558,7 @@ pub fn not_dead_after_all() -> CardDefinition {
     let wicked_role = TokenDefinition {
         name: "Wicked".into(),
         card_types: vec![CardType::Enchantment],
-        colors: vec![Color::Black],
+        // Roles are colorless (CR 111.10q).
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura, EnchantmentSubtype::Role],
             ..Default::default()
@@ -65006,8 +64995,9 @@ pub fn quartzwood_crasher() -> CardDefinition {
                             ..Default::default()
                         },
                         keywords: vec![Keyword::Trample],
+                        dynamic_pt: Some((Value::TriggerEventAmount, Value::TriggerEventAmount)),
                         ..Default::default()
-                    }.entering_with(CounterType::PlusOnePlusOne, Value::TriggerEventAmount)),
+                    }),
                 },
             ]),
         }],

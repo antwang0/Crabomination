@@ -115,7 +115,8 @@ fn upkeep_may_grow(color_name: &'static str, color: Color) -> TriggeredAbility {
         "green" => "Put a +1/+1 counter on Bloodhall Ooze (control a green permanent)?".to_string(),
         _ => "Put a +1/+1 counter on Bloodhall Ooze (control a black permanent)?".to_string(),
     };
-    TriggeredAbility {
+    // Intervening "if" (CR 603.4): rechecked on resolution.
+    crate::effect::shortcut::recheck_filter(TriggeredAbility {
         event: EventSpec::new(
             EventKind::StepBegins(TurnStep::Upkeep),
             EventScope::ActivePlayer,
@@ -129,7 +130,7 @@ fn upkeep_may_grow(color_name: &'static str, color: Color) -> TriggeredAbility {
                 amount: Value::Const(1),
             }),
         },
-    }
+    })
 }
 
 /// Sylvan Might — {1}{G} Instant. Target creature gets +2/+2 and gains trample

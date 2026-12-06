@@ -21,9 +21,9 @@ fn hand() -> Value {
     Value::HandSizeOf(PlayerRef::You)
 }
 
-/// "You have more cards in hand than each opponent."
+/// "You have more cards in hand than each opponent" — strictly; a tie fails.
 fn hand_advantage() -> Predicate {
-    Predicate::Not(Box::new(Predicate::AnOpponentHasMoreCardsInHand))
+    Predicate::Not(Box::new(Predicate::AnOpponentHasAtLeastAsManyCardsInHand))
 }
 
 /// Sweep (CR 207.2c ability word) — return any number of `ty` you control to
@@ -1432,9 +1432,14 @@ pub fn akuta_born_of_ash() -> CardDefinition {
                         count: Value::ONE,
                         filter: R::HasLandType(LandType::Swamp),
                     },
-                    Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    // "If you do" — no Swamp, no return.
+                    Effect::If {
+                        cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                        then: Box::new(Effect::Move {
+                            what: Selector::This,
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
             },

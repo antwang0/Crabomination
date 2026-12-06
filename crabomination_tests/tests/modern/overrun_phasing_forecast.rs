@@ -1197,7 +1197,7 @@ fn changeling_titan_champions_a_creature() {
     for _c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] { g.players[0].mana_pool.add(_c, 20); }
     g.players[0].mana_pool.add_colorless(20);
     g.perform_action(GameAction::CastSpell {
-        card_id: titan, target: Some(Target::Permanent(bear)),
+        card_id: titan, target: None,
         additional_targets: vec![], mode: None, x_value: None,
     }).expect("Changeling Titan castable");
     drain_stack(&mut g);
@@ -1206,16 +1206,33 @@ fn changeling_titan_champions_a_creature() {
     assert!(t.has_keyword(&crabomination::card::Keyword::Changeling), "Titan is every type");
 }
 
+/// CR 702.72a: champion is "sacrifice it unless you exile another" — with no
+/// other creature, Changeling Titan goes to the graveyard (it once targeted
+/// and simply stayed).
+#[test]
+fn cr_702_72a_changeling_titan_is_sacrificed_with_nothing_to_champion() {
+    let mut g = two_player_game();
+    let titan = g.add_card_to_hand(0, catalog::changeling_titan());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    g.perform_action(GameAction::CastSpell {
+        card_id: titan, target: None,
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast");
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == titan));
+}
+
 /// Changeling Berserker enters with Haste (and champions a creature).
 #[test]
 fn changeling_berserker_has_haste() {
     let mut g = two_player_game();
-    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let zerk = g.add_card_to_hand(0, catalog::changeling_berserker());
     for _c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] { g.players[0].mana_pool.add(_c, 20); }
     g.players[0].mana_pool.add_colorless(20);
     g.perform_action(GameAction::CastSpell {
-        card_id: zerk, target: Some(Target::Permanent(bear)),
+        card_id: zerk, target: None,
         additional_targets: vec![], mode: None, x_value: None,
     }).expect("Changeling Berserker castable");
     drain_stack(&mut g);

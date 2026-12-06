@@ -618,7 +618,8 @@ fn radiate_forks_onto_every_other_target() {
     assert!(g.battlefield_find(a).is_none() && g.battlefield_find(b).is_none(), "both burned");
 }
 
-/// Cleansing Meditation rebuilds your own enchantments past Threshold.
+/// Cleansing Meditation rebuilds your own enchantments past Threshold — only
+/// "cards in your graveyard destroyed this way".
 #[test]
 fn cleansing_meditation_rebuilds_at_threshold() {
     let mut g = main_phase();
@@ -628,7 +629,7 @@ fn cleansing_meditation_rebuilds_at_threshold() {
     let spell = g.add_card_to_hand(0, catalog::cleansing_meditation());
     cast(&mut g, 0, spell, None);
     assert!(g.battlefield_find(mine).is_some(), "yours came back");
-    assert!(g.battlefield_find(theirs).is_some(), "so did theirs — both were destroyed this way");
+    assert!(g.battlefield_find(theirs).is_none(), "theirs went to its owner's graveyard and stays");
 }
 
 /// Acorn Harvest's flashback charges 3 life on top of {1}{G}.

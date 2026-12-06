@@ -1176,7 +1176,11 @@ mod recent68 {
                 n: crabomination::card::Value::Const(1),
             };
             assert_eq!(ab.event.filter.as_ref(), Some(&want), "gated on controlling that color");
-            assert!(matches!(ab.effect, Effect::MayDo { .. }), "may add a +1/+1 counter");
+            // Intervening if (CR 603.4): the gate is rechecked around the may.
+            assert!(
+                matches!(&ab.effect, Effect::If { cond, then, .. } if cond == &want && matches!(**then, Effect::MayDo { .. })),
+                "may add a +1/+1 counter, rechecked on resolution"
+            );
         }
     }
 

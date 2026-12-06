@@ -7225,22 +7225,10 @@ pub fn noxious_assault() -> CardDefinition {
     }
 }
 
-/// Contagious Vorrac — {2}{G} 3/3. ETB: dig 4 for a land to hand; finding
-/// none, proliferate. (Taking a found land is assumed.)
+/// Contagious Vorrac — {2}{G} 3/3. ETB: look at the top four; you may reveal a
+/// land and put it in hand; the rest bottom in a random order. If you didn't
+/// put a card into your hand this way, proliferate.
 pub fn contagious_vorrac() -> CardDefinition {
-    let dig = |extra: Option<Effect>| {
-        let look = Effect::LookPickToHand(Box::new(LookPick {
-            rest_bottom_random: true,
-            who: PlayerRef::You,
-            count: Value::Const(4),
-            pick_filter: Some(SelectionRequirement::Land),
-    ..Default::default()
-}));
-        match extra {
-            Some(e) => Effect::Seq(vec![look, e]),
-            None => look,
-        }
-    };
     CardDefinition {
         name: "Contagious Vorrac",
         cost: cost(&[generic(2), g()]),
@@ -7255,20 +7243,15 @@ pub fn contagious_vorrac() -> CardDefinition {
         },
         power: 3,
         toughness: 3,
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::ValueAtLeast(
-                Value::CountMatching {
-                    sel: Box::new(Selector::TopOfLibrary {
-                        who: PlayerRef::You,
-                        count: Value::Const(4),
-                    }),
-                    filter: SelectionRequirement::Land,
-                },
-                Value::ONE,
-            ),
-            then: Box::new(dig(None)),
-            else_: Box::new(dig(Some(Effect::Proliferate))),
-        })],
+        triggered_abilities: vec![etb(Effect::LookPickToHand(Box::new(LookPick {
+            rest_bottom_random: true,
+            who: PlayerRef::You,
+            count: Value::Const(4),
+            pick_filter: Some(SelectionRequirement::Land),
+            optional: true,
+            then_if_not_picked: Some(Box::new(Effect::Proliferate)),
+            ..Default::default()
+        })))],
         ..Default::default()
     }
 }

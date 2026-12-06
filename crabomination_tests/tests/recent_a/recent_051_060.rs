@@ -344,7 +344,7 @@ mod recent52 {
         let zimone = g.add_card_to_battlefield(0, catalog::zimone_all_questioning());
         // Control exactly 5 lands (prime) and pretend one entered this turn.
         for _ in 0..5 { g.add_card_to_battlefield(0, catalog::forest()); }
-        g.players[0].lands_played_this_turn = 1;
+        g.players[0].lands_entered_this_turn = 1; // any entry counts, not only a play
         g.active_player_idx = 0;
         g.fire_step_triggers(TurnStep::End);
         drain_stack(&mut g);
@@ -359,7 +359,7 @@ mod recent52 {
         let mut g = two_player_game();
         g.add_card_to_battlefield(0, catalog::zimone_all_questioning());
         for _ in 0..4 { g.add_card_to_battlefield(0, catalog::forest()); } // 4 = not prime
-        g.players[0].lands_played_this_turn = 1;
+        g.players[0].lands_entered_this_turn = 1;
         g.active_player_idx = 0;
         g.fire_step_triggers(TurnStep::End);
         drain_stack(&mut g);

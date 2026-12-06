@@ -2422,6 +2422,17 @@ mod recent146 {
         assert_eq!(creatures_in_hand, 2, "both creatures returned to hand");
     }
 
+    /// CR 111.10k: a Role token is colorless (the shared helper once minted a
+    /// red Monster, a black Wicked, …).
+    #[test]
+    fn cr_111_10k_monster_role_is_colorless() {
+        let mut g = two_player_game();
+        g.move_card_to_battlefield_for_test(0, catalog::faunsbane_troll());
+        drain_stack(&mut g);
+        let role = g.battlefield.iter().find(|c| c.definition.name == "Monster").expect("Role").id;
+        assert!(g.computed_permanent(role).unwrap().colors.is_empty());
+    }
+
     /// Faunsbane Troll saccs its Monster Role to fight; the fought creature is
     /// exiled instead of dying.
     #[test]

@@ -391,7 +391,8 @@ pub fn zimone_all_questioning() -> CardDefinition {
                 EventScope::ActivePlayer,
             )
             .with_filter(Predicate::All(vec![
-                Predicate::ValueAtLeast(Value::LandsPlayedThisTurn(PlayerRef::You), Value::ONE),
+                // "a land entered … under your control" — any entry, not only a play.
+                Predicate::LandsEnteredThisTurnAtLeast { who: PlayerRef::You, at_least: 1 },
                 Predicate::ValueIsPrime(lands_you_control()),
             ])),
             effect: Effect::Seq(vec![

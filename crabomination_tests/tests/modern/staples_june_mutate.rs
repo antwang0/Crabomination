@@ -3539,7 +3539,9 @@ fn quartzwood_crasher_makes_token_on_combat_damage() {
     drain_stack(&mut g);
     let token = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Dinosaur Beast");
     let token = token.expect("a Dinosaur Beast token was created");
-    assert_eq!(token.counter_count(CounterType::PlusOnePlusOne), 6, "X = 6 combat damage");
+    // An X/X token (CR 111.4), not a 0/0 with counters.
+    assert_eq!(token.counter_count(CounterType::PlusOnePlusOne), 0);
+    assert_eq!(g.computed_permanent(token.id).map(|c| c.power), Some(6), "X = 6 combat damage");
 }
 
 /// "Whenever one or more creatures you control with trample deal combat
@@ -3547,7 +3549,6 @@ fn quartzwood_crasher_makes_token_on_combat_damage() {
 /// audit column, 2026-09-07). A Siege Wurm connecting alone makes the token.
 #[test]
 fn quartzwood_crasher_makes_token_off_another_trampler() {
-    use crabomination::card::CounterType;
     let mut g = two_player_game();
     g.add_card_to_battlefield(0, catalog::quartzwood_crasher());
     let rhino = g.add_card_to_battlefield(0, catalog::siege_wurm()); // 5/5 trample
@@ -3565,7 +3566,7 @@ fn quartzwood_crasher_makes_token_off_another_trampler() {
     drain_stack(&mut g);
     let token = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Dinosaur Beast")
         .expect("a Dinosaur Beast off the Wurm's damage");
-    assert_eq!(token.counter_count(CounterType::PlusOnePlusOne), 5, "X = the Wurm's 5");
+    assert_eq!(g.computed_permanent(token.id).map(|c| c.power), Some(5), "X = the Wurm's 5");
 }
 
 /// CR 603.10: a stolen creature dying fires the *thief's* "a creature you

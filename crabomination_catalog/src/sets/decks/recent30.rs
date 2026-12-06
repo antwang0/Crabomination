@@ -121,11 +121,19 @@ pub fn carrion_cruiser() -> CardDefinition {
                 who: Selector::You,
                 amount: Value::Const(2),
             },
-            Effect::ReturnGraveyardCardsToHand {
-                filter: SelectionRequirement::Creature.or(
-                    SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Vehicle),
-                ),
-                max: Value::ONE,
+            // "Then return a creature or Vehicle card" — mandatory, your pick.
+            Effect::MoveChosen {
+                from: Selector::CardsInZone {
+                    who: PlayerRef::You,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: SelectionRequirement::Creature.or(
+                        SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Vehicle),
+                    ),
+                },
+                filter: None,
+                count: Value::ONE,
+                up_to: false,
+                to: ZoneDest::Hand(PlayerRef::You),
             },
         ]))],
         ..Default::default()

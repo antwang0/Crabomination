@@ -1654,6 +1654,7 @@ pub fn adventurous_impulse() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Const(3),
             pick_filter: Some(SelectionRequirement::Creature.or(SelectionRequirement::Land)),
+    optional: true, // "You may reveal"
     ..Default::default()
 })),
         ..Default::default()

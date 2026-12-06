@@ -1,6 +1,6 @@
 //! Wilds of Eldraine (WOE) Role Aura tokens (CR 113 / 208). Shared by every
 //! `recent12x`/`recent13x` WOE wave so the six printed Roles have one
-//! authoritative definition each. A creature holds at most one Role you own;
+//! authoritative definition each. A creature holds at most one Role per controller;
 //! the engine drops the older duplicate as a state-based action.
 
 use crate::card::{
@@ -8,13 +8,13 @@ use crate::card::{
     Keyword, Predicate, Selector, Subtypes, TokenDefinition, TriggeredAbility, Value, WardCost,
 };
 use crate::effect::{Effect, PlayerRef};
-use crate::mana::{Color, cost, generic};
+use crate::mana::{cost, generic};
 
-fn role_aura(name: &'static str, color: Color, bonus: EquipBonus) -> TokenDefinition {
+/// Every Role is colorless (CR 111.10j-r).
+fn role_aura(name: &'static str, bonus: EquipBonus) -> TokenDefinition {
     TokenDefinition {
         name: name.into(),
         card_types: vec![CardType::Enchantment],
-        colors: vec![color],
         subtypes: Subtypes {
             enchantment_subtypes: vec![EnchantmentSubtype::Aura, EnchantmentSubtype::Role],
             ..Default::default()
@@ -28,7 +28,6 @@ fn role_aura(name: &'static str, color: Color, bonus: EquipBonus) -> TokenDefini
 pub(crate) fn cursed_role() -> TokenDefinition {
     role_aura(
         "Cursed",
-        Color::Black,
         EquipBonus {
             set_base_pt: Some((1, 1)),
             ..Default::default()
@@ -40,7 +39,6 @@ pub(crate) fn cursed_role() -> TokenDefinition {
 pub(crate) fn monster_role() -> TokenDefinition {
     role_aura(
         "Monster",
-        Color::Red,
         EquipBonus {
             power: 1,
             toughness: 1,
@@ -54,7 +52,6 @@ pub(crate) fn monster_role() -> TokenDefinition {
 pub(crate) fn royal_role() -> TokenDefinition {
     role_aura(
         "Royal",
-        Color::White,
         EquipBonus {
             power: 1,
             toughness: 1,
@@ -69,7 +66,6 @@ pub(crate) fn royal_role() -> TokenDefinition {
 pub(crate) fn sorcerer_role() -> TokenDefinition {
     role_aura(
         "Sorcerer",
-        Color::White,
         EquipBonus {
             power: 1,
             toughness: 1,
@@ -90,7 +86,6 @@ pub(crate) fn sorcerer_role() -> TokenDefinition {
 pub(crate) fn young_hero_role() -> TokenDefinition {
     role_aura(
         "Young Hero",
-        Color::White,
         EquipBonus {
             triggered_abilities: vec![TriggeredAbility {
                 // CR 603.4 intervening-if — the +1/+1 only lands while the
@@ -118,7 +113,6 @@ pub(crate) fn young_hero_role() -> TokenDefinition {
 pub(crate) fn wicked_role() -> TokenDefinition {
     let mut t = role_aura(
         "Wicked",
-        Color::Black,
         EquipBonus {
             power: 1,
             toughness: 1,
@@ -140,7 +134,6 @@ pub(crate) fn wicked_role() -> TokenDefinition {
 pub(crate) fn virtuous_role() -> TokenDefinition {
     role_aura(
         "Virtuous",
-        Color::White,
         EquipBonus {
             scale: Some(crate::card::EquipScale {
                 filter: crate::card::SelectionRequirement::Enchantment,

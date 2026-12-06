@@ -2878,21 +2878,23 @@ pub fn brazen_blademaster() -> CardDefinition {
         },
         power: 2,
         toughness: 3,
-        triggered_abilities: vec![on_attack(Effect::If {
-            cond: Predicate::SelectorCountAtLeast {
-                sel: Selector::EachPermanent(
-                    SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou),
-                ),
-                n: Value::Const(2),
-            },
-            then: Box::new(Effect::PumpPT {
+        // "attacks while you control two or more artifacts" — read as it
+        // attacks only, not rechecked (2023-11-10 ruling).
+        triggered_abilities: vec![{
+            let mut t = on_attack(Effect::PumpPT {
                 what: Selector::This,
                 power: Value::Const(2),
                 toughness: Value::Const(1),
                 duration: Duration::EndOfTurn,
-            }),
-            else_: Box::new(Effect::Noop),
-        })],
+            });
+            t.event = t.event.with_filter(Predicate::SelectorCountAtLeast {
+                sel: Selector::EachPermanent(
+                    SelectionRequirement::Artifact.and(SelectionRequirement::ControlledByYou),
+                ),
+                n: Value::Const(2),
+            });
+            t
+        }],
         ..Default::default()
     }
 }
@@ -4577,6 +4579,17 @@ pub fn akawalli_the_seething_tower() -> CardDefinition {
                 power: 2,
                 toughness: 2,
                 keywords: vec![Keyword::Trample],
+            },
+        }, StaticAbility {
+            description: "Descend 8 — an additional +2/+2 and can't be blocked by more than one creature.",
+            effect: StaticEffect::PumpSelfIf {
+                condition: Predicate::DescendActive {
+                    who: PlayerRef::You,
+                    count: 8,
+                },
+                power: 2,
+                toughness: 2,
+                keywords: vec![Keyword::CantBeBlockedByMoreThanOne],
             },
         }],
         ..Default::default()

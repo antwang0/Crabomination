@@ -962,6 +962,8 @@ fn cr_603_2c_quartzwood_crasher_makes_one_token_for_the_trample_total() {
         g.battlefield.iter().filter(|c| c.definition.name == "Dinosaur Beast").map(|c| c.id).collect();
     assert_eq!(tokens.len(), 1, "one trigger for the batch");
     assert_eq!(pt(&g, tokens[0]), (12, 12), "6 + 6 trample damage");
+    // An X/X token, not a 0/0 with counters (CR 111.4).
+    assert_eq!(g.battlefield_find(tokens[0]).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
 }
 
 /// CR 601.2c — for each opponent, up to one of their nonland permanents.

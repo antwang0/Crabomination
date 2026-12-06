@@ -207,7 +207,10 @@ pub fn cleansing_meditation() -> CardDefinition {
             Effect::If {
                 cond: threshold(),
                 then: Box::new(Effect::Move {
-                    what: Selector::DestroyedThisResolution { filter: R::Enchantment },
+                    // "all cards in YOUR graveyard destroyed this way"
+                    what: Selector::DestroyedThisResolution {
+                        filter: R::Enchantment.and(R::OwnedByYou),
+                    },
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::OwnerOfMoved,
                         tapped: false,

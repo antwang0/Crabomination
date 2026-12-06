@@ -1231,8 +1231,9 @@ pub fn cavalcade_of_calamity() -> CardDefinition {
                     filter: R::Creature.and(R::PowerAtMost(1)),
                 },
             ),
+            // "the player or planeswalker that creature is attacking"
             effect: Effect::DealDamage {
-                to: Selector::Player(PlayerRef::DefendingPlayer),
+                to: Selector::AttackedByTriggerSource,
                 amount: Value::ONE,
             },
         }],

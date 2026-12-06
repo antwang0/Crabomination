@@ -906,8 +906,8 @@ fn armament_of_nyx_reads_the_host_types() {
     }
     assert!(g.computed_permanent(nyx).unwrap().keywords().contains(&Keyword::DoubleStrike));
     assert!(
-        g.computed_permanent(plain).unwrap().keywords().contains(&Keyword::DealsNoCombatDamage),
-        "a nonenchantment host deals no damage instead"
+        g.computed_permanent(plain).unwrap().keywords().contains(&Keyword::DealsNoDamage),
+        "a nonenchantment host deals no damage instead — combat and noncombat"
     );
 }
 

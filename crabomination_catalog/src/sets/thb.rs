@@ -3911,11 +3911,15 @@ pub fn warbriar_blessing() -> CardDefinition {
             SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
         ),
     };
-    c.triggered_abilities = vec![etb(Effect::Fight {
-        attacker: Selector::AttachedTo(Box::new(Selector::This)),
-        defender: target_filtered(
-            SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
-        ),
+    // "up to one target" — the fight may be skipped.
+    c.triggered_abilities = vec![etb(Effect::OptionalTargets {
+        min: 0,
+        body: Box::new(Effect::Fight {
+            attacker: Selector::AttachedTo(Box::new(Selector::This)),
+            defender: target_filtered(
+                SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+            ),
+        }),
     })];
     c.equipped_bonus = Some(EquipBonus {
         power: 0,
