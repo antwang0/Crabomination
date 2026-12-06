@@ -10978,3 +10978,29 @@ AUC D 0.846 / 0.847, H 0.845 / 0.845.
   fra-champion by about what the whole ensemble did (51.15 pooled vs
   51.2). Fourth time the scored read and the search read disagree (x20 FT,
   x22 G4, x28 D and H). Re-test on fresh seeds: x30.
+
+## x29: an 8-net ensemble; x30: the hard-row nets re-tested (2026-12-06)
+
+**x29** (`.ladder/x29/run.sh`, pre-registered): four more F-recipe FRA nets
+(seeds 251 / 307 / 401 / 503, holdout AUC 0.845-0.847, 35 min for all four
+on the x28 trainer) joined the four r88 F nets. ENS8 vs ENS4 as the client
+search's leaf, FRA sealed 120 x 12 paired, seeds 1613 / 1709: 50.7 / 49.0,
+pooled 49.85; blunders 71.0 = 71.0. **NOT a candidate: the ensemble gain
+stops at four**, and there is no larger ensemble to distill.
+
+**x30** (`.ladder/x30/run.sh`, pre-registered; the scored clause dropped,
+since it disagreed with the search read in x20, x22 and x28). x28's
+hard-row nets (`--teacher ENS4 --teacher-alpha 0 --hard-beta 2`) as the
+client search's leaf, fresh seeds 1801 / 1907:
+
+| A vs B | s1801 | s1907 | pooled |
+|---|---|---|---|
+| H s97 vs fra-champion | 51.3 | 51.2 | 51.2 over x28's two cells and these |
+| H s43 vs fra-champion | 51.0 | 51.2 | 51.1 |
+| H s97 vs fra-distill (the client's leaf) | 49.0 | 50.6 | **49.8** |
+
+Blunders H s97 70.9 / 75 (fra-distill 70.8). **NOT proposed** (the bar vs
+the client's leaf was 50.5). The method is real and seed-stable: one net
+trained with the ensemble's disagreement as its sampling weight plays at the
+ensemble's strength (+1.1 to +1.2 over a plain F net under search, both
+seeds), as the distilled net does. Two routes, one ceiling.
