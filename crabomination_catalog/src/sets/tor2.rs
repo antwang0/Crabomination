@@ -1071,7 +1071,8 @@ pub fn spirit_flare() -> CardDefinition {
             cost(&[generic(3), w()]),
             Effect::Seq(vec![
                 Effect::Tap { what: target_filtered(R::Creature.and(R::ControlledByYou).and(R::Untapped)) },
-                Effect::DealDamage {
+                Effect::DealDamageFrom {
+                    source: Selector::Target(0), // the creature deals it
                     to: Selector::TargetFiltered {
                         slot: 1,
                         filter: R::Creature

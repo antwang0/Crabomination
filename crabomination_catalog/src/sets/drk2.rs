@@ -391,7 +391,8 @@ pub fn tracker() -> CardDefinition {
             mana_cost: cost(&[g(), g()]),
             tap_cost: true,
             effect: Effect::Seq(vec![
-                Effect::DealDamage {
+                Effect::DealDamageFrom {
+                    source: Selector::Target(0), // the creature deals it
                     to: target_filtered(R::Creature),
                     amount: Value::PowerOf(Box::new(Selector::This)),
                 },
