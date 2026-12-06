@@ -3181,6 +3181,27 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-06 (Commander run, `modern_decks` forty-fourth) — guardrail; rulings passes 12651-15050
+
+Engine: `PlayerReturnsPermanentUnlessPaysLife` `>` → `>=`; `Effect::Process` one length check; `CastImmediateAnyManaType`
+passes its new `exile_after`; `PlayersWithFewerTally` walks `opponents_of`; `once_each_turn_on_take` gains a
+`MayDiscard` arm (construction only). No frozen-pool card changed (~20 finds filed). `release`, 4-core Xeon:
+
+```
+--bench          at 389fe8ee0: decisions 193,642 / 605.1, 0 stalls — byte-identical; determinism ok;
+                 241,066 dec/s (not A/B'd; 246,295 at 4df23e4cb)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical (at 4df23e4cb and 389fe8ee0)
+pods             --pod-random x 2..8: 31030 x 1,000 at 4df23e4cb (7,000 games, 8 undecided — draws) + 31040 x 500
+                 with CRAB_POD_CONCEDE=20 (3,500, 1 undecided) + 31050 x 500 at 389fe8ee0 (3,500, 2 undecided)
+                 — 0 panics, 0 stalls. Turns/game 19.0 / 28.5 / 38.1 / 49.1 / 59.6 / 69.4 / 79.2 at 2..8 seats.
+                 Next seed 31060
+suite            30,280 / 3 / 14 at 6fbb7ec7c (strict, precon pod test excluded), 1,119 s — the 3 pinned the
+                 pre-ruling behaviour (Toshiro, Quistis, Interdict's source-addressed target) and were re-pointed
+                 or reverted; 30,288 / 4 / 14 at d67347517, 1,127 s — 4 more re-pointed (Inspiring Veteran's
+                 Knights, two "may" energy payments), re-run green at 389fe8ee0
+```
+
 ### 2026-12-05 (Commander run, `modern_decks` forty-third) — guardrail; rulings passes 10251-11850
 
 Engine: `Cloak.under_you` (one `bool` read per cloak); `may_cost` gains a `RemoveKeywordCounter` arm (a match arm
