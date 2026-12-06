@@ -417,7 +417,12 @@ pub fn interdict() -> CardDefinition {
         effect: Effect::Seq(vec![
             Effect::CounterAbility {
                 what: target_filtered(
-                    R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
+                    R::Artifact
+                        .or(R::Creature)
+                        .or(R::Enchantment)
+                        .or(R::Land)
+                        .and(R::HasAbilityOnStack)
+                        .and(R::HasTriggeredAbilityOnStack.negate()),
                 ),
             },
             Effect::LockActivatedAbilitiesThisTurn { what: Selector::Target(0) },

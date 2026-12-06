@@ -853,6 +853,7 @@ pub fn nathan_drake_treasure_hunter() -> CardDefinition {
                     then: Box::new(Effect::CastImmediateAnyManaType {
                         what: exiled(R::Nonland.and(R::OwnedByYou.negate())),
                         source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
                     }),
                     else_: Box::new(Effect::CastWithoutPayingImmediate {
                         what: exiled(R::Nonland.and(R::OwnedByYou)),

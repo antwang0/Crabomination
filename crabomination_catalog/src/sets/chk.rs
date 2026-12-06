@@ -3615,7 +3615,7 @@ pub fn skullsnatcher() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::ExileUpToNFromGraveyards {
                 count: Value::Const(2),
-                of: Some(PlayerRef::Target(0)),
+                of: Some(PlayerRef::TriggerEventPlayer),
                 single: false,
             },
         }],
@@ -3750,8 +3750,12 @@ pub fn squelch() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
+            // "activated ability" — not a trigger.
             Effect::CounterAbility {
-                what: target_filtered(SelectionRequirement::Permanent),
+                what: target_filtered(
+                    SelectionRequirement::HasAbilityOnStack
+                        .and(SelectionRequirement::HasTriggeredAbilityOnStack.negate()),
+                ),
             },
             Effect::Draw {
                 who: Selector::You,

@@ -897,7 +897,7 @@ pub fn ouphe_vandals() -> CardDefinition {
             mana_cost: cost(&[g()]),
             sac_cost: true,
             effect: Effect::CounterAbilityAndDestroySource {
-                what: target_filtered(R::Artifact.and(R::HasAbilityOnStack)),
+                what: target_filtered(R::Artifact.and(R::HasAbilityOnStack).and(R::HasTriggeredAbilityOnStack.negate())),
             },
             ..Default::default()
         }],

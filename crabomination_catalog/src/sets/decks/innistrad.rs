@@ -985,17 +985,11 @@ pub fn loyal_gryff() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::MayDo {
             description: "Return another creature you control to its owner's hand?".to_string(),
-            body: Box::new(Effect::Move {
-                what: Selector::take(
-                    Selector::EachPermanent(
+            body: Box::new(Effect::MoveChosen { from: Selector::EachPermanent(
                         SelectionRequirement::OtherThanSource
                             .and(SelectionRequirement::Creature)
                             .and(SelectionRequirement::ControlledByYou),
-                    ),
-                    Value::Const(1),
-                ),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            }),
+                    ), filter: None, count: Value::ONE, up_to: false, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
         })],
         ..Default::default()
     }

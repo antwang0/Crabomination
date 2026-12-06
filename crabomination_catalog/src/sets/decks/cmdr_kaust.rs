@@ -329,7 +329,8 @@ pub fn printlifter_ooze() -> CardDefinition {
 pub fn salt_road_ambushers() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Megamorph(cost(&[generic(3), g(), g()]))],
-        triggered_abilities: vec![TriggeredAbility {
+        // Ruling: still a creature as the trigger resolves (CR 603.4).
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(EventKind::TurnedFaceUp, EventScope::AnotherOfYours).with_filter(
                 Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
             ),
@@ -338,7 +339,7 @@ pub fn salt_road_ambushers() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 amount: Value::Const(2),
             },
-        }],
+        })],
         ..creature(
             "Salt Road Ambushers",
             cost(&[generic(3), g()]),

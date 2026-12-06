@@ -1283,20 +1283,15 @@ pub fn blood_speaker() -> CardDefinition {
                     EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                     EventScope::YourControl,
                 ),
-                effect: Effect::MayDo {
+                // "Sacrifice this creature. If you do, search" — this one only.
+                effect: Effect::MaySacrificeSource {
                     description: "Sacrifice Blood Speaker to search for a Demon".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::Sacrifice {
-                            who: Selector::You,
-                            count: Value::ONE,
-                            filter: R::HasName("Blood Speaker".into()),
-                        },
-                        Effect::Search {
-                            who: PlayerRef::You,
-                            filter: R::HasCreatureType(CreatureType::Demon),
-                            to: ZoneDest::Hand(PlayerRef::You),
-                        },
-                    ])),
+                    then: Box::new(Effect::Search {
+                        who: PlayerRef::You,
+                        filter: R::HasCreatureType(CreatureType::Demon),
+                        to: ZoneDest::Hand(PlayerRef::You),
+                    }),
+                    else_: None,
                 },
             },
             TriggeredAbility {

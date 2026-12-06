@@ -139,8 +139,9 @@ pub fn tajuru_paragon() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Const(6),
                 pick_filter: Some(R::SharesCreatureTypeWithSource),
-    ..Default::default()
-}))),
+                optional: true,
+                ..Default::default()
+            }))),
             else_: Box::new(Effect::Noop),
         })],
         ..Default::default()

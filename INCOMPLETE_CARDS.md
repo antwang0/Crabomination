@@ -541,6 +541,51 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 12651-13450 (2026-12-06, `modern_decks` forty-fourth)
+
+Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` census. Tests in
+`modern::rulings_pass_b` (the 12651+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Bind, Squelch, Azorius Guildmage, Interdict, Rust, Ouphe Vandals | could counter triggered abilities | "activated ability" (`HasTriggeredAbilityOnStack.negate()`) |
+| Aerie Auxiliary, Expedition Raptor, Saddleback Lagac, Soulblade Renewer, Captured by Lagacs, Together Forever | support could target its own source | "other target creatures" on a permanent (CR 701.41a; `shortcut::support`) |
+| Umbilicus (`PlayerReturnsPermanentUnlessPaysLife`) | unpayable at exactly 2 life | CR 119.4: payable at life ≥ amount |
+| Blight Herder, Ulamog's Nullifier, Ulamog's Despoiler (`Effect::Process`) | one exiled card paid "two" | all N or nothing |
+| Black Sun's Twilight | any creature card, first in zone order | MV ≤ X, your pick (`MoveChosen`) |
+| Season of Weaving | the first artifact/creature in order was copied | you choose (`choose_one_then`) |
+| Keymaster Rogue, Loyal Gryff, Faerie Impostor, Trusted Advisor, Stampeding Wildebeests | the engine picked the bounced creature | your pick (`MoveChosen`) |
+| Avatar Destiny | first milled creature, mandatory | up to one, your pick |
+| Quistis Trepe | the graveyard spell was free | paid, any mana type (`CastImmediateAnyManaType.exile_after`) |
+| Toshiro Umezawa | castable any time that turn | now, as it resolves |
+| Scholar of the Lost Trove | an artifact cast this way was exiled | only an instant or sorcery |
+| Slick Sequence | counted itself as "another spell" | at least two this turn |
+| Sunstar Chaplain | only its own +1/+1 counter paid | a creature you control |
+| Surestrike Trident, Throw from the Saddle, Bartz and Boko | the Equipment / spell / Bartz dealt the damage | the creature does (CR 120.3) |
+| Pyrewood Gearhulk | — | "Damage can't be prevented this turn" |
+| Quicksilver Fountain | any land targeted; every counter removed | a land the upkeep player controls; flood counters only |
+| Predatory Hunger | trigger on the host ("opponent" of the host's controller) | the Aura's own trigger |
+| Tyrant Guard | +1/+1 counters only | any counters |
+| Tajuru Paragon | mandatory pick | may |
+| Sarcophagus, Salt Road Ambushers, Adaptive Training Post | no recheck | intervening if (CR 603.4) |
+| Skullsnatcher | any player's graveyard | the damaged player's |
+| Spinal Embrace | life gained after a control change | only while you control it |
+| Ambush Commander | couldn't sacrifice itself | "Sacrifice an Elf" includes it |
+| Archon of the Wild Rose | any Aura | Auras you control |
+| Blood Speaker | could sacrifice another Blood Speaker; search ran anyway | itself, "if you do" |
+| Birth of the Imperium (`PlayersWithFewerTally`) | teammates counted | opponents |
+
+OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), Rinoa Angel Wing (the
+trigger source returns, not a pick among the batch), Reverse the Sands (swap with one opponent, not a
+redistribution), Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
+type change), Treachery (your lands only, engine-picked), Varina (recounts attacking Zombies on resolution), Aerie
+Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), Surestrike Trident (the
+`tap_other_filter` host tap ignores summoning sickness — CR 302.6), Overburden (the bounced land is engine-picked
+by the wrong chooser), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), Apostle's
+Blessing (protection from artifacts is expressible now: `ProtectionFromMatching`). Cube-frozen exact fixes:
+Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
+damage; Instigator's Goblin needs `R::Creature`), Somber Hoverguard (affinity `ControlledByYou`).
+
 ## Rulings pass over pod seat ranks 11851-12650 (2026-12-05, `modern_decks` forty-third, late)
 
 Eight read-only agents, 800 cards (~1 real bug per 25), plus one class census. Tests in `modern::rulings_pass_b`

@@ -828,6 +828,7 @@ pub fn pyrewood_gearhulk() -> CardDefinition {
                 keyword: Keyword::Menace,
                 duration: Duration::EndOfTurn,
             },
+            Effect::DamageCantBePreventedThisTurn,
         ]))],
         ..Default::default()
     }

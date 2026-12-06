@@ -6226,11 +6226,15 @@ pub fn avatar_destiny() -> CardDefinition {
                 },
                 // The milled cards are `LastMoved` until the next move, so the
                 // creature comes back before this returns to hand.
-                Effect::Move {
-                    what: Selector::one_of(Selector::MatchingAmong {
+                // "up to one creature card milled this way" — your pick.
+                Effect::MoveChosen {
+                    from: Selector::MatchingAmong {
                         inner: Box::new(Selector::LastMoved),
                         filter: SelectionRequirement::Creature,
-                    }),
+                    },
+                    filter: None,
+                    count: Value::ONE,
+                    up_to: true,
                     to: ZoneDest::Battlefield {
                         controller: PlayerRef::You,
                         tapped: false,

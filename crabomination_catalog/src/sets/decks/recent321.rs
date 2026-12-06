@@ -59,7 +59,10 @@ pub fn quicksilver_fountain() -> CardDefinition {
                 effect: Effect::AddCounter {
                     what: Selector::TargetFiltered {
                         slot: 0,
-                        filter: R::Land.and(R::Not(Box::new(R::HasLandType(LandType::Island)))),
+                        // "target non-Island land they control" — the upkeep player's.
+                        filter: R::Land
+                            .and(R::Not(Box::new(R::HasLandType(LandType::Island))))
+                            .and(R::ControlledByActivePlayer),
                     },
                     kind: CounterType::Flood,
                     amount: Value::ONE,
@@ -72,8 +75,17 @@ pub fn quicksilver_fountain() -> CardDefinition {
                             R::Land.and(R::Not(Box::new(R::HasLandType(LandType::Island)))),
                         ),
                     )))),
-                effect: Effect::RemoveAllCounters {
-                    what: Selector::EachPermanent(R::Land),
+                // Only the flood counters go.
+                effect: Effect::ForEach {
+                    selector: Selector::EachPermanent(R::Land.and(R::WithCounter(CounterType::Flood))),
+                    body: Box::new(Effect::RemoveCounter {
+                        what: Selector::TriggerSource,
+                        kind: CounterType::Flood,
+                        amount: Value::CountersOn {
+                            what: Box::new(Selector::TriggerSource),
+                            kind: CounterType::Flood,
+                        },
+                    }),
                 },
             },
         ],

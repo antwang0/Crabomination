@@ -1492,6 +1492,7 @@ pub fn tinybones_the_pickpocket() -> CardDefinition {
                         .and(R::ControlledByTriggerPlayer),
                 ),
                 source_zone: crate::card::Zone::Graveyard,
+                exile_after: false,
             },
         }],
         ..legend(

@@ -1294,3 +1294,135 @@ fn play_with_fire_scries_only_off_a_player() {
     crabomination::game::cast_at(&mut g, face, crabomination::game::Target::Player(1));
     assert_eq!(g.players[1].life, 18);
 }
+
+// ── ranks 12651-13450 (`modern_decks` forty-fourth) ─────────────────────────
+
+/// Black Sun's Twilight: "return a creature card with mana value X or less" —
+/// at X=5 a six-drop stays in the graveyard and the two-drop comes back.
+#[test]
+fn black_suns_twilight_caps_the_return_at_x() {
+    let mut g = pod(2);
+    let big = g.add_card_to_graveyard(0, catalog::craw_wurm());
+    let small = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let src = g.add_card_to_battlefield(0, catalog::black_suns_twilight());
+    let mut ctx = EffectContext::for_ability(src, 0, None);
+    ctx.x_value = 5;
+    ctx.targets = vec![Target::Permanent(g.add_card_to_battlefield(1, catalog::hill_giant()))];
+    g.resolve_effect(&catalog::black_suns_twilight().effect, &ctx).unwrap();
+    assert!(g.battlefield_find(small).is_some_and(|c| c.tapped), "MV 2 returns tapped");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == big), "MV 6 > X stays");
+}
+
+/// Slick Sequence: "If you've cast another spell this turn" — itself alone
+/// doesn't count.
+#[test]
+fn slick_sequence_needs_another_spell() {
+    let mut g = pod(2);
+    let spell = g.add_card_to_hand(0, catalog::slick_sequence());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.decider = Box::new(ScriptedDecider::new([]));
+    crabomination::game::cast_at(&mut g, spell, Target::Player(1));
+    assert_eq!(g.players[1].life, 18);
+    assert!(g.players[0].hand.is_empty(), "no draw off itself");
+}
+
+/// CR 119.4 — life is payable at a total equal to the amount: Umbilicus's
+/// player at exactly 2 life may pay and keep their permanents.
+#[test]
+fn cr_119_4_umbilicus_payable_at_exactly_two_life() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::umbilicus());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].life = 2;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let upkeep = catalog::umbilicus().triggered_abilities[0].effect.clone();
+    run_as(&mut g, src, 0, &upkeep);
+    assert!(g.battlefield_find(bear).is_some(), "paid, kept");
+    assert_eq!(g.players[0].life, 0);
+}
+
+/// Blight Herder: "put two cards your opponents own from exile … If you do" —
+/// one exiled card isn't enough for the Scions.
+#[test]
+fn blight_herder_needs_two_cards_to_process() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::blight_herder());
+    let lone = g.add_card_to_exile(1, catalog::grizzly_bears());
+    let body = catalog::blight_herder().triggered_abilities[0].effect.clone();
+    run_as(&mut g, src, 0, &body);
+    assert!(g.exile.iter().any(|c| c.id == lone), "nothing processed");
+    assert_eq!(on_battlefield(&g, 0, "Eldrazi Scion"), 0);
+}
+
+/// Bind (and Squelch, Azorius Guildmage, Interdict, Rust, Ouphe Vandals):
+/// "Counter target activated ability" — a triggered ability is no target.
+#[test]
+fn bind_targets_only_activated_abilities() {
+    use crabomination::game::types::TriggerPush;
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let gain = Effect::GainLife { who: Selector::You, amount: Value::Const(1) };
+    g.push_stack(TriggerPush::new(src, 1, gain.clone()).build());
+    g.push_stack(TriggerPush::new(src, 1, gain).activated(true).build());
+    let ids: Vec<CardId> = g.stack.iter().filter_map(|si| match si {
+        StackItem::Trigger { ability_id, .. } => Some(CardId(*ability_id)),
+        _ => None,
+    }).collect();
+    let guildmage = catalog::azorius_guildmage().activated_abilities.last().unwrap().effect.clone();
+    for (name, effect) in [
+        ("Bind", catalog::bind().effect),
+        ("Squelch", catalog::squelch().effect),
+        ("Interdict", catalog::interdict().effect),
+        ("Azorius Guildmage", guildmage),
+    ] {
+        let filter = effect.target_filter_for_slot(0).unwrap().clone();
+        let legal = g.legal_targets_for_filter(&filter, false, 0, None);
+        assert_eq!(legal, vec![Target::Permanent(ids[1])], "{name}: the activated one only");
+    }
+}
+
+/// CR 701.41a — support on a permanent puts counters on "other" creatures.
+#[test]
+fn cr_701_41a_support_skips_its_own_source() {
+    let mut g = pod(2);
+    let aux = g.add_card_to_battlefield(0, catalog::aerie_auxiliary());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let body = catalog::aerie_auxiliary().triggered_abilities[0].effect.clone();
+    let filter = body.target_filter_for_slot(0).unwrap().clone();
+    let legal = g.legal_targets_for_filter(&filter, false, 0, Some(aux));
+    assert!(legal.contains(&Target::Permanent(bear)));
+    assert!(!legal.contains(&Target::Permanent(aux)), "not itself");
+}
+
+/// Sunstar Chaplain: "Remove a +1/+1 counter from a creature you control" —
+/// another creature's counter pays.
+#[test]
+fn sunstar_chaplain_pays_with_another_creatures_counter() {
+    let mut g = pod(2);
+    let chaplain = ready(&mut g, 0, catalog::sunstar_chaplain());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let victim = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: chaplain, ability_index: 0, target: Some(Target::Permanent(victim)),
+        additional_targets: vec![], x_value: None, mode: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(victim).unwrap().tapped);
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+}
+
+/// Archon of the Wild Rose: "enchanted by Auras you control" — an
+/// opponent's Aura on your creature doesn't make it a 4/4 flier.
+#[test]
+fn archon_of_the_wild_rose_ignores_opponents_auras() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::archon_of_the_wild_rose());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(1, catalog::pacifism());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(bear);
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 2);
+}

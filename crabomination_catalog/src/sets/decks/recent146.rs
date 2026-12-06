@@ -137,7 +137,8 @@ pub fn archon_of_the_wild_rose() -> CardDefinition {
         Selector::EachPermanent(
             R::Creature
                 .and(R::ControlledByYou)
-                .and(R::IsEnchanted)
+                // "enchanted by Auras you control"
+                .and(R::EnchantedByYourAura)
                 .and(R::OtherThanSource),
         )
     };
