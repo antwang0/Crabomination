@@ -813,20 +813,13 @@ fn damage_lifelink() -> TriggeredAbility {
     }
 }
 
-/// One Volver kicker rider: `n` +1/+1 counters plus a granted ability.
-fn volver_rider(option: u8, counters: i32, grant: Effect) -> TriggeredAbility {
-    etb(Effect::If {
+/// One Volver kicker half's granted ability, applied as it enters (CR 614.1c).
+fn volver_rider(option: u8, grant: Effect) -> Effect {
+    Effect::If {
         cond: Predicate::SpellWasKickedWith(option),
-        then: Box::new(Effect::Seq(vec![
-            Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(counters),
-            },
-            grant,
-        ])),
+        then: Box::new(grant),
         else_: Box::new(Effect::Noop),
-    })
+    }
 }
 
 /// The Volver cycle (CR 702.33b) — "Kicker {A} and/or {B}", each half worth
@@ -841,7 +834,15 @@ fn volver(
 ) -> CardDefinition {
     CardDefinition {
         kicker_options: vec![big.0, cost(&[small.0])],
-        triggered_abilities: vec![volver_rider(0, 2, big.1), volver_rider(1, 1, small.1)],
+        // CR 614.1c — two counters for the {A} half, one for the {B} half.
+        enters_with_counters: Some((
+            CounterType::PlusOnePlusOne,
+            Value::Sum(vec![
+                crate::sets::kicked_value(Predicate::SpellWasKickedWith(0), 2),
+                crate::sets::kicked_value(Predicate::SpellWasKickedWith(1), 1),
+            ]),
+        )),
+        as_enters_effect: Some(Effect::Seq(vec![volver_rider(0, big.1), volver_rider(1, small.1)])),
         ..creature(name, c, vec![CreatureType::Volver], p, t)
     }
 }

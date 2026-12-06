@@ -3,13 +3,13 @@
 //! Tests in `classic_sets/inv_gaps`.
 
 use crate::card::{
-    ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EnchantmentSubtype,
+    ActivatedAbility, CardDefinition, CardType, CreatureType, EnchantmentSubtype,
     EquipBonus, EventKind, EventScope, EventSpec, Keyword, Predicate,
     SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, TriggeredAbility, Value,
 };
 use crate::effect::{
     Duration, Effect, ManaPayload, PlayerRef, Selector, ZoneDest,
-    shortcut::{draw, etb, target_filtered},
+    shortcut::{draw, target_filtered},
 };
 use crate::mana::{Color, ManaCost, b, cost, g, generic, r, u, w};
 
@@ -230,31 +230,26 @@ pub fn ancient_kavu() -> CardDefinition {
     }
 }
 
-/// "If this creature was kicked, it enters with `counters` +1/+1 counters on it
-/// and with [keywords]."
-fn kicked_etb(counters: i32, keywords: Vec<Keyword>) -> TriggeredAbility {
-    let mut body = vec![Effect::AddCounter {
-        what: Selector::This,
-        kind: CounterType::PlusOnePlusOne,
-        amount: Value::Const(counters),
-    }];
-    body.extend(keywords.into_iter().map(|keyword| Effect::GrantKeyword {
-        what: Selector::This,
-        keyword,
-        duration: Duration::Permanent,
-    }));
-    etb(Effect::If {
+/// CR 614.1c — "if this creature was kicked, it enters … with [keywords]",
+/// the `as_enters_effect` half beside `kicked_counters`.
+fn kicked_keywords(keywords: Vec<Keyword>) -> Effect {
+    Effect::If {
         cond: Predicate::SpellWasKicked,
-        then: Box::new(Effect::Seq(body)),
+        then: Box::new(Effect::Seq(
+            keywords
+                .into_iter()
+                .map(|keyword| Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::Permanent })
+                .collect(),
+        )),
         else_: Box::new(Effect::Noop),
-    })
+    }
 }
 
 /// Ardent Soldier — {1}{W} 1/2 vigilant. Kicker {2} for a counter.
 pub fn ardent_soldier() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Vigilance, Keyword::Kicker(cost(&[generic(2)]))],
-        triggered_abilities: vec![kicked_etb(1, vec![])],
+        enters_with_counters: crate::sets::kicked_counters(1),
         ..creature(
             "Ardent Soldier",
             cost(&[generic(1), w()]),
@@ -269,7 +264,8 @@ pub fn ardent_soldier() -> CardDefinition {
 pub fn benalish_lancer() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2), w()]))],
-        triggered_abilities: vec![kicked_etb(2, vec![Keyword::FirstStrike])],
+        enters_with_counters: crate::sets::kicked_counters(2),
+        as_enters_effect: Some(kicked_keywords(vec![Keyword::FirstStrike])),
         ..creature(
             "Benalish Lancer",
             cost(&[generic(2), w()]),
@@ -284,7 +280,8 @@ pub fn benalish_lancer() -> CardDefinition {
 pub fn duskwalker() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(3), b()]))],
-        triggered_abilities: vec![kicked_etb(2, vec![Keyword::Fear])],
+        enters_with_counters: crate::sets::kicked_counters(2),
+        as_enters_effect: Some(kicked_keywords(vec![Keyword::Fear])),
         ..creature(
             "Duskwalker",
             cost(&[b()]),
@@ -299,7 +296,8 @@ pub fn duskwalker() -> CardDefinition {
 pub fn faerie_squadron() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(3), u()]))],
-        triggered_abilities: vec![kicked_etb(2, vec![Keyword::Flying])],
+        enters_with_counters: crate::sets::kicked_counters(2),
+        as_enters_effect: Some(kicked_keywords(vec![Keyword::Flying])),
         ..creature("Faerie Squadron", cost(&[u()]), vec![CreatureType::Faerie], 1, 1)
     }
 }

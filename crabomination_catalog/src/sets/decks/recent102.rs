@@ -8,7 +8,6 @@ use crate::card::{
     CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope, EventSpec, Keyword,
     Predicate, SelectionRequirement as R, Subtypes, Supertype, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::etb;
 use crate::effect::{Effect, PlayerRef, Selector};
 use crate::mana::{b, cost, g, generic, r, u};
 
@@ -53,7 +52,8 @@ pub fn effortless_master() -> CardDefinition {
         power: 4,
         toughness: 3,
         keywords: vec![Keyword::Vigilance, Keyword::Menace],
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 614.1c — "enters with … if …" is a replacement, not a trigger.
+        as_enters_effect: Some(Effect::If {
             cond: Predicate::SpellsCastThisTurnAtLeast {
                 who: PlayerRef::You,
                 at_least: Value::Const(2),
@@ -64,7 +64,7 @@ pub fn effortless_master() -> CardDefinition {
                 amount: Value::Const(2),
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }),
         ..Default::default()
     }
 }

@@ -663,29 +663,24 @@ pub fn collapsing_borders() -> CardDefinition {
 
 // ── Kicker commons ──────────────────────────────────────────────────────────
 
-fn kicked_etb(counters: i32, keywords: Vec<Keyword>) -> TriggeredAbility {
-    let mut body = vec![Effect::AddCounter {
-        what: Selector::This,
-        kind: CounterType::PlusOnePlusOne,
-        amount: Value::Const(counters),
-    }];
-    body.extend(keywords.into_iter().map(|keyword| Effect::GrantKeyword {
-        what: Selector::This,
-        keyword,
-        duration: Duration::Permanent,
-    }));
-    etb(Effect::If {
+fn kicked_keywords(keywords: Vec<Keyword>) -> Effect {
+    Effect::If {
         cond: Predicate::SpellWasKicked,
-        then: Box::new(Effect::Seq(body)),
+        then: Box::new(Effect::Seq(
+            keywords
+                .into_iter()
+                .map(|keyword| Effect::GrantKeyword { what: Selector::This, keyword, duration: Duration::Permanent })
+                .collect(),
+        )),
         else_: Box::new(Effect::Noop),
-    })
+    }
 }
 
 /// Kavu Aggressor — {2}{R} 3/2 that can't block. Kicker {4} for a counter.
 pub fn kavu_aggressor() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::CantBlock, Keyword::Kicker(cost(&[generic(4)]))],
-        triggered_abilities: vec![kicked_etb(1, vec![])],
+        enters_with_counters: crate::sets::kicked_counters(1),
         ..creature("Kavu Aggressor", cost(&[generic(2), r()]), vec![CreatureType::Kavu], 3, 2)
     }
 }
@@ -694,7 +689,8 @@ pub fn kavu_aggressor() -> CardDefinition {
 pub fn kavu_titan() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(2), g()]))],
-        triggered_abilities: vec![kicked_etb(3, vec![Keyword::Trample])],
+        enters_with_counters: crate::sets::kicked_counters(3),
+        as_enters_effect: Some(kicked_keywords(vec![Keyword::Trample])),
         ..creature("Kavu Titan", cost(&[generic(1), g()]), vec![CreatureType::Kavu], 2, 2)
     }
 }
@@ -703,7 +699,7 @@ pub fn kavu_titan() -> CardDefinition {
 pub fn llanowar_elite() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Kicker(cost(&[generic(8)]))],
-        triggered_abilities: vec![kicked_etb(5, vec![])],
+        enters_with_counters: crate::sets::kicked_counters(5),
         ..creature("Llanowar Elite", cost(&[g()]), vec![CreatureType::Elf], 1, 1)
     }
 }
@@ -712,7 +708,7 @@ pub fn llanowar_elite() -> CardDefinition {
 pub fn pincer_spider() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Reach, Keyword::Kicker(cost(&[generic(3)]))],
-        triggered_abilities: vec![kicked_etb(1, vec![])],
+        enters_with_counters: crate::sets::kicked_counters(1),
         ..creature("Pincer Spider", cost(&[generic(2), g()]), vec![CreatureType::Spider], 2, 3)
     }
 }
@@ -721,7 +717,8 @@ pub fn pincer_spider() -> CardDefinition {
 pub fn pouncing_kavu() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::FirstStrike, Keyword::Kicker(cost(&[generic(2), r()]))],
-        triggered_abilities: vec![kicked_etb(2, vec![Keyword::Haste])],
+        enters_with_counters: crate::sets::kicked_counters(2),
+        as_enters_effect: Some(kicked_keywords(vec![Keyword::Haste])),
         ..creature("Pouncing Kavu", cost(&[generic(1), r()]), vec![CreatureType::Kavu], 1, 1)
     }
 }
@@ -730,7 +727,7 @@ pub fn pouncing_kavu() -> CardDefinition {
 pub fn urborg_skeleton() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(3)]))],
-        triggered_abilities: vec![kicked_etb(1, vec![])],
+        enters_with_counters: crate::sets::kicked_counters(1),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             effect: Effect::Regenerate { what: Selector::This },
@@ -747,7 +744,7 @@ pub fn vodalian_serpent() -> CardDefinition {
             Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(LandType::Island))),
             Keyword::Kicker(cost(&[generic(2)])),
         ],
-        triggered_abilities: vec![kicked_etb(4, vec![])],
+        enters_with_counters: crate::sets::kicked_counters(4),
         ..creature("Vodalian Serpent", cost(&[generic(3), u()]), vec![CreatureType::Serpent], 2, 2)
     }
 }

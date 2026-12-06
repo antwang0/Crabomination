@@ -1028,17 +1028,13 @@ mod recent127 {
     fn blacksnag_buzzard_conditional_counter() {
         // No death → 2/1.
         let mut g = two_player_game();
-        let b = g.add_card_to_battlefield(0, catalog::blacksnag_buzzard());
-        g.fire_self_etb_triggers(b, 0);
-        drain_stack(&mut g);
+        let b = g.move_card_to_battlefield_for_test(0, catalog::blacksnag_buzzard());
         assert_eq!(g.computed_permanent(b).unwrap().power, 2, "no death → base 2/1");
 
         // A creature died this turn → 3/2.
         let mut g = two_player_game();
         g.players[0].creatures_died_this_turn = 1;
-        let b = g.add_card_to_battlefield(0, catalog::blacksnag_buzzard());
-        g.fire_self_etb_triggers(b, 0);
-        drain_stack(&mut g);
+        let b = g.move_card_to_battlefield_for_test(0, catalog::blacksnag_buzzard());
         assert_eq!(g.computed_permanent(b).unwrap().power, 3, "death → 3/2");
     }
 

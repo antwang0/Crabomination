@@ -831,19 +831,15 @@ pub fn freestrider_commando() -> CardDefinition {
         power: 3,
         toughness: 3,
         plot_cost: Some(cost(&[generic(3), g()])),
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::If {
-                // "wasn't cast" OR "no mana spent" — either leaves mana_spent 0.
-                cond: Predicate::Not(Box::new(Predicate::CastSpellManaSpentAtLeast(1))),
-                then: Box::new(Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::Const(2),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        }],
+        // CR 614.1c — a replacement: "wasn't cast" or "no mana spent" both
+        // leave the entry's mana spent at 0.
+        enters_with_counters: Some((
+            CounterType::PlusOnePlusOne,
+            Value::Times(
+                Box::new(Value::Const(2)),
+                Box::new(Value::OneIf(Box::new(Predicate::Not(Box::new(Predicate::CastSpellManaSpentAtLeast(1)))))),
+            ),
+        )),
         ..Default::default()
     }
 }

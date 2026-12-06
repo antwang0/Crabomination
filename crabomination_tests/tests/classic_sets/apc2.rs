@@ -570,6 +570,31 @@ fn cetavolver_kicked_with_both_halves() {
     assert!(kws.contains(&Keyword::FirstStrike) && kws.contains(&Keyword::Trample));
 }
 
+/// CR 614.1c — "if kicked, it enters with counters and with [ability]" is a
+/// replacement, not an ETB trigger: Torpor Orb (no ETB triggers) doesn't stop
+/// it, and nothing is left on the stack once the spell resolves.
+#[test]
+fn cetavolver_kicker_counters_are_a_replacement_not_a_trigger() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(1, catalog::torpor_orb());
+    let volver = g.add_card_to_hand(0, catalog::cetavolver());
+    mana(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpellKickers {
+        card_id: volver,
+        kickers: vec![0, 1],
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(power_of(&g, volver), 4, "1/1 plus three counters under Torpor Orb");
+    let kws = g.computed_permanent(volver).unwrap().keywords().to_vec();
+    assert!(kws.contains(&Keyword::FirstStrike) && kws.contains(&Keyword::Trample));
+}
+
 /// Necravolver's white kicker grants a real damage-triggered lifelink.
 #[test]
 fn necravolver_white_kicker_grants_lifegain() {

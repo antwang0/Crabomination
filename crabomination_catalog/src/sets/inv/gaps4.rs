@@ -332,15 +332,11 @@ pub fn kangee_aerie_keeper() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         keywords: vec![Keyword::Flying, Keyword::Kicker(cost(&[x(), generic(2)]))],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource)
-                .with_filter(Predicate::SpellWasKicked),
-            effect: Effect::AddCounter {
-                what: Selector::This,
-                kind: CounterType::Feather,
-                amount: Value::XFromCost,
-            },
-        }],
+        // CR 614.1c — "if kicked, it enters with X feather counters".
+        enters_with_counters: Some((
+            CounterType::Feather,
+            Value::Times(Box::new(Value::XFromCost), Box::new(Value::OneIf(Box::new(Predicate::SpellWasKicked)))),
+        )),
         static_abilities: vec![StaticAbility {
             description: "Other Bird creatures get +1/+1 for each feather counter on Kangee.",
             effect: StaticEffect::PumpPTPerCounterOnSource {
