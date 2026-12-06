@@ -3181,6 +3181,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-06 (Commander run, `modern_decks` forty-sixth) — guardrail; rulings bands 16251-18650
+
+Engine: `LifeBidding` loop re-asks the opener and caps bids at life − 1 (`AmountKind::Cost`); one `exile_rest` branch in
+`LookTopKeepOneRestToGraveyard { who: Some }`; one `victim == seat` early return in `fire_your_spell_damaged_player`.
+No net-frozen card changed (9 filed). `release`, 4-core Xeon:
+
+```
+--bench          at dd5d5c700: decisions 193,642 / 605.1, 0 stalls — byte-identical; determinism ok;
+                 223,334 / 245,276 / 239,110 dec/s at the three tips (0.8-0.9 s wall; not A/B'd)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical at all three tips
+pods             --pod-random x 2..8: 31070 x 300 + 31071 x 1,000 + 31072 x 500 (CRAB_POD_CONCEDE=20) at ab151e663;
+                 31073 x 500 at 6a6af090c; 31074 x 500 + 31075 x 300 (concede) at dd5d5c700 — 21,700 games,
+                 0 panics, 0 stalls, ~14 undecided (draws + board caps). Turns/game 18.9 / 28.4 / 38.9 / 48.9 /
+                 59.7 / 69.9 / 79.4 at 2..8 seats (31074). Next seed 31080
+suite            30,323 / 0 / 14 at dd5d5c700 (strict, precon pod test excluded), 1,194 s
+```
+
 ### 2026-12-06 (Commander run, `modern_decks` forty-fifth) — guardrail; rulings band 15051-15850
 
 Engine: host-tap costs read `tap_ability_summoning_sick` (only under `IsHostOfSource`); one new `Predicate` and one
