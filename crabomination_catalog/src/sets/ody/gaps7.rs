@@ -431,7 +431,11 @@ pub fn divert() -> CardDefinition {
             who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
             cost: crate::card::WardCost::Mana(cost(&[generic(2)])),
             then: Box::new(Effect::ChooseNewTargetsForSpell {
-                what: Selector::TargetFiltered { slot: 0, filter: R::IsSpellOnStack },
+                // "target spell with a single target"
+                what: Selector::TargetFiltered {
+                    slot: 0,
+                    filter: R::IsSpellOnStack.and(R::SpellWithSingleTarget),
+                },
             }),
             if_paid: None,
         },

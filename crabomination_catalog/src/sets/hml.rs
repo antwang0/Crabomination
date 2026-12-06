@@ -940,19 +940,16 @@ pub fn didgeridoo() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
-            effect: Effect::MayDo {
-                description: "Put a Minotaur permanent card from your hand onto the battlefield"
-                    .into(),
-                body: Box::new(Effect::PutFromHandOntoBattlefield {
-                    who: PlayerRef::You,
-                    filter: R::HasCreatureType(CreatureType::Minotaur),
-                    count: Value::ONE,
-                    tapped: false,
-                    haste: false,
-                    sacrifice_eot: false,
-                    return_eot: false,
-                    then: None,
-                }),
+            // PutFromHandOntoBattlefield is itself optional (an up-to pick).
+            effect: Effect::PutFromHandOntoBattlefield {
+                who: PlayerRef::You,
+                filter: R::HasCreatureType(CreatureType::Minotaur),
+                count: Value::ONE,
+                tapped: false,
+                haste: false,
+                sacrifice_eot: false,
+                return_eot: false,
+                then: None,
             },
             ..Default::default()
         }],

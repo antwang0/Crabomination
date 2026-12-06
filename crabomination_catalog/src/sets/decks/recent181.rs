@@ -149,7 +149,10 @@ pub fn dreamdew_entrancer() -> CardDefinition {
         power: 3,
         toughness: 4,
         keywords: vec![Keyword::Reach],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
+        // "tap up to one target creature"
+        triggered_abilities: vec![etb(Effect::OptionalTargets {
+            min: 0,
+            body: Box::new(Effect::Seq(vec![
             Effect::Tap {
                 what: target_filtered(R::Creature),
             },
@@ -169,7 +172,8 @@ pub fn dreamdew_entrancer() -> CardDefinition {
                 }),
                 else_: Box::new(Effect::Noop),
             },
-        ]))],
+        ])),
+        })],
         ..Default::default()
     }
 }

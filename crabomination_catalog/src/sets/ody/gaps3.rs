@@ -128,11 +128,19 @@ pub fn devoted_caretaker() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[w()]),
             tap_cost: true,
-            effect: Effect::GrantKeyword {
-                what: target_filtered(R::Permanent.and(R::ControlledByYou)),
-                keyword: Keyword::ProtectionFromInstants,
-                duration: Duration::EndOfTurn,
-            },
+            // "protection from instant spells and from sorcery spells"
+            effect: Effect::Seq(vec![
+                Effect::GrantKeyword {
+                    what: target_filtered(R::Permanent.and(R::ControlledByYou)),
+                    keyword: Keyword::ProtectionFromInstants,
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::GrantKeyword {
+                    what: Selector::Target(0),
+                    keyword: Keyword::ProtectionFromCardType(CardType::Sorcery),
+                    duration: Duration::EndOfTurn,
+                },
+            ]),
             ..Default::default()
         }],
         ..creature(

@@ -481,9 +481,9 @@ pub fn ember_shot() -> CardDefinition {
 pub fn firecat_blitz() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flashback(cost(&[r(), r()]))],
-        flashback_additional_cost: vec![AdditionalCastCost::SacrificePermanent {
+        // "Flashback—{R}{R}, Sacrifice X Mountains."
+        flashback_additional_cost: vec![AdditionalCastCost::SacrificeXFromCost {
             filter: R::HasLandType(LandType::Mountain),
-            count: 1,
         }],
         ..sorcery(
             "Firecat Blitz",

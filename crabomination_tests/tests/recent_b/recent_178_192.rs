@@ -593,23 +593,20 @@ mod recent181 {
         );
     }
 
-    /// Dreamdew Entrancer stuns a creature and draws when it's yours.
+    /// Dreamdew Entrancer: "tap up to one target creature and put three stun
+    /// counters on it" — the auto-targeter stuns an opponent's creature (and
+    /// draws nothing: you don't control it).
     #[test]
-    fn dreamdew_entrancer_stuns_and_draws() {
+    fn dreamdew_entrancer_stuns_up_to_one() {
         let mut g = two_player_game();
-        let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-        g.add_card_to_library(0, catalog::grizzly_bears());
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
         g.add_card_to_library(0, catalog::grizzly_bears());
         let hand_before = g.players[0].hand.len();
         g.move_card_to_battlefield_for_test(0, catalog::dreamdew_entrancer());
         drain_stack(&mut g);
-        assert_eq!(
-            g.battlefield_find(mine).unwrap().counter_count(CounterType::Stun),
-            3,
-            "three stun counters",
-        );
-        assert!(g.battlefield_find(mine).unwrap().tapped, "tapped by the ETB");
-        assert_eq!(g.players[0].hand.len(), hand_before + 2, "drew two (you control the target)");
+        assert_eq!(g.battlefield_find(theirs).unwrap().counter_count(CounterType::Stun), 3);
+        assert!(g.battlefield_find(theirs).unwrap().tapped);
+        assert_eq!(g.players[0].hand.len(), hand_before);
     }
 }
 

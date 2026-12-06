@@ -3634,23 +3634,27 @@ pub fn cut_propulsion() -> CardDefinition {
         name: "Cut Propulsion",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::Seq(vec![
-            Effect::DealDamage {
+        // "Target creature deals damage to itself" — it is the source, one
+        // event of twice its power when it flies.
+        effect: Effect::If {
+            cond: Predicate::EntityMatches {
+                what: Selector::Target(0),
+                filter: SelectionRequirement::HasKeyword(Keyword::Flying),
+            },
+            then: Box::new(Effect::DealDamageFrom {
+                source: Selector::Target(0),
+                to: target_filtered(SelectionRequirement::Creature),
+                amount: Value::Times(
+                    Box::new(Value::Const(2)),
+                    Box::new(Value::PowerOf(Box::new(Selector::Target(0)))),
+                ),
+            }),
+            else_: Box::new(Effect::DealDamageFrom {
+                source: Selector::Target(0),
                 to: target_filtered(SelectionRequirement::Creature),
                 amount: Value::PowerOf(Box::new(Selector::Target(0))),
-            },
-            Effect::If {
-                cond: Predicate::EntityMatches {
-                    what: Selector::Target(0),
-                    filter: SelectionRequirement::HasKeyword(Keyword::Flying),
-                },
-                then: Box::new(Effect::DealDamage {
-                    to: Selector::Target(0),
-                    amount: Value::PowerOf(Box::new(Selector::Target(0))),
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        ]),
+            }),
+        },
         ..Default::default()
     }
 }

@@ -252,6 +252,25 @@ fn firecat_blitz_mints_transient_cats() {
     assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 0, "exiled at end of turn");
 }
 
+/// Firecat Blitz's flashback: "Sacrifice X Mountains" — X Cats cost X
+/// Mountains (it once sacrificed one for any X).
+#[test]
+fn firecat_blitz_flashback_sacrifices_x_mountains() {
+    let mut g = main_phase();
+    for _ in 0..3 {
+        g.add_card_to_battlefield(0, catalog::mountain());
+    }
+    let spell = g.add_card_to_graveyard(0, catalog::firecat_blitz());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.perform_action(GameAction::CastFlashback {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: Some(2),
+    })
+    .expect("flashback for X=2");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 2);
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Mountain").count(), 1);
+}
+
 /// Lightning Surge scales past Threshold.
 #[test]
 fn lightning_surge_scales_at_threshold() {
