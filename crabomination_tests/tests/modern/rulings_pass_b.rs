@@ -1523,3 +1523,15 @@ fn lord_xander_sacrifices_only_nonland_permanents() {
     assert_eq!(on_battlefield(&g, 1, "Forest"), 4);
     assert_eq!(on_battlefield(&g, 1, "Grizzly Bears") + on_battlefield(&g, 1, "Hill Giant"), 1);
 }
+
+/// Clarion Conqueror: "Activated abilities of … planeswalkers can't be
+/// activated" — a loyalty ability is refused.
+#[test]
+fn clarion_conqueror_locks_loyalty_abilities() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(1, catalog::clarion_conqueror());
+    let walker = g.add_card_to_battlefield(0, catalog::liliana_vess());
+    assert!(g
+        .perform_action(GameAction::ActivateLoyaltyAbility { card_id: walker, ability_index: 0, target: Some(Target::Player(1)), x_value: None })
+        .is_err());
+}

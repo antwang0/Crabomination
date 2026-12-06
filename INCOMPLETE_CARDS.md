@@ -604,8 +604,8 @@ census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13
 | Edgewall Inn | color chosen by an ETB trigger | as it enters (CR 614.12) |
 | Experimental Lab // Staff Room | a face-down noncreature got nothing | the counter instead |
 
-OPEN (filed, not built): Clarion Conqueror (planeswalker loyalty activations aren't locked — no lock on the loyalty
-path), Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
+Clarion Conqueror now also locks loyalty abilities (`NoLoyaltyAbilities`); OPEN: its printed lock has no
+mana-ability exception, the shared artifact/creature locks do. OPEN (filed, not built): Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
 caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked and may take the equip target), Deadly Cover-Up
 (no draw per hand card exiled), Depose // Deploy (RNA `token()` Thopters lack the artifact type), Djinn of Wishes
 (a revealed land is played without asking), Kaya Spirits' Justice (owner vs controller, no batch, no may), Huatli
