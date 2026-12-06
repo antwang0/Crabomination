@@ -320,14 +320,16 @@ fn gurzigost_pays_its_upkeep_from_the_graveyard() {
     assert_eq!(g.players[0].graveyard.len(), before - 2);
 }
 
-/// Nantuko Cultivator turns spare lands into counters and cards.
+/// Nantuko Cultivator turns the lands you pick into counters and cards.
 #[test]
 fn nantuko_cultivator_cashes_in_lands() {
     let mut g = main_phase();
+    let mut lands = Vec::new();
     for _ in 0..2 {
-        g.add_card_to_hand(0, catalog::forest());
+        lands.push(g.add_card_to_hand(0, catalog::forest()));
         g.add_card_to_library(0, catalog::forest());
     }
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Discard(lands)]));
     let spell = g.add_card_to_hand(0, catalog::nantuko_cultivator());
     cast(&mut g, 0, spell, None);
     let id = g.battlefield.iter().find(|c| c.definition.name == "Nantuko Cultivator").unwrap().id;

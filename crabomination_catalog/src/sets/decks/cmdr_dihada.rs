@@ -480,9 +480,10 @@ pub fn shanid_sleepers_scourge() -> CardDefinition {
                 effect: draw_lose_one(),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(Predicate::All(vec![
+                    crate::effect::shortcut::land_was_played(),
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: legendary() },
-                ),
+                ])),
                 effect: draw_lose_one(),
             },
         ],

@@ -1786,10 +1786,8 @@ pub fn narset_jeskai_waymaster() -> CardDefinition {
                         amount: Value::HandSizeOf(PlayerRef::You),
                         random: false,
                     },
-                    crate::effect::shortcut::if_discarded(Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::SpellsCastThisTurn(PlayerRef::You),
-                    }),
+                    // 2025 ruling: an empty hand can be "discarded" and you still draw.
+                    Effect::Draw { who: Selector::You, amount: Value::SpellsCastThisTurn(PlayerRef::You) },
                 ])),
             },
         }],

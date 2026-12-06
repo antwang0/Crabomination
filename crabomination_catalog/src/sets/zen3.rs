@@ -829,6 +829,13 @@ pub fn timbermaw_larva() -> CardDefinition {
     }
 }
 
+fn gomazoa_tuck(what: Selector) -> Effect {
+    Effect::Move {
+        what,
+        to: ZoneDest::Library { who: PlayerRef::OwnerOfMoved, pos: crate::effect::LibraryPosition::Top },
+    }
+}
+
 /// Gomazoa — {2}{U} 0/3 Jellyfish with defender and flying; tapping it sends
 /// itself and everything it blocks to the top of their libraries.
 pub fn gomazoa() -> CardDefinition {
@@ -836,22 +843,21 @@ pub fn gomazoa() -> CardDefinition {
         keywords: vec![Keyword::Defender, Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::EachPermanent(R::Creature.and(R::InCombatWithSource)),
-                    to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOfMoved,
-                        pos: crate::effect::LibraryPosition::Top,
-                    },
-                },
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Library {
-                        who: PlayerRef::OwnerOfMoved,
-                        pos: crate::effect::LibraryPosition::Top,
-                    },
-                },
-            ]),
+            // "…on top of their owners' libraries, then those players shuffle."
+            // A blocked creature's owner is the attacking (active) player.
+            effect: Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::This, filter: R::IsBlocking },
+                then: Box::new(Effect::Seq(vec![
+                    gomazoa_tuck(Selector::EachPermanent(R::Creature.and(R::InCombatWithSource))),
+                    gomazoa_tuck(Selector::This),
+                    Effect::ShuffleLibrary { who: PlayerRef::You },
+                    Effect::ShuffleLibrary { who: PlayerRef::ActivePlayer },
+                ])),
+                else_: Box::new(Effect::Seq(vec![
+                    gomazoa_tuck(Selector::This),
+                    Effect::ShuffleLibrary { who: PlayerRef::You },
+                ])),
+            },
             ..Default::default()
         }],
         ..creature("Gomazoa", cost(&[generic(2), u()]), vec![CreatureType::Jellyfish], 0, 3)

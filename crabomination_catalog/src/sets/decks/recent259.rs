@@ -6,8 +6,8 @@ use crate::effect::{PlayerRef, Predicate, StaticEffect, Value};
 use crate::mana::{cost, generic, u};
 
 /// Living Conundrum — {4}{U} Creature — Elemental 2/5. Hexproof. As long as your
-/// library is empty, it's a 10/10 with flying and vigilance. (The "skip a draw
-/// from an empty library" rider is inert here — deck-out isn't a loss.)
+/// library is empty, it's a 10/10 with flying and vigilance, and a draw from
+/// the empty library is skipped (CR 121.2a).
 pub fn living_conundrum() -> CardDefinition {
     let library_empty =
         || Predicate::ValueAtMost(Value::LibrarySizeOf(PlayerRef::You), Value::ZERO);
@@ -23,6 +23,14 @@ pub fn living_conundrum() -> CardDefinition {
         toughness: 5,
         keywords: vec![Keyword::Hexproof],
         static_abilities: vec![
+            StaticAbility {
+                description: "If you would draw a card while your library has no cards in it, \
+                              skip that draw instead.",
+                effect: StaticEffect::WhileCondition {
+                    condition: library_empty(),
+                    inner: Box::new(StaticEffect::ControllerMaySkipDraws),
+                },
+            },
             StaticAbility {
                 description: "As long as there are no cards in your library, this creature \
                               has base power and toughness 10/10.",

@@ -333,8 +333,9 @@ pub fn imaryll_elfhame_elite() -> CardDefinition {
 /// attacks: you may attach target Equipment you control with mana value 2 or
 /// 3 to it. During your turn, prevent all damage that would be dealt to it.
 pub fn frodo_determined_hero() -> CardDefinition {
-    let gear = || {
-        Effect::Attach {
+    let gear = || Effect::MayDo {
+        description: "Attach target Equipment to Frodo?".into(),
+        body: Box::new(Effect::Attach {
             what: target_filtered(
                 R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment)
                     .and(R::ControlledByYou)
@@ -342,7 +343,7 @@ pub fn frodo_determined_hero() -> CardDefinition {
                     .and(R::ManaValueAtMost(3)),
             ),
             to: Selector::This,
-        }
+        }),
     };
     CardDefinition {
         triggered_abilities: vec![etb(gear()), on_attack(gear())],

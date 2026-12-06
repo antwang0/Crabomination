@@ -220,9 +220,11 @@ pub fn cultural_exchange() -> CardDefinition {
     sorcery(
         "Cultural Exchange",
         cost(&[generic(4), u(), u()]),
+        // Approximation: one creature of yours for one target opponent's
+        // creature ("any number", between two target players, is not modelled).
         Effect::ExchangeControlChoosing {
-            filter: R::Creature.and(R::ControlledByOpponent),
-            with: Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature },
+            filter: R::Creature,
+            with: target_filtered(R::Creature.and(R::ControlledByOpponent)),
         },
     )
 }

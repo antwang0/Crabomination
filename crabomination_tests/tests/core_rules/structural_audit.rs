@@ -2395,3 +2395,54 @@ fn cr_702_41a_affinity_filters_name_a_controller() {
     bad.sort();
     assert!(bad.is_empty(), "affinity filters with no controller scope:\n{}", bad.join("\n"));
 }
+
+/// CR 305.1 — "whenever [a player] plays a land" hears a land *play*, not a land
+/// put onto the battlefield; `EventKind::LandPlayed` fires on both, so every
+/// such trigger carries `land_was_played()` (event amount ≥ 1). Infernal
+/// Sovereign and six more drew / bounced off ramp (forty-sixth rulings pass).
+#[test]
+fn cr_305_1_plays_a_land_triggers_filter_out_put_onto_battlefield() {
+    use crabomination::card::EventKind;
+    // Cube-frozen: exact fix is `.with_filter(land_was_played())`.
+    const ALLOW: &[&str] = &["Burgeoning", "The Endstone"];
+    let raw = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../scripts/.scryfall_cache.json"))
+        .expect(".scryfall_cache.json");
+    let cache: std::collections::HashMap<String, serde_json::Value> = serde_json::from_str(&raw).expect("JSON object");
+    let plays = regex_lite_plays_a_land;
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let (mut checked, mut bad) = (0usize, Vec::new());
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) || ALLOW.contains(&def.name) {
+            continue;
+        }
+        let Some(text) = cache.get(def.name).and_then(|c| c.get("oracle_text")).and_then(|t| t.as_str()) else {
+            continue;
+        };
+        if !plays(&text.to_lowercase()) {
+            continue;
+        }
+        for t in def.triggered_abilities.iter().filter(|t| matches!(t.event.kind, EventKind::LandPlayed)) {
+            checked += 1;
+            if !format!("{:?}", t.event.filter).contains("TriggerEventAmount") {
+                bad.push(def.name.to_string());
+            }
+        }
+    }
+    assert!(checked >= 5, "only {checked} land-play triggers — the walk has gone vacuous");
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "\"plays a land\" triggers that hear a land put onto the battlefield:\n  {}", bad.join("\n  "));
+}
+
+/// "Whenever/When … play(s) a [kind] land" in a trigger sentence (not "you may
+/// play an additional land", which is no trigger).
+fn regex_lite_plays_a_land(text: &str) -> bool {
+    text.split(['.', '\n']).any(|s| {
+        let s = s.trim_start();
+        (s.starts_with("whenever") || s.starts_with("when "))
+            && s.split(',').next().is_some_and(|head| {
+                (head.contains(" plays a") || head.contains(" play a")) && head.contains("land")
+            })
+    })
+}

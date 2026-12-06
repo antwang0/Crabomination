@@ -1233,13 +1233,12 @@ pub fn lazav_familiar_stranger() -> CardDefinition {
                             ),
                             to: ZoneDest::Exile,
                         },
-                        Effect::BecomeCopyOf {
+                        // "Until end of turn" — not a permanent rewrite.
+                        Effect::BecomeCopyOfFor {
                             what: Selector::This,
                             source: Selector::LastMoved,
-                            extra_creature_types: vec![],
-                            keep_own_triggered: false,
-                            keep_own_activated: false,
-                            keep_name: false,
+                            duration: Duration::EndOfTurn,
+                            non_legendary: false,
                         },
                     ])),
                 },

@@ -6949,6 +6949,8 @@ pub fn green_suns_twilight() -> CardDefinition {
                 count: x_plus_one(),
                 pick_filter: Some(dig_filter()),
                 take: Some(Value::Const(2)),
+                // "A creature card and/or a land card" — one of each at most.
+                one_each: vec![SelectionRequirement::Creature, SelectionRequirement::Land],
     ..Default::default()
 }))),
         },

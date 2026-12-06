@@ -142,7 +142,8 @@ pub fn fog_patch() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::AttackingCreaturesBecomeBlocked,
-        cast_only_after_blockers: true,
+        // "Only during the declare blockers step" — not after first-strike damage.
+        cast_condition: Some(crate::effect::Predicate::CurrentStepIs(crate::game::TurnStep::DeclareBlockers)),
         ..Default::default()
     }
 }

@@ -189,7 +189,7 @@ pub fn go_shintai_of_lifes_origin() -> CardDefinition {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(
                 Predicate::EntityMatches {
                     what: Selector::TriggerSource,
-                    filter: shrine().and(R::NotToken),
+                    filter: shrine().and(R::NotToken.or(R::IsSource)), // a token copy hears itself
                 },
             ),
             effect: Effect::CreateToken {

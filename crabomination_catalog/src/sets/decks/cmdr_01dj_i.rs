@@ -430,13 +430,11 @@ pub fn foot_mystic() -> CardDefinition {
 // ── Elektra, Femme Fatale ───────────────────────────────────────────────────
 
 /// Mirror of Life Trapping — {4} artifact. Whenever a creature enters, if it
-/// was cast, exile it, then return every other card exiled with this.
+/// was cast (from any zone), exile it, then return every other card exiled with this.
 /// (Returning first is the same board: the newcomer is not yet among them.)
 pub fn mirror_of_life_trapping() -> CardDefinition {
-    let cast = R::WasCastFromHand
-        .or(R::WasCastFromLibrary)
-        .or(R::WasCastFromGraveyard)
-        .or(R::WasCastFromExile);
+    // "If it was cast" — from any zone, the command zone included.
+    let cast = R::EnteredByCast;
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(

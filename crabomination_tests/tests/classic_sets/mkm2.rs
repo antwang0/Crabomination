@@ -651,12 +651,14 @@ fn doppelgang_squares_the_board() {
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Serra Angel").count(), 3);
 }
 
-/// Kylox eats the team, exiles that much library, and free-casts the spells.
+/// Kylox eats the creatures you pick ("any number of other creatures"),
+/// exiles that much library, and free-casts the spells.
 #[test]
 fn kylox_converts_power_into_free_spells() {
     let mut g = two_player_game();
     let kylox = g.add_card_to_battlefield(0, catalog::kylox_visionary_inventor());
-    g.add_card_to_battlefield(0, catalog::serra_angel()); // 4 power
+    let angel = g.add_card_to_battlefield(0, catalog::serra_angel()); // 4 power
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![angel]), DecisionAnswer::Bool(true)]));
     g.add_card_to_library(0, catalog::lightning_bolt());
     for _ in 0..4 {
         g.add_card_to_library(0, catalog::forest());

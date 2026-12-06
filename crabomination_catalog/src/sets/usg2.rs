@@ -1893,20 +1893,15 @@ pub fn fiery_mantle() -> CardDefinition {
 
 /// Fortitude — {1}{G}. Forests regenerate the host; it comes back.
 pub fn fortitude() -> CardDefinition {
+    // The Aura's own ability: its controller pays the Forest (as Gaea's Embrace).
     CardDefinition {
         triggered_abilities: vec![returns_to_hand()],
-        ..creature_aura(
-            "Fortitude",
-            cost(&[generic(1), g()]),
-            EquipBonus {
-                activated_abilities: vec![ActivatedAbility {
-                    sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
-                    effect: Effect::Regenerate { what: Selector::This },
-                    ..Default::default()
-                }],
-                ..Default::default()
-            },
-        )
+        activated_abilities: vec![ActivatedAbility {
+            sac_other_filter: Some((R::HasLandType(LandType::Forest), 1)),
+            effect: Effect::Regenerate { what: Selector::AttachedTo(Box::new(Selector::This)) },
+            ..Default::default()
+        }],
+        ..creature_aura("Fortitude", cost(&[generic(1), g()]), EquipBonus::default())
     }
 }
 
@@ -2229,15 +2224,20 @@ fn stands_up(
     types: Vec<CreatureType>,
     keywords: Vec<Keyword>,
 ) -> TriggeredAbility {
-    let mut event = EventSpec::new(kind, EventScope::OpponentControl).with_filter(
-        Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
-    );
-    if let Some(f) = trigger_filter {
-        event = event.with_filter(Predicate::All(vec![
-            Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment },
-            Predicate::EntityMatches { what: Selector::TriggerSource, filter: f },
-        ]));
+    // "Plays a land" (CR 305.1): not a land put onto the battlefield.
+    let played = matches!(kind, EventKind::LandPlayed);
+    let mut conds = vec![Predicate::EntityMatches { what: Selector::This, filter: R::Enchantment }];
+    if played {
+        conds.push(crate::effect::shortcut::land_was_played());
     }
+    if let Some(f) = trigger_filter {
+        conds.push(Predicate::EntityMatches { what: Selector::TriggerSource, filter: f });
+    }
+    let event = EventSpec::new(kind, EventScope::OpponentControl).with_filter(if conds.len() == 1 {
+        conds.pop().expect("one condition")
+    } else {
+        Predicate::All(conds)
+    });
     TriggeredAbility {
         event,
         effect: Effect::BecomeCreatureLosingTypes {
@@ -2397,7 +2397,10 @@ pub fn hidden_stag() -> CardDefinition {
             ),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
-                    Predicate::EntityMatches { what: Selector::This, filter: R::Creature },
+                    Predicate::All(vec![
+                        crate::effect::shortcut::land_was_played(),
+                        Predicate::EntityMatches { what: Selector::This, filter: R::Creature },
+                    ]),
                 ),
                 effect: Effect::SetCardTypesTo {
                     what: Selector::This,

@@ -169,17 +169,9 @@ pub fn frantic_salvage() -> CardDefinition {
         "Frantic Salvage",
         cost(&[generic(3), w()]),
         Effect::Seq(vec![
-            Effect::Move {
-                what: Selector::Take {
-                    inner: Box::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: crate::card::Zone::Graveyard,
-                        filter: R::Artifact,
-                    }),
-                    count: Box::new(Value::Const(99)),
-                },
-                to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top },
-            },
+            // "Any number of target artifact cards" — the caster picks which
+            // and their order (the top one is the draw).
+            Effect::PutAnyNumberFromGraveyardOnTop { filter: R::Artifact },
             draw(1),
         ]),
     )

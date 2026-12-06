@@ -1030,13 +1030,26 @@ pub fn soar() -> CardDefinition {
 }
 
 /// Lightning Reflexes — {1}{R} Aura for +1/+0 and first strike.
+/// "As though it had flash"; cast off sorcery timing, it's sacrificed at the
+/// next cleanup step (the Necromancy shape).
 pub fn lightning_reflexes() -> CardDefinition {
-    aura(
-        "Lightning Reflexes",
-        cost(&[generic(1), r()]),
-        R::Creature,
-        EquipBonus { power: 1, keywords: vec![Keyword::FirstStrike], ..Default::default() },
-    )
+    CardDefinition {
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
+                .with_filter(Predicate::Not(Box::new(Predicate::SourceCastAtSorceryTiming))),
+            effect: Effect::DelayUntil {
+                kind: crate::effect::DelayedTriggerKind::NextCleanupStep,
+                body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
+            },
+        }],
+        ..aura(
+            "Lightning Reflexes",
+            cost(&[generic(1), r()]),
+            R::Creature,
+            EquipBonus { power: 1, keywords: vec![Keyword::FirstStrike], ..Default::default() },
+        )
+    }
 }
 
 /// Armor of Thorns — {1}{G} Aura for +2/+2 on a nonblack body.

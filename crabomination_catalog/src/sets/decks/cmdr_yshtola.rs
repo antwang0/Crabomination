@@ -843,9 +843,10 @@ pub fn urianger_augurelt() -> CardDefinition {
                 effect: Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(
+                event: EventSpec::new(EventKind::LandPlayed, EventScope::YourControl).with_filter(Predicate::All(vec![
+                    crate::effect::shortcut::land_was_played(),
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::EnteredFromExileThisTurn },
-                ),
+                ])),
                 effect: Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
             },
         ],

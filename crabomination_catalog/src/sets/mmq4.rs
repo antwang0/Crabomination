@@ -141,7 +141,8 @@ pub fn saber_ants() -> CardDefinition {
 pub fn pangosaur() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::LandPlayed, EventScope::AnyPlayer),
+            event: EventSpec::new(EventKind::LandPlayed, EventScope::AnyPlayer)
+                .with_filter(crate::effect::shortcut::land_was_played()), // "plays a land"
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
