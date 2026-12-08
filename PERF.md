@@ -3181,6 +3181,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-08 (Commander run, `modern_decks` forty-ninth) — guardrail; rulings bands 21051-23265
+
+Engine: one `>=` / headless-guard split in `LookTopEachPayLifeOrBin` (CR 119.4); `shortcut::flash_cleanup_sacrifice`
+moved from mir2. Catalog only otherwise (~75 cards); no net-frozen card changed (Parallax Tide, Shared Triumph filed).
+`release`, 4-core Xeon, A/B against `ed8bb9a41` (the tip before this run's code):
+
+```
+--bench          base 193,642 / 605.1, 0 stalls, determinism ok, 229,503 / 237,631 dec/s
+                 tip  193,642 / 605.1, 0 stalls, determinism ok, 233,416 / 224,801 dec/s — byte-identical, noise
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical base and tip
+pods             --pod-random x 2..8 at 070165ec1: 31090 x 1,000 + 31091 x 400 (CRAB_POD_CONCEDE=20) — 9,800 games,
+                 0 panics, 0 stalls, 6 undecided (5 draws, 1 board cap). Turns/game 18.9 / 28.8 / 39.2 / 49.3 /
+                 60.9 / 70.5 / 80.7 at 2..8 seats (31090). Slow: 31090 / 6 / 673 (40 s). Next seed 31092
+suite            crabomination_tests 28,788 / 0 / 1 at 070165ec1 (strict); full workspace at 3d05cdaa5 30,358 + 7
+                 test re-points (fixed in 1e6f80385 / 070165ec1)
+```
+
 ### 2026-12-06 (Commander run, `modern_decks` forty-seventh) — guardrail; CR 614.1c class, rulings bands 18651-20250
 
 Engine: `etb_ctx.kicked_options` stamped on spell-resolution entry (guarded clone); the werewolf snapshot is a max over
