@@ -307,10 +307,11 @@ fn untamed_wilds_fetches_a_basic_untapped() {
     assert!(!land.tapped);
 }
 
-/// Reset untaps only your own lands.
+/// Reset untaps only your own lands (cast on an opponent's turn, CR 601.2b).
 #[test]
 fn reset_untaps_your_lands() {
     let mut g = main_phase();
+    g.active_player_idx = 1;
     let mine = g.add_card_to_battlefield(0, catalog::island());
     let theirs = g.add_card_to_battlefield(1, catalog::island());
     g.battlefield_find_mut(mine).unwrap().tapped = true;
