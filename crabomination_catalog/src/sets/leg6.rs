@@ -288,7 +288,8 @@ pub fn sword_of_the_ages() -> CardDefinition {
     }
 }
 
-/// Gauntlets of Chaos — a two-way trade that strips both permanents bare.
+/// Gauntlets of Chaos — a two-way trade that strips both permanents of their
+/// Auras.
 pub fn gauntlets_of_chaos() -> CardDefinition {
     artifact(
         "Gauntlets of Chaos",
@@ -310,8 +311,25 @@ pub fn gauntlets_of_chaos() -> CardDefinition {
                             .and(R::SharesCardTypeWithTargetSlot(0)),
                     },
                 },
-                Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::Target(0))) },
-                Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::Target(1))) },
+                // "If those permanents are exchanged this way, destroy all Auras
+                // attached to them" — what's attached *to* each, not its host.
+                Effect::If {
+                    cond: Predicate::All(vec![
+                        Predicate::EntityMatches { what: Selector::Target(0), filter: R::Not(Box::new(R::ControlledByYou)) },
+                        Predicate::EntityMatches { what: Selector::Target(1), filter: R::ControlledByYou },
+                    ]),
+                    then: Box::new(Effect::Seq(
+                        [0, 1]
+                            .map(|slot| Effect::Destroy {
+                                what: Selector::MatchingAmong {
+                                    inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(slot)))),
+                                    filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
+                                },
+                            })
+                            .to_vec(),
+                    )),
+                    else_: Box::new(Effect::Noop),
+                },
             ]),
             ..Default::default()
         }],

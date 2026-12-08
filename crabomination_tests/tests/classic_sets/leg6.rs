@@ -771,3 +771,35 @@ fn silhouette_prevents_targeted_damage() {
     assert!(g.battlefield_find(bear).is_some(), "still alive");
     assert_eq!(g.battlefield_find(bear).unwrap().damage, 0);
 }
+
+/// CR 701.12 — Gauntlets of Chaos destroys the Auras attached *to* the two
+/// exchanged permanents (it used to destroy what each was attached to: nothing
+/// for a creature, the equipped creature for an Equipment); Equipment stays.
+#[test]
+fn gauntlets_of_chaos_destroys_the_auras_on_both_exchanged_permanents() {
+    let mut g = main_phase();
+    let gauntlets = g.add_card_to_battlefield(0, catalog::gauntlets_of_chaos());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let strength = g.add_card_to_battlefield(0, catalog::holy_strength());
+    g.battlefield_find_mut(strength).unwrap().attached_to = Some(mine);
+    let pacifism = g.add_card_to_battlefield(0, catalog::pacifism());
+    g.battlefield_find_mut(pacifism).unwrap().attached_to = Some(theirs);
+    let splitter = g.add_card_to_battlefield(0, catalog::bonesplitter());
+    g.battlefield_find_mut(splitter).unwrap().attached_to = Some(mine);
+    mana(&mut g, 0);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: gauntlets,
+        ability_index: 0,
+        target: Some(Target::Permanent(mine)),
+        additional_targets: vec![Target::Permanent(theirs)],
+        x_value: None,
+        mode: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(mine).unwrap().controller, 1);
+    assert_eq!(g.battlefield_find(theirs).unwrap().controller, 0);
+    assert!(g.battlefield_find(strength).is_none() && g.battlefield_find(pacifism).is_none(), "both Auras");
+    assert!(g.battlefield_find(splitter).is_some(), "an Equipment isn't an Aura");
+}
