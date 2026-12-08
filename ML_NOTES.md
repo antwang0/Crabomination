@@ -11023,3 +11023,22 @@ picked). Unlike x28, where one distilled net matched ENS4, distillation
 lost EH4's gain: the hard-row nets' ensemble carries something one
 alpha-1 student doesn't learn. EH4 itself is a 4-net client leaf candidate
 (x22's 4-net leaf cost 1.21x per move); adoption is the user's call.
+
+## x32: EH4's latency; EH4 distilled with hard-row weighting (2026-12-08)
+
+`.ladder/x32/run.sh`, pre-registered.
+
+- **Latency** (x21 method, 4 x 12 FRA sealed, seed 5): fra-distill 47.4,
+  EH4 58.0 CPU-s per game, **1.22x** (bar <= 1.25x). EH4 became the client's
+  FRA leaf (`nets/fra-hard-s*`, ed8bb9a41).
+- **DH** (`--teacher EH4 --teacher-alpha 1 --hard-beta 2`, seeds 43 / 97,
+  holdout AUC 0.845 / 0.847, s97 picked) vs fra-distill, seeds 2401 / 2503:
+  49.3 / 49.8, pooled 49.55; blunders 70.8. **NOT proposed.**
+
+Both one-net students of EH4 (DE in x31, DH here) tie or trail the one-net
+student of the plain ensemble, while EH4 itself gains +1.45. Its gain lives
+in the averaging, not in labels a single net can fit; a one-net FRA leaf at
+EH4's strength is closed on this trainer.
+
+The search's guard fix (ce2a5dab2) landed between these cells and the
+adoption; x31/x32's games ran without it.
