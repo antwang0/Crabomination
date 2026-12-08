@@ -1787,7 +1787,9 @@ pub fn planeswalkers_mischief() -> CardDefinition {
                             .or(R::HasCardType(CardType::Sorcery)),
                     },
                     then: Box::new(Effect::Seq(vec![
-                        Effect::Exile { what: Selector::LastRevealedCard },
+                        // `Move`, not `Exile`: the latter records no `LastMoved`, so
+                        // the grant and the end-step capture below read nothing.
+                        Effect::Move { what: Selector::LastRevealedCard, to: ZoneDest::Exile },
                         Effect::GrantMayPlay {
                             what: Selector::LastMoved,
                             duration: crate::card::MayPlayDuration::EndOfThisTurn,

@@ -2700,3 +2700,20 @@ fn wormfang_newt_exiles_the_land_you_pick() {
     destroy(&mut g, newt);
     assert!(g.battlefield_find(second).is_some(), "and returns when the Newt leaves");
 }
+
+/// Planeswalker's Mischief: an uncast stolen card returns to its owner's hand
+/// at the next end step (the delayed body read an empty `LastMoved`, and the
+/// exile recorded none).
+#[test]
+fn planeswalkers_mischief_returns_the_uncast_card() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::planeswalkers_mischief());
+    let shock = g.add_card_to_hand(1, catalog::shock());
+    let eff = catalog::planeswalkers_mischief().activated_abilities[0].effect.clone();
+    run_targeted(&mut g, src, 0, &eff, vec![Target::Player(1)]);
+    assert!(g.exile.iter().any(|c| c.id == shock), "stolen into exile");
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.players[1].hand.iter().any(|c| c.id == shock), "back to its owner's hand");
+}

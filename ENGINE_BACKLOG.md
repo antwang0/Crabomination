@@ -714,6 +714,12 @@ blocks), `core_rules::as_enters`. **Every seated card has now had one rulings re
 - ✅ **Class: Mirage-block "as though it had flash … sacrifice at cleanup"** — seven of ten printed cards lacked it;
   `shortcut::flash_cleanup_sacrifice` (moved from mir2). Census: Scryfall cache oracle vs definitions, 0 left.
 - ✅ Engine: `LookTopEachPayLifeOrBin` payable at exactly the life total (CR 119.4; the headless buy still stops at 1).
+- ✅ Late: "you choose the card" for Wormfang Newt / Turtle / Drake / Crab (an opponent chooses), Tymaret Calls the
+  Dead, Urza's Tome (`choose_one_then`). ⚠ **`Effect::Exile` from a non-battlefield zone records no `LastMoved`**
+  (`move_card_to` doesn't push it) — Planeswalker's Mischief's may-play and end-step return read nothing; now a
+  `Move { to: Exile }`. Census (an `Exile` followed by a `LastMoved` read): Expose the Culprit (battlefield path,
+  already filed), Spaceshift (clears it on purpose) — no other row. Making `Exile` record it is the class fix; not
+  taken (it changes what later `LastMoved` reads see in every Seq that exiles first).
 - OPEN: the three tables' OPEN lines. 💡 Recurring shapes worth a primitive: "you choose a card" written as
   `Selector::Take`/`TakeGreatestManaValue` (Wormfang ×4, Tymaret, Urza's Tome, Shimian Specter — the forty-seventh's
   class, still ~10 rows); `Cloak { from_hand }` with no pick; `domain_dig` / `LookTopKeepOneRestToGraveyard` with no
