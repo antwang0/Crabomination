@@ -801,18 +801,22 @@ pub fn bone_harvest() -> CardDefinition {
     )
 }
 
-/// Dazzling Beauty — {2}{W}: an unblockable attacker becomes blocked.
+/// Dazzling Beauty — {2}{W}: an unblockable attacker becomes blocked; cast
+/// only during the declare blockers step.
 pub fn dazzling_beauty() -> CardDefinition {
-    instant(
-        "Dazzling Beauty",
-        cost(&[generic(2), w()]),
-        Effect::Seq(vec![
-            Effect::BecomeBlocked {
-                what: target_filtered(R::Creature.and(R::IsAttacking).and(R::IsUnblocked)),
-            },
-            Effect::AtNextTurnsUpkeep { body: Box::new(crate::effect::shortcut::draw(1)) },
-        ]),
-    )
+    CardDefinition {
+        cast_condition: Some(crate::effect::shortcut::cast_in_steps(&[crate::game::types::TurnStep::DeclareBlockers])),
+        ..instant(
+            "Dazzling Beauty",
+            cost(&[generic(2), w()]),
+            Effect::Seq(vec![
+                Effect::BecomeBlocked {
+                    what: target_filtered(R::Creature.and(R::IsAttacking).and(R::IsUnblocked)),
+                },
+                Effect::AtNextTurnsUpkeep { body: Box::new(crate::effect::shortcut::draw(1)) },
+            ]),
+        )
+    }
 }
 
 /// Final Fortune — {R}{R}: an extra turn you don't survive.

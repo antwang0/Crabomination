@@ -975,10 +975,10 @@ pub fn magnetic_web() -> CardDefinition {
                     filter: R::WithCounter(CounterType::Magnet),
                 },
             ),
-            effect: Effect::GrantKeyword {
-                what: Selector::EachPermanent(magnets().and(R::Not(Box::new(R::IsAttacking)))),
-                keyword: Keyword::MustBlock,
-                duration: Duration::EndOfTurn,
+            // CR 509.1c — "block *that creature*", not just "block".
+            effect: Effect::MustBlockTarget {
+                blocker: Selector::EachPermanent(magnets().and(R::Not(Box::new(R::IsAttacking)))),
+                attacker: Selector::TriggerSource,
             },
         }],
         ..artifact(

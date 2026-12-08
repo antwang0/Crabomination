@@ -262,14 +262,17 @@ pub fn glyph_of_doom() -> CardDefinition {
 /// of the player who controlled that creature" is modelled as each victim's
 /// own controller reanimating.)
 pub fn glyph_of_reincarnation() -> CardDefinition {
-    glyph(
-        "Glyph of Reincarnation",
-        cost(&[g()]),
-        Effect::Seq(vec![
-            Effect::DestroyNoRegen { what: blocked_by_target() },
-            Effect::EachPlayerReturnsAMatchingPermanent { filter: R::Creature, opponents: false },
-        ]),
-    )
+    CardDefinition {
+        cast_condition: Some(crate::effect::shortcut::cast_after_combat()),
+        ..glyph(
+            "Glyph of Reincarnation",
+            cost(&[g()]),
+            Effect::Seq(vec![
+                Effect::DestroyNoRegen { what: blocked_by_target() },
+                Effect::EachPlayerReturnsAMatchingPermanent { filter: R::Creature, opponents: false },
+            ]),
+        )
+    }
 }
 
 /// Glyph of Destruction — a Wall becomes a wall of blades, then dies.

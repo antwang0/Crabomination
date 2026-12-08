@@ -198,26 +198,33 @@ pub fn kindle() -> CardDefinition {
     )
 }
 
-/// Blood Frenzy — {1}{R} instant. A lethal pump for a creature in combat.
+/// Blood Frenzy — {1}{R} instant. A lethal pump for a creature in combat;
+/// cast only before the combat damage step.
 pub fn blood_frenzy() -> CardDefinition {
-    instant(
-        "Blood Frenzy",
-        cost(&[generic(1), r()]),
-        Effect::Seq(vec![
-            Effect::PumpPT {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: R::Creature.and(R::IsAttacking.or(R::IsBlocking)),
+    CardDefinition {
+        cast_condition: Some(crate::effect::shortcut::cast_in_steps(&{
+            use crate::game::types::TurnStep as T;
+            [T::BeginCombat, T::DeclareAttackers, T::DeclareBlockers]
+        })),
+        ..instant(
+            "Blood Frenzy",
+            cost(&[generic(1), r()]),
+            Effect::Seq(vec![
+                Effect::PumpPT {
+                    what: Selector::TargetFiltered {
+                        slot: 0,
+                        filter: R::Creature.and(R::IsAttacking.or(R::IsBlocking)),
+                    },
+                    power: Value::Const(4),
+                    toughness: Value::ZERO,
+                    duration: Duration::EndOfTurn,
                 },
-                power: Value::Const(4),
-                toughness: Value::ZERO,
-                duration: Duration::EndOfTurn,
-            },
-            Effect::AtNextEndStep {
-                body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
-            },
-        ]),
-    )
+                Effect::AtNextEndStep {
+                    body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                },
+            ]),
+        )
+    }
 }
 
 /// Apocalypse — {2}{R}{R}{R} sorcery. Everything goes, your hand included.
