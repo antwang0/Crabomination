@@ -129,14 +129,15 @@ pub fn sovereigns_of_lost_alara() -> CardDefinition {
                 R::Creature,
                 Effect::MayDo {
                     description: "Search for an Aura to attach to the lone attacker?".into(),
-                    body: Box::new(Effect::Seq(vec![
-                        Effect::Search {
-                            who: PlayerRef::You,
-                            filter: R::Enchantment.and(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
-                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                        },
-                        Effect::Attach { what: Selector::LastMoved, to: Selector::TriggerSource },
-                    ])),
+                    // "An Aura card that could enchant that creature" (CR 303.4f).
+                    body: Box::new(Effect::PutOntoBattlefieldAttached {
+                        zones: vec![crate::card::Zone::Library],
+                        filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Aura),
+                        host: Some(Selector::TriggerSource),
+                        max: Some(Value::ONE),
+                        creatures_only: false,
+                        equipment_unattached: false,
+                    }),
                 },
             ),
         ],

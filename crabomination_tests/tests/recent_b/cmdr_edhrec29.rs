@@ -3,7 +3,7 @@
 
 use crabomination::card::{CardId, Keyword};
 use crabomination::catalog;
-use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+use crabomination::decision::{DeciderKind, Decision, DecisionAnswer, ScriptedDecider};
 use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
 use crabomination::game::*;
 use crabomination::mana::Color;
@@ -84,6 +84,28 @@ fn sovereigns_fetch_an_aura_for_the_lone_attacker() {
     attack(&mut g, &[bear]);
     let ward = g.battlefield.iter().find(|c| c.definition.name == "Curator's Ward").expect("fetched");
     assert_eq!(ward.attached_to, Some(bear));
+}
+
+/// CR 303.4f — Sovereigns fetches "an Aura card that could enchant that
+/// creature": the pricier enchant-land Aura isn't offered (it used to be
+/// fetchable, then fell off by SBA).
+#[test]
+fn sovereigns_fetch_only_an_aura_that_could_enchant_the_attacker() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::sovereigns_of_lost_alara());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.add_card_to_library(0, catalog::overgrowth());
+    let rancor = g.add_card_to_library(0, catalog::rancor());
+    let pick = DecisionAnswer::Cards(vec![rancor]);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), pick]));
+    attack(&mut g, &[bear]);
+    assert_eq!(g.battlefield_find(rancor).expect("fetched").attached_to, Some(bear));
+    let DeciderKind::Scripted { asked, .. } = g.decider.kind() else { unreachable!() };
+    let offered = asked.iter().find_map(|d| match d {
+        Decision::ChooseCards { candidates, .. } => Some(candidates.iter().map(|c| c.0).collect::<Vec<_>>()),
+        _ => None,
+    });
+    assert_eq!(offered, Some(vec![rancor]), "Overgrowth can't enchant a creature");
 }
 
 /// Maralen stops draws and tutors at each draw step for 3 life.
