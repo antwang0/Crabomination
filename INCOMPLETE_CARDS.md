@@ -693,8 +693,8 @@ block). Fixed:
 | Liliana's Scrounger | first Liliana in zone order | you choose |
 
 OPEN (filed, not built): Jabari's Influence (no "cast only after combat"; "attacked you" scope); Magnetic Web ("block
-that creature" — needs a must-block-this-attacker grant); Marath (X/X token built as 0/0 + counters); Kukemssa Serpent /
-Floodchaser ("becomes an Island" adds the type); Krasis Incubation (return-to-hand in the effect, not the cost); Magus
+that creature" — needs a must-block-this-attacker grant); Marath (X/X token built as 0/0 + counters); ~~Kukemssa Serpent /
+Floodchaser ("becomes an Island" adds the type)~~ (fixed: `BecomeBasicLand`); Krasis Incubation (return-to-hand in the effect, not the cost); Magus
 of the Bridge (controller, not graveyard owner — Bridge from Below's shape); Iname as One ("if you do" after exiling
 from the graveyard); Lightning Diadem (ETB damage reads target slot 1 — verify);
 Heliod's Punishment (task counters, documented). Frozen: Ichorid (no printed end-step sacrifice; engine-picked fodder),
@@ -3525,7 +3525,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Werewolf Ransacker | the 3 damage goes to the destroyed artifact's owner (its last controller in almost every game) | `OwnerOf(Target(0))` |
 | 🟡 Taster of Wares | a headless revealer shows the cards it would discard first (its own choice of which X); "for as long as you control this creature" lasts while it is on the battlefield | `RevealFromHandExileChosen` + `WhileSourceOnBattlefield` |
 | 🟡 Noctis, Heir Apparent | warp-strike's return is a delayed trigger read off its activator's next declaration, not its owner's when they differ | `DelayedKind::PlayersNextDeclareAttackers` |
-| 🟡 Floodchaser | "target land becomes an Island until end of turn" adds Island instead of replacing its land types (the attack gate reads the type; the land keeps its own mana ability) | `Effect::GainLandType` |
 | 🟡 Magical Hack | the basic-land-type text change can target a permanent only, not a spell on the stack | `Effect::ReplaceBasicLandType` |
 | 🟡 Bloodfeather Phoenix | only an instant or sorcery's damage to an *opponent* returns it — damage to a battle doesn't | `FromYourGraveyardSourceDamagedOpponent` + `dealt_by` |
 | ~~Curse of Shaken Faith~~ ✅ | fixed 2026-10-30: a second trigger on `SpellCopied` by the enchanted player (any copy, first spell or not) | — |

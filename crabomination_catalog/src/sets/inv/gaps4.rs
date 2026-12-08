@@ -499,7 +499,7 @@ pub fn slimy_kavu() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::GainLandType {
+            effect: Effect::BecomeBasicLand {
                 what: target_filtered(R::Land),
                 land_type: crate::card::LandType::Swamp,
                 duration: Duration::EndOfTurn,

@@ -412,10 +412,21 @@ pub fn still_life() -> CardDefinition {
 /// (The gate is any Island rather than the defender's, and the `{U}`,
 /// sacrifice-an-Island land-animation half is dropped.)
 pub fn dreamwinder() -> CardDefinition {
+    use crate::card::LandType;
     CardDefinition {
-        keywords: vec![Keyword::CantAttackUnlessLandTypeOnBattlefield(
-            crate::card::LandType::Island,
-        )],
+        // "Can't attack unless defending player controls an Island."
+        keywords: vec![Keyword::CanAttackOnlyIfDefenderControls(Box::new(R::HasLandType(LandType::Island)))],
+        // "{U}, Sacrifice an Island: Target land becomes an Island until end of turn."
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[u()]),
+            sac_other_filter: Some((R::HasLandType(LandType::Island), 1)),
+            effect: Effect::BecomeBasicLand {
+                what: target_filtered(R::Land),
+                land_type: LandType::Island,
+                duration: Duration::EndOfTurn,
+            },
+            ..Default::default()
+        }],
         ..creature("Dreamwinder", cost(&[generic(3), u()]), vec![CreatureType::Serpent], 4, 3)
     }
 }
