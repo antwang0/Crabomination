@@ -604,13 +604,13 @@ gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
 | Soul Rend | white as a target restriction | checked on resolution |
 | The Filigree Sylex | every counter kind | oil counters |
 
-OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); Sawblade
-Slinger ("up to one" — a mode is still forced); Sokenzan Renegade (tied most cards → nobody); Sneaky Snacker (any draw
+OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); ~~Sawblade
+Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); Sokenzan Renegade (tied most cards → nobody); Sneaky Snacker (any draw
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
 takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); Shape Stealer (every trigger copies the first blocker); Tallowisp ("Aura with enchant creature"
 filter); Bladewheel Chariot (tap-two-artifacts animation missing); Serpent Generator (noncombat damage); Sen Triplets
-(mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); Thelon
-of Havenwood (every player's Fungus); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
+(mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); ~~Thelon
+of Havenwood (every player's Fungus)~~ (fixed, fiftieth: `any_controller`); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
 check on resolution, becomes legendary Mileva). Frozen: Shared Triumph (`all_players: false`).
 
 ## Rulings pass over pod seat ranks 21051-21850 (2026-12-08, `modern_decks` forty-ninth)
