@@ -769,6 +769,43 @@ fn cr_118_3_a_may_cost_from_an_empty_hand_gives_no_payoff() {
     }
 }
 
+/// CR 118.3 / 701.68b / 701.26a — "you may sacrifice another creature",
+/// "you may blight 1" and "you may tap it" each need something to pay with:
+/// no other creature, no creature at all, or an already-tapped source, and the
+/// draw never comes; with it, it does.
+#[test]
+fn cr_118_3_sacrifice_blight_and_tap_costs_need_a_payer() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let costs = [
+        Effect::SacrificeAndRemember { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) },
+        Effect::Blight { n: Value::ONE },
+        Effect::Tap { what: Selector::This },
+    ];
+    for (i, cost) in costs.into_iter().enumerate() {
+        let may = Effect::MayDo {
+            description: "Pay to draw?".into(),
+            body: Box::new(Effect::Seq(vec![cost, Effect::Draw { who: Selector::You, amount: Value::ONE }])),
+        };
+        for payable in [false, true] {
+            let mut g = main_phase();
+            g.add_card_to_library(0, catalog::forest());
+            g.players[0].hand.clear();
+            // The source: a noncreature permanent, tapped unless the tap is payable.
+            let src = g.add_card_to_battlefield(0, catalog::sol_ring());
+            g.battlefield_find_mut(src).unwrap().tapped = !(payable && i == 2);
+            if payable && i < 2 {
+                g.add_card_to_battlefield(0, catalog::serra_angel());
+            }
+            g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+            let ctx = crabomination::game::effects::EffectContext::for_ability(src, 0, None);
+            g.resolve_effect(&may, &ctx).expect("resolves");
+            assert_eq!(g.players[0].hand.len(), usize::from(payable), "cost {i}, payable {payable}");
+        }
+    }
+}
+
 /// CR 118.3 — the same for "you may remove a counter from this. If you do":
 /// with no counter on the source nothing is drawn; with one it is.
 #[test]

@@ -52,6 +52,23 @@ impl GameState {
                     .count();
                 (have as i64) < i64::from(*n)
             }
+            // "Sacrifice another creature / an enchantment. If you do" with the
+            // sacrifice remembered (Enigmatic Incarnation, Fire Lord Ozai).
+            Effect::SacrificeAndRemember { who: PlayerRef::You, filter } => !self.battlefield.iter().any(|c| {
+                c.controller == p && self.evaluate_requirement_static(filter, &Target::Permanent(c.id), p, ctx.source)
+            }),
+            // CR 701.68b — blight needs a creature you control to take it.
+            Effect::Blight { .. } => !self.battlefield.iter().any(|c| c.controller == p && self.permanent_is_creature(c.id)),
+            // "You may tap it. If you do" (Gitaxian Anatomist) — CR 701.26a:
+            // tapping a tapped permanent isn't tapping it.
+            Effect::Tap { what: Selector::This } => {
+                ctx.source.and_then(|id| self.battlefield_find(id)).is_none_or(|c| c.tapped)
+            }
+            // "Pay N life" (written as the controller losing it — every MayDo
+            // opening that way, censused 2026-12-08, is a payment): CR 119.4.
+            Effect::LoseLife { who, amount: Value::Const(n) } if you(who) => {
+                self.players.get(p).is_none_or(|pl| i64::from(pl.life) < i64::from(*n))
+            }
             // "Remove N [kind] counters from this" — fewer than N on it.
             Effect::RemoveCounter { what: Selector::This, kind, amount: Value::Const(n) } => ctx
                 .source
