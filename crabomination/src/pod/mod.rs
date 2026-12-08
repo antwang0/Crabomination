@@ -47537,11 +47537,12 @@ mod tests {
         assert!(t.total_turns > 0);
     }
 
-    /// CR 733.4 — a mandatory loop that makes progress (each life gain
-    /// triggers another) repeats no board, so the loop watch can't call it;
-    /// the pass-streak cap ends it as an action cap after `PASS_STREAK_CAP`
-    /// passes rather than at the 200-passes-per-play backstop (1.6 M actions
-    /// in an 8-seat pod).
+    /// CR 733.4 / 104.4b — a mandatory loop that makes progress (each life
+    /// gain triggers another) repeats no board, so the exact loop watch can't
+    /// call it. It once ran to the pass-streak cap (an action cap after
+    /// `PASS_STREAK_CAP` passes rather than the 200-passes-per-play backstop,
+    /// 1.6 M actions in an 8-seat pod); since the fifty-first, life gained past
+    /// `RUNAWAY_LIFE` is loop growth, so it ends as a draw well inside that cap.
     #[test]
     fn a_progressing_mandatory_loop_stops_at_the_pass_streak_cap() {
         use crate::card::{CardDefinition, CardType, EventKind, EventScope, EventSpec, TriggeredAbility};
@@ -47561,7 +47562,7 @@ mod tests {
             ..Default::default()
         });
         let o = play_pod_game(&t, &vec![Pilot::default(); 4], 4_000, 11, None, None);
-        assert_eq!(o.stop, StopReason::ActionCap);
+        assert_eq!((o.stop, o.winner), (StopReason::GameOver, None), "a mandatory loop is a draw");
         assert!(o.turns <= 2, "the loop starts at the first upkeep, turn {}", o.turns);
         assert!(o.actions < PASS_STREAK_CAP + 5_000, "{} actions", o.actions);
     }
