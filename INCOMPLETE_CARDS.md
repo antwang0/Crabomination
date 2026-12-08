@@ -646,8 +646,8 @@ block) and `core_rules::as_enters`. Fixed:
 | Rot Farm Skeleton | mill in the effect | mill as a cost |
 
 OPEN (filed, not built): ~~Nael, Avizoa Aeronaut (`LookTopKeepOneRestToGraveyard` can't keep zero — "up to one")~~ (fixed, fiftieth);
-Nathan Drake (own exiled card castable only when no opponent's is); Nick Fury (DFC transform clause); Rasputin
-Dreamweaver ("started the turn untapped" needs a turn-start tapped snapshot); Quicksmith Rebel (grant tracks the
+Nathan Drake (own exiled card castable only when no opponent's is); Nick Fury (DFC transform clause); ~~Rasputin
+Dreamweaver ("started the turn untapped")~~ (fixed, fifty-first: `R::StartedTurnUntapped`); Quicksmith Rebel (grant tracks the
 artifact's controller, not "as long as you control this creature"); Pulsemage/Forcemage/Nullmage Advocate (three
 targets from one opponent's graveyard); Phyrexian Purge (3 life per target is a cast-time cost); Pattern Matcher
 (`SameNameAsACreatureYouControl` doesn't exclude the source); Rebound (player-only redirect); Old-Growth Troll (auto

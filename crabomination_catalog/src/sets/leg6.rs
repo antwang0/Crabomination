@@ -531,7 +531,7 @@ pub fn rasputin_dreamweaver() -> CardDefinition {
         ],
         triggered_abilities: vec![TriggeredAbility {
             event: upkeep(EventScope::YourControl).with_filter(Predicate::All(vec![
-                Predicate::EntityMatches { what: Selector::This, filter: R::Untapped },
+                Predicate::EntityMatches { what: Selector::This, filter: R::StartedTurnUntapped },
                 // The printed cap: he never holds more than seven.
                 Predicate::Not(Box::new(Predicate::EntityMatches {
                     what: Selector::This,

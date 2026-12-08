@@ -506,6 +506,36 @@ fn rasputin_spends_a_dream_for_mana() {
     assert_eq!(g.players[0].mana_pool.total(), before + 1);
 }
 
+/// "If Rasputin started the turn untapped" reads the turn's start, before the
+/// untap step (it untaps in that step either way): tapped through the
+/// opponent's turn, no dream; untapped, one more.
+#[test]
+fn rasputin_dreams_only_if_he_started_the_turn_untapped() {
+    use crabomination::card::CounterType;
+    let mut g = main_phase();
+    let r = g.add_card_to_hand(0, catalog::rasputin_dreamweaver());
+    cast(&mut g, 0, r, None);
+    let dreams = |g: &GameState| g.battlefield_find(r).unwrap().counter_count(CounterType::Dream);
+    for _ in 0..2 {
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: r, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        })
+        .expect("spend a dream");
+    }
+    assert_eq!(dreams(&g), 5);
+    g.battlefield_find_mut(r).unwrap().tapped = true; // attacked
+    start_turn_of(&mut g, 1);
+    start_turn_of(&mut g, 0);
+    drain_stack(&mut g);
+    assert!(!g.battlefield_find(r).unwrap().tapped, "untapped in the untap step");
+    assert_eq!(dreams(&g), 5, "started the turn tapped");
+    start_turn_of(&mut g, 1);
+    start_turn_of(&mut g, 0);
+    drain_stack(&mut g);
+    assert_eq!(dreams(&g), 6, "started the turn untapped");
+}
+
 /// Voodoo Doll gains a pin each upkeep and blows up on an untapped end step.
 #[test]
 fn voodoo_doll_punishes_you_for_leaving_it_untapped() {
