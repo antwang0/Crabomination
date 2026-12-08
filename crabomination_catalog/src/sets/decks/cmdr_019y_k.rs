@@ -403,13 +403,14 @@ pub fn lay_claim() -> CardDefinition {
 }
 
 /// Enthralling Hold — {3}{U}{U} Aura. You can't choose an untapped creature
-/// as its target as you cast it; you control enchanted creature.
+/// as its target as you cast it; you control enchanted creature. Residue: a
+/// target untapped before resolution fizzles it (the ruling says it resolves).
 pub fn enthralling_hold() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
             what: Selector::attached_to(Selector::This),
         })],
-        ..aura("Enthralling Hold", cost(&[generic(3), u(), u()]), R::Creature.and(R::Tapped))
+        ..aura("Enthralling Hold", cost(&[generic(3), u(), u()]), R::Creature.and(R::TappedAsCastTarget))
     }
 }
 

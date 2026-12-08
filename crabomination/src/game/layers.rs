@@ -1869,7 +1869,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         R::OwnedByYou => true,
         // Live instance state, re-read each layer recompute (Augusta, Dean
         // of Order).
-        R::Tapped | R::Untapped | R::Unattached | R::AttachedToYou => true,
+        R::Tapped | R::TappedAsCastTarget | R::Untapped | R::Unattached | R::AttachedToYou => true,
         // Face-down is likewise a live `CardInstance` flag (Ixidor, Reality
         // Sculptor's "face-down creatures get +1/+1").
         R::FaceDown => true,
@@ -2019,7 +2019,7 @@ pub(crate) fn requirement_matches_card_typed(
         R::HasNonManaActivatedAbility => {
             def.activated_abilities.iter().any(|a| !crate::game::actions::is_mana_ability(&a.effect))
         }
-        R::Tapped => card.tapped,
+        R::Tapped | R::TappedAsCastTarget => card.tapped,
         R::FaceDown => card.face_down,
         R::Untapped => !card.tapped,
         R::Unattached => card.attached_to.is_none() && card.attached_to_player.is_none(),

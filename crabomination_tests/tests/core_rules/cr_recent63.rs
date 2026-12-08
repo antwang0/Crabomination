@@ -278,3 +278,26 @@ fn cr_509_1c_magnetic_web_blocks_the_magnetized_attacker() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(blocker).unwrap().must_block, Some(magnet));
 }
+
+/// CR 601.2c / 704.5m — Enthralling Hold's "can't choose an untapped
+/// creature as this spell's target as you cast it" is a cast-time restriction,
+/// not part of "enchant creature": the creature untapping later keeps the Aura
+/// (it used to be shed by the SBA, handing the creature back). Dream Leash too.
+#[test]
+fn cr_601_2c_enthralling_hold_keeps_the_creature_after_it_untaps() {
+    for make in [catalog::enthralling_hold as fn() -> _, catalog::dream_leash] {
+        let mut g = main_phase();
+        let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let aura = g.add_card_to_hand(0, make());
+        g.players[0].mana_pool.add(Color::Blue, 10);
+        assert!(cast_spell(&mut g, aura, Some(Target::Permanent(bears))).is_err(), "untapped: no target");
+        g.battlefield_find_mut(bears).unwrap().tapped = true;
+        cast_spell(&mut g, aura, Some(Target::Permanent(bears))).expect("tapped: a target");
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(bears).unwrap().controller, 0);
+        g.battlefield_find_mut(bears).unwrap().tapped = false;
+        g.check_state_based_actions();
+        assert!(g.battlefield_find(aura).is_some(), "the Aura stays on an untapped host");
+        assert_eq!(g.battlefield_find(bears).unwrap().controller, 0);
+    }
+}

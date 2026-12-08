@@ -39,7 +39,7 @@ pub fn dream_leash() -> CardDefinition {
         },
         effect: Effect::Attach {
             what: Selector::This,
-            to: target_filtered(R::Permanent.and(R::Tapped)),
+            to: target_filtered(R::Permanent.and(R::TappedAsCastTarget)),
         },
         triggered_abilities: vec![etb(Effect::GainControlWhileSourceRemains {
             what: Selector::AttachedTo(Box::new(Selector::This)),
