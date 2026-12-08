@@ -3181,6 +3181,31 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-08 (Commander run, `modern_decks` fifty-first) — guardrail; combat batch, may-cost census
+
+Engine: `combat.rs` seeds / grows `WithTriggerBatch` ids (two match arms); `CardInstance::tapped_at_turn_start` (a
+handle byte in existing padding, one guarded store per permanent per turn); `RUNAWAY_LIFE` life gain as loop growth;
+`may_cost.rs` arms. ~9 catalog cards; no net-frozen card changed (Master of Death's pay-life arm bites only at 0 life).
+`release`, 4-core Xeon:
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical to the fiftieth at both mid-run tips (874edb883:
+                 222,836 dec/s; 20e5b9299: 204,928 dec/s, one run each), 0 stalls, determinism ok
+                 A/B bench_ab.py 16 pairs, base 159476d16 vs tip 60c58a8ab: median -1.16 %, mean -2.12 %, sd 4.20
+                 (noise); base 400.5 / tip 390.7 games/s median
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical to the fiftieth (at 20e5b9299 and 60c58a8ab)
+pods             --pod-random x 2..8: 31095 x 2,000, 31096 x 1,000 (CRAB_POD_CONCEDE=20), 31097 x 2,000, 31098 x 1,000
+                 (CONCEDE) — 42,000 games, 0 panics, 0 stalls, 1 action cap (31095 / 4 / 778, a Vito + Bloodthirsty
+                 Conqueror life loop: fixed, now a CR 104.4b draw), draws and board caps otherwise. Turns/game 18.8 /
+                 28.8 / 39.3 / 49.2 / 59.4 / 70.7 / 81.1 at 2..8 seats (31097). Slowest block: 6 seats x 2,000, 452 s
+                 (one 365 s game, a PERF candidate). Next seed 31099
+suite            full workspace at 2adfcf03f (strict, less the precon pod sample): 30,398 / 1 / 14 — the one, a
+                 pod test asserting the pass-streak cap on a life loop now drawn by RUNAWAY_LIFE, updated in
+                 60c58a8ab (passes)
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at 2adfcf03f: 0 (82 min)
+```
+
 ### 2026-12-08 (Commander run, `modern_decks` fiftieth) — guardrail; "you choose" / dig classes
 
 Engine: `choose_one.rs` pick defaults (three gain arms; an opponent's off-battlefield card ranks as theirs);
