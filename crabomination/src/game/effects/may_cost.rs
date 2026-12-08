@@ -71,8 +71,9 @@ impl GameState {
                 let Some(zone) = id.and_then(|id| self.find_card_zone(id)) else { return true };
                 // CR 400.7 — a trigger's card that went to a hidden zone is a
                 // new object: "you may exile it" (a dead creature shuffled
-                // back, a discarded card returned to hand) finds nothing.
-                if matches!(what, Selector::TriggerSource) && matches!(zone, Zone::Hand | Zone::Library) {
+                // back, a discarded card returned to hand) finds nothing. So
+                // does a dead commander its owner sent home (CR 903.9a).
+                if matches!(what, Selector::TriggerSource) && matches!(zone, Zone::Hand | Zone::Library | Zone::Command) {
                     return true;
                 }
                 matches!(
