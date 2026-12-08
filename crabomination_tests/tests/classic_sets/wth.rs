@@ -233,6 +233,42 @@ fn jangling_automaton_untaps_the_defenders() {
     assert!(!g.battlefield_find(blocker).unwrap().tapped);
 }
 
+/// Bone Dancer's "if you do": with a creature card to take it comes over and
+/// Bone Dancer deals no damage; with none, saying yes takes nothing and the
+/// damage still lands.
+#[test]
+fn bone_dancer_forgoes_damage_only_if_it_took_a_creature() {
+    for stocked in [true, false] {
+        let mut g = two_player_game();
+        let dancer = ready(&mut g, 0, catalog::bone_dancer());
+        let corpse = stocked.then(|| g.add_card_to_graveyard(1, catalog::grizzly_bears()));
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Bool(true),
+        ]));
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: dancer, target: AttackTarget::Player(1) }]))
+            .expect("attack");
+        drain_stack(&mut g);
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::DeclareBlockers(vec![])).expect("no blocks");
+        drain_stack(&mut g);
+        while g.step != TurnStep::EndCombat {
+            let _ = g.advance_step(Vec::new());
+            drain_stack(&mut g);
+        }
+        match corpse {
+            Some(c) => {
+                assert_eq!(g.battlefield_find(c).map(|c| c.controller), Some(0), "reanimated");
+                assert_eq!(g.players[1].life, 20, "no combat damage");
+            }
+            None => assert_eq!(g.players[1].life, 18, "nothing taken, damage dealt"),
+        }
+    }
+}
+
 /// Downdraft grounds a flier, then sweeps the rest when cashed in.
 #[test]
 fn downdraft_grounds_then_sweeps() {

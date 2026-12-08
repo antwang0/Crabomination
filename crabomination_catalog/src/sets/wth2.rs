@@ -1235,10 +1235,15 @@ pub fn bone_dancer() -> CardDefinition {
                     },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
-                Effect::GrantKeyword {
-                    what: Selector::This,
-                    keyword: Keyword::DealsNoCombatDamage,
-                    duration: Duration::EndOfTurn,
+                // "If you do" — only when a creature card came over.
+                Effect::If {
+                    cond: Predicate::SelectorExists(Selector::LastMoved),
+                    then: Box::new(Effect::GrantKeyword {
+                        what: Selector::This,
+                        keyword: Keyword::DealsNoCombatDamage,
+                        duration: Duration::EndOfTurn,
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ])),
         })],
