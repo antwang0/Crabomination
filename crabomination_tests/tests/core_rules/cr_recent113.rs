@@ -189,6 +189,38 @@ fn cr_104_4b_a_life_drain_loop_against_a_seat_that_cannot_lose_is_a_draw() {
     assert!(g.players[1].life < -300, "the drain ran laps first");
 }
 
+/// CR 104.4b — Vito and Bloodthirsty Conqueror against a seat whose Wedding
+/// Ring gains back each loss before Vito's trigger resolves (it is the
+/// non-active seat's, so it is on top): the drained seat never dies and the
+/// Conqueror's controller gains without end. Life gained past the runaway
+/// bound is growth, so the game is a draw, not an action cap (pod seed 31095).
+#[test]
+fn cr_104_4b_a_life_gain_loop_the_drained_seat_survives_is_a_draw() {
+    use crabomination::game::types::GameAction;
+    let mut g = main_phase();
+    let vito = g.add_card_to_battlefield(0, catalog::vito_thorn_of_the_dusk_rose());
+    g.add_card_to_battlefield(0, catalog::bloodthirsty_conqueror());
+    g.add_card_to_battlefield(0, catalog::wedding_ring());
+    g.add_card_to_battlefield(1, catalog::wedding_ring());
+    g.players[0].life = 900;
+    g.players[1].life = 7;
+    let events = g
+        .resolve_effect(
+            &Effect::GainLife { who: Selector::Player(PlayerRef::Seat(0)), amount: Value::Const(6) },
+            &EffectContext::for_ability(vito, 0, None),
+        )
+        .expect("resolves");
+    g.dispatch_triggers_for_events(&events);
+    for _ in 0..20_000 {
+        if g.is_game_over() || g.stack.is_empty() {
+            break;
+        }
+        let _ = g.perform_action(GameAction::PassPriority);
+    }
+    assert_eq!(g.game_over, Some(None), "a mandatory loop is a draw");
+    assert!(g.players[0].life > 1_000, "the gain ran laps first");
+}
+
 /// The negative control: the same drain against a seat that can lose ends
 /// with that seat out, however long it runs above 0 (CR 104.3b).
 #[test]

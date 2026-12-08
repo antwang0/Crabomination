@@ -14,6 +14,11 @@ use super::{GameEvent, GameState};
 /// permanents), which a one-token-per-cycle loop would otherwise reach first.
 pub const GROWTH_LOOP_DRAW_RESOLUTIONS: u32 = 400;
 
+/// A life total past this is a runaway number: a trigger gaining life above it
+/// counts as growth (25x Commander's starting life; a finite chain that kills
+/// from here would need 400 more cycles at the floor).
+pub const RUNAWAY_LIFE: i32 = 1_000;
+
 /// A trigger resolving this deep counts as growth on its own: the stack is
 /// what grows. Syr Konrad under The Mindskinner beside Worldspine Wurm and
 /// Kozilek (shuffle-backs) adds no permanent and repeats no board, yet its

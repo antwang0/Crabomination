@@ -2441,13 +2441,18 @@ impl GameState {
         // one every cycle; pod seed 196001) — read only for a trigger. So is
         // life lost by a seat that can't lose at 0 or less (Platinum Angel;
         // Vito + Exquisite Blood, CR 104.4b, pod seed 924354): a runaway
-        // number, not progress.
+        // number, not progress. So is life gained past `RUNAWAY_LIFE` (Vito +
+        // Bloodthirsty Conqueror against a Wedding Ring copy that re-gains its
+        // last opponent's loss first; pod seed 31095).
         let grew = self.battlefield.len() > board_before
             || (was_trigger
                 && events.iter().any(|e| match *e {
                     GameEvent::CounterAdded { .. } => true,
                     GameEvent::LifeLost { player, .. } => {
                         self.players.get(player).is_some_and(|p| p.is_alive() && p.life <= 0)
+                    }
+                    GameEvent::LifeGained { player, .. } => {
+                        self.players.get(player).is_some_and(|p| p.life > super::growth_loop::RUNAWAY_LIFE)
                     }
                     _ => false,
                 }));
