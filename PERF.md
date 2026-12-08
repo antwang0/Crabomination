@@ -3181,6 +3181,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-08 (Commander run, `modern_decks` fiftieth) — guardrail; "you choose" / dig classes
+
+Engine: `choose_one.rs` pick defaults (three gain arms; an opponent's off-battlefield card ranks as theirs);
+`LookTopKeepOneRestToGraveyard { up_to }` → `optional`; `Cloak { from_hand }` asks once; a `!any_controller` guard in
+`PumpTeamByControlledPermanents`' gather. ~26 catalog cards; no net-frozen card changed (ten filed).
+`release`, 4-core Xeon, interleaved A/B against `b53637ffa` (the tip before this run's code):
+
+```
+--bench          base 193,642 / 27.64 / 605.1, 227,295 / 208,536 / 226,197 dec/s
+                 tip  193,642 / 27.64 / 605.1, 222,821 / 211,567 / 208,913 dec/s — byte-identical, -2.8 % mean, noise
+                 0 stalls, determinism ok, thread_determinism ok (3 vs 1)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical to the forty-ninth
+pods             --pod-random x 2..8: 31092 x 200, 31093 x 2,000, 31094 x 1,000 (CRAB_POD_CONCEDE=20) — 22,400 games,
+                 0 panics, 0 stalls, 14 undecided (10 draws, 4 board caps). Turns/game 18.9 / 28.9 / 39.0 / 49.6 /
+                 59.3 / 70.1 / 79.8 at 2..8 seats (31093). Slowest block: 5 seats x 2,000, 234 s. Next seed 31095
+```
+
 ### 2026-12-08 (Commander run, `modern_decks` forty-eighth) — guardrail; rulings band 20251-21050
 
 Engine: `AtNextEndStep`'s self-subject yields to a minted token; `CollectEvidence` filters its source;
