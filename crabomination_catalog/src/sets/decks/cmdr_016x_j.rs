@@ -62,7 +62,7 @@ pub fn floodchaser() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
             remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
-            effect: Effect::GainLandType {
+            effect: Effect::BecomeBasicLand {
                 what: target_filtered(R::Land),
                 land_type: LandType::Island,
                 duration: Duration::EndOfTurn,

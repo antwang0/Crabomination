@@ -252,7 +252,8 @@ fn phyrexian_infiltrator_swaps_control() {
     assert_eq!(g.battlefield_find(infiltrator).unwrap().controller, 1);
 }
 
-/// Slimy Kavu turns a land into a Swamp for the turn.
+/// Slimy Kavu turns a land into a Swamp for the turn. CR 305.7: setting a
+/// land's basic type replaces its old land types — it is no longer a Mountain.
 #[test]
 fn slimy_kavu_makes_a_swamp() {
     let mut g = main_phase();
@@ -260,7 +261,26 @@ fn slimy_kavu_makes_a_swamp() {
     g.clear_sickness(kavu);
     let land = g.add_card_to_battlefield(1, catalog::mountain());
     activate(&mut g, 0, kavu, 0, Some(Target::Permanent(land)));
-    assert!(g.computed_permanent(land).unwrap().subtypes().land_types.contains(&LandType::Swamp));
+    let types = g.computed_permanent(land).unwrap().subtypes().land_types.clone();
+    assert_eq!(types, vec![LandType::Swamp], "a Swamp, and only a Swamp");
+}
+
+/// Dreamwinder: "{U}, Sacrifice an Island: target land becomes an Island until
+/// end of turn" (CR 305.7 — replacing its types), which opens its own attack gate.
+#[test]
+fn dreamwinder_turns_a_land_into_an_island() {
+    let mut g = main_phase();
+    let dw = g.add_card_to_battlefield(0, catalog::dreamwinder());
+    g.clear_sickness(dw);
+    g.add_card_to_battlefield(0, catalog::island());
+    let land = g.add_card_to_battlefield(1, catalog::forest());
+    activate(&mut g, 0, dw, 0, Some(Target::Permanent(land)));
+    let types = g.computed_permanent(land).unwrap().subtypes().land_types.clone();
+    assert_eq!(types, vec![LandType::Island]);
+    assert!(
+        !g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Island"),
+        "the Island was sacrificed as the cost"
+    );
 }
 
 /// Tek reads the basic land types you control.
