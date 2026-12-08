@@ -6132,6 +6132,12 @@ mod recent {
         g.resolve_effect(&etb, &ctx).unwrap();
         drain_stack(&mut g);
         assert!(g.battlefield_find(rock).is_none(), "artifact destroyed");
+        // "Choose up to one —": the third mode is none, the artifact survives.
+        let rock2 = g.add_card_to_battlefield(1, catalog::mind_stone());
+        let mut ctx = crabomination::game::effects::EffectContext::for_trigger(ss, 0, Some(Target::Permanent(rock2)), 0);
+        ctx.mode = 2;
+        g.resolve_effect(&etb, &ctx).unwrap();
+        assert!(g.battlefield_find(rock2).is_some(), "no mode chosen");
     }
 
     /// Gisa exiles a dying opponent creature (stamped with Gisa), then her upkeep
