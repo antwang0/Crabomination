@@ -709,6 +709,13 @@ Claimed: the forty-ninth's OPEN shapes — "you choose a card" selectors, "up to
   Approach), one-card pools (Sparring Dummy, Nico, Wanda's Vision, Cemetery Tampering), targets written as picks
   (Latulla's Orders, Jailbreak, Proclamation of Rebirth, Nissa −7), Eivor (two picks off one `LastMoved`), Phylactery
   Lich (as-enters pick), Foreboding Steamboat / Equipoise / Dream Tides (per-player picks), Shape Stealer.
+- ✅ Vannifar's `Cloak { from_hand }` is a pick; Sawblade Slinger's "choose up to one" has a `Noop` mode.
+- OPEN (found, not built): **a combat-damage `once_per_batch` trigger can't read its batch.** `combat.rs`'s
+  `DealsCombatDamageToPlayer` dispatch dedupes per (listener, damaged player) via `combat_trigger_fired_this_step` and
+  never goes through `trigger_effect_for`, so `WithTriggerBatch` / `OverTriggerBatch` ids stay empty there (tried for
+  Zurgo and Ojutai's "return one of those Dragons": the pick saw nothing). Fix: collect the sub-step's dealers per
+  key before pushing, or rewrite the effect when the deduped trigger fires; it is the combat hot path — price it on
+  `--bench`. Unblocks Zurgo and Ojutai and any "one or more creatures deal combat damage … those creatures" card.
   Frozen (add to the pile): Sphinx's Approach, Corpse Dance, Liliana the Last Hope, Overlord of the Balemurk, Ichorid,
   Dauthi Voidwalker, Grapple with the Past, Zaffai, Embrace the Paradox, Mind Roots.
 
