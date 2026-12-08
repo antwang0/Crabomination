@@ -4093,39 +4093,16 @@ impl Bot for HeuristicBot {
         });
         self.loop_memo = memo;
         let step = step?;
-        // `RF_PICKS`: an X creature whose X only feeds an ETB trigger, cast
-        // while ETB triggers are suppressed, pays X for nothing (Fblthp,
-        // Knows the Way at X=4 under its own Karn, Argent Defender).
-        let step = if self.weights.rating_fixes & RF_PICKS != 0
-            && let Some(cheap) = x_wasted_under_etb_suppression(state, seat, &step.action)
-        {
-            BotStep::plain(cheap)
-        } else {
-            step
-        };
-        // `RF_POLARITY`: a modal spell cast at its untargeted mode carries no
-        // stray target (Charge the Sanctum's team pump paid Wrecking Gecko's
-        // ward {2} for a target it never used).
-        let step = if self.weights.rating_fixes & RF_POLARITY != 0
-            && let Some(clean) = drop_vestigial_target(state, seat, &step.action)
-        {
-            BotStep::plain(clean)
-        } else {
-            step
+        let step = match settle_action(state, seat, &step.action, &self.weights) {
+            None => return Some(BotStep::plain(GameAction::PassPriority)),
+            Some(a) if a != step.action => BotStep::plain(a),
+            Some(_) => step,
         };
         Some(
             if stacks_onto_own_activation(state, seat, &step.action)
                 || super::activation_cap::over_activation_cap(state, seat, &step.action)
                 || super::activation_cap::over_cast_cap(state, seat, &step.action)
                 || super::loop_hazard::action_starts_loop(state, seat, &step, &self.weights)
-                // Every picker, not only the main phase's cast candidates
-                // (the defensive and end-step removal paths cast it too).
-                || (self.weights.hold_removal && wasted_removal(state, seat, &step.action))
-                || (self.weights.rating_fixes & RF_POLARITY != 0 && rf_polarity_misaimed(state, seat, &step.action))
-                || (self.weights.rating_fixes & RF_PICKS != 0 && returns_duplicate_legend(state, seat, &step.action))
-                || (self.weights.rating_fixes & RF_PICKS != 0 && bounces_own_for_nothing(state, seat, &step.action))
-                || (self.weights.rating_fixes & RF_POLARITY != 0 && team_pump_with_no_team(state, seat, &step.action))
-                || (self.weights.rating_fixes & RF_GANG != 0 && team_pump_after_combat(state, seat, &step.action))
             {
                 BotStep::plain(GameAction::PassPriority)
             } else {
@@ -4133,6 +4110,40 @@ impl Bot for HeuristicBot {
             },
         )
     }
+}
+
+/// The final guards every picker's action passes, ScoredBot's and the
+/// search menu's alike: the action rewritten (`Some`, maybe unchanged), or
+/// `None` when it is vetoed (the caller passes instead). The menu offers
+/// every target, X and mode, and none of these ran on a search pick until
+/// the Tomik case (an FRA client game, 2026-12-07).
+pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction, w: &EvalWeights) -> Option<GameAction> {
+    let mut a = action.clone();
+    // `RF_PICKS`: an X creature whose X only feeds an ETB trigger, cast
+    // while ETB triggers are suppressed, pays X for nothing (Fblthp,
+    // Knows the Way at X=4 under its own Karn, Argent Defender).
+    if w.rating_fixes & RF_PICKS != 0
+        && let Some(cheap) = x_wasted_under_etb_suppression(state, seat, &a)
+    {
+        a = cheap;
+    }
+    // `RF_POLARITY`: a modal spell cast at its untargeted mode carries no
+    // stray target (Charge the Sanctum's team pump paid Wrecking Gecko's
+    // ward {2} for a target it never used).
+    if w.rating_fixes & RF_POLARITY != 0
+        && let Some(clean) = drop_vestigial_target(state, seat, &a)
+    {
+        a = clean;
+    }
+    // Every picker, not only the main phase's cast candidates (the
+    // defensive and end-step removal paths cast it too).
+    let vetoed = (w.hold_removal && wasted_removal(state, seat, &a))
+        || (w.rating_fixes & RF_POLARITY != 0 && rf_polarity_misaimed(state, seat, &a))
+        || (w.rating_fixes & RF_PICKS != 0 && returns_duplicate_legend(state, seat, &a))
+        || (w.rating_fixes & RF_PICKS != 0 && bounces_own_for_nothing(state, seat, &a))
+        || (w.rating_fixes & RF_POLARITY != 0 && team_pump_with_no_team(state, seat, &a))
+        || (w.rating_fixes & RF_GANG != 0 && team_pump_after_combat(state, seat, &a));
+    (!vetoed).then_some(a)
 }
 
 /// CR 117.3c — activating an ability hands priority back to its activator, so
@@ -7463,25 +7474,48 @@ fn is_hostile_aura(def: &CardDefinition) -> bool {
 /// (52 of 58). The hand-cast guard ([`cast_misaimed_at_own`]) saw only
 /// damage / destroy / exile, and no ability at all.
 pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &GameAction) -> bool {
-    let (card_id, ability, target, mode) = match action {
-        GameAction::CastSpell { card_id, target, mode, .. } | GameAction::CastFlashback { card_id, target, mode, .. } => {
-            (*card_id, None, target, *mode)
+    // Which effect the action resolves, and whether it is a spell cast from
+    // its card (the only case a hostile Aura applies). Loyalty abilities and
+    // prepared spells too: the search's menu offers them at every target,
+    // and a planeswalker's +1 pump gains the same loyalty either way.
+    enum Src {
+        Spell,
+        Ability(usize),
+        Loyalty(usize),
+        Prepared,
+    }
+    let (card_id, src, target, extras, mode) = match action {
+        GameAction::CastSpell { card_id, target, additional_targets, mode, .. }
+        | GameAction::CastFlashback { card_id, target, additional_targets, mode, .. } => {
+            (*card_id, Src::Spell, target, additional_targets.as_slice(), *mode)
         }
-        GameAction::ActivateAbility { card_id, ability_index, target, mode, .. } => {
-            (*card_id, Some(*ability_index), target, *mode)
+        GameAction::ActivateAbility { card_id, ability_index, target, additional_targets, mode, .. } => {
+            (*card_id, Src::Ability(*ability_index), target, additional_targets.as_slice(), *mode)
+        }
+        GameAction::ActivateLoyaltyAbility { card_id, ability_index, target, .. } => {
+            (*card_id, Src::Loyalty(*ability_index), target, &[][..], None)
+        }
+        GameAction::CastPrepareSpell { creature_id, target, additional_targets, mode, .. } => {
+            (*creature_id, Src::Prepared, target, additional_targets.as_slice(), *mode)
         }
         _ => return false,
     };
-    let Some(Target::Permanent(tid)) = target else { return false };
-    let Some(tcard) = state.battlefield.find_by_id(*tid) else { return false };
     let Some(card) = state.find_card_anywhere(card_id) else { return false };
     let def = &card.definition;
-    let eff = match ability {
-        Some(i) => match def.activated_abilities.get(i) {
+    let eff = match src {
+        Src::Spell => &def.effect,
+        Src::Ability(i) => match def.activated_abilities.get(i) {
             Some(ab) => &ab.effect,
             None => return false,
         },
-        None => &def.effect,
+        Src::Loyalty(i) => match def.loyalty_abilities.get(i) {
+            Some(ab) => &ab.effect,
+            None => return false,
+        },
+        Src::Prepared => match &def.prepare_spell {
+            Some(p) => &p.effect,
+            None => return false,
+        },
     };
     let view = match (eff, mode) {
         (Effect::ChooseMode(ms), Some(m)) => match ms.get(m) {
@@ -7490,12 +7524,30 @@ pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &Game
         },
         _ => eff,
     };
+    // A pure boon's later slots ("up to two target creatures each get
+    // +1/+1 and gain flying"): the menu fills every slot, so one can land
+    // on an opponent's creature while slot 0 is ours.
+    if view.prefers_friendly_target() && !hostile_to_target(view) && state.step < TurnStep::CombatDamage {
+        let theirs_slot = extras.iter().enumerate().any(|(i, t)| {
+            let Target::Permanent(id) = t else { return false };
+            !view.target_filter_for_slot_in_mode_kicked(u8::try_from(i + 1).unwrap_or(u8::MAX), None, false).is_some_and(requirement_restricts_to_your_creatures)
+                && state
+                    .battlefield
+                    .find_by_id(*id)
+                    .is_some_and(|c| !state.same_team(c.controller, seat) && state.computed_is_creature(c))
+        });
+        if theirs_slot {
+            return true;
+        }
+    }
+    let Some(Target::Permanent(tid)) = target else { return false };
+    let Some(tcard) = state.battlefield.find_by_id(*tid) else { return false };
     // "Target creature you control" means ours.
     if view.target_filter_for_slot_in_mode_kicked(0, None, false).is_some_and(requirement_restricts_to_your_creatures) {
         return false;
     }
     let ours = state.same_team(tcard.controller, seat);
-    let hostile = hostile_to_target(view) || (ability.is_none() && is_hostile_aura(def));
+    let hostile = hostile_to_target(view) || (matches!(src, Src::Spell) && is_hostile_aura(def));
     if ours {
         return hostile;
     }
@@ -35284,6 +35336,37 @@ mod tests {
             assert_eq!(rf_polarity_misaimed(&g, 0, &at(theirs)), bad, "{step:?}");
             assert!(!rf_polarity_misaimed(&g, 0, &at(mine)), "{step:?}: our own");
         }
+    }
+
+    /// `RF_POLARITY` on loyalty abilities: the search's menu offers a
+    /// walker's pump at every creature, and the loyalty cost is the same
+    /// either way. Samut, Tyrant Smasher's -1 (+2/+1 and haste) on the
+    /// opponent's creature is misaimed before combat, and the search's
+    /// shared guard ([`settle_action`]) vetoes it.
+    #[test]
+    fn rf_polarity_flags_a_loyalty_pump_on_their_creature() {
+        let mut g = two_player_game();
+        let samut = g.add_card_to_battlefield(0, catalog::samut_tyrant_smasher());
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let idx = catalog::samut_tyrant_smasher()
+            .loyalty_abilities
+            .iter()
+            .position(|a| a.loyalty_cost == -1)
+            .expect("the -1");
+        let at = |t| GameAction::ActivateLoyaltyAbility {
+            card_id: samut,
+            ability_index: idx,
+            target: Some(crate::game::Target::Permanent(t)),
+            x_value: None,
+        };
+        g.step = TurnStep::PreCombatMain;
+        assert!(rf_polarity_misaimed(&g, 0, &at(theirs)));
+        assert!(!rf_polarity_misaimed(&g, 0, &at(mine)));
+        let w = EvalWeights { rating_fixes: RF_POLARITY, ..EvalWeights::default() };
+        assert_eq!(settle_action(&g, 0, &at(theirs), &w), None);
+        assert_eq!(settle_action(&g, 0, &at(mine), &w), Some(at(mine)));
+        assert_eq!(settle_action(&g, 0, &at(theirs), &EvalWeights::default()), Some(at(theirs)), "flag off");
     }
 
     /// `RF_ABILITY`: Wrecking Gecko unblocked with eight Forests open and the
