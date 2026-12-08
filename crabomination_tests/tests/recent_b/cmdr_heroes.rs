@@ -130,6 +130,41 @@ fn heroes_in_a_half_shell_grows_only_that_batch() {
     assert_eq!(g.players[0].hand.len(), hand + 2, "a draw per batch");
 }
 
+/// CR 603.2c — a combat-damage `once_per_batch` trigger binds its batch:
+/// Zurgo and Ojutai fires once for two Dragons, and "one of those Dragons" may
+/// be either (the bigger one, a Dragon that isn't the trigger's first dealer).
+/// Before, combat dispatch left `WithTriggerBatch` ids empty.
+#[test]
+fn zurgo_and_ojutai_returns_one_of_the_dragons_that_connected() {
+    use crabomination::card::CreatureType;
+    use crabomination::decision::{AutoDecider, Decider, Decision, DecisionAnswer};
+    /// Says yes to every "you may", else the auto answer.
+    struct Yes;
+    impl Decider for Yes {
+        fn decide(&mut self, d: &Decision) -> DecisionAnswer {
+            match d {
+                Decision::OptionalTrigger { .. } => DecisionAnswer::Bool(true),
+                d => AutoDecider.decide(d),
+            }
+        }
+    }
+    let mut g = pod(2);
+    let zo = g.add_card_to_battlefield(0, catalog::zurgo_and_ojutai());
+    let mut drake = catalog::grizzly_bears();
+    drake.name = "Big Drake";
+    drake.subtypes.creature_types = vec![CreatureType::Dragon];
+    (drake.power, drake.toughness) = (6, 6);
+    let drake = g.add_card_to_battlefield(0, drake);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(Yes);
+    let hand = g.players[0].hand.len();
+    connect(&mut g, &[(zo, 1), (drake, 1), (bear, 1)]);
+    assert!(g.battlefield_find(drake).is_none(), "the bigger Dragon of the batch went home");
+    assert!(g.players[0].hand.iter().any(|c| c.id == drake));
+    assert!(g.battlefield_find(zo).is_some() && g.battlefield_find(bear).is_some());
+    assert_eq!(g.players[0].hand.len(), hand + 2, "one fire: one card picked, one Dragon back");
+}
+
 // ── Engine primitives ────────────────────────────────────────────────────────
 
 /// Coin of Mastery: a creature enters with a counter for each mana from an

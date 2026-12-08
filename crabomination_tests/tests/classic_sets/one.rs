@@ -3318,6 +3318,33 @@ fn kaito_bounce_grants_double_loyalty() {
     assert!(zero(&mut g).is_err(), "third rejected");
 }
 
+/// CR 603.2c — "return one of them": two creatures connect, Kaito fires once
+/// and returns exactly one of the batch (the batch's ids are bound in combat).
+#[test]
+fn kaito_returns_one_creature_of_the_batch() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::kaito_dancing_shadow());
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(0, catalog::serra_angel());
+    for id in [a, b] {
+        g.clear_sickness(id);
+    }
+    g.active_player_idx = 0;
+    // Yes to the may, then the Angel (not the first dealer) of the two.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![b])]));
+    g.step = crabomination::game::types::TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: a, target: AttackTarget::Player(1) },
+        Attack { attacker: b, target: AttackTarget::Player(1) },
+    ])).unwrap();
+    g.step = crabomination::game::types::TurnStep::CombatDamage;
+    g.resolve_combat().unwrap();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(a).is_some(), "one of them only");
+    assert!(g.battlefield_find(b).is_none(), "the chosen one went home");
+}
+
 /// Kaito's +1 is "can't attack or block until your next turn" — not detain:
 /// the creature's activated abilities still work.
 #[test]
