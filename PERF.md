@@ -3215,6 +3215,7 @@ pods             --pod-random x 2..8: 31092 x 400 + 31093 x 400 (CRAB_POD_CONCED
                  0 stalls, 1 undecided (board cap, 31092 / 4 / 193). Turns/game 18.9 / 28.7 / 39.3 / 48.1 / 59.0 /
                  71.8 / 81.6 at 2..8 seats (31092). Next seed 31094
 suite            full workspace at 82a858479 (strict): 30,377 / 0 / 14
+clippy           --workspace --exclude crabomination_client --all-targets at e9e3f352d: 0
 ```
 
 ### 2026-12-08 (Commander run, `modern_decks` forty-ninth) — guardrail; rulings bands 21051-23265
