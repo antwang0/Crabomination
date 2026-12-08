@@ -25,12 +25,17 @@ pub fn metamorphic_blast() -> CardDefinition {
             mode(
                 cost(&[generic(1)]),
                 Effect::Seq(vec![
-                    Effect::BecomeCreature {
+                    // "Becomes a white Rabbit with base P/T 0/1": its other
+                    // creature types are replaced, not added to (ruling).
+                    Effect::BecomeCreatureType {
                         what: target_filtered(R::Creature),
+                        creature_types: vec![CreatureType::Rabbit],
+                        duration: Duration::EndOfTurn,
+                    },
+                    Effect::SetBasePT {
+                        what: Selector::Target(0),
                         power: Value::Const(0),
                         toughness: Value::Const(1),
-                        creature_types: vec![CreatureType::Rabbit],
-                        keywords: vec![],
                         duration: Duration::EndOfTurn,
                     },
                     Effect::BecomeColor {

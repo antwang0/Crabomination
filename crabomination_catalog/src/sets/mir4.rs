@@ -542,7 +542,8 @@ pub fn lure_of_prey() -> CardDefinition {
     CardDefinition {
         cast_condition: Some(Predicate::ForAnyPlayer {
             who: PlayerRef::EachOpponent,
-            pred: Box::new(Predicate::SpellsCastThisTurnAtLeast {
+            // "an opponent cast a creature spell this turn".
+            pred: Box::new(Predicate::CreaturesCastThisTurnAtLeast {
                 who: PlayerRef::Triggerer,
                 at_least: Value::ONE,
             }),

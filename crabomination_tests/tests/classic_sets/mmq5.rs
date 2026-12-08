@@ -383,6 +383,12 @@ fn indentured_djinn_draws_for_the_opponent() {
         g.add_card_to_library(1, catalog::grizzly_bears());
     }
     let before = g.players[1].hand.len();
+    // "May draw up to three": seat 1 takes all three.
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Bool(true),
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     let djinn = g.add_card_to_battlefield(0, catalog::indentured_djinn());
     g.fire_self_etb_triggers(djinn, 0);
     drain_stack(&mut g);

@@ -570,13 +570,14 @@ pub fn meletis_charlatan() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), u()]),
             tap_cost: true,
-            effect: Effect::CopySpellMayChooseTargets {
+            // The spell's controller copies it (ruling), not the Charlatan's.
+            effect: Effect::CopySpellForPlayer {
                 what: target_filtered(
                     R::IsSpellOnStack.and(
                         R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                     ),
                 ),
-                count: Value::ONE,
+                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
             },
             ..Default::default()
         }],

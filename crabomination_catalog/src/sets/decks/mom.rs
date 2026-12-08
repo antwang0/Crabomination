@@ -291,7 +291,8 @@ pub fn invasion_of_theros() -> CardDefinition {
 
 /// Invasion of Tarkir // Defiant Thundermaw — {1}{R} Siege, defense 5. ETB:
 /// deal 2 damage to any target (the "reveal Dragons for +X" rider is collapsed
-/// to the X=0 base). Back: a 4/4 Dragon with flying and trample.
+/// to the X=0 base). Back: a 4/4 Dragon with flying and trample; whenever a
+/// Dragon you control attacks, it deals 2 damage to any target.
 pub fn invasion_of_tarkir() -> CardDefinition {
     let thundermaw = CardDefinition {
         name: "Defiant Thundermaw",
@@ -304,6 +305,17 @@ pub fn invasion_of_tarkir() -> CardDefinition {
         power: 4,
         toughness: 4,
         keywords: vec![Keyword::Flying, Keyword::Trample],
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(Predicate::EntityMatches {
+                what: Selector::TriggerSource,
+                filter: SelectionRequirement::HasCreatureType(CreatureType::Dragon),
+            }),
+            effect: Effect::DealDamageFrom {
+                source: Selector::TriggerSource,
+                to: crate::effect::shortcut::target_any(),
+                amount: Value::Const(2),
+            },
+        }],
         ..Default::default()
     };
     CardDefinition {

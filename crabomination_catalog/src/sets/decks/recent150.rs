@@ -154,13 +154,8 @@ pub fn killers_mask() -> CardDefinition {
             Effect::ManifestDread {
                 who: PlayerRef::You,
             },
-            Effect::Attach {
-                what: Selector::This,
-                to: Selector::take(
-                    Selector::EachPermanent(R::FaceDown.and(R::ControlledByYou)),
-                    Value::ONE,
-                ),
-            },
+            // The manifested creature, not the first face-down one you control.
+            Effect::Attach { what: Selector::This, to: Selector::LastMoved },
         ]))],
         ..Default::default()
     }

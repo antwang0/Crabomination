@@ -668,7 +668,7 @@ fn color_shift(name: &'static str, c: ManaCost, color: Color) -> CardDefinition 
         name,
         c,
         Effect::ApplyToTargets {
-            max_targets: 3,
+            max_targets: 16,
             min_targets: 1,
             filter: R::Creature,
             effect: Box::new(Effect::BecomeColor {

@@ -447,9 +447,17 @@ pub fn indentured_djinn() -> CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::Draw {
-                who: Selector::Player(PlayerRef::EachOpponent),
-                amount: Value::Const(3),
+            // "Each other player may draw up to three cards": three yes/no draws.
+            effect: Effect::EachPlayerDoes {
+                who: PlayerRef::EachOpponent,
+                body: Box::new(Effect::Seq(
+                    (0..3)
+                        .map(|_| Effect::MayDo {
+                            description: "Draw a card?".into(),
+                            body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                        })
+                        .collect(),
+                )),
             },
         }],
         ..creature(

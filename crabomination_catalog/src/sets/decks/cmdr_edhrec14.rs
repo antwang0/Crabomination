@@ -1047,15 +1047,16 @@ pub fn kroxa_and_kunoros() -> CardDefinition {
             then: Box::new(may(
                 "exile five cards from your graveyard to return a creature card",
                 Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::Take {
-                            inner: Box::new(Selector::CardsInZone {
-                                who: PlayerRef::You,
-                                zone: crate::card::Zone::Graveyard,
-                                filter: R::Any,
-                            }),
-                            count: Box::new(Value::Const(5)),
+                    // You choose the five (CR 701.2: not the first five).
+                    Effect::MoveChosen {
+                        from: Selector::CardsInZone {
+                            who: PlayerRef::You,
+                            zone: crate::card::Zone::Graveyard,
+                            filter: R::Any,
                         },
+                        filter: None,
+                        count: Value::Const(5),
+                        up_to: false,
                         to: ZoneDest::Exile,
                     },
                     Effect::Reflexive {

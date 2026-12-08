@@ -3673,6 +3673,12 @@ pub fn mechan_shieldmate() -> CardDefinition {
         power: 3,
         toughness: 2,
         keywords: vec![Keyword::Defender],
+        static_abilities: vec![StaticAbility {
+            description: "Can attack as though it didn't have defender while an artifact entered under your control this turn.",
+            effect: StaticEffect::CanAttackIgnoringDefenderWhile {
+                condition: Predicate::ArtifactEnteredThisTurn { who: PlayerRef::You },
+            },
+        }],
         ..Default::default()
     }
 }

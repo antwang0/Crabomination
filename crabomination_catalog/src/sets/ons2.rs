@@ -2221,14 +2221,19 @@ pub fn haunted_cadaver() -> CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(1), b()]))],
         triggered_abilities: vec![on_combat_damage(Effect::MayDo {
             description: "Sacrifice this creature to strip three cards?".into(),
-            body: Box::new(Effect::Seq(vec![
-                Effect::SacrificePermanent { what: Selector::This },
-                Effect::Discard {
-                    who: Selector::Player(PlayerRef::Target(0)),
-                    amount: Value::Const(3),
-                    random: false,
-                },
-            ])),
+            // "If you do": no sacrifice (it already left), no discard.
+            body: Box::new(Effect::If {
+                cond: Predicate::SourceOnBattlefield,
+                then: Box::new(Effect::Seq(vec![
+                    Effect::SacrificePermanent { what: Selector::This },
+                    Effect::Discard {
+                        who: Selector::Player(PlayerRef::Target(0)),
+                        amount: Value::Const(3),
+                        random: false,
+                    },
+                ])),
+                else_: Box::new(Effect::Noop),
+            }),
         })],
         ..creature("Haunted Cadaver", cost(&[generic(3), b()]), vec![CreatureType::Zombie], 2, 2)
     }
