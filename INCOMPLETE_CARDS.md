@@ -571,7 +571,7 @@ incubate); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab 
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
 "can't block" missing); Wurmquake (0/0 token pumped, copies die); Zealot il-Vec (all damage prevented, not combat);
-Zero, Incorporeal Sensate (forced exile); Zurgo and Ojutai (returns only the trigger's Dragon); ~~Voda Sea Scavenger /
+Zero, Incorporeal Sensate (forced exile); ~~Voda Sea Scavenger /
 Nael (`domain_dig` can't keep zero on top)~~ (fixed, fiftieth: `LookTopKeepOneRestToGraveyard { up_to }`).
 
 ## Rulings pass over pod seat ranks 21851-22650 (2026-12-08, `modern_decks` forty-ninth, second band)

@@ -1737,19 +1737,30 @@ pub fn zurgo_and_ojutai() -> CardDefinition {
                     filter: R::HasCreatureType(CreatureType::Dragon),
                 })
                 .once_per_batch(),
-            effect: Effect::Seq(vec![
-                Effect::LookPickToHand(Box::new(crate::effect::LookPick {
-                    count: Value::Const(3),
-                    ..Default::default()
-                })),
-                may(
-                    "return the Dragon to its owner's hand",
-                    Effect::Move {
-                        what: Selector::TriggerSource,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
-                    },
-                ),
-            ]),
+            // CR 603.2c — "one of those Dragons": the batch's dealers.
+            effect: Effect::WithTriggerBatch {
+                ids: vec![],
+                body: Box::new(Effect::Seq(vec![
+                    Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+                        count: Value::Const(3),
+                        ..Default::default()
+                    })),
+                    may(
+                        "return one of those Dragons to its owner's hand",
+                        crate::effect::shortcut::choose_one_then(
+                            Selector::MatchingAmong {
+                                inner: Box::new(Selector::BoundTriggerBatch),
+                                filter: R::OnBattlefield,
+                            },
+                            PlayerRef::You,
+                            Effect::Move {
+                                what: crate::effect::shortcut::chosen_one(),
+                                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                            },
+                        ),
+                    ),
+                ])),
+            },
         }],
         ..legend(
             "Zurgo and Ojutai",
