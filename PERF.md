@@ -3181,6 +3181,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-08 (Commander run, `modern_decks` forty-eighth) — guardrail; rulings band 20251-21050
+
+Engine: `AtNextEndStep`'s self-subject yields to a minted token; `CollectEvidence` filters its source;
+`Keyword::CantAttackUnlessDefenderPoisoned` (one match arm in `attacker_target_block`); `CopySpellForPlayer` in the
+target walkers. ~32 catalog fixes; no net-frozen card changed (Ichorid, Mausoleum Turnkey, Mind Roots filed).
+`release` at 270859d11, 4-core Xeon on a slow host (host_calib_ms 441, ~8x this box's usual):
+
+```
+--bench          193,642 / 27.64 / 605.1, 0 stalls, determinism ok — byte-identical; 99,371 dec/s (not A/B'd: the
+                 host's calibration is 8x off, so the rate isn't comparable to any filed row)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31092 x 400 + 31093 x 400 (CRAB_POD_CONCEDE=20) — 5,600 games, 0 panics,
+                 0 stalls, 1 undecided (board cap, 31092 / 4 / 193). Turns/game 18.9 / 28.7 / 39.3 / 48.1 / 59.0 /
+                 71.8 / 81.6 at 2..8 seats (31092). Next seed 31094
+suite            full workspace at 82a858479 (strict): 30,377 / 0 / 14
+```
+
 ### 2026-12-08 (Commander run, `modern_decks` forty-ninth) — guardrail; rulings bands 21051-23265
 
 Engine: one `>=` / headless-guard split in `LookTopEachPayLifeOrBin` (CR 119.4); `shortcut::flash_cleanup_sacrifice`
