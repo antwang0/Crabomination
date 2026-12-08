@@ -3197,6 +3197,7 @@ pods             --pod-random x 2..8 at 070165ec1: 31090 x 1,000 + 31091 x 400 (
                  60.9 / 70.5 / 80.7 at 2..8 seats (31090). Slow: 31090 / 6 / 673 (40 s). Next seed 31092
 suite            crabomination_tests 28,788 / 0 / 1 at 070165ec1 (strict); full workspace at 3d05cdaa5 30,358 + 7
                  test re-points (fixed in 1e6f80385 / 070165ec1)
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at 070165ec1: 0 (78 min)
 ```
 
 ### 2026-12-06 (Commander run, `modern_decks` forty-seventh) — guardrail; CR 614.1c class, rulings bands 18651-20250
