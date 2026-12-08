@@ -1037,6 +1037,7 @@ pub(crate) fn keyword_reminder(kw: &crabomination::card::Keyword) -> Option<&'st
         K::CantAttackIfDefenderHasUntappedLand => "Can't attack if the defending player controls an untapped land.",
         K::CantBlockIfYouHaveUntappedLand => "Can't block if you control an untapped land.",
         K::CantAttackUnlessDefenderGraveyardAtLeast(_) => "Can't attack unless the defending player has that many or more cards in their graveyard.",
+        K::CantAttackUnlessDefenderPoisoned => "Can't attack unless the defending player is poisoned.",
         K::CantBlockUnlessHandSizeAtLeast(_) => "Can't block unless you have that many or more cards in hand.",
         K::CantAttackOrBlockUnlessDescend(_) => "Descend — can't attack or block unless there are that many or more permanent cards in your graveyard.",
         K::CantAttackOrBlockUnlessCityBlessing => "Can't attack or block unless you have the city's blessing.",
@@ -1393,6 +1394,7 @@ pub(crate) fn keyword_label(kw: &crabomination::card::Keyword) -> String {
         K::CantAttackUnlessDefenderGraveyardAtLeast(n) => {
             format!("Can't attack unless defending player has {n} or more cards in their graveyard")
         }
+        K::CantAttackUnlessDefenderPoisoned => "Can't attack unless defending player is poisoned".into(),
         K::CantBlockUnlessHandSizeAtLeast(n) => {
             format!("Can't block unless you have {n} or more cards in hand")
         }

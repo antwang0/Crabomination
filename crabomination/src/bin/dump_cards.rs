@@ -269,6 +269,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         | Keyword::CantAttackIfAttackedLastTurn
         | Keyword::CantBlockIfYouHaveUntappedLand
         | Keyword::CantAttackUnlessDefenderGraveyardAtLeast(_)
+        | Keyword::CantAttackUnlessDefenderPoisoned
         | Keyword::CantBlockUnlessHandSizeAtLeast(_)
         | Keyword::CantAttackUnlessMoreCreaturesThanDefender
         | Keyword::CantBlockUnlessMoreCreaturesThanAttacker

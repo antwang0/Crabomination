@@ -3034,6 +3034,10 @@ pub enum Keyword {
     /// marker (Woolly Razorback while iced): unlike `DealsNoCombatDamage` it
     /// is a prevention, so "damage can't be prevented" (615.12) lets it through.
     CombatDamageItDealsPrevented,
+    /// CR 508.1a — "can't attack unless defending player is poisoned"
+    /// (Chained Throatseeker): checked per defender, so at N > 2 it may attack
+    /// only a poisoned opponent (or that opponent's planeswalkers/battles).
+    CantAttackUnlessDefenderPoisoned,
 }
 
 impl Keyword {

@@ -43859,6 +43859,23 @@ impl GameState {
                         body: Box::new(effect),
                     };
                 }
+                // `LastMoved` is resolution scratch, empty when the delayed
+                // trigger fires: pin it to this resolution's moved cards
+                // (Reanimate-until-EOT, Sentinel-style exile-then-return).
+                if !self.scratch.last_moved_cards.is_empty() {
+                    fn pin(e: &mut Effect, ids: &[CardId]) {
+                        match e {
+                            Effect::Move { what, .. } | Effect::Exile { what } | Effect::Destroy { what } => {
+                                if matches!(what, Selector::LastMoved) {
+                                    *what = Selector::ExactObjects(ids.to_vec());
+                                }
+                            }
+                            Effect::Seq(v) => v.iter_mut().for_each(|e| pin(e, ids)),
+                            _ => {}
+                        }
+                    }
+                    pin(&mut effect, &self.scratch.last_moved_cards);
+                }
                 if ctx.targets.len() > 1 {
                     // Body references Target(1) — remap to the captured slot.
                     fn remap(e: &mut Effect) {
@@ -43880,8 +43897,13 @@ impl GameState {
                     // naming it still finds it at fire time (Feral Lightning).
                     bound_token: self.last_created_token,
                     // Carry the scheduling trigger's subject so a body naming
-                    // "that card" still resolves at fire time (Shirei).
-                    bound_subject: ctx.trigger_source,
+                    // "that card" still resolves at fire time (Shirei). An
+                    // activated ability's "subject" is its own source; when it
+                    // minted a token, the token rides instead (Hornet Cannon).
+                    bound_subject: ctx.trigger_source.filter(|s| {
+                        self.last_created_token.is_none()
+                            || ctx.source.map(EntityRef::Permanent).as_ref() != Some(s)
+                    }),
                     fires_once: true,
                     expires_after_turn: None,
                 });
@@ -45392,9 +45414,13 @@ impl GameState {
                 use crate::effect::ZoneDest;
                 let p = ctx.controller;
                 let need = self.evaluate_value(amount, ctx).max(0) as u32;
+                // A graveyard card's own "exile it and collect evidence" can't
+                // count itself (Lamplight Phoenix ruling).
+                let own = ctx.source;
                 let mut gy: Vec<(CardId, u32)> = self.players[p]
                     .graveyard
                     .iter()
+                    .filter(|c| Some(c.id) != own)
                     .map(|c| (c.id, c.definition.cost.cmc()))
                     .collect();
                 gy.sort_by_key(|&(_, mv)| mv);
@@ -45413,6 +45439,7 @@ impl GameState {
                     let candidates: Vec<(CardId, String)> = self.players[p]
                         .graveyard
                         .iter()
+                        .filter(|c| Some(c.id) != own)
                         .map(|c| (c.id, c.definition.name.to_string()))
                         .collect();
                     let n_cands = candidates.len() as u32;
