@@ -11004,3 +11004,22 @@ the client's leaf was 50.5). The method is real and seed-stable: one net
 trained with the ensemble's disagreement as its sampling weight plays at the
 ensemble's strength (+1.1 to +1.2 over a plain F net under search, both
 seeds), as the distilled net does. Two routes, one ceiling.
+
+## x31: an ensemble of hard-row nets, then distilled (2026-12-08)
+
+`.ladder/x31/run.sh`, pre-registered. Two more hard-row nets (x28 H recipe,
+seeds 151 / 199, holdout AUC 0.846 / 0.847) joined x28's H s43 / s97 as
+EH4 (ensemble AUC 0.850, spread p50 0.025). Bar for every gate vs
+fra-distill (the client's leaf): pooled >= 50.5, neither cell < 49.5,
+blunders >= 70.3.
+
+| A vs fra-distill | seeds | cells | pooled | blunders |
+|---|---|---|---|---|
+| EH4 (4-net leaf) | 2003 / 2111 | 51.7 / 51.2 | **51.45** | 71.2 |
+| DE s97 (EH4 distilled) | 2203 / 2309 | 50.3 / 49.4 | 49.85 | 71.1 |
+
+**EH4 PASSES; DE does NOT** (DE s43 0.846 / s97 0.847 holdout AUC, s97
+picked). Unlike x28, where one distilled net matched ENS4, distillation
+lost EH4's gain: the hard-row nets' ensemble carries something one
+alpha-1 student doesn't learn. EH4 itself is a 4-net client leaf candidate
+(x22's 4-net leaf cost 1.21x per move); adoption is the user's call.
