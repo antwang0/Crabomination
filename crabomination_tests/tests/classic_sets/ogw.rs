@@ -1470,8 +1470,8 @@ fn murasa_ranger_landfall_pays_for_counters() {
 }
 
 /// Thought-Knot Seer ETB exiles a nonland card from the opponent's hand; when
-/// it leaves, **target player** draws a card — the auto-picker names the
-/// caster (a draw is caster-first).
+/// it leaves, **target opponent** draws a card (the printed text; the old
+/// any-player slot let the caster draw it).
 #[test]
 fn thought_knot_seer_etb_exiles_and_ltb_draws() {
     let mut g = two_player_game();
@@ -1485,13 +1485,14 @@ fn thought_knot_seer_etb_exiles_and_ltb_draws() {
     assert!(!g.players[1].hand.iter().any(|c| c.id == bolt), "Bolt exiled from hand");
     assert!(g.exile.iter().any(|c| c.id == bolt), "Bolt in exile");
     g.add_card_to_library(0, catalog::forest());
+    g.add_card_to_library(1, catalog::forest());
     let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
     // Kill TKS via SBA so its self-source LTB trigger fires.
     g.battlefield_find_mut(tks).unwrap().damage = 4;
     g.check_state_based_actions();
     drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), mine + 1, "the caster takes the draw");
-    assert_eq!(g.players[1].hand.len(), theirs);
+    assert_eq!(g.players[0].hand.len(), mine, "not the caster");
+    assert_eq!(g.players[1].hand.len(), theirs + 1, "the opponent draws");
     // The exiled card stays exiled (not linked to the source).
     assert!(g.exile.iter().any(|c| c.id == bolt), "Bolt remains exiled");
 }

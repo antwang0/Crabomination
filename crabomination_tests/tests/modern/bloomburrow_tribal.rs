@@ -657,7 +657,8 @@ fn green_beaters_have_expected_stats_and_keywords() {
     assert!(g.computed_permanent(comp).unwrap().keywords().contains(&Keyword::Trample));
     let cboa = g.computed_permanent(boa).unwrap();
     assert!(cboa.keywords().contains(&Keyword::Landwalk(crabomination::card::LandType::Island)));
-    assert!(cboa.keywords().iter().any(|k| matches!(k, Keyword::Regenerate(_))));
+    // "{G}: Regenerate" is an activated ability (the keyword tag was never read).
+    assert!(catalog::river_boa().activated_abilities.iter().any(|a| matches!(a.effect, crabomination::effect::Effect::Regenerate { .. })));
 }
 
 #[test]

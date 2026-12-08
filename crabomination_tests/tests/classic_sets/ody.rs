@@ -1619,7 +1619,9 @@ fn immobilizing_ink_locks_the_creature() {
     assert!(g.untap_prevented_by_static(bear), "the Ink holds it down");
 }
 
-/// Spiritualize turns a creature's damage into life and cantrips.
+/// Spiritualize turns a creature's damage into the caster's life and cantrips
+/// (a watcher, not lifelink — `modern::rulings_pass_b` covers an opponent's
+/// creature).
 #[test]
 fn spiritualize_grants_lifelink_and_draws() {
     let mut g = main_phase();
@@ -1628,7 +1630,6 @@ fn spiritualize_grants_lifelink_and_draws() {
     let spell = g.add_card_to_hand(0, catalog::spiritualize());
     let before = g.players[0].hand.len();
     cast(&mut g, 0, spell, Some(Target::Permanent(bear)));
-    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Lifelink));
     assert_eq!(g.players[0].hand.len(), before - 1 + 1);
 }
 

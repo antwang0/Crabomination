@@ -892,10 +892,10 @@ pub fn soul_rend() -> CardDefinition {
             // is a legal target, and the delayed draw happens either way.
             Effect::If {
                 cond: Predicate::EntityMatches {
-                    what: target_filtered(R::Creature),
+                    what: Selector::Target(0),
                     filter: R::HasColor(Color::White),
                 },
-                then: Box::new(Effect::DestroyNoRegen { what: Selector::Target(0) }),
+                then: Box::new(Effect::DestroyNoRegen { what: target_filtered(R::Creature) }),
                 else_: Box::new(Effect::Noop),
             },
             Effect::AtNextTurnsUpkeep {
