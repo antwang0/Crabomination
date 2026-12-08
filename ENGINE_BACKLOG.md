@@ -706,6 +706,7 @@ since the fifty-second; pod seeds 31102-31104.
 - Re-claimed (fifty-third, after the collision): pods 31102-31104 and the NEXT item 8 primitives **Magnetic Web**
   (must-block-this-attacker grant), **Jabari's Influence** (cast only after combat), **Enthralling Hold** (cast-only
   target restriction). The attack-skip PERF lead is left to the fifty-second session.
+- Also claimed (fifty-third): Whippoorwill, Shape Stealer, Gauntlets of Chaos (NEXT item 8's rest).
 
 ## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-second) — if-you-do ratchet + Flickerform, land types, pods from 31099
 
