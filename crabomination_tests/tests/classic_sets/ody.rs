@@ -1880,6 +1880,31 @@ fn shifty_doppelganger_cheats_a_creature_in() {
     assert!(g.battlefield_find(big).is_some(), "it came down");
     assert!(g.computed_permanent(big).unwrap().keywords().contains(&Keyword::Haste));
     assert!(g.battlefield_find(dop).is_none(), "the Doppelganger exiled itself");
+    let to_end = |g: &mut GameState| {
+        while g.step != crabomination::game::types::TurnStep::End {
+            let _ = g.advance_step(Vec::new());
+            drain_stack(g);
+        }
+        drain_stack(g);
+    };
+    to_end(&mut g);
+    assert!(g.battlefield_find(big).is_none(), "sacrificed at the end step");
+    assert!(g.battlefield_find(dop).is_some(), "so the Doppelganger returns");
+
+    // CR 608.2c — "If you do": the creature already gone, nothing is
+    // sacrificed and the Doppelganger stays in exile.
+    let mut g = main_phase();
+    let dop = g.add_card_to_battlefield(0, catalog::shifty_doppelganger());
+    g.battlefield_find_mut(dop).unwrap().summoning_sick = false;
+    let big = g.add_card_to_hand(0, catalog::grizzly_bears());
+    activate(&mut g, 0, dop, 0, None);
+    let back = crabomination::effect::Effect::Move {
+        what: crabomination::effect::Selector::ExactObjects(vec![big]),
+        to: crabomination::effect::ZoneDest::Hand(crabomination::effect::PlayerRef::You),
+    };
+    g.resolve_effect(&back, &crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    to_end(&mut g);
+    assert!(g.battlefield_find(dop).is_none(), "nothing sacrificed, no return");
 }
 
 /// New Frontiers ramps **every** player X basics, not just the first seat.
