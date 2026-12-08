@@ -4181,16 +4181,19 @@ pub fn the_elderspell() -> CardDefinition {
                     what: Selector::Target(0),
                 }),
             },
-            Effect::AddCounter {
-                what: Selector::one_of(Selector::EachPermanent(
-                    R::Planeswalker.and(R::ControlledByYou),
-                )),
-                kind: CounterType::Loyalty,
-                amount: Value::Times(
-                    Box::new(Value::Const(2)),
-                    Box::new(Value::PermanentsDestroyedThisResolution),
-                ),
-            },
+            // "Choose a planeswalker you control" — a pick, not the first one.
+            crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(R::Planeswalker.and(R::ControlledByYou)),
+                PlayerRef::You,
+                Effect::AddCounter {
+                    what: crate::effect::shortcut::chosen_one(),
+                    kind: CounterType::Loyalty,
+                    amount: Value::Times(
+                        Box::new(Value::Const(2)),
+                        Box::new(Value::PermanentsDestroyedThisResolution),
+                    ),
+                },
+            ),
         ]),
         ..Default::default()
     }

@@ -182,10 +182,11 @@ pub fn reckless_crew() -> CardDefinition {
                     description: "Attach an Equipment you control to this Dwarf?".into(),
                     // "An Equipment you control" — one already on another
                     // creature may be moved to the Dwarf (CR 701.3b).
-                    body: Box::new(Effect::Attach {
-                        what: Selector::one_of(yours(R::HasArtifactSubtype(ArtifactSubtype::Equipment))),
-                        to: Selector::TriggerSource,
-                    }),
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        yours(R::HasArtifactSubtype(ArtifactSubtype::Equipment)),
+                        PlayerRef::You,
+                        Effect::Attach { what: crate::effect::shortcut::chosen_one(), to: Selector::TriggerSource },
+                    )),
                 }),
             },
         ]),
@@ -230,10 +231,12 @@ pub fn roads_go_ever_ever_on() -> CardDefinition {
         filter: plains(),
         to: ZoneDest::ExileWithSourceStamp,
     };
-    let fetch_back = || Effect::Move {
-        what: Selector::one_of(Selector::CardExiledWithSource),
-        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-    };
+    // "Put a card exiled with this Saga into its owner's hand" — your pick.
+    let fetch_back = || crate::effect::shortcut::choose_one_then(
+        Selector::CardExiledWithSource,
+        PlayerRef::You,
+        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+    );
     let per_plains = || {
         Value::PermanentCountControlledByMatching(PlayerRef::You, R::HasLandType(LandType::Plains))
     };

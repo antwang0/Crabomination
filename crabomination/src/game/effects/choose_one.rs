@@ -19,6 +19,10 @@ fn pick_is_gain(e: &Effect) -> bool {
         Effect::TurnFaceUpFree { .. }
         | Effect::GrantMayPlay { .. }
         | Effect::BecomeCopyOf { .. }
+        | Effect::BecomeCopyOfExiledCard { .. }
+        | Effect::Assimilate { .. }
+        // Banked with the source to cast later (King Narfi's Betrayal).
+        | Effect::ExileLinked { .. }
         | Effect::CreateTokenCopyOf { who: PlayerRef::You, .. }
         | Effect::Attach { .. }
         | Effect::AttachAnyNumberTo { .. }
@@ -73,8 +77,8 @@ fn pick_head(e: &Effect) -> &Effect {
 impl GameState {
     /// `what`'s cards / permanents, best pick first for `seat`: for a gain the
     /// biggest body then the priciest (`seat`'s own permanents before any
-    /// other's); for a harm an opponent's priciest permanent, then the least
-    /// valuable of the rest.
+    /// other's); for a harm an opponent's priciest permanent or card (a hand,
+    /// a graveyard), then the least valuable of the rest.
     fn rank_picks(&self, ids: &[CardId], seat: usize, gain: bool) -> Vec<CardId> {
         let body_and_mv = |id: CardId| -> (i32, u32) {
             match (self.computed_permanent(id), self.battlefield_find(id)) {
@@ -94,7 +98,10 @@ impl GameState {
             });
         } else {
             ranked.sort_by_key(|&id| {
-                let theirs = self.battlefield_find(id).filter(|c| !self.same_team(c.controller, seat));
+                let theirs = match self.battlefield_find(id) {
+                    Some(c) => (!self.same_team(c.controller, seat)).then_some(c),
+                    None => self.find_card_anywhere(id).filter(|c| !self.same_team(c.owner, seat)),
+                };
                 match theirs {
                     Some(c) => (0, std::cmp::Reverse(c.definition.cost.cmc()), (0, 0)),
                     None => {

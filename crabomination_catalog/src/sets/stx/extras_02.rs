@@ -1127,17 +1127,17 @@ pub fn skywarp_skaab() -> CardDefinition {
                 then: Box::new(Effect::MayDo {
                     description: "Exile two creature cards from your graveyard to draw?".into(),
                     body: Box::new(Effect::Seq(vec![
-                        Effect::Move {
-                            what: Selector::Take {
-                                inner: Box::new(Selector::CardsInZone {
-                                    who: PlayerRef::You,
-                                    zone: crate::card::Zone::Graveyard,
-                                    filter: SelectionRequirement::Creature,
-                                }),
-                                count: Box::new(Value::Const(2)),
+                        crate::effect::shortcut::choose_some_then(
+                            Selector::CardsInZone {
+                                who: PlayerRef::You,
+                                zone: crate::card::Zone::Graveyard,
+                                filter: SelectionRequirement::Creature,
                             },
-                            to: ZoneDest::Exile,
-                        },
+                            PlayerRef::You,
+                            Value::Const(2),
+                            false,
+                            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                        ),
                         Effect::Draw {
                             who: Selector::You,
                             amount: Value::Const(1),

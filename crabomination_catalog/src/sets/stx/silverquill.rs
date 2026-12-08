@@ -14044,7 +14044,7 @@ pub fn fracture() -> CardDefinition {
 /// `DiscardChosen` against the targeted opponent (the caster picks the
 /// nonland card), then a +1/+1 counter on a creature you control of
 /// your choice (not a target — chosen at resolution via
-/// `Selector::one_of`; a no-op with no creatures). (An earlier revision
+/// `choose_one_then`; a no-op with no creatures). (An earlier revision
 /// shipped "You gain 2 life" in place of the printed counter.)
 pub fn humiliate() -> CardDefinition {
     CardDefinition {
@@ -14058,13 +14058,11 @@ pub fn humiliate() -> CardDefinition {
                 filter: SelectionRequirement::Nonland,
             },
             // "Put a +1/+1 counter on a creature you control."
-            Effect::AddCounter {
-                what: Selector::one_of(Selector::EachPermanent(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                )),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::Const(1),
-            },
+            crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
+                PlayerRef::You,
+                Effect::AddCounter { what: crate::effect::shortcut::chosen_one(), kind: CounterType::PlusOnePlusOne, amount: Value::Const(1) },
+            ),
         ]),
         ..Default::default()
     }

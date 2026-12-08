@@ -454,16 +454,16 @@ pub fn overburden() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: R::Creature.and(R::Not(Box::new(R::IsToken))),
                 }),
-            effect: Effect::Move {
-                what: Selector::take(
-                    Selector::ControlledBy {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
-                        filter: R::Land,
-                    },
-                    Value::ONE,
-                ),
-                to: ZoneDest::Hand(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
-            },
+            // "That player returns a land they control to its owner's hand" —
+            // their pick, to the land's owner.
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::ControlledBy {
+                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                    filter: R::Land,
+                },
+                PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
+                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+            ),
         }],
         ..enchantment("Overburden", cost(&[generic(1), u()]))
     }

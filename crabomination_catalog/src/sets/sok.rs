@@ -561,16 +561,12 @@ pub fn dosans_oldest_chant() -> CardDefinition {
 pub fn eiganjo_free_riders() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![on_upkeep(Effect::Move {
-            what: Selector::take(
-                Selector::ControlledBy {
-                    who: PlayerRef::You,
-                    filter: R::Creature.and(R::HasColor(Color::White)),
-                },
-                Value::ONE,
-            ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+        // "Return a white creature you control" — your pick.
+        triggered_abilities: vec![on_upkeep(crate::effect::shortcut::choose_one_then(
+            Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::HasColor(Color::White)) },
+            PlayerRef::You,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        ))],
         ..creature(
             "Eiganjo Free-Riders",
             cost(&[generic(3), w()]),

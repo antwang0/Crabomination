@@ -474,16 +474,19 @@ pub fn king_narfis_betrayal() -> CardDefinition {
                     Effect::Mill { who: Selector::Player(PlayerRef::EachPlayer), amount: Value::Const(4) },
                     Effect::ForEach {
                         selector: Selector::Player(PlayerRef::EachPlayer),
-                        body: Box::new(Effect::ExileLinked {
-                            what: Selector::Take {
-                                inner: Box::new(Selector::CardsInZone {
-                                    who: PlayerRef::Triggerer,
-                                    zone: Zone::Graveyard,
-                                    filter: R::Creature.or(R::Planeswalker),
-                                }),
-                                count: Box::new(Value::ONE),
+                        // "You may exile a creature or planeswalker card from
+                        // each graveyard" — your pick, or none.
+                        body: Box::new(crate::effect::shortcut::choose_some_then(
+                            Selector::CardsInZone {
+                                who: PlayerRef::Triggerer,
+                                zone: Zone::Graveyard,
+                                filter: R::Creature.or(R::Planeswalker),
                             },
-                        }),
+                            PlayerRef::You,
+                            Value::ONE,
+                            true,
+                            Effect::ExileLinked { what: crate::effect::shortcut::chosen_one() },
+                        )),
                     },
                 ]),
             ),
