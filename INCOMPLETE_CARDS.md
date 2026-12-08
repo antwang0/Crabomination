@@ -541,6 +541,45 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 21851-22650 (2026-12-08, `modern_decks` forty-ninth, second band)
+
+Eight read-only agents, 800 cards (~42 findings, ~1 per 19). Tests in `modern::rulings_pass_b` (the 21851+ block);
+gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
+`no_delayed_body_reads_last_moved_from_its_scheduling_resolution`. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| River Boa, Run Wild, Witherbloom Bonewight (b129) | `Keyword::Regenerate` (never read) | "{X}: Regenerate" ability |
+| Tangle Asp | end-step body read an empty `block_map` | destroy at end of combat |
+| Spider Climb, Mystic Veil, Soar, Grave Servitude, Ward of Lights | sorcery speed / no cleanup sacrifice | flash + cleanup sacrifice |
+| Sky Swallower | nonland permanents | all other permanents |
+| Sokka and Suki | must attach an Equipment | up to one |
+| Skarrg Guildmage | Human Shaman land | Elemental |
+| Siege Striker | other creatures | any untapped creature |
+| Sawblade Slinger | fights any creature | target Zombie |
+| Taunting Arbormage | unkicked trigger targets | intervening if |
+| Sunstreak Phoenix | day by ETB trigger | as it enters |
+| Season of the Witch | every seat's idle creatures | only creatures that could have attacked |
+| Seer's Vision | the target discards its pick | you choose |
+| Seek the Wilds | forced pick | may |
+| Serene Remembrance | stayed in the graveyard | shuffles itself |
+| Sentinel | froze pumped power as base | toughness only |
+| Strongbox Raider | both cards playable | choose one |
+| Stangg | survived its twin | sacrificed when it leaves |
+| Stonesplitter Bolt | two X hits | one 2X hit |
+| Spiritualize | lifelink (pays the creature's controller) | you gain |
+| Soul Rend | white as a target restriction | checked on resolution |
+| The Filigree Sylex | every counter kind | oil counters |
+
+OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); Sawblade
+Slinger ("up to one" — a mode is still forced); Sokenzan Renegade (tied most cards → nobody); Sneaky Snacker (any draw
+after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); Shimian Specter (engine
+takes the highest MV); Shape Stealer (every trigger copies the first blocker); Tallowisp ("Aura with enchant creature"
+filter); Bladewheel Chariot (tap-two-artifacts animation missing); Serpent Generator (noncombat damage); Sen Triplets
+(mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); Thelon
+of Havenwood (every player's Fungus); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
+check on resolution, becomes legendary Mileva). Frozen: Shared Triumph (`all_players: false`).
+
 ## Rulings pass over pod seat ranks 21051-21850 (2026-12-08, `modern_decks` forty-ninth)
 
 Eight read-only agents, 800 cards (~41 findings, ~1 real bug per 20). Tests in `modern::rulings_pass_b` (the 21051+
