@@ -3198,6 +3198,8 @@ pods             --pod-random x 2..8 at 070165ec1: 31090 x 1,000 + 31091 x 400 (
 suite            crabomination_tests 28,788 / 0 / 1 at 070165ec1 (strict); full workspace at 3d05cdaa5 30,358 + 7
                  test re-points (fixed in 1e6f80385 / 070165ec1)
 clippy           --workspace --exclude crabomination_client --all-targets -j 2 at 070165ec1: 0 (78 min)
+closing tip      0d3fb6736 (+ the you-choose / Mischief commits and the concurrent forty-eighth's): crabomination_tests
+                 28,798 / 0 / 1; --bench 193,642 / 605.1, determinism ok; four pools identical
 ```
 
 ### 2026-12-06 (Commander run, `modern_decks` forty-seventh) — guardrail; CR 614.1c class, rulings bands 18651-20250
