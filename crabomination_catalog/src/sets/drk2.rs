@@ -1000,12 +1000,16 @@ pub fn season_of_the_witch() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::End),
                     EventScope::AnyPlayer,
                 ),
+                // "Except for creatures that couldn't attack": only the active
+                // player's, and not a summoning-sick one (haste aside).
                 effect: Effect::Destroy {
                     what: Selector::EachPermanent(
                         R::Creature
+                            .and(R::ControlledByActivePlayer)
                             .and(R::Not(Box::new(R::Tapped)))
                             .and(R::Not(Box::new(R::AttackedThisTurn)))
-                            .and(R::Not(Box::new(R::HasKeyword(Keyword::Defender)))),
+                            .and(R::Not(Box::new(R::HasKeyword(Keyword::Defender))))
+                            .and(R::Not(Box::new(R::EnteredThisTurn)).or(R::HasKeyword(Keyword::Haste))),
                     ),
                 },
             },

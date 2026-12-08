@@ -508,11 +508,15 @@ pub fn sun_clasp() -> CardDefinition {
 
 /// Spider Climb — {G} Aura. +0/+3 and reach.
 pub fn spider_climb() -> CardDefinition {
-    aura(
-        "Spider Climb",
-        cost(&[g()]),
-        EquipBonus { toughness: 3, keywords: vec![Keyword::Reach], ..Default::default() },
-    )
+    CardDefinition {
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
+        ..aura(
+            "Spider Climb",
+            cost(&[g()]),
+            EquipBonus { toughness: 3, keywords: vec![Keyword::Reach], ..Default::default() },
+        )
+    }
 }
 
 /// Blanket of Night — {1}{B}{B}. Every land is a Swamp.
@@ -1289,11 +1293,15 @@ pub fn mortal_wound() -> CardDefinition {
 
 /// Mystic Veil — {1}{U} Aura granting shroud.
 pub fn mystic_veil() -> CardDefinition {
-    aura(
-        "Mystic Veil",
-        cost(&[generic(1), u()]),
-        EquipBonus { keywords: vec![Keyword::Shroud], ..Default::default() },
-    )
+    CardDefinition {
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
+        ..aura(
+            "Mystic Veil",
+            cost(&[generic(1), u()]),
+            EquipBonus { keywords: vec![Keyword::Shroud], ..Default::default() },
+        )
+    }
 }
 
 /// Relic Ward — {1}{W} Aura on an artifact, granting it shroud. Flash with the

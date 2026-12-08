@@ -764,6 +764,7 @@ pub fn spatial_binding() -> CardDefinition {
 pub fn ward_of_lights() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
         as_enters_effect: Some(Effect::ChooseColorForSelf),
         static_abilities: vec![StaticAbility {
             description: "Enchanted creature has protection from the chosen color.",

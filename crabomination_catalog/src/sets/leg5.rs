@@ -343,7 +343,7 @@ pub fn stangg() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-                effect: Effect::CreateToken {
+                effect: Effect::Seq(vec![Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
                     definition: std::sync::Arc::new(TokenDefinition {
@@ -360,6 +360,10 @@ pub fn stangg() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
+                // "Sacrifice Stangg when that token leaves the battlefield."
+                Effect::WhenLastCreatedTokenLeaves {
+                    body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
+                }]),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentLeavesBattlefield, EventScope::SelfSource),

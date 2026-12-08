@@ -888,8 +888,15 @@ pub fn soul_rend() -> CardDefinition {
         "Soul Rend",
         cost(&[generic(1), b()]),
         Effect::Seq(vec![
-            Effect::DestroyNoRegen {
-                what: target_filtered(R::Creature.and(R::HasColor(Color::White))),
+            // "If it's white" is checked on resolution (ruling): any creature
+            // is a legal target, and the delayed draw happens either way.
+            Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: target_filtered(R::Creature),
+                    filter: R::HasColor(Color::White),
+                },
+                then: Box::new(Effect::DestroyNoRegen { what: Selector::Target(0) }),
+                else_: Box::new(Effect::Noop),
             },
             Effect::AtNextTurnsUpkeep {
                 body: Box::new(crate::effect::shortcut::draw(1)),
@@ -1021,12 +1028,16 @@ pub fn carrion() -> CardDefinition {
 
 /// Soar — {1}{U} Aura for +0/+1 and flight.
 pub fn soar() -> CardDefinition {
-    aura(
-        "Soar",
-        cost(&[generic(1), u()]),
-        R::Creature,
-        EquipBonus { toughness: 1, keywords: vec![Keyword::Flying], ..Default::default() },
-    )
+    CardDefinition {
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
+        ..aura(
+            "Soar",
+            cost(&[generic(1), u()]),
+            R::Creature,
+            EquipBonus { toughness: 1, keywords: vec![Keyword::Flying], ..Default::default() },
+        )
+    }
 }
 
 /// Lightning Reflexes — {1}{R} Aura for +1/+0 and first strike.
@@ -1070,6 +1081,8 @@ pub fn grave_servitude() -> CardDefinition {
                 color: Color::Black,
             },
         }],
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
         ..aura(
             "Grave Servitude",
             cost(&[generic(1), b()]),

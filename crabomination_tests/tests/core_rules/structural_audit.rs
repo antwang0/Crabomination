@@ -2445,3 +2445,88 @@ fn regex_lite_plays_a_land(text: &str) -> bool {
             })
     })
 }
+
+/// CR 603.7 — a delayed trigger's body runs in a later resolution, where
+/// `Selector::LastMoved` is empty (the scratch is per resolution): Hornet
+/// Cannon's token, Dragon Mask's creature, Planeswalker's Mischief's card and
+/// Dawn of the Dead's creature were never touched. Resolve the object now
+/// (`ExileAtNextEndStep { what }` and kin, `DelayUntilWithCapture`). Allowed:
+/// a body that moves something first and then reads its own move. The same
+/// for `block_map` reads in an end-step body (Tangle Asp). Bug fix.
+#[test]
+fn no_delayed_body_reads_last_moved_from_its_scheduling_resolution() {
+    use serde_json::Value;
+    const MOVES_FIRST: &[&str] = &["Legion's Initiative"];
+    fn walk(v: &Value, hit: &mut bool) {
+        match v {
+            Value::Object(map) => {
+                for (k, inner) in map {
+                    if (k == "AtNextEndStep" || k == "DelayUntil")
+                        && let Some(body) = inner.get("body")
+                    {
+                        let b = body.to_string();
+                        // Combat partners are gone by the end step too (Tangle Asp).
+                        let combat = k == "AtNextEndStep"
+                            && (b.contains("\"BlockedAttacker\"") || b.contains("\"BlockingCreatures\""));
+                        if b.contains("\"LastMoved\"") || combat {
+                            *hit = true;
+                        }
+                    }
+                    walk(inner, hit);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, hit)),
+            _ => {}
+        }
+    }
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut bad = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) || MOVES_FIRST.contains(&def.name) {
+            continue;
+        }
+        let mut hit = false;
+        walk(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut hit);
+        if hit {
+            bad.push(def.name);
+        }
+    }
+    bad.sort_unstable();
+    assert!(bad.is_empty(), "a delayed body reads an empty LastMoved: {bad:?}");
+}
+
+/// `Keyword::Regenerate(n)` is read by nothing in the engine: River Boa, Run
+/// Wild and Witherbloom Bonewight (b129) printed it and never regenerated.
+/// "{X}: Regenerate" is an `ActivatedAbility` running `Effect::Regenerate`.
+/// Bug fix.
+#[test]
+fn no_card_carries_the_unread_regenerate_keyword() {
+    use serde_json::Value;
+    fn walk(v: &Value, hit: &mut bool) {
+        match v {
+            Value::Object(map) => {
+                for (k, inner) in map {
+                    if k == "Regenerate" && inner.is_number() {
+                        *hit = true;
+                    }
+                    walk(inner, hit);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, hit)),
+            _ => {}
+        }
+    }
+    let mut bad = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        let mut hit = false;
+        walk(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut hit);
+        if hit {
+            bad.push(def.name);
+        }
+    }
+    bad.sort_unstable();
+    bad.dedup();
+    assert!(bad.is_empty(), "Keyword::Regenerate is never read: {bad:?}");
+}

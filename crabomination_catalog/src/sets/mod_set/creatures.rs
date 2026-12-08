@@ -8673,9 +8673,8 @@ pub fn garruks_companion() -> CardDefinition {
     }
 }
 
-/// River Boa — {1}{G} Creature — Snake 2/1 with Islandwalk and "{1}:
-/// Regenerate this creature." (The printed regen cost is {G}; modeled with
-/// the engine's generic `Keyword::Regenerate`.) (VIS)
+/// River Boa — {1}{G} Creature — Snake 2/1 with Islandwalk and "{G}:
+/// Regenerate this creature." (VIS)
 pub fn river_boa() -> CardDefinition {
     use crate::card::LandType;
     CardDefinition {
@@ -8688,7 +8687,12 @@ pub fn river_boa() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        keywords: vec![Keyword::Landwalk(LandType::Island), Keyword::Regenerate(1)],
+        keywords: vec![Keyword::Landwalk(LandType::Island)],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[g()]),
+            effect: Effect::Regenerate { what: Selector::This },
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }

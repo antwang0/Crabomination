@@ -139,6 +139,7 @@ pub fn seek_the_wilds() -> CardDefinition {
             who: PlayerRef::You,
             count: Value::Const(4),
             pick_filter: Some(R::Creature.or(R::Land)),
+            optional: true,
     ..Default::default()
 })),
     )

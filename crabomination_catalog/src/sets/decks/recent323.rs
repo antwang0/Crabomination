@@ -565,7 +565,7 @@ pub fn tangle_asp() -> CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
-                effect: Effect::AtNextEndStep {
+                effect: Effect::AtEndOfCombat {
                     body: Box::new(Effect::Destroy {
                         what: Selector::BlockedAttacker,
                     }),
@@ -573,7 +573,7 @@ pub fn tangle_asp() -> CardDefinition {
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                effect: Effect::AtNextEndStep {
+                effect: Effect::AtEndOfCombat {
                     body: Box::new(Effect::Destroy {
                         what: Selector::BlockingCreatures,
                     }),
