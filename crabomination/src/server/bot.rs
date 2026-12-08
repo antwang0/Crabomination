@@ -7462,7 +7462,7 @@ fn is_hostile_aura(def: &CardDefinition) -> bool {
 /// (11 of 333), Tethermage's Advantage untapped the opponent's attacker
 /// (52 of 58). The hand-cast guard ([`cast_misaimed_at_own`]) saw only
 /// damage / destroy / exile, and no ability at all.
-fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &GameAction) -> bool {
+pub(super) fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &GameAction) -> bool {
     let (card_id, ability, target, mode) = match action {
         GameAction::CastSpell { card_id, target, mode, .. } | GameAction::CastFlashback { card_id, target, mode, .. } => {
             (*card_id, None, target, *mode)
@@ -7507,7 +7507,11 @@ fn rf_polarity_misaimed(state: &GameState, seat: usize, action: &GameAction) -> 
     // combat (Yoshimaru, Scrappy Stray's {6} counter went on the opponent's
     // attacker 4 of 59 times, at PostCombat and End).
     let lasting = view.any_nested(&|e| matches!(e, Effect::AddCounter { kind, .. } if !kind.is_harmful()));
-    untaps || lasting || state.step < TurnStep::CombatDamage && state.step >= TurnStep::BeginCombat
+    // Any step before combat damage, not only combat's own: an
+    // until-end-of-turn grant made in a main phase lasts into this turn's
+    // combat (an FRA client game, 2026-12-07: the bot's Tomik, Orzhov
+    // Lawmage gave the opponent's creature flying).
+    untaps || lasting || state.step < TurnStep::CombatDamage
 }
 
 /// `eff` returns its slot-0 target from the battlefield to a hand.
@@ -35250,6 +35254,36 @@ mod tests {
         let own_bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         assert!(rf_polarity_misaimed(&g, 0, &cast(bear)), "untapping their creature");
         assert!(!rf_polarity_misaimed(&g, 0, &cast(own_bear)));
+    }
+
+    /// `RF_POLARITY`: Tomik, Orzhov Lawmage's "{T}: target creature with a
+    /// +1/+1 counter on it gains flying until end of turn" at the opponent's
+    /// creature is misaimed in a main phase, where the flying lasts into
+    /// combat (an FRA client game, 2026-12-07), and harmless after combat
+    /// damage. At our own creature it never is.
+    #[test]
+    fn rf_polarity_flags_a_main_phase_grant_to_their_creature() {
+        use crate::card::CounterType;
+        let mut g = two_player_game();
+        let tomik = g.add_card_to_battlefield(0, catalog::tomik_orzhov_lawmage());
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        for id in [theirs, mine] {
+            g.battlefield.find_by_id_mut(id).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+        }
+        let at = |t| GameAction::ActivateAbility {
+            card_id: tomik,
+            ability_index: 0,
+            target: Some(crate::game::Target::Permanent(t)),
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        };
+        for (step, bad) in [(TurnStep::PreCombatMain, true), (TurnStep::Upkeep, true), (TurnStep::PostCombatMain, false)] {
+            g.step = step;
+            assert_eq!(rf_polarity_misaimed(&g, 0, &at(theirs)), bad, "{step:?}");
+            assert!(!rf_polarity_misaimed(&g, 0, &at(mine)), "{step:?}: our own");
+        }
     }
 
     /// `RF_ABILITY`: Wrecking Gecko unblocked with eight Forests open and the
