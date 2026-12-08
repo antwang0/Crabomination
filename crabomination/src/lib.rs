@@ -34,6 +34,7 @@ pub mod deck_policy;
 pub mod decision;
 pub mod demo;
 pub mod draft;
+pub mod dump_cards;
 pub mod recommend;
 pub mod format;
 pub mod fra_mode;

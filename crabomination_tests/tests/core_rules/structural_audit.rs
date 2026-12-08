@@ -2563,3 +2563,47 @@ fn trigger_subject_atoms_sit_in_the_stamped_target_filter() {
     bad.sort_unstable();
     assert!(bad.is_empty(), "a trigger-subject atom outside the stamped target filter: {bad:?}");
 }
+
+/// Every `scripts/audit_*.py --gate` holds (`scripts/audit_gates.py`). The gates
+/// rotted eight red unseen when nothing ran them, one hiding a card regression
+/// (Kangee's trigger turned into an enters-with); the dumps they read are
+/// written in-process (`crabomination::dump_cards`). Skipped without python3.
+#[test]
+fn every_audit_gate_holds() {
+    use std::process::Command;
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("workspace root").to_path_buf();
+    let script = root.join("scripts/audit_gates.py");
+    let Ok(list) = Command::new("python3").arg(&script).arg("--list-dumps").current_dir(&root).output() else {
+        eprintln!("python3 not found: skipping the audit gates");
+        return;
+    };
+    assert!(list.status.success(), "--list-dumps: {}", String::from_utf8_lossy(&list.stderr));
+    let wanted: std::collections::BTreeMap<String, Vec<String>> =
+        serde_json::from_slice(&list.stdout).expect("--list-dumps JSON");
+    let dir = std::env::temp_dir().join(format!("crab_gates_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let mut index = serde_json::Map::new();
+    for (i, (flags, argv)) in wanted.iter().enumerate() {
+        let path = dir.join(format!("dump{i}.tsv"));
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&path).expect("dump file"));
+        crabomination::dump_cards::dump(argv, &mut out).expect("dump");
+        drop(out);
+        index.insert(flags.clone(), path.to_string_lossy().into_owned().into());
+    }
+    let index_path = dir.join("index.json");
+    std::fs::write(&index_path, serde_json::to_string(&index).unwrap()).expect("index");
+    let run = Command::new("python3")
+        .arg(&script)
+        .arg("--verbose")
+        .env("CRAB_GATE_DUMPS", &index_path)
+        .current_dir(&root)
+        .output()
+        .expect("audit_gates.py");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        run.status.success(),
+        "audit gates failed:\n{}{}",
+        String::from_utf8_lossy(&run.stdout),
+        String::from_utf8_lossy(&run.stderr)
+    );
+}
