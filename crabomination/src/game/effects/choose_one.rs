@@ -78,8 +78,9 @@ impl GameState {
     /// `what`'s cards / permanents, best pick first for `seat`: for a gain the
     /// biggest body then the priciest (`seat`'s own permanents before any
     /// other's); for a harm an opponent's priciest permanent or card (a hand,
-    /// a graveyard), then the least valuable of the rest.
-    fn rank_picks(&self, ids: &[CardId], seat: usize, gain: bool) -> Vec<CardId> {
+    /// a graveyard — not one the resolving `payee` gets back, Neyam), then the
+    /// least valuable of the rest.
+    fn rank_picks(&self, ids: &[CardId], seat: usize, gain: bool, payee: usize) -> Vec<CardId> {
         let body_and_mv = |id: CardId| -> (i32, u32) {
             match (self.computed_permanent(id), self.battlefield_find(id)) {
                 (Some(cp), Some(c)) => (cp.power.saturating_add(cp.toughness), c.definition.cost.cmc()),
@@ -100,7 +101,9 @@ impl GameState {
             ranked.sort_by_key(|&id| {
                 let theirs = match self.battlefield_find(id) {
                     Some(c) => (!self.same_team(c.controller, seat)).then_some(c),
-                    None => self.find_card_anywhere(id).filter(|c| !self.same_team(c.owner, seat)),
+                    None => self
+                        .find_card_anywhere(id)
+                        .filter(|c| !self.same_team(c.owner, seat) && !self.same_team(c.owner, payee)),
                 };
                 match theirs {
                     Some(c) => (0, std::cmp::Reverse(c.definition.cost.cmc()), (0, 0)),
@@ -187,7 +190,7 @@ impl GameState {
         if gain && !keeps && !self.same_team(seat, ctx.controller) {
             gain = false;
         }
-        let mut default = self.rank_picks(&ids, seat, gain);
+        let mut default = self.rank_picks(&ids, seat, gain, ctx.controller);
         // A survivor pick never spares an opponent's permanent by default.
         if keeps {
             default.retain(|id| self.battlefield_find(*id).is_none_or(|c| c.controller == seat));
@@ -326,7 +329,7 @@ impl GameState {
         let ids: Vec<CardId> = self.resolve_selector(what, ctx).into_iter().filter_map(|e| e.as_card_id()).collect();
         let (gain, _) = self.pick_cuts_as_gain(&ids, p, chosen);
         let ranked: Vec<(CardId, u32, String)> = self
-            .rank_picks(&ids, p, gain)
+            .rank_picks(&ids, p, gain, p)
             .into_iter()
             .filter_map(|id| self.find_card_anywhere(id).map(|c| (id, c.definition.cost.cmc(), c.definition.name.to_string())))
             .collect();

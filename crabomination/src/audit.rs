@@ -28,6 +28,10 @@ pub const REVIEWED_DEAD_MODES: &[(&str, &str)] = &[(
     "\"When Satsuki dies, choose up to one\" — choosing neither mode is the \
      empty arm, which is the printed card and not a gap",
 ), (
+    "Sawblade Slinger",
+    "\"When this creature enters, choose up to one\" — choosing neither mode is \
+     the empty arm, which is the printed card and not a gap",
+), (
     "Hullbreaker Horror",
     "\"Choose up to one\" — choosing neither mode is the empty arm, which is \
      the printed card and not a gap",
