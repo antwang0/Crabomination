@@ -541,6 +541,48 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 21051-21850 (2026-12-08, `modern_decks` forty-ninth)
+
+Eight read-only agents, 800 cards (~41 findings, ~1 real bug per 20). Tests in `modern::rulings_pass_b` (the 21051+
+block) and `core_rules::as_enters`. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Boot Nipper, Wingfold Pteron, Helica Glider, Flycatcher Giraffid, Grimdancer | ETB mode trigger, always mode 0 | as-enters choice (CR 614.1c) |
+| Feint | tapped every blocker | blockers of the target |
+| Hornet Cannon, Dragon Mask, Dawn of the Dead, Planeswalker's Mischief | delayed body read `LastMoved` (empty) — never fired | the token / creature / card |
+| Pitchstone Wall | returned nothing | the discarded card |
+| Ashmouth Blade | flipped back with its host | front face only |
+| Part Water | up to 8 targets | X targets |
+| Parapet, Relic Ward | sorcery speed | flash + cleanup sacrifice |
+| Rainveil Rejuvenator | always mills | may |
+| Quicksilver Dagger | player | player or planeswalker |
+| Qiqirn Merchant | flat {7} | {1} less per Town |
+| Rest for the Weary | lands played | lands entered |
+| Ravenous Rotbelly | other Zombies | any Zombies |
+| Reaper of Night | if inside the effect | intervening if (CR 603.4) |
+| Moonlight Bargain | unpayable at exactly 2 life | CR 119.4 |
+| Moonstone Harbinger | once per half (twice a turn) | once each turn |
+| Myrkul, Lord of Bones | token without the exile | "if you do" |
+| Otter-Penguin | pump only | + can't be blocked |
+| Piety Charm | any Aura | Aura attached to a creature |
+| Pieces of the Puzzle | exactly two | up to two |
+| Provoke | never forced a block | blocks this turn if able |
+| Ordeal cycle | payoff only on its own sacrifice | any sacrifice |
+| Rohgahh of Kher Keep | your Kobolds | every Kobolds |
+| Rhystic Lightning | any opponent pays, 2+2 | target's controller, 4 or 2 |
+| Rot Farm Skeleton | mill in the effect | mill as a cost |
+
+OPEN (filed, not built): Nael, Avizoa Aeronaut (`LookTopKeepOneRestToGraveyard` can't keep zero — "up to one");
+Nathan Drake (own exiled card castable only when no opponent's is); Nick Fury (DFC transform clause); Rasputin
+Dreamweaver ("started the turn untapped" needs a turn-start tapped snapshot); Quicksmith Rebel (grant tracks the
+artifact's controller, not "as long as you control this creature"); Pulsemage/Forcemage/Nullmage Advocate (three
+targets from one opponent's graveyard); Phyrexian Purge (3 life per target is a cast-time cost); Pattern Matcher
+(`SameNameAsACreatureYouControl` doesn't exclude the source); Rebound (player-only redirect); Old-Growth Troll (auto
+Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); Provoke the Trolls (+5/+0
+even when the damage is prevented); Rohirrim Chargers (attaches to any host, no-host to hand); Rites of Initiation
+(discard at random). Frozen: Parallax Tide (returns tapped; oracle says untapped).
+
 ## Rulings pass over pod seat ranks 19451-20250 (2026-12-06, `modern_decks` forty-seventh, second band)
 
 Eight read-only agents, 800 cards (~37 findings, ~1 real bug per 22). Tests in `modern::rulings_pass_b` (the 19451+
@@ -569,8 +611,8 @@ block) and beside each card. Fixed:
 
 OPEN (filed, not built): Enthralling Hold (cast-only "tapped" target restriction — needs a field apart from the enchant
 filter); Expose the Culprit (cloaks library cards, not the exiled pile); Gauntlets of Chaos (`AttachedTo(Target(n))` is
-"what it's attached to" — needs Auras attached to the target, gated on the exchange); Feint ("creatures blocking
-target attacker" selector); Fleetfoot Panther (return chosen on resolution, not targeted); Flames of the Blood Hand
+"what it's attached to" — needs Auras attached to the target, gated on the exchange); ~~Feint~~ (fixed forty-ninth:
+`CreaturesInCombatWith(Target(0))`); Fleetfoot Panther (return chosen on resolution, not targeted); Flames of the Blood Hand
 (no planeswalker target); Gaea's Revenge (`HexproofExceptColors` is opponents-only); Gravedig ("target player"
 creates the token); Halfdane (until-your-next-upkeep duration); Doubling Chant (same-name search takes land cards);
 Dredging Claw (ownership of "from your graveyard"); Drafna's Restoration (targets + order); Dodgy Jalopy (scavenge
