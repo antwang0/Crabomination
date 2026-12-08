@@ -727,9 +727,9 @@ Claimed: the fiftieth's OPEN combat-damage `once_per_batch` batch binding; `audi
   candidate).
 - Mandatory "[cost]. If you do" census (oracle sentences without "may", definitions with no gate): 18 rows; the
   payoffs are zero-valued on a failed cost (Kindle the Carnage, Nyla, Thief of Existence's `ApplyToTargets` with no
-  target) or the land replacements (Lotus Vale family) — except OPEN: **Shifty Doppelganger** returns itself at the
-  end step whether or not a creature came in or was sacrificed (needs `DelayUntilWithCapture` of the put creature,
-  then `SacrificePermanent` + `If`). Also Flickerform's "return the other cards" isn't gated on the first return.
+  target) or the land replacements (Lotus Vale family) — except ✅ **Shifty Doppelganger** (returned itself at the
+  end step whether or not a creature came in or was sacrificed, and `ReturnSelf` reads only a graveyard — now a
+  captured delayed sacrifice + gated `Move`). OPEN: Flickerform's "return the other cards" isn't gated on the first return.
 - OPEN: `OtherThanTriggerSubject` stamped only where `mentions_trigger_subject` looks (the concurrent
   `structural_audit` gate `78b1ecf45` now checks the target-filter half).
 
