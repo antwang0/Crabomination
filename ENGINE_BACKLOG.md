@@ -695,7 +695,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-third) — audit gates in the suite, pods from 31102
+## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fifty-third) — cast-window census, Aura fixes, pods from 31102
 
 Claimed: running `audit_gates.py` from the suite (so a card commit can't turn a gate red unseen); whatever rotted
 since the fifty-second; pod seeds 31102-31104.
@@ -707,6 +707,24 @@ since the fifty-second; pod seeds 31102-31104.
   (must-block-this-attacker grant), **Jabari's Influence** (cast only after combat), **Enthralling Hold** (cast-only
   target restriction). The attack-skip PERF lead is left to the fifty-second session.
 - Also claimed (fifty-third): Whippoorwill, Shape Stealer, Gauntlets of Chaos (NEXT item 8's rest).
+- ✅ **Census: printed cast windows** (`scripts/audit_cast_window.py --gate`, run by the suite gate): oracle "Cast this
+  spell only …" with no cast-timing field — Reset (untapped your lands on your own turn), Jabari's Influence, Glyph of
+  Reincarnation, Blood Frenzy, Dazzling Beauty → `cast_condition` via `shortcut::cast_in_steps` / `cast_after_combat`.
+- ✅ `R::AttackedYouThisTurn` (CardInstance.attacked_players): Jabari's Influence at 3 seats can't take a creature that
+  attacked someone else. ✅ Magnetic Web → `MustBlockTarget` at the magnetized attacker (CR 509.1c).
+- ✅ `R::TappedAsCastTarget` (CR 601.2c): Enthralling Hold / Dream Leash's "tapped" target restriction left out of the
+  enchant filter, so the CR 704.5m check no longer sheds the Aura when the stolen creature untaps. Residue: a target
+  untapped before resolution still fizzles it.
+- ✅ `PutOntoBattlefieldAttached` searches the library (then shuffles): Sovereigns of Lost Alara fetches only an Aura that
+  could enchant the lone attacker (CR 303.4f). ✅ Gauntlets of Chaos destroyed the exchanged permanents' *hosts*
+  (`AttachedTo`) — now the Auras attached to each (`MatchingAmong { AttachedToMe }`), gated on the exchange. Census of
+  every `AttachedTo(Target…)`: no other.
+- Not taken: Whippoorwill (per-creature "can't be prevented" needs new per-turn state), Shape Stealer (per-blocker trigger
+  subject) — still filed. Read-and-clean censuses: "This spell can't be countered" (0), "triggers only once each turn" (0),
+  `audit_self_restrictions` (0).
+- Pods (release, `--pod-random` 2..8): 31102 × 2,000, 31103 × 1,000 (`CRAB_POD_CONCEDE=20`) — 21,000 games, 0 panics,
+  0 stalls, 12 undecided: 10 CR 104.4a all-lose draws, 2 board caps, both real (Jumbo Cactuar's +9999 into Inkshield
+  → ~10,000 Inklings; 995 Mondrak copies under Sakashima, legend rule off).
 
 ## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-second) — if-you-do ratchet + Flickerform, land types, pods from 31099
 
