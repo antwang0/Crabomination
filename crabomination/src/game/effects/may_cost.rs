@@ -15,12 +15,30 @@ impl GameState {
     /// matching permanents than they control, counters its source doesn't
     /// have, a source that's gone — so it isn't offered.
     pub(super) fn may_do_cost_unpayable(&self, body: &Effect, ctx: &EffectContext) -> bool {
+        // "You may [do X]" gated on a condition that fails does nothing, so it
+        // isn't offered (Mimic Vat's dead card no longer in a graveyard).
+        if let Effect::If { cond, else_, .. } = body
+            && matches!(**else_, Effect::Noop)
+        {
+            return !self.evaluate_predicate(cond, ctx);
+        }
         let Effect::Seq(steps) = body else { return false };
         let (Some(cost), true) = (steps.first(), steps.len() > 1) else { return false };
         let you = |who: &Selector| matches!(who, Selector::You | Selector::Player(PlayerRef::You));
         let p = ctx.controller;
         match cost {
             Effect::Discard { who, amount: Value::Const(n), .. } if you(who) => {
+                self.players.get(p).is_none_or(|pl| (pl.hand.len() as i64) < i64::from(*n))
+            }
+            // "Exile / put on the bottom N cards from your hand" (Forsaken City,
+            // The Wrath of Khan, Manhole Missile) — fewer than N matching there.
+            Effect::ExileChosenFromHand { from, count: Value::Const(n), filter, .. } if you(from) => {
+                self.players.get(p).is_none_or(|pl| {
+                    let have = pl.hand.iter().filter(|c| self.evaluate_requirement_on_card(filter, c, p)).count();
+                    (have as i64) < i64::from(*n)
+                })
+            }
+            Effect::PutCardsFromHandOnBottom { who, count: Value::Const(n) } if you(who) => {
                 self.players.get(p).is_none_or(|pl| (pl.hand.len() as i64) < i64::from(*n))
             }
             Effect::Sacrifice { who, count: Value::Const(n), filter } if you(who) => {
