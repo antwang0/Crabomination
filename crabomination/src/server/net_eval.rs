@@ -339,7 +339,43 @@ pub fn opp_hand_probs(state: &GameState, seat: usize, slot: u8) -> Option<Vec<f3
 /// number tells the viewer nothing their seat can't see.
 pub fn viewer_win_prob(state: &GameState, seat: usize) -> Option<f32> {
     let fra = crate::fra_mode::is_fra_game(state) && net_for(SLOT_FRA).is_some();
-    win_prob(state, seat, if fra { SLOT_FRA } else { SLOT_BEST })
+    let p = win_prob(state, seat, if fra { SLOT_FRA } else { SLOT_BEST })?;
+    let me_active = state.active_player_idx == seat;
+    let drawn = state.step >= crate::game::TurnStep::Draw;
+    Some(deck_out_adjust(
+        p,
+        state.players[seat].library.len(),
+        state.players[1 - seat].library.len(),
+        me_active,
+        drawn,
+    ))
+}
+
+/// The meter's deck-out correction. The value net sees library sizes but
+/// learned little from them (decking ends few self-play games), so it read
+/// a stalled board as even when the viewer was certain to deck first (a
+/// client game, 2026-12-08). At one draw a turn, whoever decks first loses
+/// unless they win before; the estimate is pulled toward that outcome by
+/// half per turn the doomed player has left to act (0 turns: all the way).
+/// `me_active`/`drawn`: whose turn it is and whether its draw is past.
+/// Extra draws and mill only make the real clock shorter.
+fn deck_out_adjust(p: f32, my_lib: usize, opp_lib: usize, me_active: bool, drawn: bool) -> f32 {
+    // Who draws next: the active player before their draw step, else the
+    // other. A player with L cards dies on their (L+1)-th draw, at global
+    // draw index 2L (if they draw next) or 2L+1.
+    let me_next = me_active != drawn;
+    let my_death = 2 * my_lib + usize::from(!me_next);
+    let opp_death = 2 * opp_lib + usize::from(me_next);
+    // Turns the doomed player can still act in: one per surviving draw,
+    // plus the current turn if it is theirs and its draw is past.
+    let turns_left = |lib: usize, active: bool| lib + usize::from(active && drawn);
+    if my_death < opp_death {
+        let t = turns_left(my_lib, me_active);
+        p * (1.0 - 0.5f32.powi(t.min(30) as i32))
+    } else {
+        let t = turns_left(opp_lib, !me_active);
+        1.0 - (1.0 - p) * (1.0 - 0.5f32.powi(t.min(30) as i32))
+    }
 }
 
 /// Whether the slot's net can answer [`opp_hand_probs`] at all.
@@ -382,6 +418,25 @@ mod tests {
         let e = Ensemble(vec![constant_net(0.0), constant_net(3f32.ln())], 1.0);
         let p = e.eval(EncodedState::default());
         assert!((p - 0.5).abs() < 1e-5, "{p}");
+    }
+
+    /// The meter in a decking race (a client game, 2026-12-08: the viewer
+    /// was certain to deck first and the meter read the board as even).
+    #[test]
+    fn deck_out_adjust_reads_the_decking_race() {
+        // Viewer's library empty, opponent's turn: the next draw kills.
+        assert_eq!(deck_out_adjust(0.6, 0, 10, false, true), 0.0);
+        // Viewer's own upkeep, library empty: dies in this draw step.
+        assert_eq!(deck_out_adjust(0.6, 0, 10, true, false), 0.0);
+        // Viewer's main phase, library empty: this turn left to act.
+        assert!((deck_out_adjust(0.6, 0, 10, true, true) - 0.3).abs() < 1e-6);
+        // Mirror: the opponent decks first, so the viewer's chance rises.
+        assert_eq!(deck_out_adjust(0.4, 10, 0, true, true), 1.0);
+        // Equal libraries: whoever draws next decks first.
+        assert!(deck_out_adjust(0.5, 3, 3, true, false) < 0.5);
+        assert!(deck_out_adjust(0.5, 3, 3, false, false) > 0.5);
+        // Full libraries move the estimate by nothing visible.
+        assert!((deck_out_adjust(0.6, 25, 26, true, true) - 0.6).abs() < 1e-4);
     }
 
     #[test]
