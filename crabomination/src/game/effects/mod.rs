@@ -23241,6 +23241,11 @@ impl GameState {
                         ctx,
                         events,
                     );
+                    // CR 608.2c — "If you do, return the other cards": a host
+                    // that didn't reach the battlefield leaves the Auras exiled.
+                    if cid == *host && self.battlefield_find(cid).is_none() {
+                        return Ok(());
+                    }
                     if cid != *host
                         && let Some(c) = self.battlefield.find_by_id_mut(cid)
                     {
