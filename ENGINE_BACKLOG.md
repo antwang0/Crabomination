@@ -709,7 +709,11 @@ Claimed: the forty-ninth's OPEN shapes — "you choose a card" selectors, "up to
   Approach), one-card pools (Sparring Dummy, Nico, Wanda's Vision, Cemetery Tampering), targets written as picks
   (Latulla's Orders, Jailbreak, Proclamation of Rebirth, Nissa −7), Eivor (two picks off one `LastMoved`), Phylactery
   Lich (as-enters pick), Foreboding Steamboat / Equipoise / Dream Tides (per-player picks), Shape Stealer.
-- ✅ Vannifar's `Cloak { from_hand }` is a pick; Sawblade Slinger's "choose up to one" has a `Noop` mode.
+- ✅ Vannifar's `Cloak { from_hand }` is a pick; Sawblade Slinger's "choose up to one" has a `Noop` mode; Thelon of
+  Havenwood pumps every player's Fungus (`PumpTeamByControlledPermanents { any_controller }`).
+- Pods (release, `--pod-random` 2..8): 31092 × 200, 31093 × 2,000, 31094 × 1,000 (`CRAB_POD_CONCEDE=20`) — 22,400
+  games, 0 panics, 0 stalls, 14 undecided (10 draws, 4 board caps). The board caps are token snowballs (31092 / 4 /
+  193: Parallel Lives + Academy Manufactor + Nuka-Cola Vending Machine, ~1,000 Treasures / Clues / Food), not loops.
 - OPEN (found, not built): **a combat-damage `once_per_batch` trigger can't read its batch.** `combat.rs`'s
   `DealsCombatDamageToPlayer` dispatch dedupes per (listener, damaged player) via `combat_trigger_fired_this_step` and
   never goes through `trigger_effect_for`, so `WithTriggerBatch` / `OverTriggerBatch` ids stay empty there (tried for
