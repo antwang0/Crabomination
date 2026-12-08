@@ -700,6 +700,13 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the fiftieth's OPEN combat-damage `once_per_batch` batch binding; `audit_dropped_may`'s rows (census vs oracle).
 - ✅ Combat dispatch seeds / grows `WithTriggerBatch` ids like `OverTriggerBatch` (CR 603.2c): Zurgo and Ojutai and
   Kaito, Dancing Shadow return any creature of the batch.
+- ✅ Descendants' Fury sacrifices a creature of the batch (was: any attacker that damaged a player this turn).
+- ✅ `R::StartedTurnUntapped` (`CardInstance::tapped_at_turn_start`, stamped before the untap step): Rasputin
+  Dreamweaver (seat 1366) no longer dreams after attacking.
+- ✅ CR 104.4b: trigger life gain past `RUNAWAY_LIFE` (1,000) is growth — Vito + Bloodthirsty Conqueror vs a Wedding
+  Ring copy that re-gains first (4-seat 31095 game 778 hit the action cap).
+- Dropped-may census: read all 306 rows; the forced ones are the beneficial pick ("from among them", searches,
+  copies, quest counters) or already asked by the resolver (Obstinate Familiar). No fix taken.
 
 ## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fiftieth) — class sweeps, not bands
 
