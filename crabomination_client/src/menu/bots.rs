@@ -57,6 +57,14 @@ use super::*;
 /// forward instead of four (`.ladder/x28`; ML_NOTES "x28"). The ensemble's
 /// files stay in `nets/` for `CRAB_FRA_NET`.
 ///
+/// Since 2026-12-08 [`FRA_NET`] is an ensemble again: four hard-row nets
+/// (`nets/fra-hard-s*.safetensors`: the F recipe on the round-88 ensemble's
+/// labels, rows sampled by its disagreement, `--teacher-alpha 0
+/// --hard-beta 2`). Against this search on fra-distill, FRA sealed 120 x 12
+/// paired: 51.7 / 51.2 (seeds 2003 / 2111, pooled 51.45), blunders 71.2 /
+/// 75 vs 70.8, at 1.22x the CPU per game (`.ladder/x31`, `x32`; ML_NOTES
+/// "x31"). One net distilled from it tied fra-distill (49.85).
+///
 /// Since 2026-11-02 the same games (`fra || limited`) search their main
 /// phases and combat over the complete move list (`MctsConfig::
 /// menu_windows`) on the priors of the phase-5 policy net
@@ -221,10 +229,11 @@ pub(crate) fn load_champion_once() {
     });
 }
 
-/// The FRA leaf's net (a comma list would load as an ensemble,
-/// `net_eval::load_slot`). The ensemble it was distilled from:
-/// `nets/fra-ensemble-s{43,97,151}.safetensors,nets/fra-champion.safetensors`.
-const FRA_NET: &str = "nets/fra-distill.safetensors";
+/// The FRA leaf's nets (a comma list loads as an ensemble,
+/// `net_eval::load_slot`). The previous leaf, one net:
+/// `nets/fra-distill.safetensors`.
+const FRA_NET: &str = "nets/fra-hard-s43.safetensors,nets/fra-hard-s97.safetensors,\
+nets/fra-hard-s151.safetensors,nets/fra-hard-s199.safetensors";
 
 /// Load the FRA value net into its slot, once per process; whether it is
 /// there. Missing or bad: announced, and the FRA game keeps the champion.
