@@ -233,6 +233,7 @@ pub fn knight_of_new_alara() -> CardDefinition {
                 per_own_color: true,
                 per_own_counter: None,
                 per_own_pips: None,
+                any_controller: false,
             },
         }],
         ..creature("Knight of New Alara", cost(&[generic(2), g(), w()]), vec![CreatureType::Human, CreatureType::Knight], 2, 2)

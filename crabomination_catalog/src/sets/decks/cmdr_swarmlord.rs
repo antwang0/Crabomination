@@ -281,6 +281,7 @@ pub fn clamavus() -> CardDefinition {
                 per_own_color: false,
                 per_own_counter: Some(CounterType::PlusOnePlusOne),
                 per_own_pips: None,
+                any_controller: false,
             },
         }],
         ..creature(

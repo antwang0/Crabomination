@@ -1312,6 +1312,7 @@ pub fn heroes_podium() -> CardDefinition {
                 per_own_color: false,
                 per_own_counter: None,
                 per_own_pips: None,
+                any_controller: false,
             },
         }],
         activated_abilities: vec![ActivatedAbility {

@@ -44,8 +44,8 @@ fn three_spores(effect: Effect) -> ActivatedAbility {
     ActivatedAbility { remove_counter_cost: Some((CounterType::Spore, 3)), effect, ..Default::default() }
 }
 
-/// Thelon of Havenwood — {G}{G} 2/2 legendary Elf Druid. Each Fungus you
-/// control gets +1/+1 per spore counter on it; {B}{G}, exile a Fungus card
+/// Thelon of Havenwood — {G}{G} 2/2 legendary Elf Druid. Each Fungus
+/// creature (anyone's) gets +1/+1 per spore counter on it; {B}{G}, exile a Fungus card
 /// from a graveyard: a spore counter on each Fungus.
 pub fn thelon_of_havenwood() -> CardDefinition {
     CardDefinition {
@@ -68,6 +68,7 @@ pub fn thelon_of_havenwood() -> CardDefinition {
                 per_own_color: false,
                 per_own_counter: Some(CounterType::Spore),
                 per_own_pips: None,
+                any_controller: true,
             },
         }],
         activated_abilities: vec![ActivatedAbility {

@@ -223,6 +223,7 @@ pub fn nephilim_epochal() -> CardDefinition {
                     per_own_color: false,
                     per_own_counter: None,
                     per_own_pips: None,
+                    any_controller: false,
                 },
             },
             StaticAbility {

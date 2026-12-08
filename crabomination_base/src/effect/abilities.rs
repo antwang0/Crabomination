@@ -474,6 +474,10 @@ pub enum StaticEffect {
         /// color instead of `count_filter`.
         #[serde(default)]
         per_own_pips: Option<crate::mana::Color>,
+        /// "Each [applies_to]" — every player's, not only yours (Thelon of
+        /// Havenwood's Fungi). Meaningful with `per_own_counter` / `per_own_pips`.
+        #[serde(default)]
+        any_controller: bool,
     },
     /// CR 121.2a — "If you would draw a card, you may instead search your
     /// library for a card, put that card into your hand, then shuffle."
