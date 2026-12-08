@@ -34,7 +34,7 @@ REVIEWED = {
     "Prism Array": "crystal counter rides Charge",
     "Quarantine Field": "isolation counter rides Charge",
     "Serrated Arrows": "arrowhead counter rides Charge",
-    "Intrepid Adversary": "'pay any number of times, that many valor counters' ETB as an enters-with",
+    "Gemstone Mine": "mining counter rides Charge",
     "Dragon's Disciple": "'a' counter gated on a revealed or controlled Dragon: IfAtLeast(.., 1) is one or none",
 }
 
@@ -109,7 +109,9 @@ def main():
             # reads 1 for a spell kicked with its one kicker cost (CR 702.33).
             if dval != f"Const({WORDS[word]})" and not (
                     dval.startswith("IfPred") and f"Const({WORDS[word]})" in dval) and not (
-                    dval == f"Times(Const({WORDS[word]}), TimesKicked)" and "kicked" in oracle[max(0, m.start() - 60):m.end()].lower()):
+                    # since 8228b9450: N x OneIf(SpellWasKicked[With(i)]), a Sum per Volver kicker.
+                    re.search(rf"Times\(Const\({WORDS[word]}\), (?:TimesKicked|OneIf\(SpellWasKicked)", dval)
+                    and "kicked" in oracle[max(0, m.start() - 60):m.end() + 40].lower()):
                 rows.append(f"{name:40} amount {dval[:60]} vs printed {word!r}")
         elif word == "x" and dval.startswith("Const("):
             rows.append(f"{name:40} amount {dval} vs printed X")

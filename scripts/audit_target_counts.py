@@ -39,7 +39,6 @@ REVIEWED = {
     "Mordor on the March": "'exile a creature card from your graveyard' modelled as a slot (storm copies re-pick)",
     "Rhino's Rampage": "the third target is the excess-damage reflexive trigger's own",
     "Hulk's Thunderclap": "slot 2 only when the behold was paid (If SpellWasKicked)",
-    "Back for More": "the fight target is the reflexive trigger's own slot",
     "Storm of Steel": "'one or two targets' — min 1 is printed",
     "The Crowd Goes Wild": "support X: up to X target creatures"
 }
@@ -61,12 +60,14 @@ def printed_count(oracle):
         r"Replicate|Escape|Madness|Morph|Channel\b|Forecast|Retrace|Jump-start|Aftermath|Suspend|Rebound|"
         r"Haunt\b|When the creature this card haunts|When you discard|\{[^}]*\}(?:\{[^}]*\})*, Exile this card)", l)]
     # A reflexive "When that permanent enters, …" sentence is a trigger's.
-    lines = [re.sub(r"\. When (?:that|this|it)\b[^.]*", "", l) for l in lines]
+    lines = [re.sub(r"\. When (?:that|this|it|you do)\b[^.]*", "", l) for l in lines]
     if any(re.search(r"kicked|was cast from|overloaded|instead", l) for l in lines):
         return None
     oracle = "\n".join(lines)
     # Support N (CR 702.104a) prints its targets only in the stripped reminder.
     oracle = re.sub(r"\bSupport (\w+)", lambda m: f"up to {m.group(1)} target creatures", oracle)
+    # Earthbend N's "target land you control" is reminder text too.
+    oracle = re.sub(r"\b[Ee]arthbend \w+", "target land you control", oracle)
     total = 0
     players = 0
     up_to = True

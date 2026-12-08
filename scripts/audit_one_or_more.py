@@ -56,6 +56,8 @@ ALLOWLIST = {
     "Orim's Prayer", "Sabotage Strategist", "Struggle for Project Purity",
     # "Tap those creatures and put a stun counter on each of them".
     "Tamiyo, Upriser Crowned",
+    # `KeywordAct::DidAtRandom` is one event per random act (`note_did_at_random`).
+    "Chira, All In",
     # Per discarded card, "that many" sums to the batch.
     "Cryptcaller Chariot", "Marauding Mako", "Scrounging Skyray",
     # `BlocksNOrMore` is one event per declaration.

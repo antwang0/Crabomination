@@ -43,6 +43,8 @@ REVIEWED = {
     "Sigil Blessing": "`EachPermanentExceptTargets` is the 'other'",
     "Avatar Yangchen": "bespoke `EachPlayerChoosesOpponentPermanentExile` (the Saga front) reads the side",
     "Face Yourself": "`ControlledBy { who: Target(0) }` — target player's creatures",
+    "Channel Harm": "`PreventOpposingDamageThisTurnReflecting` reads 'sources you don't control'",
+    "You Look Upon the Tarrasque": "Lure (`AllMustBlock`): only the attacked side can block it",
 }
 
 

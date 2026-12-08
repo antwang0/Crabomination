@@ -66,7 +66,6 @@ REVIEWED = {
         "Sanguine Indulgence")},
     ("Valley Rally", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
     ("Wildfire Howl", "spell"): "the target rides the gift half (`gift.gifted_effect`)",
-    ("Cultural Exchange", "spell"): "two-player exchange approximation (ExchangeControlChoosing)",
     ("Explosion of Riches", "spell"): "'target opponent chosen at random': RandomOpponent",
     ("Fortune's Favor", "spell"): "C: the pile-splitting opponent",
     ("Reversal of Fortune", "spell"): "C: target opponent reveals (custom effect)",
@@ -75,6 +74,8 @@ REVIEWED = {
     ("Darkpact", "spell"): "ante",
     # Unseated (whole-catalog run).
     ("Rag Dealer", "activated"): G,
+    ("Skullsnatcher", "triggered"): G,
+    ("Karplusan Minotaur", "triggered"): "C: the lost-flip ping's target is an opponent's (`OpponentChoosesTargetForDamage`)",
     ("Griffnaut Tracker", "triggered"): G,
     ("Soul-Shackled Zombie", "triggered"): G,
     ("Faerie Macabre", "activated"): G,
