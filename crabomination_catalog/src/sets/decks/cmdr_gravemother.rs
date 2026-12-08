@@ -154,20 +154,22 @@ pub fn descendants_fury() -> CardDefinition {
         name: "Descendants' Fury",
         cost: cost(&[generic(3), r()]),
         card_types: vec![CardType::Enchantment],
-        // CR 603.2c — once per damaged player. "One of them" is an attacking
-        // creature of yours that has damaged a player this turn (so a double
-        // striker's first-step hit also qualifies in the regular step).
+        // CR 603.2c — once per damaged player; "one of them" is a creature of
+        // that batch.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::YourControl)
                 .once_per_batch(),
-            effect: Effect::MayDo {
+            effect: Effect::WithTriggerBatch { ids: vec![], body: Box::new(Effect::MayDo {
                 description: "Sacrifice one of them?".into(),
                 body: Box::new(Effect::Seq(vec![
-                    Effect::Sacrifice {
-                        who: Selector::You,
-                        count: Value::ONE,
-                        filter: R::Creature.and(R::IsAttacking).and(R::DamagedAPlayerThisTurn),
-                    },
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::MatchingAmong {
+                            inner: Box::new(Selector::BoundTriggerBatch),
+                            filter: R::OnBattlefield,
+                        },
+                        PlayerRef::You,
+                        Effect::SacrificePermanent { what: crate::effect::shortcut::chosen_one() },
+                    ),
                     Effect::If {
                         cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
                         then: Box::new(Effect::RevealUntilFind {
@@ -181,7 +183,7 @@ pub fn descendants_fury() -> CardDefinition {
                         else_: Box::new(Effect::Noop),
                     },
                 ])),
-            },
+            }) },
         }],
         ..Default::default()
     }

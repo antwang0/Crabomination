@@ -1558,6 +1558,26 @@ fn descendants_fury_trades_a_connecting_sliver_for_the_next_one() {
     assert!(g.players[0].library.iter().skip(1).any(|c| c.id == miss), "the Bears went under");
 }
 
+/// CR 603.2c — "one of them" is any creature of the batch that connected:
+/// two Slivers hit, the controller sacrifices the one they name.
+#[test]
+fn descendants_fury_sacrifices_the_named_one_of_the_batch() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::descendants_fury());
+    let a = g.add_card_to_battlefield(0, catalog::hollowhead_sliver());
+    let b = g.add_card_to_battlefield(0, catalog::capricious_sliver());
+    g.add_card_to_library(0, catalog::island());
+    g.add_card_to_library(0, catalog::hollowhead_sliver());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![b])]));
+    combat(
+        &mut g,
+        vec![Attack { attacker: a, target: AttackTarget::Player(1) }, Attack { attacker: b, target: AttackTarget::Player(1) }],
+        0,
+        |_| {},
+    );
+    assert!(g.battlefield_find(a).is_some() && g.battlefield_find(b).is_none(), "one trigger, the named one");
+}
+
 /// Firewake Sliver — every player's Sliver creatures have haste; any Sliver
 /// can be sacrificed for +2/+2 on a Sliver.
 #[test]
