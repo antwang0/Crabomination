@@ -725,8 +725,13 @@ Claimed: the fiftieth's OPEN combat-damage `once_per_batch` batch binding; `audi
 - Not bugs: 31097 / 4 / 1406's board cap is Cadric (no legend rule for tokens) compounding Ojer Taq's tripling, 3^N —
   a real exponential; 31095 / 6 / 222 (365 s) is a 925-token swing into Solitary Confinement for 75 turns (PERF
   candidate).
-- OPEN: mandatory "[cost]. If you do" outside `MayDo`; `OtherThanTriggerSubject` stamped only where
-  `mentions_trigger_subject` looks.
+- Mandatory "[cost]. If you do" census (oracle sentences without "may", definitions with no gate): 18 rows; the
+  payoffs are zero-valued on a failed cost (Kindle the Carnage, Nyla, Thief of Existence's `ApplyToTargets` with no
+  target) or the land replacements (Lotus Vale family) — except OPEN: **Shifty Doppelganger** returns itself at the
+  end step whether or not a creature came in or was sacrificed (needs `DelayUntilWithCapture` of the put creature,
+  then `SacrificePermanent` + `If`). Also Flickerform's "return the other cards" isn't gated on the first return.
+- OPEN: `OtherThanTriggerSubject` stamped only where `mentions_trigger_subject` looks (the concurrent
+  `structural_audit` gate `78b1ecf45` now checks the target-filter half).
 
 ## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fiftieth) — class sweeps, not bands
 
