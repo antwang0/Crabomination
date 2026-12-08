@@ -57,7 +57,7 @@ fn clown_robot_token() -> TokenDefinition {
         colors: vec![Color::White],
         card_types: vec![CardType::Artifact, CardType::Creature],
         subtypes: Subtypes {
-            creature_types: vec![CreatureType::Robot],
+            creature_types: vec![CreatureType::Clown, CreatureType::Robot],
             ..Default::default()
         },
         ..Default::default()
