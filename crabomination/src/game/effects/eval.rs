@@ -6952,6 +6952,7 @@ impl GameState {
                             || self.blockers_of(*cid).contains(&src)
                     }),
                     R::AttackedThisTurn => card.attacked_this_turn,
+                    R::AttackedYouThisTurn => 1u16.checked_shl(controller as u32).is_some_and(|b| card.attacked_players & b != 0),
                     R::BlockedThisTurn => card.blocked_this_turn,
                     R::WasBlockedThisTurn => {
                         self.blocks_declared_this_turn.iter().any(|(_, a)| *a == card.id)
@@ -8687,6 +8688,7 @@ impl GameState {
             // A battlefield instance carries this flag directly (Rowdy Research's
             // "{1} less for each creature that attacked this turn" affinity).
             R::AttackedThisTurn => card.attacked_this_turn,
+            R::AttackedYouThisTurn => 1u16.checked_shl(controller as u32).is_some_and(|b| card.attacked_players & b != 0),
             R::BlockedThisTurn => card.blocked_this_turn,
             R::WasBlockedThisTurn => {
                 self.blocks_declared_this_turn.iter().any(|(_, a)| *a == card.id)

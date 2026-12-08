@@ -1255,6 +1255,19 @@ pub fn cast_during_your_main() -> Predicate {
     ])
 }
 
+/// "Cast this spell only during [steps]" as a `cast_condition`: the current
+/// step is one of `steps` (Dazzling Beauty, Blood Frenzy, "after combat").
+pub fn cast_in_steps(steps: &[crate::turn_step::TurnStep]) -> Predicate {
+    Predicate::Any(steps.iter().map(|&s| Predicate::CurrentStepIs(s)).collect())
+}
+
+/// "Cast this spell only after combat" (Jabari's Influence, Glyph of
+/// Reincarnation): the postcombat main phase or the ending phase.
+pub fn cast_after_combat() -> Predicate {
+    use crate::turn_step::TurnStep;
+    cast_in_steps(&[TurnStep::PostCombatMain, TurnStep::End, TurnStep::Cleanup])
+}
+
 /// Addendum (CR 702.124): run `base`, then — if the spell was cast during the
 /// caster's main phase — also run `bonus`.
 pub fn addendum(base: Effect, bonus: Effect) -> Effect {

@@ -3817,6 +3817,10 @@ pub enum SelectionRequirement {
     /// point this turn (`CardInstance.attacked_this_turn`). Relentless
     /// Assault's "untap all creatures that attacked this turn".
     AttackedThisTurn,
+    /// The candidate creature attacked the evaluating player this turn
+    /// (`CardInstance.attacked_players`; a planeswalker of theirs isn't
+    /// them) — Jabari's Influence's "creature that attacked you this turn".
+    AttackedYouThisTurn,
     /// True when the candidate creature was declared as a blocker at any point
     /// this turn (`CardInstance.blocked_this_turn`) — for "creature that
     /// attacked or blocked this turn" filters (Gideon's Triumph).
