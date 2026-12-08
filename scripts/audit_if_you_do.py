@@ -8,7 +8,11 @@ definition carries no gate (no If / LastMoved / *ThisResolution / MayDo …).
 opening step `game/effects/may_cost.rs` doesn't check. Report only; read each
 row against the card (most are zero-valued payoffs on a failed cost).
 
-    python3 scripts/audit_if_you_do.py [--may]
+    python3 scripts/audit_if_you_do.py [--may] [--gate]
+
+`--gate` (run by `audit_gates.py`): exit 1 on a row not in `READ` — every row
+there was read against its card (fifty-first / fifty-second runs) and is gated
+by the engine arm, a target that fizzles, or a zero-valued payoff.
 """
 import json, os, re, sys
 
@@ -25,6 +29,21 @@ for root, _, files in os.walk(os.path.join(ROOT, 'crabomination_catalog/src/sets
 frozen = ''.join(open(os.path.join(ROOT, 'crabomination/src', f)).read()
                  for f in ('cube.rs', 'sos_mode.rs', 'fra_mode.rs', 'draft.rs'))
 may = '--may' in sys.argv
+gate = '--gate' in sys.argv
+# Read, gated one level down (an engine arm, an entry/additional cost, a fizzling target, X = 0).
+READ = {
+    'Blue Mage\'s Cane', 'Breath of Fury', 'Feather, the Redeemed', 'Flickerform', 'Kindle the Carnage',
+    'Lake of the Dead', 'Lilah, Undefeated Slickshot', 'Lotus Vale', 'Nyla, Shirshu Sleuth', 'Scorched Ruins',
+    'Search the City', 'Soldevi Excavations', 'Tawnos\'s Coffin', 'Thief of Existence', 'Transmute Artifact',
+    'Triumph of Saint Katherine',
+    # --may: the opening step is checked in the resolver or the payoff is zero on a failed cost.
+    'Aegis Sculptor', 'Aven Mimeomancer', 'Brenard, Ginger Sculptor', 'Carrion Imp', 'Council\'s Deliberation',
+    'Dreamcatcher', 'Flaring Cinder', 'Fugitive of the Judoon', 'Hazoret\'s Monument', 'Herigast, Erupting Nullkite',
+    'Indoctrination Attendant', 'King Macar, the Gold-Cursed', 'Kozilek\'s Return', 'Master Skald',
+    'Moonstone, Harsh Mistress', 'Neera, Wild Mage', 'Raff, Weatherlight Stalwart', 'Rooting Kavu', 'Sanctuary Wall',
+    'Sinister Concierge', 'Skywarp Skaab', 'Sphinx\'s Approach', 'Sphinx-Bone Wand', 'Temur Sabertooth',
+    'The Day of the Doctor', 'The Master, Gallifrey\'s End', 'Trickster\'s Talisman',
+}
 GATE = r'Effect::If|LastMoved|if_discarded|Sacrificed|ThisResolution|Reflexive|Discarded|Moved|PayOrElse'
 COVERED = r'Effect::(Discard|Sacrifice|SacrificeAndRemember|RemoveCounter|SacrificeSource|ExileFromGraveyard|ExileChosenFromHand|PutCardsFromHandOnBottom|Blight|Tap|LoseLife)\b'
 rows = []
@@ -52,3 +71,10 @@ for n, c in sorted(d.items()):
             break
 print('\n'.join(rows))
 print(f'# {len(rows)} rows')
+if gate:
+    new = sorted({r.split(' | ')[0].removeprefix('FROZEN ').strip('"') for r in rows} - READ)
+    print(f'# gate: {len(new)} unread row(s){": " + ", ".join(new) if new else ""}')
+    if not may:  # `audit_gates.py` passes only `--gate`: check the `--may` side too.
+        import subprocess
+        new = new or subprocess.run([sys.executable, __file__, '--may', '--gate']).returncode != 0
+    sys.exit(1 if new else 0)
