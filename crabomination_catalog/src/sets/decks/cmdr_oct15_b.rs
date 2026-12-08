@@ -1464,6 +1464,7 @@ pub fn wu_spy() -> CardDefinition {
                 who: Some(PlayerRef::Target(0)),
                 exile_rest: false,
                 rest_bottom_random: false,
+                up_to: false,
             }),
         })],
         ..creature("Wu Spy", cost(&[generic(1), u()]), vec![CreatureType::Human, CreatureType::Soldier, CreatureType::Rogue], 1, 1)

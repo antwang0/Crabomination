@@ -81,6 +81,7 @@ pub fn dimir_charm() -> CardDefinition {
                 who: Some(PlayerRef::Target(0)),
                 exile_rest: false,
                 rest_bottom_random: false,
+                up_to: false,
             },
         ]),
         ..Default::default()

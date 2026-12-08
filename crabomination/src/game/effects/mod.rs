@@ -17627,6 +17627,7 @@ impl GameState {
                 count,
                 exile_rest,
                 rest_bottom_random: _,
+                up_to: _,
             } => {
                 // Dimir Charm mode 3. Auto-pick: keep the lowest-MV card on
                 // an opponent's library, the highest on your own.
@@ -29278,6 +29279,7 @@ impl GameState {
                 who: None,
                 exile_rest,
                 rest_bottom_random,
+                up_to,
             } => {
                 use crate::decision::Decision;
                 let p = ctx.controller;
@@ -29306,7 +29308,7 @@ impl GameState {
                     keep_on_top: true,
                     gain_life_if_pick: None,
                     gain_life_greatest_power_rest: false,
-                    optional: false,
+                    optional: *up_to,
                     picked_lands_to_battlefield: false,
                     rest_bottom_random: *rest_bottom_random,
                     rest_to_exile: *exile_rest,

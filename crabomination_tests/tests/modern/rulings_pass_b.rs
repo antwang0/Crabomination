@@ -2717,3 +2717,58 @@ fn planeswalkers_mischief_returns_the_uncast_card() {
     drain_stack(&mut g);
     assert!(g.players[1].hand.iter().any(|c| c.id == shock), "back to its owner's hand");
 }
+
+/// Top `n` of seat 0's library, top first (`add_card_to_library` bottoms).
+fn stack_library(g: &mut GameState, n: usize) -> Vec<CardId> {
+    (0..n).map(|_| g.add_card_to_library(0, catalog::grizzly_bears())).collect()
+}
+
+/// Ral's Outburst: "Put one of them into your hand and the other into your
+/// graveyard" — the engine kept the pick on top of the library.
+#[test]
+fn rals_outburst_puts_one_of_the_two_into_your_hand() {
+    let mut g = pod(2);
+    let lib = stack_library(&mut g, 3);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let Effect::Seq(steps) = catalog::rals_outburst().effect else { panic!("a Seq") };
+    run_as(&mut g, src, 0, &steps[1]);
+    let in_hand = |g: &GameState, id| g.players[0].hand.iter().any(|c| c.id == id);
+    let in_yard = |g: &GameState, id| g.players[0].graveyard.iter().any(|c| c.id == id);
+    assert!(lib[..2].iter().filter(|&&id| in_hand(&g, id)).count() == 1, "one to hand");
+    assert!(lib[..2].iter().filter(|&&id| in_yard(&g, id)).count() == 1, "the other to the graveyard");
+    assert_eq!(g.players[0].library.first().map(|c| c.id), Some(lib[2]), "the third stays on top");
+}
+
+/// Warlock Class level 2: "Put one of them into your hand and the rest into
+/// your graveyard" (was kept on top of the library).
+#[test]
+fn warlock_class_level_two_puts_one_into_your_hand() {
+    let mut g = pod(2);
+    let lib = stack_library(&mut g, 4);
+    let wc = g.add_card_to_battlefield(0, catalog::warlock_class());
+    let eff = catalog::warlock_class().triggered_abilities[1].effect.clone();
+    run_as(&mut g, wc, 0, &eff);
+    assert_eq!(lib[..3].iter().filter(|&&id| g.players[0].hand.iter().any(|c| c.id == id)).count(), 1);
+    assert_eq!(lib[..3].iter().filter(|&&id| g.players[0].graveyard.iter().any(|c| c.id == id)).count(), 2);
+    assert_eq!(g.players[0].library.first().map(|c| c.id), Some(lib[3]));
+}
+
+/// Sage of Days / Gurmag Nightwatch: "You MAY put one of those cards back on
+/// top"; Nael's dig keeps "up to one" — a prompting seat's empty pick keeps none.
+#[test]
+fn a_keep_one_on_top_dig_with_up_to_may_keep_none() {
+    for def in [catalog::sage_of_days, catalog::gurmag_nightwatch] {
+        let mut g = pod(2);
+        let lib = stack_library(&mut g, 4);
+        let src = g.add_card_to_battlefield(0, def());
+        g.players[0].wants_ui = true;
+        g.fire_self_etb_triggers(src, 0);
+        g.resolve_top_of_stack().expect("dig");
+        assert!(g.pending_decision.is_some(), "the seat picks");
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Search(None))).expect("keep none");
+        for &id in &lib[..3] {
+            assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "all three milled");
+        }
+        assert_eq!(g.players[0].library.first().map(|c| c.id), Some(lib[3]));
+    }
+}

@@ -149,6 +149,7 @@ pub fn gurmag_nightwatch() -> CardDefinition {
             who: None,
             exile_rest: false,
             rest_bottom_random: false,
+            up_to: true,
         })],
         ..Default::default()
     }

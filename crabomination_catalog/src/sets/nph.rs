@@ -2081,6 +2081,7 @@ pub fn psychic_surgery() -> CardDefinition {
                     who: Some(PlayerRef::TriggerEventPlayer),
                     exile_rest: true,
                     rest_bottom_random: false,
+                    up_to: false,
                 }),
             },
         }],
