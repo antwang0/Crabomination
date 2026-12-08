@@ -187,6 +187,7 @@ fn thief_of_existence_exiles_and_grants_ltb_draw() {
     g.step = TurnStep::PreCombatMain;
     let stone = g.add_card_to_battlefield(1, catalog::mind_stone()); // MV 2 artifact
     g.add_card_to_library(0, catalog::grizzly_bears());
+    g.add_card_to_library(1, catalog::grizzly_bears());
     let thief = g.add_card_to_hand(0, catalog::thief_of_existence());
     fill_mana(&mut g);
     g.decider = Box::new(ScriptedDecider::new([
@@ -197,12 +198,14 @@ fn thief_of_existence_exiles_and_grants_ltb_draw() {
     }).expect("cast");
     drain_stack(&mut g);
     assert!(g.exile.iter().any(|c| c.id == stone), "opponent artifact exiled");
-    let hand_before = g.players[0].hand.len();
-    // Kill the Thief (3/4) with lethal damage; its granted LTB trigger draws.
+    let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
+    // Kill the Thief (3/4) with lethal damage; its granted LTB trigger makes
+    // "target opponent" draw (was the controller).
     g.battlefield_find_mut(thief).unwrap().damage = 4;
     g.check_state_based_actions();
     drain_stack(&mut g);
-    assert_eq!(g.players[0].hand.len(), hand_before + 1, "LTB trigger drew a card");
+    assert_eq!(g.players[0].hand.len(), mine);
+    assert_eq!(g.players[1].hand.len(), theirs + 1, "the opponent drew");
 }
 
 /// Emperor of Bones' {1}{B}: Adapt 2 puts two +1/+1 counters on it.
