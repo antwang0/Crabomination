@@ -727,8 +727,8 @@ block) and beside each card. Fixed:
 | Ertai, the Corrupted | couldn't sacrifice itself | "a creature or enchantment" |
 
 OPEN (filed, not built): ~~Enthralling Hold~~ (fixed fifty-third: `R::TappedAsCastTarget`, also Dream Leash — a target
-that untaps before resolution still fizzles it, against the ruling); Expose the Culprit (cloaks library cards, not the exiled pile); Gauntlets of Chaos (`AttachedTo(Target(n))` is
-"what it's attached to" — needs Auras attached to the target, gated on the exchange); ~~Feint~~ (fixed forty-ninth:
+that untaps before resolution still fizzles it, against the ruling); Expose the Culprit (cloaks library cards, not the exiled pile); ~~Gauntlets of Chaos~~ (fixed fifty-third:
+`MatchingAmong { AttachedToMe(Target(n)), Aura }`, gated on the exchange); ~~Feint~~ (fixed forty-ninth:
 `CreaturesInCombatWith(Target(0))`); Fleetfoot Panther (return chosen on resolution, not targeted); Flames of the Blood Hand
 (no planeswalker target); Gaea's Revenge (`HexproofExceptColors` is opponents-only); Gravedig ("target player"
 creates the token); Halfdane (until-your-next-upkeep duration); Doubling Chant (same-name search takes land cards);
