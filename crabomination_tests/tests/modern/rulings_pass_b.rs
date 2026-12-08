@@ -2839,3 +2839,20 @@ fn shimian_specter_exiles_the_name_you_choose() {
     assert!(gone(&g, cheap) && gone(&g, twin), "every Lightning Bolt exiled");
     assert!(!gone(&g, pricey), "the unchosen name stays");
 }
+
+/// Vannifar, Evolved Enigma: "cloak a card from your hand" — your pick (the
+/// engine cloaked the first card in hand).
+#[test]
+fn vannifar_cloaks_the_card_you_choose() {
+    let mut g = pod(2);
+    let first = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let pick = g.add_card_to_hand(0, catalog::lightning_bolt());
+    let v = g.add_card_to_battlefield(0, catalog::vannifar_evolved_enigma());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![pick])]));
+    let Effect::ChooseMode(modes) = catalog::vannifar_evolved_enigma().triggered_abilities[0].effect.clone() else {
+        panic!("modal")
+    };
+    run_as(&mut g, v, 0, &modes[0]);
+    assert!(g.battlefield_find(pick).is_some_and(|c| c.face_down), "the pick is cloaked");
+    assert!(g.players[0].hand.iter().any(|c| c.id == first));
+}
