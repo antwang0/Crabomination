@@ -2489,3 +2489,27 @@ fn a_two_seat_commander_game_aims_hostile_slots_at_the_opponent() {
     assert!(all.contains(&Target::Player(1)), "{all:?}");
     assert!(!all.contains(&Target::Player(0)), "never its own face: {all:?}");
 }
+
+/// CR 400.7 / 903.9a — a commander that died and went to the command zone is a
+/// new object: Brenard's "you may exile it. If you do, create a token copy"
+/// finds nothing, so it neither pulls the commander out of the command zone
+/// nor mints the Food Golem.
+#[test]
+fn cr_903_9a_a_dies_trigger_cannot_exile_a_commander_already_home() {
+    let mut g = commander_game();
+    let cmd = commander_on_the_battlefield(&mut g);
+    g.add_card_to_battlefield(0, catalog::brenard_ginger_sculptor());
+    let blade = g.add_card_to_hand(1, catalog::doom_blade());
+    g.players[1].mana_pool.add(Color::Black, 2);
+    // Yes to the command zone, then yes to Brenard's may.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: blade, target: Some(Target::Permanent(cmd)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .unwrap();
+    drain_stack(&mut g);
+    assert!(g.players[0].command.iter().any(|c| c.id == cmd), "still home");
+    assert!(g.exile.iter().all(|c| c.id != cmd));
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 0, "no Food Golem copy");
+}
