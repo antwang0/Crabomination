@@ -607,7 +607,7 @@ gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
 OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); ~~Sawblade
 Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); Sokenzan Renegade (tied most cards → nobody); Sneaky Snacker (any draw
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
-takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); Shape Stealer (every trigger copies the first blocker); Tallowisp ("Aura with enchant creature"
+takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); Tallowisp ("Aura with enchant creature"
 filter); Bladewheel Chariot (tap-two-artifacts animation missing); Serpent Generator (noncombat damage); Sen Triplets
 (mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); ~~Thelon
 of Havenwood (every player's Fungus)~~ (fixed, fiftieth: `any_controller`); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective

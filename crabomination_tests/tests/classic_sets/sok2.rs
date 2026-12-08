@@ -758,6 +758,28 @@ fn shape_stealer_copies_its_blocker() {
     assert_eq!((cp.power, cp.toughness), (4, 4));
 }
 
+/// Shape Stealer blocked by two creatures triggers once for each, and the
+/// last to resolve sets its P/T — so its controller picks which blocker's body
+/// (it always took the first blocker's).
+#[test]
+fn shape_stealer_double_blocked_takes_the_chosen_blockers_body() {
+    let mut g = two_player_game();
+    let thief = g.add_card_to_battlefield(0, catalog::shape_stealer());
+    g.battlefield_find_mut(thief).unwrap().summoning_sick = false;
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // 2/2
+    let angel = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4
+    g.step = TurnStep::DeclareAttackers;
+    g.declare_attackers(vec![Attack { attacker: thief, target: AttackTarget::Player(1) }]).expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![angel])]));
+    g.perform_action(GameAction::DeclareBlockers(vec![(bears, thief), (angel, thief)])).expect("block");
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(thief).unwrap();
+    assert_eq!((cp.power, cp.toughness), (4, 4));
+}
+
 /// Sokenzan Renegade defects to whoever is holding the most cards.
 #[test]
 fn sokenzan_renegade_defects_to_the_fullest_hand() {

@@ -1971,7 +1971,13 @@ pub fn shape_stealer() -> CardDefinition {
             },
             crate::card::TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                effect: mimic(Selector::take(Selector::BlockingCreatures, Value::ONE)),
+                // One trigger per blocker, ordered by you: the last to resolve
+                // sets the P/T, so the controller picks which blocker's.
+                effect: crate::effect::shortcut::choose_one_then(
+                    Selector::BlockingCreatures,
+                    PlayerRef::You,
+                    mimic(crate::effect::shortcut::chosen_one()),
+                ),
             },
         ],
         ..creature(
