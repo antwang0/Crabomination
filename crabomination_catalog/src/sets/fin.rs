@@ -1952,6 +1952,7 @@ pub fn cid_timeless_artificer() -> CardDefinition {
                 per_own_color: false,
                 per_own_counter: None,
                 per_own_pips: None,
+                any_controller: false,
             },
         }],
         ..Default::default()
@@ -1992,6 +1993,7 @@ pub fn warrior_of_light() -> CardDefinition {
                 per_own_color: false,
                 per_own_counter: None,
                 per_own_pips: None,
+                any_controller: false,
             },
         }],
         triggered_abilities: vec![TriggeredAbility {

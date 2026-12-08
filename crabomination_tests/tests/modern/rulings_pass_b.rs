@@ -2856,3 +2856,15 @@ fn vannifar_cloaks_the_card_you_choose() {
     assert!(g.battlefield_find(pick).is_some_and(|c| c.face_down), "the pick is cloaked");
     assert!(g.players[0].hand.iter().any(|c| c.id == first));
 }
+
+/// Thelon of Havenwood: "Each Fungus creature gets +1/+1 for each spore
+/// counter on it" — an opponent's Fungus too (it pumped only Thelon's side).
+#[test]
+fn thelon_pumps_every_players_fungus() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::thelon_of_havenwood());
+    let theirs = ready(&mut g, 1, catalog::myconid_spore_tender());
+    g.battlefield_find_mut(theirs).unwrap().add_counters(CounterType::Spore, 2);
+    let c = g.computed_permanent(theirs).unwrap();
+    assert_eq!((c.power, c.toughness), (6, 3), "4/1 + two spore counters");
+}

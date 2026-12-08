@@ -472,6 +472,7 @@ pub fn light_from_within() -> CardDefinition {
                 per_own_color: false,
                 per_own_counter: None,
                 per_own_pips: Some(Color::White),
+                any_controller: false,
             },
         }],
         ..spell("Light from Within", cost(&[generic(2), w(), w()]), CardType::Enchantment, Effect::Noop)

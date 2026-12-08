@@ -16280,6 +16280,7 @@ impl GameState {
                         per_own_color,
                         per_own_counter,
                         per_own_pips,
+                        any_controller,
                     } = &sa.effect
                     else {
                         continue;
@@ -16307,7 +16308,7 @@ impl GameState {
                             .count() as i32;
                     }
                     for target in &self.battlefield {
-                        if target.controller != card.controller
+                        if (!*any_controller && target.controller != card.controller)
                             || !self.evaluate_requirement_static_on(
                                 applies_to,
                                 target,
