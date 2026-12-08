@@ -699,6 +699,10 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: running `audit_gates.py` from the suite (so a card commit can't turn a gate red unseen); whatever rotted
 since the fifty-second; pod seeds 31102-31104.
+- ⚠ **Already landed by the fifty-second (`792e50d5c`, pushed minutes after this claim):**
+  `structural_audit::every_audit_gate_holds` (dumps written in-process via `crabomination::dump_cards`,
+  `audit_gates.py --list-dumps` / `CRAB_GATE_DUMPS`, 26 s, skipped without python3). Verified it fails on a red gate.
+  Nothing more to build for "gates in the suite"; pods 31102+ remain yours.
 
 ## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-second) — if-you-do ratchet + Flickerform, land types, pods from 31099
 
