@@ -303,13 +303,17 @@ pub fn flame_kin_war_scout() -> CardDefinition {
                     filter: R::Creature.and(R::OtherThanSource),
                 },
             ),
+            // "Sacrifice this. If you do, it deals 4 damage" (CR 608.2c): a
+            // second creature's trigger finds it gone and deals nothing.
             effect: Effect::Seq(vec![
-                Effect::SacrificePermanent {
-                    what: Selector::This,
-                },
-                Effect::DealDamage {
-                    to: Selector::TriggerSource,
-                    amount: Value::Const(4),
+                Effect::SacrificeSource,
+                Effect::If {
+                    cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                    then: Box::new(Effect::DealDamage {
+                        to: Selector::TriggerSource,
+                        amount: Value::Const(4),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
         }],

@@ -126,6 +126,23 @@ fn flame_kin_war_scout_immolates_the_next_creature() {
     assert!(g.battlefield_find(bear).is_none(), "the entering 2/2 took 4 and died");
 }
 
+// CR 608.2c — "sacrifice this. If you do, it deals 4 damage": two creatures
+// entering at once trigger it twice; the second finds it gone and deals none.
+#[test]
+fn flame_kin_war_scout_burns_only_one_of_two_entering_creatures() {
+    let mut g = two_player_game();
+    let scout = g.add_card_to_battlefield(0, catalog::flame_kin_war_scout());
+    let alarm = g.add_card_to_hand(0, catalog::raise_the_alarm());
+    g.players[0].mana_pool.add(Color::White, 2);
+    g.perform_action(GameAction::CastSpell {
+        card_id: alarm, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast Raise the Alarm");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(scout).is_none(), "scout sacrificed itself");
+    let soldiers = g.battlefield.iter().filter(|c| c.definition.name == "Soldier").count();
+    assert_eq!(soldiers, 1, "only the first trigger paid its sacrifice and dealt damage");
+}
+
 #[test]
 fn minister_of_impediments_taps_a_creature() {
     let mut g = two_player_game();
