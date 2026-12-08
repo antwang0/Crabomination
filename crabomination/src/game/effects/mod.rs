@@ -27954,6 +27954,31 @@ impl GameState {
                 // chained rider (Cryptic Coat's "then attach this to it") can
                 // reference them, mirroring ManifestDread.
                 let mut cloaked = Vec::new();
+                // "Cloak a card from your hand" (Vannifar) is the cloaker's pick;
+                // headless, a creature card (it can turn face up), the priciest.
+                if *from_hand && n == 1 && self.players[p].hand.len() > 1 {
+                    let hand: Vec<(CardId, String, bool, u32)> = self.players[p]
+                        .hand
+                        .iter()
+                        .map(|c| (c.id, c.definition.name.to_string(), c.definition.is_creature(), c.definition.cost.cmc()))
+                        .collect();
+                    let auto = hand.iter().max_by_key(|c| (c.2, c.3)).map_or(hand[0].0, |c| c.0);
+                    let names = hand.iter().map(|c| (c.0, c.1.clone())).collect();
+                    let src = ctx.source.unwrap_or(CardId(0));
+                    let Some(pick) =
+                        self.choose_up_to_cards(p, "Cloak which card?".into(), src, names, 1, PickValue::Gain, effect, vec![auto])
+                    else {
+                        return Ok(());
+                    };
+                    let id = pick.first().copied().unwrap_or(auto);
+                    if let Some(c) = self.players[p].hand.iter_mut().find(|c| c.id == id) {
+                        c.cloaked = true;
+                        self.manifest_card(id, if *under_you { ctx.controller } else { p }, ctx, events);
+                        cloaked.push(id);
+                    }
+                    self.scratch.last_moved_cards = cloaked;
+                    return Ok(());
+                }
                 for _ in 0..n {
                     // Vannifar cloaks out of hand; everything else off the top.
                     let zone = if *from_hand {
