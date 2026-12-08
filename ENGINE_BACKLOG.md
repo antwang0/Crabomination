@@ -695,13 +695,18 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-second) — the forced "if you do" census, then pods from 31099
+## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-second) — if-you-do ratchet + Flickerform, land types, pods from 31099
 
-Claimed: the fifty-first's OPEN "mandatory [cost]. If you do outside `MayDo`"; pod seeds 31099+.
-- ✅ Census `scripts/audit_forced_if_you_do.py` (oracle "[cost]. If you do" with no "may" in the clause): 71 rows, all
-  read. 70 already gated (`PlayerSacrificedThisResolution`, `SourceOnBattlefield`, `LastMoved` / `ExiledThisResolution`
-  checks, entry costs, cast-time additional costs, or a dedicated arm). Flame-Kin War Scout dealt its 4 damage after a
-  second trigger found it already sacrificed → `SacrificeSource` + `If PlayerSacrificedThisResolution`.
+Claimed: the `audit_if_you_do.py` count ratchet; Flickerform; pod seeds 31099+.
+- ✅ Flame-Kin War Scout dealt its 4 damage after a second trigger found it already sacrificed → `SacrificeSource` +
+  `If PlayerSacrificedThisResolution` (a parallel census, folded into `audit_if_you_do.py`, which the fifty-first landed).
+- ✅ Gate `structural_audit::trigger_subject_atoms_sit_in_the_stamped_target_filter`: all 8 trigger-subject atoms are in
+  a primary target filter, the only place `stamp_trigger_subject` reads (closes the NEXT "OtherThanTriggerSubject" lead).
+- ✅ CR 305.7: Slimy Kavu, Floodchaser, Kukemssa Serpent → `BecomeBasicLand` (were additive); Dreamwinder had no
+  activated ability and an "any Island on the battlefield" attack gate.
+- Pods (release, `--pod-random` 2..8): 31099 × 2,000, 31100 × 1,000 (`CRAB_POD_CONCEDE=20`) — 21,000 games, 0 panics,
+  0 stalls, 11 undecided: 9 CR 104.4a all-lose draws, 2 board caps, both real exponentials (Mirror Box + Mondrak copies;
+  Second Harvest through Adrix and Nev + two Doubling Seasons → 18 Doubling Seasons, then Sin copies Hedron Crab).
 
 ## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fifty-first) — the combat batch, then the may-cost census
 
