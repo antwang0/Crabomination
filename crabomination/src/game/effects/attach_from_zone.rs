@@ -188,7 +188,8 @@ impl GameState {
     }
 
     /// `Effect::PutOntoBattlefieldAttached` — every `filter` card in the
-    /// controller's `zones` (greatest mana value first, at most `max`) goes
+    /// controller's `zones` (greatest mana value first, at most `max`; a
+    /// searched library is shuffled after) goes
     /// onto the battlefield attached to `host`, or to its own best legal host
     /// when `host` is `None`. A card with no legal host stays put.
     #[allow(clippy::too_many_arguments)]
@@ -226,6 +227,7 @@ impl GameState {
             let mut ids: Vec<(CardId, u32)> = match zone {
                 Zone::Graveyard => self.players[p].graveyard.iter().filter_map(pick).collect(),
                 Zone::Hand => self.players[p].hand.iter().filter_map(pick).collect(),
+                Zone::Library => self.players[p].library.iter().filter_map(pick).collect(),
                 _ => continue,
             };
             ids.sort_by_key(|(_, mv)| std::cmp::Reverse(*mv));
@@ -295,6 +297,10 @@ impl GameState {
                 ),
             }
             self.scratch.last_moved_cards.push(id);
+        }
+        // A searched library is shuffled (CR 701.23a).
+        if zones.contains(&Zone::Library) {
+            self.shuffle_library(p, events);
         }
     }
 
