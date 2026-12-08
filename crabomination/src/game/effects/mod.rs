@@ -43859,23 +43859,6 @@ impl GameState {
                         body: Box::new(effect),
                     };
                 }
-                // `LastMoved` is resolution scratch, empty when the delayed
-                // trigger fires: pin it to this resolution's moved cards
-                // (Reanimate-until-EOT, Sentinel-style exile-then-return).
-                if !self.scratch.last_moved_cards.is_empty() {
-                    fn pin(e: &mut Effect, ids: &[CardId]) {
-                        match e {
-                            Effect::Move { what, .. } | Effect::Exile { what } | Effect::Destroy { what } => {
-                                if matches!(what, Selector::LastMoved) {
-                                    *what = Selector::ExactObjects(ids.to_vec());
-                                }
-                            }
-                            Effect::Seq(v) => v.iter_mut().for_each(|e| pin(e, ids)),
-                            _ => {}
-                        }
-                    }
-                    pin(&mut effect, &self.scratch.last_moved_cards);
-                }
                 if ctx.targets.len() > 1 {
                     // Body references Target(1) — remap to the captured slot.
                     fn remap(e: &mut Effect) {
