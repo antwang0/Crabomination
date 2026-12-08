@@ -1896,16 +1896,24 @@ pub fn iname_as_one() -> CardDefinition {
                 description: "Exile Iname to reanimate a Spirit?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Exile { what: Selector::This },
-                    Effect::Move {
-                        what: target_filtered(
-                            R::InYourGraveyard
-                                .and(R::PermanentCard)
-                                .and(R::HasCreatureType(CreatureType::Spirit)),
+                    // "If you do": only when Iname was still there to exile.
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(
+                            Value::CountOf(Box::new(Selector::LastMoved)),
+                            Value::ONE,
                         ),
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        },
+                        then: Box::new(Effect::Move {
+                            what: target_filtered(
+                                R::InYourGraveyard
+                                    .and(R::PermanentCard)
+                                    .and(R::HasCreatureType(CreatureType::Spirit)),
+                            ),
+                            to: ZoneDest::Battlefield {
+                                controller: PlayerRef::You,
+                                tapped: false,
+                            },
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ])),
             }),

@@ -2662,3 +2662,24 @@ fn junk_golem_keeps_itself_by_default_and_may_be_sacrificed() {
         }
     }
 }
+
+/// Iname as One: "you may exile it. If you do, return target Spirit permanent
+/// card" — no exile (Iname already gone), no return.
+#[test]
+fn iname_as_one_returns_a_spirit_only_if_it_exiled_itself() {
+    use crabomination::game::types::Target;
+    for iname_present in [true, false] {
+        let mut g = pod(2);
+        let spirit = g.add_card_to_graveyard(0, catalog::kami_of_the_hunt());
+        let iname = g.add_card_to_graveyard(0, catalog::iname_as_one());
+        if !iname_present {
+            g.players[0].graveyard.retain(|c| c.id != iname);
+        }
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        let trig = catalog::iname_as_one().triggered_abilities[1].effect.clone();
+        let ctx = EffectContext::for_trigger(iname, 0, Some(Target::Permanent(spirit)), 0);
+        let _ = g.resolve_effect(&trig, &ctx);
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(spirit).is_some(), iname_present, "{iname_present}");
+    }
+}
