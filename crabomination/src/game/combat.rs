@@ -842,6 +842,12 @@ impl GameState {
                 {
                     return Some((line!(), GameError::CannotAttack(id)));
                 }
+                // CR 508.1a — Chained Throatseeker: this defender is poisoned.
+                Keyword::CantAttackUnlessDefenderPoisoned
+                    if !defender.is_some_and(|d| self.players.get(d).is_some_and(|pl| pl.poison_counters > 0)) =>
+                {
+                    return Some((line!(), GameError::CannotAttack(id)));
+                }
                 // CR 726 — Crown-Hunter Hireling: only the monarch.
                 Keyword::CantAttackUnlessDefenderIsMonarch if defender != self.monarch => {
                     return Some((line!(), GameError::CannotAttack(id)));
@@ -939,6 +945,7 @@ impl GameState {
                 k,
                 Keyword::CanAttackOnlyIfDefenderControls(_)
                     | Keyword::CantAttackUnlessDefenderIsMonarch
+                    | Keyword::CantAttackUnlessDefenderPoisoned
                     | Keyword::CantAttackUnlessDefenderControlsLandType(_)
                     | Keyword::CantAttackIfDefenderHasUntappedLand
                     | Keyword::CantAttackAuraController

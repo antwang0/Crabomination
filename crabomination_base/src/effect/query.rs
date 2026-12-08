@@ -274,6 +274,7 @@ impl Effect {
         match self {
             Effect::CopySpell { .. }
             | Effect::CopySpellMayChooseTargets { .. }
+            | Effect::CopySpellForPlayer { .. }
             | Effect::CopySpellWithRiders { .. } => true,
             Effect::TemptingOffer { body, .. } => body.copies_target_spell(),
             // Increasing Vengeance copies once or twice by where it was cast.
@@ -3075,6 +3076,7 @@ impl Effect {
             | Effect::CopySpellAddingTypes { what, .. }
             | Effect::Connive { what, .. }
             | Effect::CopySpellMayChooseTargets { what, .. }
+            | Effect::CopySpellForPlayer { what, .. }
             | Effect::GainControl { what, .. }
             | Effect::GainControlWhileSourceRemains { what }
             | Effect::GainControlWhileYouControlSource { what }
@@ -6096,6 +6098,7 @@ impl Effect {
                 | Effect::CopySpellAddingTypes { what, .. }
                 | Effect::Connive { what, .. }
                 | Effect::CopySpellMayChooseTargets { what, .. }
+                | Effect::CopySpellForPlayer { what, .. }
                 | Effect::CopySpellUnlessPaid { what, .. }
                 | Effect::CopySpellForEachOtherTarget { what }
                 | Effect::ChooseNewTargetsForSpell { what }

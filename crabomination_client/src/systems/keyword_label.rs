@@ -144,6 +144,7 @@ fn keyword_tag(kw: &Keyword) -> Option<&'static str> {
         CantAttackOrBlockUnlessHandSizeAtMost(_) => "Hand?",
         CantAttackOrBlockUnlessAHandIsEmpty => "Empty hand?",
         CantAttackUnlessDefenderGraveyardAtLeast(_) => "Their yard?",
+        CantAttackUnlessDefenderPoisoned => "Poisoned?",
         CantBlockUnlessHandSizeAtLeast(_) => "Hand? (blk)",
         CantAttackOrBlockUnlessDelirium => "Dlr?",
         // The Oppressive Rays pay gate — the number is the point.
