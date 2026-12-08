@@ -498,12 +498,13 @@ pub fn warlock_class() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::ClassLevelReached, EventScope::SelfSource)
                     .with_filter(Predicate::SourceClassLevelIs(2)),
-                effect: Effect::LookTopKeepOneRestToGraveyard {
+                // "Put one of them into your hand and the rest into your graveyard."
+                effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+                    who: PlayerRef::You,
                     count: Value::Const(3),
-                    who: None,
-                    exile_rest: false,
-                    rest_bottom_random: false,
-                },
+                    rest_to_graveyard: true,
+                    ..Default::default()
+                })),
             },
             TriggeredAbility {
                 event: EventSpec::new(

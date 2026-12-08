@@ -5841,6 +5841,10 @@ pub enum Effect {
         exile_rest: bool,
         #[serde(default)]
         rest_bottom_random: bool,
+        /// "You may put one of those cards back" / "up to one": a prompting
+        /// seat may keep none (all go to the rest-routing).
+        #[serde(default)]
+        up_to: bool,
     },
     /// CR 702.179f — if `who`'s speed is greater than each other player's,
     /// reduce it by 1, not below 1 (Spikeshell Harrier).

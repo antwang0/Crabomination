@@ -1287,6 +1287,7 @@ pub fn aladdins_lamp() -> CardDefinition {
                         who: None,
                         exile_rest: false,
                         rest_bottom_random: true,
+                        up_to: false,
                     },
                     Effect::Draw { who: Selector::You, amount: Value::ONE },
                 ])),

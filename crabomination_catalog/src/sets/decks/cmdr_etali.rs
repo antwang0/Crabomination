@@ -2067,6 +2067,7 @@ pub fn cream_of_the_crop() -> CardDefinition {
                         who: None,
                         exile_rest: false,
                         rest_bottom_random: true,
+                        up_to: false,
                     },
                     Effect::OrderLibraryBottom {
                         who: PlayerRef::You,

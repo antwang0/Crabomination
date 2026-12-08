@@ -2195,12 +2195,13 @@ pub fn rals_outburst() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             deal(3, target_any()),
-            Effect::LookTopKeepOneRestToGraveyard {
+            // One to hand (not on top), the other to the graveyard.
+            Effect::LookPickToHand(Box::new(crate::effect::LookPick {
+                who: PlayerRef::You,
                 count: Value::Const(2),
-                who: Some(PlayerRef::You),
-                exile_rest: false,
-                rest_bottom_random: false,
-            },
+                rest_to_graveyard: true,
+                ..Default::default()
+            })),
         ]),
         ..Default::default()
     }

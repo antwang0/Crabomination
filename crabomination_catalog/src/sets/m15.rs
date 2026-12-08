@@ -2665,6 +2665,7 @@ pub fn jace_the_living_guildpact() -> CardDefinition {
                     who: None,
                     exile_rest: false,
                     rest_bottom_random: false,
+                    up_to: false,
                 },
                 ..Default::default()
             },

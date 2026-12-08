@@ -74,6 +74,7 @@ pub fn celestus_sanctifier() -> CardDefinition {
                     who: Some(PlayerRef::You),
                     exile_rest: false,
                     rest_bottom_random: false,
+                    up_to: false,
                 },
             },
         ],

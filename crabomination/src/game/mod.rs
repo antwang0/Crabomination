@@ -24019,6 +24019,7 @@ impl GameState {
                     who: None,
                     exile_rest: false,
                     rest_bottom_random: false,
+                    up_to: false,
                 };
                 if let Ok(mut evs) = self.resolve_effect_driven(&look, &ctx) {
                     events.append(&mut evs);

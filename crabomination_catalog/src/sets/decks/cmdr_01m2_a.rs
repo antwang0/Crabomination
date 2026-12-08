@@ -481,7 +481,7 @@ fn domain() -> Value {
 /// "Look at the top X cards, put up to one of them on top and the rest on the
 /// bottom in a random order" with X = domain; the seat picks the one it keeps.
 fn domain_dig() -> Effect {
-    Effect::LookTopKeepOneRestToGraveyard { count: domain(), who: None, exile_rest: false, rest_bottom_random: true }
+    Effect::LookTopKeepOneRestToGraveyard { count: domain(), who: None, exile_rest: false, rest_bottom_random: true, up_to: true }
 }
 
 /// Nael, Avizoa Aeronaut — {2}{G}{U} legendary 2/4 flying Elf Scout. Its
