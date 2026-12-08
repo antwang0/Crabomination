@@ -868,6 +868,7 @@ impl GameState {
                     // the untapping, not the turn's start). CR 302.6 —
                     // summoning sickness is about control since the turn
                     // began, so it lifts without an untap too.
+                    self.stamp_tapped_at_turn_start();
                     let ap = self.active_player_idx;
                     for c in self.battlefield.iter_mut().filter(|c| c.controller == ap) {
                         c.clear_summoning_sickness();
@@ -4293,6 +4294,7 @@ impl GameState {
     /// untaps (Mist of Stagnation) still begins a turn: "until your next
     /// turn" effects end, the land drop resets, goad lifts.
     pub fn do_untap(&mut self) {
+        self.stamp_tapped_at_turn_start();
         let untapped_now = self.untap_permanents();
         self.begin_turn_resets();
         // CR 702.108 — fire "becomes untapped" (Inspired) triggers for every
@@ -4303,6 +4305,16 @@ impl GameState {
                 .map(|card_id| GameEvent::PermanentUntapped { card_id })
                 .collect();
             self.dispatch_triggers_for_events(&events);
+        }
+    }
+
+    /// What was tapped as the turn began, before anything untaps ("if ~
+    /// started the turn untapped"). Guarded: most boards change nothing.
+    pub(crate) fn stamp_tapped_at_turn_start(&mut self) {
+        for c in self.battlefield.iter_mut() {
+            if c.tapped_at_turn_start != c.tapped {
+                c.tapped_at_turn_start = c.tapped;
+            }
         }
     }
 

@@ -3842,6 +3842,9 @@ pub enum SelectionRequirement {
     /// entered the battlefield under your control this turn" (Shaile, Dean of
     /// Radiance). Combine with `ControlledByYou` for the controller clause.
     EnteredThisTurn,
+    /// On the battlefield untapped as this turn began (not entered since):
+    /// "if ~ started the turn untapped" (Rasputin Dreamweaver).
+    StartedTurnUntapped,
     /// CR 702.175 — a permanent whose spell paid an offspring cost granted to
     /// it (`StaticEffect::CreatureSpellsGainOffspring`): it was cast kicked
     /// and carries no kicker or offspring of its own. Cleared when it
@@ -11480,6 +11483,9 @@ pub struct CardInstance {
     /// This permanent entered the battlefield straight from a library (not via
     /// a cast) — stamped off `in_library` by `Battlefield::push` (Fblthp).
     pub entered_from_library: bool,
+    /// Tapped as the current turn began, before its untap step (Rasputin
+    /// Dreamweaver's "started the turn untapped"). Rides the handle's padding.
+    pub tapped_at_turn_start: bool,
 }
 
 impl std::ops::Deref for CardInstance {
@@ -11526,6 +11532,7 @@ impl From<CardData> for CardInstance {
             tapped_again_this_turn: false,
             in_library: false,
             entered_from_library: false,
+            tapped_at_turn_start: false,
         }
     }
 }
