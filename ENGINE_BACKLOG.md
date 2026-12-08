@@ -703,6 +703,9 @@ since the fifty-second; pod seeds 31102-31104.
   `structural_audit::every_audit_gate_holds` (dumps written in-process via `crabomination::dump_cards`,
   `audit_gates.py --list-dumps` / `CRAB_GATE_DUMPS`, 26 s, skipped without python3). Verified it fails on a red gate.
   Nothing more to build for "gates in the suite"; pods 31102+ remain yours.
+- Re-claimed (fifty-third, after the collision): pods 31102-31104 and the NEXT item 8 primitives **Magnetic Web**
+  (must-block-this-attacker grant), **Jabari's Influence** (cast only after combat), **Enthralling Hold** (cast-only
+  target restriction). The attack-skip PERF lead is left to the fifty-second session.
 
 ## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-second) — if-you-do ratchet + Flickerform, land types, pods from 31099
 
