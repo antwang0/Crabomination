@@ -11813,7 +11813,8 @@ pub enum Effect {
     /// CR 303.4f / 301.5c — put each `filter` card from the controller's `zones`
     /// (in order, priciest first, at most `max`) onto the battlefield attached to
     /// `host`, or with `host: None` to its own best legal host (a creature with
-    /// `creatures_only`). No legal host: it stays (CR 303.4i). Retether.
+    /// `creatures_only`). No legal host: it stays (CR 303.4i). Retether; from
+    /// the library (then shuffled), Sovereigns of Lost Alara.
     PutOntoBattlefieldAttached {
         zones: Vec<crate::card::Zone>,
         filter: SelectionRequirement,
