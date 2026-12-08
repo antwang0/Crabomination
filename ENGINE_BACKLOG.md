@@ -695,6 +695,23 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fiftieth) — class sweeps, not bands
+
+Claimed: the forty-ninth's OPEN shapes — "you choose a card" selectors, "up to one" digs, `Cloak { from_hand }`'s pick,
+`Effect::Exile` not recording `LastMoved`, per-object batch triggers.
+- ✅ **Look-at-top census** (all 13 `LookTopKeepOneRestToGraveyard` users vs oracle): Ral's Outburst and Warlock Class
+  level 2 left the pick on top of the library ("put one into your hand") → `LookPickToHand`; the variant gains `up_to`
+  (Sage of Days, Gurmag Nightwatch, Nael's dig may keep none).
+- ✅ **"You choose" census** (every `Take` / `one_of` / `take_priciest` / `TakeGreatestManaValue` in a non-frozen real
+  card vs oracle): 20 cards → `choose_one_then` / `choose_some_then` (commit list). Chooser defaults: copy-of-exiled,
+  assimilate, `ExileLinked` are gains; a harm among an opponent's off-battlefield cards takes their priciest.
+  Left as is (equivalent or filed): identical-name picks (Deathpact Angel, Angrath's Fury, Dragon's/Sphinx's
+  Approach), one-card pools (Sparring Dummy, Nico, Wanda's Vision, Cemetery Tampering), targets written as picks
+  (Latulla's Orders, Jailbreak, Proclamation of Rebirth, Nissa −7), Eivor (two picks off one `LastMoved`), Phylactery
+  Lich (as-enters pick), Foreboding Steamboat / Equipoise / Dream Tides (per-player picks), Shape Stealer.
+  Frozen (add to the pile): Sphinx's Approach, Corpse Dance, Liliana the Last Hope, Overlord of the Balemurk, Ichorid,
+  Dauthi Voidwalker, Grapple with the Past, Zaffai, Embrace the Paradox, Mind Roots.
+
 ## FIXED/OPEN 2026-12-08 (Commander run, `modern_decks` forty-ninth) — the last three rulings bands, four classes
 
 22 read-only agents over seat ranks 21051-23265 (2,215 cards, ~116 findings, ~1 per 19; ~75 fixed). Tables:
