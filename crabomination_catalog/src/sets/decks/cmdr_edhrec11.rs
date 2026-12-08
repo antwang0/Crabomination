@@ -1051,13 +1051,18 @@ pub fn lilianas_scrounger() -> CardDefinition {
                 .with_filter(Predicate::CreaturesDiedThisTurnTotalAtLeast { at_least: Value::ONE }),
             effect: Effect::MayDo {
                 description: "Put a loyalty counter on a Liliana you control?".into(),
-                body: Box::new(Effect::AddCounter {
-                    what: Selector::one_of(Selector::EachPermanent(
+                // You pick which Liliana (not the first in zone order).
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(
                         R::Planeswalker.and(R::HasPlaneswalkerType(PlaneswalkerSubtype::Liliana)).and(R::ControlledByYou),
-                    )),
-                    kind: CounterType::Loyalty,
-                    amount: Value::ONE,
-                }),
+                    ),
+                    PlayerRef::You,
+                    Effect::AddCounter {
+                        what: crate::effect::shortcut::chosen_one(),
+                        kind: CounterType::Loyalty,
+                        amount: Value::ONE,
+                    },
+                )),
             },
         }],
         ..creature("Liliana's Scrounger", cost(&[generic(2), b()]), vec![CreatureType::Human, CreatureType::Wizard], 3, 2)
