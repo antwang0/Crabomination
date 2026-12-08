@@ -3281,6 +3281,11 @@ pub enum SelectionRequirement {
     Nonland,
     Noncreature,
     Tapped,
+    /// `Tapped`, read only as the spell's target is chosen: "you can't choose
+    /// an untapped creature as this spell's target as you cast it" (CR
+    /// 601.2c — Enthralling Hold, Dream Leash). `aura_enchant_filter` drops it,
+    /// so the enchant filter (CR 704.5m) doesn't shed the Aura once it untaps.
+    TappedAsCastTarget,
     Untapped,
     /// Not attached to anything (an Equipment or Aura with no host).
     Unattached,
@@ -8834,6 +8839,12 @@ impl CardDefinition {
         fn from_effect(e: &crate::effect::Effect) -> Option<&SelectionRequirement> {
             use crate::effect::{Effect, Selector};
             match e {
+                // A cast-only restriction isn't part of "enchant ___" (CR 601.2c).
+                Effect::Attach { to: Selector::TargetFiltered { filter: SelectionRequirement::And(filter, cast), .. }, .. }
+                    if matches!(**cast, SelectionRequirement::TappedAsCastTarget) =>
+                {
+                    Some(filter)
+                }
                 Effect::Attach { to: Selector::TargetFiltered { filter, .. }, .. } => Some(filter),
                 Effect::Seq(inner) => inner.iter().find_map(from_effect),
                 _ => None,

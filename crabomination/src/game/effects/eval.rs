@@ -5813,7 +5813,7 @@ impl GameState {
             R::IsToken => Some(card.is_token),
             R::RoomDoorUnlocked(bit) => Some(card.unlocked_doors & bit != 0),
             R::NotToken => Some(!card.is_token),
-            R::Tapped => Some(card.tapped),
+            R::Tapped | R::TappedAsCastTarget => Some(card.tapped),
             R::Untapped => Some(!card.tapped),
             R::Unattached => Some(card.attached_to.is_none() && card.attached_to_player.is_none()),
             R::AttachedToYou => Some(card.attached_to_player == Some(controller)),
@@ -6653,7 +6653,7 @@ impl GameState {
                     R::Land => has_type(CT::Land),
                     R::Nonland => !has_type(CT::Land),
                     R::Noncreature => !has_type(CT::Creature),
-                    R::Tapped => card.tapped,
+                    R::Tapped | R::TappedAsCastTarget => card.tapped,
                     R::Untapped => !card.tapped,
                     R::Unattached => card.attached_to.is_none() && card.attached_to_player.is_none(),
                     R::AttachedToYou => card.attached_to_player == Some(controller),
@@ -8757,7 +8757,7 @@ impl GameState {
             // Battlefield-state predicates can't be evaluated for library cards.
             // Zevlor's "when you next cast" gate reads the cast card here.
             R::SpellTargetsOnlyOneOpponentOrTheirs => self.spell_targets_only_one_opponent_or_theirs(card.id, controller),
-            R::Tapped | R::Untapped | R::Unattached | R::AttachedToYou
+            R::Tapped | R::TappedAsCastTarget | R::Untapped | R::Unattached | R::AttachedToYou
             | R::IsUnblocked | R::IsBlocked | R::InCombatWithSource
             | R::FaceDown | R::HasAbilityOnStack | R::HasTriggeredAbilityOnStack
             | R::IsSpellOnStack | R::SpellNotCastFromHand | R::SpellNoManaSpent

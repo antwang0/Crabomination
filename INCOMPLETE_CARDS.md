@@ -692,8 +692,8 @@ block). Fixed:
 | Master of Arms | the creature it blocks | a creature blocking it |
 | Liliana's Scrounger | first Liliana in zone order | you choose |
 
-OPEN (filed, not built): Jabari's Influence (no "cast only after combat"; "attacked you" scope); Magnetic Web ("block
-that creature" — needs a must-block-this-attacker grant); Marath (X/X token built as 0/0 + counters); ~~Kukemssa Serpent /
+OPEN (filed, not built): ~~Jabari's Influence~~ (fixed fifty-third: `cast_after_combat`, `R::AttackedYouThisTurn`); ~~Magnetic Web~~
+(fixed fifty-third: `MustBlockTarget` at the magnetized attacker); Marath (X/X token built as 0/0 + counters); ~~Kukemssa Serpent /
 Floodchaser ("becomes an Island" adds the type)~~ (fixed: `BecomeBasicLand`); Krasis Incubation (return-to-hand in the effect, not the cost); Magus
 of the Bridge (controller, not graveyard owner — Bridge from Below's shape); Iname as One ("if you do" after exiling
 from the graveyard); Lightning Diadem (ETB damage reads target slot 1 — verify);
@@ -726,8 +726,8 @@ block) and beside each card. Fixed:
 | Filigree Racer | {E}{E} always paid | "you may pay" |
 | Ertai, the Corrupted | couldn't sacrifice itself | "a creature or enchantment" |
 
-OPEN (filed, not built): Enthralling Hold (cast-only "tapped" target restriction — needs a field apart from the enchant
-filter); Expose the Culprit (cloaks library cards, not the exiled pile); Gauntlets of Chaos (`AttachedTo(Target(n))` is
+OPEN (filed, not built): ~~Enthralling Hold~~ (fixed fifty-third: `R::TappedAsCastTarget`, also Dream Leash — a target
+that untaps before resolution still fizzles it, against the ruling); Expose the Culprit (cloaks library cards, not the exiled pile); Gauntlets of Chaos (`AttachedTo(Target(n))` is
 "what it's attached to" — needs Auras attached to the target, gated on the exchange); ~~Feint~~ (fixed forty-ninth:
 `CreaturesInCombatWith(Target(0))`); Fleetfoot Panther (return chosen on resolution, not targeted); Flames of the Blood Hand
 (no planeswalker target); Gaea's Revenge (`HexproofExceptColors` is opponents-only); Gravedig ("target player"
