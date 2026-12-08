@@ -365,19 +365,15 @@ pub fn rot_farm_skeleton() -> CardDefinition {
             mana_cost: cost(&[generic(2), b(), g()]),
             from_graveyard: true,
             sorcery_speed: true,
-            effect: Effect::Seq(vec![
-                Effect::Mill {
-                    who: Selector::You,
-                    amount: Value::Const(4),
+            // "Mill four cards" is part of the cost (CR 602.5b).
+            mill_cost: 4,
+            effect: Effect::Move {
+                what: Selector::This,
+                to: ZoneDest::Battlefield {
+                    controller: PlayerRef::You,
+                    tapped: false,
                 },
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Battlefield {
-                        controller: PlayerRef::You,
-                        tapped: false,
-                    },
-                },
-            ]),
+            },
             ..Default::default()
         }],
         ..Default::default()

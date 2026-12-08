@@ -458,9 +458,9 @@ pub fn rainveil_rejuvenator() -> CardDefinition {
         },
         power: 2,
         toughness: 4,
-        triggered_abilities: vec![etb(Effect::Mill {
-            who: Selector::You,
-            amount: Value::Const(3),
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Mill three cards?".into(),
+            body: Box::new(Effect::Mill { who: Selector::You, amount: Value::Const(3) }),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,

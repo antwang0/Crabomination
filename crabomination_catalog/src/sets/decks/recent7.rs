@@ -85,6 +85,7 @@ pub fn pieces_of_the_puzzle() -> CardDefinition {
                     .or(SelectionRequirement::HasCardType(CardType::Sorcery)),
             ),
             take: Some(Value::Const(2)),
+            optional: true,
     ..Default::default()
 })),
         ..Default::default()

@@ -1123,7 +1123,7 @@ pub fn part_water() -> CardDefinition {
     sorcery(
         "Part Water",
         cost(&[crate::mana::x(), crate::mana::x(), u()]),
-        Effect::ApplyToTargets {
+        Effect::TargetsExactlyX { body: Box::new(Effect::ApplyToTargets {
             min_targets: 0,
             max_targets: 8,
             filter: R::Creature,
@@ -1132,7 +1132,7 @@ pub fn part_water() -> CardDefinition {
                 keyword: Keyword::Landwalk(LandType::Island),
                 duration: Duration::EndOfTurn,
             }),
-        },
+        }) },
     )
 }
 
@@ -1196,7 +1196,9 @@ pub fn feint() -> CardDefinition {
             "Feint",
             cost(&[r()]),
             Effect::Seq(vec![
-                Effect::Tap { what: Selector::BlockingCreatures },
+                // "Creatures blocking target attacking creature": an attacker's
+                // combat partners are exactly its blockers.
+                Effect::Tap { what: Selector::CreaturesInCombatWith(Box::new(Selector::Target(0))) },
                 Effect::PreventAllCombatDamageInvolving {
                     target: target_filtered(R::Creature.and(R::IsAttacking)),
                 },

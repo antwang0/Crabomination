@@ -141,13 +141,14 @@ pub fn rhystic_lightning() -> CardDefinition {
     instant(
         "Rhystic Lightning",
         cost(&[generic(2), r()]),
-        Effect::Seq(vec![
-            Effect::DealDamage { to: target_any(), amount: Value::Const(2) },
-            unless_anyone_pays(
-                2,
-                Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(2) },
-            ),
-        ]),
+        // "Unless that permanent's controller or that player pays {2}": one
+        // 4-damage event, or 2 if they pay.
+        Effect::UnlessPlayerPays {
+            who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            cost: WardCost::Mana(cost(&[generic(2)])),
+            then: Box::new(Effect::DealDamage { to: target_any(), amount: Value::Const(4) }),
+            if_paid: Some(Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(2) })),
+        },
     )
 }
 

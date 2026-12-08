@@ -298,18 +298,26 @@ pub fn myrkul_lord_of_bones() -> CardDefinition {
             }),
             effect: Effect::MayDo {
                 description: "Exile it for an enchantment token copy?".into(),
+                // "If you do": a card already gone (a commander moved to the
+                // command zone) exiles nothing and copies nothing.
                 body: Box::new(Effect::Seq(vec![
-                    crate::effect::shortcut::token_copy_of(PlayerRef::You, Value::ONE, Selector::TriggerSource),
-                    Effect::AmendCopiableValues {
-                        what: Selector::LastCreatedToken,
-                        name: None,
-                        set_creature_types: None,
-                        add_creature_types: vec![],
-                        legendary: false,
-                        add_colors: vec![],
-                        set_card_types: Some(vec![CardType::Enchantment]),
+                    Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile },
+                    Effect::If {
+                        cond: Predicate::SelectorExists(Selector::LastMoved),
+                        then: Box::new(Effect::Seq(vec![
+                            crate::effect::shortcut::token_copy_of(PlayerRef::You, Value::ONE, Selector::LastMoved),
+                            Effect::AmendCopiableValues {
+                                what: Selector::LastCreatedToken,
+                                name: None,
+                                set_creature_types: None,
+                                add_creature_types: vec![],
+                                legendary: false,
+                                add_colors: vec![],
+                                set_card_types: Some(vec![CardType::Enchantment]),
+                            },
+                        ])),
+                        else_: Box::new(Effect::Noop),
                     },
-                    Effect::Exile { what: Selector::TriggerSource },
                 ])),
             },
         }],

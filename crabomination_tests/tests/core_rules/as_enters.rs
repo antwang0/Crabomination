@@ -932,3 +932,31 @@ fn the_namer_is_the_chosen_type_too() {
         assert!(cp.subtypes().creature_types.contains(&chosen), "{chosen:?}");
     }
 }
+
+/// CR 614.1c / 614.12a — "enters with your choice of a <kw> counter or a <kw>
+/// counter" is a replacement, not an ETB trigger: the counter is there as it
+/// enters and nothing reaches the stack. These five were `etb(ChooseMode)`,
+/// which also read the push-time mode 0 and never asked (a scripted mode 1
+/// proves the ask). Grimdancer's modes are pairs.
+#[test]
+fn cr_614_1c_enters_with_your_choice_of_keyword_counters_asks_as_it_enters() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let rows: [(&str, Factory, &[Keyword]); 5] = [
+        ("Boot Nipper", catalog::boot_nipper, &[Keyword::Lifelink]),
+        ("Wingfold Pteron", catalog::wingfold_pteron, &[Keyword::Hexproof]),
+        ("Helica Glider", catalog::helica_glider, &[Keyword::FirstStrike]),
+        ("Flycatcher Giraffid", catalog::flycatcher_giraffid, &[Keyword::Reach]),
+        ("Grimdancer", catalog::grimdancer, &[Keyword::Menace, Keyword::Lifelink]),
+    ];
+    for (name, factory, want) in rows {
+        let mut g = two_player_game();
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1)]));
+        let id = g.move_card_to_battlefield_for_test(0, factory());
+        let inst = g.battlefield_find(id).unwrap_or_else(|| panic!("{name} entered"));
+        for kw in want {
+            assert_eq!(inst.keyword_counters.get(kw), Some(&1), "CR 614.12a — {name}: the picked {kw:?} counter");
+        }
+        assert_eq!(inst.keyword_counters.len(), want.len(), "{name}: only the picked counters");
+        assert!(g.stack.is_empty(), "CR 614.1c — {name} leaves no trigger behind");
+    }
+}

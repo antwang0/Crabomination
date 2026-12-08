@@ -2086,3 +2086,203 @@ fn grim_feast_reads_the_owners_graveyard() {
     destroy(&mut g, theirs);
     assert_eq!(g.players[0].life, life + 3);
 }
+
+// ── Seat ranks 21051-21850 (the `modern_decks` forty-ninth run) ──
+
+/// Feint: "tap all creatures blocking target attacking creature" — a blocker
+/// of a different attacker stays untapped.
+#[test]
+fn feint_taps_only_the_targets_blockers() {
+    let mut g = pod(2);
+    let (a1, a2) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears()));
+    let (b1, b2) = (ready(&mut g, 1, catalog::grizzly_bears()), ready(&mut g, 1, catalog::grizzly_bears()));
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: a1, target: AttackTarget::Player(1) },
+        Attack { attacker: a2, target: AttackTarget::Player(1) },
+    ]))
+    .expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(b1, a1), (b2, a2)])).expect("blocks");
+    run_targeted(&mut g, a1, 0, &catalog::feint().effect, vec![Target::Permanent(a1)]);
+    assert!(g.battlefield_find(b1).unwrap().tapped, "a1's blocker taps");
+    assert!(!g.battlefield_find(b2).unwrap().tapped, "a2's blocker doesn't");
+}
+
+/// Part Water: "X target creatures" — at X = 1 the second target gets nothing.
+#[test]
+fn part_water_caps_targets_at_x() {
+    use crabomination::card::{Keyword, LandType};
+    let mut g = pod(2);
+    let (a, b) = (ready(&mut g, 0, catalog::grizzly_bears()), ready(&mut g, 0, catalog::grizzly_bears()));
+    let mut ctx = EffectContext::for_ability(a, 0, None);
+    ctx.targets = vec![Target::Permanent(a), Target::Permanent(b)];
+    ctx.x_value = 1;
+    g.resolve_effect(&catalog::part_water().effect, &ctx).unwrap();
+    let walks = |g: &GameState, id| g.computed_permanent(id).unwrap().keywords().contains(&Keyword::Landwalk(LandType::Island));
+    assert!(walks(&g, a));
+    assert!(!walks(&g, b), "only X targets");
+}
+
+/// Moonlight Bargain (CR 119.4): at exactly 2 life the first card can still be
+/// bought.
+#[test]
+fn cr_119_4_moonlight_bargain_payable_at_exactly_two_life() {
+    let mut g = pod(2);
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    g.players[0].life = 2;
+    let hand = g.players[0].hand.len();
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    run_as(&mut g, src, 0, &catalog::moonlight_bargain().effect);
+    assert_eq!(g.players[0].life, 0, "paid the last 2 life");
+    assert_eq!(g.players[0].hand.len(), hand + 1, "kept the card it paid for");
+}
+
+/// Moonstone Harbinger: "This ability triggers only once each turn" — gaining
+/// and losing life in one turn pumps the Bats once.
+#[test]
+fn cr_603_3d_moonstone_harbinger_triggers_once_across_gain_and_loss() {
+    let mut g = pod(2);
+    let bat = ready(&mut g, 0, catalog::moonstone_harbinger());
+    run_as(&mut g, bat, 0, &Effect::GainLife { who: Selector::You, amount: Value::ONE });
+    run_as(&mut g, bat, 0, &Effect::LoseLife { who: Selector::You, amount: Value::ONE });
+    assert_eq!(g.computed_permanent(bat).unwrap().power, 2, "+1/+0 once, not twice");
+}
+
+/// Myrkul, Lord of Bones: "you may exile it. If you do, create a token copy" —
+/// the card goes to exile and an enchantment copy appears.
+#[test]
+fn myrkul_exiles_then_copies_as_an_enchantment() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::myrkul_lord_of_bones());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    destroy(&mut g, bear);
+    assert!(g.players[0].graveyard.iter().all(|c| c.id != bear), "exiled");
+    let tok = g.battlefield.iter().find(|c| c.is_token && c.definition.name == "Grizzly Bears").expect("copy");
+    assert!(!g.computed_permanent(tok.id).unwrap().card_types().contains(&CardType::Creature));
+}
+
+/// Provoke: "That creature blocks this turn if able" — it must block whoever
+/// attacks, not the Provoke card.
+#[test]
+fn provoke_makes_the_creature_block_this_turn() {
+    use crabomination::card::Keyword;
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(victim).unwrap().tapped = true;
+    run_targeted(&mut g, src, 0, &catalog::provoke().effect, vec![Target::Permanent(victim)]);
+    assert!(!g.battlefield_find(victim).unwrap().tapped, "untapped");
+    assert!(g.computed_permanent(victim).unwrap().keywords().contains(&Keyword::MustBlock));
+}
+
+/// Pitchstone Wall: "If you do, return the discarded card from your graveyard
+/// to your hand" — the discarded card, not the sacrificed Wall.
+#[test]
+fn pitchstone_wall_returns_the_discarded_card() {
+    let mut g = pod(2);
+    let wall = g.add_card_to_battlefield(0, catalog::pitchstone_wall());
+    let card = g.add_card_to_hand(0, catalog::forest());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    run_as(&mut g, wall, 0, &Effect::Discard { who: Selector::You, amount: Value::ONE, random: true });
+    assert!(g.battlefield_find(wall).is_none(), "sacrificed");
+    assert!(g.players[0].hand.iter().any(|c| c.id == card), "the discard came back");
+}
+
+/// Hornet Cannon: "Destroy that token at the beginning of the next end step" —
+/// a delayed body has no `LastMoved`, so the token survived forever.
+#[test]
+fn hornet_cannon_destroys_its_hornet_at_end_step() {
+    let mut g = pod(2);
+    let cannon = g.add_card_to_battlefield(0, catalog::hornet_cannon());
+    run_as(&mut g, cannon, 0, &catalog::hornet_cannon().activated_abilities[0].effect);
+    assert_eq!(on_battlefield(&g, 0, "Hornet"), 1);
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert_eq!(on_battlefield(&g, 0, "Hornet"), 0);
+}
+
+/// Ordeal of Heliod: "When you sacrifice this Aura" — any sacrifice pays off
+/// (2013-09-15 ruling), not only the third-counter one.
+#[test]
+fn ordeal_pays_off_when_sacrificed_any_way() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let ordeal = g.add_card_to_battlefield(0, catalog::ordeal_of_heliod());
+    g.battlefield_find_mut(ordeal).unwrap().attached_to = Some(bear);
+    let life = g.players[0].life;
+    run_as(&mut g, ordeal, 0, &Effect::SacrificeSelected { what: Selector::ExactObjects(vec![ordeal]) });
+    assert!(g.battlefield_find(ordeal).is_none());
+    assert_eq!(g.players[0].life, life + 10);
+}
+
+/// Rohgahh of Kher Keep: "tap Rohgahh and all creatures named Kobolds of Kher
+/// Keep" — an opponent's Kobolds too (ruling).
+#[test]
+fn rohgahh_taps_every_kobolds_of_kher_keep() {
+    let mut g = pod(2);
+    let rohgahh = g.add_card_to_battlefield(0, catalog::rohgahh_of_kher_keep());
+    let theirs = g.add_card_to_battlefield(1, catalog::kobolds_of_kher_keep());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    let upkeep = catalog::rohgahh_of_kher_keep().triggered_abilities[0].effect.clone();
+    run_as(&mut g, rohgahh, 0, &upkeep);
+    assert!(g.battlefield_find(theirs).unwrap().tapped);
+}
+
+/// Rhystic Lightning: "unless that player pays {2}" — a broke target takes one
+/// 4-damage hit.
+#[test]
+fn rhystic_lightning_deals_four_unless_the_target_pays() {
+    let mut g = pod(3);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let life = g.players[1].life;
+    run_targeted(&mut g, src, 0, &catalog::rhystic_lightning().effect, vec![Target::Player(1)]);
+    assert_eq!(g.players[1].life, life - 4);
+}
+
+/// Reaper of Night (CR 603.4): with three cards in the defender's hand the
+/// flying trigger doesn't trigger at all.
+#[test]
+fn cr_603_4_reaper_of_night_needs_a_small_hand_to_trigger() {
+    let mut g = pod(2);
+    let reaper = ready(&mut g, 0, catalog::reaper_of_night());
+    for _ in 0..3 {
+        g.add_card_to_hand(1, catalog::forest());
+    }
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: reaper, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    assert!(g.stack.is_empty(), "no trigger with three cards in hand");
+}
+
+/// Rest for the Weary: "if you had a land enter the battlefield under your
+/// control this turn" — a land put onto the battlefield counts (2024-11-08).
+#[test]
+fn rest_for_the_weary_counts_a_land_put_onto_the_battlefield() {
+    let mut g = pod(2);
+    g.move_card_to_battlefield_for_test(0, catalog::forest());
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let life = g.players[0].life;
+    run_targeted(&mut g, src, 0, &catalog::rest_for_the_weary().effect, vec![Target::Player(0)]);
+    assert_eq!(g.players[0].life, life + 8);
+}
+
+/// Ravenous Rotbelly: "sacrifice up to three Zombies" — itself included.
+#[test]
+fn ravenous_rotbelly_can_sacrifice_itself() {
+    let mut g = pod(2);
+    let rot = g.add_card_to_battlefield(0, catalog::ravenous_rotbelly());
+    let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let etb = catalog::ravenous_rotbelly().triggered_abilities[0].effect.clone();
+    run_as(&mut g, rot, 0, &etb);
+    assert!(g.battlefield_find(rot).is_none(), "the Rotbelly went");
+    assert!(g.battlefield_find(victim).is_none(), "so the opponent sacrifices one");
+}

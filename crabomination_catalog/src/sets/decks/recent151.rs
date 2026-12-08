@@ -245,11 +245,16 @@ pub fn moonstone_harbinger() -> CardDefinition {
             },
         ])
     };
-    let on_life = |kind| TriggeredAbility {
+    // CR 603.3d — "triggers only once each turn" spans both halves: each one
+    // also waits out the other's use this turn.
+    let on_life = |kind, other: u8| TriggeredAbility {
         event: EventSpec {
             once_per_turn: true,
             once_per_batch: false,
-            ..EventSpec::new(kind, EventScope::YourControl).with_filter(crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You))
+            ..EventSpec::new(kind, EventScope::YourControl).with_filter(crate::effect::Predicate::All(vec![
+                crate::effect::Predicate::IsTurnOf(crate::effect::PlayerRef::You),
+                crate::effect::Predicate::Not(Box::new(crate::effect::Predicate::SourceTriggerUsedThisTurn(other))),
+            ]))
         },
         effect: payoff(),
     };
@@ -264,7 +269,7 @@ pub fn moonstone_harbinger() -> CardDefinition {
         power: 1,
         toughness: 3,
         keywords: vec![Keyword::Flying, Keyword::Deathtouch],
-        triggered_abilities: vec![on_life(EventKind::LifeGained), on_life(EventKind::LifeLost)],
+        triggered_abilities: vec![on_life(EventKind::LifeGained, 1), on_life(EventKind::LifeLost, 0)],
         ..Default::default()
     }
 }

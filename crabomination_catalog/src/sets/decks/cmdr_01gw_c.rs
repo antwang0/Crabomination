@@ -251,7 +251,6 @@ pub fn neglected_heirloom() -> CardDefinition {
         subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Equipment], ..Default::default() },
         equipped_bonus: Some(EquipBonus { power: 3, toughness: 3, keywords: vec![Keyword::FirstStrike], ..Default::default() }),
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
-        triggered_abilities: vec![follows()],
         ..Default::default()
     };
     CardDefinition {

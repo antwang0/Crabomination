@@ -944,12 +944,7 @@ pub fn dragon_mask() -> CardDefinition {
                     toughness: Value::Const(2),
                     duration: Duration::EndOfTurn,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::Move {
-                        what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::LastMoved))),
-                    }),
-                },
+                Effect::ReturnToOwnersHandAtNextEndStep { what: Selector::Target(0) },
             ]),
             ..Default::default()
         }],
@@ -1263,7 +1258,8 @@ pub fn necrosavant() -> CardDefinition {
     }
 }
 
-/// Parapet — {1}{W} Enchantment. Creatures you control get +0/+1.
+/// Parapet — {1}{W} Enchantment. Creatures you control get +0/+1. Flash, sacrificed
+/// at the next cleanup if cast when a sorcery couldn't have been.
 pub fn parapet() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
@@ -1274,6 +1270,8 @@ pub fn parapet() -> CardDefinition {
                 toughness: 1,
             },
         }],
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
         ..enchantment("Parapet", cost(&[generic(1), w()]))
     }
 }
@@ -1298,10 +1296,13 @@ pub fn mystic_veil() -> CardDefinition {
     )
 }
 
-/// Relic Ward — {1}{W} Aura on an artifact, granting it shroud.
+/// Relic Ward — {1}{W} Aura on an artifact, granting it shroud. Flash with the
+/// Parapet cleanup sacrifice.
 pub fn relic_ward() -> CardDefinition {
     CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Artifact) },
+        keywords: vec![Keyword::Flash],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
         ..aura(
             "Relic Ward",
             cost(&[generic(1), w()]),

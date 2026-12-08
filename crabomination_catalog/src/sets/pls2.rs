@@ -1796,10 +1796,17 @@ pub fn planeswalkers_mischief() -> CardDefinition {
                             pay_own_cost: false,
                             any_color: false,
                         },
-                        Effect::AtNextEndStep {
+                        // "If you haven't cast it, return it": captured now (a
+                        // delayed body has no `LastMoved`), moved only from exile.
+                        Effect::DelayUntilWithCapture {
+                            kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                            capture: Selector::LastMoved,
                             body: Box::new(Effect::Move {
-                                what: Selector::LastMoved,
-                                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                                what: Selector::MatchingAmong {
+                                    inner: Box::new(Selector::Target(0)),
+                                    filter: R::InExile,
+                                },
+                                to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
                             }),
                         },
                     ])),

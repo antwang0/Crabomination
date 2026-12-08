@@ -3076,7 +3076,7 @@ pub fn piety_charm() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
             Effect::Destroy {
-                what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
+                what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToCreature)),
             },
             Effect::PumpPT {
                 what: target_filtered(R::Creature.and(R::HasCreatureType(CreatureType::Soldier))),

@@ -21885,8 +21885,9 @@ pub fn lonesome_unicorn() -> CardDefinition {
     }
 }
 
-/// Reaper of Night — {4}{B} Creature — Zombie Wraith 3/4, Flying.
-/// Adventure: Harvest Fear {3}{B} Sorcery — target player discards two cards.
+/// Reaper of Night — {5}{B}{B} 4/5 Specter; attacking a player with two or fewer
+/// cards in hand, it gains flying (CR 603.4 intervening if). Adventure: Harvest
+/// Fear {3}{B} Sorcery — target opponent discards two cards.
 pub fn reaper_of_night() -> CardDefinition {
     CardDefinition {
         name: "Reaper of Night",
@@ -21898,7 +21899,7 @@ pub fn reaper_of_night() -> CardDefinition {
         },
         power: 4,
         toughness: 5,
-        triggered_abilities: vec![crate::effect::shortcut::on_attack(Effect::If {
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(crate::effect::shortcut::on_attack(Effect::If {
             cond: Predicate::ValueAtMost(Value::HandSizeOf(PlayerRef::DefendingPlayer), Value::Const(2)),
             then: Box::new(Effect::GrantKeyword {
                 what: Selector::This,
@@ -21906,7 +21907,7 @@ pub fn reaper_of_night() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         adventure: Some(Box::new(Adventure {
             name: "Harvest Fear",
             cost: cost(&[generic(3), b()]),
@@ -61624,7 +61625,7 @@ pub fn wingfold_pteron() -> CardDefinition {
         },
         power: 3,
         toughness: 6,
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+        as_enters_effect: Some(Effect::AsEntersChooseMode(vec![
             Effect::AddKeywordCounter {
                 what: Selector::This,
                 keyword: Keyword::Flying,
@@ -61635,7 +61636,7 @@ pub fn wingfold_pteron() -> CardDefinition {
                 keyword: Keyword::Hexproof,
                 amount: Value::Const(1),
             },
-        ]))],
+        ])),
         ..Default::default()
     }
 }
@@ -61944,7 +61945,7 @@ pub fn helica_glider() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+        as_enters_effect: Some(Effect::AsEntersChooseMode(vec![
             Effect::AddKeywordCounter {
                 what: Selector::This,
                 keyword: Keyword::Flying,
@@ -61955,7 +61956,7 @@ pub fn helica_glider() -> CardDefinition {
                 keyword: Keyword::FirstStrike,
                 amount: Value::Const(1),
             },
-        ]))],
+        ])),
         ..Default::default()
     }
 }
@@ -62499,7 +62500,7 @@ pub fn boot_nipper() -> CardDefinition {
         },
         power: 2,
         toughness: 1,
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+        as_enters_effect: Some(Effect::AsEntersChooseMode(vec![
             Effect::AddKeywordCounter {
                 what: Selector::This,
                 keyword: Keyword::Deathtouch,
@@ -62510,7 +62511,7 @@ pub fn boot_nipper() -> CardDefinition {
                 keyword: Keyword::Lifelink,
                 amount: Value::Const(1),
             },
-        ]))],
+        ])),
         ..Default::default()
     }
 }
@@ -63041,7 +63042,7 @@ pub fn flycatcher_giraffid() -> CardDefinition {
         },
         power: 3,
         toughness: 5,
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+        as_enters_effect: Some(Effect::AsEntersChooseMode(vec![
             Effect::AddKeywordCounter {
                 what: Selector::This,
                 keyword: Keyword::Vigilance,
@@ -63052,7 +63053,7 @@ pub fn flycatcher_giraffid() -> CardDefinition {
                 keyword: Keyword::Reach,
                 amount: Value::Const(1),
             },
-        ]))],
+        ])),
         ..Default::default()
     }
 }

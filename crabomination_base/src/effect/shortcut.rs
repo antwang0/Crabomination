@@ -3307,3 +3307,18 @@ pub fn exactly_two_colors() -> SelectionRequirement {
     }
     out.expect("ten pairs")
 }
+
+/// "You may cast this spell as though it had flash. If you cast it any time a
+/// sorcery couldn't have been cast, the controller of the permanent it becomes
+/// sacrifices it at the beginning of the next cleanup step" — pair with
+/// `Keyword::Flash` (the Necromancy / Mirage-block shape).
+pub fn flash_cleanup_sacrifice() -> TriggeredAbility {
+    TriggeredAbility {
+        event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
+            .with_filter(Predicate::Not(Box::new(Predicate::SourceCastAtSorceryTiming))),
+        effect: Effect::DelayUntil {
+            kind: DelayedTriggerKind::NextCleanupStep,
+            body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
+        },
+    }
+}

@@ -977,7 +977,7 @@ pub fn quicksilver_dagger() -> CardDefinition {
                 tap_cost: true,
                 effect: Effect::Seq(vec![
                     Effect::DealDamage {
-                        to: Selector::Player(PlayerRef::Target(0)),
+                        to: target_filtered(R::Player.or(R::Planeswalker)),
                         amount: Value::ONE,
                     },
                     draw(1),
