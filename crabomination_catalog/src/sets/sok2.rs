@@ -1894,15 +1894,12 @@ pub fn iname_as_one() -> CardDefinition {
             },
             crate::effect::shortcut::on_dies(Effect::MayDo {
                 description: "Exile Iname to reanimate a Spirit?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Exile { what: Selector::This },
-                    // "If you do": only when Iname was still there to exile.
-                    Effect::If {
-                        cond: Predicate::ValueAtLeast(
-                            Value::CountOf(Box::new(Selector::LastMoved)),
-                            Value::ONE,
-                        ),
-                        then: Box::new(Effect::Move {
+                // "If you do": only when Iname is still in the graveyard to exile.
+                body: Box::new(Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::This, filter: R::InGraveyard },
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::Exile { what: Selector::This },
+                        Effect::Move {
                             what: target_filtered(
                                 R::InYourGraveyard
                                     .and(R::PermanentCard)
@@ -1912,10 +1909,10 @@ pub fn iname_as_one() -> CardDefinition {
                                 controller: PlayerRef::You,
                                 tapped: false,
                             },
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    },
-                ])),
+                        },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                }),
             }),
         ],
         ..legend(
