@@ -3074,6 +3074,36 @@ fn flickerform_blinks_the_host_and_reattaches_auras() {
     );
 }
 
+/// CR 608.2c — Flickerform's "If you do, return the other cards": under
+/// Containment Priest the host is exiled instead of returning, so the Auras
+/// stay in exile too.
+#[test]
+fn flickerform_leaves_the_auras_exiled_when_the_host_cant_return() {
+    use crabomination::game::types::{Target, TurnStep};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::containment_priest());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let form = cast21(&mut g, 0, catalog::flickerform(), Some(Target::Permanent(bear)));
+    let other = cast21(&mut g, 0, catalog::pacifism(), Some(Target::Permanent(bear)));
+    g.players[0].mana_pool.add(Color::White, 2);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: form, ability_index: 0, target: None,
+        additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("blink");
+    drain_stack(&mut g);
+    while g.step != TurnStep::End {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.perform_action(GameAction::PassPriority).expect("pass");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "Containment Priest exiled the returning host");
+    let exiled = |id| g.exile.iter().any(|c| c.id == id);
+    assert!(exiled(other), "no host came back, so Pacifism stays exiled");
+    assert!(exiled(form), "and so does Flickerform");
+}
+
 /// Breath of Fury trades its host for an untap and an extra combat.
 #[test]
 fn breath_of_fury_buys_an_extra_combat() {
