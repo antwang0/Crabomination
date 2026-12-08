@@ -697,13 +697,22 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 ## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-second) — if-you-do ratchet + Flickerform, land types, pods from 31099
 
-Claimed: the `audit_if_you_do.py` count ratchet; Flickerform; pod seeds 31099+.
+Claimed: the `audit_if_you_do.py` count ratchet; Flickerform; the rotted `audit_gates.py` gates; pod seeds 31099-31101.
 - ✅ Flame-Kin War Scout dealt its 4 damage after a second trigger found it already sacrificed → `SacrificeSource` +
   `If PlayerSacrificedThisResolution` (a parallel census, folded into `audit_if_you_do.py`, which the fifty-first landed).
 - ✅ Gate `structural_audit::trigger_subject_atoms_sit_in_the_stamped_target_filter`: all 8 trigger-subject atoms are in
   a primary target filter, the only place `stamp_trigger_subject` reads (closes the NEXT "OtherThanTriggerSubject" lead).
 - ✅ CR 305.7: Slimy Kavu, Floodchaser, Kukemssa Serpent → `BecomeBasicLand` (were additive); Dreamwinder had no
   activated ability and an "any Island on the battlefield" attack gate.
+- ✅ Flickerform: the other Auras return only if the host did (Containment Priest test). `audit_if_you_do.py --gate`
+  ratchets both sides over the read rows (run by `audit_gates.py`).
+- ✅ **`audit_gates.py`: 8 of 40 gates had rotted red.** Real: Kangee, Aerie Keeper's "When Kangee enters, if it was
+  kicked, put X feather counters" was batched into 8228b9450's CR 614.1c enters-with conversion — a trigger again
+  (Torpor Orb test); UNF's Clown Robot token lacked Clown (Complaints Clerk, Clown Extruder). Script drift:
+  `audit_enters_with` (the kicked-counter shape), `audit_target_counts` (earthbend's reminder target, "When you do"
+  reflexive slots), `audit_copy_except` (additive `BecomeColor`); reviewed rows and stale entries.
+- Every-deck debug-assertions sweep (`pod_sweep.py`, 31101, 4 + 6 seats): 2,657 games, 0 panics, 1 board cap (Anointed
+  Procession + Parallel Lives + Chatterfang).
 - Pods (release, `--pod-random` 2..8): 31099 × 2,000, 31100 × 1,000 (`CRAB_POD_CONCEDE=20`) — 21,000 games, 0 panics,
   0 stalls, 11 undecided: 9 CR 104.4a all-lose draws, 2 board caps, both real exponentials (Mirror Box + Mondrak copies;
   Second Harvest through Adrix and Nev + two Doubling Seasons → 18 Doubling Seasons, then Sin copies Hedron Crab).
