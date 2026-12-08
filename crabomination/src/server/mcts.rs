@@ -2186,6 +2186,15 @@ impl MctsBot {
         if self.cfg.weights.hold_removal && m.moves.iter().any(|a| !super::bot::wasted_removal(state, seat, a)) {
             m.moves.retain(|a| !super::bot::wasted_removal(state, seat, a));
         }
+        // `RF_POLARITY` on the menu too: the fan-out aims every move at
+        // every legal target, and the scored bot's final guard never sees a
+        // menu pick (Tomik, Orzhov Lawmage gave the opponent's creature
+        // flying in an FRA client game, 2026-12-07).
+        if self.cfg.weights.rating_fixes & super::bot::RF_POLARITY != 0
+            && m.moves.iter().any(|a| !super::bot::rf_polarity_misaimed(state, seat, a))
+        {
+            m.moves.retain(|a| !super::bot::rf_polarity_misaimed(state, seat, a));
+        }
         let window = match m.kind {
             Kind::Attack | Kind::Block => MENU_COMBAT,
             Kind::Prompt(_) => MENU_PROMPT,
