@@ -181,12 +181,34 @@ pub fn shifty_doppelganger() -> CardDefinition {
                     count: Value::ONE,
                     tapped: false,
                     haste: true,
-                    sacrifice_eot: true,
+                    sacrifice_eot: false,
                     return_eot: false,
                     then: None,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::ReturnSelf),
+                // "If you do … sacrifice that creature. If you do, return this
+                // card": both hang on the one before (CR 608.2c).
+                Effect::If {
+                    cond: Predicate::SelectorExists(Selector::LastMoved),
+                    then: Box::new(Effect::DelayUntilWithCapture {
+                        kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                        capture: Selector::LastMoved,
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::SacrificePermanent { what: Selector::Target(0) },
+                            Effect::If {
+                                cond: Predicate::PlayerSacrificedThisResolution(PlayerRef::You),
+                                // From exile (`ReturnSelf` reads a graveyard).
+                                then: Box::new(Effect::Move {
+                                    what: Selector::This,
+                                    to: crate::effect::ZoneDest::Battlefield {
+                                        controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                                        tapped: false,
+                                    },
+                                }),
+                                else_: Box::new(Effect::Noop),
+                            },
+                        ])),
+                    }),
+                    else_: Box::new(Effect::Noop),
                 },
             ]),
             ..Default::default()
