@@ -8229,7 +8229,7 @@ impl GameState {
                     let key = (trig_source, i, subject);
                     if self.combat_trigger_fired_this_step.contains(&key) {
                         self.add_to_batched_damage(trig_source, i, &default_target, damage_amount);
-                        if matches!(effect, Effect::OverTriggerBatch { .. }) {
+                        if matches!(effect, Effect::OverTriggerBatch { .. } | Effect::WithTriggerBatch { .. }) {
                             self.add_dealer_to_trigger_batch(trig_source, &default_target, source);
                         }
                         continue;
@@ -8247,11 +8247,13 @@ impl GameState {
                 self.combat_trigger_fired_this_step.push(key);
             }
             let agnostic = agnostic || noncombat_key.is_some();
-            // CR 603.2c — "each of those creatures": the batch's dealers,
-            // this one first; later dealers join through
-            // `add_dealer_to_trigger_batch` (Heroes in a Half Shell).
+            // CR 603.2c — "each of those creatures" / "one of those Dragons":
+            // the batch's dealers, this one first; later dealers join through
+            // `add_dealer_to_trigger_batch` (Heroes in a Half Shell, Zurgo and
+            // Ojutai).
             let effect = match effect {
                 Effect::OverTriggerBatch { body, .. } => Effect::OverTriggerBatch { body, ids: vec![source] },
+                Effect::WithTriggerBatch { body, .. } => Effect::WithTriggerBatch { body, ids: vec![source] },
                 e => e,
             };
             // Most combat-damage triggers target the damaged player, but some
@@ -8418,12 +8420,13 @@ impl GameState {
     }
 
     /// A later dealer of a damage batch whose trigger is already on the stack
-    /// joins its `Effect::OverTriggerBatch` ("each of those creatures").
+    /// joins its `Effect::OverTriggerBatch` / `WithTriggerBatch` ("each of
+    /// those creatures", "one of those Dragons").
     fn add_dealer_to_trigger_batch(&mut self, src: CardId, to: &Target, dealer: CardId) {
         let Target::Player(p) = *to else { return };
         if let Some(StackItem::Trigger { effect, .. }) = self.stack.iter_mut().rev().find(|si| {
             matches!(si, StackItem::Trigger { source, trigger_player, .. } if *source == src && *trigger_player == Some(p))
-        }) && let Effect::OverTriggerBatch { ids, .. } = effect.as_mut()
+        }) && let Effect::OverTriggerBatch { ids, .. } | Effect::WithTriggerBatch { ids, .. } = effect.as_mut()
             && !ids.contains(&dealer)
         {
             ids.push(dealer);
