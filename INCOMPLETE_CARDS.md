@@ -541,6 +541,38 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## Rulings pass over pod seat ranks 22651-23265 (2026-12-08, `modern_decks` forty-ninth, last band)
+
+Six read-only agents, 615 cards (~33 findings, ~1 per 19) — with this band every seated card has had one rulings
+read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Unstable Mutation | a counter at every player's upkeep | the host controller's upkeep |
+| Zoologist | may reveal to hand, miss to bottom | creature onto the battlefield, miss to graveyard |
+| Zombie Trailblazer | couldn't tap itself | "an untapped Zombie you control" |
+| Zhang Liao, Hero of Hefei | targeted discard | the damaged opponent |
+| Workshop Warchief | a trampling "Rhino" | 4/4 Rhino Warrior |
+| Vessel of Nascency | any card, forced | permanent card, may |
+| Vhati il-Dal | froze pumped power | toughness only |
+| Dread Osseosaur | always mills | may |
+| Wake of Vultures | couldn't sacrifice itself | any creature |
+| Wine of Blood and Iron | sacrificed a copy by name | this artifact |
+| Urborg Panther | any blocker | a creature blocking it |
+| Unctus's Retrofitter | permanent animation | while it remains |
+| Trade Route Envoy | +1/+1 counters only | any counter |
+| Time Reaper | face-down exiles too | face-up |
+| Thought-Knot Seer, Thief of Existence | any player / you draw | target opponent draws |
+
+OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); Traveler's Cloak
+(`GrantChosenTypeLandwalk` is permanent, not while attached); Traumatic Revelation (the pick can't be declined for
+incubate); Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card);
+Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); Vannifar (`Cloak { from_hand }` takes
+the first card); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
+"can't block" missing); Wurmquake (0/0 token pumped, copies die); Zealot il-Vec (all damage prevented, not combat);
+Zero, Incorporeal Sensate (forced exile); Zurgo and Ojutai (returns only the trigger's Dragon); Voda Sea Scavenger /
+Nael (`domain_dig` can't keep zero on top).
+
 ## Rulings pass over pod seat ranks 21851-22650 (2026-12-08, `modern_decks` forty-ninth, second band)
 
 Eight read-only agents, 800 cards (~42 findings, ~1 per 19). Tests in `modern::rulings_pass_b` (the 21851+ block);

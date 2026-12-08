@@ -1035,6 +1035,10 @@ pub fn vessel_of_nascency() -> CardDefinition {
                 count: Value::Const(4),
                 rest_to_graveyard: true,
                 take: Some(Value::Const(1)),
+                // "You may put an artifact, creature, enchantment, land, or
+                // planeswalker card" — no instants/sorceries, and optional.
+                pick_filter: Some(R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land).or(R::Planeswalker)),
+                optional: true,
     ..Default::default()
 })),
             ..Default::default()

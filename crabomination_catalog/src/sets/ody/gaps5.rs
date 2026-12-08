@@ -309,7 +309,15 @@ pub fn zoologist() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), g()]),
             tap_cost: true,
-            effect: Effect::LookTopMayRevealMatchToHandElseBottom { filter: R::Creature },
+            // A creature card goes onto the battlefield, anything else to the
+            // graveyard.
+            effect: Effect::RevealTopDeployIfMatch {
+                filter: R::Creature,
+                haste: false,
+                sacrifice_at_next_end_step: false,
+                miss_to_graveyard: true,
+                tapped: false,
+            },
             ..Default::default()
         }],
         ..creature(

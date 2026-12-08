@@ -211,13 +211,14 @@ pub fn visage_of_dread() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![
-            etb(Effect::Mill {
-                who: Selector::You,
-                amount: Value::Const(2),
+            // "You may mill two cards."
+            etb(Effect::MayDo {
+                description: "Mill two cards?".into(),
+                body: Box::new(Effect::Mill { who: Selector::You, amount: Value::Const(2) }),
             }),
-            on_attack(Effect::Mill {
-                who: Selector::You,
-                amount: Value::Const(2),
+            on_attack(Effect::MayDo {
+                description: "Mill two cards?".into(),
+                body: Box::new(Effect::Mill { who: Selector::You, amount: Value::Const(2) }),
             }),
         ],
         ..Default::default()

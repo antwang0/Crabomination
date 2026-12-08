@@ -1260,7 +1260,7 @@ pub fn time_reaper() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::Move {
-                    what: target_filtered(R::InExile.and(R::OwnedByDefendingPlayer)),
+                    what: target_filtered(R::InExile.and(R::OwnedByDefendingPlayer).and(R::FaceDown.negate())),
                     to: ZoneDest::Library { who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))), pos: LibraryPosition::Bottom },
                 },
                 // "If you do, you gain 3 life."

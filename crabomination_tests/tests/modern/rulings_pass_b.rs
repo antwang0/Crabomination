@@ -2449,3 +2449,83 @@ fn cr_614_12_sunstreak_phoenix_makes_it_day_as_it_enters() {
     assert!(g.stack.is_empty(), "no trigger");
     assert_eq!(g.day_night, Some(crabomination::game::types::DayNight::Day), "day already");
 }
+
+// ── Seat ranks 22651-23265 (the `modern_decks` forty-ninth run, last band) ──
+
+/// Unstable Mutation: "at the beginning of the upkeep of enchanted creature's
+/// controller" — not at every player's upkeep.
+#[test]
+fn unstable_mutation_rots_only_on_its_hosts_controllers_upkeep() {
+    let mut g = pod(3);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::unstable_mutation());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(bear);
+    for active in [1, 2, 0] {
+        g.active_player_idx = active;
+        g.step = TurnStep::Upkeep;
+        g.fire_step_triggers(TurnStep::Upkeep);
+        drain_stack(&mut g);
+    }
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::MinusOneMinusOne), 1);
+}
+
+/// Zoologist: a revealed creature card goes onto the battlefield; anything
+/// else goes to the graveyard.
+#[test]
+fn zoologist_deploys_a_creature_and_bins_the_rest() {
+    let mut g = pod(2);
+    let zoo = ready(&mut g, 0, catalog::zoologist());
+    let eff = catalog::zoologist().activated_abilities[0].effect.clone();
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    run_as(&mut g, zoo, 0, &eff);
+    assert_eq!(on_battlefield(&g, 0, "Grizzly Bears"), 1, "creature onto the battlefield");
+    let forest = g.add_card_to_library(0, catalog::forest());
+    run_as(&mut g, zoo, 0, &eff);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == forest), "a miss goes to the graveyard");
+}
+
+/// Zombie Trailblazer: "Tap an untapped Zombie you control" — alone, it taps
+/// itself.
+#[test]
+fn zombie_trailblazer_can_tap_itself() {
+    let mut g = pod(2);
+    let z = ready(&mut g, 0, catalog::zombie_trailblazer());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: z,
+        ability_index: 1,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("taps itself as the cost");
+    assert!(g.battlefield_find(z).unwrap().tapped);
+}
+
+/// Wine of Blood and Iron: "Sacrifice this artifact" — not another copy.
+#[test]
+fn wine_of_blood_and_iron_sacrifices_itself_not_a_copy() {
+    let mut g = pod(2);
+    let other = g.add_card_to_battlefield(0, catalog::wine_of_blood_and_iron());
+    let wine = g.add_card_to_battlefield(0, catalog::wine_of_blood_and_iron());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let eff = catalog::wine_of_blood_and_iron().activated_abilities[0].effect.clone();
+    run_targeted(&mut g, wine, 0, &eff, vec![Target::Permanent(bear)]);
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(wine).is_none());
+    assert!(g.battlefield_find(other).is_some());
+}
+
+/// Vessel of Nascency: only a permanent card, and the pick is optional.
+#[test]
+fn vessel_of_nascency_skips_instants() {
+    let mut g = pod(2);
+    let vessel = g.add_card_to_battlefield(0, catalog::vessel_of_nascency());
+    let bolt = g.add_card_to_library(0, catalog::shock());
+    let eff = catalog::vessel_of_nascency().activated_abilities[0].effect.clone();
+    run_as(&mut g, vessel, 0, &eff);
+    assert!(g.players[0].hand.iter().all(|c| c.id != bolt), "an instant can't be taken");
+}

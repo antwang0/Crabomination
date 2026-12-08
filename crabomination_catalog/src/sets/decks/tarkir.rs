@@ -2312,9 +2312,8 @@ pub fn trade_route_envoy() -> CardDefinition {
                 sel: Selector::EachPermanent(
                     SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::WithCounter(
-                            CounterType::PlusOnePlusOne,
-                        )),
+                        // "A creature with a counter on it" — any kind.
+                        .and(SelectionRequirement::WithAnyCounter),
                 ),
                 n: Value::Const(1),
             },

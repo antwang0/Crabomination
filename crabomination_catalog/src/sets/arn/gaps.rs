@@ -484,11 +484,14 @@ pub fn fishliver_oil() -> CardDefinition {
     )
 }
 
-/// Unstable Mutation — {U} Aura: +3/+3 that rots a counter off each upkeep.
+/// Unstable Mutation — {U} Aura: +3/+3 that rots a counter off at the upkeep of
+/// the enchanted creature's controller (not every player's).
 pub fn unstable_mutation() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer),
+            event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer).with_filter(
+                Predicate::IsTurnOf(PlayerRef::ControllerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+            ),
             effect: Effect::AddCounter {
                 what: Selector::AttachedTo(Box::new(Selector::This)),
                 kind: CounterType::MinusOneMinusOne,

@@ -1910,8 +1910,9 @@ pub fn thought_knot_seer() -> CardDefinition {
                     EventKind::PermanentLeavesBattlefield,
                     EventScope::SelfSource,
                 ),
+                // "Target opponent draws a card."
                 effect: Effect::Draw {
-                    who: target_filtered(crate::card::SelectionRequirement::Player),
+                    who: target_filtered(crate::card::SelectionRequirement::OpponentPlayer),
                     amount: Value::Const(1),
                 },
             },

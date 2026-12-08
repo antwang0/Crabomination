@@ -695,15 +695,39 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-08 — rulings band seat ranks 22651-23265 (`modern_decks` forty-ninth, third band — the last)
+## FIXED/OPEN 2026-12-08 (Commander run, `modern_decks` forty-ninth) — the last three rulings bands, four classes
+
+22 read-only agents over seat ranks 21051-23265 (2,215 cards, ~116 findings, ~1 per 19; ~75 fixed). Tables:
+INCOMPLETE_CARDS "ranks 21051-21850" / "21851-22650" / "22651-23265"; tests `modern::rulings_pass_b` (the 21051+
+blocks), `core_rules::as_enters`. **Every seated card has now had one rulings read** (ranks 1-23265).
+- ✅ **Class: a delayed body reading per-resolution scratch.** `AtNextEndStep { body }` / `DelayUntil { body }` run in a
+  later resolution, where `Selector::LastMoved` is empty — Hornet Cannon, Dragon Mask, Dawn of the Dead, Planeswalker's
+  Mischief never fired; Tangle Asp's end-step body read a dropped `block_map`. Gate
+  `structural_audit::no_delayed_body_reads_last_moved_from_its_scheduling_resolution` (one allowlisted body that moves
+  first). Shapes: `ExileAtNextEndStep` / `DestroyAtNextEndStep` / `ReturnToOwnersHandAtNextEndStep { what }` (resolved
+  now), `DelayUntilWithCapture`.
+- ✅ **Class: `Keyword::Regenerate(n)` is read by nothing** (River Boa, Run Wild, Witherbloom Bonewight (b129)). Gate
+  `no_card_carries_the_unread_regenerate_keyword`. The variant stays (vocab), dead.
+- ✅ **Class: "enters with your choice of an X counter or a Y counter" as an ETB `ChooseMode`** (always mode 0, a
+  trigger): Boot Nipper, Wingfold Pteron, Helica Glider, Flycatcher Giraffid, Grimdancer → `AsEntersChooseMode`
+  (CR 614.1c). The forty-seventh's "asking as-enters mode pick" lead: the primitive already existed.
+- ✅ **Class: Mirage-block "as though it had flash … sacrifice at cleanup"** — seven of ten printed cards lacked it;
+  `shortcut::flash_cleanup_sacrifice` (moved from mir2). Census: Scryfall cache oracle vs definitions, 0 left.
+- ✅ Engine: `LookTopEachPayLifeOrBin` payable at exactly the life total (CR 119.4; the headless buy still stops at 1).
+- OPEN: the three tables' OPEN lines. 💡 Recurring shapes worth a primitive: "you choose a card" written as
+  `Selector::Take`/`TakeGreatestManaValue` (Wormfang ×4, Tymaret, Urza's Tome, Shimian Specter — the forty-seventh's
+  class, still ~10 rows); `Cloak { from_hand }` with no pick; `domain_dig` / `LookTopKeepOneRestToGraveyard` with no
+  "up to"; Shape Stealer / Zurgo and Ojutai reading one trigger subject for a per-object batch.
+
+## CLAIMED 2026-12-08 — rulings band seat ranks 22651-23265 (`modern_decks` forty-ninth, third band — the last) — DONE
 
 The ranking ends at 23265; after this band the rulings pass has read every seated card once.
 
-## CLAIMED 2026-12-08 — rulings band seat ranks 21851-22650 (`modern_decks` forty-ninth, second band)
+## CLAIMED 2026-12-08 — rulings band seat ranks 21851-22650 (`modern_decks` forty-ninth, second band) — DONE
 
 Pick 22651+ next (the ranking ends at 23265).
 
-## CLAIMED 2026-12-08 — rulings band seat ranks 21051-21850 (`modern_decks` forty-ninth)
+## CLAIMED 2026-12-08 — rulings band seat ranks 21051-21850 (`modern_decks` forty-ninth) — DONE
 
 Rank 21051 is Mindstab Thrull, 21850 Rot-Tide Gargantua. Pick 21851+ next (the ranking ends at 23265).
 

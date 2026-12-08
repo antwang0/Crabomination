@@ -1097,13 +1097,8 @@ pub fn wine_of_blood_and_iron() -> CardDefinition {
                     toughness: Value::Const(0),
                     duration: Duration::EndOfTurn,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::Sacrifice {
-                        who: Selector::You,
-                        count: Value::ONE,
-                        filter: R::HasName("Wine of Blood and Iron".into()),
-                    }),
-                },
+                // "Sacrifice this artifact" — this one, not any copy by name.
+                Effect::SacrificeAtNextEndStep { what: Selector::This },
             ]),
             ..Default::default()
         }],

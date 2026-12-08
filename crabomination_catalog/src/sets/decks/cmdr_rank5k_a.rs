@@ -146,7 +146,8 @@ pub fn zhang_liao_hero_of_hefei() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource)
                 .with_filter(Predicate::PlayerIsOpponent { who: PlayerRef::TriggerEventPlayer }),
-            effect: Effect::Discard { who: Selector::Player(PlayerRef::Target(0)), amount: Value::ONE, random: false },
+            // "That opponent discards" — the damaged player, no target.
+            effect: Effect::Discard { who: Selector::Player(PlayerRef::TriggerEventPlayer), amount: Value::ONE, random: false },
         }],
         ..legend(
             "Zhang Liao, Hero of Hefei",

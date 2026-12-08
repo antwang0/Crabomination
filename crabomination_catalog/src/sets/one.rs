@@ -7104,7 +7104,7 @@ pub fn argentum_masticore() -> CardDefinition {
 }
 
 /// Unctus's Retrofitter — {2}{U} 2/3, toxic 1. ETB: an artifact you control
-/// becomes a 4/4 artifact creature (approximated as a permanent animation).
+/// becomes a 4/4 artifact creature for as long as the Retrofitter remains.
 pub fn unctuss_retrofitter() -> CardDefinition {
     CardDefinition {
         name: "Unctus's Retrofitter",
@@ -7125,7 +7125,7 @@ pub fn unctuss_retrofitter() -> CardDefinition {
             toughness: Value::Const(4),
             creature_types: vec![],
             keywords: vec![],
-            duration: Duration::Permanent,
+            duration: Duration::WhileSourceOnBattlefield,
         }) })],
         ..Default::default()
     }
