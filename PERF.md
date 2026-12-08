@@ -3181,6 +3181,26 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-08 (Commander run, `modern_decks` fifty-second) — guardrail; rotted audit gates, if-you-do
+
+Engine: one early return in `ReturnLinkedExilesToBattlefieldAttached` (Flickerform). ~9 catalog cards (Kangee, Flame-Kin
+War Scout, four land-type cards, UNF Clown Robot); no net-frozen card changed. `release`, 4-core Xeon, at f1b629b09+:
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical, 0 stalls, determinism ok; 217,038 dec/s (one run, inside the
+                 fiftieth's 208-227k spread; not A/B'd — one engine early return off the bench path)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31099 x 2,000, 31100 x 1,000 (CRAB_POD_CONCEDE=20) — 21,000 games, 0 panics,
+                 0 stalls, 11 undecided (9 draws, 2 board caps, both real token exponentials). Turns/game 18.9 / 28.7 /
+                 39.1 / 49.4 / 59.6 / 69.9 / 80.7 at 2..8 seats (31099). Slowest block: 8 seats x 2,000, 192 s.
+                 Debug-assertions every-deck sweep (overflow, pod_sweep.py 31101, 4 + 6 seats): 2,657 games, 0 panics,
+                 1 board cap. Next seed 31102
+suite            full workspace at 73101734a (strict, less the precon pod sample): 30,404 / 0 / 14
+clippy           --workspace --exclude crabomination_client --all-targets -j 3 at 73101734a: 0 (74 min);
+                 release-fast check clean
+```
+
 ### 2026-12-08 (Commander run, `modern_decks` fifty-first) — guardrail; combat batch, may-cost census
 
 Engine: `combat.rs` seeds / grows `WithTriggerBatch` ids (two match arms); `CardInstance::tapped_at_turn_start` (a
