@@ -742,6 +742,33 @@ fn cr_118_3_an_unpayable_may_cost_gives_no_payoff() {
     assert_eq!(g.players[0].graveyard.len(), 1);
 }
 
+/// CR 118.3 — the same for "you may exile a card from your hand" and "put a
+/// card from your hand on the bottom": an empty hand pays neither, so the
+/// draw never comes (Forsaken City, The Wrath of Khan, Manhole Missile).
+#[test]
+fn cr_118_3_a_may_cost_from_an_empty_hand_gives_no_payoff() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, Selector, Value};
+    let costs = [
+        Effect::ExileChosenFromHand { from: Selector::You, count: Value::ONE, filter: R::Any, link_to_source: false, face_down: false },
+        Effect::PutCardsFromHandOnBottom { who: Selector::You, count: Value::ONE },
+    ];
+    for cost in costs {
+        let may = Effect::MayDo {
+            description: "Pay from hand to draw?".into(),
+            body: Box::new(Effect::Seq(vec![cost, Effect::Draw { who: Selector::You, amount: Value::ONE }])),
+        };
+        let mut g = main_phase();
+        g.add_card_to_library(0, catalog::forest());
+        g.players[0].hand.clear();
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+        let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+        g.resolve_effect(&may, &ctx).expect("resolves");
+        assert_eq!(g.players[0].hand.len(), 0, "nothing paid, nothing drawn");
+    }
+}
+
 /// CR 118.3 — the same for "you may remove a counter from this. If you do":
 /// with no counter on the source nothing is drawn; with one it is.
 #[test]
