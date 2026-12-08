@@ -689,12 +689,13 @@ block). Fixed:
 | Lure of Prey | any spell | a creature spell |
 | Mazzy, Truesword Paladin | any attack | attacking an opponent |
 | Master of Arms | the creature it blocks | a creature blocking it |
+| Liliana's Scrounger | first Liliana in zone order | you choose |
 
 OPEN (filed, not built): Jabari's Influence (no "cast only after combat"; "attacked you" scope); Magnetic Web ("block
 that creature" — needs a must-block-this-attacker grant); Marath (X/X token built as 0/0 + counters); Kukemssa Serpent /
 Floodchaser ("becomes an Island" adds the type); Krasis Incubation (return-to-hand in the effect, not the cost); Magus
 of the Bridge (controller, not graveyard owner — Bridge from Below's shape); Iname as One ("if you do" after exiling
-from the graveyard); Liliana's Scrounger (first Liliana); Lightning Diadem (ETB damage reads target slot 1 — verify);
+from the graveyard); Lightning Diadem (ETB damage reads target slot 1 — verify);
 Heliod's Punishment (task counters, documented). Frozen: Ichorid (no printed end-step sacrifice; engine-picked fodder),
 Mausoleum Turnkey (opponent's choice), Mind Roots (up to one, chosen).
 
