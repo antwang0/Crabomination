@@ -2183,17 +2183,21 @@ impl MctsBot {
                 m.moves.retain(is_declaration);
             }
         }
-        if self.cfg.weights.hold_removal && m.moves.iter().any(|a| !super::bot::wasted_removal(state, seat, a)) {
-            m.moves.retain(|a| !super::bot::wasted_removal(state, seat, a));
-        }
-        // `RF_POLARITY` on the menu too: the fan-out aims every move at
-        // every legal target, and the scored bot's final guard never sees a
-        // menu pick (Tomik, Orzhov Lawmage gave the opponent's creature
-        // flying in an FRA client game, 2026-12-07).
-        if self.cfg.weights.rating_fixes & super::bot::RF_POLARITY != 0
-            && m.moves.iter().any(|a| !super::bot::rf_polarity_misaimed(state, seat, a))
-        {
-            m.moves.retain(|a| !super::bot::rf_polarity_misaimed(state, seat, a));
+        // The scored bot's final guards on the menu too: the fan-out aims
+        // every move at every target, X and mode, and a menu pick never
+        // passes ScoredBot's final step (Tomik, Orzhov Lawmage gave the
+        // opponent's creature flying in an FRA client game, 2026-12-07).
+        // Rewrites can collide (a stray target dropped), so dedup.
+        let settled: Vec<Option<GameAction>> =
+            m.moves.iter().map(|a| super::bot::settle_action(state, seat, a, &self.cfg.weights)).collect();
+        if settled.iter().any(Option::is_some) {
+            let mut kept: Vec<GameAction> = Vec::with_capacity(settled.len());
+            for a in settled.into_iter().flatten() {
+                if !kept.contains(&a) {
+                    kept.push(a);
+                }
+            }
+            m.moves = kept;
         }
         let window = match m.kind {
             Kind::Attack | Kind::Block => MENU_COMBAT,
@@ -2777,7 +2781,14 @@ impl Bot for MctsBot {
 }
 
 impl MctsBot {
+    /// [`Self::searched_action`] through the scored bot's final guards: the
+    /// plain search's arms and the sink returns never passed them.
     fn next_action_untimed(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+        let a = self.searched_action(state, seat)?;
+        Some(super::bot::settle_action(state, seat, &a, &self.cfg.weights).unwrap_or(GameAction::PassPriority))
+    }
+
+    fn searched_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
         if self.cfg.menu_windows != 0
             && let Some(a) = self.menu_window(state, seat)
         {
