@@ -196,6 +196,14 @@ fn filter_can_match_land(f: &SelectionRequirement) -> bool {
 }
 
 impl GameState {
+    /// `R::StartedTurnUntapped` — on the battlefield since before this turn
+    /// and untapped as it began (`CardInstance::tapped_at_turn_start`).
+    fn started_turn_untapped(&self, card: &crate::card::CardInstance) -> bool {
+        !card.tapped_at_turn_start
+            && card.entered_turn != Some(self.turn_number)
+            && self.battlefield_find(card.id).is_some()
+    }
+
     /// `R::IsPreparedSpell` — `card`'s definition is a permanent's own
     /// prepare spell (the `Arc` `cast_prepare_spell` shares into the copy).
     /// CR 205.4a — `card` is basic: printed so, or a land Rootpath Purifier
@@ -5810,6 +5818,7 @@ impl GameState {
             R::Unattached => Some(card.attached_to.is_none() && card.attached_to_player.is_none()),
             R::AttachedToYou => Some(card.attached_to_player == Some(controller)),
             R::EnteredThisTurn => Some(card.entered_turn == Some(self.turn_number)),
+            R::StartedTurnUntapped => Some(self.started_turn_untapped(card)),
             R::PaidGrantedOffspring => Some(card.paid_granted_offspring()),
             // CR 603.10 — an attacker that just left reads as attacking.
             R::IsAttacking => Some(self.is_or_was_attacking(cid)),
@@ -6957,6 +6966,7 @@ impl GameState {
                     }
                     // CR 603.4 — entered this turn (stamped on every ETB).
                     R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+                    R::StartedTurnUntapped => self.started_turn_untapped(card),
                     R::PaidGrantedOffspring => card.paid_granted_offspring(),
                     R::EnteredFromGraveyardThisTurn => {
                         self.entered_from_graveyard_this_turn.contains(cid)
@@ -8148,6 +8158,7 @@ impl GameState {
             // CR 603.4 — entered this turn (hidden-zone cards are never
             // stamped, so this is false off the battlefield).
             R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+            R::StartedTurnUntapped => self.started_turn_untapped(card),
             R::PaidGrantedOffspring => card.paid_granted_offspring(),
             R::EnteredFromGraveyardThisTurn => {
                 self.entered_from_graveyard_this_turn.contains(&card.id)
