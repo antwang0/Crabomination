@@ -295,7 +295,7 @@ pub fn helga_skittish_seer() -> CardDefinition {
 
 
 
-/// Wick's entry payoff: the first Snail, then counters on it.
+/// Wick's entry payoff: a counter on a Snail you choose, else a Snail token.
 fn wick_snail() -> Effect {
     let snails = || {
         Selector::EachPermanent(
@@ -304,11 +304,12 @@ fn wick_snail() -> Effect {
     };
     Effect::If {
         cond: Predicate::SelectorExists(snails()),
-        then: Box::new(Effect::AddCounter {
-            what: Selector::one_of(snails()),
-            kind: CounterType::PlusOnePlusOne,
-            amount: Value::ONE,
-        }),
+        // "Put a +1/+1 counter on a Snail you control" — your pick.
+        then: Box::new(crate::effect::shortcut::choose_one_then(
+            snails(),
+            PlayerRef::You,
+            Effect::AddCounter { what: crate::effect::shortcut::chosen_one(), kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+        )),
         else_: Box::new(Effect::CreateToken {
             who: PlayerRef::You,
             count: Value::ONE,

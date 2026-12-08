@@ -1673,7 +1673,7 @@ pub fn needle_specter() -> CardDefinition {
 }
 
 /// Shimian Specter — {2}{B}{B} 2/2 flying Specter. Its combat damage to a
-/// player reveals their hand; you pick a nonland card (the priciest, headless)
+/// player reveals their hand; you choose a nonland card
 /// and every card of that name leaves their graveyard, hand, and library.
 pub fn shimian_specter() -> CardDefinition {
     CardDefinition {
@@ -1688,16 +1688,11 @@ pub fn shimian_specter() -> CardDefinition {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::RevealHand { who: PlayerRef::TriggerEventPlayer },
-                Effect::ExileSameNameAsTarget {
-                    what: Selector::TakeGreatestManaValue {
-                        inner: Box::new(Selector::CardsInZone {
-                            who: PlayerRef::TriggerEventPlayer,
-                            zone: crate::card::Zone::Hand,
-                            filter: R::Nonland,
-                        }),
-                        count: Box::new(Value::ONE),
-                    },
-                },
+                crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone { who: PlayerRef::TriggerEventPlayer, zone: crate::card::Zone::Hand, filter: R::Nonland },
+                    PlayerRef::You,
+                    Effect::ExileSameNameAsTarget { what: crate::effect::shortcut::chosen_one() },
+                ),
             ]),
         }],
         ..Default::default()

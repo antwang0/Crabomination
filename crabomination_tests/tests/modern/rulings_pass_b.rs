@@ -2772,3 +2772,70 @@ fn a_keep_one_on_top_dig_with_up_to_may_keep_none() {
         assert_eq!(g.players[0].library.first().map(|c| c.id), Some(lib[3]));
     }
 }
+
+/// "You choose a card" (the forty-ninth's class): Humiliate's "put a +1/+1
+/// counter on a creature you control" goes on the creature the caster picks,
+/// not the first in zone order.
+#[test]
+fn humiliate_counters_the_creature_you_choose() {
+    let mut g = pod(2);
+    let first = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let second = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![second])]));
+    let Effect::Seq(steps) = catalog::humiliate().effect else { panic!("a Seq") };
+    run_as(&mut g, first, 0, &steps[1]);
+    let plus = |g: &GameState, id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    assert_eq!((plus(&g, first), plus(&g, second)), (0, 1));
+}
+
+/// Torrent Sculptor: "exile an instant or sorcery card from your graveyard.
+/// Put … counters equal to half that card's mana value" — the counters read
+/// the card you chose.
+#[test]
+fn torrent_sculptor_counts_the_card_you_choose() {
+    let mut g = pod(2);
+    g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    let big = g.add_card_to_graveyard(0, catalog::wrath_of_god());
+    let ts = g.add_card_to_battlefield(0, catalog::torrent_sculptor());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![big])]));
+    let etb = catalog::torrent_sculptor().triggered_abilities[0].effect.clone();
+    run_as(&mut g, ts, 0, &etb);
+    assert!(g.exile.iter().any(|c| c.id == big), "the pick is exiled");
+    assert_eq!(g.battlefield_find(ts).unwrap().counter_count(CounterType::PlusOnePlusOne), 2, "ceil(4 / 2)");
+}
+
+/// Aegis Sculptor: "you may exile two cards from your graveyard. If you do,
+/// put a +1/+1 counter" — with one card there is no "you do" (it grew anyway).
+#[test]
+fn aegis_sculptor_needs_two_cards_to_grow() {
+    let mut g = pod(2);
+    let one = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    let a = g.add_card_to_battlefield(0, catalog::aegis_sculptor());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let up = catalog::aegis_sculptor().triggered_abilities[0].effect.clone();
+    run_as(&mut g, a, 0, &up);
+    assert_eq!(g.battlefield_find(a).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == one), "nothing exiled");
+    let keep = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    let other = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![one, other])]));
+    run_as(&mut g, a, 0, &up);
+    assert_eq!(g.battlefield_find(a).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == keep), "the unpicked card stays");
+}
+
+/// Shimian Specter: "You choose a nonland card from it" — every copy of the
+/// chosen name leaves (the engine took the priciest).
+#[test]
+fn shimian_specter_exiles_the_name_you_choose() {
+    let mut g = pod(2);
+    let cheap = g.add_card_to_hand(1, catalog::lightning_bolt());
+    let pricey = g.add_card_to_hand(1, catalog::wrath_of_god());
+    let twin = g.add_card_to_library(1, catalog::lightning_bolt());
+    let s = ready(&mut g, 0, catalog::shimian_specter());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![cheap])]));
+    swing(&mut g, 0, &[(s, 1)]);
+    let gone = |g: &GameState, id| g.exile.iter().any(|c| c.id == id);
+    assert!(gone(&g, cheap) && gone(&g, twin), "every Lightning Bolt exiled");
+    assert!(!gone(&g, pricey), "the unchosen name stays");
+}

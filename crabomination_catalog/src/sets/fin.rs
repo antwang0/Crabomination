@@ -3471,12 +3471,18 @@ pub fn light_of_judgment() -> CardDefinition {
                 to: target_filtered(SelectionRequirement::Creature),
                 amount: Value::Const(6),
             },
-            Effect::Destroy {
-                what: Selector::Take {
+            // "Destroy up to one Equipment attached to that creature" — your
+            // pick (Auras excluded).
+            crate::effect::shortcut::choose_some_then(
+                Selector::MatchingAmong {
                     inner: Box::new(Selector::AttachedToMe(Box::new(Selector::Target(0)))),
-                    count: Box::new(Value::ONE),
+                    filter: SelectionRequirement::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
                 },
-            },
+                PlayerRef::You,
+                Value::ONE,
+                true,
+                Effect::Destroy { what: crate::effect::shortcut::chosen_one() },
+            ),
         ]),
         ..Default::default()
     }

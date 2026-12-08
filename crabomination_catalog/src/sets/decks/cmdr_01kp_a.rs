@@ -1728,19 +1728,20 @@ pub fn the_three_seasons() -> CardDefinition {
                 3,
                 Effect::ForEach {
                     selector: Selector::Player(PlayerRef::EachPlayer),
-                    body: Box::new(Effect::Move {
-                        what: Selector::take_priciest(
-                            Selector::EachMatching {
-                                zone: crate::effect::ZoneRef::Graveyard(PlayerRef::Triggerer),
-                                filter: R::Any,
+                    // "Choose three cards in each graveyard" — your picks.
+                    body: Box::new(crate::effect::shortcut::choose_some_then(
+                        Selector::EachMatching { zone: crate::effect::ZoneRef::Graveyard(PlayerRef::Triggerer), filter: R::Any },
+                        PlayerRef::You,
+                        Value::Const(3),
+                        false,
+                        Effect::Move {
+                            what: crate::effect::shortcut::chosen_one(),
+                            to: ZoneDest::Library {
+                                who: PlayerRef::OwnerOfMoved,
+                                pos: crate::effect::LibraryPosition::Shuffled,
                             },
-                            Value::Const(3),
-                        ),
-                        to: ZoneDest::Library {
-                            who: PlayerRef::OwnerOfMoved,
-                            pos: crate::effect::LibraryPosition::Shuffled,
                         },
-                    }),
+                    )),
                 },
             ),
         ],

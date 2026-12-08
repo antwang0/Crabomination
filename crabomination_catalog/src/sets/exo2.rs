@@ -901,14 +901,11 @@ pub fn oath_of_ghouls() -> CardDefinition {
         PlayerTally::CreatureCardsInGraveyard,
         Effect::MayDo {
             description: "Return a creature card from your graveyard to your hand?".to_string(),
-            body: Box::new(Effect::Move {
-                what: Selector::one_of(Selector::CardsInZone {
-                    who: PlayerRef::You,
-                    zone: crate::card::Zone::Graveyard,
-                    filter: R::Creature,
-                }),
-                to: ZoneDest::Hand(PlayerRef::You),
-            }),
+            body: Box::new(crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Creature },
+                PlayerRef::You,
+                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::You) },
+            )),
         },
     )
 }

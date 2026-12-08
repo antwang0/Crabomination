@@ -224,14 +224,19 @@ pub fn muse_vessel() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[generic(1)]),
-                effect: Effect::GrantMayPlay {
-                    what: Selector::one_of(Selector::CardExiledWithSource),
-                    duration: MayPlayDuration::EndOfThisTurn,
-                    to_owner: false,
-                    exile_after: false,
-                    pay_own_cost: true,
-                    any_color: false,
-                },
+                // "Choose a card exiled with this artifact."
+                effect: crate::effect::shortcut::choose_one_then(
+                    Selector::CardExiledWithSource,
+                    PlayerRef::You,
+                    Effect::GrantMayPlay {
+                        what: crate::effect::shortcut::chosen_one(),
+                        duration: MayPlayDuration::EndOfThisTurn,
+                        to_owner: false,
+                        exile_after: false,
+                        pay_own_cost: true,
+                        any_color: false,
+                    },
+                ),
                 ..Default::default()
             },
         ],

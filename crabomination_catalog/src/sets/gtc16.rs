@@ -212,10 +212,12 @@ pub fn bane_alley_broker() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 mana_cost: cost(&[u(), b()]),
-                effect: Effect::Move {
-                    what: Selector::one_of(Selector::CardExiledWithSource),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
+                // "Return a card exiled with this creature" — your pick.
+                effect: crate::effect::shortcut::choose_one_then(
+                    Selector::CardExiledWithSource,
+                    PlayerRef::You,
+                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+                ),
                 ..Default::default()
             },
         ],

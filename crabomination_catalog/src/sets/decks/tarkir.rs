@@ -2963,25 +2963,31 @@ pub fn aegis_sculptor() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::MayDo {
-                description: "Exile two cards from your graveyard to grow Aegis Sculptor?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::Take {
-                            inner: Box::new(Selector::EachMatching {
-                                zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
-                                filter: SelectionRequirement::Any,
-                            }),
-                            count: Box::new(Value::Const(2)),
+            // "You may exile two cards … If you do" — two of your choice; with
+            // fewer than two there is nothing to do.
+            effect: Effect::If {
+                cond: Predicate::SelectorCountAtLeast {
+                    sel: Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: SelectionRequirement::Any },
+                    n: Value::Const(2),
+                },
+                then: Box::new(Effect::MayDo {
+                    description: "Exile two cards from your graveyard to grow Aegis Sculptor?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        crate::effect::shortcut::choose_some_then(
+                            Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: SelectionRequirement::Any },
+                            PlayerRef::You,
+                            Value::Const(2),
+                            false,
+                            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                        ),
+                        Effect::AddCounter {
+                            what: Selector::This,
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::Const(1),
                         },
-                        to: ZoneDest::Exile,
-                    },
-                    Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::Const(1),
-                    },
-                ])),
+                    ])),
+                }),
+                else_: Box::new(Effect::Noop),
             },
         }],
         ..Default::default()
@@ -3048,16 +3054,11 @@ pub fn kishla_trawlers() -> CardDefinition {
             // CR 603.12 — only an exiled creature card triggers the payoff,
             // which targets after the exile.
             body: Box::new(Effect::Seq(vec![
-                Effect::Move {
-                    what: Selector::Take {
-                        inner: Box::new(Selector::EachMatching {
-                            zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
-                            filter: SelectionRequirement::Creature,
-                        }),
-                        count: Box::new(Value::Const(1)),
-                    },
-                    to: ZoneDest::Exile,
-                },
+                crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: SelectionRequirement::Creature },
+                    PlayerRef::You,
+                    Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                ),
                 Effect::If {
                     cond: Predicate::SelectorExists(Selector::LastMoved),
                     then: Box::new(Effect::ReflexiveTrigger {

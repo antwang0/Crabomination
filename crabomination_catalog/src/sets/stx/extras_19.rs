@@ -170,17 +170,12 @@ pub fn torrent_sculptor() -> CardDefinition {
         toughness: 2,
         keywords: vec![Keyword::Ward(WardCost::generic(2))],
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::Move {
-                what: Selector::Take {
-                    inner: Box::new(Selector::CardsInZone {
-                        who: PlayerRef::You,
-                        zone: Zone::Graveyard,
-                        filter: is,
-                    }),
-                    count: Box::new(Value::Const(1)),
-                },
-                to: ZoneDest::Exile,
-            },
+            // "Exile an instant or sorcery card" — your pick.
+            crate::effect::shortcut::choose_one_then(
+                Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: is },
+                PlayerRef::You,
+                Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+            ),
             // ceil(mv/2) = floor((mv+1)/2).
             Effect::AddCounter {
                 what: Selector::This,

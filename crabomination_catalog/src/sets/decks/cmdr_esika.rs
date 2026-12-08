@@ -1023,19 +1023,17 @@ pub fn liliana_heretical_healer() -> CardDefinition {
 }
 
 /// Ludevic, Necrogenius // Olag, Ludevic's Hubris — transforms exiling X
-/// creature cards; Olag copies the priciest of them.
+/// creature cards; Olag copies the one you choose.
 pub fn ludevic_necrogenius() -> CardDefinition {
     // CR 712.11 / 707.9b — "as this transforms", it becomes a copy of a
     // creature card the cost exiled, then gets one +1/+1 counter per such card.
     let olag = CardDefinition {
         as_transforms_effect: Some(Effect::Seq(vec![
-            Effect::BecomeCopyOfExiledCard {
-                what: Selector::take_priciest(
-                    Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature },
-                    Value::ONE,
-                ),
-                base_pt: Some((4, 4)),
-            },
+            crate::effect::shortcut::choose_one_then(
+                Selector::MatchingAmong { inner: Box::new(Selector::CardExiledWithSource), filter: R::Creature },
+                PlayerRef::You,
+                Effect::BecomeCopyOfExiledCard { what: crate::effect::shortcut::chosen_one(), base_pt: Some((4, 4)) },
+            ),
             Effect::AmendCopiableValues {
                 what: Selector::This,
                 name: Some("Olag, Ludevic's Hubris"),

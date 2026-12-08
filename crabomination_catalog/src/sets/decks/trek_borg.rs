@@ -464,12 +464,12 @@ pub fn assimilation_assessor() -> CardDefinition {
                     to: ZoneDest::ExileWithSourceStamp,
                 },
             ])),
-            on_attack(Effect::Assimilate {
-                what: Selector::one_of(Selector::EachMatching {
-                    zone: crate::effect::ZoneRef::Exile,
-                    filter: R::Creature.and(R::ExiledWithSource),
-                }),
-            }),
+            // "Assimilate a creature card exiled with it" — your pick.
+            on_attack(crate::effect::shortcut::choose_one_then(
+                Selector::EachMatching { zone: crate::effect::ZoneRef::Exile, filter: R::Creature.and(R::ExiledWithSource) },
+                PlayerRef::You,
+                Effect::Assimilate { what: crate::effect::shortcut::chosen_one() },
+            )),
         ],
         ..borg("Assimilation Assessor", cost(&[generic(4), b()]), 5, 5)
     }
