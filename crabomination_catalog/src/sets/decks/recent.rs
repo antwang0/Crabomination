@@ -12107,7 +12107,7 @@ pub fn shadowbeast_sighting() -> CardDefinition {
 
 /// Sawblade Slinger — {3}{G} 4/3 Human Archer. ETB choose up to one — destroy
 /// target artifact an opponent controls; or it fights target Zombie an opponent
-/// controls. (A mode is still forced when either has a target.)
+/// controls; or neither (the `Noop` mode).
 pub fn sawblade_slinger() -> CardDefinition {
     CardDefinition {
         name: "Sawblade Slinger",
@@ -12136,6 +12136,8 @@ pub fn sawblade_slinger() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
             },
+            // "Choose up to one —": no mode at all.
+            Effect::Noop,
         ]))],
         ..Default::default()
     }
