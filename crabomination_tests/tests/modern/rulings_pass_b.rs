@@ -2683,3 +2683,20 @@ fn iname_as_one_returns_a_spirit_only_if_it_exiled_itself() {
         assert_eq!(g.battlefield_find(spirit).is_some(), iname_present, "{iname_present}");
     }
 }
+
+/// Wormfang Newt: "exile a land you control" — the controller picks (the
+/// engine took the first in zone order); the Crab's pick is an opponent's.
+#[test]
+fn wormfang_newt_exiles_the_land_you_pick() {
+    let mut g = pod(2);
+    let first = g.add_card_to_battlefield(0, catalog::forest());
+    let second = g.add_card_to_battlefield(0, catalog::island());
+    let newt = g.add_card_to_battlefield(0, catalog::wormfang_newt());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![second])]));
+    let etb = catalog::wormfang_newt().triggered_abilities[0].effect.clone();
+    run_as(&mut g, newt, 0, &etb);
+    assert!(g.battlefield_find(first).is_some());
+    assert!(g.battlefield_find(second).is_none(), "the picked land is exiled");
+    destroy(&mut g, newt);
+    assert!(g.battlefield_find(second).is_some(), "and returns when the Newt leaves");
+}
