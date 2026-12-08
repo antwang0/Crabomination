@@ -7,7 +7,7 @@
 use crabomination::card::CounterType;
 use crabomination::catalog;
 use crabomination::game::effects::EntityRef;
-use crabomination::game::types::{GameAction, Target};
+use crabomination::game::types::{Attack, AttackTarget, GameAction, Target};
 use crabomination::game::*;
 use crabomination::mana::Color;
 
@@ -196,4 +196,85 @@ fn pile_split_routes_each_ask_to_its_own_seat() {
         "the split is a card pick"
     );
     assert_eq!(pending.acting_player(), 0, "the pick belongs to the splitting seat");
+}
+
+// ── CR 601.2b — printed cast windows the census found ungated ───────────────
+// (oracle "Cast this spell only …" vs a definition with no cast gate: Reset,
+// Jabari's Influence, Glyph of Reincarnation, Blood Frenzy, Dazzling Beauty)
+
+fn cast_spell(g: &mut GameState, card_id: CardId, target: Option<Target>) -> Result<(), GameError> {
+    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None })
+        .map(|_| ())
+}
+
+/// CR 601.2b — Reset is cast only during an opponent's turn after their
+/// upkeep step; ungated, it untapped your lands in your own main phase.
+#[test]
+fn cr_601_2b_reset_only_on_an_opponents_turn_after_their_upkeep() {
+    let mut g = main_phase();
+    let reset = g.add_card_to_hand(0, catalog::reset());
+    g.players[0].mana_pool.add(Color::Blue, 6);
+    assert!(cast_spell(&mut g, reset, None).is_err(), "your own turn");
+    g.active_player_idx = 1;
+    g.step = TurnStep::Upkeep;
+    assert!(cast_spell(&mut g, reset, None).is_err(), "their upkeep");
+    g.step = TurnStep::Draw;
+    cast_spell(&mut g, reset, None).expect("their draw step");
+}
+
+/// CR 601.2b / 506.3c — Jabari's Influence: cast only after combat, and only
+/// at a creature that attacked *you* — at three seats, one that attacked
+/// someone else is no target.
+#[test]
+fn cr_601_2b_jabaris_influence_after_combat_at_a_creature_that_attacked_you() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareBlockers;
+    let mut attacked = |seat: usize, defender: u16| {
+        let id = g.add_card_to_battlefield(seat, catalog::grizzly_bears());
+        let c = g.battlefield_find_mut(id).unwrap();
+        c.attacked_this_turn = true;
+        c.attacked_players = 1 << defender;
+        id
+    };
+    let at_me = attacked(1, 0);
+    let at_seat_two = attacked(1, 2);
+    let spell = g.add_card_to_hand(0, catalog::jabaris_influence());
+    g.players[0].mana_pool.add(Color::White, 10);
+    assert!(cast_spell(&mut g, spell, Some(Target::Permanent(at_me))).is_err(), "during combat");
+    g.step = TurnStep::PostCombatMain;
+    assert!(cast_spell(&mut g, spell, Some(Target::Permanent(at_seat_two))).is_err(), "it attacked seat 2");
+    cast_spell(&mut g, spell, Some(Target::Permanent(at_me))).expect("after combat, it attacked you");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(at_me).unwrap().controller, 0);
+}
+
+/// CR 509.1c — Magnetic Web: magnetized creatures block *that* creature (the
+/// magnetized attacker), not merely "block if able".
+#[test]
+fn cr_509_1c_magnetic_web_blocks_the_magnetized_attacker() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.add_card_to_battlefield(0, catalog::magnetic_web());
+    let ready = |g: &mut GameState, seat: usize, magnet: bool| {
+        let id = g.add_card_to_battlefield(seat, catalog::grizzly_bears());
+        g.clear_sickness(id);
+        if magnet {
+            g.battlefield_find_mut(id).unwrap().add_counters(CounterType::Magnet, 1);
+        }
+        id
+    };
+    let plain = ready(&mut g, 0, false);
+    let magnet = ready(&mut g, 0, true);
+    let blocker = ready(&mut g, 1, true);
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: plain, target: AttackTarget::Player(1) },
+        Attack { attacker: magnet, target: AttackTarget::Player(1) },
+    ]))
+    .expect("attack");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(blocker).unwrap().must_block, Some(magnet));
 }

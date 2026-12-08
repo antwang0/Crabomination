@@ -475,27 +475,30 @@ pub fn political_trickery() -> CardDefinition {
 /// Jabari's Influence — {3}{W}{W}: take a creature that came at you, and dull
 /// its edge.
 pub fn jabaris_influence() -> CardDefinition {
-    instant(
-        "Jabari's Influence",
-        cost(&[generic(3), w(), w()]),
-        Effect::Seq(vec![
-            Effect::GainControl {
-                what: target_filtered(
-                    R::Creature
-                        .and(R::Not(Box::new(R::Artifact)))
-                        .and(R::Not(Box::new(R::HasColor(Color::Black))))
-                        .and(R::AttackedThisTurn),
-                ),
-                to: None,
-                duration: Duration::Permanent,
-            },
-            Effect::AddCounter {
-                what: Selector::Target(0),
-                kind: CounterType::MinusOneMinusZero,
-                amount: Value::ONE,
-            },
-        ]),
-    )
+    CardDefinition {
+        cast_condition: Some(crate::effect::shortcut::cast_after_combat()),
+        ..instant(
+            "Jabari's Influence",
+            cost(&[generic(3), w(), w()]),
+            Effect::Seq(vec![
+                Effect::GainControl {
+                    what: target_filtered(
+                        R::Creature
+                            .and(R::Not(Box::new(R::Artifact)))
+                            .and(R::Not(Box::new(R::HasColor(Color::Black))))
+                            .and(R::AttackedYouThisTurn),
+                    ),
+                    to: None,
+                    duration: Duration::Permanent,
+                },
+                Effect::AddCounter {
+                    what: Selector::Target(0),
+                    kind: CounterType::MinusOneMinusZero,
+                    amount: Value::ONE,
+                },
+            ]),
+        )
+    }
 }
 
 /// Yare — {2}{W}: a defender that swells and swallows the whole attack.

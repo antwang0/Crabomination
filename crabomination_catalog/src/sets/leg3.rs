@@ -810,16 +810,23 @@ pub fn teleport() -> CardDefinition {
     }
 }
 
-/// Reset — {U}{U}. Untap your lands on their turn.
+/// Reset — {U}{U}. Untap your lands on their turn; cast only during an
+/// opponent's turn after their upkeep step.
 pub fn reset() -> CardDefinition {
-    instant(
-        "Reset",
-        cost(&[u(), u()]),
-        Effect::Untap {
-            what: Selector::EachPermanent(R::Land.and(R::ControlledByYou)),
-            up_to: None,
-        },
-    )
+    CardDefinition {
+        cast_condition: Some(Predicate::All(vec![
+            Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You))),
+            Predicate::Not(Box::new(crate::effect::shortcut::cast_in_steps(&[TurnStep::Untap, TurnStep::Upkeep]))),
+        ])),
+        ..instant(
+            "Reset",
+            cost(&[u(), u()]),
+            Effect::Untap {
+                what: Selector::EachPermanent(R::Land.and(R::ControlledByYou)),
+                up_to: None,
+            },
+        )
+    }
 }
 
 /// Rust — {G}. Counter an artifact's activated ability.
