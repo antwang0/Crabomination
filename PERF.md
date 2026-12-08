@@ -21740,6 +21740,16 @@ is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
 
+### 2026-12-08 (`modern_decks` fifty-first) — a 925-token attack into Solitary Confinement, 75 turns running (Commander only)
+
+`--commander --pod-decks 878,1246,6069,4567,127,5526 --seats 6 --seed 31095 --first 222 --games 1`, `release`
+(`874edb883`): **365 s** for 291,524 actions (decided, turn 201: Abdel wins when Krenko decks). From turn 49 every
+Krenko turn is the same 3,725 actions: ~925 Goblin tokens attack the last opponent, whose Solitary Confinement
+prevents all of it; each attacker's Shared Animosity and Raid Bombardment triggers take a pass from both seats
+(1,850 triggers, stack peak 1,850). ~1.25 ms an action on a ~950-permanent board. Not a loop (Confinement's discard
+and Krenko's library both run down). Leads: an attack the defender prevents in full is a no-op the attack picker
+could skip; or batch "no one responds" passes over a trigger-only stack.
+
 ### 2026-12-06 (`modern_decks` forty-seventh) — a 3-seat game at 32 ms an action: a deep requirement chain in layers (Commander only)
 
 `--commander --pod-decks 6249,613,2678 --seed 31080 --first 100 --games 1 --threads 1`, `release` (`27eb0308e`):
