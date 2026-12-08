@@ -43,13 +43,9 @@ VERBS = {
 # approximation's own doc comment that already names it.
 REVIEWED = {
     ("Candles' Glow", "gain"): "life equal to the 3 damage prevented",
-    ("Intervention Pact", "gain"): "life equal to the damage prevented (the shield's cap)",
     ("Reverse Damage", "gain"): "life equal to the damage prevented (an uncapped shield)",
-    ("Enter the God-Eternals", "gain"): "life equal to the 4 damage dealt",
     ("Devouring Greed", "gain"): "'loses 2 life plus 2 for each Spirit … you gain that much'",
     ("Forget", "draw"): "'draws as many cards as they discarded' — two",
-    ("Joshua, Phoenix's Dominant", "draw"): "'discard up to two, then draw that many'",
-    ("Indentured Djinn", "draw"): "'may draw up to three cards' — the upper bound",
     ("Tibalt's Trickery", "mill"): "'choose 1, 2, or 3 at random' — the three outcomes",
     ("Wing Storm", "damage"): "'twice the number of' — the multiplier",
     ("Crabomination", "mill"): "documented approximation of the exile-three ETB (its doc)",
