@@ -1587,7 +1587,8 @@ pub fn vhati_il_dal() -> CardDefinition {
                 },
                 Effect::SetBasePT {
                     what: target_filtered(R::Creature),
-                    power: Value::PowerOf(Box::new(Selector::Target(0))),
+                    // Base toughness 1 only: keep the base power, not the pumped one.
+                    power: Value::BasePowerOf(Box::new(Selector::Target(0))),
                     toughness: Value::ONE,
                     duration: Duration::EndOfTurn,
                 },

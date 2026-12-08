@@ -260,8 +260,9 @@ pub fn thief_of_existence() -> CardDefinition {
                             EventKind::PermanentLeavesBattlefield,
                             EventScope::SelfSource,
                         ),
+                        // "Target opponent draws a card."
                         effect: Effect::Draw {
-                            who: Selector::Player(PlayerRef::You),
+                            who: target_filtered(R::OpponentPlayer),
                             amount: Value::Const(1),
                         },
                     }),

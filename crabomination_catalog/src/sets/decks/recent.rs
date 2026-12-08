@@ -10508,12 +10508,11 @@ pub fn lifecraft_cavalry() -> CardDefinition {
 pub fn workshop_warchief() -> CardDefinition {
     use crate::card::TokenDefinition;
     let rhino = TokenDefinition {
-        name: "Rhino".into(),
+        name: "Rhino Warrior".into(),
         power: 4,
         toughness: 4,
         card_types: vec![CardType::Creature],
         colors: vec![crate::mana::Color::Green],
-        keywords: vec![Keyword::Trample],
         subtypes: Subtypes {
             creature_types: vec![CreatureType::Rhino, CreatureType::Warrior],
             ..Default::default()

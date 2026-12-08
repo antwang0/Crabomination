@@ -663,8 +663,10 @@ pub fn urborg_panther() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[b()]),
             sac_cost: true,
+            // "Target creature blocking it" — read off the turn's block log,
+            // since the Panther is sacrificed as the cost.
             effect: Effect::Destroy {
-                what: target_filtered(R::Creature.and(R::IsBlocking)),
+                what: target_filtered(R::Creature.and(R::IsBlocking).and(R::BlockedSourceThisTurn)),
             },
             ..Default::default()
         }],

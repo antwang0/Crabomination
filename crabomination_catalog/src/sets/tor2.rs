@@ -766,6 +766,8 @@ pub fn zombie_trailblazer() -> CardDefinition {
         activated_abilities: vec![
             ActivatedAbility {
                 tap_other_filter: tap_a_zombie(),
+                // "Tap an untapped Zombie you control" — itself included.
+                tap_other_may_be_source: true,
                 effect: Effect::BecomeBasicLand {
                     what: target_filtered(R::Land),
                     land_type: LandType::Swamp,
@@ -775,6 +777,8 @@ pub fn zombie_trailblazer() -> CardDefinition {
             },
             ActivatedAbility {
                 tap_other_filter: tap_a_zombie(),
+                // "Tap an untapped Zombie you control" — itself included.
+                tap_other_may_be_source: true,
                 effect: Effect::GrantKeyword {
                     what: target_filtered(R::Creature),
                     keyword: Keyword::Landwalk(LandType::Swamp),
