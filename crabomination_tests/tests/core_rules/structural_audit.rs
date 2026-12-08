@@ -2530,3 +2530,36 @@ fn no_card_carries_the_unread_regenerate_keyword() {
     bad.dedup();
     assert!(bad.is_empty(), "Keyword::Regenerate is never read: {bad:?}");
 }
+
+/// CR 603.3d / 608.2b — `ResolutionScratch::trigger_subject` is stamped only
+/// from a trigger's primary target filter (`stamp_trigger_subject`), so a
+/// trigger-subject atom anywhere else in the body reads a stale or empty
+/// subject. Every trigger that names one must name it in that filter.
+#[test]
+fn trigger_subject_atoms_sit_in_the_stamped_target_filter() {
+    const ATOMS: &[&str] = &[
+        "\"OtherThanTriggerSubject\"",
+        "\"ToughnessLessThanTriggerSubject\"",
+        "\"ManaValueEqualsTriggerSubject\"",
+        "\"SameNameAsTriggerSubject\"",
+    ];
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut bad = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        for t in &def.triggered_abilities {
+            let body = serde_json::to_string(&t.effect).expect("Effect serializes");
+            if !ATOMS.iter().any(|a| body.contains(a)) {
+                continue;
+            }
+            if !t.effect.primary_target_filter().is_some_and(|f| f.mentions_trigger_subject()) {
+                bad.push(def.name);
+            }
+        }
+    }
+    bad.sort_unstable();
+    assert!(bad.is_empty(), "a trigger-subject atom outside the stamped target filter: {bad:?}");
+}
