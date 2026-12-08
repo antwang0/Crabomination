@@ -343,14 +343,9 @@ pub fn spiritualize() -> CardDefinition {
     instant(
         "Spiritualize",
         cost(&[generic(2), w()]),
-        Effect::Seq(vec![
-            Effect::GrantKeyword {
-                what: target_filtered(R::Creature),
-                keyword: Keyword::Lifelink,
-                duration: Duration::EndOfTurn,
-            },
-            draw(1),
-        ]),
+        // "You gain that much life" — the caster, not the creature's controller
+        // (lifelink would pay an opponent's creature's controller).
+        Effect::Seq(vec![Effect::GainLifeWhenTargetDealsDamageThisTurn { slot: 0 }, draw(1)]),
     )
 }
 

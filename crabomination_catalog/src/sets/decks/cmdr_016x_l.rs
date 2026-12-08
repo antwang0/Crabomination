@@ -5,7 +5,6 @@ use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,
     Keyword, SelectionRequirement as R, TriggeredAbility,
 };
-use crate::effect::shortcut::etb;
 use crate::effect::{Duration, Effect, PlayerRef, Predicate, Selector, Value, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, ManaCost, cost, generic, r};
@@ -172,12 +171,13 @@ pub fn nemesis_phoenix() -> CardDefinition {
 /// to return it from your graveyard to the battlefield tapped.
 pub fn sunstreak_phoenix() -> CardDefinition {
     CardDefinition {
+        // CR 614.12 — "it becomes day as this creature enters": a replacement.
+        as_enters_effect: Some(Effect::If {
+            cond: Predicate::Not(Box::new(Predicate::Any(vec![Predicate::IsDay, Predicate::IsNight]))),
+            then: Box::new(Effect::BecomeDay),
+            else_: Box::new(Effect::Noop),
+        }),
         triggered_abilities: vec![
-            etb(Effect::If {
-                cond: Predicate::Not(Box::new(Predicate::Any(vec![Predicate::IsDay, Predicate::IsNight]))),
-                then: Box::new(Effect::BecomeDay),
-                else_: Box::new(Effect::Noop),
-            }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::DayNightChanged, EventScope::FromYourGraveyardAnyPlayer),
                 effect: may_pay(

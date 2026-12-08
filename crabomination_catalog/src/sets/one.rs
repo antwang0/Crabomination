@@ -5245,10 +5245,9 @@ pub fn the_filigree_sylex() -> CardDefinition {
             ActivatedAbility {
                 tap_cost: true,
                 sac_cost: true,
+                // "The number of oil counters" — not every kind.
                 effect: Effect::DestroyEachNonlandWithManaValue {
-                    value: Value::TotalCountersOn {
-                        what: Box::new(Selector::This),
-                    },
+                    value: Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Oil },
                 },
                 ..Default::default()
             },

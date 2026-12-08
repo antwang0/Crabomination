@@ -698,11 +698,11 @@ pub fn seers_vision() -> CardDefinition {
             sac_cost: true,
             sorcery_speed: true,
             effect: Effect::Seq(vec![
-                Effect::LookAtHand { who: Selector::Player(PlayerRef::Target(0)) },
-                Effect::Discard {
-                    who: Selector::Player(PlayerRef::Target(0)),
-                    amount: Value::ONE,
-                    random: false,
+                // "Choose a card from it": the activator picks.
+                Effect::DiscardChosen {
+                    from: Selector::Player(PlayerRef::Target(0)),
+                    count: Value::ONE,
+                    filter: R::Any,
                 },
             ]),
             ..Default::default()

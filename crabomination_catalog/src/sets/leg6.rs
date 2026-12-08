@@ -160,7 +160,8 @@ pub fn sentinel() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             effect: Effect::SetBasePT {
                 what: Selector::This,
-                power: Value::PowerOf(Box::new(Selector::This)),
+                // Only toughness changes: keep the base power, not the pumped one.
+                power: Value::BasePowerOf(Box::new(Selector::This)),
                 toughness: Value::Sum(vec![
                     Value::Const(1),
                     Value::PowerOf(Box::new(Selector::TargetFiltered {

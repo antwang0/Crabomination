@@ -206,9 +206,13 @@ pub fn sokka_and_suki() -> CardDefinition {
                         filter: R::HasCreatureType(CreatureType::Ally),
                     },
                 ),
-                effect: Effect::Attach {
-                    what: target_filtered(equipment().and(R::ControlledByYou)),
-                    to: Selector::TriggerSource,
+                // "Up to one target Equipment".
+                effect: Effect::OptionalTargets {
+                    min: 0,
+                    body: Box::new(Effect::Attach {
+                        what: target_filtered(equipment().and(R::ControlledByYou)),
+                        to: Selector::TriggerSource,
+                    }),
                 },
             },
             TriggeredAbility {

@@ -2286,3 +2286,166 @@ fn ravenous_rotbelly_can_sacrifice_itself() {
     assert!(g.battlefield_find(rot).is_none(), "the Rotbelly went");
     assert!(g.battlefield_find(victim).is_none(), "so the opponent sacrifices one");
 }
+
+// ── Seat ranks 21851-22650 (the `modern_decks` forty-ninth run, second band) ──
+
+/// Sky Swallower: "gains control of all other permanents you control" — lands
+/// too.
+#[test]
+fn sky_swallower_hands_over_lands_too() {
+    let mut g = pod(2);
+    let land = g.add_card_to_battlefield(0, catalog::forest());
+    let src = g.add_card_to_battlefield(0, catalog::sky_swallower());
+    let etb = catalog::sky_swallower().triggered_abilities[0].effect.clone();
+    run_targeted(&mut g, src, 0, &etb, vec![Target::Player(1)]);
+    assert_eq!(g.battlefield_find(land).unwrap().controller, 1);
+    assert_eq!(g.battlefield_find(src).unwrap().controller, 0, "not itself");
+}
+
+/// River Boa: "{G}: Regenerate this creature" — the printed keyword tag was
+/// never read; it is an activated ability now.
+#[test]
+fn river_boa_regenerates() {
+    let mut g = pod(2);
+    let boa = ready(&mut g, 0, catalog::river_boa());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    activate_x(&mut g, boa, 0, None).expect("{G}: regenerate");
+    drain_stack(&mut g);
+    destroy(&mut g, boa);
+    assert!(g.battlefield_find(boa).is_some(), "regenerated");
+}
+
+/// Run Wild: the target gains trample and "{G}: Regenerate this creature".
+#[test]
+fn run_wild_grants_a_regeneration_ability() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    run_targeted(&mut g, bear, 0, &catalog::run_wild().effect, vec![Target::Permanent(bear)]);
+    g.players[0].mana_pool.add(Color::Green, 1);
+    activate_x(&mut g, bear, 0, None).expect("the granted {G}: regenerate");
+    drain_stack(&mut g);
+    destroy(&mut g, bear);
+    assert!(g.battlefield_find(bear).is_some(), "regenerated");
+}
+
+/// Stangg: "Sacrifice Stangg when that token leaves the battlefield."
+#[test]
+fn stangg_goes_when_its_twin_does() {
+    let mut g = pod(2);
+    let stangg = g.add_card_to_battlefield(0, catalog::stangg());
+    let etb = catalog::stangg().triggered_abilities[0].effect.clone();
+    run_as(&mut g, stangg, 0, &etb);
+    let twin = g.battlefield.iter().find(|c| c.definition.name == "Stangg Twin").expect("twin").id;
+    destroy(&mut g, twin);
+    assert!(g.battlefield_find(stangg).is_none(), "Stangg sacrificed");
+}
+
+/// Stonesplitter Bolt, bargained: "twice X damage" in one event — a 2X lethal
+/// creature dies to it, and only one damage event is dealt.
+#[test]
+fn stonesplitter_bolt_bargained_is_one_double_hit() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let victim = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let mut ctx = EffectContext::for_ability(src, 0, None);
+    ctx.targets = vec![Target::Permanent(victim)];
+    ctx.x_value = 2;
+    ctx.bargained = true;
+    let ev = g.resolve_effect(&catalog::stonesplitter_bolt().effect, &ctx).unwrap();
+    let hits = ev.iter().filter(|e| matches!(e, GameEvent::DamageDealt { .. })).count();
+    assert_eq!(hits, 1, "one damage event");
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(victim).is_none(), "4 damage to a 3/3");
+}
+
+/// Tangle Asp: "destroy that creature at end of combat" — the blocker dies,
+/// read while combat still knows it.
+#[test]
+fn tangle_asp_destroys_its_blocker_at_end_of_combat() {
+    let mut g = pod(2);
+    let asp = ready(&mut g, 0, catalog::tangle_asp());
+    // A 0/3 wall: both survive the damage step, so only the Asp kills it.
+    let wall = ready(&mut g, 1, catalog::wall_of_wood());
+    combat(&mut g, 0, 1, &[asp], vec![(wall, asp)]);
+    assert!(g.battlefield_find(wall).is_some());
+    g.step = TurnStep::EndCombat;
+    g.fire_step_triggers(TurnStep::EndCombat);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(wall).is_none(), "the blocker died at end of combat");
+}
+
+/// Spiritualize: "whenever target creature deals damage, you gain that much
+/// life" — the caster, even off an opponent's creature.
+#[test]
+fn spiritualize_pays_the_caster() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    run_targeted(&mut g, src, 0, &catalog::spiritualize().effect, vec![Target::Permanent(theirs)]);
+    let (mine, opp) = (g.players[0].life, g.players[1].life);
+    run_as(&mut g, theirs, 1, &Effect::DealDamage { to: Selector::Player(PlayerRef::Seat(0)), amount: Value::Const(2) });
+    assert_eq!(g.players[0].life, mine - 2 + 2, "the caster gains");
+    assert_eq!(g.players[1].life, opp, "not the creature's controller");
+}
+
+/// Soul Rend: "if it's white" is checked on resolution — a nonwhite target is
+/// legal, survives, and the delayed draw still comes.
+#[test]
+fn soul_rend_spares_a_nonwhite_target() {
+    let mut g = pod(2);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let white = g.add_card_to_battlefield(1, catalog::savannah_lions());
+    run_targeted(&mut g, src, 0, &catalog::soul_rend().effect, vec![Target::Permanent(bear)]);
+    assert!(g.battlefield_find(bear).is_some());
+    run_targeted(&mut g, src, 0, &catalog::soul_rend().effect, vec![Target::Permanent(white)]);
+    assert!(g.battlefield_find(white).is_none());
+}
+
+/// The Mirage-block "cast as though it had flash" Auras and enchantments all
+/// have flash and the cleanup sacrifice.
+#[test]
+fn flash_auras_carry_flash_and_the_cleanup_sacrifice() {
+    use crabomination::card::Keyword;
+    for def in [
+        catalog::spider_climb(),
+        catalog::mystic_veil(),
+        catalog::soar(),
+        catalog::grave_servitude(),
+        catalog::ward_of_lights(),
+        catalog::parapet(),
+        catalog::relic_ward(),
+    ] {
+        assert!(def.keywords.contains(&Keyword::Flash), "{}", def.name);
+        assert!(
+            def.triggered_abilities.iter().any(|t| matches!(t.effect, Effect::DelayUntil { .. })),
+            "{}: cleanup sacrifice",
+            def.name
+        );
+    }
+}
+
+/// The Filigree Sylex: "mana value equal to the number of oil counters" — a
+/// charge counter doesn't count.
+#[test]
+fn filigree_sylex_counts_only_oil() {
+    let mut g = pod(2);
+    let sylex = g.add_card_to_battlefield(0, catalog::the_filigree_sylex());
+    g.battlefield_find_mut(sylex).unwrap().add_counters(CounterType::Oil, 2);
+    g.battlefield_find_mut(sylex).unwrap().add_counters(CounterType::Charge, 1);
+    let two = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let three = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let eff = catalog::the_filigree_sylex().activated_abilities[1].effect.clone();
+    run_as(&mut g, sylex, 0, &eff);
+    assert!(g.battlefield_find(two).is_none(), "mana value 2 dies");
+    assert!(g.battlefield_find(three).is_some(), "3 counters in all, but 2 oil");
+}
+
+/// Sunstreak Phoenix: day "as this creature enters" — no trigger on the stack.
+#[test]
+fn cr_614_12_sunstreak_phoenix_makes_it_day_as_it_enters() {
+    let mut g = pod(2);
+    g.move_card_to_battlefield_for_test(0, catalog::sunstreak_phoenix());
+    assert!(g.stack.is_empty(), "no trigger");
+    assert_eq!(g.day_night, Some(crabomination::game::types::DayNight::Day), "day already");
+}

@@ -1094,18 +1094,27 @@ fn leviathan_pays_two_islands_to_attack() {
     assert!(g.battlefield_find(a).is_none() && g.battlefield_find(b).is_none());
 }
 
+/// Season of the Witch reaps the active player's creatures that stayed home;
+/// "except for creatures that couldn't attack" spares every other seat's and a
+/// summoning-sick one (the old version killed the non-active seat's idle Bears).
 #[test]
 fn season_of_the_witch_reaps_the_creatures_that_stayed_home() {
     let mut g = main_phase();
     g.add_card_to_battlefield(0, catalog::season_of_the_witch());
-    let idle = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let swung = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let idle = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(idle).unwrap().entered_turn = None;
+    let swung = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(swung).expect("swung").attacked_this_turn = true;
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let fresh = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(fresh).unwrap().entered_turn = Some(g.turn_number);
     g.step = TurnStep::End;
     g.fire_step_triggers(TurnStep::End);
     drain_stack(&mut g);
     assert!(g.battlefield_find(idle).is_none());
     assert!(g.battlefield_find(swung).is_some());
+    assert!(g.battlefield_find(theirs).is_some(), "not the active player's: couldn't attack");
+    assert!(g.battlefield_find(fresh).is_some(), "summoning sick: couldn't attack");
 }
 
 #[test]

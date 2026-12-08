@@ -7989,7 +7989,8 @@ pub fn maraleaf_rider() -> CardDefinition {
 pub fn taunting_arbormage() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Kicker(cost(&[generic(3)]))],
-        triggered_abilities: vec![etb(Effect::If {
+        // CR 603.4 — unkicked, it doesn't trigger (no target is chosen).
+        triggered_abilities: vec![crate::effect::shortcut::intervening_if(etb(Effect::If {
             cond: Predicate::SpellWasKicked,
             then: Box::new(Effect::GrantKeyword {
                 what: target_filtered(R::Creature),
@@ -7997,7 +7998,7 @@ pub fn taunting_arbormage() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             }),
             else_: Box::new(Effect::Noop),
-        })],
+        }))],
         ..creature("Taunting Arbormage", cost(&[generic(2), g()]), vec![CreatureType::Elf, CreatureType::Wizard], 2, 3)
     }
 }

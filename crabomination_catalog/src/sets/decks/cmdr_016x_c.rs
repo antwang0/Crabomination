@@ -126,7 +126,8 @@ pub fn siege_striker() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::DoubleStrike],
         triggered_abilities: vec![on_attack(Effect::TapAnyNumberThenPumpPerTapped {
-            filter: R::Creature.and(R::ControlledByYou).and(R::Untapped).and(R::OtherThanSource),
+            // No "other": an untapped (vigilant) Siege Striker may tap itself.
+            filter: R::Creature.and(R::ControlledByYou).and(R::Untapped),
             power: 1,
             toughness: 1,
         })],

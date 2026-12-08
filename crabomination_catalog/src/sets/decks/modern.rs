@@ -10827,18 +10827,13 @@ pub fn stonesplitter_bolt() -> CardDefinition {
         keywords: vec![Keyword::Bargain],
         effect: Effect::If {
             cond: Predicate::SpellWasBargained,
-            then: Box::new(Effect::Seq(vec![
-                Effect::DealDamage {
-                    to: target_filtered(
-                        SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-                    ),
-                    amount: Value::XFromCost,
-                },
-                Effect::DealDamage {
-                    to: Selector::Target(0),
-                    amount: Value::XFromCost,
-                },
-            ])),
+            // "Twice X damage" is one damage event.
+            then: Box::new(Effect::DealDamage {
+                to: target_filtered(
+                    SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
+                ),
+                amount: Value::Times(Box::new(Value::Const(2)), Box::new(Value::XFromCost)),
+            }),
             else_: Box::new(Effect::DealDamage {
                 to: Selector::Target(0),
                 amount: Value::XFromCost,

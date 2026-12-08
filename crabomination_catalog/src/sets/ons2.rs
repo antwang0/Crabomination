@@ -2943,11 +2943,22 @@ pub fn run_wild() -> CardDefinition {
         name: "Run Wild",
         cost: cost(&[g()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::GrantKeywords {
-            what: target_filtered(R::Creature),
-            keywords: vec![Keyword::Trample, Keyword::Regenerate(1)],
-            duration: Duration::EndOfTurn,
-        },
+        effect: Effect::Seq(vec![
+            Effect::GrantKeywords {
+                what: target_filtered(R::Creature),
+                keywords: vec![Keyword::Trample],
+                duration: Duration::EndOfTurn,
+            },
+            Effect::GainActivatedAbility {
+                what: Selector::Target(0),
+                ability: Box::new(ActivatedAbility {
+                    mana_cost: cost(&[g()]),
+                    effect: Effect::Regenerate { what: Selector::This },
+                    ..Default::default()
+                }),
+                duration: Duration::EndOfTurn,
+            },
+        ]),
         ..Default::default()
     }
 }

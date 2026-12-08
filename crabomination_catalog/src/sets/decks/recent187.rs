@@ -50,15 +50,8 @@ pub fn strongbox_raider() -> CardDefinition {
             cond: Predicate::PlayerAttackedThisTurn {
                 who: PlayerRef::You,
             },
-            then: Box::new(Effect::ExileTopAndGrantMayPlay {
-                who: PlayerRef::You,
-                count: Value::Const(2),
-                duration: MayPlayDuration::EndOfControllersNextTurn,
-                pay_any_color: false,
-                max_mana_value: None,
-                pay_own_cost: true,
-                uncast_penalty: None,
-            }),
+            // "Choose one of them" — only that one is playable.
+            then: Box::new(crate::sets::impulse_choose_one(2, MayPlayDuration::EndOfControllersNextTurn)),
             else_: Box::new(Effect::Noop),
         }))],
         ..Default::default()

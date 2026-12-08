@@ -12106,9 +12106,9 @@ pub fn shadowbeast_sighting() -> CardDefinition {
     }
 }
 
-/// Sawblade Slinger — {3}{G} 4/3 Human Archer. ETB choose one — destroy target
-/// artifact an opponent controls; or it fights target creature an opponent
-/// controls. (The fight's Zombie sub-restriction is widened to any creature.)
+/// Sawblade Slinger — {3}{G} 4/3 Human Archer. ETB choose up to one — destroy
+/// target artifact an opponent controls; or it fights target Zombie an opponent
+/// controls. (A mode is still forced when either has a target.)
 pub fn sawblade_slinger() -> CardDefinition {
     CardDefinition {
         name: "Sawblade Slinger",
@@ -12133,6 +12133,7 @@ pub fn sawblade_slinger() -> CardDefinition {
                 defender: Selector::TargetFiltered {
                     slot: 0,
                     filter: SelectionRequirement::Creature
+                        .and(SelectionRequirement::HasCreatureType(CreatureType::Zombie))
                         .and(SelectionRequirement::ControlledByOpponent),
                 },
             },

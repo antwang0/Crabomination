@@ -7776,9 +7776,7 @@ pub fn witherbloom_vinetongue_b129() -> CardDefinition {
 
 /// Witherbloom Bonewight (b129) — {2}{B}, 2/2 Skeleton Warlock.
 /// Activated `{B}: Regenerate this creature.` (legacy Skeleton
-/// regeneration template; reuses the engine's Keyword::Regenerate(n)
-/// keyword tag whose value is the mana cost). Skeleton-tribal early
-/// drop.
+/// regeneration template). Skeleton-tribal early drop.
 pub fn witherbloom_bonewight_b129() -> CardDefinition {
     CardDefinition {
         name: "Witherbloom Bonewight (b129)",
@@ -7790,7 +7788,11 @@ pub fn witherbloom_bonewight_b129() -> CardDefinition {
         },
         power: 2,
         toughness: 2,
-        keywords: vec![Keyword::Regenerate(1)],
+        activated_abilities: vec![ActivatedAbility {
+            mana_cost: cost(&[b()]),
+            effect: Effect::Regenerate { what: Selector::This },
+            ..Default::default()
+        }],
         ..Default::default()
     }
 }

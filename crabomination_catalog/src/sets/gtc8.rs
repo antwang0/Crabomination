@@ -159,12 +159,16 @@ pub fn serene_remembrance() -> CardDefinition {
         name: "Serene Remembrance",
         cost: cost(&[g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::ShuffleGraveyardCardsIntoLibrary {
-            who: PlayerRef::Target(0),
-            filter: R::Any,
-            max: Value::Const(3),
-            to_top: false,
-        },
+        effect: Effect::Seq(vec![
+            Effect::ShuffleGraveyardCardsIntoLibrary {
+                who: PlayerRef::Target(0),
+                filter: R::Any,
+                max: Value::Const(3),
+                to_top: false,
+            },
+            // "Shuffle Serene Remembrance … into their owners' libraries."
+            Effect::ShuffleSelfIntoLibrary,
+        ]),
         ..Default::default()
     }
 }
