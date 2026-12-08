@@ -1314,7 +1314,9 @@ pub fn provoke() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::ControlledByOpponent)),
                 up_to: None,
             },
-            Effect::MustBlockSource { what: target_n(0), chooser: None },
+            // "That creature blocks this turn if able" — any attacker, not the
+            // spell (a `MustBlockSource` names the Provoke card, never attacking).
+            Effect::GrantKeyword { what: target_n(0), keyword: Keyword::MustBlock, duration: Duration::EndOfTurn },
             draw(1),
         ]),
         ..Default::default()
@@ -1690,9 +1692,7 @@ pub fn hornet_cannon() -> CardDefinition {
                         ..Default::default()
                     }),
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::Destroy { what: Selector::LastMoved }),
-                },
+                Effect::DestroyAtNextEndStep { what: Selector::LastCreatedToken },
             ]),
             ..Default::default()
         }],

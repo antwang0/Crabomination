@@ -723,9 +723,11 @@ pub fn pitchstone_wall() -> CardDefinition {
             event: EventSpec::new(EventKind::CardDiscarded, EventScope::YourControl),
             effect: Effect::MaySacrificeSource {
                 description: "Sacrifice Pitchstone Wall to return the discarded card?".into(),
+                // The discarded card, if still in the graveyard (`LastMoved`
+                // here is the sacrificed Wall's own move).
                 then: Box::new(Effect::Move {
-                    what: Selector::LastMoved,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                    what: Selector::MatchingAmong { inner: Box::new(Selector::TriggerSource), filter: R::InGraveyard },
+                    to: ZoneDest::Hand(PlayerRef::You),
                 }),
                 else_: None,
             },
@@ -835,12 +837,7 @@ pub fn dawn_of_the_dead() -> CardDefinition {
                         keyword: Keyword::Haste,
                         duration: Duration::EndOfTurn,
                     },
-                    Effect::AtNextEndStep {
-                        body: Box::new(Effect::Move {
-                            what: Selector::LastMoved,
-                            to: ZoneDest::Exile,
-                        }),
-                    },
+                    Effect::ExileAtNextEndStep { what: Selector::LastMoved },
                 ])),
             }),
         ],

@@ -624,7 +624,9 @@ pub fn rest_for_the_weary() -> CardDefinition {
         CardType::Instant,
         Effect::If {
             cond: Predicate::ValueAtLeast(
-                Value::LandsPlayedThisTurn(PlayerRef::You),
+                // "Had a land enter the battlefield under your control" — any
+                // entry, not only a land play (2024-11-08 ruling).
+                Value::LandsEnteredThisTurn(PlayerRef::You),
                 Value::Const(1),
             ),
             then: Box::new(Effect::GainLife {

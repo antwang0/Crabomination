@@ -430,14 +430,14 @@ pub fn prowling_geistcatcher() -> CardDefinition {
 }
 
 /// Ravenous Rotbelly — {4}{B} 4/5 Zombie Horror. ETB: you may sacrifice up to
-/// three Zombies; each opponent sacrifices that many creatures.
+/// three Zombies (itself included); each opponent sacrifices that many creatures.
 pub fn ravenous_rotbelly() -> CardDefinition {
-    let others = || Value::CountOf(Box::new(Selector::EachPermanent(your_zombies().and(R::OtherThanSource))));
+    let zombies = || Value::CountOf(Box::new(Selector::EachPermanent(your_zombies())));
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MaySacrifice {
-            description: "Sacrifice up to three other Zombies?".into(),
-            filter: R::Creature.and(zombie()).and(R::OtherThanSource),
-            count: Value::Min(Box::new(Value::Const(3)), Box::new(others())),
+            description: "Sacrifice up to three Zombies?".into(),
+            filter: R::Creature.and(zombie()),
+            count: Value::Min(Box::new(Value::Const(3)), Box::new(zombies())),
             then: Box::new(Effect::Sacrifice {
                 who: Selector::Player(PlayerRef::EachOpponent),
                 count: Value::SacrificedThisResolutionBy { who: PlayerRef::You, filter: zombie() },

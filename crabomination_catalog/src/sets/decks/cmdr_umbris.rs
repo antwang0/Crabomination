@@ -1140,8 +1140,7 @@ pub fn haunt_of_the_dead_marshes() -> CardDefinition {
 
 /// Grimdancer — {1}{B}{B} Creature — Nightmare 3/3. "This creature enters with
 /// your choice of two different counters on it from among menace, deathtouch,
-/// and lifelink." (The pair is picked by an ETB mode choice — the Boot Nipper
-/// shape.)
+/// and lifelink." (CR 614.1c — the pair is an as-enters mode pick.)
 pub fn grimdancer() -> CardDefinition {
     let pair = |a: Keyword, b: Keyword| {
         Effect::Seq(vec![
@@ -1150,11 +1149,11 @@ pub fn grimdancer() -> CardDefinition {
         ])
     };
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChooseMode(vec![
+        as_enters_effect: Some(Effect::AsEntersChooseMode(vec![
             pair(Keyword::Menace, Keyword::Deathtouch),
             pair(Keyword::Menace, Keyword::Lifelink),
             pair(Keyword::Deathtouch, Keyword::Lifelink),
-        ]))],
+        ])),
         ..creature("Grimdancer", cost(&[generic(1), b(), b()]), 3, 3, vec![CreatureType::Nightmare], vec![])
     }
 }

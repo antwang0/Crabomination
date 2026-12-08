@@ -445,7 +445,8 @@ pub fn heliods_emissary() -> CardDefinition {
 // ── Ordeals ─────────────────────────────────────────────────────────────────
 
 /// The Ordeal cycle: whenever the enchanted creature attacks, put a +1/+1
-/// counter on it, then sacrifice the Aura (and run `payoff`) once it has three.
+/// counter on it, then sacrifice the Aura once it has three. "When you
+/// sacrifice this Aura" runs `payoff` however it is sacrificed (2013-09-15).
 fn ordeal(name: &'static str, mana: ManaCost, payoff: Effect) -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -464,14 +465,13 @@ fn ordeal(name: &'static str, mana: ManaCost, payoff: Effect) -> CardDefinition 
                         },
                         Value::Const(3),
                     ),
-                    // Payoff first: the printed "when you sacrifice this Aura"
-                    // is a reflexive trigger that resolves after the sacrifice,
-                    // but running it before keeps the Aura's bound target alive
-                    // through its own removal.
-                    then: Box::new(Effect::Seq(vec![payoff, Effect::SacrificeSource])),
+                    then: Box::new(Effect::SacrificeSource),
                     else_: Box::new(Effect::Noop),
                 },
             ]),
+        }, TriggeredAbility {
+            event: EventSpec::new(EventKind::PermanentSacrificed, EventScope::SelfSource),
+            effect: payoff,
         }],
         ..aura(name, mana, EquipBonus::default())
     }

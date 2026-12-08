@@ -1035,7 +1035,7 @@ pub fn soar() -> CardDefinition {
 pub fn lightning_reflexes() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![flash_aura_cleanup_sacrifice()],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
         ..aura(
             "Lightning Reflexes",
             cost(&[generic(1), r()]),
@@ -1050,26 +1050,13 @@ pub fn lightning_reflexes() -> CardDefinition {
 pub fn armor_of_thorns() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![flash_aura_cleanup_sacrifice()],
+        triggered_abilities: vec![crate::effect::shortcut::flash_cleanup_sacrifice()],
         ..aura(
             "Armor of Thorns",
             cost(&[generic(1), g()]),
             R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
             EquipBonus { power: 2, toughness: 2, ..Default::default() },
         )
-    }
-}
-
-/// "If you cast it any time a sorcery couldn't have been cast, … sacrifices it
-/// at the beginning of the next cleanup step" (the Necromancy shape).
-fn flash_aura_cleanup_sacrifice() -> TriggeredAbility {
-    TriggeredAbility {
-        event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource)
-            .with_filter(Predicate::Not(Box::new(Predicate::SourceCastAtSorceryTiming))),
-        effect: Effect::DelayUntil {
-            kind: crate::effect::DelayedTriggerKind::NextCleanupStep,
-            body: Box::new(Effect::SacrificeSelected { what: Selector::This }),
-        },
     }
 }
 

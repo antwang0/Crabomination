@@ -310,18 +310,16 @@ pub fn rohgahh_of_kher_keep() -> CardDefinition {
                 mana_cost: cost(&[r(), r(), r()]),
                 body: Box::new(Effect::Noop),
                 else_: Some(Box::new(Effect::Seq(vec![
+                    // "All creatures named Kobolds of Kher Keep" — whoever
+                    // controls them (ruling).
                     Effect::Tap {
                         what: Selector::EachPermanent(
-                            R::ControlledByYou.and(
-                                R::IsSource.or(R::HasName("Kobolds of Kher Keep".into())),
-                            ),
+                            R::IsSource.or(R::Creature.and(R::HasName("Kobolds of Kher Keep".into()))),
                         ),
                     },
                     Effect::GainControl {
                         what: Selector::EachPermanent(
-                            R::ControlledByYou.and(
-                                R::IsSource.or(R::HasName("Kobolds of Kher Keep".into())),
-                            ),
+                            R::IsSource.or(R::Creature.and(R::HasName("Kobolds of Kher Keep".into()))),
                         ),
                         to: Some(PlayerRef::HostileOpponent),
                         duration: Duration::Permanent,

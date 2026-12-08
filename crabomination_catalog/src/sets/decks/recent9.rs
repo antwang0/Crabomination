@@ -375,7 +375,7 @@ pub fn knowledge_seeker() -> CardDefinition {
 }
 
 /// Otter-Penguin — {1}{U} 2/1. Whenever you draw your second card each turn, it
-/// gets +1/+2 until end of turn.
+/// gets +1/+2 until end of turn and can't be blocked this turn.
 pub fn otter_penguin() -> CardDefinition {
     CardDefinition {
         name: "Otter-Penguin",
@@ -389,12 +389,15 @@ pub fn otter_penguin() -> CardDefinition {
         toughness: 1,
         triggered_abilities: vec![TriggeredAbility {
             event: second_draw(),
-            effect: Effect::PumpPT {
-                what: Selector::This,
-                power: Value::ONE,
-                toughness: Value::Const(2),
-                duration: Duration::EndOfTurn,
-            },
+            effect: Effect::Seq(vec![
+                Effect::PumpPT {
+                    what: Selector::This,
+                    power: Value::ONE,
+                    toughness: Value::Const(2),
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Unblockable, duration: Duration::EndOfTurn },
+            ]),
         }],
         ..Default::default()
     }

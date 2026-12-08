@@ -11865,20 +11865,24 @@ impl GameState {
                     // Headless, buy the card whenever the life is affordable
                     // (AutoDecider's `Bool(false)` made Moonlight Bargain bin all
                     // five cards); a real decider is still asked.
-                    let can_pay = self.players[p].life > *life as i32;
+                    // CR 119.4 — paying your whole life total is legal; only
+                    // the headless buy stops short of paying itself to 0.
+                    let can_pay = self.players[p].life >= *life as i32;
+                    let auto = matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
                     let pay = can_pay
-                        && (matches!(self.decider.kind(), crate::decision::DeciderKind::Auto)
-                            || matches!(
-                                self.decider.decide(&Decision::OptionalTrigger {
-                                    source,
-                                    description: format!("Pay {life} life to keep {name}?"),
-                                    kind: OptionalKind::PayLife {
-                                        life: *life,
-                                        purpose: PayFor::Payoff,
-                                    },
-                                }),
-                                DecisionAnswer::Bool(true)
-                            ));
+                        && ((auto && self.players[p].life > *life as i32)
+                            || (!auto
+                                && matches!(
+                                    self.decider.decide(&Decision::OptionalTrigger {
+                                        source,
+                                        description: format!("Pay {life} life to keep {name}?"),
+                                        kind: OptionalKind::PayLife {
+                                            life: *life,
+                                            purpose: PayFor::Payoff,
+                                        },
+                                    }),
+                                    DecisionAnswer::Bool(true)
+                                )));
                     if pay {
                         self.pay_life_cost(p, *life);
                     } else if let Some(card) =

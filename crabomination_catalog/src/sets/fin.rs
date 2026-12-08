@@ -2580,6 +2580,7 @@ pub fn qiqirn_merchant() -> CardDefinition {
                 mana_cost: cost(&[generic(7)]),
                 tap_cost: true,
                 sac_cost: true,
+                cost_reduction_per: Some(SelectionRequirement::HasLandType(crate::card::LandType::Town)),
                 effect: Effect::Draw {
                     who: Selector::You,
                     amount: Value::Const(3),
