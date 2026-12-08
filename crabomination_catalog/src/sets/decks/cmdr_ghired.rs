@@ -317,10 +317,16 @@ pub fn mimic_vat() -> CardDefinition {
             ),
             effect: Effect::MayDo {
                 description: "Exile the dying creature with Mimic Vat?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::Move { what: Selector::CardExiledWithSource, to: ZoneDest::Graveyard },
-                    Effect::ExileWithSource { what: Selector::TriggerSource },
-                ])),
+                // "If you do" hangs on "that card" still being in a graveyard
+                // (CR 400.7 — not a commander gone home).
+                body: Box::new(Effect::If {
+                    cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::InGraveyard },
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::Move { what: Selector::CardExiledWithSource, to: ZoneDest::Graveyard },
+                        Effect::ExileWithSource { what: Selector::TriggerSource },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                }),
             },
         }],
         activated_abilities: vec![ActivatedAbility {

@@ -2513,3 +2513,36 @@ fn cr_903_9a_a_dies_trigger_cannot_exile_a_commander_already_home() {
     assert!(g.exile.iter().all(|c| c.id != cmd));
     assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 0, "no Food Golem copy");
 }
+
+/// CR 400.7 / 903.9a — Mimic Vat's "you may exile that card. If you do,
+/// return each other card": a commander gone home can't be exiled, so the
+/// Vat keeps its imprint; an ordinary death swaps the imprint as printed.
+#[test]
+fn cr_903_9a_mimic_vat_keeps_its_imprint_when_the_commander_goes_home() {
+    let mut g = commander_game();
+    let vat = g.add_card_to_battlefield(1, catalog::mimic_vat());
+    let first = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let cmd = commander_on_the_battlefield(&mut g);
+    let kill = |g: &mut GameState, id: CardId, answers: Vec<DecisionAnswer>| {
+        g.decider = Box::new(ScriptedDecider::new(answers));
+        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+        g.players[1].mana_pool.add(Color::Red, 1);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt, target: Some(Target::Permanent(id)), additional_targets: vec![], mode: None, x_value: None,
+        })
+        .unwrap();
+        drain_stack(g);
+    };
+    kill(&mut g, first, vec![DecisionAnswer::Bool(true)]);
+    let imprinted = |g: &GameState| g.exile.iter().filter(|c| c.exiled_with == Some(vat)).map(|c| c.id).collect::<Vec<_>>();
+    assert_eq!(imprinted(&g), vec![first]);
+    // Home first, then yes to the Vat: nothing to exile, nothing returned.
+    kill(&mut g, cmd, vec![DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]);
+    assert!(g.players[0].command.iter().any(|c| c.id == cmd));
+    assert_eq!(imprinted(&g), vec![first], "the imprint stays");
+    let second = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    kill(&mut g, second, vec![DecisionAnswer::Bool(true)]);
+    assert_eq!(imprinted(&g), vec![second], "swapped");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == first));
+}
