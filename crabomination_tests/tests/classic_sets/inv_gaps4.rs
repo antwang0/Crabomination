@@ -204,6 +204,28 @@ fn kangee_pumps_other_birds_per_counter() {
     assert_eq!((cp.power, cp.toughness), (2, 2));
 }
 
+/// Kangee's oracle: "When Kangee enters, if it was kicked, put X feather
+/// counters on it" — an ETB trigger (CR 603.2), not a CR 614.1c enters-with,
+/// so Torpor Orb stops it.
+#[test]
+fn kangee_feathers_are_a_trigger_torpor_orb_stops() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(1, catalog::torpor_orb());
+    let kangee = g.add_card_to_hand(0, catalog::kangee_aerie_keeper());
+    mana(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpellKicked {
+        card_id: kangee,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: Some(2),
+    })
+    .expect("kicked cast");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(kangee).unwrap().counter_count(CounterType::Feather), 0);
+}
+
 /// Vigorous Charge's kicker adds lifelink for the turn.
 #[test]
 fn vigorous_charge_kicked_grants_lifelink() {
