@@ -695,7 +695,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-08 (Commander run, `modern_decks` fifty-first) — the combat batch, then the dropped-may census
+## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fifty-first) — the combat batch, then the may-cost census
 
 Claimed: the fiftieth's OPEN combat-damage `once_per_batch` batch binding; `audit_dropped_may`'s rows (census vs oracle).
 - ✅ Combat dispatch seeds / grows `WithTriggerBatch` ids like `OverTriggerBatch` (CR 603.2c): Zurgo and Ojutai and
@@ -707,6 +707,18 @@ Claimed: the fiftieth's OPEN combat-damage `once_per_batch` batch binding; `audi
   Ring copy that re-gains first (4-seat 31095 game 778 hit the action cap).
 - Dropped-may census: read all 306 rows; the forced ones are the beneficial pick ("from among them", searches,
   copies, quest counters) or already asked by the resolver (Obstinate Familiar). No fix taken.
+- ✅ **Class: "you may [pay]. If you do" paid off unpaid** (`may_cost.rs`, census of every `MayDo` body's opening step
+  against oracle): a trigger card gone to the command zone is a new object (CR 400.7 / 903.9a — Brenard and The Master
+  minted copies of a commander gone home); hand costs (`ExileChosenFromHand`, `PutCardsFromHandOnBottom`: Forsaken
+  City, The Wrath of Khan, Manhole Missile); `SacrificeAndRemember` (Enigmatic Incarnation searched with nothing
+  sacrificed); blight with no creature (CR 701.68b); tap-this when tapped (Gitaxian Anatomist); pay-life below N (CR
+  119.4; every `MayDo` opening with the controller's `LoseLife` is a payment); a body that is `If { cond, else: Noop }`
+  isn't offered when `cond` fails (Mimic Vat, rewritten so). Bone Dancer's "if you do" gate.
+- Not bugs: 31097 / 4 / 1406's board cap is Cadric (no legend rule for tokens) compounding Ojer Taq's tripling, 3^N —
+  a real exponential; 31095 / 6 / 222 (365 s) is a 925-token swing into Solitary Confinement for 75 turns (PERF
+  candidate).
+- OPEN: mandatory "[cost]. If you do" outside `MayDo`; `OtherThanTriggerSubject` stamped only where
+  `mentions_trigger_subject` looks.
 
 ## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fiftieth) — class sweeps, not bands
 
