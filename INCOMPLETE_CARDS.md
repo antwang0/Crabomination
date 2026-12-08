@@ -568,11 +568,11 @@ OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countere
 (`GrantChosenTypeLandwalk` is permanent, not while attached); Traumatic Revelation (the pick can't be declined for
 incubate); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
-Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); Vannifar (`Cloak { from_hand }` takes
-the first card); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
+Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
+the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
 "can't block" missing); Wurmquake (0/0 token pumped, copies die); Zealot il-Vec (all damage prevented, not combat);
-Zero, Incorporeal Sensate (forced exile); Zurgo and Ojutai (returns only the trigger's Dragon); Voda Sea Scavenger /
-Nael (`domain_dig` can't keep zero on top).
+Zero, Incorporeal Sensate (forced exile); Zurgo and Ojutai (returns only the trigger's Dragon); ~~Voda Sea Scavenger /
+Nael (`domain_dig` can't keep zero on top)~~ (fixed, fiftieth: `LookTopKeepOneRestToGraveyard { up_to }`).
 
 ## Rulings pass over pod seat ranks 21851-22650 (2026-12-08, `modern_decks` forty-ninth, second band)
 
@@ -606,8 +606,8 @@ gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
 
 OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); Sawblade
 Slinger ("up to one" — a mode is still forced); Sokenzan Renegade (tied most cards → nobody); Sneaky Snacker (any draw
-after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); Shimian Specter (engine
-takes the highest MV); Shape Stealer (every trigger copies the first blocker); Tallowisp ("Aura with enchant creature"
+after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
+takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); Shape Stealer (every trigger copies the first blocker); Tallowisp ("Aura with enchant creature"
 filter); Bladewheel Chariot (tap-two-artifacts animation missing); Serpent Generator (noncombat damage); Sen Triplets
 (mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); Thelon
 of Havenwood (every player's Fungus); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
@@ -645,7 +645,7 @@ block) and `core_rules::as_enters`. Fixed:
 | Rhystic Lightning | any opponent pays, 2+2 | target's controller, 4 or 2 |
 | Rot Farm Skeleton | mill in the effect | mill as a cost |
 
-OPEN (filed, not built): Nael, Avizoa Aeronaut (`LookTopKeepOneRestToGraveyard` can't keep zero — "up to one");
+OPEN (filed, not built): ~~Nael, Avizoa Aeronaut (`LookTopKeepOneRestToGraveyard` can't keep zero — "up to one")~~ (fixed, fiftieth);
 Nathan Drake (own exiled card castable only when no opponent's is); Nick Fury (DFC transform clause); Rasputin
 Dreamweaver ("started the turn untapped" needs a turn-start tapped snapshot); Quicksmith Rebel (grant tracks the
 artifact's controller, not "as long as you control this creature"); Pulsemage/Forcemage/Nullmage Advocate (three
