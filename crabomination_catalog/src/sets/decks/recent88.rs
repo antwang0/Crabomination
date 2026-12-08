@@ -35,8 +35,8 @@ pub fn lava_burst() -> CardDefinition {
     }
 }
 
-/// Jagged Lightning — {3}{R}{R} Sorcery. Deals 3 damage to each of up to two
-/// target creatures.
+/// Jagged Lightning — {3}{R}{R} Sorcery. Deals 3 damage to each of two target
+/// creatures.
 pub fn jagged_lightning() -> CardDefinition {
     CardDefinition {
         name: "Jagged Lightning",
@@ -44,7 +44,7 @@ pub fn jagged_lightning() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ApplyToTargets {
             max_targets: 2,
-            min_targets: 0,
+            min_targets: 2,
             filter: R::Creature,
             effect: Box::new(Effect::DealDamage {
                 to: Selector::Target(0),

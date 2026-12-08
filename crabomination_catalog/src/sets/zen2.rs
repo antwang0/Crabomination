@@ -1373,7 +1373,8 @@ pub fn guul_draz_specter() -> CardDefinition {
 /// them for 2 while they're at two or fewer cards.
 pub fn hellfire_mongrel() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![TriggeredAbility {
+        // CR 603.4 — the hand size is checked again on resolution.
+        triggered_abilities: vec![crate::effect::shortcut::recheck_filter(TriggeredAbility {
             event: EventSpec::new(
                 EventKind::StepBegins(crate::game::types::TurnStep::Upkeep),
                 EventScope::OpponentControl,
@@ -1386,7 +1387,7 @@ pub fn hellfire_mongrel() -> CardDefinition {
                 to: Selector::Player(PlayerRef::ActivePlayer),
                 amount: Value::Const(2),
             },
-        }],
+        })],
         ..creature(
             "Hellfire Mongrel",
             cost(&[generic(2), r()]),

@@ -2529,3 +2529,136 @@ fn vessel_of_nascency_skips_instants() {
     run_as(&mut g, vessel, 0, &eff);
     assert!(g.players[0].hand.iter().all(|c| c.id != bolt), "an instant can't be taken");
 }
+
+/// Chained Throatseeker: "can't attack unless defending player is poisoned" —
+/// CR 508.1a checks each defender, so at four seats it may swing only at the
+/// poisoned opponent, not at whoever else sits beside them.
+#[test]
+fn cr_508_1a_chained_throatseeker_attacks_only_a_poisoned_defender() {
+    let mut g = pod(4);
+    let ts = ready(&mut g, 0, catalog::chained_throatseeker());
+    g.players[2].poison_counters = 1;
+    g.step = TurnStep::DeclareAttackers;
+    let swing = |g: &mut GameState, seat| {
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+            attacker: ts,
+            target: AttackTarget::Player(seat),
+        }]))
+    };
+    assert!(swing(&mut g, 1).is_err(), "seat 1 has no poison");
+    assert!(swing(&mut g, 3).is_err(), "seat 3 has no poison");
+    swing(&mut g, 2).expect("seat 2 is poisoned");
+}
+
+/// Falter: "Creatures without flying can't block this turn." A rules
+/// modification, not locked in (CR 611.2c): a creature that gains flying
+/// afterwards may block, one entering later without flying may not.
+#[test]
+fn cr_611_2c_falter_reads_flying_as_granted_after_it_resolves() {
+    use crabomination::card::Keyword;
+    use crabomination::effect::Duration;
+    let mut g = pod(2);
+    let spell = g.add_card_to_battlefield(0, catalog::falter());
+    let a = ready(&mut g, 1, catalog::hill_giant());
+    let b = ready(&mut g, 1, catalog::hill_giant());
+    let falter = catalog::falter().effect.clone();
+    run_as(&mut g, spell, 0, &falter);
+    let cant_block = |g: &GameState, id| g.computed_permanent(id).is_some_and(|c| c.keywords().contains(&Keyword::CantBlock));
+    assert!(cant_block(&g, a) && cant_block(&g, b));
+    run_as(&mut g, a, 1, &Effect::GrantKeyword {
+        what: Selector::ExactObjects(vec![a]),
+        keyword: Keyword::Flying,
+        duration: Duration::EndOfTurn,
+    });
+    assert!(!cant_block(&g, a), "a creature given flying later may block");
+    assert!(cant_block(&g, b));
+    let late = ready(&mut g, 1, catalog::hill_giant());
+    assert!(cant_block(&g, late), "a later arrival without flying is caught");
+}
+
+/// Lamplight Phoenix ruling: "You can't exile Lamplight Phoenix from your
+/// graveyard to pay the collect evidence cost" — a Bear (2) plus the Phoenix
+/// (3) is not evidence 4.
+#[test]
+fn lamplight_phoenix_cant_collect_itself_as_evidence() {
+    let mut g = pod(2);
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let phoenix = g.add_card_to_graveyard(0, catalog::lamplight_phoenix());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let trig = catalog::lamplight_phoenix().triggered_abilities[0].effect.clone();
+    let ctx = EffectContext::for_trigger(phoenix, 0, None, 0);
+    g.resolve_effect(&trig, &ctx).unwrap();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(phoenix).is_none());
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == phoenix));
+    assert!(g.exile.is_empty());
+}
+
+/// Mad Dog: "if this creature didn't attack or come under your control this
+/// turn, sacrifice it" — not on the turn it was cast.
+#[test]
+fn mad_dog_survives_the_turn_it_arrives() {
+    let mut g = pod(2);
+    let dog = g.add_card_to_battlefield(0, catalog::mad_dog());
+    let old = g.add_card_to_battlefield(0, catalog::mad_dog());
+    let turn = g.turn_number;
+    g.battlefield_find_mut(dog).unwrap().entered_turn = Some(turn);
+    g.battlefield_find_mut(old).unwrap().entered_turn = None;
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(dog).is_some(), "came under your control this turn");
+    assert!(g.battlefield_find(old).is_none(), "an old Dog that didn't attack goes");
+}
+
+/// Mechan Shieldmate: attacks as though it lacked defender once an artifact
+/// entered under your control this turn.
+#[test]
+fn mechan_shieldmate_attacks_after_an_artifact_enters() {
+    let mut g = pod(2);
+    let sm = ready(&mut g, 0, catalog::mechan_shieldmate());
+    g.step = TurnStep::DeclareAttackers;
+    let atk = |g: &mut GameState| {
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: sm, target: AttackTarget::Player(1) }]))
+    };
+    assert!(atk(&mut g).is_err(), "defender with no artifact entered");
+    g.step = TurnStep::PreCombatMain;
+    g.move_card_to_battlefield_for_test(0, catalog::sol_ring());
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareAttackers;
+    atk(&mut g).expect("an artifact entered this turn");
+}
+
+/// Magus of the Bridge ruling: what matters is the graveyard the creature goes
+/// to, not who controlled it — an opponent's creature you stole dies into
+/// their graveyard, so the Magus is exiled and no Zombie is made.
+#[test]
+fn magus_of_the_bridge_reads_the_graveyard_not_the_controller() {
+    let mut g = pod(2);
+    let magus = g.add_card_to_battlefield(0, catalog::magus_of_the_bridge());
+    let stolen = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(stolen).unwrap().owner = 1;
+    destroy(&mut g, stolen);
+    assert!(g.battlefield_find(magus).is_none(), "exiled");
+    assert_eq!(on_battlefield(&g, 0, "Zombie"), 0);
+}
+
+/// Junk Golem: "sacrifice it unless you remove a +1/+1 counter" is a choice;
+/// the headless default keeps the Golem.
+#[test]
+fn junk_golem_keeps_itself_by_default_and_may_be_sacrificed() {
+    for (answer, kept) in [(None, true), (Some(true), false)] {
+        let mut g = pod(2);
+        let golem = g.add_card_to_battlefield(0, catalog::junk_golem());
+        g.battlefield_find_mut(golem).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+        if let Some(a) = answer {
+            g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(a)]));
+        }
+        let trig = catalog::junk_golem().triggered_abilities[0].effect.clone();
+        run_as(&mut g, golem, 0, &trig);
+        assert_eq!(g.battlefield_find(golem).is_some(), kept, "{answer:?}");
+        if kept {
+            assert_eq!(g.battlefield_find(golem).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
+        }
+    }
+}

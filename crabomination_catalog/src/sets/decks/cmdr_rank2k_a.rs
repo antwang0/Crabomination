@@ -378,6 +378,7 @@ pub fn kels_fight_fixer() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1)]),
             sac_other_filter: Some((R::Creature, 1)),
+            sac_other_may_be_source: true,
             effect: grant_eot(Selector::This, Keyword::Indestructible),
             ..Default::default()
         }],

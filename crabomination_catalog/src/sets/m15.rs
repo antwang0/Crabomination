@@ -941,7 +941,7 @@ pub fn phytotitan() -> CardDefinition {
 pub fn invasive_species() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::MoveChosen {
-            from: Selector::EachPermanent(R::ControlledByYou),
+            from: Selector::EachPermanent(R::ControlledByYou.and(R::OtherThanSource)),
             filter: None,
             count: Value::Const(1),
             up_to: false,

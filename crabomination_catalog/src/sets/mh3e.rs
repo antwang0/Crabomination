@@ -237,9 +237,17 @@ pub fn lethal_throwdown() -> CardDefinition {
                         count: Value::ONE,
                         filter: R::Creature.and(R::IsModified),
                     },
-                    Effect::Draw {
-                        who: Selector::You,
-                        amount: Value::ONE,
+                    // "If the modified creature was sacrificed, draw a card."
+                    Effect::If {
+                        cond: Predicate::ValueAtLeast(
+                            Value::CountOf(Box::new(Selector::SacrificedThisResolution { filter: R::Any })),
+                            Value::ONE,
+                        ),
+                        then: Box::new(Effect::Draw {
+                            who: Selector::You,
+                            amount: Value::ONE,
+                        }),
+                        else_: Box::new(Effect::Noop),
                     },
                 ]),
             ]),

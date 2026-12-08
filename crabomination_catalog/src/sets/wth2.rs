@@ -294,7 +294,7 @@ pub fn master_of_arms() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             effect: Effect::Tap {
-                what: target_filtered(R::Creature.and(R::BlockingOrBlockedBySource)),
+                what: target_filtered(R::Creature.and(R::IsBlocking).and(R::BlockingOrBlockedBySource)),
             },
             ..Default::default()
         }],

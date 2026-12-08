@@ -61,13 +61,8 @@ pub fn conductive_machete() -> CardDefinition {
             Effect::ManifestDread {
                 who: PlayerRef::You,
             },
-            Effect::Attach {
-                what: Selector::This,
-                to: Selector::take(
-                    Selector::EachPermanent(R::FaceDown.and(R::ControlledByYou)),
-                    Value::ONE,
-                ),
-            },
+            // The manifested creature, not the first face-down one you control.
+            Effect::Attach { what: Selector::This, to: Selector::LastMoved },
         ]))],
         ..Default::default()
     }
@@ -131,7 +126,7 @@ pub fn baron_bertram_graywater() -> CardDefinition {
 }
 
 /// Jem Lightfoote, Sky Explorer — {2}{W}{U} 3/3 with flying and vigilance. At the
-/// beginning of your end step, if you haven't cast a spell this turn, draw a card.
+/// beginning of your end step, if you haven't cast a spell from your hand this turn, draw a card.
 pub fn jem_lightfoote_sky_explorer() -> CardDefinition {
     CardDefinition {
         name: "Jem Lightfoote, Sky Explorer",
@@ -151,10 +146,7 @@ pub fn jem_lightfoote_sky_explorer() -> CardDefinition {
                 EventScope::ActivePlayer,
             ),
             effect: Effect::If {
-                cond: Predicate::SpellsCastThisTurnEquals {
-                    who: PlayerRef::You,
-                    count: Value::Const(0),
-                },
+                cond: Predicate::NoSpellCastFromHandThisTurn { who: PlayerRef::You },
                 then: Box::new(Effect::Draw {
                     who: Selector::You,
                     amount: Value::ONE,

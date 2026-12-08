@@ -719,7 +719,11 @@ pub fn mad_dog() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(crate::game::TurnStep::End), EventScope::YourControl)
-                .with_filter(Predicate::Not(Box::new(Predicate::SourceAttackedThisTurn))),
+                // "didn't attack or come under your control this turn".
+                .with_filter(Predicate::All(vec![
+                    Predicate::Not(Box::new(Predicate::SourceAttackedThisTurn)),
+                    Predicate::Not(Box::new(Predicate::EntityMatches { what: Selector::This, filter: R::EnteredThisTurn })),
+                ])),
             effect: Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::IsSource },
         }],
         ..creature("Mad Dog", cost(&[generic(1), r()]), vec![CreatureType::Dog], 2, 2)

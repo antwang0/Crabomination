@@ -2754,7 +2754,8 @@ pub fn mazzy_truesword_paladin() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(trigger_is(R::IsEnchanted)),
+                event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
+                    .with_filter(trigger_is(R::IsEnchanted.and(R::IsAttackingOpponentPlayer))),
                 effect: Effect::Seq(vec![
                     eot_pump(Selector::TriggerSource, 2, 0),
                     grant_eot(Selector::TriggerSource, Keyword::Trample),

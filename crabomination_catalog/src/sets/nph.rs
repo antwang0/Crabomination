@@ -550,17 +550,7 @@ pub fn impaler_shrike() -> CardDefinition {
 /// Chained Throatseeker — infect that only attacks the already-poisoned.
 pub fn chained_throatseeker() -> CardDefinition {
     CardDefinition {
-        keywords: vec![Keyword::Infect],
-        static_abilities: vec![StaticAbility {
-            description: "This creature can't attack unless defending player is poisoned.",
-            effect: StaticEffect::SelfHasKeywordWhilePredicate {
-                keyword: Keyword::CantAttack,
-                condition: Predicate::Not(Box::new(Predicate::ValueAtLeast(
-                    Value::PoisonCountersAmong(PlayerRef::EachOpponent),
-                    Value::ONE,
-                ))),
-            },
-        }],
+        keywords: vec![Keyword::Infect, Keyword::CantAttackUnlessDefenderPoisoned],
         ..creature(
             "Chained Throatseeker",
             cost(&[generic(5), u()]),

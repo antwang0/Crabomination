@@ -29,17 +29,12 @@ pub fn gruul_charm() -> CardDefinition {
         cost: cost(&[r(), g()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ChooseMode(vec![
-            Effect::ForEach {
-                selector: Selector::EachPermanent(SelectionRequirement::Creature.and(
-                    SelectionRequirement::Not(Box::new(SelectionRequirement::HasKeyword(
-                        Keyword::Flying,
-                    ))),
-                )),
-                body: Box::new(Effect::GrantKeyword {
-                    what: Selector::TriggerSource,
-                    keyword: Keyword::CantBlock,
-                    duration: Duration::EndOfTurn,
-                }),
+            // CR 611.2c — a rule for the turn, read against computed flying.
+            Effect::GrantKeywordToMatchingThisTurn {
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::Not(Box::new(
+                    SelectionRequirement::HasKeyword(Keyword::Flying),
+                ))),
+                keyword: Keyword::CantBlock,
             },
             Effect::GainControl {
                 what: Selector::EachPermanent(SelectionRequirement::OwnedByYou),

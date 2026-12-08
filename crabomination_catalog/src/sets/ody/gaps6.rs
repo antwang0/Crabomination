@@ -223,15 +223,21 @@ pub fn junk_golem() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
+            // "Sacrifice it unless you remove a +1/+1 counter" — your choice;
+            // asked as "sacrifice instead?" so a declining default keeps it.
             effect: Effect::If {
                 cond: Predicate::SourceHasCountersAtLeast {
                     counter: CounterType::PlusOnePlusOne,
                     n: 1,
                 },
-                then: Box::new(Effect::RemoveCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
+                then: Box::new(Effect::MayDoElse {
+                    description: "Sacrifice Junk Golem instead of removing a +1/+1 counter?".into(),
+                    body: Box::new(Effect::SacrificeSource),
+                    else_: Box::new(Effect::RemoveCounter {
+                        what: Selector::This,
+                        kind: CounterType::PlusOnePlusOne,
+                        amount: Value::ONE,
+                    }),
                 }),
                 else_: Box::new(Effect::SacrificeSource),
             },

@@ -370,17 +370,12 @@ pub fn mana_bloom() -> CardDefinition {
         enters_with_counters: Some((CounterType::Charge, Value::XFromCost)),
         activated_abilities: vec![ActivatedAbility {
             once_per_turn: true,
-            effect: Effect::Seq(vec![
-                Effect::RemoveCounter {
-                    what: Selector::This,
-                    kind: CounterType::Charge,
-                    amount: Value::ONE,
-                },
-                Effect::AddMana {
-                    who: PlayerRef::You,
-                    pool: ManaPayload::AnyOneColor(Value::ONE),
-                },
-            ]),
+            // Removing the counter is the cost: no counter, no mana.
+            remove_counter_cost: Some((CounterType::Charge, 1)),
+            effect: Effect::AddMana {
+                who: PlayerRef::You,
+                pool: ManaPayload::AnyOneColor(Value::ONE),
+            },
             ..Default::default()
         }],
         triggered_abilities: vec![TriggeredAbility {

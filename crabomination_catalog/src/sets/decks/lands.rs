@@ -2533,7 +2533,7 @@ pub fn hive_of_the_eye_tyrant() -> CardDefinition {
         vec![CreatureType::Horror],
         vec![Keyword::Menace],
         Some(Effect::Exile {
-            what: target_filtered(R::InGraveyard),
+            what: target_filtered(R::InGraveyard.and(R::OwnedByDefendingPlayer)),
         }),
     )
 }

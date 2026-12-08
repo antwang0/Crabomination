@@ -417,10 +417,11 @@ pub fn magus_of_the_bridge() -> CardDefinition {
         toughness: 4,
         triggered_abilities: vec![
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::YourControl)
+                // Whose graveyard, not who controlled it (ruling).
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer)
                     .with_filter(Predicate::EntityMatches {
                         what: Selector::TriggerSource,
-                        filter: R::NotToken,
+                        filter: R::NotToken.and(R::OwnedByYou),
                     }),
                 effect: Effect::CreateToken {
                     who: PlayerRef::You,
@@ -429,7 +430,9 @@ pub fn magus_of_the_bridge() -> CardDefinition {
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CreatureDied, EventScope::OpponentControl),
+                event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).with_filter(
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Not(Box::new(R::OwnedByYou)) },
+                ),
                 effect: Effect::Exile {
                     what: Selector::This,
                 },

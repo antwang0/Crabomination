@@ -4029,10 +4029,19 @@ pub fn magmatic_sprinter() -> CardDefinition {
                         },
                         Value::Const(2),
                     ),
-                    then: Box::new(Effect::RemoveCounter {
-                        what: Selector::This,
-                        kind: CounterType::Oil,
-                        amount: Value::Const(2),
+                    // "unless you remove two oil counters" — your choice; asked
+                    // as "return it instead?" so a declining default keeps it.
+                    then: Box::new(Effect::MayDoElse {
+                        description: "Return Magmatic Sprinter to hand instead of removing two oil counters?".into(),
+                        body: Box::new(Effect::Move {
+                            what: Selector::This,
+                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                        }),
+                        else_: Box::new(Effect::RemoveCounter {
+                            what: Selector::This,
+                            kind: CounterType::Oil,
+                            amount: Value::Const(2),
+                        }),
                     }),
                     else_: Box::new(Effect::Move {
                         what: Selector::This,

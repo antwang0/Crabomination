@@ -595,10 +595,9 @@ pub fn lightning_surge() -> CardDefinition {
             cost(&[generic(3), r(), r()]),
             Effect::If {
                 cond: threshold(),
-                then: Box::new(Effect::Seq(vec![
-                    Effect::TurnOffDamagePreventionThisTurn { what: Selector::None },
-                    Effect::DealDamage { to: target_any(), amount: Value::Const(6) },
-                ])),
+                then: Box::new(Effect::DamageCantBePrevented {
+                    body: Box::new(Effect::DealDamage { to: target_any(), amount: Value::Const(6) }),
+                }),
                 else_: Box::new(Effect::DealDamage { to: target_any(), amount: Value::Const(4) }),
             },
         )
@@ -801,7 +800,8 @@ pub fn krosan_reclamation() -> CardDefinition {
             Effect::ApplyToTargets {
                 max_targets: 2,
                 min_targets: 0,
-                filter: R::InGraveyard,
+                // "from their graveyard": both targets share one graveyard.
+                filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),
                     to: ZoneDest::Library {

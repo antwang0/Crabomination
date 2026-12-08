@@ -382,14 +382,17 @@ pub fn ignition_team() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), r()]),
             remove_counter_cost: Some((CounterType::PlusOnePlusOne, 1)),
-            effect: Effect::BecomeCreature {
-                what: target_filtered(R::Land),
-                power: Value::Const(4),
-                toughness: Value::Const(4),
-                creature_types: vec![CreatureType::Elemental],
-                keywords: vec![],
-                duration: Duration::EndOfTurn,
-            },
+            effect: crate::effect::shortcut::colored_animation(
+                Effect::BecomeCreature {
+                    what: target_filtered(R::Land),
+                    power: Value::Const(4),
+                    toughness: Value::Const(4),
+                    creature_types: vec![CreatureType::Elemental],
+                    keywords: vec![],
+                    duration: Duration::EndOfTurn,
+                },
+                &[crate::mana::Color::Red],
+            ),
             ..Default::default()
         }],
         ..creature(
