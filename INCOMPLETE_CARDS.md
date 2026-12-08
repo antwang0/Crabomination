@@ -653,6 +653,50 @@ targets from one opponent's graveyard); Phyrexian Purge (3 life per target is a 
 Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); Provoke the Trolls (+5/+0
 even when the damage is prevented); Rohirrim Chargers (attaches to any host, no-host to hand); Rites of Initiation
 (discard at random). Frozen: Parallax Tide (returns tapped; oracle says untapped).
+## Rulings pass over pod seat ranks 20251-21050 (2026-12-08, `modern_decks` forty-eighth)
+
+Eight read-only agents, 800 cards (~40 findings, ~1 real bug per 20). Tests in `modern::rulings_pass_b` (the 20251+
+block). Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Every activated "token now, delayed end-step body names `LastCreatedToken`" | the ability's own source shadowed the token | `AtNextEndStep` binds the token (engine; Hornet Cannon itself fixed by the forty-ninth) |
+| Lamplight Phoenix | counted itself as evidence | other graveyard cards only (ruling; engine) |
+| Chained Throatseeker | any poisoned opponent unlocked every defender | per defender (`CantAttackUnlessDefenderPoisoned`, CR 508.1a) |
+| Gruul Charm | mode 1 locked in at resolution | a rule for the turn read on computed flying (CR 611.2c) |
+| Mad Dog | sacrificed the turn it was cast | "didn't attack or come under your control" |
+| Mechan Shieldmate | defender, never attacked | attacks after an artifact entered |
+| Meletis Charlatan | you got the copy | the spell's controller copies it |
+| Lightning Surge | "can't be prevented" was a no-op | `DamageCantBePrevented` |
+| Lethal Throwdown | drew with no modified creature sacrificed | draw gated on the sacrifice |
+| Invasion of Tarkir // Defiant Thundermaw | back face had no Dragon-attack trigger | 2 damage to any target |
+| Kroxa and Kunoros | first five graveyard cards | you choose five |
+| Killer's Mask, Conductive Machete | first face-down creature | the manifested one |
+| Metamorphic Blast | Rabbit added to its types | Rabbit replaces them, base 0/1 |
+| Hellfire Mongrel | hand size not rechecked | intervening if (CR 603.4) |
+| Haunted Cadaver, Iname-style "if you do" | discard without the sacrifice | gated on the source |
+| Junk Golem, Magmatic Sprinter | always removed counters | "unless you remove" is a choice |
+| Mana Bloom | counter removed in the effect | as the cost |
+| Indentured Djinn | each opponent drew exactly 3 | may draw up to three |
+| Jem Lightfoote | any spell | a spell from your hand |
+| Jagged Lightning | 0-2 targets | two targets |
+| Kels, Fight Fixer | couldn't sacrifice itself | "a creature" |
+| Invasive Species | could bounce itself | another permanent |
+| Hive of the Eye Tyrant | any graveyard | defending player's |
+| Ignition Team | colourless 4/4 | red |
+| Heaven's Gate cycle | at most 3 targets | one or more |
+| Krosan Reclamation | targets across graveyards | one graveyard |
+| Lure of Prey | any spell | a creature spell |
+| Mazzy, Truesword Paladin | any attack | attacking an opponent |
+| Master of Arms | the creature it blocks | a creature blocking it |
+
+OPEN (filed, not built): Jabari's Influence (no "cast only after combat"; "attacked you" scope); Magnetic Web ("block
+that creature" — needs a must-block-this-attacker grant); Marath (X/X token built as 0/0 + counters); Kukemssa Serpent /
+Floodchaser ("becomes an Island" adds the type); Krasis Incubation (return-to-hand in the effect, not the cost); Magus
+of the Bridge (controller, not graveyard owner — Bridge from Below's shape); Iname as One ("if you do" after exiling
+from the graveyard); Liliana's Scrounger (first Liliana); Lightning Diadem (ETB damage reads target slot 1 — verify);
+Heliod's Punishment (task counters, documented). Frozen: Ichorid (no printed end-step sacrifice; engine-picked fodder),
+Mausoleum Turnkey (opponent's choice), Mind Roots (up to one, chosen).
 
 ## Rulings pass over pod seat ranks 19451-20250 (2026-12-06, `modern_decks` forty-seventh, second band)
 

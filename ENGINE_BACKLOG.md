@@ -731,9 +731,25 @@ Pick 22651+ next (the ranking ends at 23265).
 
 Rank 21051 is Mindstab Thrull, 21850 Rot-Tide Gargantua. Pick 21851+ next (the ranking ends at 23265).
 
-## CLAIMED 2026-12-08 — rulings band seat ranks 20251-21050 (`modern_decks` forty-eighth)
+## CLAIMED 2026-12-08 — rulings band seat ranks 20251-21050 (`modern_decks` forty-eighth) — DONE
 
-Rank 20251 is Hammerfist Giant, 21050 Mindsparker. Pick 21051+ next.
+Rank 20251 is Hammerfist Giant, 21050 Mindsparker. Pick 21051+ next. Table: INCOMPLETE_CARDS "ranks 20251-21050".
+
+## FIXED/OPEN 2026-12-08 (Commander run, `modern_decks` forty-eighth) — two delayed-trigger classes + band 20251-21050
+
+- ✅ **Class: an activated ability's delayed end-step body lost the token it made** (Hornet Cannon kept a 1/1 flying
+  haste Hornet forever). `AtNextEndStep` stored `bound_subject = ctx.trigger_source`, which for an activated ability is
+  its own source, and `bound_subject` shadows `bound_token` at fire time, so `LastCreatedToken` found nothing. Now the
+  self-subject yields to a minted token.
+- (The `LastMoved`-in-a-delayed-body class was fixed concurrently by the forty-ninth at catalog level with a gate;
+  this run's engine-side pin was dropped at the rebase.)
+- ✅ **Primitive: `Keyword::CantAttackUnlessDefenderPoisoned`** (CR 508.1a, per defender; Chained Throatseeker was a
+  "some opponent is poisoned" gate on every defender at N > 2). Affordances + client labels wired.
+- ✅ **Stale NEXT claim retired:** `GrantKeywordToMatchingThisTurn` already reads computed keywords (the layer engine's
+  keyword-gated second pass); pinned by `cr_611_2c_falter_reads_flying_as_granted_after_it_resolves`. Gruul Charm's
+  mode 1 moved to it (CR 611.2c — later arrivals without flying can't block either).
+- ✅ Engine: `CollectEvidence` excludes its own source card (Lamplight Phoenix ruling).
+- OPEN: INCOMPLETE_CARDS "ranks 20251-21050" OPEN line.
 
 ## CLAIMED 2026-12-06 — rulings band seat ranks 19451-20250 (`modern_decks` forty-seventh) — DONE
 
