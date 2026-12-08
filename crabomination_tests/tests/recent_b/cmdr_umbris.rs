@@ -685,12 +685,13 @@ fn cmdr_umbris_haunt_needs_a_legend() {
     assert!(g.battlefield_find(haunt).unwrap().tapped, "returns tapped");
 }
 
-/// Grimdancer enters with the chosen pair of keyword counters.
+/// Grimdancer enters with the chosen pair of keyword counters (CR 614.1c — an
+/// as-enters choice, so the funnel entry asks it).
 #[test]
 fn cmdr_umbris_grimdancer_picks_two_counters() {
     let mut g = game(2);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(2)]));
-    let id = enter(&mut g, catalog::grimdancer());
+    let id = g.move_card_to_battlefield_for_test(0, catalog::grimdancer());
     let k = keywords(&g, id);
     assert!(k.contains(&Keyword::Deathtouch) && k.contains(&Keyword::Lifelink));
     assert!(!k.contains(&Keyword::Menace));

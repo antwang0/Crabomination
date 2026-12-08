@@ -2545,7 +2545,7 @@ fn run_wild_grants_trample_and_regen() {
     cast(&mut g, 0, spell, Some(Target::Permanent(bear)));
     let kws = g.computed_permanent(bear).unwrap().keywords().to_vec();
     assert!(kws.contains(&Keyword::Trample));
-    assert!(kws.iter().any(|k| matches!(k, Keyword::Regenerate(_))));
+    assert_eq!(g.battlefield_find(bear).unwrap().granted_activated_eot.len(), 1, "{{G}}: Regenerate");
 }
 
 /// The Onslaught charms each resolve their printed modes.

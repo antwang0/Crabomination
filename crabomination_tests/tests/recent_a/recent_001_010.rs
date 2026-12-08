@@ -3988,8 +3988,8 @@ mod recent {
         let evs = g.remove_to_graveyard_with_triggers(wc);
         g.dispatch_triggers_for_events(&evs);
         drain_stack(&mut g);
-        assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Rhino"),
-            "dies trigger made a Rhino");
+        assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Rhino Warrior"),
+            "dies trigger made a Rhino Warrior");
     }
 
     /// Prosperous Innkeeper makes a Treasure and gains life when another creature enters.
