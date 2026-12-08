@@ -3197,6 +3197,8 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8: 31092 x 200, 31093 x 2,000, 31094 x 1,000 (CRAB_POD_CONCEDE=20) — 22,400 games,
                  0 panics, 0 stalls, 14 undecided (10 draws, 4 board caps). Turns/game 18.9 / 28.9 / 39.0 / 49.6 /
                  59.3 / 70.1 / 79.8 at 2..8 seats (31093). Slowest block: 5 seats x 2,000, 234 s. Next seed 31095
+suite            full workspace at 159476d16 (strict, less the precon pod sample): 30,389 / 0 / 14
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at 2335770aa: 0 (78 min)
 ```
 
 ### 2026-12-08 (Commander run, `modern_decks` forty-eighth) — guardrail; rulings band 20251-21050
