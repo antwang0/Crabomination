@@ -260,7 +260,12 @@ pub fn urzas_tome() -> CardDefinition {
                     cond: Predicate::SelectorCountAtLeast { sel: historic_in_gy(), n: Value::ONE },
                     then: Box::new(Effect::MayDoElse {
                         description: "Exile a historic card from your graveyard instead of discarding?".into(),
-                        body: Box::new(Effect::Move { what: Selector::one_of(historic_in_gy()), to: ZoneDest::Exile }),
+                        // You pick the historic card.
+                        body: Box::new(crate::effect::shortcut::choose_one_then(
+                            historic_in_gy(),
+                            PlayerRef::You,
+                            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                        )),
                         else_: Box::new(discard()),
                     }),
                     else_: Box::new(discard()),

@@ -548,17 +548,15 @@ pub fn tymaret_calls_the_dead() -> CardDefinition {
                 then: Box::new(Effect::MayDo {
                     description: "Exile a creature or enchantment card from your graveyard for a Zombie?".into(),
                     body: Box::new(Effect::Seq(vec![
-                    Effect::Move {
-                        what: Selector::Take {
-                            inner: Box::new(Selector::EachMatching {
-                                zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
-                                filter: SelectionRequirement::Creature
-                                    .or(SelectionRequirement::Enchantment),
-                            }),
-                            count: Box::new(Value::ONE),
+                    // "Exile a creature or enchantment card" — you pick it.
+                    crate::effect::shortcut::choose_one_then(
+                        Selector::EachMatching {
+                            zone: crate::effect::ZoneRef::Graveyard(PlayerRef::You),
+                            filter: SelectionRequirement::Creature.or(SelectionRequirement::Enchantment),
                         },
-                        to: ZoneDest::Exile,
-                    },
+                        PlayerRef::You,
+                        Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Exile },
+                    ),
                     Effect::CreateToken {
                         who: PlayerRef::You,
                         count: Value::ONE,

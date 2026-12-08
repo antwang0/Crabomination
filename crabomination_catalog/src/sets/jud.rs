@@ -1926,15 +1926,32 @@ fn wormfang(
     hostage: Selector,
     back_to: crate::card::ExileReturnZone,
 ) -> CardDefinition {
+    wormfang_exiling(body, Effect::ExileUntilSourceLeaves { what: hostage, return_to: back_to })
+}
+
+/// "Exile a [permanent] you control": `chooser` picks one of `pool` (the
+/// engine took the first in zone order).
+fn wormfang_pick(body: CardDefinition, pool: R, chooser: PlayerRef) -> CardDefinition {
+    wormfang_exiling(
+        body,
+        crate::effect::shortcut::choose_one_then(
+            Selector::ControlledBy { who: PlayerRef::You, filter: pool },
+            chooser,
+            Effect::ExileUntilSourceLeaves {
+                what: crate::effect::shortcut::chosen_one(),
+                return_to: crate::card::ExileReturnZone::Battlefield,
+            },
+        ),
+    )
+}
+
+fn wormfang_exiling(body: CardDefinition, exile: Effect) -> CardDefinition {
     CardDefinition {
         static_abilities: vec![crate::card::StaticAbility {
             description: "The exiled card returns by this permanent's own leave trigger.",
             effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
         }],
-        triggered_abilities: vec![etb(Effect::ExileUntilSourceLeaves {
-            what: hostage,
-            return_to: back_to,
-        })],
+        triggered_abilities: vec![etb(exile)],
         ..body
     }
 }
@@ -1956,7 +1973,7 @@ pub fn wormfang_behemoth() -> CardDefinition {
 
 /// Wormfang Newt — {1}{U} 2/2 that holds a land hostage.
 pub fn wormfang_newt() -> CardDefinition {
-    wormfang(
+    wormfang_pick(
         creature(
             "Wormfang Newt",
             cost(&[generic(1), u()]),
@@ -1964,17 +1981,14 @@ pub fn wormfang_newt() -> CardDefinition {
             2,
             2,
         ),
-        Selector::Take {
-            inner: Box::new(Selector::ControlledBy { who: PlayerRef::You, filter: R::Land }),
-            count: Box::new(Value::Const(1)),
-        },
-        crate::card::ExileReturnZone::Battlefield,
+        R::Land,
+        PlayerRef::You,
     )
 }
 
 /// Wormfang Turtle — {2}{U} 2/4 that holds a land hostage.
 pub fn wormfang_turtle() -> CardDefinition {
-    wormfang(
+    wormfang_pick(
         creature(
             "Wormfang Turtle",
             cost(&[generic(2), u()]),
@@ -1982,11 +1996,8 @@ pub fn wormfang_turtle() -> CardDefinition {
             2,
             4,
         ),
-        Selector::Take {
-            inner: Box::new(Selector::ControlledBy { who: PlayerRef::You, filter: R::Land }),
-            count: Box::new(Value::Const(1)),
-        },
-        crate::card::ExileReturnZone::Battlefield,
+        R::Land,
+        PlayerRef::You,
     )
 }
 
@@ -1999,17 +2010,17 @@ pub fn wormfang_drake() -> CardDefinition {
             effect: crate::effect::StaticEffect::ExileReturnIsLeaveTrigger,
         }],
         keywords: vec![Keyword::Flying],
+        // You pick the creature (a declined exile — sacrificing the Drake
+        // instead — isn't offered).
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::ExileUntilSourceLeaves {
-                what: Selector::Take {
-                    inner: Box::new(Selector::ControlledBy {
-                        who: PlayerRef::You,
-                        filter: R::Creature.and(R::OtherThanSource),
-                    }),
-                    count: Box::new(Value::Const(1)),
+            crate::effect::shortcut::choose_one_then(
+                Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature.and(R::OtherThanSource) },
+                PlayerRef::You,
+                Effect::ExileUntilSourceLeaves {
+                    what: crate::effect::shortcut::chosen_one(),
+                    return_to: crate::card::ExileReturnZone::Battlefield,
                 },
-                return_to: crate::card::ExileReturnZone::Battlefield,
-            },
+            ),
             Effect::If {
                 cond: Predicate::Not(Box::new(Predicate::SelectorExists(
                     Selector::CardExiledWithSource,
@@ -2208,7 +2219,8 @@ pub fn wormfang_manta() -> CardDefinition {
 pub fn wormfang_crab() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Unblockable],
-        ..wormfang(
+        // "An opponent chooses a permanent you control other than this."
+        ..wormfang_pick(
             creature(
                 "Wormfang Crab",
                 cost(&[generic(3), u()]),
@@ -2216,14 +2228,8 @@ pub fn wormfang_crab() -> CardDefinition {
                 3,
                 6,
             ),
-            Selector::Take {
-                inner: Box::new(Selector::ControlledBy {
-                    who: PlayerRef::You,
-                    filter: R::Permanent.and(R::OtherThanSource),
-                }),
-                count: Box::new(Value::Const(1)),
-            },
-            crate::card::ExileReturnZone::Battlefield,
+            R::Permanent.and(R::OtherThanSource),
+            PlayerRef::HostileOpponent,
         )
     }
 }

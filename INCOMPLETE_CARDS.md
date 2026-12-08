@@ -566,7 +566,8 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 
 OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); Traveler's Cloak
 (`GrantChosenTypeLandwalk` is permanent, not while attached); Traumatic Revelation (the pick can't be declined for
-incubate); Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card);
+incubate); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
+(fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); Vannifar (`Cloak { from_hand }` takes
 the first card); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
 "can't block" missing); Wurmquake (0/0 token pumped, copies die); Zealot il-Vec (all damage prevented, not combat);
