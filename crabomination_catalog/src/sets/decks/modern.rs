@@ -34536,13 +34536,17 @@ pub fn manifold_mouse() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
             ),
-            effect: Effect::GrantKeyword {
-                what: target_filtered(
-                    SelectionRequirement::HasCreatureType(CreatureType::Mouse)
-                        .and(SelectionRequirement::ControlledByYou),
-                ),
-                keyword: Keyword::DoubleStrike,
-                duration: Duration::EndOfTurn,
+            // "your choice of double strike or trample" (trample was missing).
+            effect: {
+                let grant = |keyword| Effect::GrantKeyword {
+                    what: target_filtered(
+                        SelectionRequirement::HasCreatureType(CreatureType::Mouse)
+                            .and(SelectionRequirement::ControlledByYou),
+                    ),
+                    keyword,
+                    duration: Duration::EndOfTurn,
+                };
+                Effect::ChooseMode(vec![grant(Keyword::DoubleStrike), grant(Keyword::Trample)])
             },
         }],
         ..Default::default()
