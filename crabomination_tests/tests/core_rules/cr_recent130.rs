@@ -2,8 +2,9 @@
 //! may" gates that ran unconditionally (Break the Spell, Undercity Scavenger,
 //! Oildeep Gearhulk, Call to the Kindred), "your choice of" grants that were
 //! fixed (Apostle's Blessing), a resolution-time pick written
-//! as a target (Living Twister), the owner's upkeep (Phytotitan) and flanking
-//! (Knight of Valor).
+//! as a target (Living Twister), the owner's upkeep (Phytotitan), flanking
+//! (Knight of Valor), and "put into YOUR graveyard" counted by owner (Fresh
+//! Meat, Asmira, Urborg Justice).
 
 use crabomination::card::{CounterType, Keyword, SelectionRequirement};
 use crabomination::catalog;
@@ -221,4 +222,59 @@ fn bucolic_ranch_bottoming_is_a_may() {
         .unwrap();
     drain_stack(&mut g);
     assert_eq!(g.players[0].library.first().map(|c| c.id), top);
+}
+
+/// Traumatic Revelation: "You may choose a creature or battle card from it.
+/// If you don't, incubate 3." — declining with a creature in their hand
+/// incubates and discards nothing.
+#[test]
+fn traumatic_revelation_can_decline_the_pick_for_an_incubator() {
+    let mut g = game(false, 0);
+    g.add_card_to_hand(1, catalog::grizzly_bears());
+    resolve(&mut g, &catalog::traumatic_revelation().effect, &EffectContext::for_spell(0, Some(Target::Player(1)), 0, 0));
+    assert_eq!(g.players[1].hand.len(), 1, "nothing discarded");
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Incubator"));
+}
+
+/// Fertile Thicket: "you may look at the top five" — declining leaves them.
+#[test]
+fn fertile_thicket_look_is_optional() {
+    let etb = catalog::fertile_thicket().triggered_abilities[0].effect.clone();
+    let mut g = game(false, 0);
+    let land = g.add_card_to_battlefield(0, catalog::fertile_thicket());
+    let before: Vec<_> = g.players[0].library.iter().map(|c| c.id).collect();
+    resolve(&mut g, &etb, &EffectContext::for_ability(land, 0, None));
+    assert_eq!(before, g.players[0].library.iter().map(|c| c.id).collect::<Vec<_>>());
+}
+
+/// Lightning Diadem's ETB "deals 2 damage to any target" lands when the
+/// trigger is put on the stack the engine's way.
+#[test]
+fn lightning_diadem_etb_deals_its_two_damage() {
+    let mut g = game(true, 0);
+    g.players[0].hostile_player_targets = true;
+    let diadem = g.add_card_to_battlefield(0, catalog::lightning_diadem());
+    g.fire_self_etb_triggers(diadem, 0);
+    drain_stack(&mut g);
+    let dealt = (20 - g.players[1].life) + (20 - g.players[0].life)
+        + g.battlefield.iter().map(|c| c.damage as i32).sum::<i32>();
+    assert_eq!(dealt, 2);
+}
+
+/// "For each creature put into YOUR graveyard from the battlefield this turn"
+/// counts by owner, not by who controlled it as it died (Fresh Meat; Asmira
+/// and Urborg Justice read the same value).
+#[test]
+fn fresh_meat_counts_creatures_you_own_that_died() {
+    let mut g = game(true, 0);
+    let lent = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // yours, theirs to control
+    let stolen = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // theirs, yours to control
+    g.battlefield.iter_mut().find(|c| c.id == lent).unwrap().owner = 0;
+    g.battlefield.iter_mut().find(|c| c.id == stolen).unwrap().owner = 1;
+    let mut evs = Vec::new();
+    g.destroy_permanent(lent, false, &mut evs);
+    g.destroy_permanent(stolen, false, &mut evs);
+    drain_stack(&mut g);
+    resolve(&mut g, &catalog::fresh_meat().effect, &EffectContext::for_spell(0, None, 0, 0));
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Beast").count(), 1);
 }

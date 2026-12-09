@@ -269,6 +269,7 @@ fn fertile_thicket_puts_a_basic_on_top() {
         g.add_card_to_library(0, catalog::lightning_bolt());
     }
     let basic = g.add_card_to_library(0, catalog::forest());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)])); // "you may look"
     let thicket = play_land(&mut g, catalog::fertile_thicket());
     assert!(g.battlefield_find(thicket).unwrap().tapped, "enters tapped");
     assert_eq!(g.players[0].library.first().map(|c| c.id), Some(basic), "the basic is on top");

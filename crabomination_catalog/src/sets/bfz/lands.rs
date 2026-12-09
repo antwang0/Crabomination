@@ -275,11 +275,15 @@ pub fn fertile_thicket() -> CardDefinition {
     tapped_etb_land(
         "Fertile Thicket",
         Color::Green,
-        Effect::LookTopKeepMatchingOnTop {
-            who: PlayerRef::You,
-            count: Value::Const(5),
-            take: Value::Const(1),
-            filter: R::IsBasicLand,
+        // "you may look" — declining leaves the top five where they are.
+        Effect::MayDo {
+            description: "Look at the top five cards of your library?".into(),
+            body: Box::new(Effect::LookTopKeepMatchingOnTop {
+                who: PlayerRef::You,
+                count: Value::Const(5),
+                take: Value::Const(1),
+                filter: R::IsBasicLand,
+            }),
         },
     )
 }

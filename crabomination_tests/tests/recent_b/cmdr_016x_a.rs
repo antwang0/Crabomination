@@ -735,6 +735,7 @@ fn traumatic_revelation_discards_or_incubates() {
         let id = g.add_card_to_hand(1, card);
         let tr = g.add_card_to_hand(0, catalog::traumatic_revelation());
         flood(&mut g, 0);
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)])); // "you may choose"
         cast(&mut g, tr, Some(Target::Player(1))).expect("cast");
         assert_eq!(g.players[1].hand.iter().any(|c| c.id == id), !creature);
         let incs = g.battlefield.iter().filter(|c| c.definition.name == "Incubator").count();

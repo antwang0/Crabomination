@@ -99,7 +99,7 @@ pub fn asmira_holy_avenger() -> CardDefinition {
             effect: Effect::AddCounter {
                 what: Selector::This,
                 kind: CounterType::PlusOnePlusOne,
-                amount: Value::ControllerCreaturesDiedThisTurn,
+                amount: Value::CreatureDeathsThisTurnMatching { filter: R::OwnedByYou }, // into YOUR graveyard: the owner's
             },
         }],
         ..creature(
