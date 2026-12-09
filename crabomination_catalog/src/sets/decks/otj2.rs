@@ -100,15 +100,20 @@ pub fn breeches_the_blastmaker() -> CardDefinition {
 /// Calamity, Galloping Inferno — {4}{R}{R} 4/6 haste Horse Mount. Attacking
 /// saddled, it mints two temporary attacking copies of its saddlers.
 pub fn calamity_galloping_inferno() -> CardDefinition {
+    // "choose a nonlegendary creature that saddled it": a pick per
+    // repetition (ruling: not the same creature both times).
     let copy_a_saddler = || {
-        Effect::Seq(vec![
+        crate::effect::shortcut::choose_one_then(
+            Selector::MatchingAmong {
+                inner: Box::new(Selector::CreaturesThatSaddledSource),
+                filter: R::Not(Box::new(R::HasSupertype(Supertype::Legendary))),
+            },
+            PlayerRef::You,
+            Effect::Seq(vec![
             Effect::CreateTokenCopyOf {
                 who: PlayerRef::You,
                 count: Value::ONE,
-                source: Selector::MatchingAmong {
-                    inner: Box::new(Selector::CreaturesThatSaddledSource),
-                    filter: R::Not(Box::new(R::HasSupertype(Supertype::Legendary))),
-                },
+                source: crate::effect::shortcut::chosen_one(),
                 enters_tapped: true,
                 extra_creature_types: Vec::new(),
                 extra_card_types: Vec::new(),
@@ -123,7 +128,8 @@ pub fn calamity_galloping_inferno() -> CardDefinition {
             },
             Effect::JoinCombatAttackingChosen { cleanup: crate::effect::AttackingTokenCleanup::None, what: Selector::LastCreatedTokens },
             Effect::SacrificeLastCreatedTokensAtNextEndStep,
-        ])
+            ]),
+        )
     };
     CardDefinition {
         keywords: vec![Keyword::Haste, Keyword::Saddle(1)],

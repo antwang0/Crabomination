@@ -251,10 +251,15 @@ pub fn animal_friend() -> CardDefinition {
         subtypes: Subtypes { creature_types: vec![CreatureType::Squirrel], ..Default::default() },
         ..Default::default()
     };
-    let others = Value::AttachmentsOn {
-        what: Box::new(Selector::This),
-        filter: aura_or_equipment().and(R::Not(Box::new(R::HasName("Animal Friend".into())))),
-    };
+    // "other than Animal Friend" names this object, not the name: a second
+    // Animal Friend counts. The granted trigger can't tell its granter apart
+    // (`Selector::AttachmentGranting`), so it's all of them less one attached
+    // Animal Friend (exact unless this one left while another stays).
+    let attached = |filter: R| Value::AttachmentsOn { what: Box::new(Selector::This), filter };
+    let others = Value::Diff(
+        Box::new(attached(aura_or_equipment())),
+        Box::new(Value::Min(Box::new(Value::ONE), Box::new(attached(R::HasName("Animal Friend".into()))))),
+    );
     aura(
         "Animal Friend",
         cost(&[generic(1), g()]),
