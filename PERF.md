@@ -3196,8 +3196,9 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8: 31107 x 1,000, 31108 x 500 (CRAB_POD_CONCEDE=20), 31109 x 1,000 — 17,500 games,
                  0 panics, 0 stalls, 7 undecided (all CR 104.4a draws). Turns/game 18.98 / 28.86 / 39.28 / 49.74 / 59.77
                  / 70.06 / 81.03 at 2..8 seats (31109). Slowest: 31107 / 3 / 78, 10.2 s / 4,125 actions (pre-existing,
-                 PERF candidate fifty-fifth). Next seed 31110
-suite            full workspace at 903744270 (strict, less the precon pod sample): 30,427 / 0 / 14
+                 PERF candidate fifty-fifth). Final tip 0c054c94c: --bench and the four pools again identical; pods
+                 31110 x 1,000 (CRAB_POD_CONCEDE=20) — 7,000 games, 0 panics, 0 stalls, 1 draw. Next seed 31111
+suite            full workspace (strict, less the precon pod sample): 30,427 / 0 / 14 at 903744270; 30,432 / 0 / 14 at 0c054c94c
 clippy           cargo clippy --workspace --exclude crabomination_client --all-targets at 0c054c94c: 0 (73 min cold,
                  -j 3); release-fast check clean
 ```

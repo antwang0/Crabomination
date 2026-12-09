@@ -700,6 +700,9 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: NEXT item 8's resolution-lenient cast-only check (Enthralling Hold / Dream Leash); INCOMPLETE's filed OPEN row
 (Fleetfoot Panther, Doubling Chant, Flames of the Blood Hand, Gaea's Revenge, Gravedig, Ertai's Meddling, Halfdane,
 Drafna's Restoration, Ersatz Gnomes, Droning Bureaucrats); pod seeds 31107-31110.
+- Pods (release, `--pod-random` 2..8): 31107 × 1,000, 31108 × 500 + 31110 × 1,000 (`CRAB_POD_CONCEDE=20`), 31109 ×
+  1,000 — 24,500 games, 0 panics, 0 stalls, 8 undecided (all CR 104.4a draws). Slow: 31107 / 3 / 78 (10 s, 4,125
+  actions; layer re-entry, PERF candidate — not a bot bug, base binary identical).
 - ✅ CR 608.2b: `SelectionRequirement::without_cast_only` — the Aura re-check skips the "as you cast it" leaf, so a
   target untapped in response no longer counters Enthralling Hold / Dream Leash (NEXT item 8 closed).
 - ✅ CR 601.2b: `CardDefinition.x_nonzero` ("X can't be 0." on a spell; Ertai's Meddling, Mind Grind); the bot skips
