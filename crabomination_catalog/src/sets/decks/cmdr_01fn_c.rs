@@ -113,7 +113,7 @@ pub fn sphinx_of_clear_skies() -> CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Ward(crate::card::WardCost::Mana(cost(&[generic(2)])))],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::FactOrFiction { count: Value::DomainCount(PlayerRef::You), to_bottom: false },
+            effect: Effect::FactOrFiction { count: Value::DomainCount(PlayerRef::You), to_bottom: false, you_split: false },
         }],
         ..Default::default()
     }

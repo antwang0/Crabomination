@@ -10876,6 +10876,10 @@ pub enum Effect {
         count: Value,
         #[serde(default)]
         to_bottom: bool,
+        /// Roles reversed (Steam Augury): you split as evenly as you can by
+        /// mana value and the opponent hands you the lighter pile.
+        #[serde(default)]
+        you_split: bool,
     },
     /// Storm Herald — return all Aura cards from your graveyard to the
     /// battlefield, each attached to a legal creature (auras with no legal

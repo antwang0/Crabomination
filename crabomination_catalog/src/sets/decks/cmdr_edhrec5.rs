@@ -260,7 +260,7 @@ pub fn saurons_ransom() -> CardDefinition {
         "Sauron's Ransom",
         cost(&[generic(1), u(), b()]),
         CardType::Instant,
-        Effect::Seq(vec![Effect::FactOrFiction { count: Value::Const(4), to_bottom: false }, tempt()]),
+        Effect::Seq(vec![Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false }, tempt()]),
     )
 }
 

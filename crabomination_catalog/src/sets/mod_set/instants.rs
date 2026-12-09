@@ -1799,6 +1799,7 @@ pub fn fact_or_fiction() -> CardDefinition {
         effect: Effect::FactOrFiction {
             count: Value::Const(5),
             to_bottom: false,
+            you_split: false,
         },
         ..Default::default()
     }

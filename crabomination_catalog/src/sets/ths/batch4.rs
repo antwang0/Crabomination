@@ -385,6 +385,7 @@ pub fn steam_augury() -> CardDefinition {
         effect: Effect::FactOrFiction {
             count: Value::Const(5),
             to_bottom: false,
+            you_split: true,
         },
         ..Default::default()
     }

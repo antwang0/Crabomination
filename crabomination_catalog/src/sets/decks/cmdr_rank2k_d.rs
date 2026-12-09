@@ -189,7 +189,7 @@ pub fn fortunes_favor() -> CardDefinition {
         "Fortune's Favor",
         cost(&[generic(3), u()]),
         CardType::Instant,
-        Effect::FactOrFiction { count: Value::Const(4), to_bottom: false },
+        Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false },
     )
 }
 

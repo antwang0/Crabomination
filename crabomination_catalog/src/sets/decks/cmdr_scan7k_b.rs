@@ -153,7 +153,7 @@ pub fn unesh_criosphinx_sovereign() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)
                 .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: sphinx() }),
-            effect: Effect::FactOrFiction { count: Value::Const(4), to_bottom: false },
+            effect: Effect::FactOrFiction { count: Value::Const(4), to_bottom: false, you_split: false },
         }],
         ..legend("Unesh, Criosphinx Sovereign", cost(&[generic(4), u(), u()]), vec![CreatureType::Sphinx], 4, 4)
     }
