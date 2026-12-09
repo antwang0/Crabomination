@@ -11465,6 +11465,12 @@ impl GameState {
                 return Err(GameError::SelectionRequirementViolated);
             }
         }
+        // CR 601.2b — "X can't be 0." (Ertai's Meddling).
+        if card.definition.x_nonzero && x_value.unwrap_or(0) == 0 {
+            cast_census::rollback(line!());
+            self.players[p].hand.push(card);
+            return Err(GameError::SelectionRequirementViolated);
+        }
         // CR 601.2b — "X can't be greater than …" (Winter's Chill).
         if let Some(max) = &card.definition.x_max {
             let ctx = crate::game::effects::EffectContext::for_trigger(card.id, p, None, 0);

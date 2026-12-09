@@ -6083,6 +6083,10 @@ pub struct CardDefinition {
     /// bot's X sizing stops there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub x_max: Option<Value>,
+    /// CR 107.3 / 601.2b — "X can't be 0." (Ertai's Meddling, Mind Grind):
+    /// the cast validator rejects a declared X of 0.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub x_nonzero: bool,
     /// CR 702.95 — Soulbond bonus. When `Some`, this card carries the Soulbond
     /// keyword and, while paired (`CardInstance.soulbond_partner`), confers
     /// this bonus on BOTH itself and its partner. Defaults to `None`.
