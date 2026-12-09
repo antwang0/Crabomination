@@ -1356,24 +1356,28 @@ pub fn ronin_warclub() -> CardDefinition {
 
 // ── Spells ──────────────────────────────────────────────────────────────────
 
-/// Stream of Consciousness — {1}{U} Arcane instant. Shuffle up to four cards
-/// from a graveyard back into its owner's library.
+/// Stream of Consciousness — {1}{U} Arcane instant. Target player (slot 0)
+/// shuffles up to four target cards from their graveyard into their library
+/// (CR 601.2c, `SlotGroups` as Suffer the Past).
 pub fn stream_of_consciousness() -> CardDefinition {
     arcane_instant(
         "Stream of Consciousness",
         cost(&[generic(1), u()]),
-        Effect::ApplyToTargets {
-            max_targets: 4,
-            min_targets: 0,
-            filter: R::InGraveyard,
-            effect: Box::new(Effect::Move {
-                what: Selector::Target(0),
-                to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOfMoved,
-                    pos: LibraryPosition::Shuffled,
-                },
-            }),
-        },
+        Effect::SlotGroups(vec![
+            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
+            Effect::ApplyToTargets {
+                max_targets: 4,
+                min_targets: 0,
+                filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
+                effect: Box::new(Effect::Move {
+                    what: Selector::Target(0),
+                    to: ZoneDest::Library {
+                        who: PlayerRef::OwnerOfMoved,
+                        pos: LibraryPosition::Shuffled,
+                    },
+                }),
+            },
+        ]),
     )
 }
 

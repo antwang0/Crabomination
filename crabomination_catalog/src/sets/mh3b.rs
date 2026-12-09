@@ -647,9 +647,15 @@ pub fn territory_culler() -> CardDefinition {
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,
                 count: Value::ONE,
-                rest_to_graveyard: true,
                 pick_filter: Some(R::Creature),
                 optional: true,
+                // "If you don't put the card into your hand, you MAY put it
+                // into your graveyard": it stays on top unless you do.
+                rest_on_top: true,
+                then_if_not_picked: Some(Box::new(Effect::MayDo {
+                    description: "Put the top card of your library into your graveyard?".into(),
+                    body: Box::new(Effect::Mill { who: Selector::Player(PlayerRef::You), amount: Value::ONE }),
+                })),
     ..Default::default()
 })),
         }],

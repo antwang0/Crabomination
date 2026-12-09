@@ -1748,13 +1748,14 @@ pub fn verdant_mastery() -> CardDefinition {
     // Alt ({3}{G} paid): one basic goes onto the battlefield tapped under an
     // opponent's control, two under yours, the rest into your hand.
     let alt = Effect::Seq(vec![
-        Effect::Search {
-            who: PlayerRef::You,
-            filter: basic(),
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::OpponentOf(Box::new(PlayerRef::You)),
-                tapped: true,
-            },
+        // "under an opponent's control": your choice of opponent (CR 115.10 —
+        // not a target), not the first one in seat order.
+        Effect::ChooseOpponentThen {
+            then: Box::new(Effect::Search {
+                who: PlayerRef::You,
+                filter: basic(),
+                to: ZoneDest::Battlefield { controller: PlayerRef::ChosenPlayerOfSource, tapped: true },
+            }),
         },
         Effect::Search {
             who: PlayerRef::You,
