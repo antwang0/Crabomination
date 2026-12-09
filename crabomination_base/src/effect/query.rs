@@ -1637,7 +1637,7 @@ impl Effect {
             }
             // "Target spell becomes the color of your choice" — the colour is
             // the choice, the spell is the target.
-            Effect::SpellBecomesChosenColor { what } => sel_has_target(what),
+            Effect::SpellBecomesChosenColor { what, .. } => sel_has_target(what),
             // "Exile target permanent, then …" — the branch body runs on the
             // victim's side and can declare its own slot.
             Effect::ExileThenBranchByController { what, theirs } => {
@@ -2282,7 +2282,7 @@ impl Effect {
             | Effect::CopySpellTargeting { what, .. }
             | Effect::EyeOfTheStorm { what }
             | Effect::SearchOpponentLibraryForSameName { what } => sel_has_target(what),
-            Effect::SearchSameNameToBattlefield { who, what } => {
+            Effect::SearchSameNameToBattlefield { who, what, .. } => {
                 player_has_target(who) || sel_has_target(what)
             }
             Effect::ChooseColorForSelf
@@ -4049,6 +4049,10 @@ impl Effect {
             // Untapping a land or creature is mana or a blocker back (Garruk
             // Wildspeaker, Tezzeret the Seeker).
             Effect::Untap { .. } => true,
+            // "Target player creates a token" is a gift (Gravedig).
+            Effect::TargetPlayerThen { then, .. } => {
+                matches!(**then, Effect::CreateToken { who: PlayerRef::Target(0), .. })
+            }
             _ => false,
         }
     }
@@ -5791,7 +5795,7 @@ impl Effect {
                 Effect::LicidAttach { host: what, .. }
                 | Effect::AttachSourceTo { host: what, .. }
                 | Effect::RemoveFromCombat { what }
-                | Effect::SpellBecomesChosenColor { what }
+                | Effect::SpellBecomesChosenColor { what, .. }
                 | Effect::UnlockRoomDoor { what }
                 | Effect::RevealRandomFromHand { who: what, .. }
                 | Effect::TopTwoGraveyardOpponentSplits { who: what }

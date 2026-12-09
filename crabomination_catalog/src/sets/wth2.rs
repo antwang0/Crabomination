@@ -1440,6 +1440,7 @@ pub fn llanowar_sentinel() -> CardDefinition {
             body: Box::new(Effect::SearchSameNameToBattlefield {
                 who: PlayerRef::You,
                 what: Selector::This,
+                creature: false,
             }),
         })],
         ..creature("Llanowar Sentinel", cost(&[generic(2), g()]), vec![CreatureType::Elf], 2, 3)

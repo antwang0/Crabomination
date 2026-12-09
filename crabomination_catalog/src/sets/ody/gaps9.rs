@@ -550,6 +550,7 @@ pub fn verdant_succession() -> CardDefinition {
             effect: Effect::SearchSameNameToBattlefield {
                 who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
                 what: Selector::TriggerSource,
+                creature: false,
             },
         }],
         ..enchantment("Verdant Succession", cost(&[generic(4), g()]))
