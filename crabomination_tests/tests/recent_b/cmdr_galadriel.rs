@@ -179,6 +179,20 @@ fn elrond_fellowship_takes_the_voters_choice() {
     assert!(cp.keywords().contains(&Keyword::CantAttackOwner));
 }
 
+/// Elrond: "for each fellowship vote … Then for each aid vote" — a creature
+/// taken by fellowship is yours when the aid counters land.
+#[test]
+fn elrond_fellowship_resolves_before_aid() {
+    let mut g = main_phase(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(0), DecisionAnswer::Amount(1)]));
+    let e = g.add_card_to_hand(0, catalog::elrond_of_the_white_council());
+    cast_at(&mut g, e, &[]).expect("cast");
+    let b = g.battlefield_find(bear).unwrap();
+    assert_eq!(b.controller, 0, "the fellowship vote took it");
+    assert_eq!(b.counter_count(CounterType::PlusOnePlusOne), 1, "then aid grew it");
+}
+
 /// Erestor: after a vote, agreeing opponents make Treasures and you draw.
 #[test]
 fn erestor_rewards_agreement() {
