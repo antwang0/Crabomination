@@ -83,6 +83,19 @@ fn sunfall_exiles_all_and_incubates_count() {
     assert_eq!(inc.counter_count(CounterType::PlusOnePlusOne), 4, "X = 4 creatures exiled");
 }
 
+/// Sunfall's X is counted from what was exiled, after the exile: tokens count
+/// (they're exiled, then cease to exist), and an Incubator from this Sunfall
+/// isn't one of them.
+#[test]
+fn sunfall_counts_exiled_tokens() {
+    let mut g = two_player_game();
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 1, 0);
+    g.resolve_effect(&catalog::raise_the_alarm().effect, &ctx).unwrap(); // two Soldier tokens
+    resolve_for(&mut g, 0, catalog::sunfall().effect); // + one bear
+    let inc = g.battlefield.iter().find(|c| c.definition.name == "Incubator").expect("Incubator minted");
+    assert_eq!(inc.counter_count(CounterType::PlusOnePlusOne), 3);
+}
+
 /// Phyrexian Awakening's static grants vigilance to your Phyrexians.
 #[test]
 fn phyrexian_awakening_anthem_grants_vigilance() {
