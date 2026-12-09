@@ -9594,6 +9594,28 @@ mod recent4 {
         assert!(g.battlefield_find(mine).is_some(), "6/6 survives 2 damage");
     }
 
+    /// Pit Fight's second slot is "another target creature" — your own
+    /// counts (CR 601.2c), the first one doesn't.
+    #[test]
+    fn pit_fight_may_fight_your_own_other_creature() {
+        let mut g = two_player_game();
+        let mine = g.add_card_to_battlefield(0, catalog::grave_titan()); // 6/6
+        let mine2 = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // 2/2
+        let cast = |g: &mut GameState, a, b| {
+            let id = g.add_card_to_hand(0, catalog::pit_fight());
+            g.players[0].mana_pool.add(Color::Green, 1);
+            g.players[0].mana_pool.add_colorless(1);
+            g.perform_action(GameAction::CastSpell {
+                card_id: id, target: Some(Target::Permanent(a)),
+                additional_targets: vec![Target::Permanent(b)], mode: None, x_value: None,
+            })
+        };
+        assert!(cast(&mut g, mine, mine).is_err(), "not the same creature twice");
+        cast(&mut g, mine, mine2).expect("your own other creature");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(mine2).is_none());
+    }
+
     /// Hunt the Weak grows your creature, then it fights.
     #[test]
     fn hunt_the_weak_buffs_then_fights() {

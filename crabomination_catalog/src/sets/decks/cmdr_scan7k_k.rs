@@ -305,8 +305,9 @@ pub fn ant_man_colony_commander() -> CardDefinition {
 fn attack_with_flyer(name: &str, types: Vec<CreatureType>, cleanup: AttackingTokenCleanup) -> TriggeredAbility {
     TriggeredAbility {
         event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
+        // The enchanted creature's ability: its controller gets the token.
         effect: Effect::CreateTokenAttacking {
-            who: PlayerRef::You,
+            who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
             count: Value::ONE,
             definition: Arc::new(TokenDefinition {
                 keywords: vec![Keyword::Flying],

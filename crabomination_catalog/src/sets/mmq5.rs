@@ -815,17 +815,21 @@ pub fn mercadias_downfall() -> CardDefinition {
     instant(
         "Mercadia's Downfall",
         cost(&[generic(2), r()]),
-        Effect::PumpPT {
-            what: Selector::EachPermanent(R::IsAttacking),
-            power: Value::CountMatching {
-                sel: Box::new(Selector::ControlledBy {
-                    who: PlayerRef::DefendingPlayer,
-                    filter: R::Land,
-                }),
-                filter: R::Not(Box::new(R::IsBasicLand)),
-            },
-            toughness: Value::ZERO,
-            duration: Duration::EndOfTurn,
+        // Per attacker: the nonbasic lands of the player *it* attacks (N > 2).
+        Effect::ForEach {
+            selector: Selector::EachPermanent(R::IsAttacking),
+            body: Box::new(Effect::PumpPT {
+                what: Selector::TriggerSource,
+                power: Value::CountMatching {
+                    sel: Box::new(Selector::ControlledBy {
+                        who: PlayerRef::DefendingPlayerOf(Box::new(Selector::TriggerSource)),
+                        filter: R::Land,
+                    }),
+                    filter: R::Not(Box::new(R::IsBasicLand)),
+                },
+                toughness: Value::ZERO,
+                duration: Duration::EndOfTurn,
+            }),
         },
     )
 }
