@@ -204,6 +204,19 @@ fn doubling_chant_fetches_a_copy_per_creature() {
     assert_eq!(bears, 2);
 }
 
+/// Doubling Chant searches for a *creature card*: a Forest made a creature by
+/// Life and Limb doesn't fetch the Forest card in the library.
+#[test]
+fn doubling_chant_skips_a_same_name_land_card() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::life_and_limb());
+    g.add_card_to_battlefield(0, catalog::forest());
+    let lib_forest = g.add_card_to_library(0, catalog::forest());
+    let chant = g.add_card_to_hand(0, catalog::doubling_chant());
+    cast(&mut g, chant, None);
+    assert!(g.players[0].library.iter().any(|c| c.id == lib_forest));
+}
+
 /// Dichotomancy steals a same-name copy for each tapped nonland permanent.
 #[test]
 fn dichotomancy_steals_copies_of_tapped_permanents() {

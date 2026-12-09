@@ -11065,7 +11065,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::SearchSameNameToBattlefield { who, what } => {
+            Effect::SearchSameNameToBattlefield { who, what, creature } => {
                 // Verdant Succession — `what` may already have left the
                 // battlefield, so the name is read from wherever the card is.
                 let Some(name) = self
@@ -11080,7 +11080,7 @@ impl GameState {
                     if let Some(hit) = self.players[p]
                         .library
                         .iter()
-                        .find(|c| c.definition.name == name)
+                        .find(|c| c.definition.name == name && (!*creature || c.definition.is_creature()))
                         .map(|c| c.id)
                     {
                         self.move_card_to(
@@ -28589,27 +28589,30 @@ impl GameState {
             }
 
             // Vodalian Mystic — force a stack spell's colours (CR 105).
-            Effect::SpellBecomesChosenColor { what } => {
+            Effect::SpellBecomesChosenColor { what, colorless } => {
                 use crate::decision::{Decision, DecisionAnswer};
                 let ids: Vec<CardId> =
                     self.resolve_selector(what, ctx).iter().filter_map(|e| e.as_card_id()).collect();
                 if ids.is_empty() {
                     return Ok(());
                 }
-                let decision = Decision::ChooseColor {
-                    source: ctx.source.unwrap_or(CardId(0)),
-                    legal: vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green],
-                };
-                let color = match self.decider.decide(&decision) {
-                    DecisionAnswer::Color(c) => c,
-                    _ => Color::Blue,
+                let colors = if *colorless {
+                    vec![]
+                } else {
+                    let decision = Decision::ChooseColor {
+                        source: ctx.source.unwrap_or(CardId(0)),
+                        legal: vec![Color::White, Color::Blue, Color::Black, Color::Red, Color::Green],
+                    };
+                    match self.decider.decide(&decision) {
+                        DecisionAnswer::Color(c) => vec![c],
+                        _ => vec![Color::Blue],
+                    }
                 };
                 for si in self.stack.iter_mut() {
                     if let StackItem::Spell { card, .. } = si
                         && ids.contains(&card.id)
                     {
-                        card.definition_make_mut().color_override =
-                            Some(vec![color]);
+                        card.definition_make_mut().color_override = Some(colors.clone());
                     }
                 }
                 Ok(())

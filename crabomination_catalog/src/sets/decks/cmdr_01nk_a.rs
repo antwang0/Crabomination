@@ -225,7 +225,11 @@ pub fn doubling_chant() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::ForEach {
             selector: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-            body: Box::new(Effect::SearchSameNameToBattlefield { who: PlayerRef::You, what: Selector::TriggerSource }),
+            body: Box::new(Effect::SearchSameNameToBattlefield {
+                who: PlayerRef::You,
+                what: Selector::TriggerSource,
+                creature: true,
+            }),
         },
         ..Default::default()
     }

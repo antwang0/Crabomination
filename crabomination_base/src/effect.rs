@@ -6492,8 +6492,13 @@ pub enum Effect {
     /// colour as though it were mana of any color" (False Dawn).
     ColoredManaBecomesThisTurn { who: PlayerRef, color: Color },
     /// CR 105 — the target instant/sorcery spell on the stack becomes a single
-    /// colour of the controller's choice (Vodalian Mystic).
-    SpellBecomesChosenColor { what: Selector },
+    /// colour of the controller's choice (Vodalian Mystic); `colorless`: it
+    /// becomes colorless instead, no choice (Ersatz Gnomes).
+    SpellBecomesChosenColor {
+        what: Selector,
+        #[serde(default)]
+        colorless: bool,
+    },
     /// "Any player other than the caster may pay that spell's mana cost; if a
     /// player does, counter it" (Ice Cave). Walks the other seats in turn
     /// order and takes the first willing payer.
@@ -7141,7 +7146,13 @@ pub enum Effect {
     SearchOpponentLibraryForSameName { what: Selector },
     /// Verdant Succession: search `who`'s library for a card named like `what`
     /// (may have left the battlefield), put it onto the battlefield, shuffle.
-    SearchSameNameToBattlefield { who: PlayerRef, what: Selector },
+    /// `creature`: only a creature card (Doubling Chant).
+    SearchSameNameToBattlefield {
+        who: PlayerRef,
+        what: Selector,
+        #[serde(default)]
+        creature: bool,
+    },
     /// Haunting Echoes: exile every library card named like a card exiled
     /// earlier this resolution, then shuffle. `all_zones`: their graveyard and
     /// hand too (Pick the Brain's delirium).

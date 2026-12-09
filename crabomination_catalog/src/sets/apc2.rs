@@ -971,6 +971,7 @@ pub fn vodalian_mystic() -> CardDefinition {
                         R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
                     ),
                 ),
+                colorless: false,
             },
             ..Default::default()
         }],
