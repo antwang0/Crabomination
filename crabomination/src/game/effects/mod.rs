@@ -40566,13 +40566,13 @@ impl GameState {
             Effect::ReturnSelfAtNextUpkeepTapped => {
                 use crate::game::types::{DelayedKind, DelayedTrigger};
                 let Some(cid) = ctx.source else { return Ok(()) };
-                // "at the beginning of their next upkeep" — the owner's, not the
-                // dying permanent's controller's.
-                let owner = self.find_card_owner(cid).unwrap_or(ctx.controller);
+                // "at the beginning of THEIR next upkeep" — the owner's, not
+                // the last controller's (a stolen Phytotitan).
+                let owner = self.find_card_anywhere(cid).map_or(ctx.controller, |c| c.owner);
                 self.delayed_triggers.push(DelayedTrigger {
-                    controller: ctx.controller,
+                    controller: owner,
                     source: cid,
-                    kind: DelayedKind::PlayersNextUpkeep { player: owner, after_turn: self.turn_number },
+                    kind: DelayedKind::YourNextUpkeep,
                     effect: Effect::Move {
                         what: Selector::Target(0),
                         to: ZoneDest::Battlefield {
