@@ -3094,14 +3094,16 @@ fn witch_king_exiles_by_wraith_power() {
     assert_eq!(g.exile.iter().filter(|c| c.owner == 0 && c.may_play_until.is_some()).count(), 5);
 }
 
-/// Mordor on the March makes a hasty token copy of a graveyard creature.
+/// Mordor on the March makes a hasty token copy of a graveyard creature. CR
+/// 115.10a — "exile a creature card from your graveyard" names no target: the
+/// card is chosen on resolution (each storm copy picks again).
 #[test]
 fn mordor_on_the_march_copies_a_graveyard_creature() {
     let mut g = pod(2);
     let wurm = g.add_card_to_graveyard(0, catalog::craw_wurm());
     let m = g.add_card_to_hand(0, catalog::mordor_on_the_march());
     flood(&mut g);
-    g.perform_action(GameAction::CastSpell { card_id: m, target: Some(Target::Permanent(wurm)), additional_targets: vec![], mode: None, x_value: None }).expect("cast");
+    g.perform_action(GameAction::CastSpell { card_id: m, target: None, additional_targets: vec![], mode: None, x_value: None }).expect("cast, no target");
     drain_stack(&mut g);
     let tok = g.battlefield.iter().find(|c| c.definition.name == "Craw Wurm" && c.is_token).map(|c| c.id).expect("token");
     assert!(g.permanent_has_keyword(tok, &Keyword::Haste));

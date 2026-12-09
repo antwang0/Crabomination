@@ -700,6 +700,34 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the sixtieth's "Left" list (untargeted graveyard picks written as targets: Cemetery Gatekeeper / Protector,
 Mordor on the March, Dermotaxi, Deadly Cover-Up, Krenko's Buzzcrusher, Aviary Mechanic, Backdraft); the unrun
 "choose" vs target census over spree / modal modes; Juxtapose's tie; pod seeds 31124-31126; the NEXT rewrite.
+- ✅ The sixtieth's "Left" list → resolution picks (CR 115.10a): Cemetery Gatekeeper / Protector (`MoveChosen` →
+  `ExileWithSourceStamp`), Mordor on the March (`choose_one_then`; each storm copy picks), Dermotaxi (imprint moved to
+  `as_enters_effect`, CR 614.1c), Deadly Cover-Up (castable with every opponent graveyard empty), Krenko's Buzzcrusher
+  (per-player `choose_some_then` up-to-one destroy + the Wave of Vitriol fetch), Aviary Mechanic (`MayDo` + pick).
+  Backdraft left: "choose a player who cast …" has no player-pick shape and the per-spell damage gap dominates.
+- ✅ Census, **modal "choose" vs target** (`ChooseModesCast` / `ChooseN` / `ChooseMode` bodies vs Oracle bullets, 517+
+  modal rows): one real hit, SOLDIER Military Program ("each of up to two Soldiers" → `choose_some_then`; with both modes
+  the new token qualifies). Others: a target named in the preamble (Vincent's Limit Break, Wild Shape), mode order
+  differs from Oracle (Eldrazi Confluence — display only), already `untargeted: true` (Blizzard Specter).
+- Census clean, **Oracle "target" with no declared target** (158 card rows): ~all "becomes the target of" text,
+  graveyard-recursion picks (documented), or abilities living in fields `dump_cards --effects` doesn't walk (`gift`,
+  `state_trigger`, station tiers, granted abilities) — ⚠ extend the dump before trusting a rerun. The Abyss / Magus
+  already check target legality + protection (`shell_game.rs`). Fell Stinger's "target player" is encoded as you (left).
+- ✅ Combat-only vs any damage: Wave of Rats (`R::CombatDamagedAPlayerThisTurn`), Serpent Generator's Snake
+  (`DealsDamageToPlayer`). Census over `DealsCombatDamageToPlayer` triggers vs Oracle (card + quoted token text): clean.
+- Pods (release, `--pod-random` 2..8 × 1,000) at `f44d6840c`: 31124 — 7,000, 0 panics, 0 stalls, 3 board caps (all
+  real exponentials; 31124 / 3 / 162 is Thalisse + Anointed Procession + Rabble Rousing, ~14 → ~950 creatures in three
+  turns, capped on the lethal swing); 31125 (`CRAB_POD_CONCEDE=20`) — 7,000, 0 panics, 2 CR 104.4a draws. Every-deck
+  debug-assertions sweep 31126 (`pod_sweep.py`, 4 + 6 seats): 2,657 games, 0 panics / asserts / overflows, 4 draws.
+- OPEN, **the mandatory-loop watchdog draws a loop a choice could break** (CR 104.4b needs *only* mandatory actions):
+  `pod_sweep` 31126, `--seats 6 --pod-decks 5657,3631,4515,1587,1365,5704 --games 1 --seed 3115402` (audit build) —
+  Boros Reckoner's "that much damage to any target" with every opponent untargetable; the bot aims it at the Reckoner
+  itself every time (legal: itself, Clara Oswald, its own face), so `mandatory_loop_watch` sees the anchor repeat and
+  draws. Fix shape: a repeat whose cycle contains a bot target/mode choice should re-ask with the repeated pick
+  excluded (or the bot should not pick a target that retriggers the source). Ganax + Draconic Visitor (3114132) and the
+  two Descent into Avernus all-lose rows are real draws.
+- Closed, not built: Juxtapose's tie ("their controller chooses one of them") needs a two-chooser exchange pick for one
+  Legends card.
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` sixtieth) — filed OPEN rows, pods from 31122
 

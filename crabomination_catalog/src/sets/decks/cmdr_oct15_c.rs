@@ -1797,13 +1797,18 @@ pub fn ajani_inspiring_leader() -> CardDefinition {
 }
 
 /// Aviary Mechanic — {1}{W} 2/2 Dwarf Artificer. Enters: you may return
-/// another permanent you control to its owner's hand.
+/// another permanent you control to its owner's hand (chosen on resolution,
+/// not targeted).
 pub fn aviary_mechanic() -> CardDefinition {
-    let other = || target_filtered(R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource));
+    use crate::effect::shortcut::{choose_one_then, chosen_one};
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::OptionalTargets {
-            min: 0,
-            body: Box::new(Effect::Move { what: other(), to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(other()))) }),
+        triggered_abilities: vec![etb(Effect::MayDo {
+            description: "Return another permanent you control to its owner's hand?".into(),
+            body: Box::new(choose_one_then(
+                Selector::ControlledBy { who: PlayerRef::You, filter: R::Permanent.and(R::OtherThanSource) },
+                PlayerRef::You,
+                Effect::Move { what: chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(chosen_one()))) },
+            )),
         })],
         ..creature("Aviary Mechanic", cost(&[generic(1), w()]), vec![CreatureType::Dwarf, CreatureType::Artificer], 2, 2)
     }

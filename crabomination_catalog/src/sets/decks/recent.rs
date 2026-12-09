@@ -3751,11 +3751,17 @@ pub fn cemetery_gatekeeper() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::FirstStrike],
         triggered_abilities: vec![
-            etb(Effect::ExileTaggedWithSource {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::InGraveyard,
+            // "Exile a card from a graveyard" — chosen on resolution, not targeted.
+            etb(Effect::MoveChosen {
+                from: Selector::CardsInZone {
+                    who: PlayerRef::EachPlayer,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: SelectionRequirement::Any,
                 },
+                filter: None,
+                count: Value::ONE,
+                up_to: false,
+                to: ZoneDest::ExileWithSourceStamp,
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::AnyPlayer)
@@ -3815,11 +3821,17 @@ pub fn cemetery_protector() -> CardDefinition {
         toughness: 4,
         keywords: vec![Keyword::Flash],
         triggered_abilities: vec![
-            etb(Effect::ExileTaggedWithSource {
-                what: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: SelectionRequirement::InGraveyard,
+            // "Exile a card from a graveyard" — chosen on resolution, not targeted.
+            etb(Effect::MoveChosen {
+                from: Selector::CardsInZone {
+                    who: PlayerRef::EachPlayer,
+                    zone: crate::card::Zone::Graveyard,
+                    filter: SelectionRequirement::Any,
                 },
+                filter: None,
+                count: Value::ONE,
+                up_to: false,
+                to: ZoneDest::ExileWithSourceStamp,
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)

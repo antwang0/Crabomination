@@ -1131,38 +1131,43 @@ pub fn witch_king_sky_scourge() -> CardDefinition {
 }
 
 /// Mordor on the March — {3}{B}{R} sorcery, storm. Exile a creature card from
-/// your graveyard; a token copy with haste, exiled at the next end step.
-/// (The card is targeted rather than chosen — see INCOMPLETE_CARDS.)
+/// your graveyard (chosen on resolution, not targeted — each storm copy picks
+/// again); a token copy with haste, exiled at the next end step.
 pub fn mordor_on_the_march() -> CardDefinition {
+    use crate::effect::shortcut::{choose_one_then, chosen_one};
     CardDefinition {
         name: "Mordor on the March",
         cost: cost(&[generic(3), b(), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Storm],
-        effect: Effect::Seq(vec![
-            Effect::CreateTokenCopyOf {
-                extra_keywords: vec![],
-                who: PlayerRef::You,
-                count: Value::ONE,
-                source: target_filtered(R::Creature.and(R::InYourGraveyard)),
-                extra_creature_types: vec![],
-                extra_card_types: vec![],
-                override_pt: None,
-                override_colors: None,
-                enters_tapped: false,
-                non_legendary: false,
-                legendary: false,
-                no_mana_cost: false,
-                enters_with_counters: None,
-                remove_keywords: vec![],
-            },
-            Effect::GrantKeyword { what: Selector::LastCreatedToken, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-            Effect::Exile { what: Selector::Target(0) },
-            Effect::DelayUntil {
-                kind: crate::effect::DelayedTriggerKind::NextEndStep,
-                body: Box::new(Effect::Exile { what: Selector::LastCreatedToken }),
-            },
-        ]),
+        effect: choose_one_then(
+            Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Graveyard, filter: R::Creature },
+            PlayerRef::You,
+            Effect::Seq(vec![
+                Effect::CreateTokenCopyOf {
+                    extra_keywords: vec![],
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    source: chosen_one(),
+                    extra_creature_types: vec![],
+                    extra_card_types: vec![],
+                    override_pt: None,
+                    override_colors: None,
+                    enters_tapped: false,
+                    non_legendary: false,
+                    legendary: false,
+                    no_mana_cost: false,
+                    enters_with_counters: None,
+                    remove_keywords: vec![],
+                },
+                Effect::GrantKeyword { what: Selector::LastCreatedToken, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+                Effect::Exile { what: chosen_one() },
+                Effect::DelayUntil {
+                    kind: crate::effect::DelayedTriggerKind::NextEndStep,
+                    body: Box::new(Effect::Exile { what: Selector::LastCreatedToken }),
+                },
+            ]),
+        ),
         ..Default::default()
     }
 }
