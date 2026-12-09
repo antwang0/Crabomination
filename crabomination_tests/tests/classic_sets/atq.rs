@@ -729,7 +729,16 @@ fn drafnas_restoration_stacks_artifacts_back_on_the_library() {
     let a = g.add_card_to_graveyard(1, catalog::jalum_tome());
     g.add_card_to_graveyard(1, catalog::grizzly_bears());
     let dr = g.add_card_to_hand(0, catalog::drafnas_restoration());
-    cast(&mut g, 0, dr, Some(Target::Permanent(a)));
+    mana(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: dr,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![Target::Permanent(a)],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
     assert!(g.players[1].library.iter().any(|c| c.id == a));
     assert_eq!(g.players[1].graveyard.len(), 1, "the creature stays put");
 }
