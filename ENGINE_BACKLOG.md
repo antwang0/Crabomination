@@ -695,10 +695,27 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-fourth) — attacks into a full damage shield, pods from 31105
+## CLAIMED/FIXED 2026-12-09 (Commander run, `modern_decks` fifty-fourth) — attacks into a full damage shield, pods from 31105
 
 Claimed: the PERF candidate "an attack the defender prevents in full" (pod 31095 / 6 / 222: 925 Goblins into Solitary
 Confinement for 75 turns) as a bot fix; pod seeds 31105-31107.
+- ⚠ **The candidate was misdiagnosed:** no seat held Solitary Confinement. The wall was Noble Heritage (CR 702.16j:
+  "you gain protection from that player until your next turn"), and Krenko's bot *bought* it every upkeep by taking the
+  two counters. Read the board (a temporary `eprintln` of each seat's permanents + `no_damage_reaches`) before trusting
+  a filed diagnosis.
+- ✅ `GameState::no_damage_reaches(player, from)`: blanket shields (`all_damage_to_player_prevented`, The One Ring /
+  Fog-for-one flags) or protection from `from`'s seat. Read by `hostile_opponent_score` (such a seat ranks last, like a
+  Pariah redirect), `pod_attack::cant_be_spilled_at`, and `pod_attack::drop_shielded_face_attacks` (unforced face
+  attackers at it stay home; kept: CR 508.1d forced, own "whenever this attacks", one for a "whenever you attack").
+- ✅ `accept_offer::protection_offer_answer`: a `MayDoBy` whose body concedes protection / "can't attack you" to the
+  offerer (Noble Heritage, The Second Doctor) is declined when the offerer is the seat's default attack target.
+- Result: 31095 / 6 / 222 went from 365 s / 291,524 actions (Abdel wins on Krenko's decking, turn 201) to 0.08 s /
+  2,746 actions (Krenko wins, turn 41). `--bench` and all four pools byte-identical.
+- Read-and-clean: the 37 catalog `MayDoBy` asks, by prompt — only the two above concede to the offerer. Whippoorwill
+  stays filed (its per-target "can't be prevented" is the only such printing in the Scryfall cache — not worth state).
+- Pods (release, `--pod-random` 2..8): 31105 × 2,000, 31106 × 1,000 (`CRAB_POD_CONCEDE=20`) — 21,000 games, 0 panics,
+  0 stalls, 13 undecided (9 CR 104.4a draws, 4 board caps). Read: 31105 / 6 / 1094 (712 s, 971,109 actions) is 984
+  Nesting Dovehawk tokens populating under Mondrak — a real exponential; its time is trigger passes (PERF candidate).
 
 ## CLAIMED/FIXED 2026-12-08 (Commander run, `modern_decks` fifty-third) — cast-window census, Aura fixes, pods from 31102
 

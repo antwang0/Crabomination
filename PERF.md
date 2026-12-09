@@ -3181,6 +3181,25 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-09 (Commander run, `modern_decks` fifty-fourth) — guardrail; shielded-defender attacks, protection offers
+
+Engine: `GameState::no_damage_reaches` (read by `hostile_opponent_score`, N > 2 only); bot: one gated pass at the end of
+the declaration (`drop_shielded_face_attacks`, early-out unless a face attack hits a shielded seat) and one `MayDoBy`
+answer. No catalog card changed. `release`, 4-core Xeon, at efc0f5bda:
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical, 0 stalls, determinism ok; 139,978 dec/s vs 139,182 for the
+                 pre-change binary (43a20643f) on the same box, one run each (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+slow game        31095 / 6 / 222: 365 s / 291,524 actions -> 0.08 s / 2,746 actions (Krenko wins, turn 41)
+pods             --pod-random x 2..8: 31105 x 2,000, 31106 x 1,000 (CRAB_POD_CONCEDE=20) — 21,000 games, 0 panics,
+                 0 stalls, 13 undecided (9 draws, 4 board caps). Turns/game 18.9 / 28.8 / 39.2 / 49.2 / 59.4 / 69.7 /
+                 80.1 at 2..8 seats (31105). Slowest: 31105 / 6 / 1094, 712 s, 984 Nesting Dovehawks (real). Next seed 31107
+suite            full workspace at efc0f5bda (strict, less the precon pod sample): 30,415 / 0 / 14
+clippy           CLIPPY; release-fast check clean
+```
+
 ### 2026-12-08 (Commander run, `modern_decks` fifty-third) — guardrail; cast-window census, Aura fixes
 
 Engine: two `SelectionRequirement` leaves (`AttackedYouThisTurn`, `TappedAsCastTarget`, one eval arm each), one
