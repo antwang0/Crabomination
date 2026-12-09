@@ -178,6 +178,29 @@ fn rinoa_declined_return_keeps_the_turns_use() {
     }
 }
 
+/// CR 603.2c — two attackers dying together are one trigger, and "one of
+/// them" is the controller's pick from that batch (was always the first).
+#[test]
+fn rinoa_picks_one_of_the_batch() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::effect::{Effect, Selector};
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::rinoa_angel_wing());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let angel = ready(&mut g, 0, catalog::serra_angel());
+    g.step = TurnStep::BeginCombat;
+    declare(&mut g, vec![(bear, 1), (angel, 1)]);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![angel])]));
+    let ctx = EffectContext::for_spell(1, None, 0, 0);
+    let evs = g
+        .resolve_effect(&Effect::Destroy { what: Selector::EachPermanent(R::Creature.and(R::IsAttacking)) }, &ctx)
+        .unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(angel).is_some(), "the picked angel came back");
+    assert!(g.battlefield_find(bear).is_none(), "one of them, not both");
+}
+
 /// CR 601.3b — Fated Clash is a sorcery that can be cast mid-combat once a
 /// creature attacks and another blocks; it spares its two targets.
 #[test]
