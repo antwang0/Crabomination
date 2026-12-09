@@ -719,11 +719,12 @@ Drafna's Restoration, Ersatz Gnomes, Droning Bureaucrats); pod seeds 31107-31109
   Blood Hand, Gravedig (`TargetPlayerThen`; a gift arm in `prefers_friendly_target`), Halfdane (its trigger resolved
   target-less as a 0/0 — now `ApplyToTargets { min 1 }`), Ersatz Gnomes (`SpellBecomesChosenColor { colorless }`),
   Mask of Riddles, Kemba ("up to one"), Phantom Blade ("other target creature" = `OtherThanTargetSlot(0)`).
-- 💡 Lead: Halfdane's trigger had a slot only inside a `Value` (`PowerOf(TargetFiltered)`), `requires_target` saw it,
-  yet with no legal target the trigger still resolved. 16 other catalog sites declare a target only inside a `Value`
-  (`grep "Value::[A-Za-z]*(Box::new(target_filtered"`) — check the no-legal-target path for them.
-- Not taken (filed): Drafna's Restoration (subset + order), Dodgy Jalopy (scavenge LKI), Expose the Culprit, Lorehold
-  Command (its "target player gains 3 life" is You — needs a slot-1 friendly pick in a two-slot mode).
+- Closed: Halfdane's trigger had its slot only inside a `Value` (`PowerOf(TargetFiltered)`) and still resolved with
+  no legal target. Of the 16 other `Value`-only slots (`grep "Value::[A-Za-z]*(Box::new(target_filtered"`) the only
+  trigger is Wall of Reverence, which can always target itself; the rest are spells / activations (no target, no cast).
+- Not taken (filed): Drafna's Restoration (subset + order), Dodgy Jalopy (scavenge LKI), Expose the Culprit.
+- ✅ Lorehold Command: "target player gains 3 life" is its mode's slot 1 (`ChooseModesCast` hands a mode its
+  consecutive slots; a non-hostile player slot aims caster-first).
 
 ## CLAIMED/FIXED 2026-12-09 (Commander run, `modern_decks` fifty-fourth) — attacks into a full damage shield, pods from 31105
 

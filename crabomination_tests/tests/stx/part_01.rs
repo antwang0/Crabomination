@@ -212,6 +212,29 @@ fn lorehold_command_auto_picks_spirit_token_and_team_pump() {
         "bear gained haste");
 }
 
+/// Lorehold Command's third mode: "deals 3 damage to any target. Target
+/// player gains 3 life." — two slots; the life goes to the slot-1 player.
+#[test]
+fn lorehold_command_gives_the_life_to_its_target_player() {
+    let mut g = two_player_game();
+    let id = g.add_card_to_hand(0, catalog::lorehold_command());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    let (me, them) = (g.players[0].life, g.players[1].life);
+    g.perform_action(GameAction::CastSpellSpree {
+        spree_modes: vec![0, 2],
+        card_id: id,
+        target: Some(Target::Player(0)),
+        additional_targets: vec![Target::Player(1)],
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, me - 3, "the 3 damage went to slot 0");
+    assert_eq!(g.players[1].life, them + 3, "the 3 life to slot 1");
+}
+
 /// Quandrix Command "choose two" — bounce (mode 0) + counters (mode 2)
 /// in one cast, each with its own target slot.
 #[test]
