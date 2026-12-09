@@ -247,11 +247,8 @@ pub fn dream_seizer() -> CardDefinition {
             description: "Blight 1 so each opponent discards?".into(),
             body: Box::new(Effect::Seq(vec![
                 Effect::Blight { n: Value::ONE },
-                Effect::DiscardChosen {
-                    from: Selector::Player(PlayerRef::EachOpponent),
-                    count: Value::ONE,
-                    filter: SelectionRequirement::Any,
-                },
+                // Each opponent picks their own discard (was caster-picked).
+                Effect::Discard { who: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE, random: false },
             ])),
         })],
         ..Default::default()

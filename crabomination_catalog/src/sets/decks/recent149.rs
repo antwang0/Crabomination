@@ -61,8 +61,14 @@ pub fn early_winter() -> CardDefinition {
             Effect::Exile {
                 what: target_filtered(R::Creature),
             },
-            Effect::Exile {
-                what: target_filtered(R::Enchantment.and(R::ControlledByOpponent)),
+            // "Target opponent exiles an enchantment they control": they pick.
+            Effect::TargetPlayerThen {
+                filter: R::OpponentPlayer,
+                then: Box::new(Effect::PlayerExilesPermanents {
+                    who: PlayerRef::Target(0),
+                    count: crate::card::Value::ONE,
+                    filter: R::Enchantment,
+                }),
             },
         ]),
         ..Default::default()

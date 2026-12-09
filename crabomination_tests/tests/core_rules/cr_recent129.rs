@@ -3,7 +3,8 @@
 //! Natural Selection, Tahngarth's Glare, Drafna's Restoration, Ransack,
 //! Precognition. And CR 604.3:
 //! a characteristic-defining P/T works off the battlefield (Dodgy Jalopy's
-//! scavenge reads it from exile).
+//! scavenge reads it from exile). And CR 608.2d: a pick the text gives another
+//! player ("target opponent puts / exiles / chooses …") is that player's.
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
@@ -36,10 +37,10 @@ impl Decider for Reverse {
     }
 }
 
-/// Each arrangement the decider saw: (the arranging seat, how many cards).
-type Asks = Arc<Mutex<Vec<(usize, usize)>>>;
+/// (who ordered, block size) per arrangement.
+type Log = Arc<Mutex<Vec<(usize, usize)>>>;
 
-fn pod(n: usize) -> (GameState, Asks) {
+fn pod(n: usize) -> (GameState, Log) {
     let mut g = multi_player_game(n);
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
@@ -248,4 +249,172 @@ fn sealed_fate_the_caster_picks_the_exile() {
     }
     let pending = g.pending_decision.as_ref().expect("the caster is asked");
     assert!(matches!(&pending.decision, Decision::ChooseCards { prompt, .. } if prompt.contains("Exile")));
+}
+
+/// Opponents prompt (the caster stays headless), so a pick handed to the
+/// wrong seat is answered silently and none is pending.
+fn prompting_opponents(n: usize) -> GameState {
+    let (mut g, _) = pod(n);
+    g.decider = Box::new(AutoDecider);
+    for seat in 1..n {
+        g.players[seat].wants_ui = true;
+    }
+    g
+}
+
+/// Pass priority until a decision is pending; the seat it asks.
+fn asked(g: &mut GameState) -> Option<usize> {
+    for _ in 0..12 {
+        if let Some(p) = &g.pending_decision {
+            return Some(p.acting_player());
+        }
+        let _ = g.perform_action(GameAction::PassPriority);
+    }
+    g.pending_decision.as_ref().map(|p| p.acting_player())
+}
+
+fn start(g: &mut GameState, id: CardId, targets: &[Target], mode: Option<usize>) {
+    flood(g);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: id,
+        target: targets.first().cloned(),
+        additional_targets: targets.iter().skip(1).cloned().collect(),
+        mode,
+        x_value: None,
+    })
+    .expect("cast");
+}
+
+/// Bug fix (CR 608.2d): "target opponent puts a card from their hand on top"
+/// (Chittering Rats), "target player exiles a card from their hand" (Muse
+/// Vessel) and "each opponent discards a card" (Dream Seizer) were the
+/// caster's picks; the player the text names picks.
+#[test]
+fn the_named_player_picks_from_their_own_hand() {
+    let hand = |g: &mut GameState, seat| {
+        g.add_card_to_hand(seat, catalog::craterhoof_behemoth());
+        g.add_card_to_hand(seat, catalog::island());
+    };
+    let mut g = prompting_opponents(2);
+    hand(&mut g, 1);
+    let rats = g.add_card_to_hand(0, catalog::chittering_rats());
+    start(&mut g, rats, &[], None);
+    assert_eq!(asked(&mut g), Some(1), "Chittering Rats: the opponent picks");
+
+    let mut g = prompting_opponents(3);
+    hand(&mut g, 2);
+    let vessel = g.add_card_to_battlefield(0, catalog::muse_vessel());
+    flood(&mut g);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: vessel,
+        ability_index: 0,
+        target: Some(Target::Player(2)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("activate");
+    assert_eq!(asked(&mut g), Some(2), "Muse Vessel: the target player picks");
+
+    let mut g = prompting_opponents(2);
+    hand(&mut g, 1);
+    let seizer = g.add_card_to_hand(0, catalog::dream_seizer());
+    g.decider = Box::new(Yes);
+    start(&mut g, seizer, &[], None);
+    assert_eq!(asked(&mut g), Some(1), "Dream Seizer: the opponent picks the discard");
+}
+
+/// Says yes to a may.
+struct Yes;
+impl Decider for Yes {
+    fn decide(&mut self, d: &Decision) -> DecisionAnswer {
+        if let Decision::OptionalTrigger { .. } = d {
+            return DecisionAnswer::Bool(true);
+        }
+        AutoDecider.decide(d)
+    }
+}
+
+/// Muse Vessel's exiled card is linked to it (headless pick).
+#[test]
+fn muse_vessel_links_the_exiled_card() {
+    let (mut g, _) = pod(2);
+    g.decider = Box::new(AutoDecider);
+    g.add_card_to_hand(1, catalog::island());
+    let vessel = g.add_card_to_battlefield(0, catalog::muse_vessel());
+    flood(&mut g);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: vessel,
+        ability_index: 0,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    assert_eq!(g.exile.iter().filter(|c| c.exiled_with == Some(vessel)).count(), 1);
+}
+
+/// Bug fix: "target opponent exiles an enchantment they control" (Early
+/// Winter) targeted the enchantment, and Blot Out's tie among the greatest
+/// mana values went to the first in battlefield order — both are that
+/// opponent's pick.
+#[test]
+fn the_target_opponent_picks_the_permanent_they_exile() {
+    let mut g = prompting_opponents(2);
+    g.add_card_to_battlefield(1, catalog::rhystic_study());
+    g.add_card_to_battlefield(1, catalog::phyrexian_arena());
+    let winter = g.add_card_to_hand(0, catalog::early_winter());
+    start(&mut g, winter, &[Target::Player(1)], Some(1));
+    assert_eq!(asked(&mut g), Some(1));
+
+    let mut g = prompting_opponents(2);
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.add_card_to_battlefield(1, catalog::hill_giant());
+    let blot = g.add_card_to_hand(0, catalog::blot_out());
+    start(&mut g, blot, &[Target::Player(1)], None);
+    assert_eq!(asked(&mut g), Some(1), "a tie is the opponent's pick");
+}
+
+/// Blot Out exiles only a greatest-mana-value creature or planeswalker.
+#[test]
+fn blot_out_exiles_the_greatest_mana_value() {
+    let (mut g, _) = pod(2);
+    g.decider = Box::new(AutoDecider);
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let blot = g.add_card_to_hand(0, catalog::blot_out());
+    cast(&mut g, blot, &[Target::Player(1)]);
+    assert_eq!(g.exile.iter().map(|c| c.id).collect::<Vec<_>>(), vec![giant]);
+}
+
+/// Bug fix (CR 608.2d): "that player chooses one of those creatures" (Trial of
+/// Agony) and "target opponent chooses an artifact card in their graveyard"
+/// (Scrounge) were the caster's picks.
+#[test]
+fn the_opponent_picks_trial_of_agonys_victim_and_scrounges_artifact() {
+    let mut g = prompting_opponents(2);
+    let a = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let trial = g.add_card_to_hand(0, catalog::trial_of_agony());
+    start(&mut g, trial, &[Target::Permanent(a), Target::Permanent(b)], None);
+    assert_eq!(asked(&mut g), Some(1), "the creatures' controller picks");
+
+    let (mut g, _) = pod(2);
+    g.decider = Box::new(AutoDecider);
+    let a = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let trial = g.add_card_to_hand(0, catalog::trial_of_agony());
+    cast(&mut g, trial, &[Target::Permanent(a), Target::Permanent(b)]);
+    assert_eq!([a, b].iter().filter(|id| g.battlefield_find(**id).is_some()).count(), 1, "one took 5");
+
+    let mut g = prompting_opponents(2);
+    g.add_card_to_graveyard(1, catalog::sol_ring());
+    g.add_card_to_graveyard(1, catalog::arcane_signet());
+    let s = g.add_card_to_hand(0, catalog::scrounge());
+    start(&mut g, s, &[Target::Player(1)], None);
+    assert_eq!(asked(&mut g), Some(1));
 }
