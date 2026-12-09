@@ -3195,6 +3195,8 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8: 31111 x 1,000, 31112 x 1,000 (CRAB_POD_CONCEDE=20) — 14,000 games, 0 panics,
                  0 stalls, 8 undecided (7 CR 104.4a draws, 1 real board cap). Turns/game 18.73 / 28.82 / 38.62 / 48.78 /
                  59.60 / 69.21 / 80.59 at 2..8 seats (31111). Next seed 31116 (31113-31115 claimed by the fifty-seventh)
+pods (final)     tip a55ecd008, 31110 x 1,000 (no concede) x 2..8 — 7,000 games, 0 panics, 0 stalls, 10 undecided
+                 (6 draws, 4 board caps); one 365 s 7-seat game, pre-existing (candidate below)
 suite            full workspace at the card tip (strict, less the precon pod sample): 30,442 / 0 / 14 (38m55s)
 clippy           cargo clippy --workspace --exclude crabomination_client --all-targets: 0 (102 min cold, -j 3)
 ```
@@ -21869,6 +21871,13 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-09 (`modern_decks` fifty-sixth) — a 7-seat game at ~90 ms an action (Commander only, pre-existing)
+
+`bot_ladder --commander --pod-decks 3220,2028,5958,1122,2249,425,979 --first 232 --games 1 --seed 31110 --seats 7
+--threads 1`: 4,005 actions / 51 turns in 358.5 s at base 00fb56043 and 365.1 s at the fifty-sixth tip (same game,
+same action count — not a regression). 40x the fifty-fifth candidate's per-action cost; board not read yet. Start
+with `CRAB_CAP_DIAG`-style board dump at turn 30 and a `profiling-fast` perf record of the replay.
 
 ### 2026-12-09 (`modern_decks` fifty-fifth) — a 3-seat game at 2.5 ms an action: a count-valued static re-entering layers (Commander only)
 
