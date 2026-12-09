@@ -268,11 +268,11 @@ pub fn screaming_swarm() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
-            effect: Effect::Mill {
-                who: target_filtered(R::Player),
-                amount: Value::count(Selector::EachPermanent(R::IsAttacking.and(R::ControlledByYou))),
-            },
+            // "That many" is fixed at trigger time (CR 603.2).
+            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
+                Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::Creature },
+            ),
+            effect: Effect::Mill { who: target_filtered(R::Player), amount: Value::TriggerEventAmount },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), u()]),

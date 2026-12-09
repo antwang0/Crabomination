@@ -338,22 +338,11 @@ pub fn the_ur_dragon() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches {
-                    what: Selector::TriggerSource,
-                    filter: R::HasCreatureType(CreatureType::Dragon),
-                })
-                .once_per_batch(),
+            // "That many" is fixed as it triggers (CR 603.2): the declared Dragons.
+            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
+                .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::HasCreatureType(CreatureType::Dragon) }),
             effect: Effect::Seq(vec![
-                Effect::Draw {
-                    who: Selector::You,
-                    amount: Value::count(Selector::EachPermanent(
-                        R::Creature
-                            .and(R::ControlledByYou)
-                            .and(R::HasCreatureType(CreatureType::Dragon))
-                            .and(R::IsAttacking),
-                    )),
-                },
+                Effect::Draw { who: Selector::You, amount: Value::TriggerEventAmount },
                 Effect::MayDo {
                     description: "Put a permanent card from your hand onto the battlefield?"
                         .into(),

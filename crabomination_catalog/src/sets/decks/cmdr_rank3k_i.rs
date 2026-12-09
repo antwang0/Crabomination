@@ -108,11 +108,7 @@ pub fn spider_man_peter_parker() -> CardDefinition {
 /// Whenever you attack with one or more legendary creatures, gain that much
 /// life.
 pub fn amazing_alliance() -> CardDefinition {
-    let legends = || {
-        R::Creature
-            .and(R::IsAttacking)
-            .and(R::HasSupertype(Supertype::Legendary))
-    };
+    let legends = || R::Creature.and(R::HasSupertype(Supertype::Legendary));
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Creatures you control get +1/+1.",
@@ -123,12 +119,10 @@ pub fn amazing_alliance() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
+            // "That much" is fixed as it triggers (CR 603.2).
             event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
-                .with_filter(Predicate::SelectorExists(yours(legends()))),
-            effect: Effect::GainLife {
-                who: Selector::You,
-                amount: Value::PermanentCountControlledByMatching(PlayerRef::You, legends()),
-            },
+                .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: legends() }),
+            effect: Effect::GainLife { who: Selector::You, amount: Value::TriggerEventAmount },
         }],
         ..spell(
             "Amazing Alliance",
