@@ -332,6 +332,25 @@ fn final_showdown_wrath_mode_destroys_all_creatures() {
     assert!(g.battlefield_find(a).is_none() && g.battlefield_find(b).is_none(), "all creatures destroyed");
 }
 
+/// Bug fix: Final Showdown's "choose a creature you control" is chosen as it
+/// resolves, not targeted — cast with no target, it saves your creature from
+/// its own wrath.
+#[test]
+fn final_showdown_chooses_the_survivor_at_resolution() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let a = g.add_card_to_battlefield(0, catalog::serra_angel());
+    let b = g.add_card_to_battlefield(1, catalog::serra_angel());
+    let id = g.add_card_to_hand(0, catalog::final_showdown());
+    g.players[0].mana_pool.add(Color::White, 3);
+    g.players[0].mana_pool.add_colorless(4);
+    g.perform_action(spree(id, vec![1, 2], None, vec![])).expect("no target to name");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(a).is_some(), "the chosen creature is indestructible");
+    assert!(g.battlefield_find(b).is_none());
+}
+
 #[test]
 fn jailbreak_scheme_counter_and_unblockable() {
     let mut g = two_player_game();

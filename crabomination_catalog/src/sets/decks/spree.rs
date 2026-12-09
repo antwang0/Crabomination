@@ -373,11 +373,17 @@ pub fn final_showdown() -> CardDefinition {
             ),
             mode(
                 cost(&[generic(1)]),
-                Effect::GrantKeyword {
-                    what: target_filtered(R::Creature.and(R::ControlledByYou)),
-                    keyword: Keyword::Indestructible,
-                    duration: Duration::EndOfTurn,
-                },
+                // "Choose a creature you control" — at resolution, not a target
+                // (so it sees no creature the first mode changed, and can't fizzle).
+                crate::effect::shortcut::choose_one_then(
+                    Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature },
+                    PlayerRef::You,
+                    Effect::GrantKeyword {
+                        what: crate::effect::shortcut::chosen_one(),
+                        keyword: Keyword::Indestructible,
+                        duration: Duration::EndOfTurn,
+                    },
+                ),
             ),
             mode(
                 cost(&[generic(3), w(), w()]),
