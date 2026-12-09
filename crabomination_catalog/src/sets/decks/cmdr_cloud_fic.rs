@@ -433,16 +433,19 @@ pub fn soldier_military_program() -> CardDefinition {
     let modes = || {
         vec![
             Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(soldier()) },
-            Effect::ApplyToTargets {
-                max_targets: 2,
-                min_targets: 0,
-                filter: yours(R::HasCreatureType(CreatureType::Soldier)),
-                effect: Box::new(Effect::AddCounter {
-                    what: Selector::Target(0),
+            // "each of up to two Soldiers you control" — chosen as the mode
+            // resolves (CR 115.10a), so with both modes the new token qualifies.
+            crate::effect::shortcut::choose_some_then(
+                Selector::ControlledBy { who: PlayerRef::You, filter: R::HasCreatureType(CreatureType::Soldier) },
+                PlayerRef::You,
+                Value::Const(2),
+                true,
+                Effect::AddCounter {
+                    what: crate::effect::shortcut::chosen_one(),
                     kind: CounterType::PlusOnePlusOne,
                     amount: Value::ONE,
-                }),
-            },
+                },
+            ),
         ]
     };
     CardDefinition {
