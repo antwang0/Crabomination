@@ -245,6 +245,7 @@ fn phytotitan_returns_at_your_upkeep() {
     g.destroy_permanent(titan, false, &mut evs);
     drain_stack(&mut g);
     assert!(g.battlefield_find(titan).is_none());
+    g.turn_number += 1; // the next turn's upkeep (its owner is the active player)
     g.fire_step_triggers(TurnStep::Upkeep);
     drain_stack(&mut g);
     let back = g.battlefield_find(titan).expect("returned");
