@@ -507,7 +507,7 @@ pub fn gaeas_revenge() -> CardDefinition {
         keywords: vec![
             Keyword::Haste,
             Keyword::CantBeCountered,
-            Keyword::HexproofExceptColors(vec![Color::Green]),
+            Keyword::ShroudExceptColors(vec![Color::Green]),
         ],
         ..creature("Gaea's Revenge", cost(&[generic(5), g(), g()]), vec![CreatureType::Elemental], 8, 5)
     }

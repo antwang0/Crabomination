@@ -301,6 +301,30 @@ fn gaeas_revenge_only_answers_to_green() {
     assert!(catalog::gaeas_revenge().keywords.contains(&Keyword::CantBeCountered));
 }
 
+/// Gaea's Revenge's targeting restriction binds its controller too (no
+/// "opponents control"): your own red pump can't target it, a green one can.
+#[test]
+fn gaeas_revenge_refuses_its_controllers_nongreen_spells() {
+    let mut g = two_player_game();
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    let revenge = g.add_card_to_battlefield(0, catalog::gaeas_revenge());
+    let brute = g.add_card_to_hand(0, catalog::brute_force());
+    let growth = g.add_card_to_hand(0, catalog::giant_growth());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add(Color::Green, 1);
+    let cast = |g: &mut GameState, id| {
+        g.perform_action(GameAction::CastSpell {
+            card_id: id,
+            target: Some(Target::Permanent(revenge)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+    };
+    assert!(cast(&mut g, brute).is_err(), "red: not even its controller's");
+    assert!(cast(&mut g, growth).is_ok(), "green: fine");
+}
+
 /// Stormtide Leviathan floods the board and grounds everything.
 #[test]
 fn stormtide_leviathan_floods_the_board() {
