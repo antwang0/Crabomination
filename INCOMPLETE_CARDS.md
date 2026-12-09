@@ -607,7 +607,7 @@ OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless t
 Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); ~~Sokenzan Renegade~~ (fifty-fifth: Oracle now reads a tie as nobody — `OnePlayerHasMostCardsInHand`; at N > 2 the first tied seat had taken it); Sneaky Snacker (any draw
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
 takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); Tallowisp ("Aura with enchant creature"
-filter); Bladewheel Chariot (tap-two-artifacts animation missing); Serpent Generator (noncombat damage); Sen Triplets
+filter); Bladewheel Chariot (tap-two-artifacts animation missing); ~~Serpent Generator~~ (fixed sixty-first: `DealsDamageToPlayer`); Sen Triplets
 (mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); ~~Thelon
 of Havenwood (every player's Fungus)~~ (fixed, fiftieth: `any_controller`); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
 check on resolution, becomes legendary Mileva). Frozen: Shared Triumph (`all_players: false`).
@@ -807,7 +807,7 @@ block) and beside each card. Fixed:
 
 OPEN (filed, not built): Teferi's Response (`CounterAbility` can't counter a spell; no opponent check), Aura Graft (auto
 host), Aphetto Dredging (auto picks, type named on resolution), Allure of the Unknown (auto opponent/pick; grant not an
-immediate cast), Wave of Rats (any damage vs combat damage — needs a combat-only requirement), Urban Burgeoning (other
+immediate cast), ~~Wave of Rats~~ (fixed sixty-first: `R::CombatDamagedAPlayerThisTurn`), Urban Burgeoning (other
 player's untap step read off the Aura's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), Trickbind
 (no activation lock), ~~Trap Runner~~ (already gated: `IsUnblocked` holds only after blockers, CR 509.1h), ~~Undercity Scavenger~~ (was already gated by `may_do_cost_unpayable`; sixtieth re-encoded it as `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
@@ -3484,7 +3484,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Channel Harm | "you may have it deal that much damage" is always taken; "permanents you control" are the ones you control as it resolves | `PreventOpposingDamageThisTurnReflecting { reflect_to }` |
 | 🟡 Spellweaver Volute | the enchanted card is a link, not an attachment: CR 704.5m (its card left the graveyard) is checked when the sorcery trigger resolves, and "enchanted"/Aura-count effects don't see it | `Effect::SpellweaverVolute` |
 | 🟡 Safe Passage | "creatures you control" are the ones you control as it resolves; a creature that enters later this turn is unshielded | two `PreventAllDamageThisTurn` |
-| 🟡 Mordor on the March | "exile a creature card from your graveyard" is a target (a hexproof-from-graveyard effect would stop it); each storm copy re-aims at another card | `CreateTokenCopyOf` + `Exile` + `DelayUntil` |
+| ~~Mordor on the March~~ ✅ | fixed 2026-12-09: the creature card is chosen on resolution (`choose_one_then`), each storm copy picks again | — |
 | 🟡 Touch of Moonglove | the granted "a creature it damaged dies" trigger doesn't look back (CR 603.10a) when the pumped creature dies in the same event as its victim | `GrantTriggeredAbility { EndOfTurn }` |
 | 🟡 Ib Halfheart, Goblin Tactician | the blocked Goblin deals its 4 just before it is sacrificed (the blockers leave the block map with it), and only while it is still yours | `DealDamageFrom` + `SacrificeSelected` |
 | ~~Master Skald~~ ✅ | fixed 2026-10-28: the exiled creature card is the controller's pick (`MoveChosen`, a cost pick) | — |

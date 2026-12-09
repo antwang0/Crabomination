@@ -309,6 +309,25 @@ fn bellowing_mauler_taxes() {
     assert_eq!(g.players[1].starting_life - g.players[1].life, 4);
 }
 
+/// Wave of Rats — "if it dealt combat damage to a player this turn" (CR
+/// 603.4): noncombat damage to a player doesn't bring it back. It read any
+/// damage (sixty-first fix).
+#[test]
+fn wave_of_rats_ignores_noncombat_damage() {
+    let mut g = pod(2);
+    let w = g.add_card_to_battlefield(0, catalog::wave_of_rats());
+    let ping = crabomination::effect::Effect::DealDamage {
+        to: crabomination::effect::Selector::Player(crabomination::effect::PlayerRef::Seat(1)),
+        amount: crabomination::effect::Value::ONE,
+    };
+    g.resolve_effect(&ping, &crabomination::game::effects::EffectContext::for_ability(w, 0, None)).expect("ping");
+    assert_eq!(g.players[1].life, g.players[1].starting_life - 1, "the Rats dealt the damage");
+    let m = g.add_card_to_hand(0, catalog::murder());
+    g.step = TurnStep::PostCombatMain;
+    cast(&mut g, m, &[Target::Permanent(w)]);
+    assert!(g.battlefield_find(w).is_none(), "noncombat damage doesn't return it");
+}
+
 /// Wave of Rats returns only after it dealt combat damage to a player.
 #[test]
 fn wave_of_rats_returns_after_hitting() {

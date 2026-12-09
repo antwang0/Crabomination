@@ -6338,6 +6338,18 @@ impl GameState {
                     }),
                 Target::Player(_) => false,
             },
+            R::CombatDamagedAPlayerThisTurn => match target {
+                Target::Permanent(cid) => self
+                    .bf_hint_or_find(*cid, hint)
+                    .map(|c| c.controller)
+                    .or_else(|| self.died_card_snapshots.get(cid).map(|c| c.controller))
+                    .is_some_and(|ctrl| {
+                        self.players.iter().enumerate().any(|(p, pl)| {
+                            p != ctrl && pl.creatures_that_combat_damaged_me_this_turn.contains(cid)
+                        })
+                    }),
+                Target::Player(_) => false,
+            },
             R::PlayerDamagedBySourceThisTurn => match target {
                 Target::Player(p) => source.is_some_and(|s| {
                     self.players[*p].creatures_that_damaged_me_this_turn.contains(&s)
@@ -8792,7 +8804,7 @@ impl GameState {
             | R::SpellWithSingleTarget
             | R::SpellTargetsSinglePermanentOrPlayer
             | R::SpellWithAnyTarget
-            | R::DealtDamageToControllerThisTurn | R::CombatDamagedSourceControllerThisTurn | R::DamagedAPlayerThisTurn | R::DealtDamageThisTurnAsSource | R::IsBestowed
+            | R::DealtDamageToControllerThisTurn | R::CombatDamagedSourceControllerThisTurn | R::DamagedAPlayerThisTurn | R::CombatDamagedAPlayerThisTurn | R::DealtDamageThisTurnAsSource | R::IsBestowed
             | R::EquippedByAtLeast(_) | R::DealtDamageThisTurn
             | R::DamagedBySourceThisTurn | R::DealtDamageToSourceThisTurn
             | R::DamagedThisTurnByMatching(_)

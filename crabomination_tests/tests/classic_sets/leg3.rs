@@ -499,6 +499,15 @@ fn serpent_generator_snakes_poison() {
         .expect("token");
     combat(&mut g, snake, None);
     assert_eq!(g.players[1].poison_counters, 1);
+    // "deals damage to a player" — noncombat damage poisons too (it was
+    // combat-only; sixty-first fix).
+    let ping = crabomination::effect::Effect::DealDamage {
+        to: crabomination::effect::Selector::Player(crabomination::effect::PlayerRef::Seat(1)),
+        amount: crabomination::effect::Value::ONE,
+    };
+    g.resolve_effect(&ping, &crabomination::game::effects::EffectContext::for_ability(snake, 0, None)).expect("ping");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].poison_counters, 2);
 }
 
 /// Life Chisel only works at upkeep, and pays the sacrificed toughness.

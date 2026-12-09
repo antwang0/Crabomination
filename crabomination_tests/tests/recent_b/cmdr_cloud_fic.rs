@@ -407,6 +407,10 @@ fn soldier_military_program_chooses_both_with_a_commander_out() {
         let counters = g.battlefield_find(soldier).unwrap().counter_count(CounterType::PlusOnePlusOne);
         if with_commander {
             assert_eq!((tokens, counters), (1, 1), "both modes: a Soldier and a counter");
+            // CR 115.10a — the Soldiers are chosen as the counter mode
+            // resolves, after the token mode: the new token is one of them.
+            let tok = g.battlefield.iter().find(|c| c.controller == 0 && c.is_token).unwrap();
+            assert_eq!(tok.counter_count(CounterType::PlusOnePlusOne), 1, "the fresh Soldier is choosable");
         } else {
             assert_eq!(tokens + counters as usize, 1, "one mode only");
         }

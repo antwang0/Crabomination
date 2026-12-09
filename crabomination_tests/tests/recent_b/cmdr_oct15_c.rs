@@ -816,6 +816,20 @@ fn dwarven_priest_gains_per_creature() {
     assert_eq!(g.players[0].life, life + 2);
 }
 
+/// Aviary Mechanic — "you may return another permanent you control": CR
+/// 115.10a, chosen on resolution (a shroud permanent is still a legal pick),
+/// and never the Mechanic itself.
+#[test]
+fn aviary_mechanic_returns_a_chosen_permanent() {
+    let mut g = pod(2);
+    let pet = ready(&mut g, 0, catalog::argothian_enchantress()); // shroud
+    let mech = g.add_card_to_hand(0, catalog::aviary_mechanic());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![pet])]));
+    cast(&mut g, mech);
+    assert!(g.players[0].hand.iter().any(|c| c.id == pet), "the shroud Enchantress went home");
+    assert!(g.battlefield_find(mech).is_some());
+}
+
 /// Criminal Past gives your commander menace and +X/+0 for creature cards in
 /// your graveyard; a non-commander gets nothing.
 #[test]

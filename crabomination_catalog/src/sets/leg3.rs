@@ -719,8 +719,9 @@ pub fn serpent_generator() -> CardDefinition {
                         ..Default::default()
                     },
                     triggered_abilities: vec![TriggeredAbility {
+                        // "deals damage to a player" — combat or not.
                         event: EventSpec::new(
-                            EventKind::DealsCombatDamageToPlayer,
+                            EventKind::DealsDamageToPlayer,
                             EventScope::SelfSource,
                         ),
                         effect: Effect::AddPoison {
