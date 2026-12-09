@@ -565,8 +565,7 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 | Thought-Knot Seer, Thief of Existence | any player / you draw | target opponent draws |
 
 OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); Traveler's Cloak
-(`GrantChosenTypeLandwalk` is permanent, not while attached); Traumatic Revelation (the pick can't be declined for
-incubate); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
+(`GrantChosenTypeLandwalk` is permanent, not while attached); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
@@ -694,9 +693,8 @@ block). Fixed:
 
 OPEN (filed, not built): ~~Jabari's Influence~~ (fixed fifty-third: `cast_after_combat`, `R::AttackedYouThisTurn`); ~~Magnetic Web~~
 (fixed fifty-third: `MustBlockTarget` at the magnetized attacker); Marath (X/X token built as 0/0 + counters); ~~Kukemssa Serpent /
-Floodchaser ("becomes an Island" adds the type)~~ (fixed: `BecomeBasicLand`); Krasis Incubation (return-to-hand in the effect, not the cost); Magus
-of the Bridge (controller, not graveyard owner — Bridge from Below's shape); Iname as One ("if you do" after exiling
-from the graveyard); Lightning Diadem (ETB damage reads target slot 1 — verify);
+Floodchaser ("becomes an Island" adds the type)~~ (fixed: `BecomeBasicLand`); Krasis Incubation (return-to-hand in the effect, not the cost); ~~Magus
+of the Bridge~~ (already fixed: `OwnedByYou`); ~~Iname as One~~ (already fixed: `If InGraveyard`); ~~Lightning Diadem~~ (verified sixtieth: the ETB lands — `cr_recent130`);
 Heliod's Punishment (task counters, documented). Frozen: Ichorid (no printed end-step sacrifice; engine-picked fodder),
 Mausoleum Turnkey (opponent's choice), Mind Roots (up to one, chosen).
 
@@ -813,7 +811,7 @@ immediate cast), Wave of Rats (any damage vs combat damage — needs a combat-on
 player's untap step read off the Aura's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), Trickbind
 (no activation lock), Trap Runner (no timing gate), ~~Undercity Scavenger~~ (fixed sixtieth: `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
-not optional), Avacyn's Collar (trigger on the host), Asmira (controller-keyed death tally), ~~Ardent Soldier / the
+not optional), Avacyn's Collar (trigger on the host), ~~Asmira~~ (fixed sixtieth: `CreatureDeathsThisTurnMatching { OwnedByYou }`), ~~Ardent Soldier / the
 Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), Agency Coroner (suspected clause),
 Aegis Sculptor (`Take` pick), Abomination (one remembered blocker), Afflicted Deserter (owner, not controller),
 Suq'Ata Firewalker (hexproof-from vs "can't be the target"), target caps (Touch of Darkness cycle 3, Waxmane Baku 6,
@@ -1047,8 +1045,7 @@ caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked and may take
 (a revealed land is played without asking), Kaya Spirits' Justice (owner vs controller, no batch, no may), Huatli
 Warrior Poet (divided damage capped at 5 targets), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
 the first face-down creature, not the new manifest), Chisei (counter-removal auto-pick, no loyalty), Cryoshatter (the
-Aura's triggers ride the host), Galvanic Relay (no "during your next turn only" duration), Fresh Meat (deaths keyed
-by controller), Fertile Thicket (forced look, auto-picked land). Cube-frozen exact fixes: Consign to Memory
+Aura's triggers ride the host), Galvanic Relay (no "during your next turn only" duration), ~~Fresh Meat~~ (fixed sixtieth: owner-keyed, + Urborg Justice), ~~Fertile Thicket~~ (fixed sixtieth: a may look; the land pick is still auto). Cube-frozen exact fixes: Consign to Memory
 (colorless spell, triggered ability), Enlisted Wurm (`cascade(6)`), Urza Chief Artificer / Broodstar / Sojourner's
 Companion / Qumulox / Thought Monitor / Frogmite / Myr Enforcer (affinity `ControlledByYou`; allowlisted in `structural_audit::cr_702_41a_affinity_filters_name_a_controller`).
 

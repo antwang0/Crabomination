@@ -1293,7 +1293,7 @@ pub fn fresh_meat() -> CardDefinition {
         cost(&[generic(3), g()]),
         Effect::CreateToken {
             who: PlayerRef::You,
-            count: Value::ControllerCreaturesDiedThisTurn,
+            count: Value::CreatureDeathsThisTurnMatching { filter: R::OwnedByYou }, // into YOUR graveyard: the owner's
             definition: std::sync::Arc::new(TokenDefinition {
                 name: "Beast".into(),
                 power: 3,

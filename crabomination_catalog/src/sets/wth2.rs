@@ -1556,7 +1556,7 @@ pub fn urborg_justice() -> CardDefinition {
         cost(&[b(), b()]),
         crate::effect::shortcut::on_target_opponent(Effect::Sacrifice {
             who: Selector::Player(PlayerRef::Target(0)),
-            count: Value::CreaturesDiedThisTurn(PlayerRef::You),
+            count: Value::CreatureDeathsThisTurnMatching { filter: R::OwnedByYou }, // into YOUR graveyard: the owner's
             filter: R::Creature,
         }),
     )
