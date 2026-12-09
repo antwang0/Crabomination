@@ -727,6 +727,9 @@ seeds 31113-31115.
 - Closed (census): the 54 `ask_seat_cards*` callers asking a resolved `p` — every one is "each player chooses",
   the controller, or a single `who` whose own choice the text names (Taster of Wares' reveal, Seasons Past, Populate,
   `DiscardUnlessKind`). Only `LookTopExileOneOfN` (above) asked the wrong seat.
+- Pods (release, `--pod-random` 2..8): 31115 × 1,000 — 7,000 games, 0 panics, 0 stalls, 12 undecided (8 CR 104.4a
+  draws, 4 board caps). Read: 31115 / 2 / 689 (969 Clues under 12 Parallel Lives — Sakashima / Artificer Class copies)
+  and 31115 / 2 / 734 (987 Squirrels) — real exponentials.
 - Pods (release, `--pod-random` 2..8): 31114 × 500 (`CRAB_POD_CONCEDE=20`) — 3,500 games, all decided, 0 panics.
 - Pods (release, `--pod-random` 2..8): 31113 × 1,000 — 7,000 games, 0 panics, 0 stalls, 1 undecided: 31113 / 6 / 227
   board cap (Doubling Season + Parallel Lives squirrel/Food/Treasure board, 1,001 permanents, 566 Nuka-Cola triggers
