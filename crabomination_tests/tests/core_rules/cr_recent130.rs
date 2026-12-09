@@ -282,3 +282,32 @@ fn fresh_meat_counts_creatures_you_own_that_died() {
     resolve(&mut g, &catalog::fresh_meat().effect, &EffectContext::for_spell(0, None, 0, 0));
     assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Beast").count(), 2);
 }
+
+/// "When this enters, return a red or green creature you control to its
+/// owner's hand" is chosen on resolution (no target to lose in response):
+/// with only itself left, Horned Kavu returns itself. Lava Zombie and Natural
+/// Emergence share the shape; Rescuer Sphinx's "you may return" too.
+#[test]
+fn horned_kavu_returns_a_creature_chosen_on_resolution() {
+    let etb = catalog::horned_kavu().triggered_abilities[0].effect.clone();
+    let mut g = game(true, 0);
+    let kavu = g.add_card_to_battlefield(0, catalog::horned_kavu());
+    resolve(&mut g, &etb, &EffectContext::for_ability(kavu, 0, None));
+    assert!(g.players[0].hand.iter().any(|c| c.id == kavu));
+}
+
+/// Rescuer Sphinx: "you may return a nonland permanent you control. If you
+/// do, it enters with a +1/+1 counter" — nothing to return, no counter.
+#[test]
+fn rescuer_sphinx_counter_needs_a_return() {
+    let etb = catalog::rescuer_sphinx().triggered_abilities[0].effect.clone();
+    let mut g = game(true, 0);
+    let sphinx = g.add_card_to_battlefield(0, catalog::rescuer_sphinx());
+    let counters = |g: &GameState| g.battlefield.iter().find(|c| c.id == sphinx).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    resolve(&mut g, &etb, &EffectContext::for_ability(sphinx, 0, None));
+    assert_eq!(counters(&g), 0);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    resolve(&mut g, &etb, &EffectContext::for_ability(sphinx, 0, None));
+    assert!(g.players[0].hand.iter().any(|c| c.id == bear));
+    assert_eq!(counters(&g), 1);
+}

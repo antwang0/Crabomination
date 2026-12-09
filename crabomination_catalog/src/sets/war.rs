@@ -3979,21 +3979,31 @@ pub fn mobilized_district() -> CardDefinition {
 pub fn rescuer_sphinx() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::MayDo {
-            description: "Return a nonland permanent you control to its owner's hand?".into(),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Move {
-                    what: target_filtered(
-                        R::Nonland.and(R::ControlledByYou).and(R::OtherThanSource),
-                    ),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-                Effect::AddCounter {
-                    what: Selector::This,
-                    kind: CounterType::PlusOnePlusOne,
-                    amount: Value::ONE,
-                },
-            ])),
+        // Untargeted, and offered only with something to return ("if you do").
+        triggered_abilities: vec![etb({
+            let returnable = || Selector::EachPermanent(R::Nonland.and(R::ControlledByYou).and(R::OtherThanSource));
+            Effect::MayDo {
+                description: "Return a nonland permanent you control to its owner's hand?".into(),
+                body: Box::new(Effect::If {
+                    cond: crate::card::Predicate::SelectorExists(returnable()),
+                    then: Box::new(Effect::Seq(vec![
+                        crate::effect::shortcut::choose_one_then(
+                            returnable(),
+                            PlayerRef::You,
+                            Effect::Move {
+                                what: crate::effect::shortcut::chosen_one(),
+                                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                            },
+                        ),
+                        Effect::AddCounter {
+                            what: Selector::This,
+                            kind: CounterType::PlusOnePlusOne,
+                            amount: Value::ONE,
+                        },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                }),
+            }
         })],
         ..vanilla(
             "Rescuer Sphinx",
