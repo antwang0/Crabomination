@@ -153,11 +153,76 @@ pub(super) fn contract_answer(state: &GameState, seat: usize, source: CardId, de
     Some(p.hand.len() <= 2 && p.library.len() >= 14)
 }
 
+/// Noble Heritage's offer — "each player may put two +1/+1 counters on a
+/// creature they control; for each opponent who does, you gain protection
+/// from that player" (CR 702.16j). The generic screen takes the counters, so
+/// a seat bought its last opponent's immunity every upkeep and swung 925
+/// Goblins into it for 150 turns (6-seat pod, seed 31095 game 222). Declined
+/// when the offering seat is the one this seat would attack; taken otherwise.
+pub(super) fn protection_offer_answer(state: &GameState, seat: usize, source: CardId, description: &str) -> Option<bool> {
+    fn grants_protection(e: &Effect, desc: &str) -> bool {
+        match e {
+            Effect::MayDoBy { description, body, .. } if description == desc => contains_protection(body),
+            Effect::Seq(v) => v.iter().any(|x| grants_protection(x, desc)),
+            Effect::ForEach { body, .. } => grants_protection(body, desc),
+            Effect::If { then, else_, .. } => grants_protection(then, desc) || grants_protection(else_, desc),
+            _ => false,
+        }
+    }
+    fn contains_protection(e: &Effect) -> bool {
+        match e {
+            Effect::GainProtectionFromPlayer { .. } => true,
+            Effect::Seq(v) => v.iter().any(contains_protection),
+            Effect::If { then, else_, .. } => contains_protection(then) || contains_protection(else_),
+            _ => false,
+        }
+    }
+    let src = state.battlefield.find_by_id(source)?;
+    let offerer = src.controller;
+    // The trigger is the commander's own or a grant to it (Noble Heritage's
+    // static), so read both the source and every granting static.
+    let offered = src.definition.triggered_abilities.iter().any(|t| grants_protection(&t.effect, description))
+        || state.battlefield.iter().any(|c| {
+            c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                crate::effect::StaticEffect::GrantTriggeredAbility { ability, .. } => {
+                    grants_protection(&ability.effect, description)
+                }
+                _ => false,
+            })
+        });
+    if !offered {
+        return None;
+    }
+    if seat == offerer || state.same_team(seat, offerer) {
+        return Some(true);
+    }
+    Some(state.default_hostile_opponent(seat) != Some(offerer))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::catalog;
     use crate::game::types::{GameAction, Target};
+
+    /// CR 702.16j — bug fix (6-seat pod, seed 31095 game 222): Krenko took
+    /// Noble Heritage's counters every upkeep and so gave its last opponent
+    /// protection from its Goblins. Declined against the seat it would attack.
+    #[test]
+    fn noble_heritage_is_declined_by_the_seat_that_would_attack_its_owner() {
+        let ask = "Put two +1/+1 counters on a creature you control?";
+        let mut g = crate::game::multi_player_game(3);
+        g.add_card_to_battlefield(1, catalog::noble_heritage());
+        let abdel = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.players[2].life = 30;
+        assert_eq!(protection_offer_answer(&g, 1, abdel, ask), Some(true), "the owner takes its own counters");
+        g.players[1].life = 5;
+        assert_eq!(protection_offer_answer(&g, 0, abdel, ask), Some(false), "seat 1 is seat 0's target");
+        g.players[1].life = 40;
+        g.players[2].life = 5;
+        assert_eq!(protection_offer_answer(&g, 0, abdel, ask), Some(true), "seat 0 is after seat 2");
+        assert_eq!(protection_offer_answer(&g, 0, abdel, "Other ask?"), None);
+    }
 
     /// The bots of a cube pair took Browbeat's 5 at 2 and 4 life and drew
     /// the game: the caster turns its own offer down, an opponent takes it

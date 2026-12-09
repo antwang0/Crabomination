@@ -6336,7 +6336,10 @@ impl GameState {
         // Brash Taunter enchanted by an opponent's Pariah hit that opponent,
         // took the damage itself, and fired again 5,697 times to the pod's
         // action cap (seed 21091, game 48).
-        let shielded = if self.damage_redirect_target(crate::game::effects::EntityRef::Player(q)).is_some() {
+        // CR 615.1 / 702.16 — so is a seat no damage from `seat` reaches.
+        let shielded = if self.damage_redirect_target(crate::game::effects::EntityRef::Player(q)).is_some()
+            || self.no_damage_reaches(q, seat)
+        {
             1_000
         } else {
             0
@@ -19235,6 +19238,19 @@ impl GameState {
                 .iter()
                 .any(|sa| self.blanket_player_shield_active(&sa.effect, c.id, player))
         })
+    }
+
+    /// No damage from a source `from` controls reaches `player`: a blanket
+    /// shield (CR 615.1 — Glacial Chasm, The One Ring, a Fog for one player)
+    /// or protection from that seat (CR 702.16j, Noble Heritage).
+    pub(crate) fn no_damage_reaches(&self, player: usize, from: usize) -> bool {
+        self.players.get(player).is_some_and(|p| {
+            !self.prevention_off()
+                && (p.protected_from_seat(from)
+                    || p.protected_from_everything
+                    || p.all_damage_prevented_this_turn
+                    || p.all_damage_prevented_until_next_turn)
+        }) || self.all_damage_to_player_prevented(player)
     }
 
     /// True when `e` is a blanket "prevent all damage that would be dealt to

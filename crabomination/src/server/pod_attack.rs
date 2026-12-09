@@ -42,7 +42,7 @@ pub(crate) fn spread_face_attacks(
     });
     free.sort_by_key(|&id| (std::cmp::Reverse(power(id)), id));
     let mut others: Vec<usize> =
-        defenders.into_iter().filter(|&d| d != first && !cant_be_spilled_at(state, d)).collect();
+        defenders.into_iter().filter(|&d| d != first && !cant_be_spilled_at(state, seat, d)).collect();
     others.sort_by_key(|&d| (std::cmp::Reverse(state.hostile_opponent_score(seat, d)), d));
 
     let finished = |d: usize, powers: &mut Vec<i32>| {
@@ -204,13 +204,60 @@ pub(crate) fn trim_life_taxed_attacks(state: &GameState, seat: usize, mut attack
     attacks
 }
 
+/// CR 615.1 / 702.16 — a face attack at a player no damage from `seat` reaches
+/// (Solitary Confinement, Glacial Chasm; Noble Heritage's protection from
+/// that player, CR 702.16j) deals nothing, so
+/// the attacker stays home rather than tap to be blocked. Kept: an attacker
+/// the rules oblige (CR 508.1d), one with its own "whenever this attacks"
+/// trigger, and one attacker for a seat-wide "whenever you attack". 925
+/// Goblins swung into Noble Heritage's protection for 150 turns (6-seat pod,
+/// seed 31095 game 222, 365 s). Kept whole if the engine refuses the trimmed set.
+pub(crate) fn drop_shielded_face_attacks(
+    state: &GameState,
+    seat: usize,
+    mut attacks: Vec<Attack>,
+) -> Vec<Attack> {
+    use crate::effect::{EventKind, EventScope};
+    let shielded = |a: &Attack| matches!(a.target, AttackTarget::Player(d) if state.no_damage_reaches(d, seat));
+    if !attacks.iter().any(shielded) {
+        return attacks;
+    }
+    let own_trigger = |id: CardId| {
+        state.battlefield_find(id).is_some_and(|c| {
+            c.definition
+                .triggered_abilities
+                .iter()
+                .any(|t| t.event.kind == EventKind::Attacks && t.event.scope == EventScope::SelfSource)
+        })
+    };
+    let forced = super::bot::forced_attacks(state);
+    let before = attacks.clone();
+    attacks.retain(|a| !shielded(a) || forced.iter().any(|f| f.attacker == a.attacker) || own_trigger(a.attacker));
+    if attacks.is_empty()
+        && state.battlefield.iter().any(|c| {
+            c.controller == seat
+                && c.definition.triggered_abilities.iter().any(|t| t.event.kind == EventKind::YouAttack)
+        })
+    {
+        attacks.push(before[0]);
+    }
+    if attacks.len() == before.len() {
+        return attacks;
+    }
+    if !attacks.is_empty() && !state.would_accept(crate::game::GameAction::DeclareAttackers(attacks.clone())) {
+        return before;
+    }
+    attacks
+}
+
 /// A defender whose board prohibits *some* attackers ("creatures with power
 /// 2 or less can't attack you") — the spill would have to ask which, so it
 /// leaves that seat alone.
-fn cant_be_spilled_at(state: &GameState, d: usize) -> bool {
+fn cant_be_spilled_at(state: &GameState, seat: usize, d: usize) -> bool {
     use crate::effect::StaticEffect;
     // Island Sanctuary's shield is the same shape: only some attackers may go.
     state.players[d].attackable_only_by_until_next_turn.is_some()
+        || state.no_damage_reaches(d, seat)
         || state.battlefield.iter().any(|c| {
         c.controller == d
             && c.definition
@@ -415,6 +462,50 @@ mod tests {
             }
         }
         n
+    }
+
+    /// CR 615.1 — bug fix (6-seat pod, seed 31095 game 222): a seat behind
+    /// Solitary Confinement takes no damage, so the bears go at the seats that
+    /// do, though it is on 4 life.
+    #[test]
+    fn cr_615_1_attacks_skip_a_seat_that_prevents_all_damage() {
+        let (mut g, bears) = table([40, 4, 40, 40]);
+        for &b in &bears {
+            g.clear_sickness(b);
+        }
+        g.add_card_to_battlefield(1, crate::catalog::solitary_confinement());
+        g.priority.player_with_priority = 0;
+        let out = crate::server::bot::pick_attacks(&g, 0);
+        assert!(!out.is_empty(), "the bears attack");
+        assert_eq!(aimed(&out)[1], 0, "{out:?}");
+        // CR 702.16j — protection from seat 0 (Noble Heritage) is the same wall.
+        let (mut g, bears) = table([40, 40, 4, 40]);
+        for &b in &bears {
+            g.clear_sickness(b);
+        }
+        g.players[2].protected_from_seats_until_next_turn = 1;
+        g.priority.player_with_priority = 0;
+        let out = crate::server::bot::pick_attacks(&g, 0);
+        assert!(!out.is_empty(), "the bears attack");
+        assert_eq!(aimed(&out)[2], 0, "{out:?}");
+    }
+
+    /// CR 615.1 / 508.1d — in a duel against Solitary Confinement only the
+    /// must-attacker (Juggernaut) still swings; the bears stay home.
+    #[test]
+    fn cr_615_1_a_fully_shielded_duel_opponent_is_attacked_only_by_force() {
+        let mut g = multi_player_game(2);
+        g.add_card_to_battlefield(1, crate::catalog::solitary_confinement());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let jugg = g.add_card_to_battlefield(0, crate::catalog::juggernaut());
+        g.clear_sickness(bear);
+        g.clear_sickness(jugg);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
+        assert_eq!(drop_shielded_face_attacks(&g, 0, vec![at(bear), at(jugg)]), vec![at(jugg)]);
+        assert!(drop_shielded_face_attacks(&g, 0, vec![at(bear)]).is_empty());
     }
 
     /// CR 508.1a — under Mystic Barrier (right) seat 0 may attack only seat 3,

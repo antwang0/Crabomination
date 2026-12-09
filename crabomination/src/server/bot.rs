@@ -4365,6 +4365,7 @@ impl HeuristicBot {
                     let attacks = super::pod_attack::reaim_prohibited_attacks(state, seat, attacks);
                     let attacks = add_free_attackers(state, seat, attacks, &self.weights);
                     let attacks = add_pressure_trades(state, seat, attacks, &self.weights);
+                    let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
                     let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
                     let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
@@ -5156,7 +5157,7 @@ fn decide_combat_damage_order(
 /// The minimum legal attack declaration for the active player: only the
 /// creatures that "attack each combat if able" (CR 508.1d — `MustAttack` or
 /// goaded). Master Warcraft's outside chooser declares this and nothing else.
-fn forced_attacks(state: &GameState) -> Vec<Attack> {
+pub(super) fn forced_attacks(state: &GameState) -> Vec<Attack> {
     use crate::card::{Keyword, KeywordSlice};
     let active = state.active_player_idx;
     let statics = crate::game::combat::attack_static_scan(state);
@@ -6802,6 +6803,7 @@ pub fn decide_optional_trigger(
         K::MayBody => match super::accept_offer::accept_offer_answer(state, seat, source, description)
             .or_else(|| super::accept_offer::stand_down_answer(state, seat, source, description))
             .or_else(|| super::accept_offer::contract_answer(state, seat, source, description))
+            .or_else(|| super::accept_offer::protection_offer_answer(state, seat, source, description))
             .or_else(|| super::keyword_shield::shelter_exile_answer(state, seat, source, description))
             .or(shed)
         {

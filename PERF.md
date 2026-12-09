@@ -21810,7 +21810,15 @@ is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
 
-### 2026-12-08 (`modern_decks` fifty-first) — a 925-token attack into Solitary Confinement, 75 turns running (Commander only)
+### TAKEN 2026-12-09 (`modern_decks` fifty-fourth) — a 925-token attack into Solitary Confinement, 75 turns running (Commander only)
+
+⚠ Misread: the wall was **Noble Heritage** (CR 702.16j protection from Krenko's seat, which Krenko's bot bought every
+upkeep by taking the counters), not Solitary Confinement (no seat held one). Fixed as bot behaviour, not perf:
+`accept_offer::protection_offer_answer` declines the offer against the seat it would attack; the attack picker drops
+face attacks at a seat `GameState::no_damage_reaches` (`pod_attack::drop_shielded_face_attacks`). Numbers in the
+fifty-fourth guardrail row.
+
+#### (as filed) 2026-12-08 (`modern_decks` fifty-first) — a 925-token attack into Solitary Confinement, 75 turns running (Commander only)
 
 `--commander --pod-decks 878,1246,6069,4567,127,5526 --seats 6 --seed 31095 --first 222 --games 1`, `release`
 (`874edb883`): **365 s** for 291,524 actions (decided, turn 201: Abdel wins when Krenko decks). From turn 49 every
