@@ -82,6 +82,18 @@ fn cr_701_52a_a_visit_roll_is_a_die_roll_and_counts_as_a_visit() {
     assert!(!indestructible(&g), "the tally is this turn's only");
 }
 
+/// CR 701.52a — "Lifetime" Pass Holder's "whenever you roll to visit your
+/// Attractions, if you roll a 6" works from the graveyard (it was missing).
+#[test]
+fn cr_701_52a_lifetime_pass_holder_returns_on_a_visit_roll_of_six() {
+    let mut g = pod(2);
+    let holder = g.add_card_to_graveyard(0, catalog::lifetime_pass_holder());
+    roll_to_visit(&mut g, 5, vec![DecisionAnswer::Bool(true)]);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == holder), "a 5 leaves it there");
+    roll_to_visit(&mut g, 6, vec![DecisionAnswer::Bool(true)]);
+    assert!(g.battlefield_find(holder).is_some(), "a 6 returns it");
+}
+
 /// Squirrel Squatters makes one tapped-and-attacking Squirrel per Attraction
 /// visited this turn (CR 508.3a) — two lit Attractions on one roll are two.
 #[test]

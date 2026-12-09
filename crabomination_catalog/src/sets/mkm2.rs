@@ -963,22 +963,20 @@ pub fn expose_the_culprit() -> CardDefinition {
                 what: target_filtered(R::Creature.and(R::FaceDown)),
                 if_cant: None,
             },
-            Effect::Seq(vec![
-                Effect::Exile {
-                    what: Selector::ControlledBy {
-                        who: PlayerRef::You,
-                        filter: R::Creature.and(R::HasKeyword(Keyword::Disguise(
-                            crate::mana::ManaCost::default(),
-                        ))),
-                    },
-                },
-                Effect::Cloak {
+            // "any number of face-up creatures you control with disguise":
+            // that pile, not library cards, is what gets cloaked.
+            // `HasKeyword(Disguise(_))` compares the cost and matched nothing;
+            // `HasMorphAbility` is any cast-face-down keyword (morph included).
+            crate::effect::shortcut::choose_some_then(
+                Selector::ControlledBy {
                     who: PlayerRef::You,
-                    amount: Value::CountOf(Box::new(Selector::LastMoved)),
-                    from_hand: false,
-                    under_you: false,
+                    filter: R::Creature.and(R::Not(Box::new(R::FaceDown))).and(R::HasMorphAbility),
                 },
-            ]),
+                PlayerRef::You,
+                Value::Const(99),
+                true,
+                Effect::CloakPileWithTop { what: crate::effect::shortcut::chosen_one(), count: Value::ZERO, tapped: false },
+            ),
         ],
         },
         ..Default::default()

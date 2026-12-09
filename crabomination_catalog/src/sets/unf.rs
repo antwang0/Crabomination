@@ -317,7 +317,7 @@ pub fn swinging_ship() -> CardDefinition {
 // ── Cards that open Attractions (CR 701.51) ─────────────────────────────────
 
 /// "Lifetime" Pass Holder — {B} 2/1 Zombie; enters tapped, opens an Attraction
-/// on death, and climbs back out of the graveyard on a 6.
+/// on death, and may climb back out of the graveyard on a visit roll of 6.
 pub fn lifetime_pass_holder() -> CardDefinition {
     CardDefinition {
         name: "\"Lifetime\" Pass Holder",
@@ -333,7 +333,24 @@ pub fn lifetime_pass_holder() -> CardDefinition {
             description: "This creature enters tapped.",
             effect: crate::effect::StaticEffect::EntersTapped { applies_to: Selector::This },
         }],
-        triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::OpenAnAttraction)],
+        triggered_abilities: vec![
+            crate::effect::shortcut::on_dies(Effect::OpenAnAttraction),
+            // CR 701.52a — "if you roll a 6" off the visit roll, from the graveyard.
+            TriggeredAbility {
+                event: EventSpec::new(
+                    EventKind::Performed(crate::effect::KeywordAct::RolledToVisit),
+                    EventScope::FromYourGraveyard,
+                )
+                .with_filter(crate::effect::Predicate::DieResultAtLeast(6)),
+                effect: Effect::MayDo {
+                    description: "Return \"Lifetime\" Pass Holder from your graveyard to the battlefield?".into(),
+                    body: Box::new(Effect::Move {
+                        what: Selector::This,
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    }),
+                },
+            },
+        ],
         ..Default::default()
     }
 }

@@ -339,6 +339,25 @@ fn animal_friend_squirrel_counts_other_gear() {
     let _ = Value::ONE;
 }
 
+/// "other than Animal Friend" is this object, not the name: with two on one
+/// host each Squirrel counts the other one (both used to be excluded).
+#[test]
+fn two_animal_friends_each_count_the_other() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for _ in 0..2 {
+        let af = g.add_card_to_battlefield(0, catalog::animal_friend());
+        attach(&mut g, af, bear);
+    }
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Mode(1)]));
+    attack(&mut g, &[bear], 1);
+    let sq = named(&g, 0, "Squirrel");
+    assert_eq!(sq.len(), 2);
+    for s in sq {
+        assert_eq!(g.battlefield_find(s).unwrap().counter_count(CounterType::PlusOnePlusOne), 1, "the other Animal Friend");
+    }
+}
+
 /// Agility Bobblehead — "up to X target creatures you control", X the
 /// Bobbleheads you control: the targets are the activator's (CR 601.2c), not
 /// the greatest-power ones, and a third target past two Bobbleheads is dropped.

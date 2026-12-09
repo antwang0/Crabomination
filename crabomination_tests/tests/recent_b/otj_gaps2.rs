@@ -116,6 +116,32 @@ fn calamity_copies_its_saddler_twice() {
     assert_eq!(copies, 2, "the process repeats once");
 }
 
+/// Ruling (2024-04-12): "You don't have to choose the same creature both
+/// times" — each repetition is its own pick (it copied the first saddler twice).
+#[test]
+fn calamity_picks_a_saddler_per_repetition() {
+    let mut g = main_phase();
+    let calamity = etb(&mut g, catalog::calamity_galloping_inferno());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
+    g.clear_sickness(bear);
+    g.clear_sickness(giant);
+    g.perform_action(GameAction::Saddle { mount: calamity, creatures: vec![bear, giant] })
+        .expect("saddle");
+    drain_stack(&mut g);
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Cards(vec![giant]),
+        DecisionAnswer::Cards(vec![bear]),
+    ]));
+    g.clear_sickness(calamity);
+    g.step = TurnStep::DeclareAttackers;
+    g.declare_attackers(vec![Attack { attacker: calamity, target: AttackTarget::Player(1) }])
+        .expect("attack");
+    drain_stack(&mut g);
+    let copies = |name: &str| g.battlefield.iter().filter(|c| c.is_token && c.definition.name == name).count();
+    assert_eq!((copies("Hill Giant"), copies("Grizzly Bears")), (1, 1), "one of each pick");
+}
+
 /// Kellan free-casts a cheap permanent when you cast from outside your hand.
 #[test]
 fn kellan_free_casts_a_permanent_after_a_graveyard_cast() {

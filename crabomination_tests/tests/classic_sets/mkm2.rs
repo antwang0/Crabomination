@@ -616,6 +616,28 @@ fn expose_the_culprit_unmasks() {
     assert!(!g.battlefield_find(hidden).unwrap().face_down);
 }
 
+/// Expose the Culprit's second mode cloaks the exiled pile itself — the
+/// chosen face-up disguise creatures — untapped, not library cards (CR 701.58).
+#[test]
+fn expose_the_culprit_cloaks_the_chosen_pile() {
+    let mut g = two_player_game();
+    let keeper = g.add_card_to_battlefield(0, catalog::unyielding_gatekeeper());
+    let breaker = g.add_card_to_battlefield(0, catalog::fugitive_codebreaker());
+    let library = g.players[0].library.len();
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Cards(vec![keeper]),
+    ]));
+    let ctx = crabomination::game::effects::EffectContext {
+        mode: 1,
+        ..crabomination::game::effects::EffectContext::for_ability(CardId(0), 0, None)
+    };
+    g.resolve_effect(&catalog::expose_the_culprit().effect, &ctx).expect("Expose");
+    let c = g.battlefield_find(keeper).expect("cloaked back");
+    assert!(c.face_down && !c.tapped, "face down, untapped: {} {}", c.face_down, c.tapped);
+    assert!(!g.battlefield_find(breaker).unwrap().face_down, "not chosen");
+    assert_eq!(g.players[0].library.len(), library, "no library card cloaked");
+}
+
 /// Hedge Whisperer animates a land as a 5/5 hasty Plant Boar.
 #[test]
 fn hedge_whisperer_animates_a_land() {
