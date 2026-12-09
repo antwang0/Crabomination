@@ -3256,6 +3256,23 @@ pub fn choose_one_then(what: Selector, chooser: PlayerRef, body: Effect) -> Effe
     Effect::ChooseOneAmong { what, chooser, chosen: Box::new(body), other: Box::new(Effect::Noop) }
 }
 
+/// CR 701.23a — "search `who`'s library for up to `count` [`filter`] cards":
+/// you search, one search of `count` picks (Denying Wind, Life's Finale).
+/// `SearchUpToN` hands the picks to the library's owner.
+pub fn search_their_library_up_to(
+    who: PlayerRef,
+    filter: crate::card::SelectionRequirement,
+    to: ZoneDest,
+    count: Value,
+) -> Effect {
+    Effect::OneSearch {
+        body: Box::new(Effect::Repeat {
+            count,
+            body: Box::new(Effect::SearchPickedBy { who, picker: PlayerRef::You, filter, to }),
+        }),
+    }
+}
+
 /// The card(s) or permanent(s) [`choose_one_then`] / [`choose_some_then`] picked.
 pub fn chosen_one() -> Selector { Selector::SeparatedPile { chosen: true } }
 
