@@ -267,14 +267,18 @@ fn lightning_diadem_etb_deals_its_two_damage() {
 #[test]
 fn fresh_meat_counts_creatures_you_own_that_died() {
     let mut g = game(true, 0);
-    let lent = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // yours, theirs to control
-    let stolen = g.add_card_to_battlefield(0, catalog::grizzly_bears()); // theirs, yours to control
-    g.battlefield.iter_mut().find(|c| c.id == lent).unwrap().owner = 0;
+    // Two of yours die under their control, one of theirs under yours.
+    let lent: Vec<_> = (0..2).map(|_| g.add_card_to_battlefield(1, catalog::grizzly_bears())).collect();
+    let stolen = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for &id in &lent {
+        g.battlefield.iter_mut().find(|c| c.id == id).unwrap().owner = 0;
+    }
     g.battlefield.iter_mut().find(|c| c.id == stolen).unwrap().owner = 1;
     let mut evs = Vec::new();
-    g.destroy_permanent(lent, false, &mut evs);
-    g.destroy_permanent(stolen, false, &mut evs);
+    for id in lent.into_iter().chain([stolen]) {
+        g.destroy_permanent(id, false, &mut evs);
+    }
     drain_stack(&mut g);
     resolve(&mut g, &catalog::fresh_meat().effect, &EffectContext::for_spell(0, None, 0, 0));
-    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Beast").count(), 1);
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Beast").count(), 2);
 }
