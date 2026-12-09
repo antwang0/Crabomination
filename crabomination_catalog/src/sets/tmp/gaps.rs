@@ -1132,6 +1132,7 @@ pub fn ertais_meddling() -> CardDefinition {
         name: "Ertai's Meddling",
         cost: cost(&[crate::mana::x(), u()]),
         card_types: vec![CardType::Instant],
+        x_nonzero: true,
         effect: Effect::ExileSpellWithDelayCounters {
             what: target_filtered(R::IsSpellOnStack),
             count: Value::XFromCost,

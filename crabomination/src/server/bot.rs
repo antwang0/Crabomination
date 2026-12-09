@@ -10889,6 +10889,10 @@ fn cast_candidates_all<'a>(
         // Ballista, Hangarback Walker) is a 0/0 at X=0 and dies on arrival:
         // pod bots cast Ballista for 0 on turn 1. Pods, and duels under
         // `x0_death_hold`.
+        // "X can't be 0." — the cast would be rejected (CR 601.2b).
+        if x_value == Some(0) && c.definition.x_nonzero {
+            continue;
+        }
         if x_value == Some(0) && (state.players.len() > 2 || w.x0_death_hold) && dies_at_x0(&c.definition) {
             continue;
         }

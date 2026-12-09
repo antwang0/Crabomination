@@ -1746,6 +1746,24 @@ fn mind_grind_mills_until_x_lands() {
     assert_eq!(g.players[1].graveyard.len(), 4, "milled through the second land");
 }
 
+/// CR 601.2b — "X can't be 0." (Mind Grind; Ertai's Meddling shares the
+/// flag): a declared X of 0 is rejected and the card stays in hand; X=1 casts.
+#[test]
+fn cr_601_2b_x_cant_be_0_rejects_the_cast() {
+    let mut g = two_player_game();
+    let card = g.add_card_to_hand(0, catalog::mind_grind());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.step = TurnStep::PreCombatMain;
+    let cast = |g: &mut GameState, x| g.perform_action(GameAction::CastSpell {
+        card_id: card, target: None, additional_targets: vec![], mode: None, x_value: Some(x),
+    });
+    assert!(cast(&mut g, 0).is_err());
+    assert!(g.players[0].hand.iter().any(|c| c.id == card));
+    cast(&mut g, 1).expect("X=1 casts");
+}
+
 /// Sphinx's Tutelage repeats while the two milled nonlands share a color.
 #[test]
 fn sphinxs_tutelage_repeats_on_shared_color() {

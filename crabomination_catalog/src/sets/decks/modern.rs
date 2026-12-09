@@ -55075,6 +55075,7 @@ pub fn mind_grind() -> CardDefinition {
         name: "Mind Grind",
         cost: cost(&[x(), u(), b()]),
         card_types: vec![CardType::Sorcery],
+        x_nonzero: true,
         effect: Effect::MillUntilLands {
             who: Selector::Player(PlayerRef::EachOpponent),
             lands: Value::XFromCost,
