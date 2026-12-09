@@ -11042,3 +11042,27 @@ EH4's strength is closed on this trainer.
 
 The search's guard fix (ce2a5dab2) landed between these cells and the
 adoption; x31/x32's games ran without it.
+
+## x33: the search passes the scored bot's final guards; x34: a wider student (2026-12-09)
+
+**x33** (`.ladder/x33/run.sh`, pre-registered): the client pilot vs `-ng`
+(the menu's filters before ce2a5dab2), sealed 120 x 12 paired. FRA on EH4
+50.9 / 50.0 (seeds 2601 / 2707), SOS on the champion 50.3 / 49.7 (2801 /
+2903), pooled 50.2; blunders 79.5 vs 79.7 / 89. **KEEP** (bar: pooled >=
+49.5, each format >= 49.0, blunders within 0.5). The guards also cover the
+candidate builders' skips the menu regenerates (`settle_search_action`).
+
+⚠ **Blunder numbers before 2026-12-09 for `-vb` or comma-list candidates
+measured no net.** `bot_puzzles` skipped a comma-list `CRAB_NET` (a path
+check) and never loaded `CRAB_NET_B`; an empty slot has no fallback, so
+those pilots searched on the material leaf. Affected: the blunder clauses of
+x22, x28-x32 and the guard-fix blunder reads. Ladder cells load both slots
+and stand. x33's blunders are the first on the fixed binary.
+
+**x34** (`.ladder/x34/run.sh`, pre-registered): EH4 distilled into a 1.5x
+wider net (obj 96, trunk 768 x 384; holdout AUC 0.8468, = the 1x student).
+Latency 0.78x fra-distill (EH4 0.93x on the same contended run). Vs EH4:
+50.2 / 48.1 (seeds 3001 / 3109), pooled 49.15; blunders 80.3 vs 79.8.
+**NOT proposed** (one cell below 48.5). With x31 (DE) and x32 (DH), a
+one-net FRA leaf at EH4's strength is closed on this trainer: width does
+not move the holdout fit, and the ensemble's gain stays in the averaging.

@@ -4146,6 +4146,67 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
     (!vetoed).then_some(a)
 }
 
+/// [`settle_action`] for the search's menu and pick, plus the scored
+/// candidate builders' skips the menu regenerates (it offers every mode, X
+/// and target; ScoredBot's own picks never carry them, so they are not on
+/// its final step).
+pub(super) fn settle_search_action(state: &GameState, seat: usize, action: &GameAction, w: &EvalWeights) -> Option<GameAction> {
+    settle_action(state, seat, action, w).filter(|a| !candidate_filter_rejects(state, seat, a, w))
+}
+
+/// The candidate builders' skips: an unpayable Pact, a removal spell's
+/// draw mode cashed in early (`RF_MODE_HOLD`), an edict at an empty board
+/// or a reanimation of a card that dies on arrival (`RF_WHIFF`), an X=0
+/// cast that does nothing, and a combat buy that changes nothing
+/// (`RF_GANG`). Each mirrors its builder's rule, flags included.
+fn candidate_filter_rejects(state: &GameState, seat: usize, a: &GameAction, w: &EvalWeights) -> bool {
+    match a {
+        GameAction::CastSpell { card_id, target, mode, x_value, .. } => {
+            let Some(c) = state.players[seat].hand.iter().find(|c| c.id == *card_id) else { return false };
+            let def = &c.definition;
+            let view = mode_branch(&def.effect, *mode);
+            if !super::pact_guard::pact_payable(state, seat, def) {
+                return true;
+            }
+            if w.rating_fixes & RF_MODE_HOLD != 0 && mode.is_some() && holds_for_removal_mode(state, seat, c, view) {
+                return true;
+            }
+            if w.rating_fixes & RF_WHIFF != 0
+                && (sacrifice_whiffs(state, view, target.as_ref()) || reanimation_whiffs(state, view, target.as_ref()))
+            {
+                return true;
+            }
+            *x_value == Some(0)
+                && (((state.players.len() > 2 || w.x0_death_hold) && dies_at_x0(def))
+                    || (w.burn_for_lethal && etb_x_damage(def))
+                    || (w.skip_noop_x0 && x_zero_is_noop(&def.effect)))
+        }
+        GameAction::ActivateAbility { card_id, ability_index, target, .. } => {
+            let Some(src) = state.battlefield.find_by_id(*card_id) else {
+                // A graveyard ability: a reanimation of a card that dies
+                // on arrival.
+                return w.rating_fixes & RF_WHIFF != 0
+                    && state.players[seat].graveyard.iter().find(|c| c.id == *card_id).is_some_and(|c| {
+                        c.definition
+                            .activated_abilities
+                            .get(*ability_index)
+                            .is_some_and(|ab| reanimation_whiffs(state, &ab.effect, target.as_ref()))
+                    });
+            };
+            let Some(ab) = src.definition.activated_abilities.get(*ability_index) else { return false };
+            if w.rating_fixes & RF_WHIFF != 0 && reanimation_whiffs(state, &ab.effect, target.as_ref()) {
+                return true;
+            }
+            let recipient = match target {
+                Some(Target::Permanent(t)) => *t,
+                _ => *card_id,
+            };
+            w.rating_fixes & RF_GANG != 0 && combat_buy_is_redundant(state, seat, &ab.effect, recipient)
+        }
+        _ => false,
+    }
+}
+
 /// CR 117.3c — activating an ability hands priority back to its activator, so
 /// a free repeatable ability (Aetherflux Reservoir's pay-50-life shot) could
 /// be stacked forever without one copy resolving. A seat whose own ability
@@ -35373,6 +35434,23 @@ mod tests {
         assert_eq!(settle_action(&g, 0, &at(theirs), &w), None);
         assert_eq!(settle_action(&g, 0, &at(mine), &w), Some(at(mine)));
         assert_eq!(settle_action(&g, 0, &at(theirs), &EvalWeights::default()), Some(at(theirs)), "flag off");
+    }
+
+    /// The search's guard keeps the candidate builders' skips the menu
+    /// regenerates: Divergent Equation at X=0 returns nothing (the scored
+    /// builder's `skip_noop_x0`), and the scored bot's own final step
+    /// ([`settle_action`]) is unchanged by it.
+    #[test]
+    fn settle_search_action_drops_a_noop_x0_cast() {
+        let mut g = two_player_game();
+        let eq = g.add_card_to_hand(0, catalog::divergent_equation());
+        let cast = |x| GameAction::CastSpell { card_id: eq, target: None, additional_targets: vec![], mode: None, x_value: Some(x) };
+        let w = EvalWeights { skip_noop_x0: true, ..EvalWeights::default() };
+        assert_eq!(settle_search_action(&g, 0, &cast(0), &w), None);
+        assert_eq!(settle_search_action(&g, 0, &cast(2), &w), Some(cast(2)));
+        assert_eq!(settle_action(&g, 0, &cast(0), &w), Some(cast(0)), "the scored final step");
+        let off = EvalWeights { skip_noop_x0: false, ..EvalWeights::default() };
+        assert_eq!(settle_search_action(&g, 0, &cast(0), &off), Some(cast(0)), "flag off");
     }
 
     /// `RF_ABILITY`: Wrecking Gecko unblocked with eight Forests open and the
