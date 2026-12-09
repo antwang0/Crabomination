@@ -3197,7 +3197,7 @@ pods             --pod-random x 2..8: 31105 x 2,000, 31106 x 1,000 (CRAB_POD_CON
                  0 stalls, 13 undecided (9 draws, 4 board caps). Turns/game 18.9 / 28.8 / 39.2 / 49.2 / 59.4 / 69.7 /
                  80.1 at 2..8 seats (31105). Slowest: 31105 / 6 / 1094, 712 s, 984 Nesting Dovehawks (real). Next seed 31107
 suite            full workspace at efc0f5bda (strict, less the precon pod sample): 30,415 / 0 / 14
-clippy           CLIPPY; release-fast check clean
+clippy           --workspace --exclude crabomination_client --all-targets at 0d590d886: 0 (resumed once after a container restart); release-fast check clean
 ```
 
 ### 2026-12-08 (Commander run, `modern_decks` fifty-third) — guardrail; cast-window census, Aura fixes
