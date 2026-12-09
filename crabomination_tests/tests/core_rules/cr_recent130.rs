@@ -1,7 +1,7 @@
 //! Filed OPEN rows closed by the sixtieth Commander run: "if you do" / "you
 //! may" gates that ran unconditionally (Break the Spell, Undercity Scavenger,
 //! Oildeep Gearhulk, Call to the Kindred), "your choice of" grants that were
-//! fixed (Apostle's Blessing, Manifold Mouse), a resolution-time pick written
+//! fixed (Apostle's Blessing), a resolution-time pick written
 //! as a target (Living Twister), the owner's upkeep (Phytotitan) and flanking
 //! (Knight of Valor).
 
@@ -131,18 +131,6 @@ fn apostles_blessing_offers_protection_from_artifacts() {
     assert!(g.computed_permanent(bear).unwrap().keywords().contains(&kw));
 }
 
-/// Manifold Mouse: "your choice of double strike or trample".
-#[test]
-fn manifold_mouse_grants_the_chosen_keyword() {
-    let combat = catalog::manifold_mouse().triggered_abilities[0].effect.clone();
-    let mut g = game(true, 1);
-    let mouse = g.add_card_to_battlefield(0, catalog::manifold_mouse());
-    resolve(&mut g, &combat, &EffectContext::for_ability(mouse, 0, Some(Target::Permanent(mouse))));
-    let cp = g.computed_permanent(mouse).unwrap();
-    assert!(cp.keywords().contains(&Keyword::Trample));
-    assert!(!cp.keywords().contains(&Keyword::DoubleStrike));
-}
-
 /// Living Twister: "Return a tapped land you control" is chosen on
 /// resolution — the ability activates with no target.
 #[test]
@@ -166,8 +154,8 @@ fn phytotitan_returns_on_its_owners_upkeep() {
     let mut g = game(true, 0);
     let titan = g.add_card_to_graveyard(0, catalog::phytotitan());
     resolve(&mut g, &dies, &EffectContext::for_ability(titan, 1, None));
-    let kinds: Vec<_> = g.delayed_triggers.iter().map(|d| d.kind.clone()).collect();
-    assert!(matches!(kinds[..], [DelayedKind::PlayersNextUpkeep { player: 0, .. }]), "{kinds:?}");
+    let kinds: Vec<_> = g.delayed_triggers.iter().map(|d| (d.controller, d.kind.clone())).collect();
+    assert!(matches!(kinds[..], [(0, DelayedKind::YourNextUpkeep)]), "{kinds:?}");
 }
 
 /// Knight of Valor's {1}{W}: "each creature *without flanking* blocking this

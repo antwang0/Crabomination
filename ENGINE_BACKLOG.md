@@ -700,6 +700,9 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: INCOMPLETE_CARDS' OPEN rows Break the Spell, Undercity Scavenger, Apostle's Blessing, Call to the Kindred,
 Oildeep Gearhulk, Phytotitan, Living Twister, Life's Finale, Manifold Mouse, Knight of Valor; NEXT's unfinished
 `crabomination_tests --all-targets` clippy; pod seeds 31122-31124 (first pods over Omen Machine / Tempting Wurm).
+- ⚠ (note from the fifty-ninth) **Phytotitan and Manifold Mouse already landed** in `0e1be5f73` (pushed minutes
+  before this claim merged); the fifty-ninth did not touch Living Twister or the rest of this list. Workspace clippy
+  was 0 at `c7f1db863` (all targets, 76 min).
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-ninth) — filed OPEN rows, pods from 31119
 
@@ -724,6 +727,7 @@ exclusion), "Lifetime" Pass Holder (graveyard return), Expose the Culprit (cloak
   (`CopyCountersOnto`, which now reads a dead source's LKI).
 - ✅ Omen Machine: one card per draw step, a land enters, else a free cast during the resolution (was exile-until-
   nonland + a turn-long may-play — lands never entered). Tempting Wurm: "any number" (`repeat: true`; was one each).
+  Manifold Mouse (the trample mode), Phytotitan (the owner's upkeep, not the thief's).
 - ✅ Census, **"for each permanent destroyed/exiled this way" counted off the board before the wipe**: Rampage of the
   Clans (a `ForEach` that paid a Centaur before each destroy — indestructibles paid), Death Begets Life (drew for
   indestructibles), Sunfall (incubated before exiling) → `PermanentsDestroyedThisResolution(ControlledBy)` /
