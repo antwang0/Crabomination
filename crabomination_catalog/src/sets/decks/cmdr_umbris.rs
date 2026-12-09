@@ -1468,11 +1468,12 @@ pub fn blot_out() -> CardDefinition {
         false,
         Effect::TargetPlayerThen {
             filter: R::OpponentPlayer,
-            then: Box::new(Effect::Exile {
-                what: Selector::GreatestManaValueControlledMatching {
-                    who: PlayerRef::Target(0),
-                    filter: R::Creature.or(R::Planeswalker),
-                },
+            // The opponent picks among tied greatest-mana-value permanents.
+            then: Box::new(Effect::PlayerExilesPermanents {
+                who: PlayerRef::Target(0),
+                count: Value::ONE,
+                filter: (R::Creature.or(R::Planeswalker))
+                    .and(R::HasGreatestManaValueAmongControlled(Box::new(R::Creature.or(R::Planeswalker)))),
             }),
         },
     )

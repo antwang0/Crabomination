@@ -1123,34 +1123,29 @@ pub fn paranormal_analyst() -> CardDefinition {
 }
 
 /// Trial of Agony — {R} Sorcery. Two target creatures an opponent controls: 5
-/// damage to one, the other can't block this turn. Both share a controller;
-/// "that player chooses" is collapsed to the caster's pick, matching the
-/// catalog's other opponent-choice removal.
+/// damage to one, the other can't block this turn. Both share a controller,
+/// who chooses which takes the damage (CR 608.2d).
 pub fn trial_of_agony() -> CardDefinition {
     let opp_creature = || R::Creature.and(R::ControlledByOpponent);
+    let pile = |chosen| Selector::SeparatedPile { chosen };
     CardDefinition {
         name: "Trial of Agony",
         cost: cost(&[r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::Seq(vec![
-            Effect::DealDamage {
-                to: Selector::TargetFiltered {
-                    slot: 0,
-                    filter: opp_creature(),
-                },
-                amount: Value::Const(5),
-            },
-            Effect::GrantKeyword {
-                what: Selector::TargetFiltered {
+        effect: Effect::ChooseOneAmong {
+            what: Selector::Both(
+                Box::new(Selector::TargetFiltered { slot: 0, filter: opp_creature() }),
+                // CR 601.2c — "two target creatures controlled by the same
+                // opponent".
+                Box::new(Selector::TargetFiltered {
                     slot: 1,
-                    // CR 601.2c — "two target creatures controlled by the same
-                    // opponent".
                     filter: opp_creature().and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
-                },
-                keyword: Keyword::CantBlock,
-                duration: Duration::EndOfTurn,
-            },
-        ]),
+                }),
+            ),
+            chooser: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+            chosen: Box::new(Effect::DealDamage { to: pile(true), amount: Value::Const(5) }),
+            other: Box::new(Effect::GrantKeyword { what: pile(false), keyword: Keyword::CantBlock, duration: Duration::EndOfTurn }),
+        },
         ..Default::default()
     }
 }
