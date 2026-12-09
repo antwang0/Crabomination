@@ -726,15 +726,14 @@ block) and beside each card. Fixed:
 | Filigree Racer | {E}{E} always paid | "you may pay" |
 | Ertai, the Corrupted | couldn't sacrifice itself | "a creature or enchantment" |
 
-OPEN (filed, not built): ~~Enthralling Hold~~ (fixed fifty-third: `R::TappedAsCastTarget`, also Dream Leash — a target
-that untaps before resolution still fizzles it, against the ruling); Expose the Culprit (cloaks library cards, not the exiled pile); ~~Gauntlets of Chaos~~ (fixed fifty-third:
+OPEN (filed, not built): ~~Enthralling Hold~~ (fixed fifty-third: `R::TappedAsCastTarget`, also Dream Leash; the
+untapped-in-response residue fixed fifty-fifth: `SelectionRequirement::without_cast_only`); Expose the Culprit (cloaks library cards, not the exiled pile); ~~Gauntlets of Chaos~~ (fixed fifty-third:
 `MatchingAmong { AttachedToMe(Target(n)), Aura }`, gated on the exchange); ~~Feint~~ (fixed forty-ninth:
-`CreaturesInCombatWith(Target(0))`); Fleetfoot Panther (return chosen on resolution, not targeted); Flames of the Blood Hand
-(no planeswalker target); Gaea's Revenge (`HexproofExceptColors` is opponents-only); Gravedig ("target player"
-creates the token); Halfdane (until-your-next-upkeep duration); Doubling Chant (same-name search takes land cards);
+`CreaturesInCombatWith(Target(0))`); ~~Fleetfoot Panther~~ (fixed fifty-fifth: `ReturnOneYouControl`); ~~Flames of the Blood Hand~~
+(fixed fifty-fifth: player or planeswalker, its controller locked); ~~Gaea's Revenge~~ (fixed fifty-fifth: `Keyword::ShroudExceptColors`); ~~Gravedig~~ (fixed fifty-fifth: `TargetPlayerThen`, entwine slots 0/1); Halfdane (fifty-fifth: `UntilYourNextUpkeep` — ends as that upkeep begins, not at its end); ~~Doubling Chant~~ (fixed fifty-fifth: `SearchSameNameToBattlefield { creature }`);
 Dredging Claw (ownership of "from your graveyard"); Drafna's Restoration (targets + order); Dodgy Jalopy (scavenge
-amount read on resolution); Droning Bureaucrats (later arrivals); Ersatz Gnomes (spell-colour ability missing);
-Ertai's Meddling (X can't be 0). Frozen: Glint-Nest Crane (`optional`), Gatekeeper of Malakir (intervening if).
+amount read on resolution); ~~Droning Bureaucrats~~ (fixed fifty-fifth: the live attack/block locks); ~~Ersatz Gnomes~~ (fixed fifty-fifth: `SpellBecomesChosenColor { colorless }`);
+~~Ertai's Meddling~~ (fixed fifty-fifth: `CardDefinition.x_nonzero`, also Mind Grind). Frozen: Glint-Nest Crane (`optional`), Gatekeeper of Malakir (intervening if).
 
 ## Rulings pass over pod seat ranks 18651-19450 (2026-12-06, `modern_decks` forty-seventh)
 
@@ -1284,7 +1283,7 @@ Sixteen read-only agents, 1,600 cards (~1 real bug per 22), plus six class censu
 | Lord of the Void | first creature in exile order | your pick |
 | Make Your Own Luck | a fourth card to hand after the exile | the rest of the three |
 
-OPEN (9451-10250): **Elrond of the White Council** (aid counters land before the fellowship steals — reordering the options moves the vote indices and the headless default; needs an option-run order apart from the list order), **Mogg Assassin** (the opponent's slot-1 pick), **Phantom Blade** (your own creatures excluded), **Spirit of Resilience** (may + pick among the batch), ~~**Sovereigns of Lost Alara**~~ (fixed fifty-third: `PutOntoBattlefieldAttached` from the library), **Dorothea's Retribution** (the Aura's controller gets the token), **Animal Friend** (by-name self exclusion), **Kemba** (required Equipment target), **Life's Finale** (the opponent picks), **Lorehold Command** (life to you, not a target player), **"Lifetime" Pass Holder** (graveyard return missing), **Mask of Riddles** (the host's controller draws), **Deepway Navigator** (gone Merfolk stop counting). Cube-frozen: **Liliana, the Last Hope** −2 (`choose_one_then`), **Bottomless Pool // Locker Room** (invented once per turn).
+OPEN (9451-10250): **Elrond of the White Council** (aid counters land before the fellowship steals — reordering the options moves the vote indices and the headless default; needs an option-run order apart from the list order), **Mogg Assassin** (the opponent's slot-1 pick), ~~**Phantom Blade**~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), **Spirit of Resilience** (may + pick among the batch), ~~**Sovereigns of Lost Alara**~~ (fixed fifty-third: `PutOntoBattlefieldAttached` from the library), **Dorothea's Retribution** (the Aura's controller gets the token), **Animal Friend** (by-name self exclusion), ~~**Kemba**~~ (fixed fifty-fifth: up to one), **Life's Finale** (the opponent picks), **Lorehold Command** (life to you, not a target player), **"Lifetime" Pass Holder** (graveyard return missing), ~~**Mask of Riddles**~~ (fixed fifty-fifth: `triggers_on_equipment`), **Deepway Navigator** (gone Merfolk stop counting). Cube-frozen: **Liliana, the Last Hope** −2 (`choose_one_then`), **Bottomless Pool // Locker Room** (invented once per turn).
 
 OPEN: **Calamity, Galloping Inferno** — copies the first saddler both times (needs a pick per repetition).
 **Peace in Our Time** — "they can't attack this turn" binds the creatures at resolution, not the player.
