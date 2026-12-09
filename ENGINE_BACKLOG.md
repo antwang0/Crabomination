@@ -700,6 +700,26 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: NEXT item 8's Drafna's Restoration (targets + order; also Lodestone Bauble, Misinformation — the same
 "target cards from a graveyard on top in any order" shape), Dodgy Jalopy (scavenge power read at resolution); pod
 seeds 31113-31115.
+- ✅ Class: **"put them back in any order" over another player's library was ordered by that library's owner.**
+  `RearrangeTop`'s decision now goes to the effect's controller (CR 109.5) — Portent, Natural Selection, Second
+  Sight, Tahngarth's Glare (whose second half is `AsPlayer { Target(0) }` over the caster's library: "that player
+  puts them back"). Census: 6 of 27 `RearrangeTop` sites name `Target(0)`; every `OrderLibraryBottom` is `You`.
+- ✅ `Effect::LookTopArrangeTopOrBottom` (the controller's two-bucket look, no scry event): Ransack (was a
+  top-only rearrange), Precognition (was `Scry { who: Target(0) }` — the opponent scried their own top card). Census:
+  the other `Scry { who: Target(0) }` rows print "target player scries" (Kozilek's Command, Bumi) — right.
+- ✅ `PlayerRef::ControllerOf(This)` reads the resolving spell's caster (`scratch.resolving_source`); it fell to the
+  card's owner, or nothing, while the spell is off the stack.
+- ✅ `shortcut::graveyard_targets_to_top_any_order`: Drafna's Restoration (was every artifact, untargeted), Lodestone
+  Bauble (order). Misinformation is not in the catalog.
+- ✅ CR 604.3: a CDA P/T holds off the battlefield. `Value::PowerOf` / `ToughnessOf` (`off_battlefield_pt`) and
+  `effective_power`'s fallback (`zoned_cda_pt` — the zone's own instance by pointer, so an LKI snapshot keeps its
+  baked P/T) read `dynamic_pt` (244 cards: Tarmogoyf in a graveyard was "power 2 or less") or `SelfBasePtFromValue`
+  (Dodgy Jalopy, now on the shared `shortcut::scavenge`). The gather's 680-line inline `DynamicPt` match moved to
+  `game/dynamic_pt.rs` (`dynamic_pt_value`, `dynamic_pt_now`).
+- ✅ Bot: `decide_scry` over an opponent's library negates the score (their bricks on top, their keepers bottomed).
+- Pods (release, `--pod-random` 2..8): 31113 × 1,000 — 7,000 games, 0 panics, 0 stalls, 1 undecided: 31113 / 6 / 227
+  board cap (Doubling Season + Parallel Lives squirrel/Food/Treasure board, 1,001 permanents, 566 Nuka-Cola triggers
+  on the stack — a real exponential).
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-sixth) — per-type attack tally, pods from 31110
 
