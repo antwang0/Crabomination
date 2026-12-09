@@ -321,6 +321,17 @@ fn parse_profile(name: &str) -> Option<Pilot> {
             Pilot::Uniform => return None,
         });
     }
+    // `<profile>+pop`: `EvalWeights::popularity_redeal` — the honest
+    // redeal (`server::honest`) by the deck bank's card counts, no table
+    // net, known cards pinned: the posterior's fair baseline.
+    if let Some(base) = name.strip_suffix("+pop") {
+        return Some(match parse_profile(base)? {
+            Pilot::Scored(w) => Pilot::Scored(w.popularity()),
+            Pilot::Policy(w) => Pilot::Policy(w.popularity()),
+            Pilot::Mcts(c) => Pilot::Mcts(MctsConfig { weights: c.weights.popularity(), ..c }),
+            Pilot::Uniform => return None,
+        });
+    }
     // `<profile>+known`: `EvalWeights::known_cards` — the redeals keep the
     // hidden cards the seat has seen where they are (`server::known`).
     if let Some(base) = name.strip_suffix("+known") {
@@ -1455,7 +1466,7 @@ fn parse_args() -> Result<Args, String> {
         .ok_or_else(|| format!("unknown profile {a_name}; expected one of: {PROFILES}"))?;
     let b = parse_profile(&b_name)
         .ok_or_else(|| format!("unknown profile {b_name}; expected one of: {PROFILES}"))?;
-    let posterior = [&a_name, &b_name].iter().any(|n| n.ends_with("+post") || n.ends_with("+evid"));
+    let posterior = [&a_name, &b_name].iter().any(|n| n.ends_with("+post") || n.ends_with("+evid") || n.ends_with("+pop"));
     if posterior && deck_set == "cube" && !commander {
         crabomination::server::posterior::pin_universe(Some(crabomination::table_selfplay::Mode::Cube));
     }

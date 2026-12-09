@@ -1551,6 +1551,12 @@ pub struct EvalWeights {
     /// hand slots by what the table saw them hold
     /// (`CardInstance::hand_evidence`). Off by default.
     pub evidence_redeal: bool,
+    /// Redeal each opponent's hidden cards from the format's pool by
+    /// popularity (`server::honest`'s deal with the deck bank's card counts,
+    /// `posterior::popularity_redeal`): the honest redeal without a table
+    /// net, known cards pinned. The deck posterior's fair baseline. Off by
+    /// default.
+    pub popularity_redeal: bool,
     /// Copied onto this seat's [`Player::smart_tap`] before the game
     /// starts: spend the most replaceable mana source for each pip
     /// instead of the first in battlefield order.
@@ -1967,6 +1973,7 @@ impl EvalWeights {
             known_cards: false,
             deck_posterior: false,
             evidence_redeal: false,
+            popularity_redeal: false,
             smart_tap: false,
             buff_2for1: false,
             converge_lands: false,
@@ -2121,6 +2128,7 @@ impl EvalWeights {
             known_cards: false,
             deck_posterior: false,
             evidence_redeal: false,
+            popularity_redeal: false,
             smart_tap: false,
             buff_2for1: false,
             converge_lands: false,
@@ -2258,6 +2266,7 @@ impl EvalWeights {
             known_cards: false,
             deck_posterior: false,
             evidence_redeal: false,
+            popularity_redeal: false,
             smart_tap: false,
             buff_2for1: false,
             converge_lands: false,
@@ -3774,6 +3783,12 @@ impl EvalWeights {
     /// ([`evidence_redeal`](Self::evidence_redeal)).
     pub const fn evidence(self) -> Self {
         Self { evidence_redeal: true, ..self.posterior() }
+    }
+
+    /// `self` redealing by popularity
+    /// ([`popularity_redeal`](Self::popularity_redeal)), known cards pinned.
+    pub const fn popularity(self) -> Self {
+        Self { popularity_redeal: true, ..self.known() }
     }
 
     /// `self` with the [`fra_fixes_on`](Self::fra_fixes_on) flags set —
@@ -20787,6 +20802,9 @@ pub(crate) fn redeal_hidden_unpinned(
         };
         let dealt = super::posterior::redeal(g, seat, salt, obs, weighting);
         determinize_hidden_except(g, seat, salt, &dealt);
+        return;
+    }
+    if w.popularity_redeal && super::posterior::popularity_redeal(g, seat, salt) {
         return;
     }
     if w.honest_redeal && super::honest::redeal(g, seat, salt) {
