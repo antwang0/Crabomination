@@ -920,21 +920,27 @@ fn conspiracy_unraveler_swaps_evidence_for_the_mana_cost() {
 }
 
 /// Kaya's exile trigger turns one of your tokens into a copy of the exiled
-/// creature, with flying on top.
+/// creature, with flying on top. CR 603.2c — two cards exiled together are one
+/// trigger, and the copy is of the card picked from among them.
 #[test]
 fn kaya_spirits_justice_copies_the_exiled_creature_onto_a_token() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     let mut g = two_player_game();
-    let kaya = g.add_card_to_battlefield(0, catalog::kaya_spirits_justice());
+    g.add_card_to_battlefield(0, catalog::kaya_spirits_justice());
     let token = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(token).unwrap().is_token = true;
-    let victim = g.add_card_to_graveyard(0, catalog::serra_angel());
-
-    let mut ctx = crabomination::game::effects::EffectContext::for_ability(kaya, 0, None);
-    ctx.trigger_source = Some(crabomination::game::effects::EntityRef::Card(victim));
-    ctx.targets = vec![Target::Permanent(token)];
-    let def = catalog::kaya_spirits_justice();
-    g.resolve_effect(&def.triggered_abilities[0].effect, &ctx).expect("exile trigger");
-
+    g.add_card_to_graveyard(0, catalog::hill_giant());
+    let angel = g.add_card_to_graveyard(0, catalog::serra_angel());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Cards(vec![angel])]));
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+    let exile = crabomination::effect::Effect::ExilePlayerGraveyard {
+        who: crabomination::effect::PlayerRef::You,
+        filter: None,
+    };
+    let evs = g.resolve_effect(&exile, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    assert_eq!(g.stack.len(), 1, "one trigger for the batch");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(token).expect("token still there");
     assert_eq!((cp.power, cp.toughness), (4, 4), "it is a Serra Angel");
     assert!(cp.keywords().contains(&Keyword::Flying));
