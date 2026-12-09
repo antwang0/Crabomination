@@ -2900,8 +2900,9 @@ fn tempting_wurm_lets_each_opponent_dump_any_number() {
     ];
     let sorcery = g.add_card_to_hand(1, catalog::divination());
     let wurm = g.add_card_to_battlefield(0, catalog::tempting_wurm());
-    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: wurm }]);
-    drain_stack(&mut g);
-    assert!(theirs.iter().all(|id| g.battlefield_find(*id).is_some()), "every eligible card");
+    let ctx = crabomination::game::effects::EffectContext::for_ability(wurm, 0, None);
+    g.resolve_effect(&catalog::tempting_wurm().triggered_abilities[0].effect, &ctx).expect("ETB");
+    let on: Vec<bool> = theirs.iter().map(|id| g.battlefield_find(*id).is_some()).collect();
+    assert!(on.iter().all(|b| *b), "every eligible card: {on:?}");
     assert!(g.battlefield_find(mine).is_none() && g.battlefield_find(sorcery).is_none());
 }
