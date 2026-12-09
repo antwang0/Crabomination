@@ -839,6 +839,29 @@ fn territory_culler_landfall_reveals_creature() {
     assert!(g.players[0].hand.iter().any(|c| c.id == top), "revealed creature went to hand");
 }
 
+/// "If you don't put the card into your hand, you MAY put it into your
+/// graveyard" — declined, a noncreature top card stays put (it was always milled).
+#[test]
+fn territory_culler_may_keep_a_noncreature_on_top() {
+    for (mill, in_yard) in [(false, false), (true, true)] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::territory_culler());
+        let top = g.next_id();
+        g.players[0].add_to_library_top(top, catalog::island());
+        g.active_player_idx = 0;
+        g.step = crabomination::game::TurnStep::PreCombatMain;
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Search(None),
+            crabomination::decision::DecisionAnswer::Bool(mill),
+        ]));
+        let land = g.add_card_to_hand(0, catalog::forest());
+        g.perform_action(GameAction::PlayLand(land)).expect("play land");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].graveyard.iter().any(|c| c.id == top), in_yard);
+        assert_eq!(g.players[0].library.first().map(|c| c.id) == Some(top), !in_yard, "kept on top");
+    }
+}
+
 /// Quest for the Necropolis banks landfall counters and reanimates a creature.
 #[test]
 fn quest_for_the_necropolis_landfall_and_reanimate() {

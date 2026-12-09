@@ -836,15 +836,23 @@ fn call_for_blood_scales_off_the_sacrifice() {
     assert!(g.battlefield_find(victim).is_none(), "-8/-8 killed it");
 }
 
-/// Stream of Consciousness shuffles graveyard cards back in.
+/// CR 601.2c — Stream of Consciousness targets a player (slot 0) and up to
+/// four cards in THAT player's graveyard; a card elsewhere isn't legal (it was
+/// any four graveyard cards, with no player target).
 #[test]
 fn stream_of_consciousness_recycles() {
     let mut g = two_player_game();
     let a = g.add_card_to_graveyard(1, catalog::grizzly_bears());
+    let mine = g.add_card_to_graveyard(0, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::stream_of_consciousness());
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(1);
-    cast(&mut g, spell, Some(Target::Permanent(a)));
+    let cast = |cards: Vec<Target>| GameAction::CastSpell {
+        card_id: spell, target: Some(Target::Player(1)), additional_targets: cards, mode: None, x_value: None,
+    };
+    assert!(!g.would_accept(cast(vec![Target::Permanent(a), Target::Permanent(mine)])), "one graveyard");
+    g.perform_action(cast(vec![Target::Permanent(a)])).expect("cast");
+    drain_stack(&mut g);
     assert!(g.players[1].library.iter().any(|c| c.id == a));
 }
 

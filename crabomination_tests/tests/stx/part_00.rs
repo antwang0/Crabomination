@@ -3827,6 +3827,28 @@ fn verdant_mastery_alt_cost_distributes_basics() {
     assert_eq!(g.players[0].hand.iter().filter(|c| c.definition.is_land()).count(), 1);
 }
 
+/// CR 115.10 — Verdant Mastery's "under an opponent's control" is the
+/// caster's choice of opponent, not the first seat (it was `OpponentOf(You)`).
+#[test]
+fn verdant_mastery_alt_cost_picks_the_opponent() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = multi_player_game(3);
+    let f: Vec<_> = (0..4).map(|_| g.add_card_to_library(0, catalog::forest())).collect();
+    g.decider = Box::new(ScriptedDecider::new(
+        std::iter::once(DecisionAnswer::Amount(1))
+            .chain(f.iter().map(|&id| DecisionAnswer::Search(Some(id))))
+            .collect::<Vec<_>>(),
+    ));
+    let id = g.add_card_to_hand(0, catalog::verdant_mastery());
+    for c in [Color::Green, Color::White] { g.players[0].mana_pool.add(c, 20); }
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: id, pitch_card: None, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("alt cost");
+    drain_stack(&mut g);
+    let lands = |p: usize| g.battlefield.iter().filter(|c| c.controller == p && c.definition.is_land()).count();
+    assert_eq!((lands(1), lands(2)), (0, 1), "the second opponent on the ballot");
+}
+
 #[test]
 fn rip_apart_modes_kill_creature_or_artifact() {
     // Mode 0: 3 damage kills a 2/2.
