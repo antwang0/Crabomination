@@ -1663,6 +1663,9 @@ fn death_begets_life_wraths_and_draws() {
     g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.add_card_to_battlefield(1, catalog::dracogenesis()); // an enchantment
+    // "for each permanent destroyed this way": the indestructible Myr isn't
+    // (it used to be counted from the board before the wipe).
+    g.add_card_to_battlefield(1, catalog::darksteel_myr());
     for _ in 0..5 {
         g.add_card_to_library(0, catalog::forest());
     }
@@ -1686,7 +1689,7 @@ fn death_begets_life_wraths_and_draws() {
     drain_stack(&mut g);
     // Three permanents (2 creatures + 1 enchantment) destroyed → draw 3.
     let creatures = g.battlefield.iter().filter(|c| c.definition.is_creature()).count();
-    assert_eq!(creatures, 0, "all creatures destroyed");
+    assert_eq!(creatures, 1, "all creatures destroyed but the indestructible Myr");
     // hand: -1 (cast the sorcery) +3 (drawn) = +2 net.
     assert_eq!(g.players[0].hand.len(), hand_before - 1 + 3, "drew one per destroyed permanent");
 }
