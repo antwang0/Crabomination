@@ -1284,9 +1284,7 @@ impl GameState {
                 .resolve_selector(s, ctx)
                 .into_iter()
                 .filter_map(|e| match e {
-                    EntityRef::Permanent(cid) | EntityRef::Card(cid) => {
-                        self.find_card_anywhere(cid).map(|c| c.definition.power)
-                    }
+                    EntityRef::Permanent(cid) | EntityRef::Card(cid) => self.off_battlefield_pt(cid, true),
                     EntityRef::Player(_) => None,
                 })
                 .max()
@@ -1696,7 +1694,7 @@ impl GameState {
                 Some(id) => self
                     .lki_snapshot(*id)
                     .map(|snap| snap.power())
-                    .or_else(|| self.find_card_anywhere(*id).map(|c| c.definition.power))
+                    .or_else(|| self.off_battlefield_pt(*id, true))
                     .unwrap_or(0),
                 None => 0,
             },
@@ -1857,7 +1855,7 @@ impl GameState {
                     .graveyard
                     .iter()
                     .filter(|c| self.computed_is_creature(c))
-                    .map(|c| c.definition.power);
+                    .map(|c| self.pt_here(c, true));
                 bf.chain(gy).max().unwrap_or(0)
             }
             Value::PermanentsDestroyedThisResolution => {
@@ -5139,7 +5137,7 @@ impl GameState {
         let Target::Permanent(id) = t else { return 0 };
         let p = match self.computed_permanent(*id) {
             Some(cp) => cp.power,
-            None => self.find_card_anywhere(*id).map_or(0, |c| c.definition.power),
+            None => self.off_battlefield_pt(*id, true).unwrap_or(0),
         };
         p.max(0) as u32
     }
