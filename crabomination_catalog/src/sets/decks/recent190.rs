@@ -17,7 +17,11 @@ pub fn rowdy_research() -> CardDefinition {
         name: "Rowdy Research",
         cost: cost(&[generic(6), u()]),
         card_types: vec![CardType::Instant],
-        affinity_filter: Some(R::AttackedThisTurn),
+        // "each creature that attacked this turn", gone ones included (the
+        // affinity filter counted only attackers still on the battlefield).
+        // Only the active player attacks in a turn, so the max over seats is
+        // the sum.
+        self_cost_reduction_per: Some((Value::CreaturesAttackedWithThisTurn(PlayerRef::EachPlayer), 1)),
         effect: Effect::Draw {
             who: Selector::You,
             amount: Value::Const(3),

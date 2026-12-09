@@ -1565,16 +1565,16 @@ mod recent190 {
     use crabomination::game::*;
     use crabomination::mana::Color;
 
-    /// Rowdy Research costs {1} less per attacker and draws three.
+    /// Rowdy Research costs {1} less per creature that attacked this turn —
+    /// one that has since left still counts (the affinity read only the
+    /// battlefield) — and draws three.
     #[test]
     fn rowdy_research_affinity_and_draw() {
         let mut g = two_player_game();
         g.active_player_idx = 0;
-        // Two creatures that attacked this turn → {6}{U} becomes {4}{U}.
-        for _ in 0..2 {
-            let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-            g.battlefield_find_mut(a).unwrap().attacked_this_turn = true;
-        }
+        // Two creatures attacked this turn, one is gone → {6}{U} becomes {4}{U}.
+        g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.players[0].creatures_attacked_this_turn = 2;
         for _ in 0..4 {
             g.add_card_to_library(0, catalog::island());
         }
