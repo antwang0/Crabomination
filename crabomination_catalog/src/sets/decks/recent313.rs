@@ -495,18 +495,26 @@ pub fn stir_the_pride() -> CardDefinition {
 }
 
 /// Scrounge — reanimate an artifact card out of an opponent's graveyard under
-/// your control. (You pick the card rather than its owner.)
+/// your control. The opponent chooses the card (CR 608.2d).
 pub fn scrounge() -> CardDefinition {
     spell(
         "Scrounge",
         cost(&[generic(2), b()]),
         true,
-        Effect::Move {
-            what: target_filtered(R::Artifact.and(R::InOpponentGraveyard)),
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::You,
-                tapped: false,
-            },
+        Effect::TargetPlayerThen {
+            filter: R::OpponentPlayer,
+            then: Box::new(crate::effect::shortcut::choose_one_then(
+                crate::effect::Selector::CardsInZone {
+                    who: PlayerRef::Target(0),
+                    zone: crate::card::Zone::Graveyard,
+                    filter: R::Artifact,
+                },
+                PlayerRef::Target(0),
+                Effect::Move {
+                    what: crate::effect::shortcut::chosen_one(),
+                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                },
+            )),
         },
     )
 }

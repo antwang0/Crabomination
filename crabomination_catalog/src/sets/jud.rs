@@ -2210,7 +2210,7 @@ pub fn wormfang_manta() -> CardDefinition {
 }
 
 /// Wormfang Crab — {3}{U} 3/6 unblockable that holds one of your permanents
-/// hostage. (The printed "an opponent chooses" is your pick here.)
+/// hostage; an opponent chooses which.
 pub fn wormfang_crab() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Unblockable],
