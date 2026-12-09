@@ -455,17 +455,29 @@ pub fn oildeep_gearhulk() -> CardDefinition {
             Keyword::Lifelink,
             Keyword::Ward(WardCost::Mana(cost(&[generic(1)]))),
         ],
-        triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::DiscardChosen {
-                from: target_filtered(crate::card::SelectionRequirement::Player),
-                count: Value::ONE,
-                filter: R::Any,
-            },
-            Effect::Draw {
-                who: target_filtered(crate::card::SelectionRequirement::Player),
-                amount: Value::ONE,
-            },
-        ]))],
+        // "You may choose a card from it. If you do, that player discards that
+        // card, then draws a card" — an empty hand or a decline draws nothing.
+        triggered_abilities: vec![etb(Effect::If {
+            cond: crate::card::Predicate::ValueAtLeast(
+                Value::HandSizeOf(crate::effect::PlayerRef::Target(0)),
+                Value::ONE,
+            ),
+            then: Box::new(Effect::MayDo {
+                description: "Choose a card for that player to discard, then they draw?".into(),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::DiscardChosen {
+                        from: target_filtered(crate::card::SelectionRequirement::Player),
+                        count: Value::ONE,
+                        filter: R::Any,
+                    },
+                    Effect::Draw {
+                        who: target_filtered(crate::card::SelectionRequirement::Player),
+                        amount: Value::ONE,
+                    },
+                ])),
+            }),
+            else_: Box::new(Effect::Noop),
+        })],
         ..Default::default()
     }
 }

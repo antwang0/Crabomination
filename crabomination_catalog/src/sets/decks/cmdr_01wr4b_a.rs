@@ -153,6 +153,12 @@ pub fn startling_development() -> CardDefinition {
                     keywords: vec![],
                     duration: Duration::EndOfTurn,
                 },
+                // CR 205.1b — "becomes a Serpent": its other creature types are gone.
+                Effect::BecomeCreatureType {
+                    what: Selector::Target(0),
+                    creature_types: vec![CreatureType::Serpent],
+                    duration: Duration::EndOfTurn,
+                },
                 Effect::BecomeColor {
                     what: Selector::Target(0),
                     colors: vec![Color::Blue],

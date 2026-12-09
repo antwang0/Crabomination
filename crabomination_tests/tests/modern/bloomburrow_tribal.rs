@@ -1226,7 +1226,8 @@ fn apostles_blessing_grants_protection_to_your_creature() {
     let ab = g.add_card_to_hand(0, catalog::apostles_blessing());
     g.players[0].mana_pool.add(Color::White, 1); // {W/P}
     g.players[0].mana_pool.add_colorless(1); // {1}
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Blue)]));
+    // Option 0 of "artifacts or the color of your choice", then the color.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(0), DecisionAnswer::Color(Color::Blue)]));
     g.perform_action(GameAction::CastSpell {
         card_id: ab, target: Some(Target::Permanent(bear)),
         additional_targets: vec![], mode: None, x_value: None }).expect("cast");

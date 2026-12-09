@@ -1671,8 +1671,13 @@ pub fn knight_of_valor() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
             once_per_turn: true,
+            // "Each creature without flanking blocking this creature".
             effect: Effect::PumpPT {
-                what: Selector::BlockingCreatures,
+                what: Selector::EachPermanent(
+                    R::IsBlocking
+                        .and(R::BlockingOrBlockedBySource)
+                        .and(R::Not(Box::new(R::HasKeyword(Keyword::Flanking)))),
+                ),
                 power: Value::Const(-1),
                 toughness: Value::Const(-1),
                 duration: Duration::EndOfTurn,

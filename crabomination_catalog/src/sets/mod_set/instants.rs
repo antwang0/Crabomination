@@ -1282,18 +1282,34 @@ pub fn brave_the_elements() -> CardDefinition {
 /// "protection from artifacts" alternative isn't a single-keyword grant yet.)
 pub fn apostles_blessing() -> CardDefinition {
     use crate::mana::ManaSymbol;
+    let it = || {
+        target_filtered(
+            (SelectionRequirement::Artifact.or(SelectionRequirement::Creature)).and(SelectionRequirement::ControlledByYou),
+        )
+    };
     CardDefinition {
         name: "Apostle's Blessing",
         cost: ManaCost {
             symbols: vec![ManaSymbol::Generic(1), ManaSymbol::Phyrexian(Color::White)],
         },
         card_types: vec![CardType::Instant],
-        effect: Effect::GrantProtectionFromChosenColor {
-            what: target_filtered(
-                (SelectionRequirement::Artifact.or(SelectionRequirement::Creature))
-                    .and(SelectionRequirement::ControlledByYou),
-            ),
-            duration: Duration::EndOfTurn,
+        // "protection from artifacts or from the color of your choice".
+        effect: Effect::PlayerChoosesOne {
+            who: crate::effect::PlayerRef::You,
+            options: vec![
+                crate::effect::VoteOption::new(
+                    "Protection from the color of your choice",
+                    Effect::GrantProtectionFromChosenColor { what: it(), duration: Duration::EndOfTurn },
+                ),
+                crate::effect::VoteOption::new(
+                    "Protection from artifacts",
+                    Effect::GrantKeyword {
+                        what: it(),
+                        keyword: crate::card::Keyword::ProtectionFromMatching(Box::new(SelectionRequirement::Artifact)),
+                        duration: Duration::EndOfTurn,
+                    },
+                ),
+            ],
         },
         ..Default::default()
     }

@@ -329,11 +329,8 @@ pub fn zealot_il_vec() -> CardDefinition {
                 description: "Deal 1 damage to target creature instead of combat damage?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::DealDamage { to: target_filtered(R::Creature), amount: Value::ONE },
-                    Effect::PreventAllDamageFromTargetThisTurn {
-                        what: Selector::This,
-                        gain_life: false,
-                        next_instance_only: false,
-                    },
+                    // "prevent all combat damage this creature would deal".
+                    Effect::PreventCombatDamageByTargetThisTurn { target: Selector::This },
                 ])),
             },
         }],

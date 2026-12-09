@@ -570,7 +570,7 @@ incubate); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab 
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
-"can't block" missing); Wurmquake (0/0 token pumped, copies die); Zealot il-Vec (all damage prevented, not combat);
+"can't block" missing); Wurmquake (0/0 token pumped, copies die); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
 Zero, Incorporeal Sensate (forced exile); ~~Voda Sea Scavenger /
 Nael (`domain_dig` can't keep zero on top)~~ (fixed, fiftieth: `LookTopKeepOneRestToGraveyard { up_to }`).
 
@@ -776,8 +776,8 @@ The forty-sixth's "Ardent Soldier / the Volver cycle" row is ✅ (`8228b9450`: k
 
 Also fixed: Ayesha Tanaka (triggered abilities and idle artifacts were targetable — `CounterUnless` now reads a
 stamped ability id). OPEN (filed, not built): Boot Nipper / Wingfold Pteron / Helica Glider ("enters with your choice of" counter is an ETB
-trigger: an as-enters `ChooseMode` reads the push-time mode, so it needs an asking as-enters mode pick); Break the Spell
-(the draw reads the target before the destroy — needs LKI on "destroyed this way"); Chained Throatseeker (attack gate
+trigger: an as-enters `ChooseMode` reads the push-time mode, so it needs an asking as-enters mode pick); ~~Break the Spell~~
+(fixed sixtieth: `PermanentsDestroyedThisResolutionControlledByOrToken`); Chained Throatseeker (attack gate
 sums every opponent's poison — needs a per-defender restriction); Decorated Griffin (combat-only prevent-next shield for
 players); Codie, Vociferous Codex (`Discover` where the card grants an end-of-turn free cast).
 Frozen (net-retrain pile): Corpse Dance (top creature card → `TakeLast`), Conflagrate (4-target cap), Concealing
@@ -811,7 +811,7 @@ OPEN (filed, not built): Teferi's Response (`CounterAbility` can't counter a spe
 host), Aphetto Dredging (auto picks, type named on resolution), Allure of the Unknown (auto opponent/pick; grant not an
 immediate cast), Wave of Rats (any damage vs combat damage — needs a combat-only requirement), Urban Burgeoning (other
 player's untap step read off the Aura's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), Trickbind
-(no activation lock), Trap Runner (no timing gate), Undercity Scavenger (`MayDo` around a sacrifice — use `MaySacrifice`),
+(no activation lock), Trap Runner (no timing gate), ~~Undercity Scavenger~~ (fixed sixtieth: `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
 not optional), Avacyn's Collar (trigger on the host), Asmira (controller-keyed death tally), ~~Ardent Soldier / the
 Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), Agency Coroner (suspected clause),
@@ -845,8 +845,7 @@ block). Fixed:
 | Reroute | could target a triggered ability | activated only |
 
 OPEN (filed, not built): Pavel Chekov (empty-library replacement refused; land/nonland auto pick — shared with
-Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), Oildeep Gearhulk (pick not optional; draw
-ungated), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
+Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~~Oildeep Gearhulk~~ (fixed sixtieth: a may pick, the draw gated on it), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
 target", Pack Attack (planeswalker attacks count its controller), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Scapegoat / Serra's Hymn (target caps 4 / 6 / 4), Start // Finish
 (sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
@@ -979,8 +978,7 @@ OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy
 grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
 Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
 non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), ~~Verdant Mastery~~ (fixed fifty-ninth: `ChooseOpponentThen`),
-Uba Mask (permission outlives the Mask), Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static), Bucolic Ranch (the unpicked card always bottoms), Call to the Kindred (the
-look is mandatory), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), Cauldron Haze (8 targets), Consume Spirit (no "spend only black mana on X" restriction).
+Uba Mask (permission outlives the Mask), Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), Cauldron Haze (8 targets), Consume Spirit (no "spend only black mana on X" restriction).
 Cube-frozen exact fix: Promise of Power (`dynamic_pt: (HandSizeOf(You), HandSizeOf(You))` instead of counters).
 
 ## Rulings pass over pod seat ranks 14251-15050 (2026-12-06, `modern_decks` forty-fourth, third band)
@@ -1008,10 +1006,7 @@ Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::ruling
 OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
 a `CastAnyOrderWithoutPaying` MV-≤-X filter), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), ~~Tempting Wurm~~ (fixed fifty-ninth: `repeat: true`; the "may" is unprompted, as for every `EachPlayerMayPutPermanentFromHand`), ~~Territory Culler~~
 (fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), Spy Network (top-card look
-missing), Knight of Valor (flanking blockers shrink too), Living Twister (targets the land), Manifold Mouse (trample
-mode missing), Magmatic Chasm (a snapshot, not a turn rule), Phytotitan (returns on the controller's upkeep, not the
-owner's), Printlifter Ooze (counters added after entry, CR 614.1c), Serpentine Ambush (keeps old creature types,
-CR 205.1b), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), Overburden (the
+missing), ~~Knight of Valor~~ (fixed sixtieth), ~~Living Twister~~ (fixed sixtieth: chosen on resolution), ~~Manifold Mouse~~ (fixed sixtieth: `PlayerChoosesOne`), Magmatic Chasm (a snapshot, not a turn rule), ~~Phytotitan~~ (fixed sixtieth: `PlayersNextUpkeep` of the owner), Printlifter Ooze (counters added after entry, CR 614.1c), ~~Serpentine Ambush~~ (fixed sixtieth: `BecomeCreatureType`, + Startling Development), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), Overburden (the
 chooser). Unverified: WOE Role tokens carry a colour (`woe_roles::role_aura`) — check the token printings before
 changing. Cube-frozen exact fixes: Rootwater Hunter (any target), Repeal (`ManaValueExactlyXFromCost` on the target),
 Scorch Spitter (`AttackedBySource`).
@@ -1094,9 +1089,9 @@ Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` 
 OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), ~~Rinoa Angel Wing~~ (fixed
 fifty-sixth: a pick among the batch), Reverse the Sands (swap with one opponent, not a
 redistribution), Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
-type change), Treachery (your lands only, engine-picked), Varina (recounts attacking Zombies on resolution), Aerie
-Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), Apostle's
-Blessing (protection from artifacts is expressible now: `ProtectionFromMatching`). Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector). Cube-frozen exact fixes:
+type change), Treachery (your lands only, engine-picked), ~~Varina~~ (already fixed: `TriggerEventAmount` fixed at trigger time), Aerie
+Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), ~~Apostle's
+Blessing~~ (fixed sixtieth: `PlayerChoosesOne` color / artifacts). Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector). Cube-frozen exact fixes:
 Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
 damage; Instigator's Goblin needs `R::Creature`), Somber Hoverguard (affinity `ControlledByYou`).
 
@@ -1282,7 +1277,7 @@ Sixteen read-only agents, 1,600 cards (~1 real bug per 22), plus six class censu
 | Lord of the Void | first creature in exile order | your pick |
 | Make Your Own Luck | a fourth card to hand after the exile | the rest of the three |
 
-OPEN (9451-10250): **Elrond of the White Council** (aid counters land before the fellowship steals — reordering the options moves the vote indices and the headless default; needs an option-run order apart from the list order), **Mogg Assassin** (fifty-sixth: the targeted creature's controller picks, but at resolution and not as a target — hexproof/shroud and the "you pick first" order are not modelled), ~~**Phantom Blade**~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), ~~**Spirit of Resilience**~~ (fixed fifty-sixth: `WithTriggerBatch` root + may + pick), ~~**Sovereigns of Lost Alara**~~ (fixed fifty-third: `PutOntoBattlefieldAttached` from the library), ~~**Dorothea's Retribution**~~ (fixed fifty-fifth: the host's controller), ~~**Animal Friend**~~ (fixed fifty-ninth: all attached less one Animal Friend — exact unless this one leaves while another stays), ~~**Kemba**~~ (fixed fifty-fifth: up to one), **Life's Finale** (the opponent picks), ~~**Lorehold Command**~~ (fixed fifty-fifth: the mode's slot 1), ~~**"Lifetime" Pass Holder**~~ (fixed fifty-ninth: `KeywordAct::RolledToVisit` from the graveyard), ~~**Mask of Riddles**~~ (fixed fifty-fifth: `triggers_on_equipment`), ~~**Deepway Navigator**~~ (fixed fifty-sixth: `AttackedWithTypeThisTurn`). Cube-frozen: **Liliana, the Last Hope** −2 (`choose_one_then`), **Bottomless Pool // Locker Room** (invented once per turn).
+OPEN (9451-10250): **Elrond of the White Council** (aid counters land before the fellowship steals — reordering the options moves the vote indices and the headless default; needs an option-run order apart from the list order), **Mogg Assassin** (fifty-sixth: the targeted creature's controller picks, but at resolution and not as a target — hexproof/shroud and the "you pick first" order are not modelled), ~~**Phantom Blade**~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), ~~**Spirit of Resilience**~~ (fixed fifty-sixth: `WithTriggerBatch` root + may + pick), ~~**Sovereigns of Lost Alara**~~ (fixed fifty-third: `PutOntoBattlefieldAttached` from the library), ~~**Dorothea's Retribution**~~ (fixed fifty-fifth: the host's controller), ~~**Animal Friend**~~ (fixed fifty-ninth: all attached less one Animal Friend — exact unless this one leaves while another stays), ~~**Kemba**~~ (fixed fifty-fifth: up to one), ~~**Life's Finale**~~ (fixed by `31d42a768`: the caster picks), ~~**Lorehold Command**~~ (fixed fifty-fifth: the mode's slot 1), ~~**"Lifetime" Pass Holder**~~ (fixed fifty-ninth: `KeywordAct::RolledToVisit` from the graveyard), ~~**Mask of Riddles**~~ (fixed fifty-fifth: `triggers_on_equipment`), ~~**Deepway Navigator**~~ (fixed fifty-sixth: `AttackedWithTypeThisTurn`). Cube-frozen: **Liliana, the Last Hope** −2 (`choose_one_then`), **Bottomless Pool // Locker Room** (invented once per turn).
 
 ~~**Calamity, Galloping Inferno**~~ (fixed fifty-ninth: `choose_one_then` per repetition).
 **Peace in Our Time** — "they can't attack this turn" binds the creatures at resolution, not the player.

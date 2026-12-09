@@ -3269,10 +3269,15 @@ pub fn living_twister() -> CardDefinition {
             },
             ActivatedAbility {
                 mana_cost: cost(&[g()]),
-                effect: Effect::Move {
-                    what: target_filtered(R::Land.and(R::ControlledByYou).and(R::Tapped)),
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
+                // Chosen as it resolves, not targeted.
+                effect: crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(R::Land.and(R::ControlledByYou).and(R::Tapped)),
+                    PlayerRef::You,
+                    Effect::Move {
+                        what: crate::effect::shortcut::chosen_one(),
+                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                    },
+                ),
                 ..Default::default()
             },
         ],

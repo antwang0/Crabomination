@@ -34517,8 +34517,8 @@ pub fn burrowguard_mentor() -> CardDefinition {
 }
 
 /// Manifold Mouse — {1}{R} 1/2 Mouse Soldier with Offspring {2}. At the
-/// beginning of combat on your turn, target Mouse you control gains double
-/// strike until end of turn.
+/// beginning of combat on your turn, target Mouse you control gains your
+/// choice of double strike or trample until end of turn.
 pub fn manifold_mouse() -> CardDefinition {
     CardDefinition {
         name: "Manifold Mouse",
@@ -34536,13 +34536,23 @@ pub fn manifold_mouse() -> CardDefinition {
                 EventKind::StepBegins(crate::game::TurnStep::BeginCombat),
                 EventScope::ActivePlayer,
             ),
-            effect: Effect::GrantKeyword {
-                what: target_filtered(
-                    SelectionRequirement::HasCreatureType(CreatureType::Mouse)
-                        .and(SelectionRequirement::ControlledByYou),
-                ),
-                keyword: Keyword::DoubleStrike,
-                duration: Duration::EndOfTurn,
+            // "your choice of double strike or trample".
+            effect: {
+                let grant = |keyword| Effect::GrantKeyword {
+                    what: target_filtered(
+                        SelectionRequirement::HasCreatureType(CreatureType::Mouse)
+                            .and(SelectionRequirement::ControlledByYou),
+                    ),
+                    keyword,
+                    duration: Duration::EndOfTurn,
+                };
+                Effect::PlayerChoosesOne {
+                    who: crate::effect::PlayerRef::You,
+                    options: vec![
+                        crate::effect::VoteOption::new("Double strike", grant(Keyword::DoubleStrike)),
+                        crate::effect::VoteOption::new("Trample", grant(Keyword::Trample)),
+                    ],
+                }
             },
         }],
         ..Default::default()

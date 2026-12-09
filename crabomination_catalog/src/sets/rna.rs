@@ -748,14 +748,13 @@ pub fn senate_guildmage() -> CardDefinition {
 /// creature; if you do, put two +1/+1 counters on it, then scry 2.
 pub fn undercity_scavenger() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::MayDo {
+        // "If you do" — with no other creature, nothing is gained.
+        triggered_abilities: vec![etb(Effect::MaySacrifice {
             description: "Sacrifice another creature: two +1/+1 counters and scry 2.".into(),
-            body: Box::new(Effect::Seq(vec![
-                Effect::Sacrifice {
-                    who: Selector::You,
-                    count: Value::ONE,
-                    filter: R::Creature.and(R::OtherThanSource),
-                },
+            filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
+            count: Value::ONE,
+            else_: None,
+            then: Box::new(Effect::Seq(vec![
                 Effect::AddCounter {
                     what: Selector::This,
                     kind: CounterType::PlusOnePlusOne,

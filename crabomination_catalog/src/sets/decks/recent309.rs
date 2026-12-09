@@ -1567,6 +1567,13 @@ pub fn bucolic_ranch() -> CardDefinition {
                     count: Value::ONE,
                     pick_filter: Some(R::HasCreatureType(CreatureType::Mount)),
                     optional: true,
+                    // "If you don't put it into your hand, you MAY put it on the
+                    // bottom": it stays on top unless you do.
+                    rest_on_top: true,
+                    then_if_not_picked: Some(Box::new(Effect::MayDo {
+                        description: "Put the top card of your library on the bottom?".into(),
+                        body: Box::new(Effect::PutTopOnBottom { who: Selector::Player(PlayerRef::You) }),
+                    })),
     ..Default::default()
 })),
                 ..Default::default()
