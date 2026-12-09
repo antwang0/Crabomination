@@ -1404,20 +1404,33 @@ pub fn kaya_spirits_justice() -> CardDefinition {
             .with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
                 filter: R::Creature.and(R::OwnedByYou),
-            }),
-            effect: Effect::Seq(vec![
-                Effect::BecomeCopyOfFor {
-                    what: Selector::TargetFiltered { slot: 0, filter: mine_token.clone() },
-                    source: Selector::TriggerSource,
-                    duration: Duration::EndOfTurn,
-                    non_legendary: false,
-                },
-                Effect::GrantKeyword {
-                    what: Selector::TargetFiltered { slot: 0, filter: mine_token },
-                    keyword: Keyword::Flying,
-                    duration: Duration::EndOfTurn,
-                },
-            ]),
+            })
+            .once_per_batch(),
+            // CR 603.2c — one trigger for the batch; "you may choose a
+            // creature card from among them" (it copied each card in turn).
+            effect: Effect::WithTriggerBatch {
+                ids: vec![],
+                body: Box::new(Effect::MayDo {
+                    description: "Choose a creature card from among them for your token to copy?".into(),
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::Creature },
+                        PlayerRef::You,
+                        Effect::Seq(vec![
+                            Effect::BecomeCopyOfFor {
+                                what: Selector::TargetFiltered { slot: 0, filter: mine_token.clone() },
+                                source: crate::effect::shortcut::chosen_one(),
+                                duration: Duration::EndOfTurn,
+                                non_legendary: false,
+                            },
+                            Effect::GrantKeyword {
+                                what: Selector::TargetFiltered { slot: 0, filter: mine_token },
+                                keyword: Keyword::Flying,
+                                duration: Duration::EndOfTurn,
+                            },
+                        ]),
+                    )),
+                }),
+            },
         }],
         loyalty_abilities: vec![
             crate::card::LoyaltyAbility {
