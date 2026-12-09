@@ -251,6 +251,27 @@ fn phytotitan_returns_at_your_upkeep() {
     assert!(back.tapped);
 }
 
+/// "under its owner's control at the beginning of THEIR next upkeep": a stolen
+/// Phytotitan waits for its owner's upkeep (it came back on the thief's).
+#[test]
+fn a_stolen_phytotitan_returns_at_its_owners_upkeep() {
+    let mut g = main_phase();
+    let titan = g.add_card_to_battlefield(1, catalog::phytotitan());
+    g.battlefield_find_mut(titan).unwrap().controller = 0;
+    let mut evs = Vec::new();
+    g.destroy_permanent(titan, false, &mut evs);
+    drain_stack(&mut g);
+    g.active_player_idx = 0;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(titan).is_none(), "not on the thief's upkeep");
+    g.active_player_idx = 1;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    let back = g.battlefield_find(titan).expect("returned");
+    assert!(back.tapped && back.controller == 1);
+}
+
 /// Resolute Archangel resets you to your starting life, never down from it.
 #[test]
 fn resolute_archangel_restores_starting_life() {

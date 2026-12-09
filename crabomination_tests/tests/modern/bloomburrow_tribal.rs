@@ -146,6 +146,25 @@ fn manifold_mouse_grants_double_strike_at_combat() {
         "the Mouse gained double strike at the beginning of combat");
 }
 
+/// Manifold Mouse: "your choice of double strike or trample" — the trample
+/// mode was missing.
+#[test]
+fn manifold_mouse_may_grant_trample() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let mm = g.add_card_to_battlefield(0, catalog::manifold_mouse());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Mode(1)]));
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    while g.step != TurnStep::DeclareAttackers {
+        g.perform_action(GameAction::PassPriority).unwrap();
+    }
+    drain_stack(&mut g);
+    let c = g.battlefield_find(mm).unwrap();
+    assert!(c.has_keyword(&Keyword::Trample) && !c.has_keyword(&Keyword::DoubleStrike));
+}
+
 #[test]
 fn spellgyre_counter_mode_counters_a_spell() {
     let mut g = two_player_game();
