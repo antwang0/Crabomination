@@ -731,8 +731,9 @@ untapped-in-response residue fixed fifty-fifth: `SelectionRequirement::without_c
 `MatchingAmong { AttachedToMe(Target(n)), Aura }`, gated on the exchange); ~~Feint~~ (fixed forty-ninth:
 `CreaturesInCombatWith(Target(0))`); ~~Fleetfoot Panther~~ (fixed fifty-fifth: `ReturnOneYouControl`); ~~Flames of the Blood Hand~~
 (fixed fifty-fifth: player or planeswalker, its controller locked); ~~Gaea's Revenge~~ (fixed fifty-fifth: `Keyword::ShroudExceptColors`); ~~Gravedig~~ (fixed fifty-fifth: `TargetPlayerThen`, entwine slots 0/1); Halfdane (fifty-fifth: `UntilYourNextUpkeep` — ends as that upkeep begins, not at its end); ~~Doubling Chant~~ (fixed fifty-fifth: `SearchSameNameToBattlefield { creature }`);
-Dredging Claw (ownership of "from your graveyard"); Drafna's Restoration (targets + order); Dodgy Jalopy (scavenge
-amount read on resolution); ~~Droning Bureaucrats~~ (fixed fifty-fifth: the live attack/block locks); ~~Ersatz Gnomes~~ (fixed fifty-fifth: `SpellBecomesChosenColor { colorless }`);
+Dredging Claw (ownership of "from your graveyard"); ~~Drafna's Restoration~~ (fixed fifty-seventh:
+`shortcut::graveyard_targets_to_top_any_order`); ~~Dodgy Jalopy~~ (fixed fifty-seventh: the shared scavenge reads its CDA
+from exile, CR 604.3 — at resolution, so a creature lost in response still lowers it; no other card cares); ~~Droning Bureaucrats~~ (fixed fifty-fifth: the live attack/block locks); ~~Ersatz Gnomes~~ (fixed fifty-fifth: `SpellBecomesChosenColor { colorless }`);
 ~~Ertai's Meddling~~ (fixed fifty-fifth: `CardDefinition.x_nonzero`, also Mind Grind). Frozen: Glint-Nest Crane (`optional`), Gatekeeper of Malakir (intervening if).
 
 ## Rulings pass over pod seat ranks 18651-19450 (2026-12-06, `modern_decks` forty-seventh)
@@ -3620,7 +3621,7 @@ Forgotten Gods (79 seats), Brago, King Eternal (39 — and it is now a legal tar
 Ral Zarek, Guest Lecturer 5 (the
 one row `audit_target_opponent` still prints, 2-player pool); Portal Manipulator 4;
 Frantic Salvage 2; Bone Harvest 2; Tocasia, Dig Site Mentor 1; Graceful Takedown 1;
-Drafna's Restoration 1; Cabal Conditioning 1; Weaver of Lies / Reward the Faithful / Piper's
+~~Drafna's Restoration 1~~ (targeted, fifty-seventh); Cabal Conditioning 1; Weaver of Lies / Reward the Faithful / Piper's
 Melody / Embolden 0.
 Closed 2026-12-03: Iname, Life Aspect, Nethroi and Reunion of the House (`SlotsTotalPowerAtMost`). Paradoxical Outcome (targeted since 2026-12-03): the draw is checked before the return, so an owned commander its
 owner sends to the command zone (CR 903.9b) still draws.
