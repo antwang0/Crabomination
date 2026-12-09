@@ -36,7 +36,10 @@ impl Decider for Reverse {
     }
 }
 
-fn pod(n: usize) -> (GameState, Arc<Mutex<Vec<(usize, usize)>>>) {
+/// Each arrangement the decider saw: (the arranging seat, how many cards).
+type Asks = Arc<Mutex<Vec<(usize, usize)>>>;
+
+fn pod(n: usize) -> (GameState, Asks) {
     let mut g = multi_player_game(n);
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;
