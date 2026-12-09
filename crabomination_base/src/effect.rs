@@ -11629,9 +11629,14 @@ pub enum Effect {
     /// (`GameState.cant_block_pairs`).
     CantBlockSourceThisTurn { target: Selector },
     /// CR 509.1b — "creatures matching `filter` can't block this turn"
-    /// (Concussive Bolt's metalcraft rider). Snapshots the matching creatures
-    /// at resolution; cleared at cleanup.
-    MatchingCantBlockThisTurn { filter: SelectionRequirement },
+    /// (Concussive Bolt's metalcraft rider); cleared at cleanup. `live`: a rules
+    /// lock over every match, later arrivals included (CR 611.2c binds only
+    /// characteristics); else a snapshot at resolution (Sundering Eruption, frozen).
+    MatchingCantBlockThisTurn {
+        filter: SelectionRequirement,
+        #[serde(default)]
+        live: bool,
+    },
 
     /// CR 508.1a — may attack this turn as though without defender
     /// (`attack_despite_defender_this_turn`). Krotiq Nestguard.

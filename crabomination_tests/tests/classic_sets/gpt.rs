@@ -1312,10 +1312,23 @@ fn droning_bureaucrats_locks_matching_mv() {
         card_id: db, ability_index: 0, target: None, additional_targets: vec![], x_value: Some(2), mode: None,
     }).expect("activate for X=2");
     drain_stack(&mut g);
-    assert!(g.computed_permanent(two_drop).unwrap().keywords().contains(&Keyword::CantAttack),
-        "MV-2 creature can't attack");
-    assert!(!g.computed_permanent(one_drop).unwrap().keywords().contains(&Keyword::CantAttack),
-        "MV-1 creature is unaffected");
+    // A rules lock (CR 611.2c): a mana-value-2 creature arriving later is bound too.
+    let late = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    for id in [two_drop, one_drop, late] {
+        g.clear_sickness(id);
+    }
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.step = crabomination::game::types::TurnStep::DeclareAttackers;
+    let attack = |g: &mut GameState, id| {
+        g.declare_attackers(vec![crabomination::game::types::Attack {
+            attacker: id,
+            target: crabomination::game::types::AttackTarget::Player(0),
+        }])
+    };
+    assert!(attack(&mut g, two_drop).is_err(), "MV-2 creature can't attack");
+    assert!(attack(&mut g, late).is_err(), "nor one that arrived after");
+    assert!(attack(&mut g, one_drop).is_ok(), "MV-1 creature is unaffected");
 }
 
 /// Yore-Tiller Nephilim reanimates a graveyard creature tapped and attacking.

@@ -1020,7 +1020,7 @@ pub fn ruthless_invasion() -> CardDefinition {
     sorcery(
         "Ruthless Invasion",
         cost(&[generic(3), phyrexian(Color::Red)]),
-        Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::Artifact.negate()) },
+        Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::Artifact.negate()), live: true },
     )
 }
 

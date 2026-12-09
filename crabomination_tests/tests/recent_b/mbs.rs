@@ -149,6 +149,37 @@ fn concussive_bolt_shuts_off_blocking_under_metalcraft() {
     assert!(g.declare_blockers(vec![(blocker, attacker)]).is_err(), "it can't block this turn");
 }
 
+/// Concussive Bolt at N = 3: only "that player"'s creatures lose their blocks
+/// (not every opponent's), and one that arrives after it resolves is bound
+/// too — a rules lock, not a characteristic (CR 611.2c).
+#[test]
+fn concussive_bolt_binds_only_the_targeted_player_and_later_arrivals() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    metalcraft_on(&mut g, 0);
+    let a1 = g.add_card_to_battlefield(0, catalog::ogre_resister());
+    let a2 = g.add_card_to_battlefield(0, catalog::ogre_resister());
+    g.clear_sickness(a1);
+    g.clear_sickness(a2);
+    let bystander = g.add_card_to_battlefield(2, catalog::tangle_mantis());
+    let bolt = g.add_card_to_hand(0, catalog::concussive_bolt());
+    cast(&mut g, 0, bolt, Some(Target::Player(1)));
+    let late = g.add_card_to_battlefield(1, catalog::tangle_mantis());
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.declare_attackers(vec![
+        Attack { attacker: a1, target: AttackTarget::Player(1) },
+        Attack { attacker: a2, target: AttackTarget::Player(2) },
+    ])
+    .expect("attack");
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    assert!(g.declare_blockers(vec![(late, a1)]).is_err(), "a later arrival can't block either");
+    g.priority.player_with_priority = 2;
+    assert!(g.declare_blockers(vec![(bystander, a2)]).is_ok(), "the third seat's creature still blocks");
+}
+
 // ── Infect / poison ─────────────────────────────────────────────────────────
 
 /// Phyresis turns any creature into a poison clock.

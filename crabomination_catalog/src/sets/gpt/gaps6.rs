@@ -4,10 +4,10 @@
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CreatureType, EventKind, EventScope, EventSpec,
-    Keyword, SelectionRequirement as R, Subtypes, TriggeredAbility, Value,
+    SelectionRequirement as R, Subtypes, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::target_filtered;
-use crate::effect::{Duration, Effect, PlayerRef, Selector};
+use crate::effect::{Effect, PlayerRef, Selector};
 use crate::mana::{b, cost, generic, r, u, w, x};
 
 /// Spelltithe Enforcer — {3}{W}{W} 3/3 Elephant Wizard. Whenever an opponent
@@ -105,11 +105,13 @@ pub fn droning_bureaucrats() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[x()]),
             tap_cost: true,
-            effect: Effect::GrantKeywords {
-                what: Selector::EachPermanent(R::Creature.and(R::ManaValueExactlyXFromCost)),
-                keywords: vec![Keyword::CantAttack, Keyword::CantBlock],
-                duration: Duration::EndOfTurn,
-            },
+            // Rules locks (CR 611.2c): creatures that arrive later are bound too.
+            effect: Effect::Seq(vec![
+                Effect::CantAttackThisTurn {
+                    what: Selector::EachPermanent(R::Creature.and(R::ManaValueExactlyXFromCost)),
+                },
+                Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::ManaValueExactlyXFromCost), live: true },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

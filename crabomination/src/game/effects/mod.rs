@@ -4797,7 +4797,11 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::MatchingCantBlockThisTurn { filter } => {
+            Effect::MatchingCantBlockThisTurn { filter, live: true } => {
+                self.turn.block_locks.push((filter.resolve_x(ctx.x_value), ctx.controller));
+                Ok(())
+            }
+            Effect::MatchingCantBlockThisTurn { filter, live: false } => {
                 let ids: Vec<CardId> = self
                     .resolve_selector(&Selector::EachPermanent(filter.clone()), ctx)
                     .into_iter()
