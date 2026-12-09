@@ -8107,10 +8107,10 @@ impl GameState {
             // No source context in the on-card evaluator; the exile-linked
             // share check only resolves through `evaluate_requirement_static`.
             R::SharesCardTypeWithExiledBySource => false,
-            R::PowerAtMost(n) => self.computed_is_creature(card) && card.power() <= *n,
+            R::PowerAtMost(n) => self.computed_is_creature(card) && self.pt_here(card, true) <= *n,
             R::PowerAtMostSourcePower => false,
-            R::PowerAtLeast(n) => self.computed_is_creature(card) && card.power() >= *n,
-            R::PowerParity { odd } => self.computed_is_creature(card) && (card.power().rem_euclid(2) == 1) == *odd,
+            R::PowerAtLeast(n) => self.computed_is_creature(card) && self.pt_here(card, true) >= *n,
+            R::PowerParity { odd } => self.computed_is_creature(card) && (self.pt_here(card, true).rem_euclid(2) == 1) == *odd,
             R::ControlledByMonarch => self.monarch == Some(card.controller),
             R::ControlledByPlayerDamagedByAtLeast { filter, n } => {
                 let p = card.controller;
@@ -8131,23 +8131,23 @@ impl GameState {
             R::PowerLessThanSource | R::ToughnessLessThanSource => false,
             R::GreaterPowerOrToughnessThanSource => false,
             R::PowerGreaterThanSource => false,
-            R::ToughnessAtMost(n) => self.computed_is_creature(card) && card.toughness() <= *n,
-            R::ToughnessAtLeast(n) => self.computed_is_creature(card) && card.toughness() >= *n,
+            R::ToughnessAtMost(n) => self.computed_is_creature(card) && self.pt_here(card, false) <= *n,
+            R::ToughnessAtLeast(n) => self.computed_is_creature(card) && self.pt_here(card, false) >= *n,
             R::ToughnessGreaterThanPower => {
-                self.computed_is_creature(card) && card.toughness() > card.power()
+                self.computed_is_creature(card) && self.pt_here(card, false) > self.pt_here(card, true)
             }
             R::PowerToughnessUnequal => {
-                self.computed_is_creature(card) && card.toughness() != card.power()
+                self.computed_is_creature(card) && self.pt_here(card, false) != self.pt_here(card, true)
             }
             R::PowerGreaterThanBasePower => {
-                self.computed_is_creature(card) && card.power() > card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) > card.definition.power
             }
             R::PowerDifferentFromBasePower => {
-                self.computed_is_creature(card) && card.power() != card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) != card.definition.power
             }
             R::PowerPlusToughnessAtMost(n) => {
                 self.computed_is_creature(card)
-                    && card.power().saturating_add(card.toughness()) <= *n
+                    && self.pt_here(card, true).saturating_add(self.pt_here(card, false)) <= *n
             }
             R::HasSupertype(st) => card.definition.supertypes.contains(st),
             R::HasCreatureType(ct) => self.card_off_battlefield_has_creature_type(card, *ct),
@@ -8827,6 +8827,12 @@ impl GameState {
             None if power => c.definition.power,
             None => c.definition.toughness,
         })
+    }
+
+    /// `card`'s power (`power`) or toughness where it sits off the battlefield
+    /// — its CDA's (CR 604.3), else the instance's.
+    fn pt_here(&self, card: &CardInstance, power: bool) -> i32 {
+        self.zoned_cda_pt(card, power).unwrap_or_else(|| if power { card.power() } else { card.toughness() })
     }
 
     /// A nontoken permanent shares `card`'s name (Bazaar of Wonders).
