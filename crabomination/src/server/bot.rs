@@ -449,6 +449,11 @@ pub const RF_FETCH: u32 = 1 << 23;
 /// of 124 green-starved turns: five sources was a "main colour"
 /// (`.ladder/x26`, 2026-12-05).
 pub const RF_SPLASH: u32 = 1 << 24;
+/// Inverted: set turns OFF the decking and Fog guards (`decking_misplay`,
+/// `fog_wasted`, `pick_deckout_refill`), which are on everywhere. The
+/// ladder's `-nd` arm; blunder set v7 (2026-12-09). Not in
+/// [`RATING_FIX_NAMES`]: `rf:all` must not turn the guards off.
+pub const RF_NO_DECKING: u32 = 1 << 25;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
 /// game (2026-11-29: 15 bits vs 11 FRA 52.5-53.2; `gang`, `payoffs` on the
@@ -4142,8 +4147,135 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
         || (w.rating_fixes & RF_PICKS != 0 && returns_duplicate_legend(state, seat, &a))
         || (w.rating_fixes & RF_PICKS != 0 && bounces_own_for_nothing(state, seat, &a))
         || (w.rating_fixes & RF_POLARITY != 0 && team_pump_with_no_team(state, seat, &a))
-        || (w.rating_fixes & RF_GANG != 0 && team_pump_after_combat(state, seat, &a));
+        || (w.rating_fixes & RF_GANG != 0 && team_pump_after_combat(state, seat, &a))
+        || (w.rating_fixes & RF_NO_DECKING == 0 && (decking_misplay(state, seat, &a) || fog_wasted(state, seat, &a)));
     (!vetoed).then_some(a)
+}
+
+/// The effect `a` resolves (a hand cast's mode, an activated ability), or
+/// `None` for anything else.
+fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Option<&'s Effect> {
+    match a {
+        GameAction::CastSpell { card_id, mode, .. } => {
+            let c = state.players[seat].hand.iter().find(|c| c.id == *card_id)?;
+            Some(mode_branch(&c.definition.effect, *mode))
+        }
+        GameAction::ActivateAbility { card_id, ability_index, .. } => {
+            let c = state.find_card_anywhere(*card_id)?;
+            c.definition.activated_abilities.get(*ability_index).map(|ab| &ab.effect)
+        }
+        _ => None,
+    }
+}
+
+/// `eff` shuffles cards back into `who`'s library (Elixir of Immortality,
+/// Timetwister): for the controller (`own`) or for the opponents.
+fn refills_library(eff: &Effect, own: bool) -> bool {
+    use crate::effect::PlayerRef as P;
+    eff.any_nested(&|e| match e {
+        Effect::ShuffleGraveyardIntoLibrary { who }
+        | Effect::ShuffleHandAndGraveyardIntoLibrary { who }
+        | Effect::ShuffleEverythingOwnedIntoLibrary { who } => match who {
+            P::EachPlayer => true,
+            P::You => own,
+            P::EachOpponent => !own,
+            _ => false,
+        },
+        _ => false,
+    })
+}
+
+/// Constant draws `eff` makes its controller take.
+fn own_draws(eff: &Effect) -> u32 {
+    use crate::effect::{PlayerRef as P, Selector};
+    let n = std::cell::Cell::new(0u32);
+    eff.any_nested(&|e| {
+        if let Effect::Draw { who: Selector::You | Selector::Player(P::You | P::EachPlayer), amount: crate::effect::Value::Const(k) } = e {
+            n.set(n.get() + *k as u32);
+        }
+        false
+    });
+    n.get()
+}
+
+/// `seat` controls a "win instead of drawing from an empty library" static
+/// (Laboratory Maniac).
+fn wins_on_empty_draw(state: &GameState, seat: usize) -> bool {
+    state.battlefield.iter().any(|c| {
+        c.controller == seat
+            && c.definition
+                .static_abilities
+                .iter()
+                .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::WinInsteadOfDrawFromEmpty))
+    })
+}
+
+/// A decking blunder (blunder set v7): `a` draws more cards than `seat`'s
+/// library holds with nothing refilling it (Divination at one card left),
+/// or refills the opponent's empty library while ours is not (Timetwister
+/// into their deck-out). Laboratory Maniac makes the first a win.
+fn decking_misplay(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    let Some(eff) = action_effect(state, seat, a) else { return false };
+    let mine = state.players[seat].library.len();
+    let theirs = state.players.iter().enumerate().any(|(i, p)| i != seat && !p.eliminated && p.library.is_empty());
+    let decks_self = !refills_library(eff, true) && own_draws(eff) as usize > mine && !wins_on_empty_draw(state, seat);
+    let saves_them = theirs && mine > 0 && refills_library(eff, false);
+    decks_self || saves_them
+}
+
+/// A Fog (prevent all combat damage this turn) cast at an attack that
+/// neither kills nor costs much: under a third of our life, unblocked, and
+/// no creature of ours in the combat to save. Fog at a 2/2 at 20 life was
+/// the client's blunder (`hold_the_fog_at_twenty`, 0 of 4).
+fn fog_wasted(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    let Some(eff) = action_effect(state, seat, a) else { return false };
+    if !matches!(a, GameAction::CastSpell { .. }) || !eff.any_nested(&|e| matches!(e, Effect::PreventAllCombatDamageThisTurn)) {
+        return false;
+    }
+    if state.active_player_idx == seat {
+        return false;
+    }
+    let blocks = state.block_map_snapshot();
+    if blocks.iter().any(|(b, _)| state.battlefield_find(*b).is_some_and(|c| c.controller == seat)) {
+        return false;
+    }
+    let incoming: i32 = state
+        .attacking()
+        .iter()
+        .filter(|x| matches!(x.target, AttackTarget::Player(p) if p == seat))
+        .filter_map(|x| state.computed_permanent(x.attacker))
+        .map(|cp| cp.power.max(0))
+        .fold(0i32, i32::saturating_add);
+    let life = state.effective_life(seat);
+    incoming < life && 3 * incoming < life
+}
+
+/// Our library is empty and a refill ability is on hand (Elixir of
+/// Immortality): use it before the draw that loses (blunder set v7,
+/// `elixir_survives_the_draw`; the scored bot never activated it).
+fn pick_deckout_refill(state: &GameState, seat: usize) -> Option<GameAction> {
+    if !state.players[seat].library.is_empty() || state.players[seat].graveyard.is_empty() || wins_on_empty_draw(state, seat) {
+        return None;
+    }
+    for card in state.battlefield.iter().filter(|c| c.controller == seat) {
+        for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
+            if !refills_library(&ab.effect, true) {
+                continue;
+            }
+            let action = GameAction::ActivateAbility {
+                card_id: card.id,
+                ability_index: idx,
+                target: None,
+                additional_targets: Vec::new(),
+                x_value: None,
+                mode: None,
+            };
+            if state.would_accept(action.clone()) {
+                return Some(action);
+            }
+        }
+    }
+    None
 }
 
 /// [`settle_action`] for the search's menu and pick, plus the scored
@@ -4301,6 +4433,12 @@ impl HeuristicBot {
         }
 
         let is_active = state.active_player_idx == seat;
+
+        if self.weights.rating_fixes & RF_NO_DECKING == 0
+            && let Some(a) = pick_deckout_refill(state, seat)
+        {
+            return Some(BotStep::plain(a));
+        }
 
         match state.step {
             TurnStep::DeclareBlockers if state.may_declare_blocks(seat) => {
@@ -35464,6 +35602,41 @@ mod tests {
         assert_eq!(settle_action(&g, 0, &cast(0), &w), Some(cast(0)), "the scored final step");
         let off = EvalWeights { skip_noop_x0: false, ..EvalWeights::default() };
         assert_eq!(settle_search_action(&g, 0, &cast(0), &off), Some(cast(0)), "flag off");
+    }
+
+    /// Blunder set v7's decking items as final guards: Divination at one
+    /// card decks us (Laboratory Maniac makes it a win), Timetwister at the
+    /// opponent's empty library saves them (at ours, it saves us), and Fog
+    /// at a 2/2 at 20 life is wasted (at lethal, it is not).
+    #[test]
+    fn decking_and_fog_guards() {
+        let w = EvalWeights::default();
+        let mut g = two_player_game();
+        g.add_card_to_library(0, catalog::island());
+        let div = g.add_card_to_hand(0, catalog::divination());
+        let cast = |id| GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert_eq!(settle_action(&g, 0, &cast(div), &w), None, "decks us");
+        g.add_card_to_battlefield(0, catalog::laboratory_maniac());
+        assert!(settle_action(&g, 0, &cast(div), &w).is_some(), "the Maniac wins instead");
+
+        let mut g = two_player_game();
+        for _ in 0..5 {
+            g.add_card_to_library(0, catalog::island());
+        }
+        let tw = g.add_card_to_hand(0, catalog::timetwister());
+        assert_eq!(settle_action(&g, 0, &cast(tw), &w), None, "refills their deck-out");
+        g.players[0].library.clear();
+        assert!(settle_action(&g, 0, &cast(tw), &w).is_some(), "both empty: it saves us");
+
+        let mut g = two_player_game();
+        let fog = g.add_card_to_hand(0, catalog::fog());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.active_player_idx = 1;
+        g.step = TurnStep::DeclareBlockers;
+        g.set_attacking(vec![Attack { attacker: bear, target: AttackTarget::Player(0) }]);
+        assert_eq!(settle_action(&g, 0, &cast(fog), &w), None, "a 2/2 at 20");
+        g.players[0].life = 2;
+        assert!(settle_action(&g, 0, &cast(fog), &w).is_some(), "lethal");
     }
 
     /// `RF_ABILITY`: Wrecking Gecko unblocked with eight Forests open and the

@@ -769,6 +769,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             crn = true;
         } else if p == "ng" {
             search_guards = false;
+        } else if p == "nd" {
+            weights.rating_fixes |= super::bot::RF_NO_DECKING;
         } else if p == "rp" {
             rollout_prompts = true;
         } else if p == "hc" {

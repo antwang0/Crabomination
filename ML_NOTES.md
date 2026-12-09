@@ -11066,3 +11066,39 @@ Latency 0.78x fra-distill (EH4 0.93x on the same contended run). Vs EH4:
 **NOT proposed** (one cell below 48.5). With x31 (DE) and x32 (DH), a
 one-net FRA leaf at EH4's strength is closed on this trainer: width does
 not move the holdout fit, and the ensemble's gain stays in the averaging.
+
+## x35: blunders re-read on the fixed loader; x36: decking guards, encoder v9 (2026-12-09)
+
+**x35** (`.ladder/x35`): the 89-item blunder set re-read with the nets
+actually loaded. FRA leaves under the client pilot: fra-champion 82.2,
+EH4 79.8, fra-distill 78.9; the scored bot 69.0. This is the reverse of
+the ladder order (EH4 beat fra-distill by 1.45 pooled, x31). Ladders stay
+the decider; the disagreement is open. The library items (5) fail for the
+scored bot 3/5.
+
+**x36a** (`.ladder/x36/run_a.sh`, pre-registered): decking and Fog guards
+in `settle_action` (`decking_misplay`: drawing past the library with no
+refill or Laboratory Maniac, refilling an opponent's empty library while
+ours is not; `fog_wasted`: Fog against an attack under a third of life
+with no own blocker at risk) plus `pick_deckout_refill` (Elixir with an
+empty library). `-nd` turns all three off; it is not in `rf:all`. Blunders:
+scored bot 69.0 -> 73.0 (library 5/5), client on EH4 79.8 -> 81.2 (pairs
+16 -> 17 / 18). Client pilot vs `-nd`, sealed 120 x 12 paired: FRA on EH4
+50.1 / 50.1 (3401 / 3503), SOS on the champion 49.7 / 49.6 (3601 / 3709),
+pooled 49.9. **KEEP** (x33's bar: pooled >= 49.5, each format >= 49.0).
+
+**x36** (`.ladder/x36/run_v9.sh`, pre-registered): encoder v9, GLOBAL_FEATS
+57 -> 65: poison / 10 per side, a library-empty bit per side, a deck-out
+ramp `(5 - min(len, 5)) / 5` per side, a decks-first bit (SHARD_VERSION 10;
+v8 shards upgrade on read; v8 nets read bit-identically). Four nets on
+EH4's H recipe (seeds 43 / 97 / 151 / 199; holdout AUC 0.8470 / 0.8478 /
+0.8479 / 0.8475). EV9 (the four v9 nets) vs EH4 under the client pilot,
+FRA sealed 120 x 12 paired: 50.1 / 51.2 (3801 / 3907), pooled 50.65;
+blunders 80.7 vs 80.8. **PROPOSED** (bar: pooled >= 50.5, neither < 49.5,
+blunders >= EH4 - 0.5). Adoption as the client FRA leaf is the user's call.
+FRA has no poison or infect, so the gain is the library block. The certain
+probe shows it directly: raw leaf on "my library is empty" 0.02-0.03 (EH4
+0.12-0.14), on "theirs is empty" 0.86-0.88 (EH4 0.15-0.20). The controls
+drop from ~0.2 to ~0.12: the probe's stalled boards read as losing for
+seat 0 under both, so the [0.2, 0.8] control band is a board artifact
+rather than a regression. The meter (exact deck-out read) is unchanged.

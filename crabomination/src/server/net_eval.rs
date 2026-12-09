@@ -417,8 +417,8 @@ fn could_win_this_turn(state: &GameState, d: usize, viewer: usize) -> bool {
             .iter()
             .filter_map(|a| state.battlefield.find_by_id(a.attacker))
             .map(|c| strike(state, c))
-            .sum(),
-        _ => mine().filter(|c| state.computed_is_creature(c) && c.can_attack()).map(|c| strike(state, c)).sum(),
+            .fold(0, i32::saturating_add),
+        _ => mine().filter(|c| state.computed_is_creature(c) && c.can_attack()).map(|c| strike(state, c)).fold(0, i32::saturating_add),
     };
     reach >= state.effective_life(1 - d)
 }
@@ -467,9 +467,9 @@ fn forced_lethal(state: &GameState, a: usize) -> bool {
     for c in hitters {
         let n = strike(state, c);
         if c.has_keyword(&Keyword::Infect) {
-            poison += n;
+            poison = poison.saturating_add(n);
         } else {
-            damage += n;
+            damage = damage.saturating_add(n);
         }
     }
     (damage > 0 && damage >= state.effective_life(d)) || (poison > 0 && poison >= 10 - state.players[d].poison_counters as i32)
@@ -478,7 +478,7 @@ fn forced_lethal(state: &GameState, a: usize) -> bool {
 /// `c`'s combat damage this turn, at most: power, twice with double strike.
 fn strike(state: &GameState, c: &crate::card::CardInstance) -> i32 {
     let power = state.computed_permanent(c.id).map_or(0, |cp| cp.power).max(0);
-    if c.has_keyword(&crate::card::Keyword::DoubleStrike) { 2 * power } else { power }
+    if c.has_keyword(&crate::card::Keyword::DoubleStrike) { power.saturating_mul(2) } else { power }
 }
 
 /// The meter's deck-out correction. The value net sees library sizes but
