@@ -3210,6 +3210,7 @@ pods             --pod-random x 2..8 x 1,000: 31119 (1b5d3afc4) — 7,000 games,
                  31120 (CRAB_POD_CONCEDE=20) — 7,000, 0 panics, 1 draw; 31121 (685efcad8) — 7,000, 0 panics, 0 stalls,
                  6 draws. Turns/game 18.99 / 28.93 / 39.05 / 49.17 / 59.61 / 69.95 / 80.63 at 2..8 seats (31121).
                  21,000 pod games this run. Next seed 31122.
+suite            full workspace (strict, less the precon pod sample) at e2ce2f14a: 30,473 / 0 / 14 (1,349 s run)
 ```
 
 ### 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — guardrail; library arrangement chooser, CDA off the battlefield

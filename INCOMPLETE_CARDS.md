@@ -1006,7 +1006,7 @@ Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::ruling
 | Oath of Nissa, Overclocked Electromancer | mandatory pick / energy payment | may |
 
 OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
-a `CastAnyOrderWithoutPaying` MV-≤-X filter), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), Tempting Wurm (one card each, mandatory — needs an "any number" per-opponent pick), ~~Territory Culler~~
+a `CastAnyOrderWithoutPaying` MV-≤-X filter), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), ~~Tempting Wurm~~ (fixed fifty-ninth: `repeat: true`; the "may" is unprompted, as for every `EachPlayerMayPutPermanentFromHand`), ~~Territory Culler~~
 (fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), Spy Network (top-card look
 missing), Knight of Valor (flanking blockers shrink too), Living Twister (targets the land), Manifold Mouse (trample
 mode missing), Magmatic Chasm (a snapshot, not a turn rule), Phytotitan (returns on the controller's upkeep, not the
