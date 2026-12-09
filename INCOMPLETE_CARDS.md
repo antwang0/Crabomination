@@ -978,7 +978,7 @@ beside each card. Fixed:
 OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy fails; the cast is an end-of-turn
 grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
 Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
-non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), Verdant Mastery (the engine picks the opponent),
+non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), ~~Verdant Mastery~~ (fixed fifty-ninth: `ChooseOpponentThen`),
 Uba Mask (permission outlives the Mask), Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static), Bucolic Ranch (the unpicked card always bottoms), Call to the Kindred (the
 look is mandatory), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), Cauldron Haze (8 targets), Consume Spirit (no "spend only black mana on X" restriction).
 Cube-frozen exact fix: Promise of Power (`dynamic_pt: (HandSizeOf(You), HandSizeOf(You))` instead of counters).
@@ -1007,8 +1007,8 @@ Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::ruling
 
 OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
 a `CastAnyOrderWithoutPaying` MV-≤-X filter), Omen Machine (exiles until a nonland; lands should enter, the cast is
-mandatory now), Tempting Wurm (one card each, mandatory — needs an "any number" per-opponent pick), Territory Culler
-(the unpicked card is always milled), Stream of Consciousness (no player target), Spy Network (top-card look
+mandatory now), Tempting Wurm (one card each, mandatory — needs an "any number" per-opponent pick), ~~Territory Culler~~
+(fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), Spy Network (top-card look
 missing), Knight of Valor (flanking blockers shrink too), Living Twister (targets the land), Manifold Mouse (trample
 mode missing), Magmatic Chasm (a snapshot, not a turn rule), Phytotitan (returns on the controller's upkeep, not the
 owner's), Printlifter Ooze (counters added after entry, CR 614.1c), Serpentine Ambush (keeps old creature types,
@@ -1164,10 +1164,10 @@ block). Fixed:
 | Unnatural Selection, Sway of Illusion | Wall choosable; 4 targets | other than Wall; any number |
 
 OPEN (filed, not built):
-- Steam Augury — reuses `FactOrFiction`, so the roles are reversed (you split, the opponent picks); needs a chooser flag.
-- Star Pupil (moves only +1/+1 counters), Nine Lives (no counter when the damage can't be prevented), Rampage of
-  the Clans (indestructible permanents still give a Centaur), Rowdy Research (counts attackers still on the
-  battlefield), Archghoul of Thraben (a Zombie on top always goes to hand), Avacyn's Judgment (madness caps at two
+- ~~Steam Augury~~ (fixed fifty-ninth: `FactOrFiction { you_split }`).
+- ~~Star Pupil~~ (fixed fifty-ninth: `CopyCountersOnto` off LKI), Nine Lives (no counter when the damage can't be prevented), ~~Rampage of
+  the Clans~~ (fixed fifty-ninth), ~~Rowdy Research~~ (fixed fifty-ninth: `CreaturesAttackedWithThisTurn`), ~~Archghoul of Thraben~~ (fixed fifty-ninth: a
+  may-pick + may-mill), Avacyn's Judgment (madness caps at two
   targets — raising the cap lets 2 damage be split over more), Breath of Fury's host (engine pick, from band 10251).
 - Cube-frozen exact fixes: Null Rod + Stony Silence (mana abilities too), Bone Shredder (drop `ControlledByOpponent`),
   Saheeli Rai +1 (no planeswalker damage), Sab-Sunen (`TotalCountersOn`).
