@@ -1664,6 +1664,10 @@ pub enum Value {
     /// (From the Ashes); same scratch as
     /// `CreaturesDestroyedThisResolutionControlledBy`.
     PermanentsDestroyedThisResolutionControlledBy(PlayerRef),
+    /// As `PermanentsDestroyedThisResolutionControlledBy`, plus any token
+    /// whoever controlled it (Break the Spell's "a permanent you controlled or a
+    /// token").
+    PermanentsDestroyedThisResolutionControlledByOrToken(PlayerRef),
     /// Distinct players who controlled a permanent destroyed this resolution
     /// ("for each player who controlled a permanent destroyed this way" —
     /// Shai-Hulud); same scratch.

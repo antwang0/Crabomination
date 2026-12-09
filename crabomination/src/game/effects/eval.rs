@@ -1881,6 +1881,11 @@ impl GameState {
                 let Some(p) = self.resolve_player(who, ctx) else { return 0 };
                 self.scratch.destroyed_controllers_this_resolution.iter().filter(|&&(c, _, _, _)| c == p).count() as i32
             }
+            Value::PermanentsDestroyedThisResolutionControlledByOrToken(who) => {
+                let Some(p) = self.resolve_player(who, ctx) else { return 0 };
+                let d = &self.scratch.destroyed_controllers_this_resolution;
+                d.iter().filter(|&&(c, _, token, _)| token || c == p).count() as i32
+            }
             Value::PlayersWithPermanentsDestroyedThisResolution => {
                 let d = &self.scratch.destroyed_controllers_this_resolution;
                 d.iter().enumerate().filter(|&(i, &(c, ..))| !d[..i].iter().any(|&(e, ..)| e == c)).count() as i32
