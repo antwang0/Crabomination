@@ -722,7 +722,9 @@ Oildeep Gearhulk, Phytotitan, Living Twister, Life's Finale, Manifold Mouse, Kni
   helpers → `NthCardDrawnThisTurn` / `FirstCardDrawnThisTurn`; Sneaky Snacker (`>= 3` + once a turn fired on a 4th draw).
   **Frozen exact fixes:** Faerie Vandal, Mad Ratter (`NthCardDrawnThisTurn(2)`), Lorehold the Historian
   (`FirstCardDrawnThisTurn` + its instant/sorcery filter).
-- Censuses clean: "your choice of" grants (2 rows, both modelled), "Activate only during/before/if" (helpers gate all),
+- `cr_recent53`'s CR 603.3d / 603.4 tests drove the graveyard once-per-turn slot through Sneaky Snacker's old trigger;
+  they now build that trigger shape on a local copy (sacred, behaviour unchanged).
+- Censuses clean: "first time each turn" triggers, spell-ordinal triggers (casts are sequential), "your choice of" grants (2 rows, both modelled), "Activate only during/before/if" (helpers gate all),
   "you gain life equal to the life lost this way" (all `DrainLifeLost`), may-first-step costs (`may_do_cost_unpayable`).
 - Pods 31122 (7,000, 0 panics, 5 board caps — all real token exponentials: Sakashima + Ocelot Pride + Parallel Lives,
   Doubling Season / Mondrak / Adrix and Nev, The Sixth Doctor's copies; 31121 replayed clean, so seed variance) and 31123
