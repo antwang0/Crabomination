@@ -347,6 +347,18 @@ fn wild_dogs_run_to_the_life_leader() {
     assert_eq!(g.battlefield_find(dogs).unwrap().controller, 1);
 }
 
+/// Wild Dogs: "if a player has more life than each other player" — a tie for
+/// the most moves nothing (it used to read "tied for most" as a leader).
+#[test]
+fn wild_dogs_stay_on_a_tie_for_most_life() {
+    let mut g = multi_player_game(3);
+    let dogs = g.add_card_to_battlefield(0, catalog::wild_dogs());
+    g.players[1].life = 50;
+    g.players[2].life = 50;
+    upkeep(&mut g, 0);
+    assert_eq!(g.battlefield_find(dogs).unwrap().controller, 0, "seats 1 and 2 tie");
+}
+
 /// Greener Pastures only feeds the player with strictly the most lands.
 #[test]
 fn greener_pastures_rewards_the_land_leader() {

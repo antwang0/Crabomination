@@ -1996,7 +1996,8 @@ pub fn sokenzan_renegade() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Bushido(1)],
         triggered_abilities: vec![crate::effect::shortcut::intervening_if(on_upkeep(Effect::If {
-            cond: Predicate::AnOpponentHasMoreCardsInHand,
+            // A tie for most hands it to nobody (current Oracle).
+            cond: Predicate::OnePlayerHasMostCardsInHand,
             then: Box::new(Effect::GainControl {
                 what: Selector::This,
                 to: Some(PlayerRef::MostCardsInHand),

@@ -793,6 +793,28 @@ fn sokenzan_renegade_defects_to_the_fullest_hand() {
     assert_eq!(g.battlefield_find(ogre).unwrap().controller, 1);
 }
 
+/// Sokenzan Renegade at N = 3: two opponents tied for most cards in hand —
+/// "if a player has more cards in hand than each other player" fails, so it
+/// stays put (the first tied seat used to take it).
+#[test]
+fn sokenzan_renegade_stays_on_a_tie_for_most() {
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    let ogre = g.add_card_to_battlefield(0, catalog::sokenzan_renegade());
+    for seat in [1, 2] {
+        for _ in 0..3 {
+            g.add_card_to_hand(seat, catalog::forest());
+        }
+    }
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(ogre).unwrap().controller, 0);
+    g.add_card_to_hand(2, catalog::forest());
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(ogre).unwrap().controller, 2, "a strict most takes it");
+}
+
 /// Tomb of Urami eats your mana base for a 5/5 flier.
 #[test]
 fn tomb_of_urami_trades_your_lands_for_a_demon() {

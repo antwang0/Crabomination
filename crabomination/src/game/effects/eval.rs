@@ -4715,6 +4715,19 @@ impl GameState {
             Predicate::AnOpponentControlsAtLeast { filter, n } => {
                 self.an_opponent_controls_at_least(ctx.controller, filter, *n, ctx.source)
             }
+            Predicate::OnePlayerHasMostCardsInHand => {
+                let mut sizes = self.living_seats().map(|p| self.players[p].hand.len());
+                let mut best = sizes.next().unwrap_or(0);
+                let mut ties = 1;
+                for n in sizes {
+                    if n > best {
+                        (best, ties) = (n, 1);
+                    } else if n == best {
+                        ties += 1;
+                    }
+                }
+                ties == 1
+            }
             Predicate::AnOpponentHasMoreCardsInHand => {
                 let you = ctx.controller;
                 let your_hand = self.players[you].hand.len();

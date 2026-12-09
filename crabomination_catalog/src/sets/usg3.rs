@@ -384,7 +384,11 @@ pub fn wild_dogs() -> CardDefinition {
     CardDefinition {
         keywords: vec![cycling_two()],
         triggered_abilities: vec![crate::effect::shortcut::intervening_if(your_upkeep(Effect::If {
-            cond: Predicate::PlayerHasMostLife { who: PlayerRef::HighestLife },
+            // "More life than each other player": strict — a tie moves nothing.
+            cond: Predicate::PlayerValueExceedsEachOther {
+                who: PlayerRef::EachPlayer,
+                value: Value::LifeOf(PlayerRef::You),
+            },
             then: Box::new(Effect::GainControl {
                 what: Selector::This,
                 to: Some(PlayerRef::HighestLife),

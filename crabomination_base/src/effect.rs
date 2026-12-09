@@ -2675,6 +2675,9 @@ pub enum Predicate {
     /// hand. Beza, the Bounding Spring's "draw a card if an opponent has more
     /// cards in hand than you".
     AnOpponentHasMoreCardsInHand,
+    /// "If a player has more cards in hand than each other player" — a strict
+    /// maximum among living seats; a tie for most is false (Sokenzan Renegade).
+    OnePlayerHasMostCardsInHand,
     /// Some opponent has at least as many cards in hand as `ctx.controller`;
     /// negated, "you have more cards in hand than each opponent" (Saviors).
     AnOpponentHasAtLeastAsManyCardsInHand,
