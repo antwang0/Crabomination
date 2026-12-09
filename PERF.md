@@ -3181,6 +3181,31 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-08 (Commander run, `modern_decks` fifty-third) — guardrail; cast-window census, Aura fixes
+
+Engine: two `SelectionRequirement` leaves (`AttackedYouThisTurn`, `TappedAsCastTarget`, one eval arm each), one
+`aura_enchant_filter` arm, `PutOntoBattlefieldAttached` reads the library. ~11 catalog cards (Reset, Jabari's Influence,
+Glyph of Reincarnation, Blood Frenzy, Dazzling Beauty, Magnetic Web, Enthralling Hold, Dream Leash, Sovereigns of Lost
+Alara, Gauntlets of Chaos, Shape Stealer); no net-frozen card changed. `release`, 4-core Xeon, at aa45a8e55:
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical, 0 stalls, determinism ok; 151-160k dec/s on a slower box:
+                 interleaved x3 vs the pre-change binary (81c0981ce) 126.6 / 154.7 / 150.8k vs 160.3 / 156.0 / 143.3k
+                 (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31102 x 2,000, 31103 x 1,000 (CRAB_POD_CONCEDE=20) at 81c0981ce — 21,000 games,
+                 0 panics, 0 stalls, 12 undecided (10 draws, 2 board caps, both real). Turns/game 18.9 / 28.8 / 39.0 /
+                 49.2 / 59.6 / - / 80.0 at 2..8 seats (31102). 31104 x 1,500 at aa45a8e55 — 10,500
+                 games, 0 panics, 0 stalls, 11 undecided (6 draws, 5 board caps, all token doubling: Ojer Taq under
+                 Sakashima, Mondrak + Anointed Procession / Roaming Throne, Parallel Lives). Turns/game 18.8 / 29.0 /
+                 39.3 / 49.3 / 59.7 / 69.4 / - at 2..8. Next seed 31105
+suite            full workspace (strict, less the precon pod sample): 30,410 / 1 / 14 — the 1 was Reset's own test
+                 casting it on your turn, fixed after (that test and
+                 Shape Stealer's re-run green; the full suite was not re-run)
+clippy           CLIPPY
+```
+
 ### 2026-12-08 (Commander run, `modern_decks` fifty-second) — guardrail; rotted audit gates, if-you-do
 
 Engine: one early return in `ReturnLinkedExilesToBattlefieldAttached` (Flickerform). ~9 catalog cards (Kangee, Flame-Kin
