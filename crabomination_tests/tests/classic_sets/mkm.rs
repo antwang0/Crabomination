@@ -999,12 +999,16 @@ fn krenkos_buzzcrusher_ramps_the_destroyed_lands_controller() {
     let id = g.add_card_to_hand(0, catalog::krenkos_buzzcrusher());
     g.players[0].mana_pool.add(Color::Red, 2);
     g.players[0].mana_pool.add_colorless(2);
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(theirs))]));
+    // The destroy is a resolution-time pick (CR 115.10a), then the fetch.
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Cards(vec![nonbasic]),
+        DecisionAnswer::Search(Some(theirs)),
+    ]));
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::CastSpell {
         card_id: id,
-        target: Some(Target::Permanent(nonbasic)),
+        target: None,
         additional_targets: vec![],
         mode: None,
         x_value: None,

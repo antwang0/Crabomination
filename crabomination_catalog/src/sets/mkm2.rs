@@ -937,9 +937,18 @@ pub fn deadly_cover_up() -> CardDefinition {
             Effect::Destroy { what: crate::effect::shortcut::each_creature() },
             Effect::If {
                 cond: Predicate::SpellCollectedEvidence,
-                then: Box::new(Effect::ExileSameNameAsTarget {
-                    what: target_filtered(R::InOpponentGraveyard),
-                }),
+                // "exile a card from an opponent's graveyard" — chosen on
+                // resolution, not a target (the wrath is castable with every
+                // opponent's graveyard empty).
+                then: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::CardsInZone {
+                        who: PlayerRef::EachOpponent,
+                        zone: crate::card::Zone::Graveyard,
+                        filter: R::Any,
+                    },
+                    PlayerRef::You,
+                    Effect::ExileSameNameAsTarget { what: crate::effect::shortcut::chosen_one() },
+                )),
                 else_: Box::new(Effect::Noop),
             },
         ]),

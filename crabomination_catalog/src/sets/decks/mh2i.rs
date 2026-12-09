@@ -151,9 +151,19 @@ pub fn dermotaxi() -> CardDefinition {
             artifact_subtypes: vec![ArtifactSubtype::Vehicle],
             ..Default::default()
         },
-        triggered_abilities: vec![etb(Effect::ExileWithSource {
-            what: target_filtered(R::Creature.and(R::InGraveyard)),
-        })],
+        // CR 614.1c — "As this Vehicle enters, exile a creature card from a
+        // graveyard": a replacement, chosen (not targeted) during the hop.
+        as_enters_effect: Some(Effect::MoveChosen {
+            from: Selector::CardsInZone {
+                who: PlayerRef::EachPlayer,
+                zone: crate::card::Zone::Graveyard,
+                filter: R::Creature,
+            },
+            filter: None,
+            count: Value::ONE,
+            up_to: false,
+            to: ZoneDest::ExileWithSourceStamp,
+        }),
         activated_abilities: vec![ActivatedAbility {
             tap_n_filter: Some((R::Creature, 2)),
             effect: Effect::BecomeCopyOfFor {
