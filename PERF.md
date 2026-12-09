@@ -3203,7 +3203,8 @@ pods             --pod-random x 2..8: 31102 x 2,000, 31103 x 1,000 (CRAB_POD_CON
 suite            full workspace (strict, less the precon pod sample): 30,410 / 1 / 14 — the 1 was Reset's own test
                  casting it on your turn, fixed after (that test and
                  Shape Stealer's re-run green; the full suite was not re-run)
-clippy           CLIPPY
+clippy           --workspace --exclude crabomination_client --all-targets -j 2 at aa45a8e55: 0 (85 min; -j 3 was
+                 killed twice, exit 137); release build clean
 ```
 
 ### 2026-12-08 (Commander run, `modern_decks` fifty-second) — guardrail; rotted audit gates, if-you-do
