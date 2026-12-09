@@ -587,18 +587,36 @@ fn deadly_cover_up_wraths_and_name_strips() {
     let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
     let marked = g.add_card_to_graveyard(1, catalog::lightning_bolt());
     g.add_card_to_library(1, catalog::lightning_bolt());
-    let mut ctx = crabomination::game::effects::EffectContext {
-        targets: vec![Target::Permanent(marked)],
-        ..crabomination::game::effects::EffectContext::for_ability(CardId(0), 0, None)
-    };
+    // The wrath puts Serra Angel beside the Bolt; the caster picks the Bolt.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![marked])]));
+    let mut ctx = crabomination::game::effects::EffectContext::for_ability(CardId(0), 0, None);
     ctx.cast_collected_evidence = true;
     g.resolve_effect(&catalog::deadly_cover_up().effect, &ctx).expect("Cover-Up");
+    assert!(g.exile.iter().any(|c| c.id == marked), "the chosen card is exiled");
     assert!(g.battlefield_find(mine).is_none() && g.battlefield_find(theirs).is_none());
     assert_eq!(
         g.players[1].library.iter().filter(|c| c.definition.name == "Lightning Bolt").count(),
         0,
         "the library copy is gone too"
     );
+}
+
+/// CR 115.10a — "exile a card from an opponent's graveyard" is a choice, not a
+/// target: the wrath is castable (and resolves) with every opponent's
+/// graveyard empty (it was written as a target; sixty-first census).
+#[test]
+fn deadly_cover_up_casts_with_empty_opponent_graveyards() {
+    let mut g = two_player_game();
+    let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
+    let id = g.add_card_to_hand(0, catalog::deadly_cover_up());
+    g.players[0].mana_pool.add(Color::Black, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("castable with no graveyard card to name");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(theirs).is_none(), "the wrath resolved");
 }
 
 /// Expose the Culprit's first mode flips a face-down creature up.

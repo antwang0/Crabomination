@@ -149,7 +149,9 @@ fn garth_one_eye_classics() {
     assert_eq!(g.battlefield_find(garth).unwrap().name_choices_used.count_ones(), 2);
 }
 
-/// Dermotaxi imprints a corpse and impersonates it for a turn.
+/// Dermotaxi imprints a corpse and impersonates it for a turn. CR 614.1c /
+/// 115.10a — the imprint is an "as this enters" replacement that chooses, so
+/// the spell is cast with no target and the corpse is gone before any ETB.
 #[test]
 fn dermotaxi_imprint_copy() {
     let mut g = two_player_game();
@@ -161,9 +163,9 @@ fn dermotaxi_imprint_copy() {
     g.step = crabomination::game::TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::CastSpell {
-        card_id: taxi, target: Some(Target::Permanent(corpse)),
+        card_id: taxi, target: None,
         additional_targets: vec![], mode: None, x_value: None,
-    }).expect("cast with imprint target");
+    }).expect("cast, no imprint target");
     drain_stack(&mut g);
     assert!(g.exile.iter().any(|c| c.id == corpse), "imprinted in exile");
     g.perform_action(GameAction::ActivateAbility {

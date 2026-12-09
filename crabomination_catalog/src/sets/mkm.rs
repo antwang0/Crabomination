@@ -598,32 +598,34 @@ pub fn tolsimir_midnights_light() -> CardDefinition {
 }
 
 /// Krenko's Buzzcrusher — {2}{R}{R} 4/4 flying trample; on entry, for each
-/// player, destroy up to one nonbasic land that player controls; each land's
-/// controller may fetch a basic tapped. The per-player pick is
-/// `ForEachPlayerTarget` (CR 601.2c), so it targets where the card chooses —
-/// hexproof lands are out of reach; the fetch is per land, by its controller.
+/// player, destroy up to one nonbasic land that player controls (chosen, not
+/// targeted); then each player may fetch a tapped basic per land of theirs
+/// destroyed this way, under their own control.
 pub fn krenkos_buzzcrusher() -> CardDefinition {
+    let nonbasic = || SelectionRequirement::Land.and(SelectionRequirement::Not(Box::new(SelectionRequirement::IsBasicLand)));
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Trample],
-        triggered_abilities: vec![etb(Effect::ForEachPlayerTarget {
-            body: Box::new(Effect::ApplyToTargets {
-                max_targets: 15,
-                min_targets: 0,
-                filter: SelectionRequirement::Land
-                    .and(SelectionRequirement::Not(Box::new(SelectionRequirement::IsBasicLand))),
-                effect: Box::new(Effect::Seq(vec![
-                    Effect::Destroy { what: Selector::Target(0) },
-                    Effect::Search {
-                        who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
-                        filter: SelectionRequirement::IsBasicLand,
-                        to: crate::effect::ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: true,
-                        },
-                    },
-                ])),
-            }),
-        })],
+        triggered_abilities: vec![etb(Effect::Seq(vec![
+            Effect::ForEach {
+                selector: Selector::Player(PlayerRef::EachPlayer),
+                body: Box::new(crate::effect::shortcut::choose_some_then(
+                    Selector::ControlledBy { who: PlayerRef::Triggerer, filter: nonbasic() },
+                    PlayerRef::You,
+                    Value::ONE,
+                    true,
+                    Effect::Destroy { what: crate::effect::shortcut::chosen_one() },
+                )),
+            },
+            Effect::ForEach {
+                selector: Selector::Player(PlayerRef::EachPlayer),
+                body: Box::new(Effect::SearchUpToN {
+                    who: PlayerRef::Triggerer,
+                    filter: SelectionRequirement::IsBasicLand,
+                    to: crate::effect::ZoneDest::Battlefield { controller: PlayerRef::Triggerer, tapped: true },
+                    count: Value::PermanentsDestroyedThisResolutionControlledBy(PlayerRef::Triggerer),
+                }),
+            },
+        ]))],
         ..CardDefinition {
             card_types: vec![CardType::Artifact, CardType::Creature],
             ..creature(
