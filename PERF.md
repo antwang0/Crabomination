@@ -3181,6 +3181,24 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-09 (Commander run, `modern_decks` fifty-sixth) — guardrail; per-type attack tally, batch-binding fix
+
+Engine: `note_attacker_types` per declared attacker (a type-list walk + an `OftenEmpty` push on the declaring
+`Player`; computed types only when a type changer is in scope), one cleared list per turn, one slice rebinding in
+`dispatch_triggers_for_events_slow`. ~12 catalog cards. `release`, 4-core Xeon, base 00fb56043 vs tip 9aab8f8af:
+
+```
+--bench          243.67 games/s / 27.64 / 605.1 — workload byte-identical to base, 0 stalls, determinism ok;
+                 bench_ab.py 16 pairs: B/A median +3.21 %, mean +5.77 % (sd 13.29) — noise, no regression
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 decisions — identical to base
+pods             --pod-random x 2..8: 31111 x 1,000, 31112 x 1,000 (CRAB_POD_CONCEDE=20) — 14,000 games, 0 panics,
+                 0 stalls, 8 undecided (7 CR 104.4a draws, 1 real board cap). Turns/game 18.73 / 28.82 / 38.62 / 48.78 /
+                 59.60 / 69.21 / 80.59 at 2..8 seats (31111). Next seed 31116 (31113-31115 claimed by the fifty-seventh)
+suite            full workspace at the card tip (strict, less the precon pod sample): 30,442 / 0 / 14 (38m55s)
+clippy           cargo clippy --workspace --exclude crabomination_client --all-targets: 0 (102 min cold, -j 3)
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-fifth) — guardrail; rules residuals, live block lock
 
 Engine: one `turn.block_locks` read in `blocker_self_block` (empty-`Vec` test on boards that never lock), one cast
