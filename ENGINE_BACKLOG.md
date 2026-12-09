@@ -695,11 +695,35 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-fifth) — cast-only residue, filed residuals, pods from 31107
+## CLAIMED/FIXED 2026-12-09 (Commander run, `modern_decks` fifty-fifth) — cast-only residue, filed residuals, pods from 31107
 
 Claimed: NEXT item 8's resolution-lenient cast-only check (Enthralling Hold / Dream Leash); INCOMPLETE's filed OPEN row
 (Fleetfoot Panther, Doubling Chant, Flames of the Blood Hand, Gaea's Revenge, Gravedig, Ertai's Meddling, Halfdane,
 Drafna's Restoration, Ersatz Gnomes, Droning Bureaucrats); pod seeds 31107-31109.
+- ✅ CR 608.2b: `SelectionRequirement::without_cast_only` — the Aura re-check skips the "as you cast it" leaf, so a
+  target untapped in response no longer counters Enthralling Hold / Dream Leash (NEXT item 8 closed).
+- ✅ CR 601.2b: `CardDefinition.x_nonzero` ("X can't be 0." on a spell; Ertai's Meddling, Mind Grind); the bot skips
+  X=0 casts of it. Census: no other non-suspend spell prints it (Thieving Skydiver's is its kicker X — not taken).
+- ✅ `Keyword::ShroudExceptColors` (Gaea's Revenge binds its controller too), in every keyword family beside
+  `HexproofExceptColors` (encoding unchanged).
+- ✅ CR 611.2c: `MatchingCantBlockThisTurn { live }` → `turn.block_locks`, read by `blocker_self_block` — later
+  arrivals are bound. Mournwillow, Twins of Discord, Ruthless Invasion, Concussive Bolt, Droning Bureaucrats (also
+  onto the `CantAttackThisTurn` lock). ⚠ **Frozen pile +1: Sundering Eruption** (cube) keeps the snapshot — flip
+  `live: true` at the next retrain.
+- ✅ Multiplayer wording: Concussive Bolt's metalcraft hit every opponent's creatures; now "that player"
+  (`AsPlayer` over the target's controller). Census of `ControlledByOpponent` vs oracle "that player / target
+  opponent" (scratch script, 17 rows): the rest are other abilities of the card or already per-opponent.
+- ✅ "From your graveyard" = ownership class (forty-third lead): Dredging Claw, Flayer of the Hatebound →
+  `AnyPlayer` + `OwnedByYou`. Census of every `TriggerSourceEnteredFromGraveyard` (8 sites): no other.
+- ✅ Filed residuals: Fleetfoot Panther, Doubling Chant (`SearchSameNameToBattlefield { creature }`), Flames of the
+  Blood Hand, Gravedig (`TargetPlayerThen`; a gift arm in `prefers_friendly_target`), Halfdane (its trigger resolved
+  target-less as a 0/0 — now `ApplyToTargets { min 1 }`), Ersatz Gnomes (`SpellBecomesChosenColor { colorless }`),
+  Mask of Riddles, Kemba ("up to one"), Phantom Blade ("other target creature" = `OtherThanTargetSlot(0)`).
+- 💡 Lead: Halfdane's trigger had a slot only inside a `Value` (`PowerOf(TargetFiltered)`), `requires_target` saw it,
+  yet with no legal target the trigger still resolved. 16 other catalog sites declare a target only inside a `Value`
+  (`grep "Value::[A-Za-z]*(Box::new(target_filtered"`) — check the no-legal-target path for them.
+- Not taken (filed): Drafna's Restoration (subset + order), Dodgy Jalopy (scavenge LKI), Expose the Culprit, Lorehold
+  Command (its "target player gains 3 life" is You — needs a slot-1 friendly pick in a two-slot mode).
 
 ## CLAIMED/FIXED 2026-12-09 (Commander run, `modern_decks` fifty-fourth) — attacks into a full damage shield, pods from 31105
 
