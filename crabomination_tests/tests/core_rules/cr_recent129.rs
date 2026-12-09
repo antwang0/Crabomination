@@ -36,7 +36,10 @@ impl Decider for Reverse {
     }
 }
 
-fn pod(n: usize) -> (GameState, Arc<Mutex<Vec<(usize, usize)>>>) {
+/// (who ordered, block size) per arrangement.
+type Log = Arc<Mutex<Vec<(usize, usize)>>>;
+
+fn pod(n: usize) -> (GameState, Log) {
     let mut g = multi_player_game(n);
     g.active_player_idx = 0;
     g.step = TurnStep::PreCombatMain;

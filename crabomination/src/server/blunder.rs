@@ -924,7 +924,10 @@ impl CertainItem {
 }
 
 /// The palette's creatures: a big body (4/4, 5/5) and a mid one (3/3, 3/2).
-fn palette(cards: Cards) -> (fn() -> CardDefinition, fn() -> CardDefinition) {
+/// A pair of card constructors.
+type DefPair = (fn() -> CardDefinition, fn() -> CardDefinition);
+
+fn palette(cards: Cards) -> DefPair {
     match cards {
         Cards::Plain => (|| body("Ogre", 4, 4), || body("Guard", 3, 3)),
         Cards::Sos => (catalog::zealous_lorecaster, catalog::eager_glyphmage),
