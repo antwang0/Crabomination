@@ -33794,7 +33794,7 @@ fn event_amount(event: &GameEvent) -> u32 {
         // CR 706.4 — the greatest result rolled, for "roll a 5 or higher"
         // result-gated triggers (`Predicate::DieResultAtLeast`).
         GameEvent::DiceRolled { high, .. } => *high as u32,
-        GameEvent::DieResult { result, .. } => *result as u32,
+        GameEvent::DieResult { result, .. } | GameEvent::RolledToVisitAttractions { result, .. } => *result as u32,
         // The exploited creature's last-known power (Henry Wu's "power 3 or greater").
         GameEvent::Exploited { power, .. } => (*power).max(0) as u32,
         GameEvent::AbilityActivated { paid, .. } => *paid,

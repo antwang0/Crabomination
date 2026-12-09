@@ -131,6 +131,7 @@ pub fn become_anonymous() -> CardDefinition {
         effect: Effect::CloakPileWithTop {
             what: target_filtered(R::Creature.and(R::NotToken).and(R::OwnedByYou)),
             count: Value::Const(2),
+            tapped: true,
         },
         ..Default::default()
     }

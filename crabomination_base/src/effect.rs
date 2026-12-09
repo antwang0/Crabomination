@@ -3683,6 +3683,9 @@ pub enum KeywordAct {
     /// spell or ability (`GameEvent::FacedDilemma`), only while a listener is
     /// out. Star Trek: Elim Garak, Obsidian Order Operative.
     FacedDilemma,
+    /// CR 701.52a — the actor rolled to visit their Attractions; the result is
+    /// the amount ("if you roll a 6" — "Lifetime" Pass Holder).
+    RolledToVisit,
 }
 
 /// The four bending actions [`KeywordAct::Bent`] tells apart.
@@ -10309,10 +10312,16 @@ pub enum Effect {
         under_you: bool,
     },
 
-    /// CR 701.58 — Become Anonymous: exile `what` and the top `count` face down,
-    /// shuffle, cloak them tapped. Only what reached exile joins (a commander
-    /// sent home doesn't).
-    CloakPileWithTop { what: Selector, count: Value },
+    /// CR 701.58 — exile `what` and the top `count` of your library face down,
+    /// shuffle, you cloak them (`tapped`: Become Anonymous; Expose the Culprit
+    /// cloaks just the pile). Only what reached exile joins (a commander sent
+    /// home doesn't).
+    CloakPileWithTop {
+        what: Selector,
+        count: Value,
+        #[serde(default)]
+        tapped: bool,
+    },
 
     /// Manifold Insights: reveal the top `count`; from the next opponent in turn
     /// order, each opponent picks a different `pick_filter` card for your hand;

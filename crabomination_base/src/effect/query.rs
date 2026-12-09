@@ -1551,7 +1551,7 @@ impl Effect {
             Effect::ManifestDread { who } => player_has_target(who),
             Effect::ManifestDreadRepeatThenCounters { .. } => false,
             Effect::Cloak { .. } => false,
-            Effect::CloakPileWithTop { what, count } => sel_has_target(what) || value_has_target(count),
+            Effect::CloakPileWithTop { what, count, .. } => sel_has_target(what) || value_has_target(count),
             Effect::CatchUpBasicLands { .. } => false,
             Effect::ExileUntilDuplicateName { .. } => false,
             Effect::ExileFromHandTaxed { from, .. } => sel_has_target(from),

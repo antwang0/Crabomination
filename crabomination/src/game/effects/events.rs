@@ -107,6 +107,7 @@ pub(crate) fn event_kind_bits(event: &GameEvent) -> u128 {
         | E::PrizeClaimed { .. }
         | E::DidAtRandom { .. }
         | E::FacedDilemma { .. }
+        | E::RolledToVisitAttractions { .. }
         | E::CardsPutIntoLibrary { .. }
         | E::TappedForTeamwork { .. } => {
             bits!(K::Performed(crate::effect::KeywordAct::Exploited))
@@ -332,6 +333,7 @@ fn keyword_act_matches(act: crate::effect::KeywordAct, event: &GameEvent) -> boo
         (A::ClaimedPrize, GameEvent::PrizeClaimed { .. }) => true,
         (A::DidAtRandom, GameEvent::DidAtRandom { .. }) => true,
         (A::FacedDilemma, GameEvent::FacedDilemma { .. }) => true,
+        (A::RolledToVisit, GameEvent::RolledToVisitAttractions { .. }) => true,
         (A::CardsPutIntoLibrary, GameEvent::CardsPutIntoLibrary { .. }) => true,
         (A::TappedForTeamwork, GameEvent::TappedForTeamwork { .. }) => true,
         (A::ScryBottomed, GameEvent::ScryPerformed { bottomed, .. }) => *bottomed > 0,
@@ -1646,6 +1648,7 @@ fn event_player(event: &GameEvent) -> Option<usize> {
         | GameEvent::CoinFlipLost { player }
         | GameEvent::DiceRolled { player, .. }
         | GameEvent::DieResult { player, .. }
+        | GameEvent::RolledToVisitAttractions { player, .. }
         | GameEvent::RolledNaturalMax { player }
         | GameEvent::RingTempted { player, .. }
         | GameEvent::ExcessNoncombatDamage { controller: player, .. }
@@ -1824,6 +1827,7 @@ pub(crate) fn event_subject(event: &GameEvent, kind: &EventKind) -> Option<Entit
         | GameEvent::CoinFlipLost { player }
         | GameEvent::DiceRolled { player, .. }
         | GameEvent::DieResult { player, .. }
+        | GameEvent::RolledToVisitAttractions { player, .. }
         | GameEvent::RolledNaturalMax { player }
         | GameEvent::CommittedCrime { player }
         | GameEvent::PlayerSearchedLibrary { player }
@@ -2383,6 +2387,7 @@ mod tests {
             K::Performed(crate::effect::KeywordAct::ClaimedPrize),
             K::Performed(crate::effect::KeywordAct::DidAtRandom),
             K::Performed(crate::effect::KeywordAct::FacedDilemma),
+            K::Performed(crate::effect::KeywordAct::RolledToVisit),
             K::Performed(crate::effect::KeywordAct::CardsPutIntoLibrary),
             K::Performed(crate::effect::KeywordAct::TappedForTeamwork),
             K::Performed(crate::effect::KeywordAct::ScryBottomed),
