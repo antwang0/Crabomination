@@ -3038,6 +3038,10 @@ pub enum Keyword {
     /// (Chained Throatseeker): checked per defender, so at N > 2 it may attack
     /// only a poisoned opponent (or that opponent's planeswalkers/battles).
     CantAttackUnlessDefenderPoisoned,
+    /// "Can't be the target of nongreen spells or abilities from nongreen
+    /// sources" (Gaea's Revenge): `HexproofExceptColors` that binds every
+    /// player, its controller included.
+    ShroudExceptColors(Vec<Color>),
 }
 
 impl Keyword {
@@ -3073,6 +3077,7 @@ impl Keyword {
                 | K::HexproofFromMulticolored
                 | K::HexproofFromItsColors
                 | K::HexproofExceptColors(_)
+                | K::ShroudExceptColors(_)
                 | K::HexproofFromAbilities
                 | K::HexproofFromInstants => 3,
                 _ => 0,

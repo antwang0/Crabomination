@@ -64,6 +64,7 @@ fn keyword_name(kw: &Keyword) -> Option<String> {
         Keyword::HexproofFromItsColors => "Hexproof from each of its colors",
         Keyword::HexproofFromMonocolored | Keyword::HexproofFromMulticolored => "Hexproof from",
         Keyword::HexproofExceptColors(_) => "Hexproof except",
+        Keyword::ShroudExceptColors(_) => "Shroud except",
         Keyword::HexproofFromAbilities => "Hexproof from abilities",
         Keyword::HexproofFromInstants => "Hexproof from instants",
         Keyword::HexproofFromPlaneswalkers => "Hexproof from planeswalkers",

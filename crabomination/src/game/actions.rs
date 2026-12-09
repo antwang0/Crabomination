@@ -10516,6 +10516,12 @@ impl GameState {
             {
                 return true;
             }
+            // Gaea's Revenge: the same, for every player's spells.
+            if let Keyword::ShroudExceptColors(colors) = kw
+                && !colors.iter().any(|c| spell_colors.contains(c))
+            {
+                return true;
+            }
         }
         false
     }
@@ -17432,6 +17438,7 @@ impl GameState {
                     | Keyword::HexproofFromMulticolored
                     | Keyword::HexproofFromItsColors
                     | Keyword::HexproofExceptColors(_)
+                    | Keyword::ShroudExceptColors(_)
                     | Keyword::HexproofFromArtifactsCreaturesEnchantments
                     | Keyword::HexproofFromPlaneswalkers
                     | Keyword::Protection(_)
@@ -17542,6 +17549,7 @@ impl GameState {
                     | Keyword::ProtectionFromColorsOutsideCommanderIdentity
                     | Keyword::ProtectionFromEverything
                     | Keyword::HexproofExceptColors(_)
+                    | Keyword::ShroudExceptColors(_)
                     | Keyword::HexproofFromArtifactsCreaturesEnchantments
                     | Keyword::HexproofFromPlaneswalkers
             )
@@ -17627,6 +17635,7 @@ impl GameState {
             Keyword::HexproofExceptColors(colors) => {
                 src_is_opponent && !colors.iter().any(|c| src.colors.contains(c))
             }
+            Keyword::ShroudExceptColors(colors) => !colors.iter().any(|c| src.colors.contains(c)),
             _ => false,
         })
     }
