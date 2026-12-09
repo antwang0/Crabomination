@@ -109,6 +109,7 @@ macro_rules! clear_opt_scratch {
 #[doc(hidden)]
 pub mod actions;
 mod behold;
+mod dynamic_pt;
 #[doc(hidden)]
 pub mod affordances;
 /// CR 614.12 — the one funnel every battlefield entry applies the
@@ -17107,703 +17108,8 @@ impl GameState {
         };
         for card in if any_dynamic_pt { &self.battlefield[..] } else { &[] } {
             let Some(formula) = card.definition.dynamic_pt.clone() else { continue };
-            // Angry Mob — the board-reading formula applies only on its
-            // controller's turn; every other turn it's the printed base.
-            let mut off_turn_base = None;
-            let formula = match formula {
-                crate::card::DynamicPt::OnlyDuringYourTurn { inner, base_p, base_t } => {
-                    if self.active_player_idx == card.controller {
-                        *inner
-                    } else {
-                        off_turn_base = Some((base_p, base_t));
-                        *inner
-                    }
-                }
-                other => other,
-            };
-            let (power, toughness) = match formula {
-                crate::card::DynamicPt::DistinctTypesInAllGraveyards => {
-                    (goyf_n, goyf_n + 1)
-                }
-                crate::card::DynamicPt::DevotionTo { color, base_t } => {
-                    let mut ctx = crate::game::effects::EffectContext::for_spell(
-                        card.controller, None, 0, 0,
-                    );
-                    ctx.source = Some(card.id);
-                    let n = self.evaluate_value(
-                        &crate::effect::Value::DevotionTo(vec![color]),
-                        &ctx,
-                    );
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::DevotionToToughness { color, base_p } => {
-                    let mut ctx = crate::game::effects::EffectContext::for_spell(
-                        card.controller, None, 0, 0,
-                    );
-                    ctx.source = Some(card.id);
-                    let n = self.evaluate_value(
-                        &crate::effect::Value::DevotionTo(vec![color]),
-                        &ctx,
-                    );
-                    (base_p, n)
-                }
-                crate::card::DynamicPt::ControllerGraveyardSize => {
-                    let n = self.players[card.controller].graveyard_card_count() as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::DomainCount => {
-                    let mut ctx = crate::game::effects::EffectContext::for_spell(
-                        card.controller, None, 0, 0,
-                    );
-                    ctx.source = Some(card.id);
-                    let n = self.evaluate_value(
-                        &crate::effect::Value::DomainCount(crate::effect::PlayerRef::You),
-                        &ctx,
-                    );
-                    (n, n)
-                }
-                crate::card::DynamicPt::BasePlusUnspentColorMana { base_p, base_t, color } => {
-                    let n = self.players[card.controller].mana_pool.amount(color) as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::BasePlusUnspentMana { base_p, base_t } => {
-                    let n = self.players[card.controller].mana_pool.total() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::BasePlusCreaturesInControllerGraveyard { base } => {
-                    let n = self.players[card.controller].graveyard.iter()
-                        .filter(|c| self.computed_is_creature(c)).count() as i32;
-                    (base + n, base + n)
-                }
-                crate::card::DynamicPt::PermanentCardsInControllerGraveyard { base_p, base_t } => {
-                    let n = self.players[card.controller].graveyard.iter()
-                        .filter(|c| c.definition.is_permanent()).count() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::CardsYouOwnInExile { base_t } => {
-                    let n = self.exile.iter()
-                        .filter(|c| c.owner == card.controller).count() as i32;
-                    (n, n + base_t)
-                }
-                crate::card::DynamicPt::CreaturesYouControlWithTypes { types } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller
-                            && self.computed_is_creature(c)
-                            && c.definition.subtypes.creature_types.iter().any(|t| types.contains(t))
-                    }).count() as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::CreaturesYouControl { base_t } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && self.computed_is_creature(c)
-                    }).count() as i32;
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::TotalManaValueOfOtherControlledCreatures => {
-                    let n: i32 = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| {
-                            c.id != card.id
-                                && c.controller == card.controller
-                                && self.computed_is_creature(c)
-                        })
-                        .map(|c| c.definition.cost.cmc() as i32)
-                        .sum();
-                    (n, n)
-                }
-                crate::card::DynamicPt::AllCreaturesOnBattlefield => {
-                    let n = self.battlefield.iter()
-                        .filter(|c| self.computed_is_creature(c)).count() as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::AllPlayersHandTotal => {
-                    let n: i32 = self.players.iter().map(|p| p.hand.len() as i32).sum();
-                    (n, n)
-                }
-                crate::card::DynamicPt::BasePlusOtherFlyersOnBattlefield { base } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.id != card.id
-                            && self.computed_is_creature(c)
-                            && self.computed_has_flying(c)
-                    }).count() as i32;
-                    (base + n, base + n)
-                }
-                crate::card::DynamicPt::BasePlusOtherFlyersControlled { base } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.id != card.id
-                            && c.controller == card.controller
-                            && self.computed_is_creature(c)
-                            && self.computed_has_flying(c)
-                    }).count() as i32;
-                    (base + n, base + n)
-                }
-                crate::card::DynamicPt::BasePlusOpponentGraveyards { base, creatures_only } => {
-                    let n: i32 = self
-                        .opponents_of(card.controller)
-                        .iter()
-                        .map(|&o| {
-                            self.players[o]
-                                .graveyard
-                                .iter()
-                                .filter(|c| !creatures_only || self.computed_is_creature(c))
-                                .count() as i32
-                        })
-                        .sum();
-                    (base + n, base + n)
-                }
-                crate::card::DynamicPt::BasePlusLandsInAllGraveyards { base_p, base_t } => {
-                    (base_p + lands_in_gys, base_t + lands_in_gys)
-                }
-                crate::card::DynamicPt::CreatureCardsInAllGraveyards { base_p, base_t } => {
-                    (base_p + creatures_in_gys, base_t + creatures_in_gys)
-                }
-                crate::card::DynamicPt::CreatureCardsInAllGraveyardsPower { base_t } => {
-                    (creatures_in_gys, base_t)
-                }
-                crate::card::DynamicPt::CardTypeInAllGraveyards(ty) => {
-                    let n = self
-                        .players
-                        .iter()
-                        .flat_map(|p| p.graveyard.iter())
-                        .filter(|c| c.definition.card_types.contains(&ty))
-                        .count() as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::BasePlusLandsInControllerGraveyard { base_p, base_t } => {
-                    let n = self.players[card.controller].graveyard.iter()
-                        .filter(|c| c.definition.is_land()).count() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::BaseMinusControllerLife { base_p, base_t } => {
-                    let life = self.players[card.controller].life;
-                    (base_p - life, base_t - life)
-                }
-                crate::card::DynamicPt::ColorlessCreaturesControlled { base_t } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller
-                            && self.computed_is_creature(c)
-                            && is_colorless_by_cost(&c.definition)
-                    }).count() as i32;
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::CreaturesControlled { base } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && self.computed_is_creature(c)
-                    }).count() as i32;
-                    (base + n, base + n)
-                }
-                crate::card::DynamicPt::PermanentsOfChosenColorOpponentsControl => {
-                    let n = match card.chosen_color {
-                        Some(color) => self
-                            .battlefield
-                            .iter()
-                            .filter(|c| {
-                                c.controller != card.controller
-                                    && c.definition.printed_colors().contains(&color)
-                            })
-                            .count() as i32,
-                        None => 0,
-                    };
-                    (n, n)
-                }
-                crate::card::DynamicPt::GreatestNoncreatureManaValueYoursAndGraveyard { toughness } => {
-                    let seat = card.controller;
-                    let on_board = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == seat && !self.computed_is_creature(c))
-                        .map(|c| c.definition.cost.cmc() as i32);
-                    let in_yard = self.players[seat]
-                        .graveyard
-                        .iter()
-                        .filter(|c| !self.computed_is_creature(c))
-                        .map(|c| c.definition.cost.cmc() as i32);
-                    (on_board.chain(in_yard).max().unwrap_or(0), toughness)
-                }
-                crate::card::DynamicPt::CreaturesControlledPower { base_p, base_t } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && self.computed_is_creature(c)
-                    }).count() as i32;
-                    (base_p + n, base_t)
-                }
-                crate::card::DynamicPt::PlusCountersOnLandsControlledPower { base_p, base_t } => {
-                    let n: i32 = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && c.definition.is_land()
-                    }).map(|c| c.counter_count(crate::card::CounterType::PlusOnePlusOne) as i32).sum();
-                    (base_p + n, base_t)
-                }
-                crate::card::DynamicPt::ControllerExperience { base_p, base_t } => {
-                    let n = self.players[card.controller].experience as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::CreaturesOfTypeControlledAndInGraveyard { creature_type } => {
-                    let is_type = |c: &crate::card::CardInstance| {
-                        c.definition.subtypes.creature_types.contains(&creature_type)
-                            || c.has_keyword(&crate::card::Keyword::Changeling)
-                    };
-                    let n = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == card.controller && self.computed_is_creature(c) && is_type(c))
-                        .count()
-                        + self.players[card.controller].graveyard.iter().filter(|c| is_type(c)).count();
-                    (n as i32, n as i32)
-                }
-                crate::card::DynamicPt::CreaturesOfTypeControlled { creature_type } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller
-                            && self.computed_is_creature(c)
-                            && (c.definition.subtypes.creature_types.contains(&creature_type)
-                                || c.has_keyword(&crate::card::Keyword::Changeling))
-                    }).count() as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::CreaturesOfTypeOnBattlefield {
-                    creature_type,
-                    also_graveyards,
-                } => {
-                    let is_type = |c: &crate::card::CardInstance| {
-                        c.definition.subtypes.creature_types.contains(&creature_type)
-                            || c.has_keyword(&crate::card::Keyword::Changeling)
-                    };
-                    let mut n = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| self.computed_is_creature(c) && is_type(c))
-                        .count() as i32;
-                    if also_graveyards {
-                        n += self
-                            .players
-                            .iter()
-                            .flat_map(|p| p.graveyard.iter())
-                            .filter(|c| self.computed_is_creature(c) && is_type(c))
-                            .count() as i32;
-                    }
-                    (n, n)
-                }
-                crate::card::DynamicPt::CreaturesOfSourceChosenType => {
-                    let n = card.chosen_creature_type.map_or(0, |ct| {
-                        self.battlefield.iter().filter(|c| {
-                            self.computed_is_creature(c)
-                                && (c.definition.subtypes.creature_types.contains(&ct)
-                                    || c.has_keyword(&crate::card::Keyword::Changeling))
-                        }).count() as i32
-                    });
-                    (n, n)
-                }
-                crate::card::DynamicPt::PermanentsControlledMatching { base_p, base_t, ref filter } => {
-                    let gates = crate::game::effects::PrintedGates::default();
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller
-                            && self.requirement_on_permanent(
-                                filter, c, card.controller, None, &gates,
-                            )
-                    }).count() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::PermanentsControlledMatchingToughness {
-                    base_p,
-                    base_t,
-                    ref filter,
-                } => {
-                    let gates = crate::game::effects::PrintedGates::default();
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller
-                            && self.requirement_on_permanent(
-                                filter, c, card.controller, None, &gates,
-                            )
-                    }).count() as i32;
-                    (base_p, base_t + n)
-                }
-                crate::card::DynamicPt::PermanentsControlledMatchingPower { base_p, base_t, ref filter } => {
-                    let gates = crate::game::effects::PrintedGates::default();
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller
-                            && self.requirement_on_permanent(
-                                filter, c, card.controller, None, &gates,
-                            )
-                    }).count() as i32;
-                    (base_p + n, base_t)
-                }
-                crate::card::DynamicPt::PermanentsOnBattlefieldMatchingToughness {
-                    base_p,
-                    base_t,
-                    ref filter,
-                } => {
-                    let gates = crate::game::effects::PrintedGates::default();
-                    let n = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| {
-                            self.requirement_on_permanent(
-                                filter, c, card.controller, None, &gates,
-                            )
-                        })
-                        .count() as i32;
-                    (base_p, base_t + n)
-                }
-                crate::card::DynamicPt::PermanentsOnBattlefieldMatching {
-                    base_p,
-                    base_t,
-                    ref filter,
-                } => {
-                    let gates = crate::game::effects::PrintedGates::default();
-                    let n = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| {
-                            self.requirement_on_permanent(
-                                filter, c, card.controller, Some(card.id), &gates,
-                            )
-                        })
-                        .count() as i32;
-                    (base_p + n, base_t)
-                }
-                crate::card::DynamicPt::LandsOfTypeOnBattlefield { land_type } => {
-                    let n = (0..self.players.len()).map(|p| self.lands_of_computed_type(p, land_type)).sum();
-                    (n, n)
-                }
-                crate::card::DynamicPt::ControllerLife => {
-                    let n = self.players[card.controller].life;
-                    (n, n)
-                }
-                crate::card::DynamicPt::ChosenNumberAsEntered => {
-                    let n = card.chosen_number.unwrap_or(0) as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::EnteredTotals => (
-                    card.chosen_number.unwrap_or(0) as i32,
-                    card.remembered_amount.unwrap_or(0),
-                ),
-                crate::card::DynamicPt::ChosenPlayerTally { base_p, base_t, what, power_only } => {
-                    let n =
-                        card.chosen_player.map(|seat| self.player_tally(seat, what) as i32).unwrap_or(0);
-                    if power_only { (base_p + n, base_t) } else { (base_p + n, base_t + n) }
-                }
-                crate::card::DynamicPt::ChosenPlayerGraveyardMatching {
-                    base_p,
-                    base_t,
-                    filter,
-                    scales_toughness,
-                } => {
-                    let n = card
-                        .chosen_player
-                        .map(|seat| {
-                            self.players[seat]
-                                .graveyard
-                                .iter()
-                                .filter(|c| self.evaluate_requirement_on_card(&filter, c, seat))
-                                .count() as i32
-                        })
-                        .unwrap_or(0);
-                    (base_p + n, if scales_toughness { base_t + n } else { base_t })
-                }
-                crate::card::DynamicPt::TappedLandsChosenPlayerControls { base_t } => {
-                    let n = card
-                        .chosen_player
-                        .map(|seat| {
-                            self.battlefield
-                                .iter()
-                                .filter(|c| {
-                                    c.controller == seat && c.tapped && c.definition.is_land()
-                                })
-                                .count() as i32
-                        })
-                        .unwrap_or(0);
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::BasePlusOpponentsMatching { base_p, base_t, filter } => {
-                    let gates = crate::game::effects::PrintedGates::default();
-                    let n = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| {
-                            !self.same_team(c.controller, card.controller)
-                                && self.requirement_on_permanent(
-                                    &filter, c, c.controller, None, &gates,
-                                )
-                        })
-                        .count() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::BasePlusOpponentsUntappedPermanents { base_p, base_t } => {
-                    let n = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| !self.same_team(c.controller, card.controller) && !c.tapped)
-                        .count() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::LandsControlled { base } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && c.definition.is_land()
-                    }).count() as i32;
-                    (base + n, base + n)
-                }
-                crate::card::DynamicPt::DistinctLandNamesControlled => {
-                    let n = self.distinct_land_names(card.controller);
-                    (n, n)
-                }
-                crate::card::DynamicPt::DistinctLandNamesPower { base_t } => {
-                    (self.distinct_land_names(card.controller), base_t)
-                }
-                crate::card::DynamicPt::LandsControlledPower { base_p, base_t } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && c.definition.is_land()
-                    }).count() as i32;
-                    (base_p + n, base_t)
-                }
-                crate::card::DynamicPt::LandsControlledPlusLandsInControllerGraveyard { base } => {
-                    let bf = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && c.definition.is_land()
-                    }).count() as i32;
-                    let gy = self.players[card.controller].graveyard.iter()
-                        .filter(|c| c.definition.is_land()).count() as i32;
-                    (base + bf + gy, base + bf + gy)
-                }
-                crate::card::DynamicPt::CardTypesInOpponentsGraveyards { base_p, base_t } => {
-                    let mut seen: crate::fxhash::HashSet<crate::card::CardType> =
-                        crate::fxhash::HashSet::default();
-                    for (i, player) in self.players.iter().enumerate() {
-                        if i == card.controller { continue; }
-                        for c in &player.graveyard {
-                            for ct in &c.definition.card_types { seen.insert(ct.clone()); }
-                        }
-                    }
-                    (base_p + seen.len() as i32, base_t)
-                }
-                crate::card::DynamicPt::CardTypesInControllerGraveyard { base_p, base_t } => {
-                    let mut seen: crate::fxhash::HashSet<crate::card::CardType> =
-                        crate::fxhash::HashSet::default();
-                    for c in &self.players[card.controller].graveyard {
-                        for ct in &c.definition.card_types { seen.insert(ct.clone()); }
-                    }
-                    let n = seen.len() as i32;
-                    (base_p + n, base_t + n)
-                }
-                // CR 613.2 — count the *computed* land types, so a granted
-                // type (Urborg, Eluge's flood counters) counts.
-                crate::card::DynamicPt::BasePlusLandsOfTypeControlled { land_type, base_p, base_t } => {
-                    let n = self.lands_of_computed_type(card.controller, land_type);
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::PowerPlusLandsOfTypeControlled { land_type, base_p, base_t } => {
-                    let n = self.lands_of_computed_type(card.controller, land_type);
-                    (base_p + n, base_t)
-                }
-                crate::card::DynamicPt::BasePlusGreatestOtherArtifactMv { base_p, base_t } => {
-                    let greatest = self.battlefield.iter().filter(|c| {
-                        c.id != card.id
-                            && c.controller == card.controller
-                            && self.computed_has_card_type(c, crate::card::CardType::Artifact)
-                    }).map(|c| c.definition.cost.cmc() as i32).max().unwrap_or(0);
-                    (base_p + greatest, base_t)
-                }
-                crate::card::DynamicPt::BasePlusCountersOnSelf { counter_type, base_p, base_t, per_p, per_t } => {
-                    let n = card.counter_count(counter_type) as i32;
-                    (base_p + n * per_p, base_t + n * per_t)
-                }
-                crate::card::DynamicPt::ControllerHandSize => {
-                    let n = self.players[card.controller].hand.len() as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::ControllerHandSizePower { base_t } => {
-                    (self.players[card.controller].hand.len() as i32, base_t)
-                }
-                crate::card::DynamicPt::ControllerHandSizeTimes { factor } => {
-                    let n = self.players[card.controller].hand.len() as i32 * factor;
-                    (n, n)
-                }
-                crate::card::DynamicPt::BaseMinusPerCardInHand { base_p, base_t, per } => {
-                    let n = self.players[card.controller].hand.len() as i32 * per;
-                    (base_p - n, base_t - n)
-                }
-                crate::card::DynamicPt::MaxOpponentHandSize => {
-                    let n = self
-                        .players
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| *i != card.controller)
-                        .map(|(_, p)| p.hand.len())
-                        .max()
-                        .unwrap_or(0) as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::BaseMinusOpponentsHandTotal { base_p, base_t } => {
-                    let n = self
-                        .players
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| *i != card.controller && !self.same_team(*i, card.controller))
-                        .map(|(_, p)| p.hand.len() as i32)
-                        .sum::<i32>();
-                    (base_p - n, base_t - n)
-                }
-                crate::card::DynamicPt::ArtifactsControlled { base } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && self.computed_has_card_type(c, crate::card::CardType::Artifact)
-                    }).count() as i32;
-                    (base + n, base + n)
-                }
-                crate::card::DynamicPt::ArtifactsControlledPower { base_p, base_t } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && self.computed_has_card_type(c, crate::card::CardType::Artifact)
-                    }).count() as i32;
-                    (base_p + n, base_t)
-                }
-                crate::card::DynamicPt::EnchantmentsInPlay { base_p, base_t } => {
-                    let n = self.battlefield.iter()
-                        .filter(|c| self.computed_has_card_type(c, crate::card::CardType::Enchantment))
-                        .count() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::NonlandPermanentsControlled { base } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller && !c.definition.is_land()
-                    }).count() as i32;
-                    (base + n, base + n)
-                }
-                // CR 613.1d / 604.3 — a CDA sees layer 4: an Urborg-made Swamp
-                // or Yavimaya-made Forest counts (`lands_of_computed_type`).
-                crate::card::DynamicPt::LandsOfTypeInPlayPower { land_type, base_t } => {
-                    let n = (0..self.players.len()).map(|p| self.lands_of_computed_type(p, land_type)).sum();
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::ForestsInPlay { base_p } => {
-                    let n = (0..self.players.len())
-                        .map(|p| self.lands_of_computed_type(p, crate::card::LandType::Forest))
-                        .sum();
-                    (base_p, n)
-                }
-                crate::card::DynamicPt::InstantsSorceriesInGraveyardAndExile { base_t } => {
-                    let gy = &self.players[card.controller].graveyard;
-                    let is_is = |c: &CardInstance| c.definition.is_instant() || c.definition.is_sorcery();
-                    let n = gy.iter().filter(|c| is_is(c)).count() as i32
-                        + self.exile.iter()
-                            .filter(|c| c.owner == card.controller && is_is(c))
-                            .count() as i32;
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::InstantsSorceriesInControllerGraveyard { base_t } => {
-                    let n = self.players[card.controller].graveyard.iter()
-                        .filter(|c| c.definition.is_instant() || c.definition.is_sorcery())
-                        .count() as i32;
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::CardsDrawnThisTurnPower { base_t } => {
-                    (self.players[card.controller].cards_drawn_this_turn as i32, base_t)
-                }
-                crate::card::DynamicPt::ExiledWithSourceTotalPower => {
-                    let pw: i32 = self
-                        .exile
-                        .iter()
-                        .filter(|c| c.exiled_with == Some(card.id))
-                        .fold(0i32, |acc, c| acc.saturating_add(c.definition.power));
-                    (pw, pw)
-                }
-                crate::card::DynamicPt::ExiledWithSourceColorCount => {
-                    let n = self.colors_exiled_with(card.id).len() as i32;
-                    (n, n)
-                }
-                crate::card::DynamicPt::ExiledWithSourceTotals => {
-                    // Sutured Ghoul — the pile exiled as it entered.
-                    let (mut pw, mut tf) = (0, 0);
-                    for c in self.exile.iter().filter(|c| c.exiled_with == Some(card.id)) {
-                        pw += c.definition.power;
-                        tf += c.definition.toughness;
-                    }
-                    (pw, tf)
-                }
-                crate::card::DynamicPt::InstantSorceryCardsInControllerGraveyard { mult } => {
-                    let n = self.players[card.controller].graveyard.iter()
-                        .filter(|c| c.definition.is_instant() || c.definition.is_sorcery())
-                        .count() as i32;
-                    (mult * n, mult * n)
-                }
-                crate::card::DynamicPt::NoncreatureNonlandCardsInControllerGraveyard { base_t } => {
-                    let n = self.players[card.controller].graveyard.iter()
-                        .filter(|c| !self.computed_is_creature(c) && !c.definition.is_land())
-                        .count() as i32;
-                    (n, base_t)
-                }
-                crate::card::DynamicPt::BasePlusNoncreatureNonlandInControllerGraveyard { base_p, base_t } => {
-                    let n = self.players[card.controller].graveyard.iter()
-                        .filter(|c| !self.computed_is_creature(c) && !c.definition.is_land())
-                        .count() as i32;
-                    (base_p + n, base_t + n)
-                }
-                crate::card::DynamicPt::ColorsAmongAlliesControlledPower { base_p, base_t } => {
-                    let mut colors: crate::fxhash::HashSet<crate::mana::Color> =
-                        crate::fxhash::HashSet::default();
-                    for c in self.battlefield.iter().filter(|c| {
-                        c.controller == card.controller
-                            && self.computed_is_creature(c)
-                            && (c.definition.subtypes.creature_types.contains(&crate::card::CreatureType::Ally)
-                                || c.has_keyword(&crate::card::Keyword::Changeling))
-                    }) {
-                        for col in c.definition.printed_colors() { colors.insert(col); }
-                    }
-                    (base_p + colors.len() as i32, base_t)
-                }
-                crate::card::DynamicPt::ExiledWithSourceManaValue => {
-                    let mv = self
-                        .exile
-                        .iter()
-                        .find(|c| c.exiled_with == Some(card.id))
-                        .map_or(0, |c| c.definition.cost.cmc() as i32);
-                    (mv, mv)
-                }
-                crate::card::DynamicPt::ExiledWithSourcePt { base_p, base_t } => self
-                    .exile
-                    .iter()
-                    .find(|c| c.exiled_with == Some(card.id) && self.computed_is_creature(c))
-                    .map(|c| (c.definition.base_power(), c.definition.base_toughness()))
-                    .unwrap_or((base_p, base_t)),
-                crate::card::DynamicPt::BasePlusPerAttachedAura { base_p, base_t, per } => {
-                    let n = self.battlefield.iter().filter(|c| {
-                        c.attached_to == Some(card.id) && c.definition.is_aura()
-                    }).count() as i32;
-                    (base_p + n * per, base_t + n * per)
-                }
-                crate::card::DynamicPt::BasePlusPerAttachedEquipment { base_p, base_t, per } => {
-                    let n = self.attached_equipment_count(card.id) as i32;
-                    (base_p + n * per, base_t + n * per)
-                }
-                crate::card::DynamicPt::BasePlusPerAttached { base_p, base_t, per_p, per_t, auras, equipment } => {
-                    let mut n = 0i32;
-                    if equipment {
-                        n += self.attached_equipment_count(card.id) as i32;
-                    }
-                    if auras {
-                        n += self.battlefield.iter().filter(|c| c.attached_to == Some(card.id) && c.definition.is_aura()).count()
-                            as i32;
-                    }
-                    (base_p + n * per_p, base_t + n * per_t)
-                }
-                crate::card::DynamicPt::BaseMinusHighestLife { base_p, base_t } => {
-                    let hi = self.players.iter()
-                        .filter(|p| !p.eliminated)
-                        .map(|p| p.life)
-                        .max()
-                        .unwrap_or(0);
-                    (base_p - hi, base_t - hi)
-                }
-                crate::card::DynamicPt::HalfHighestOpponentLife => {
-                    let hi = self.players.iter().enumerate()
-                        .filter(|(i, p)| !p.eliminated && !self.same_team(*i, card.controller))
-                        .map(|(_, p)| p.life)
-                        .max()
-                        .unwrap_or(0);
-                    let half = if hi > 0 { (hi + 1) / 2 } else { hi / 2 };
-                    (half, half)
-                }
-                // Unwrapped above; a doubly-wrapped formula is meaningless.
-                crate::card::DynamicPt::OnlyDuringYourTurn { base_p, base_t, .. } => {
-                    (base_p, base_t)
-                }
-            };
-            let (power, toughness) = off_turn_base.unwrap_or((power, toughness));
+            let (power, toughness) =
+                self.dynamic_pt_value(card, formula, (goyf_n, lands_in_gys, creatures_in_gys));
             all_effects.push(ContinuousEffect {
                 timestamp: card.object_timestamp(),
                 source: card.id,
@@ -31069,7 +30375,9 @@ impl GameState {
     ) -> Result<Vec<GameEvent>, GameError> {
         match state {
             PendingEffectState::Seated { inner, .. } => self.apply_pending_effect_answer_inner(*inner, answer),
-            PendingEffectState::ScryPeeked { count, player } => {
+            PendingEffectState::ScryPeeked { count, player }
+            | PendingEffectState::ArrangePeeked { count, player } => {
+                let scry = matches!(state, PendingEffectState::ScryPeeked { .. });
                 let DecisionAnswer::ScryOrder { kept_top, bottom } = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
@@ -31100,14 +30408,15 @@ impl GameState {
                 for c in top_cards.into_iter().rev() {
                     lib.insert(0, c);
                 }
-                Ok(vec![
-                    GameEvent::ScryPerformed { player, looked_at: count, bottomed },
-                    // CR 701.22 — fires "whenever you scry or surveil" payoffs
-                    // (Matoya). Emitted here so both the synchronous and the
-                    // suspended (human) resolution paths report it; RearrangeTop
-                    // (Index/Spire Owl) is deliberately excluded.
-                    GameEvent::ScriedOrSurveiled { player, surveil: false, looked_at: count as u32 },
-                ])
+                let mut out = vec![GameEvent::ScryPerformed { player, looked_at: count, bottomed }];
+                // CR 701.22 — fires "whenever you scry or surveil" payoffs
+                // (Matoya). Emitted here so both the synchronous and the
+                // suspended (human) resolution paths report it; RearrangeTop
+                // (Index/Spire Owl) and Ransack's look are deliberately excluded.
+                if scry {
+                    out.push(GameEvent::ScriedOrSurveiled { player, surveil: false, looked_at: count as u32 });
+                }
+                Ok(out)
             }
             PendingEffectState::RearrangePeeked { count, player } => {
                 // Index / Spire Owl — every peeked card returns to the top in
@@ -33872,7 +33181,10 @@ impl GameState {
         if self.layer_reads_are_printed() {
             return card.power();
         }
-        self.computed_permanent(card.id).map(|cp| cp.power).unwrap_or_else(|| card.power())
+        self.computed_permanent(card.id)
+            .map(|cp| cp.power)
+            .or_else(|| self.zoned_cda_pt(card, true))
+            .unwrap_or_else(|| card.power())
     }
 
     /// Toughness twin of [`Self::effective_power`].
@@ -33880,7 +33192,28 @@ impl GameState {
         if self.layer_reads_are_printed() {
             return card.toughness();
         }
-        self.computed_permanent(card.id).map(|cp| cp.toughness).unwrap_or_else(|| card.toughness())
+        self.computed_permanent(card.id)
+            .map(|cp| cp.toughness)
+            .or_else(|| self.zoned_cda_pt(card, false))
+            .unwrap_or_else(|| card.toughness())
+    }
+
+    /// CR 604.3 — a CDA P/T holds in every zone: `card` read where it sits (a
+    /// graveyard / hand / exile instance, not an LKI snapshot, whose P/T is
+    /// baked) answers its `SelfBasePtFromValue` value. `None` otherwise.
+    pub(crate) fn zoned_cda_pt(&self, card: &CardInstance, power: bool) -> Option<i32> {
+        if card.definition.dynamic_pt.is_none()
+            && !card.definition.static_abilities.iter().any(|sa| {
+                matches!(sa.effect, crate::effect::StaticEffect::SelfBasePtFromValue { .. })
+            })
+        {
+            return None;
+        }
+        let here = self.find_card_anywhere(card.id)?;
+        if !std::ptr::eq(here, card) || self.battlefield_find(card.id).is_some() {
+            return None;
+        }
+        self.off_battlefield_pt(card.id, power)
     }
 
     /// [`effective_power`](Self::effective_power) for a caller already holding

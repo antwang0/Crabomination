@@ -5289,6 +5289,10 @@ pub enum Effect {
     /// any order — all stay on top, none bottomed (Index, Spire Owl, Sage
     /// Owl). Distinct from Scry, which may bottom cards.
     RearrangeTop { who: PlayerRef, amount: Value },
+    /// "Look at the top `amount` cards of `who`'s library. Put any number of
+    /// them on the bottom in any order and the rest on top in any order"
+    /// (Ransack, Precognition): the effect's controller arranges; not a scry.
+    LookTopArrangeTopOrBottom { who: PlayerRef, amount: Value },
     /// "…and the rest on the bottom of your library in any order": `who`
     /// orders the bottom `count` cards of their library (the ones an effect
     /// just bottomed). Runs after the effect that bottomed them.

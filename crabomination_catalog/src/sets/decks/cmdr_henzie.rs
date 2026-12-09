@@ -143,16 +143,10 @@ pub fn dodgy_jalopy() -> CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Crew(3)],
         static_abilities: vec![StaticAbility {
             description: "Its power is equal to the greatest mana value among creatures you control.",
-            effect: StaticEffect::SelfBasePtFromValue { power: greatest.clone(), toughness: Value::Const(5) },
+            effect: StaticEffect::SelfBasePtFromValue { power: greatest, toughness: Value::Const(5) },
         }],
-        activated_abilities: vec![ActivatedAbility {
-            mana_cost: cost(&[generic(2), g()]),
-            from_graveyard: true,
-            exile_self_cost: true,
-            sorcery_speed: true,
-            effect: plus_counters(target_filtered(R::Creature), greatest),
-            ..Default::default()
-        }],
+        // CR 604.3 — scavenge reads the CDA power from exile.
+        activated_abilities: vec![crate::effect::shortcut::scavenge(cost(&[generic(2), g()]))],
         ..Default::default()
     }
 }

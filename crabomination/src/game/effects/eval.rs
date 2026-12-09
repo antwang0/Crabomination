@@ -776,8 +776,8 @@ impl GameState {
                     }
                     // Every other zone — the library and the stack included
                     // (Sapling of Colfenor reads a revealed top card) — at
-                    // the printed value.
-                    self.find_card_anywhere(cid).map(|c| c.definition.power)
+                    // the printed value, or its CDA's (CR 604.3).
+                    self.off_battlefield_pt(cid, true)
                 })
                 .fold(0, i32::saturating_add),
             Value::BaseToughnessOf(s) => self
@@ -802,10 +802,8 @@ impl GameState {
                     if let Some(snap) = self.target_lki(cid) {
                         return Some(snap.toughness());
                     }
-                    // Every other zone — the library and the stack included
-                    // (Sapling of Colfenor reads a revealed top card) — at
-                    // the printed value.
-                    self.find_card_anywhere(cid).map(|c| c.definition.toughness)
+                    // Every other zone, as in `PowerOf`.
+                    self.off_battlefield_pt(cid, false)
                 })
                 .fold(0, i32::saturating_add),
             Value::MarkedDamageOn(s) => self
@@ -8109,10 +8107,10 @@ impl GameState {
             // No source context in the on-card evaluator; the exile-linked
             // share check only resolves through `evaluate_requirement_static`.
             R::SharesCardTypeWithExiledBySource => false,
-            R::PowerAtMost(n) => self.computed_is_creature(card) && card.power() <= *n,
+            R::PowerAtMost(n) => self.computed_is_creature(card) && self.pt_here(card, true) <= *n,
             R::PowerAtMostSourcePower => false,
-            R::PowerAtLeast(n) => self.computed_is_creature(card) && card.power() >= *n,
-            R::PowerParity { odd } => self.computed_is_creature(card) && (card.power().rem_euclid(2) == 1) == *odd,
+            R::PowerAtLeast(n) => self.computed_is_creature(card) && self.pt_here(card, true) >= *n,
+            R::PowerParity { odd } => self.computed_is_creature(card) && (self.pt_here(card, true).rem_euclid(2) == 1) == *odd,
             R::ControlledByMonarch => self.monarch == Some(card.controller),
             R::ControlledByPlayerDamagedByAtLeast { filter, n } => {
                 let p = card.controller;
@@ -8133,23 +8131,23 @@ impl GameState {
             R::PowerLessThanSource | R::ToughnessLessThanSource => false,
             R::GreaterPowerOrToughnessThanSource => false,
             R::PowerGreaterThanSource => false,
-            R::ToughnessAtMost(n) => self.computed_is_creature(card) && card.toughness() <= *n,
-            R::ToughnessAtLeast(n) => self.computed_is_creature(card) && card.toughness() >= *n,
+            R::ToughnessAtMost(n) => self.computed_is_creature(card) && self.pt_here(card, false) <= *n,
+            R::ToughnessAtLeast(n) => self.computed_is_creature(card) && self.pt_here(card, false) >= *n,
             R::ToughnessGreaterThanPower => {
-                self.computed_is_creature(card) && card.toughness() > card.power()
+                self.computed_is_creature(card) && self.pt_here(card, false) > self.pt_here(card, true)
             }
             R::PowerToughnessUnequal => {
-                self.computed_is_creature(card) && card.toughness() != card.power()
+                self.computed_is_creature(card) && self.pt_here(card, false) != self.pt_here(card, true)
             }
             R::PowerGreaterThanBasePower => {
-                self.computed_is_creature(card) && card.power() > card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) > card.definition.power
             }
             R::PowerDifferentFromBasePower => {
-                self.computed_is_creature(card) && card.power() != card.definition.power
+                self.computed_is_creature(card) && self.pt_here(card, true) != card.definition.power
             }
             R::PowerPlusToughnessAtMost(n) => {
                 self.computed_is_creature(card)
-                    && card.power().saturating_add(card.toughness()) <= *n
+                    && self.pt_here(card, true).saturating_add(self.pt_here(card, false)) <= *n
             }
             R::HasSupertype(st) => card.definition.supertypes.contains(st),
             R::HasCreatureType(ct) => self.card_off_battlefield_has_creature_type(card, *ct),
@@ -8810,6 +8808,33 @@ impl GameState {
 }
 
 impl GameState {
+    /// CR 604.3 — a card's power (`power`) or toughness off the battlefield:
+    /// printed, unless a CDA defines it — `dynamic_pt` (Tarmogoyf in a
+    /// graveyard) or `SelfBasePtFromValue` (Dodgy Jalopy's scavenge from exile).
+    pub(crate) fn off_battlefield_pt(&self, cid: CardId, power: bool) -> Option<i32> {
+        let c = self.find_card_anywhere(cid)?;
+        if let Some((p, t)) = self.dynamic_pt_now(c) {
+            return Some(if power { p } else { t });
+        }
+        let cda = c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            crate::effect::StaticEffect::SelfBasePtFromValue { power: p, toughness: t } => {
+                Some(if power { p } else { t })
+            }
+            _ => None,
+        });
+        Some(match cda {
+            Some(v) => self.evaluate_value(v, &EffectContext::for_ability(cid, c.owner, None)),
+            None if power => c.definition.power,
+            None => c.definition.toughness,
+        })
+    }
+
+    /// `card`'s power (`power`) or toughness where it sits off the battlefield
+    /// — its CDA's (CR 604.3), else the instance's.
+    fn pt_here(&self, card: &CardInstance, power: bool) -> i32 {
+        self.zoned_cda_pt(card, power).unwrap_or_else(|| if power { card.power() } else { card.toughness() })
+    }
+
     /// A nontoken permanent shares `card`'s name (Bazaar of Wonders).
     fn same_name_as_a_nontoken_permanent(&self, card: &CardInstance) -> bool {
         self.battlefield.iter().any(|p| !p.is_token && p.definition.name == card.definition.name)

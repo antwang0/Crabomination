@@ -3753,7 +3753,7 @@ zero `set_gaps.py` gaps. Urza's Legacy went 106 -> 13 across two waves.
 - **Precognition scries the opponent's library.** The printed card gives *you*
   the look-and-bottom decision; `Effect::Scry { who: Target(0) }` hands it to
   the library's owner. Wants a "look at target player's top card, you decide"
-  effect. ⏳
+  effect. ✅ fifty-seventh Commander run: `Effect::LookTopArrangeTopOrBottom`.
 
 ## modern_decks — Ravnica-block gap sweep
 
@@ -5129,8 +5129,8 @@ Residuals in what shipped:
   with only the counter half legal (the printed spell needs both).
 - **Emblazoned Golem's `{X}` kicker takes any mana** — the printed "spend only
   colored mana on X, at most one of each color" spend restriction isn't modeled.
-- **Tahngarth's Glare's second rearrangement is made by the library's owner**,
-  not by the opponent as printed.
+- ~~**Tahngarth's Glare's second rearrangement is made by the library's owner**,
+  not by the opponent as printed.~~ ✅ fifty-seventh Commander run (`RearrangeTop`'s chooser is the controller).
 - **Ice Cave asks each other seat in turn order** and takes the first willing
   payer rather than running a real "any other player may" window.
 - **The client's and/or kicker cast takes the largest payable subset** on

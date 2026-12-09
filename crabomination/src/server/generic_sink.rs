@@ -87,6 +87,7 @@ pub(super) fn pick_generic_ability(state: &GameState, seat: usize, w: &EvalWeigh
                 Effect::Scry { .. }
                     | Effect::Surveil { .. }
                     | Effect::RearrangeTop { .. }
+                    | Effect::LookTopArrangeTopOrBottom { .. }
                     | Effect::Regenerate { .. }
                     | Effect::Untap { .. }
                     | Effect::Tap { .. }
