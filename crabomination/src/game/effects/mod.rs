@@ -16591,7 +16591,7 @@ impl GameState {
                             }
                         }
                     }
-                    VoteTally::PerVote => {
+                    VoteTally::PerVote | VoteTally::PerVoteLastFirst => {
                         // One run per vote, in cast order within each option, so
                         // `PlayerRef::CurrentVoter` names the seat that cast it.
                         // The schedule is taken once: a body that votes again
@@ -16599,7 +16599,12 @@ impl GameState {
                         // `self.last_vote`.
                         let ballots = self.last_vote.clone();
                         let mut schedule: Vec<(usize, usize)> = Vec::new();
-                        for idx in 0..options.len() {
+                        let order: Vec<usize> = if matches!(tally, VoteTally::PerVoteLastFirst) {
+                            (0..options.len()).rev().collect()
+                        } else {
+                            (0..options.len()).collect()
+                        };
+                        for idx in order {
                             for &(seat, pick) in &ballots {
                                 if pick == idx {
                                     schedule.push((idx, seat));
