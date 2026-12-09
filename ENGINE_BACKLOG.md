@@ -732,7 +732,7 @@ seeds 31113-31115.
   board cap (Doubling Season + Parallel Lives squirrel/Food/Treasure board, 1,001 permanents, 566 Nuka-Cola triggers
   on the stack — a real exponential).
 
-## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-sixth) — per-type attack tally, pods from 31110
+## CLAIMED/FIXED 2026-12-09 (Commander run, `modern_decks` fifty-sixth) — per-type attack tally, batch picks, searchers, pods from 31111
 
 Claimed: NEXT item 8's per-type "attacked with this turn" tally (Deepway Navigator's gone Merfolk; Avengers Assemble's
 end-step "attacked with a Hero this turn" reads the live `attacking` list, which is empty by then), Mogg Assassin,
@@ -751,7 +751,22 @@ Spirit of Resilience; pod seeds 31110-31112 (the fifty-fifth had already swept 3
 - ✅ CR 701.23a census of `SearchUpToN { who: <not You> }` (9 sites): "search target player's library" handed every pick
   to the library's owner — Denying Wind, Life's Finale, Quiet Speculation, Nightmare Incursion, Supreme Inquisitor →
   `shortcut::search_their_library_up_to` (`OneSearch` + `Repeat` + `SearchPickedBy { picker: You }`). The other four
-  ("its controller / each player searches their library") are right.
+  ("its controller / each player searches their library") are right. Gate: `scripts/audit_search_picker.py --gate`
+  (Haunting Echoes, Head Games, Knowledge Exploitation reviewed). Same census over `ExileFromGraveyard { who: <not You> }`:
+  Ebony Charm's "up to three target cards from a single graveyard" → `ExileUpToNFromGraveyards { single }` (the owner
+  chose); the rest print "target player exiles". "<opponent> chooses" vs `chooser: You`: clean.
+- ✅ Census of "whenever one or more … one of them / among them" without a batch binder (15 rows): Rinoa, Angel Wing
+  (returned the first death), Twilight Diviner (copied the first entrant), Kaya, Spirits' Justice (fired per card,
+  mandatory) → `WithTriggerBatch` + pick. The rest read a live combat set, a batch count, or one subject's controller.
+- ✅ CR 603.2 census: "whenever you attack with one or more … that many / that much" recounted `IsAttacking` at
+  resolution, so an attacker removed in response stopped counting (Radha's and Varina's rulings say it counts) — Grand
+  Warlord Radha, Varina, Screaming Swarm, The Ur-Dragon, The Ur-Sphinx, Rabble Rousing, Choco, Fangorn, Amazing Alliance
+  → `YouAttack` + `AttackedWithCreatureMatching` filter + `Value::TriggerEventAmount`. Gate
+  `scripts/audit_attack_that_many.py --gate` (Basri Ket, Poetic Ingenuity reviewed: one trigger per attacker).
+- Pods (release, `--pod-random` 2..8, tip `9aab8f8af`): 31111 × 1,000, 31112 × 1,000 (`CRAB_POD_CONCEDE=20`) — 14,000
+  games, 0 panics, 0 stalls, 8 undecided (7 CR 104.4a draws, 1 board cap: 31111 / 8 / 169, 964 Mutagens from a
+  Forgotten Ancient's counters under Primal Vigor + The Ooze — real). Next seed 31116.
+- Filed, not taken: Drafna's Restoration (targets + order), Animal Friend (two copies each exclude only themselves).
 
 ## CLAIMED/FIXED 2026-12-09 (Commander run, `modern_decks` fifty-fifth) — cast-only residue, filed residuals, pods from 31107
 

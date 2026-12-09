@@ -3302,9 +3302,8 @@ pub fn colfenor_the_last_yew() -> CardDefinition {
 /// you don't lose unspent green mana as steps and phases end.
 pub fn fangorn_tree_shepherd() -> CardDefinition {
     use crate::effect::ManaPayload;
-    let attacking = Value::CountOf(Box::new(Selector::EachPermanent(
-        R::Creature.and(treefolk()).and(R::IsAttacking).and(R::ControlledByYou),
-    )));
+    // "Twice that much": the declared Treefolk, fixed as it triggers (CR 603.2).
+    let attacking = Value::TriggerEventAmount;
     CardDefinition {
         static_abilities: vec![
             StaticAbility {
@@ -3321,7 +3320,7 @@ pub fn fangorn_tree_shepherd() -> CardDefinition {
         ],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource)
-                .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: treefolk() }),
+                .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::Creature.and(treefolk()) }),
             effect: Effect::AddMana {
                 who: PlayerRef::You,
                 pool: ManaPayload::OfColor(Color::Green, Value::Times(Box::new(Value::Const(2)), Box::new(attacking))),

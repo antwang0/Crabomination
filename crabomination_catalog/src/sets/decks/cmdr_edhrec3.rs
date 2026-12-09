@@ -4082,11 +4082,17 @@ pub fn blood_chin_rager() -> CardDefinition {
 pub fn grand_warlord_radha() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Haste],
-        triggered_abilities: vec![crate::effect::shortcut::on_you_attack(Effect::AddManaKeptThisTurnOfColors {
-            who: PlayerRef::You,
-            colors: vec![Color::Red, Color::Green],
-            amount: Value::CountOf(Box::new(yours(R::Creature.and(R::IsAttacking)))),
-        })],
+        // "That much" is the attackers declared (ruling 2018-04-27: one that
+        // left combat still counts), fixed at trigger time.
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::YouAttack, EventScope::SelfSource)
+                .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::Creature }),
+            effect: Effect::AddManaKeptThisTurnOfColors {
+                who: PlayerRef::You,
+                colors: vec![Color::Red, Color::Green],
+                amount: Value::TriggerEventAmount,
+            },
+        }],
         ..legend("Grand Warlord Radha", cost(&[generic(2), r(), g()]), vec![CreatureType::Elf, CreatureType::Warrior], 3, 4)
     }
 }

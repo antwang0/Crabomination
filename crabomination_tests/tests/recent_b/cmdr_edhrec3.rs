@@ -3117,6 +3117,40 @@ fn grand_warlord_radha_adds_mana_per_attacker() {
     assert_eq!(g.players[0].mana_pool.total(), 2, "kept through combat");
 }
 
+/// "That many" is fixed as the attack trigger fires (CR 603.2; Radha's and
+/// Varina's rulings): an attacker removed before it resolves still counts.
+/// Radha, Varina and Screaming Swarm counted the attackers left at resolution.
+#[test]
+fn cr_603_2_attack_count_triggers_fix_that_many_at_trigger_time() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = pod(2);
+    for _ in 0..10 {
+        g.add_card_to_library(0, catalog::island());
+        g.add_card_to_library(1, catalog::island());
+    }
+    let radha = ready(&mut g, 0, catalog::grand_warlord_radha());
+    let varina = ready(&mut g, 0, catalog::varina_lich_queen());
+    ready(&mut g, 0, catalog::screaming_swarm());
+    let zombie = ready(&mut g, 0, catalog::walking_corpse());
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(
+        [radha, varina, zombie].iter().map(|&attacker| Attack { attacker, target: AttackTarget::Player(1) }).collect(),
+    ))
+    .expect("attack");
+    let ctx = EffectContext::for_spell(1, None, 0, 0);
+    let evs = g.resolve_effect(&Effect::Exile { what: Selector::ExactObjects(vec![zombie]) }, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    let life = g.players[0].life;
+    let libs = g.players[0].library.len() + g.players[1].library.len();
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.total(), 3, "Radha: three attacked");
+    assert_eq!(g.players[0].life, life + 2, "Varina: two Zombies attacked");
+    // Varina draws two (from seat 0's library); the Swarm mills three.
+    let gone = libs - g.players[0].library.len() - g.players[1].library.len();
+    assert_eq!(gone, 2 + 3, "Swarm: three milled");
+}
+
 /// Herald of Dromoka, Kargan Warleader, Rushblade Commander: the Warrior
 /// lords grant vigilance, +1/+1 and haste to other Warriors.
 #[test]

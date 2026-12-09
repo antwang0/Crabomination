@@ -1092,12 +1092,11 @@ Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` 
 | Blood Speaker | could sacrifice another Blood Speaker; search ran anyway | itself, "if you do" |
 | Birth of the Imperium (`PlayersWithFewerTally`) | teammates counted | opponents |
 
-OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), Rinoa Angel Wing (the
-trigger source returns, not a pick among the batch), Reverse the Sands (swap with one opponent, not a
+OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), ~~Rinoa Angel Wing~~ (fixed
+fifty-sixth: a pick among the batch), Reverse the Sands (swap with one opponent, not a
 redistribution), Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
 type change), Treachery (your lands only, engine-picked), Varina (recounts attacking Zombies on resolution), Aerie
-Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), Overburden (the bounced land is engine-picked
-by the wrong chooser), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), Apostle's
+Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), Apostle's
 Blessing (protection from artifacts is expressible now: `ProtectionFromMatching`). Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector). Cube-frozen exact fixes:
 Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
 damage; Instigator's Goblin needs `R::Creature`), Somber Hoverguard (affinity `ControlledByYou`).

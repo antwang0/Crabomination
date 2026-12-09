@@ -495,7 +495,16 @@ pub fn twilight_diviner() -> CardDefinition {
                         Predicate::Any(vec![Predicate::TriggerSourceEnteredFromGraveyard, Predicate::CastFromGraveyard]),
                     ]))
                     .once_per_turn(),
-                effect: copy_of(Selector::TriggerSource, false),
+                // CR 603.2c — "a copy of one of them": a pick among the batch
+                // (it copied the first to enter).
+                effect: Effect::WithTriggerBatch {
+                    ids: vec![],
+                    body: Box::new(crate::effect::shortcut::choose_one_then(
+                        Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::Creature },
+                        PlayerRef::You,
+                        copy_of(crate::effect::shortcut::chosen_one(), false),
+                    )),
+                },
             },
         ],
         ..creature("Twilight Diviner", cost(&[generic(2), b()]), vec![CreatureType::Elf, CreatureType::Cleric], 3, 3)

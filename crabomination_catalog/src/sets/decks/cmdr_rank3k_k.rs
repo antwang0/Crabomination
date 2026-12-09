@@ -128,6 +128,32 @@ pub fn raphaels_technique() -> CardDefinition {
 /// one of them tapped under its owner's control with a flying counter; once
 /// each turn (spent only when the return is taken).
 pub fn rinoa_angel_wing() -> CardDefinition {
+    // CR 603.2c — "one of them": a pick among the batch still in a graveyard,
+    // bound at the trigger's root (it read the batch's first card).
+    let returns_one_of_them = |died: EventSpec| {
+        let them = || Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::InGraveyard };
+        let mut t = crate::effect::shortcut::may_once_each_turn(
+            died,
+            "Return one of them tapped with a flying counter?",
+            crate::effect::shortcut::choose_one_then(
+                them(),
+                PlayerRef::You,
+                Effect::Seq(vec![
+                    Effect::ClearLastMoved,
+                    Effect::Move {
+                        what: crate::effect::shortcut::chosen_one(),
+                        to: ZoneDest::Battlefield {
+                            controller: PlayerRef::OwnerOf(Box::new(crate::effect::shortcut::chosen_one())),
+                            tapped: true,
+                        },
+                    },
+                    Effect::AddKeywordCounter { what: Selector::LastMoved, keyword: Keyword::Flying, amount: Value::ONE },
+                ]),
+            ),
+        );
+        t.effect = Effect::WithTriggerBatch { ids: vec![], body: Box::new(t.effect) };
+        t
+    };
     let flyers = || {
         Selector::EachPermanent(
             R::Creature
@@ -164,25 +190,7 @@ pub fn rinoa_angel_wing() -> CardDefinition {
                     },
                 ]),
             },
-            crate::effect::shortcut::may_once_each_turn(
-                died,
-                "Return the creature tapped with a flying counter?",
-                Effect::Seq(vec![
-                    Effect::ClearLastMoved,
-                    Effect::Move {
-                        what: Selector::TriggerSource,
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::OwnerOf(Box::new(Selector::TriggerSource)),
-                            tapped: true,
-                        },
-                    },
-                    Effect::AddKeywordCounter {
-                        what: Selector::LastMoved,
-                        keyword: Keyword::Flying,
-                        amount: Value::ONE,
-                    },
-                ]),
-            ),
+            returns_one_of_them(died),
         ],
         ..legend(
             "Rinoa, Angel Wing",
