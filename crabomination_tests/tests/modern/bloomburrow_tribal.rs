@@ -837,7 +837,7 @@ fn steppe_lynx_grows_on_landfall() {
 }
 
 #[test]
-fn usher_of_the_fallen_boasts_a_soldier() {
+fn usher_of_the_fallen_boasts_a_human_warrior() {
     let mut g = two_player_game();
     let usher = g.add_card_to_battlefield(0, catalog::usher_of_the_fallen());
     g.clear_sickness(usher);
@@ -852,8 +852,10 @@ fn usher_of_the_fallen_boasts_a_soldier() {
         card_id: usher, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
     }).expect("Boast after attacking");
     drain_stack(&mut g);
-    assert!(g.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == "Soldier"),
-        "boast mints a Soldier token");
+    let token = g.battlefield.iter().find(|c| c.controller == 0 && c.is_token).expect("boast mints a token");
+    let types = &token.definition.subtypes.creature_types;
+    assert!(types.contains(&crabomination::card::CreatureType::Human) && types.contains(&crabomination::card::CreatureType::Warrior),
+        "a 1/1 white Human Warrior, as printed");
 }
 
 #[test]

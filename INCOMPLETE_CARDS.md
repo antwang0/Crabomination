@@ -605,7 +605,7 @@ gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
 | The Filigree Sylex | every counter kind | oil counters |
 
 OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); ~~Sawblade
-Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); Sokenzan Renegade (tied most cards → nobody); Sneaky Snacker (any draw
+Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); ~~Sokenzan Renegade~~ (fifty-fifth: Oracle now reads a tie as nobody — `OnePlayerHasMostCardsInHand`; at N > 2 the first tied seat had taken it); Sneaky Snacker (any draw
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
 takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); Tallowisp ("Aura with enchant creature"
 filter); Bladewheel Chariot (tap-two-artifacts animation missing); Serpent Generator (noncombat damage); Sen Triplets
@@ -809,7 +809,7 @@ block) and beside each card. Fixed:
 OPEN (filed, not built): Teferi's Response (`CounterAbility` can't counter a spell; no opponent check), Aura Graft (auto
 host), Aphetto Dredging (auto picks, type named on resolution), Allure of the Unknown (auto opponent/pick; grant not an
 immediate cast), Wave of Rats (any damage vs combat damage — needs a combat-only requirement), Urban Burgeoning (other
-player's untap step read off the Aura's controller), Usher of the Fallen (Soldier token, not Human Warrior), Trickbind
+player's untap step read off the Aura's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), Trickbind
 (no activation lock), Trap Runner (no timing gate), Undercity Scavenger (`MayDo` around a sacrifice — use `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
 not optional), Avacyn's Collar (trigger on the host), Asmira (controller-keyed death tally), ~~Ardent Soldier / the
@@ -845,7 +845,7 @@ block). Fixed:
 
 OPEN (filed, not built): Pavel Chekov (empty-library replacement refused; land/nonland auto pick — shared with
 Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), Oildeep Gearhulk (pick not optional; draw
-ungated), Pit Fight (second target any creature — bot pickers would need the own-side decline), Reroute's "single
+ungated), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
 target", Pack Attack (planeswalker attacks count its controller), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Scapegoat / Serra's Hymn (target caps 4 / 6 / 4), Start // Finish
 (sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
@@ -894,9 +894,9 @@ block). Fixed:
 | Hungry for More | token moved, not sacrificed | sacrifice |
 
 OPEN (filed, not built): Mimeoplasm, Revered One (entering exile + copy pick auto); Monstrous Emergence (auto pick,
-power frozen at cast); Meticulous Excavation (unearth clause); Mercadia's Downfall (one defending player for every
-attacker); Johan (untapped check at declare); Immobilizer Eldrazi (needs a declare-time temporary rule); Invocation of
-Saint Traft (trigger on the Aura, not the host); Frantic Scapegoat (any creature, not the batch); Mogis's Marauder
+power frozen at cast); Meticulous Excavation (unearth clause); ~~Mercadia's Downfall~~ (fixed fifty-fifth: `DefendingPlayerOf` per
+attacker); Johan (untapped check at declare); Immobilizer Eldrazi (needs a declare-time temporary rule); ~~Invocation of
+Saint Traft~~ (fixed fifty-fifth: the host's controller gets the Angel); Frantic Scapegoat (any creature, not the batch); Mogis's Marauder
 (`max_targets: 5` cap); Green Sun's Twilight X ≥ 5 (no one-each, no hand option); Gruul Charm (fixed set at resolution —
 `GrantKeywordToMatchingThisTurn` reads printed keywords, so a granted flyer would be caught); Foreboding Steamboat,
 Ludevic, Grave Sifter (auto picks — sane heuristics, not the controller's choice). Cube-frozen: Kruin Outlaw
@@ -1283,7 +1283,7 @@ Sixteen read-only agents, 1,600 cards (~1 real bug per 22), plus six class censu
 | Lord of the Void | first creature in exile order | your pick |
 | Make Your Own Luck | a fourth card to hand after the exile | the rest of the three |
 
-OPEN (9451-10250): **Elrond of the White Council** (aid counters land before the fellowship steals — reordering the options moves the vote indices and the headless default; needs an option-run order apart from the list order), **Mogg Assassin** (the opponent's slot-1 pick), ~~**Phantom Blade**~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), **Spirit of Resilience** (may + pick among the batch), ~~**Sovereigns of Lost Alara**~~ (fixed fifty-third: `PutOntoBattlefieldAttached` from the library), **Dorothea's Retribution** (the Aura's controller gets the token), **Animal Friend** (by-name self exclusion), ~~**Kemba**~~ (fixed fifty-fifth: up to one), **Life's Finale** (the opponent picks), ~~**Lorehold Command**~~ (fixed fifty-fifth: the mode's slot 1), **"Lifetime" Pass Holder** (graveyard return missing), ~~**Mask of Riddles**~~ (fixed fifty-fifth: `triggers_on_equipment`), **Deepway Navigator** (gone Merfolk stop counting). Cube-frozen: **Liliana, the Last Hope** −2 (`choose_one_then`), **Bottomless Pool // Locker Room** (invented once per turn).
+OPEN (9451-10250): **Elrond of the White Council** (aid counters land before the fellowship steals — reordering the options moves the vote indices and the headless default; needs an option-run order apart from the list order), **Mogg Assassin** (the opponent's slot-1 pick), ~~**Phantom Blade**~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), **Spirit of Resilience** (may + pick among the batch), ~~**Sovereigns of Lost Alara**~~ (fixed fifty-third: `PutOntoBattlefieldAttached` from the library), ~~**Dorothea's Retribution**~~ (fixed fifty-fifth: the host's controller), **Animal Friend** (by-name self exclusion), ~~**Kemba**~~ (fixed fifty-fifth: up to one), **Life's Finale** (the opponent picks), ~~**Lorehold Command**~~ (fixed fifty-fifth: the mode's slot 1), **"Lifetime" Pass Holder** (graveyard return missing), ~~**Mask of Riddles**~~ (fixed fifty-fifth: `triggers_on_equipment`), **Deepway Navigator** (gone Merfolk stop counting). Cube-frozen: **Liliana, the Last Hope** −2 (`choose_one_then`), **Bottomless Pool // Locker Room** (invented once per turn).
 
 OPEN: **Calamity, Galloping Inferno** — copies the first saddler both times (needs a pick per repetition).
 **Peace in Our Time** — "they can't attack this turn" binds the creatures at resolution, not the player.

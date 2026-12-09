@@ -778,10 +778,10 @@ pub fn pit_fight() -> CardDefinition {
                 slot: 0,
                 filter: SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
             },
+            // "Another target creature": any controller, not slot 0's (CR 601.2c).
             defender: Selector::TargetFiltered {
                 slot: 1,
-                filter: SelectionRequirement::Creature
-                    .and(SelectionRequirement::ControlledByOpponent),
+                filter: SelectionRequirement::Creature.and(SelectionRequirement::OtherThanTargetSlot(0)),
             },
         },
         ..Default::default()

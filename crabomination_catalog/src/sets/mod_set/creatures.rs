@@ -8365,8 +8365,8 @@ pub fn steppe_lynx() -> CardDefinition {
     }
 }
 
-/// Usher of the Fallen — {W} Creature — Human Soldier 1/1. "Boast — {1}{W}:
-/// Create a 1/1 white Human Soldier creature token." (KHM)
+/// Usher of the Fallen — {W} Creature — Spirit Warrior 2/1. "Boast — {1}{W}:
+/// Create a 1/1 white Human Warrior creature token." (KHM)
 pub fn usher_of_the_fallen() -> CardDefinition {
     CardDefinition {
         name: "Usher of the Fallen",
@@ -8383,7 +8383,14 @@ pub fn usher_of_the_fallen() -> CardDefinition {
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(white_soldier_token()),
+                definition: std::sync::Arc::new(crate::card::TokenDefinition {
+                    name: "Human Warrior".into(),
+                    subtypes: Subtypes {
+                        creature_types: vec![CreatureType::Human, CreatureType::Warrior],
+                        ..Default::default()
+                    },
+                    ..white_soldier_token()
+                }),
             },
         )],
         ..Default::default()

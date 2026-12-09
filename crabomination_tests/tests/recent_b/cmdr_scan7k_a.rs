@@ -2324,6 +2324,19 @@ fn invocation_of_saint_traft_and_dorothea() {
     assert!(g.battlefield_find(dot).is_none(), "Dorothea was sacrificed");
 }
 
+/// The Angel is the enchanted creature's: an opponent's Invocation on your
+/// attacker makes the token yours (the granted trigger's "you").
+#[test]
+fn invocation_of_saint_traft_on_an_opponents_aura_gives_you_the_angel() {
+    let mut g = pod(3);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let inv = g.add_card_to_battlefield(1, catalog::invocation_of_saint_traft());
+    g.battlefield_find_mut(inv).unwrap().attached_to = Some(bear);
+    declare(&mut g, vec![(bear, 2)]);
+    assert_eq!(named_count(&g, 0, "Angel"), 1);
+    assert_eq!(named_count(&g, 1, "Angel"), 0);
+}
+
 /// Jennifer Walters transforms into She-Hulk; Storm gives your targeted
 /// creature flying.
 #[test]

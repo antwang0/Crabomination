@@ -713,6 +713,32 @@ fn mercadias_downfall_counts_nonbasic_lands() {
     assert_eq!(g.computed_permanent(attacker).unwrap().power, 3);
 }
 
+/// Mercadia's Downfall at N = 3: each attacker counts the nonbasic lands of
+/// the player *it* attacks.
+#[test]
+fn mercadias_downfall_reads_each_attackers_own_defender() {
+    let mut g = multi_player_game(3);
+    g.add_card_to_battlefield(1, catalog::adarkar_wastes());
+    g.add_card_to_battlefield(1, catalog::adarkar_wastes());
+    let a1 = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let a2 = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(a1);
+    g.clear_sickness(a2);
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.declare_attackers(vec![
+        Attack { attacker: a1, target: AttackTarget::Player(1) },
+        Attack { attacker: a2, target: AttackTarget::Player(2) },
+    ])
+    .expect("attack");
+    drain_stack(&mut g);
+    let spell = g.add_card_to_hand(0, catalog::mercadias_downfall());
+    cast(&mut g, 0, spell, None);
+    assert_eq!(g.computed_permanent(a1).unwrap().power, 4, "seat 1's two nonbasics");
+    assert_eq!(g.computed_permanent(a2).unwrap().power, 2, "seat 2 has none");
+}
+
 /// Erithizon hands out a counter whenever it attacks.
 #[test]
 fn erithizon_gives_a_counter_on_attack() {
