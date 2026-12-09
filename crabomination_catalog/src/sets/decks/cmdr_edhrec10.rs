@@ -933,11 +933,20 @@ pub fn archghoul_of_thraben() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::HasCreatureType(CreatureType::Zombie),
             }),
-            effect: Effect::RevealTopAndDrawIf {
+            // "you MAY reveal it and put it into your hand. If you don't …,
+            // you may put it into your graveyard" (the hit was mandatory).
+            effect: Effect::LookPickToHand(Box::new(crate::effect::LookPick {
                 who: PlayerRef::You,
-                reveal_filter: R::HasCreatureType(CreatureType::Zombie),
-                may_graveyard_miss: true,
-            },
+                count: Value::ONE,
+                pick_filter: Some(R::HasCreatureType(CreatureType::Zombie)),
+                optional: true,
+                rest_on_top: true,
+                then_if_not_picked: Some(Box::new(Effect::MayDo {
+                    description: "Put the top card of your library into your graveyard?".into(),
+                    body: Box::new(Effect::Mill { who: Selector::Player(PlayerRef::You), amount: Value::ONE }),
+                })),
+                ..Default::default()
+            })),
         }],
         ..creature("Archghoul of Thraben", cost(&[generic(2), b()]), vec![CreatureType::Zombie, CreatureType::Cleric], 3, 2)
     }

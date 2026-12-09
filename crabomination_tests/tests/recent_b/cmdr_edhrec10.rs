@@ -642,6 +642,22 @@ fn archghoul_digs_for_zombies() {
     assert!(g.players[0].hand.iter().any(|c| c.id == top));
 }
 
+/// Archghoul's "if you don't put the card into your hand, you MAY put it
+/// into your graveyard": a non-Zombie on top stays when declined.
+#[test]
+fn archghoul_may_leave_a_miss_on_top() {
+    for (mill, in_yard) in [(false, false), (true, true)] {
+        let mut g = pod(2);
+        let ghoul = ready(&mut g, 0, catalog::archghoul_of_thraben());
+        let top = g.add_card_to_library(0, catalog::island());
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(None), DecisionAnswer::Bool(mill)]));
+        cast(&mut g, bolt, &[perm(ghoul)]).expect("bolt");
+        assert_eq!(g.players[0].graveyard.iter().any(|c| c.id == top), in_yard);
+        assert_eq!(g.players[0].library.first().map(|c| c.id) == Some(top), !in_yard);
+    }
+}
+
 /// Emissary Green: in a two-seat pod both votes land somewhere — two
 /// Treasures per profit vote, a counter per security vote, four "units" in
 /// total.
