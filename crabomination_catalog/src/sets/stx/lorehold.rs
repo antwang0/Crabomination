@@ -12269,8 +12269,9 @@ pub fn lorehold_command() -> CardDefinition {
                         to: crate::effect::shortcut::target_any(),
                         amount: Value::Const(3),
                     },
+                    // "Target player gains 3 life": the mode's second slot.
                     Effect::GainLife {
-                        who: Selector::You,
+                        who: Selector::TargetFiltered { slot: 1, filter: SelectionRequirement::Player },
                         amount: Value::Const(3),
                     },
                 ]),
