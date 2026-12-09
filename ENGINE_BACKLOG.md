@@ -700,6 +700,27 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: INCOMPLETE_CARDS' OPEN rows Break the Spell, Undercity Scavenger, Apostle's Blessing, Call to the Kindred,
 Oildeep Gearhulk, Phytotitan, Living Twister, Life's Finale, Manifold Mouse, Knight of Valor; NEXT's unfinished
 `crabomination_tests --all-targets` clippy; pod seeds 31122-31124 (first pods over Omen Machine / Tempting Wurm).
+- ✅ `crabomination_tests --all-targets` clippy: 0 (80 min cold).
+- ✅ Filed OPEN rows: Break the Spell (`Value::PermanentsDestroyedThisResolutionControlledByOrToken`), Oildeep Gearhulk,
+  Call to the Kindred, Fertile Thicket, Traumatic Revelation, Bucolic Ranch (mays), Apostle's Blessing
+  (`PlayerChoosesOne`), Living Twister, Knight of Valor, Zealot il-Vec, Serpentine Ambush + Startling Development (CR
+  205.1b), Elrond (`VoteTally::PerVoteLastFirst`). Stale rows (already right): Life's Finale, Varina, Iname as One,
+  Magus of the Bridge, Trap Runner (`IsUnblocked` is post-blockers), Undercity Scavenger (`may_do_cost_unpayable`).
+- ✅ Census, **"put into YOUR graveyard" counted by controller**: Fresh Meat, Asmira, Urborg Justice →
+  `CreatureDeathsThisTurnMatching { OwnedByYou }` (Caller of the Claw already was).
+- ✅ Census, **oracle never says "target" but the definition targets** (125 rows, mostly trigger-subject plumbing):
+  Horned Kavu, Lava Zombie, Natural Emergence ("return a … you control" drawbacks), Rescuer Sphinx. Left (minor, untargeted
+  graveyard picks written as targets): Cemetery Gatekeeper / Protector, Mordor on the March, Dermotaxi, Deadly Cover-Up,
+  Krenko's Buzzcrusher, Aviary Mechanic, Backdraft.
+- ✅ Census, **Nth-card draw triggers read the post-batch count** (`CardDrawn` + `CardsDrawnThisTurn == N`): 11 cards + 2
+  helpers → `NthCardDrawnThisTurn` / `FirstCardDrawnThisTurn`; Sneaky Snacker (`>= 3` + once a turn fired on a 4th draw).
+  **Frozen exact fixes:** Faerie Vandal, Mad Ratter (`NthCardDrawnThisTurn(2)`), Lorehold the Historian
+  (`FirstCardDrawnThisTurn` + its instant/sorcery filter).
+- Censuses clean: "your choice of" grants (2 rows, both modelled), "Activate only during/before/if" (helpers gate all),
+  "you gain life equal to the life lost this way" (all `DrainLifeLost`), may-first-step costs (`may_do_cost_unpayable`).
+- Pods 31122 (7,000, 0 panics, 5 board caps — all real token exponentials: Sakashima + Ocelot Pride + Parallel Lives,
+  Doubling Season / Mondrak / Adrix and Nev, The Sixth Doctor's copies; 31121 replayed clean, so seed variance) and 31123
+  (`CRAB_POD_CONCEDE=20`, 7,000, all decided).
 - ⚠ (note from the fifty-ninth) **Phytotitan and Manifold Mouse already landed** in `0e1be5f73` (pushed minutes
   before this claim merged); the fifty-ninth did not touch Living Twister or the rest of this list. Workspace clippy
   was 0 at `c7f1db863` (all targets, 76 min).
