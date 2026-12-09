@@ -3212,6 +3212,7 @@ pods             --pod-random x 2..8 x 1,000: 31122 (ceb7bbc1b) — 7,000 games,
 suite            full workspace (strict, less the precon pod sample) at 03bf82f9e: 30,492 / 2 / 14 — the 2 were
                  cr_recent53's CR 603.3d / 603.4 tests riding Sneaky Snacker's old trigger, fixed in 7842d03cc and
                  re-run green
+clippy           --workspace --exclude crabomination_client --all-targets: 0 at 8fc04e4f9 (82 min cold, -j 3)
 ```
 
 ### 2026-12-09 (Commander run, `modern_decks` fifty-ninth) — guardrail; card fixes, `KeywordAct::RolledToVisit`
