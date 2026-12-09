@@ -695,6 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-eighth) — who-vs-picker over another player's hand, pods from 31116
+
+Claimed: Commander NEXT item 7's unrun census (`Move` / `MoveChosen` / `ChooseOneAmong` / `DiscardChosen`-family over
+another player's hand: who picks vs who the text names), once-per-turn triggers whose "one of them" is a batch; pod
+seeds 31116-31118.
+
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — "on top in any order" chooser, scavenge LKI, pods from 31113
 
 Claimed: NEXT item 8's Drafna's Restoration (targets + order; also Lodestone Bauble, Misinformation — the same
@@ -709,14 +715,28 @@ seeds 31113-31115.
   the other `Scry { who: Target(0) }` rows print "target player scries" (Kozilek's Command, Bumi) — right.
 - ✅ `PlayerRef::ControllerOf(This)` reads the resolving spell's caster (`scratch.resolving_source`); it fell to the
   card's owner, or nothing, while the spell is off the stack.
-- ✅ `shortcut::graveyard_targets_to_top_any_order`: Drafna's Restoration (was every artifact, untargeted), Lodestone
-  Bauble (order). Misinformation is not in the catalog.
+- ✅ `shortcut::graveyard_targets_to_top_any_order`: Drafna's Restoration (was every artifact, untargeted; its
+  "target player" is slot 0 via `SlotGroups`, as `target_walkers::a_target_players_zone_is_a_player_slot` requires),
+  Lodestone Bauble (order). Misinformation is not in the catalog.
+- ✅ `LookTopExileOneOfN`'s pick is the controller's (Thoughtpicker Witch, Sealed Fate — the opponent chose which of
+  their own cards to lose); Sealed Fate restacks the rest (`RearrangeTop`). Census: its 4 sites all print "you".
+- ✅ CR 604.3 census of `definition.power` reads off the battlefield (52 sites): fixed `GreatestPowerAmongCards`,
+  `LastExiledPower`, `GreatestPowerControlledAndGraveyard`'s graveyard half (Ambitious Dragonborn), `slot_power`,
+  the power-greater selector, take-greatest-power, by-power and distinct-power picks. Left: bot heuristics, the
+  milled-card `deployable` check (the card is already out of every zone), base-power reads on the battlefield.
 - ✅ CR 604.3: a CDA P/T holds off the battlefield. `Value::PowerOf` / `ToughnessOf` (`off_battlefield_pt`) and
   `effective_power`'s fallback (`zoned_cda_pt` — the zone's own instance by pointer, so an LKI snapshot keeps its
   baked P/T) read `dynamic_pt` (244 cards: Tarmogoyf in a graveyard was "power 2 or less") or `SelfBasePtFromValue`
   (Dodgy Jalopy, now on the shared `shortcut::scavenge`). The gather's 680-line inline `DynamicPt` match moved to
   `game/dynamic_pt.rs` (`dynamic_pt_value`, `dynamic_pt_now`).
 - ✅ Bot: `decide_scry` over an opponent's library negates the score (their bricks on top, their keepers bottomed).
+- Closed (census): the 54 `ask_seat_cards*` callers asking a resolved `p` — every one is "each player chooses",
+  the controller, or a single `who` whose own choice the text names (Taster of Wares' reveal, Seasons Past, Populate,
+  `DiscardUnlessKind`). Only `LookTopExileOneOfN` (above) asked the wrong seat.
+- Pods (release, `--pod-random` 2..8): 31115 × 1,000 — 7,000 games, 0 panics, 0 stalls, 12 undecided (8 CR 104.4a
+  draws, 4 board caps). Read: 31115 / 2 / 689 (969 Clues under 12 Parallel Lives — Sakashima / Artificer Class copies)
+  and 31115 / 2 / 734 (987 Squirrels) — real exponentials.
+- Pods (release, `--pod-random` 2..8): 31114 × 500 (`CRAB_POD_CONCEDE=20`) — 3,500 games, all decided, 0 panics.
 - Pods (release, `--pod-random` 2..8): 31113 × 1,000 — 7,000 games, 0 panics, 0 stalls, 1 undecided: 31113 / 6 / 227
   board cap (Doubling Season + Parallel Lives squirrel/Food/Treasure board, 1,001 permanents, 566 Nuka-Cola triggers
   on the stack — a real exponential).
