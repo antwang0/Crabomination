@@ -301,3 +301,22 @@ fn cr_601_2c_enthralling_hold_keeps_the_creature_after_it_untaps() {
         assert_eq!(g.battlefield_find(bears).unwrap().controller, 0);
     }
 }
+
+/// CR 601.2c / 608.2b — the "tapped" restriction applies only as the Aura is
+/// cast: a target untapped in response is still legal, so the spell resolves
+/// and takes it (it used to be countered on resolution).
+#[test]
+fn cr_608_2b_enthralling_hold_resolves_on_a_target_untapped_in_response() {
+    for make in [catalog::enthralling_hold as fn() -> _, catalog::dream_leash] {
+        let mut g = main_phase();
+        let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let aura = g.add_card_to_hand(0, make());
+        g.players[0].mana_pool.add(Color::Blue, 10);
+        g.battlefield_find_mut(bears).unwrap().tapped = true;
+        cast_spell(&mut g, aura, Some(Target::Permanent(bears))).expect("tapped: a target");
+        g.battlefield_find_mut(bears).unwrap().tapped = false;
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(aura).is_some(), "the Aura resolved");
+        assert_eq!(g.battlefield_find(bears).unwrap().controller, 0);
+    }
+}
