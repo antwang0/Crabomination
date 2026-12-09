@@ -24,16 +24,10 @@ fn another_kind_enters(ty: CreatureType) -> EventSpec {
     )
 }
 
-/// Trigger: your second draw each turn. `once_per_turn` so a multi-card draw
-/// (Divination) — which leaves the running count at 2 for *both* CardDrawn
-/// events — still fires the payoff exactly once (CR 603.3d).
+/// Trigger: your second draw each turn — the draw itself, so a multi-card draw
+/// passing through it (draw step, then Divination) fires once.
 fn second_draw() -> EventSpec {
-    EventSpec::new(EventKind::CardDrawn, EventScope::YourControl)
-        .with_filter(Predicate::ValueEquals(
-            Value::CardsDrawnThisTurn(PlayerRef::You),
-            Value::Const(2),
-        ))
-        .once_per_turn()
+    EventSpec::new(EventKind::NthCardDrawnThisTurn(2), EventScope::YourControl)
 }
 
 // ── Earthbend / Ally ───────────────────────────────────────────────────────

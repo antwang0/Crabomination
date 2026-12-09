@@ -59,10 +59,8 @@ pub fn aminatou_veil_piercer() -> CardDefinition {
         triggered_abilities: vec![
             at_your(TurnStep::Upkeep, Effect::Surveil { who: PlayerRef::You, amount: Value::Const(2) }),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl).with_filter(Predicate::All(vec![
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Enchantment },
-                    Predicate::ValueEquals(Value::CardsDrawnThisTurn(PlayerRef::You), Value::ONE),
-                ])),
+                event: EventSpec::new(EventKind::FirstCardDrawnThisTurn, EventScope::YourControl)
+                    .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Enchantment }),
                 effect: Effect::GrantMiracleReduced { what: Selector::TriggerSource, reduce: 4 },
             },
         ],

@@ -311,3 +311,52 @@ fn rescuer_sphinx_counter_needs_a_return() {
     assert!(g.players[0].hand.iter().any(|c| c.id == bear));
     assert_eq!(counters(&g), 1);
 }
+
+/// Sneaky Snacker: "When you draw your third card in a turn, return this card
+/// from your graveyard" — the third draw returns it; a fourth draw doesn't
+/// (it was "drew at least three", once a turn).
+#[test]
+fn sneaky_snacker_returns_on_the_third_draw_only() {
+    let draw = |g: &mut GameState, n| {
+        let e = Effect::Draw { who: crabomination::effect::Selector::You, amount: crabomination::effect::Value::Const(n) };
+        resolve(g, &e, &EffectContext::for_spell(0, None, 0, 0));
+    };
+    let mut g = game(true, 0);
+    let snacker = g.add_card_to_graveyard(0, catalog::sneaky_snacker());
+    draw(&mut g, 2);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == snacker), "two draws");
+    draw(&mut g, 1);
+    assert!(g.battlefield.iter().any(|c| c.id == snacker), "the third draw returns it");
+    let mut g = game(true, 0);
+    draw(&mut g, 3);
+    let snacker = g.add_card_to_graveyard(0, catalog::sneaky_snacker());
+    draw(&mut g, 1);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == snacker), "the fourth draw doesn't");
+}
+
+/// "Whenever you draw your Nth card each turn" fires when a multi-card draw
+/// passes through the Nth card — the filters read the post-batch count. Now
+/// keyed off the drawn card's ordinal (`NthCardDrawnThisTurn` /
+/// `FirstCardDrawnThisTurn`): Mischievous Mystic, Tamiyo, Keranos.
+#[test]
+fn nth_card_triggers_fire_inside_multi_card_draws() {
+    let draw = |g: &mut GameState, who: usize, n| {
+        let e = Effect::Draw { who: crabomination::effect::Selector::You, amount: crabomination::effect::Value::Const(n) };
+        resolve(g, &e, &EffectContext::for_spell(who, None, 0, 0));
+    };
+    let faeries = |g: &GameState| g.battlefield.iter().filter(|c| c.definition.name == "Faerie").count();
+    let mut g = game(true, 0);
+    g.add_card_to_battlefield(0, catalog::mischievous_mystic());
+    draw(&mut g, 0, 1);
+    draw(&mut g, 0, 2); // cards two and three
+    assert_eq!(faeries(&g), 1, "the second card was inside the draw-2");
+    let mut g = game(true, 0);
+    let tamiyo = g.add_card_to_battlefield(0, catalog::tamiyo_inquisitive_student());
+    draw(&mut g, 0, 4);
+    assert!(!g.battlefield.iter().any(|c| c.id == tamiyo && c.definition.name == "Tamiyo, Inquisitive Student"), "the third card flipped her");
+    let mut g = game(true, 0);
+    g.add_card_to_battlefield(0, catalog::keranos_god_of_storms());
+    let hand = g.players[0].hand.len();
+    draw(&mut g, 0, 3); // the first is an Island: draw another
+    assert_eq!(g.players[0].hand.len(), hand + 4);
+}

@@ -823,10 +823,8 @@ pub fn madame_hydra() -> CardDefinition {
 pub fn molecule_man() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl).with_filter(Predicate::All(vec![
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Nonland },
-                Predicate::ValueEquals(Value::CardsDrawnThisTurn(PlayerRef::You), Value::ONE),
-            ])),
+            event: EventSpec::new(EventKind::FirstCardDrawnThisTurn, EventScope::YourControl)
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Nonland }),
             effect: Effect::GrantMiracle { what: Selector::TriggerSource, cost: ManaCost::default() },
         }],
         ..legend("Molecule Man", cost(&[generic(6)]), vec![CreatureType::Human, CreatureType::Villain], 5, 5)

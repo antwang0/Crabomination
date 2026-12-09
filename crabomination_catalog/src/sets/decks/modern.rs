@@ -53924,13 +53924,7 @@ pub fn tamiyo_inquisitive_student() -> CardDefinition {
                 effect: investigate(1),
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl)
-                    .with_filter(Predicate::ValueEquals(
-                        Value::CardsDrawnThisTurn(PlayerRef::You),
-                        Value::Const(3),
-                    ))
-                    // CR 603.3d — fire once even on a multi-card draw.
-                    .once_per_turn(),
+                event: EventSpec::new(EventKind::NthCardDrawnThisTurn(3), EventScope::YourControl),
                 effect: Effect::ExileSelfReturnTransformedToOwner,
             },
         ],

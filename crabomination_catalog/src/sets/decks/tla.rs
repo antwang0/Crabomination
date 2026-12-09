@@ -5550,12 +5550,7 @@ pub fn raven_eagle() -> CardDefinition {
             etb(exile_and_maybe_clue()),
             on_attack(exile_and_maybe_clue()),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl)
-                    .with_filter(Predicate::ValueEquals(
-                        Value::CardsDrawnThisTurn(PlayerRef::You),
-                        Value::Const(2),
-                    ))
-                    .once_per_turn(),
+                event: EventSpec::new(EventKind::NthCardDrawnThisTurn(2), EventScope::YourControl),
                 effect: Effect::Drain {
                     from: Selector::Player(PlayerRef::EachOpponent),
                     to: Selector::You,
