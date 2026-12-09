@@ -699,7 +699,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: NEXT item 8's resolution-lenient cast-only check (Enthralling Hold / Dream Leash); INCOMPLETE's filed OPEN row
 (Fleetfoot Panther, Doubling Chant, Flames of the Blood Hand, Gaea's Revenge, Gravedig, Ertai's Meddling, Halfdane,
-Drafna's Restoration, Ersatz Gnomes, Droning Bureaucrats); pod seeds 31107-31109.
+Drafna's Restoration, Ersatz Gnomes, Droning Bureaucrats); pod seeds 31107-31110.
 - ✅ CR 608.2b: `SelectionRequirement::without_cast_only` — the Aura re-check skips the "as you cast it" leaf, so a
   target untapped in response no longer counters Enthralling Hold / Dream Leash (NEXT item 8 closed).
 - ✅ CR 601.2b: `CardDefinition.x_nonzero` ("X can't be 0." on a spell; Ertai's Meddling, Mind Grind); the bot skips
@@ -723,6 +723,13 @@ Drafna's Restoration, Ersatz Gnomes, Droning Bureaucrats); pod seeds 31107-31109
   no legal target. Of the 16 other `Value`-only slots (`grep "Value::[A-Za-z]*(Box::new(target_filtered"`) the only
   trigger is Wall of Reverence, which can always target itself; the rest are spells / activations (no target, no cast).
 - Not taken (filed): Drafna's Restoration (subset + order), Dodgy Jalopy (scavenge LKI), Expose the Culprit.
+- ✅ "More than each other player" = strict (`Predicate::OnePlayerHasMostCardsInHand`): Sokenzan Renegade (current
+  Oracle: a tie is nobody) and Wild Dogs (`PlayerValueExceedsEachOther` over life) — at N > 2 a two-opponent tie gave
+  the creature to the first tied seat. Census of `PlayerHasMostLife`: the rest print "or tied for most life".
+  Loxodon Peacekeeper's "you choose one of them" still takes the earliest tied seat (a choice, not a rules error).
+- ✅ Multiplayer wording: Mercadia's Downfall per attacker (`DefendingPlayerOf`), Pit Fight's "another target
+  creature", Invocation of Saint Traft / Dorothea's Retribution's token to the host's controller, Usher of the
+  Fallen's Human Warrior.
 - ✅ Lorehold Command: "target player gains 3 life" is its mode's slot 1 (`ChooseModesCast` hands a mode its
   consecutive slots; a non-hostile player slot aims caster-first).
 

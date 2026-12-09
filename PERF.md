@@ -3181,6 +3181,27 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-09 (Commander run, `modern_decks` fifty-fifth) — guardrail; rules residuals, live block lock
+
+Engine: one `turn.block_locks` read in `blocker_self_block` (empty-`Vec` test on boards that never lock), one cast
+check (`x_nonzero`), one bot `continue`, one keyword arm per targeting family (`ShroudExceptColors`), one predicate.
+~25 catalog cards, none in a frozen pool (Sundering Eruption, cube, kept on the snapshot). `release`, 4-core Xeon,
+base 0d590d886 vs tip 903744270:
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical, 0 stalls, determinism ok; interleaved x3 base 197.9 / 216.9 /
+                 235.3k vs tip 217.5 / 245.3 / 224.3k dec/s (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31107 x 1,000, 31108 x 500 (CRAB_POD_CONCEDE=20), 31109 x 1,000 — 17,500 games,
+                 0 panics, 0 stalls, 7 undecided (all CR 104.4a draws). Turns/game 18.98 / 28.86 / 39.28 / 49.74 / 59.77
+                 / 70.06 / 81.03 at 2..8 seats (31109). Slowest: 31107 / 3 / 78, 10.2 s / 4,125 actions (pre-existing,
+                 PERF candidate fifty-fifth). Next seed 31110
+suite            full workspace at 903744270 (strict, less the precon pod sample): 30,427 / 0 / 14
+clippy           cargo clippy --workspace --exclude crabomination_client --all-targets at 0c054c94c: 0 (73 min cold,
+                 -j 3); release-fast check clean
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-fourth) — guardrail; shielded-defender attacks, protection offers
 
 Engine: `GameState::no_damage_reaches` (read by `hostile_opponent_score`, N > 2 only); bot: one gated pass at the end of
@@ -3197,7 +3218,7 @@ pods             --pod-random x 2..8: 31105 x 2,000, 31106 x 1,000 (CRAB_POD_CON
                  0 stalls, 13 undecided (9 draws, 4 board caps). Turns/game 18.9 / 28.8 / 39.2 / 49.2 / 59.4 / 69.7 /
                  80.1 at 2..8 seats (31105). Slowest: 31105 / 6 / 1094, 712 s, 984 Nesting Dovehawks (real). Next seed 31107
 suite            full workspace at efc0f5bda (strict, less the precon pod sample): 30,415 / 0 / 14
-clippy           CLIPPY; release-fast check clean
+clippy           not run at this tip; 0 at the fifty-fifth's 0c054c94c (a descendant); release-fast check clean
 ```
 
 ### 2026-12-08 (Commander run, `modern_decks` fifty-third) — guardrail; cast-window census, Aura fixes
@@ -21829,6 +21850,15 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-09 (`modern_decks` fifty-fifth) — a 3-seat game at 2.5 ms an action: a count-valued static re-entering layers (Commander only)
+
+`--commander --pod-decks 3885,2433,783 --seed 31107 --first 78 --games 1`, `release` (`903744270`; base `0d590d886`
+identical): **10.2 s** for 4,125 actions (decided, turn 81; Akroma, Vision of Ixidor + Halana wins). 6 / 6 gdb samples:
+`gather_continuous_effects_inner` → `evaluate_value` → `resolve_selector` → `evaluate_requirement_static_hinted` →
+`computed_permanent_hinted` → `compute_permanent_pass` (a static whose amount counts permanents by a computed
+characteristic re-enters the layer view per counted permanent), reached from auto-tap, SBA and bot settle probes. The
+forty-seventh's candidate below, at a lower rate; not a regression.
 
 ### TAKEN 2026-12-09 (`modern_decks` fifty-fourth) — a 925-token attack into Solitary Confinement, 75 turns running (Commander only)
 
