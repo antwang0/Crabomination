@@ -700,6 +700,20 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: Commander NEXT item 7's unrun census (`Move` / `MoveChosen` / `ChooseOneAmong` / `DiscardChosen`-family over
 another player's hand: who picks vs who the text names), once-per-turn triggers whose "one of them" is a batch; pod
 seeds 31116-31118.
+- ✅ CR 608.2d census, **who-vs-picker over another player's hand and permanents** (oracle "target opponent / each
+  opponent / that player puts|exiles|discards|chooses …" joined against the caster-picks shapes `MoveChosen`,
+  `ExileChosenFromHand`, `DiscardChosen`, a targeted permanent, `GreatestManaValueControlledMatching`): Chittering Rats
+  (→ `PutCardFromHandOnTopOfLibrary`), Muse Vessel (→ `ExileFromHandLinked`), Dream Seizer (each opponent's discard was
+  the caster's `DiscardChosen`), Early Winter (mode 2 targeted the enchantment → `PlayerExilesPermanents`), Blot Out
+  (tie → the opponent's pick via `HasGreatestManaValueAmongControlled`), Trial of Agony (→ `ChooseOneAmong`, chooser
+  the creatures' controller), Scrounge (→ `choose_one_then` by the target opponent). Tests
+  `core_rules::cr_recent129::the_*_picks_*`. Closed clean: the 27 hand rows, the "an opponent chooses" (37) and "its
+  controller chooses" (4) rows (Juxtapose's tie stays first-in-order, documented on the selector).
+- OPEN, cube-frozen exact fixes: Karn Liberated +4 → `ExileFromHandLinked { who: target_filtered(R::Player) }` (the
+  caster picked); End of the Hunt → `TargetPlayerThen { OpponentPlayer, PlayerExilesPermanents { filter: (Creature |
+  Planeswalker) ∧ HasGreatestManaValueAmongControlled(..) } }` (it targeted the permanent).
+- Closed (census): "whenever one or more … one of them / among them / those" without a batch binder — 1 row
+  (Breeches: `once_per_batch` fires per damaged player, equivalent).
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — "on top in any order" chooser, scavenge LKI, pods from 31113
 

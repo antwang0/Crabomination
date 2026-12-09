@@ -213,13 +213,8 @@ pub fn muse_vessel() -> CardDefinition {
                 tap_cost: true,
                 mana_cost: cost(&[generic(3)]),
                 sorcery_speed: true,
-                effect: Effect::ExileChosenFromHand {
-                    from: Selector::Player(PlayerRef::Target(0)),
-                    count: Value::ONE,
-                    filter: R::Any,
-                    link_to_source: true,
-                    face_down: false,
-                },
+                // The target player picks the card (was caster-picked).
+                effect: Effect::ExileFromHandLinked { who: crate::effect::shortcut::target_filtered(R::Player), amount: Value::ONE },
                 ..Default::default()
             },
             ActivatedAbility {
