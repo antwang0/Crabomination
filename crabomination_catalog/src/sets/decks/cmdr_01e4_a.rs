@@ -6767,9 +6767,7 @@ pub fn sacellum_godspeaker() -> CardDefinition {
 // ── Batch twenty-four (five-gap pair decks) ─────────────────────────────────
 
 fn second_draw() -> EventSpec {
-    EventSpec::new(EventKind::CardDrawn, EventScope::YourControl)
-        .with_filter(Predicate::ValueEquals(Value::CardsDrawnThisTurn(PlayerRef::You), Value::Const(2)))
-        .once_per_turn()
+    EventSpec::new(EventKind::NthCardDrawnThisTurn(2), EventScope::YourControl)
 }
 
 fn on_attack(effect: Effect) -> TriggeredAbility {

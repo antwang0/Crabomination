@@ -210,9 +210,7 @@ pub fn defacing_duskmage() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Deathtouch],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CardDrawn, EventScope::OpponentControl).with_filter(
-                Predicate::ValueEquals(Value::CardsDrawnThisTurn(PlayerRef::Triggerer), Value::Const(2)),
-            ),
+            event: EventSpec::new(EventKind::NthCardDrawnThisTurn(2), EventScope::OpponentControl),
             effect: become_prepared(),
         }],
         prepare_spell: Some(Arc::new(vandals_edit)),

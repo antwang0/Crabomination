@@ -89,9 +89,9 @@ pub fn sneaky_snacker() -> CardDefinition {
         toughness: 1,
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CardDrawn, EventScope::FromYourGraveyard)
-                .with_filter(Predicate::PlayerDrewAtLeastThisTurn { who: PlayerRef::You, n: 3 })
-                .once_per_turn(),
+            // "When you draw your third card in a turn" — that draw only: a
+            // Snacker binned after it waits for the next turn's third.
+            event: EventSpec::new(EventKind::NthCardDrawnThisTurn(3), EventScope::FromYourGraveyard),
             effect: Effect::Move {
                 what: Selector::This,
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },

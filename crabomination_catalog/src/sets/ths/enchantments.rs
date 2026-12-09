@@ -803,15 +803,9 @@ pub fn keranos_god_of_storms() -> CardDefinition {
     use crate::card::Predicate;
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CardDrawn, EventScope::YourControl).with_filter(
-                Predicate::All(vec![
-                    Predicate::IsTurnOf(PlayerRef::You),
-                    Predicate::ValueAtMost(
-                        Value::CardsDrawnThisTurn(PlayerRef::You),
-                        Value::Const(1),
-                    ),
-                ]),
-            ),
+            // The first card drawn this turn, even inside a multi-card draw.
+            event: EventSpec::new(EventKind::FirstCardDrawnThisTurn, EventScope::YourControl)
+                .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
             effect: Effect::If {
                 cond: Predicate::EntityMatches {
                     what: Selector::TriggerSource,
