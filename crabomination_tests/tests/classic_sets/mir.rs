@@ -845,9 +845,26 @@ fn ersatz_gnomes_make_things_colorless() {
     let mut g = two_player_game();
     let gnomes = ready(&mut g, 0, catalog::ersatz_gnomes());
     let victim = ready(&mut g, 1, catalog::restless_dead());
-    activate(&mut g, gnomes, 0, Some(Target::Permanent(victim))).expect("launder");
+    activate(&mut g, gnomes, 1, Some(Target::Permanent(victim))).expect("launder");
     drain_stack(&mut g);
     assert!(g.computed_permanent(victim).unwrap().colors.is_empty());
+}
+
+/// Ersatz Gnomes' first ability: "Target spell becomes colorless."
+#[test]
+fn ersatz_gnomes_make_a_spell_colorless() {
+    let mut g = two_player_game();
+    let gnomes = ready(&mut g, 0, catalog::ersatz_gnomes());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    cast(&mut g, bolt, Some(Target::Player(1))).expect("bolt");
+    activate(&mut g, gnomes, 0, Some(Target::Permanent(bolt))).expect("launder");
+    g.resolve_top_of_stack().expect("resolve the ability");
+    let colors = g.stack.iter().find_map(|si| match si {
+        crabomination::game::types::StackItem::Spell { card, .. } if card.id == bolt => Some(card.definition.printed_colors()),
+        _ => None,
+    });
+    assert_eq!(colors, Some(vec![]));
 }
 
 /// Carrion turns the sacrificed body's power into Insects.

@@ -288,11 +288,32 @@ fn gravedig_makes_zombie() {
     let id = g.add_card_to_hand(0, catalog::gravedig());
     fill_mana(&mut g);
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: None, additional_targets: vec![], mode: Some(0), x_value: None,
+        card_id: id, target: Some(Target::Player(1)), additional_targets: vec![], mode: Some(0), x_value: None,
     }).expect("cast");
     drain_stack(&mut g);
-    let zombies = g.battlefield.iter().filter(|c| c.definition.name == "Zombie").count();
-    assert_eq!(zombies, 1);
+    let zombies: Vec<usize> =
+        g.battlefield.iter().filter(|c| c.definition.name == "Zombie").map(|c| c.controller).collect();
+    assert_eq!(zombies, vec![1], "\"target player creates\" — the targeted player's token");
+}
+
+/// Gravedig entwined: the token's player is slot 0, the creature card slot 1
+/// (CR 702.41c — each target-bearing mode owns the next slot).
+#[test]
+fn gravedig_entwined_targets_a_player_and_a_card() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let id = g.add_card_to_hand(0, catalog::gravedig());
+    fill_mana(&mut g);
+    g.perform_action(GameAction::CastSpellEntwine {
+        card_id: id,
+        target: Some(Target::Player(0)),
+        additional_targets: vec![Target::Permanent(bear)],
+        mode: None,
+        x_value: None,
+    }).expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield.iter().any(|c| c.definition.name == "Zombie" && c.controller == 0));
+    assert!(g.players[0].hand.iter().any(|c| c.id == bear));
 }
 
 /// Drossclaw's equipped creature drains each opponent when it attacks.

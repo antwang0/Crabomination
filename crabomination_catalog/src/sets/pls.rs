@@ -587,13 +587,10 @@ pub fn exotic_disease() -> CardDefinition {
 pub fn fleetfoot_panther() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash],
-        triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(
-                R::Creature
-                    .and(R::ControlledByYou)
-                    .and(R::HasColor(Color::Green).or(R::HasColor(Color::White))),
-            ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+        // Not targeted: chosen on resolution (it can return itself).
+        triggered_abilities: vec![etb(Effect::ReturnOneYouControl {
+            filter: R::Creature.and(R::HasColor(Color::Green).or(R::HasColor(Color::White))),
+            keep_best: false,
         })],
         ..creature(
             "Fleetfoot Panther",

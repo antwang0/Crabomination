@@ -3086,6 +3086,39 @@ fn dredging_claw_follows_the_dead() {
     assert_eq!(g.battlefield_find(claw).unwrap().attached_to, Some(giant));
 }
 
+/// Dredging Claw: "from your graveyard" is a card you own — reanimating an
+/// opponent's creature doesn't offer the attach.
+#[test]
+fn dredging_claw_ignores_a_creature_from_an_opponents_graveyard() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod(2);
+    let claw = g.add_card_to_battlefield(0, catalog::dredging_claw());
+    let giant = g.add_card_to_graveyard(1, catalog::hill_giant());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let reanimate = g.add_card_to_hand(0, catalog::reanimate());
+    cast(&mut g, reanimate, Some(Target::Permanent(giant)));
+    assert_eq!(g.battlefield_find(giant).unwrap().controller, 0);
+    assert_eq!(g.battlefield_find(claw).unwrap().attached_to, None);
+}
+
+/// Flayer of the Hatebound, same class: a creature from an opponent's
+/// graveyard deals nothing; one from yours deals its power.
+#[test]
+fn flayer_of_the_hatebound_reads_your_graveyard_as_owned() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::flayer_of_the_hatebound());
+    let theirs = g.add_card_to_graveyard(1, catalog::hill_giant());
+    let reanimate = g.add_card_to_hand(0, catalog::reanimate());
+    let life = g.players[1].life;
+    cast(&mut g, reanimate, Some(Target::Permanent(theirs)));
+    assert!(g.battlefield_find(theirs).is_some());
+    assert_eq!(g.players[1].life, life, "not from your graveyard");
+    let mine = g.add_card_to_graveyard(0, catalog::hill_giant());
+    let zombify = g.add_card_to_hand(0, catalog::zombify());
+    cast(&mut g, zombify, Some(Target::Permanent(mine)));
+    assert_eq!(g.players[1].life, life - 3, "the Giant's 3 to the opponent");
+}
+
 /// Centaur Peacemaker gives every player 4 life.
 #[test]
 fn centaur_peacemaker_feeds_the_table() {

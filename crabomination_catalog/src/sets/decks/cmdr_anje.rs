@@ -375,9 +375,10 @@ pub fn flayer_of_the_hatebound() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Undying],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::All(
+            // "From your graveyard": a card you own, whoever now controls it.
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(Predicate::All(
                 vec![
-                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
+                    Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::OwnedByYou) },
                     Predicate::TriggerSourceEnteredFromGraveyard,
                 ],
             )),

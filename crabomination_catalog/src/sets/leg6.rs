@@ -191,15 +191,23 @@ pub fn wall_of_dust() -> CardDefinition {
 
 /// Halfdane — wears a rival's body from upkeep to upkeep.
 pub fn halfdane() -> CardDefinition {
-    let other = || Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::OtherThanSource) };
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: upkeep(EventScope::YourControl),
-            effect: Effect::SetBasePT {
-                what: Selector::This,
-                power: Value::PowerOf(Box::new(other())),
-                toughness: Value::ToughnessOf(Box::new(other())),
-                duration: Duration::Permanent,
+            // The target is declared by the wrapper: with no other creature the
+            // trigger has no target and does nothing (it resolved as 0/0 before).
+            effect: Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 1,
+                filter: R::Creature.and(R::OtherThanSource),
+                effect: Box::new(Effect::SetBasePT {
+                    what: Selector::This,
+                    power: Value::PowerOf(Box::new(Selector::Target(0))),
+                    toughness: Value::ToughnessOf(Box::new(Selector::Target(0))),
+                    // "Until the end of your next upkeep": ends as it begins (the
+                    // next trigger re-sets it), so no target then means a 3/3.
+                    duration: Duration::UntilYourNextUpkeep,
+                }),
             },
         }],
         ..legend(

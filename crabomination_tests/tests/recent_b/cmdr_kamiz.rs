@@ -266,6 +266,24 @@ fn masks_equip_their_riddles() {
     assert_eq!(g.players[0].library.len(), lib - 2, "connives 2 for the 2 damage");
 }
 
+/// Mask of Riddles' "you may draw" is its controller's, not the equipped
+/// creature's (CR 603.3a): seat 1's Mask on seat 0's attacker draws for seat 1.
+#[test]
+fn mask_of_riddles_draws_for_the_masks_controller() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = main_phase(2);
+    stock(&mut g, 0, 3);
+    stock(&mut g, 1, 3);
+    let home = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let riddles = g.add_card_to_battlefield(1, catalog::mask_of_riddles());
+    g.battlefield_find_mut(riddles).unwrap().attached_to = Some(home);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let (lib0, lib1) = (g.players[0].library.len(), g.players[1].library.len());
+    connect(&mut g, &[home], 1);
+    assert_eq!(g.players[1].library.len(), lib1 - 1, "the Mask's controller drew");
+    assert_eq!(g.players[0].library.len(), lib0);
+}
+
 /// Obscura Charm's removal mode kills a small creature.
 #[test]
 fn obscura_charm_kills_small() {

@@ -234,13 +234,22 @@ fn wall_of_dust_benches_what_it_blocks() {
 fn halfdane_takes_a_rivals_body() {
     let mut g = main_phase();
     let dane = g.add_card_to_battlefield(0, catalog::halfdane());
-    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
-    g.step = TurnStep::Untap;
-    while g.step != TurnStep::Upkeep {
-        g.perform_action(GameAction::PassPriority).expect("pass");
-    }
-    drain_stack(&mut g);
-    let _ = giant;
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let to_upkeep = |g: &mut GameState| {
+        g.step = TurnStep::Untap;
+        while g.step != TurnStep::Upkeep {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        drain_stack(g);
+    };
+    to_upkeep(&mut g);
+    let pt = g.computed_permanent(dane).expect("alive");
+    assert_eq!((pt.power, pt.toughness), (2, 2), "the Bears' body");
+    // "Until the end of your next upkeep": with no creature to copy then, the
+    // old body ends and Halfdane is a 3/3 again.
+    g.remove_from_battlefield_to_graveyard_raw(bears);
+    g.turn_number += 2;
+    to_upkeep(&mut g);
     let pt = g.computed_permanent(dane).expect("alive");
     assert_eq!((pt.power, pt.toughness), (3, 3));
 }

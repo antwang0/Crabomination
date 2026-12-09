@@ -352,15 +352,20 @@ pub fn overblaze() -> CardDefinition {
 // ── Other spells ────────────────────────────────────────────────────────────
 
 /// Flames of the Blood Hand — {2}{R} Instant. 4 unpreventable damage to a
-/// player or planeswalker; that player gains no life this turn.
+/// player or planeswalker; that player (or its controller) gains no life this turn.
 pub fn flames_of_the_blood_hand() -> CardDefinition {
     instant(
         "Flames of the Blood Hand",
         cost(&[generic(2), r()]),
         Effect::Seq(vec![
             Effect::DamageCantBePreventedThisTurn,
-            Effect::LifeGainLockThisTurn { who: target_filtered(R::Player) },
-            Effect::DealDamage { to: target_filtered(R::Player), amount: Value::Const(4) },
+            // "That player or that planeswalker's controller" gains no life.
+            Effect::LifeGainLockThisTurn {
+                who: Selector::Player(PlayerRef::ControllerOf(Box::new(target_filtered(
+                    R::Player.or(R::Planeswalker),
+                )))),
+            },
+            Effect::DealDamage { to: target_filtered(R::Player.or(R::Planeswalker)), amount: Value::Const(4) },
         ]),
     )
 }

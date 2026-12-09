@@ -935,7 +935,8 @@ pub fn phantom_blade() -> CardDefinition {
             Effect::ApplyToTargets {
                 max_targets: 1,
                 min_targets: 0,
-                filter: R::Creature.and(R::Not(Box::new(R::ControlledByYou))),
+                // "Other target creature": any controller, not the slot-0 one.
+                filter: R::Creature.and(R::OtherThanTargetSlot(0)),
                 effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
             },
         ]))],

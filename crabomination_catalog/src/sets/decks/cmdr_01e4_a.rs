@@ -6655,8 +6655,9 @@ pub fn spellweaver_duo() -> CardDefinition {
 pub fn dredging_claw() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl).with_filter(Predicate::All(vec![
-                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
+            // "From your graveyard": a card you own, whoever now controls it.
+            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnyPlayer).with_filter(Predicate::All(vec![
+                Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature.and(R::OwnedByYou) },
                 Predicate::TriggerSourceEnteredFromGraveyard,
             ])),
             effect: Effect::MayDo {
