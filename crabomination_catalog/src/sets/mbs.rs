@@ -910,8 +910,14 @@ pub fn concussive_bolt() -> CardDefinition {
             },
             Effect::If {
                 cond: metalcraft(),
-                then: Box::new(Effect::MatchingCantBlockThisTurn {
-                    filter: R::Creature.and(R::ControlledByOpponent),
+                // "Creatures that player or that planeswalker's controller
+                // controls" — not every opponent's at N > 2.
+                then: Box::new(Effect::AsPlayer {
+                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    body: Box::new(Effect::MatchingCantBlockThisTurn {
+                        filter: R::Creature.and(R::ControlledByYou),
+                        live: true,
+                    }),
                 }),
                 else_: Box::new(Effect::Noop),
             },

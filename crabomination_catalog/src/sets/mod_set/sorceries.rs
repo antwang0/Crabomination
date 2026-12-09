@@ -303,6 +303,7 @@ pub fn sundering_eruption() -> CardDefinition {
             Effect::MatchingCantBlockThisTurn {
                 filter: SelectionRequirement::Creature
                     .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasKeyword(Keyword::Flying)))),
+                live: false,
             },
         ]),
         back_face: Some(Box::new(back)),

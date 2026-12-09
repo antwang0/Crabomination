@@ -6735,6 +6735,10 @@ impl GameState {
         if self.turn.cant_block_this_turn.contains(&blocker.id) {
             return no(line!());
         }
+        // The live form (Droning Bureaucrats): matched as it would block.
+        if self.turn.block_locks.iter().any(|(f, ctrl)| self.evaluate_requirement_static_on(f, blocker, *ctrl, None)) {
+            return no(line!());
+        }
         let owner = blocker.controller;
         // Void Winnower — an even mana value (zero included) can't block while
         // an opponent has the static. Cheap terms first; the board question is

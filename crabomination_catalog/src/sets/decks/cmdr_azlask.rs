@@ -367,7 +367,7 @@ pub fn tomb_of_the_spirit_dragon() -> CardDefinition {
 /// parity; other colorless creatures of yours have bloodthirst 2, read as
 /// each enters from anywhere (CR 614.12, `game/granted_entry.rs`).
 pub fn twins_of_discord() -> CardDefinition {
-    let cant_block = |odd: bool| Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::ManaValueParity { odd }) };
+    let cant_block = |odd: bool| Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::ManaValueParity { odd }), live: true };
     CardDefinition {
         triggered_abilities: vec![
             TriggeredAbility {
