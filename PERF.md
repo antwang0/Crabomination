@@ -3181,6 +3181,20 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-09 (Commander run, `modern_decks` fifty-eighth) — guardrail; who-vs-picker over hands and permanents
+
+Catalog only (8 card definitions re-encoded onto existing shapes; no engine change). `release`, 4-core Xeon, at 0927b1d1d:
+
+```
+--bench          193,642 / 605.1 — byte-identical, 0 stalls, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 (CRAB_POD_CONCEDE=20) — 17,500 games,
+                 0 panics, 0 stalls, 6 undecided (5 CR 104.4a draws, 1 board cap: 31117 / 4 / 141, 852 non-legendary
+                 Adrix and Nev token copies under Doubling Season — real). Turns/game 18.92 / 28.76 / 39.25 / 49.48 /
+                 60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31119
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — guardrail; library arrangement chooser, CDA off the battlefield
 
 Engine: the layer gather's inline `DynamicPt` match moved to `game/dynamic_pt.rs` (`dynamic_pt_value`, called per

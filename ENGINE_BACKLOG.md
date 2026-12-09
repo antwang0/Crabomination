@@ -720,6 +720,14 @@ seeds 31116-31118.
   Planeswalker) ∧ HasGreatestManaValueAmongControlled(..) } }` (it targeted the permanent).
 - Closed (census): "whenever one or more … one of them / among them / those" without a batch binder — 1 row
   (Breeches: `once_per_batch` fires per damaged player, equivalent).
+- ✅ Choose-vs-target: Final Showdown's "choose a creature you control" was a target (castable only with one, chosen
+  at cast) → `choose_one_then` at resolution (`core_rules::spree::final_showdown_chooses_the_survivor_at_resolution`).
+  Census of printed "choose a/an [permanent]" (no "target") encoded with a target: 2 rows, the other (Guard Dogs) is
+  equivalent.
+- Pods (release, `--pod-random` 2..8, tip `0927b1d1d`): 31116 × 500, 31117 × 1,000, 31118 × 1,000
+  (`CRAB_POD_CONCEDE=20`) — 17,500 games, 0 panics, 0 stalls, 6 undecided (5 CR 104.4a draws, 1 board cap: 31117 / 4 /
+  141, The Sixth Doctor's non-legendary copies of Adrix and Nev under Doubling Season, 852 of them — real). Next seed
+  31119.
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — "on top in any order" chooser, scavenge LKI, pods from 31113
 
