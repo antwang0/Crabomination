@@ -709,14 +709,25 @@ seeds 31113-31115.
   the other `Scry { who: Target(0) }` rows print "target player scries" (Kozilek's Command, Bumi) — right.
 - ✅ `PlayerRef::ControllerOf(This)` reads the resolving spell's caster (`scratch.resolving_source`); it fell to the
   card's owner, or nothing, while the spell is off the stack.
-- ✅ `shortcut::graveyard_targets_to_top_any_order`: Drafna's Restoration (was every artifact, untargeted), Lodestone
-  Bauble (order). Misinformation is not in the catalog.
+- ✅ `shortcut::graveyard_targets_to_top_any_order`: Drafna's Restoration (was every artifact, untargeted; its
+  "target player" is slot 0 via `SlotGroups`, as `target_walkers::a_target_players_zone_is_a_player_slot` requires),
+  Lodestone Bauble (order). Misinformation is not in the catalog.
+- ✅ `LookTopExileOneOfN`'s pick is the controller's (Thoughtpicker Witch, Sealed Fate — the opponent chose which of
+  their own cards to lose); Sealed Fate restacks the rest (`RearrangeTop`). Census: its 4 sites all print "you".
+- ✅ CR 604.3 census of `definition.power` reads off the battlefield (52 sites): fixed `GreatestPowerAmongCards`,
+  `LastExiledPower`, `GreatestPowerControlledAndGraveyard`'s graveyard half (Ambitious Dragonborn), `slot_power`,
+  the power-greater selector, take-greatest-power, by-power and distinct-power picks. Left: bot heuristics, the
+  milled-card `deployable` check (the card is already out of every zone), base-power reads on the battlefield.
 - ✅ CR 604.3: a CDA P/T holds off the battlefield. `Value::PowerOf` / `ToughnessOf` (`off_battlefield_pt`) and
   `effective_power`'s fallback (`zoned_cda_pt` — the zone's own instance by pointer, so an LKI snapshot keeps its
   baked P/T) read `dynamic_pt` (244 cards: Tarmogoyf in a graveyard was "power 2 or less") or `SelfBasePtFromValue`
   (Dodgy Jalopy, now on the shared `shortcut::scavenge`). The gather's 680-line inline `DynamicPt` match moved to
   `game/dynamic_pt.rs` (`dynamic_pt_value`, `dynamic_pt_now`).
 - ✅ Bot: `decide_scry` over an opponent's library negates the score (their bricks on top, their keepers bottomed).
+- Closed (census): the 54 `ask_seat_cards*` callers asking a resolved `p` — every one is "each player chooses",
+  the controller, or a single `who` whose own choice the text names (Taster of Wares' reveal, Seasons Past, Populate,
+  `DiscardUnlessKind`). Only `LookTopExileOneOfN` (above) asked the wrong seat.
+- Pods (release, `--pod-random` 2..8): 31114 × 500 (`CRAB_POD_CONCEDE=20`) — 3,500 games, all decided, 0 panics.
 - Pods (release, `--pod-random` 2..8): 31113 × 1,000 — 7,000 games, 0 panics, 0 stalls, 1 undecided: 31113 / 6 / 227
   board cap (Doubling Season + Parallel Lives squirrel/Food/Treasure board, 1,001 permanents, 566 Nuka-Cola triggers
   on the stack — a real exponential).
