@@ -222,7 +222,9 @@ pub fn cirdan_the_shipwright() -> CardDefinition {
 pub fn elrond_of_the_white_council() -> CardDefinition {
     legendary(CardDefinition {
         triggered_abilities: vec![etb(Effect::Vote {
-            tally: VoteTally::PerVote,
+            // "For each fellowship vote … Then for each aid vote": the stolen
+            // creatures are yours when the counters land; aid stays option 0.
+            tally: VoteTally::PerVoteLastFirst,
             options: vec![
                 VoteOption::new(
                     "aid",
