@@ -1221,6 +1221,10 @@ impl GameState {
                     pl.attacked_this_turn = false;
                     pl.attacked_with_commander_this_turn = false;
                     pl.creatures_attacked_this_turn = 0;
+                    if !pl.attacked_types_this_turn.is_empty() {
+                        pl.attacked_types_this_turn.clear();
+                    }
+                    pl.attacked_changelings_this_turn = 0;
                     pl.sorceries_cast_this_turn = 0;
                     pl.noncreature_spells_cast_this_game_turn = 0;
                     pl.nonartifact_spells_cast_this_game_turn = 0;
@@ -5171,6 +5175,10 @@ impl GameState {
                 me.silenced_until_their_turn = false;
             }
             me.creatures_attacked_this_turn = 0;
+            if !me.attacked_types_this_turn.is_empty() {
+                me.attacked_types_this_turn.clear();
+            }
+            me.attacked_changelings_this_turn = 0;
             me.spells_cast_this_turn = 0;
             me.spells_cast_from_hand_this_turn = 0;
         }

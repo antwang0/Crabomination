@@ -2741,6 +2741,10 @@ pub enum Predicate {
     /// `who` attacked with a `filter` creature this combat; `false` outside
     /// combat. Teo, Spirited Glider.
     AttackedWithCreatureMatching { who: PlayerRef, filter: SelectionRequirement },
+    /// `who` declared at least `n` attackers of creature type `ty` this turn,
+    /// counted as declared — a gone attacker still counts (Deepway Navigator,
+    /// Avengers Assemble!'s end-step "attacked with a Hero this turn").
+    AttackedWithTypeThisTurn { who: PlayerRef, ty: crate::card::CreatureType, n: u16 },
     /// `player` is attacked (directly) by a `filter` creature the evaluating
     /// controller controls (Zurzoth, Chaos Rider).
     PlayerAttackedByMatching { player: PlayerRef, filter: SelectionRequirement },

@@ -919,6 +919,13 @@ pub struct PlayerData {
     /// Powers `Value::CreaturesAttackedWithThisTurn` (Windbrisk Heights).
     #[serde(default)]
     pub creatures_attacked_this_turn: u32,
+    /// Creature types of this turn's declared attackers, counted as declared
+    /// (a gone attacker still counts). Backs `Predicate::AttackedWithTypeThisTurn`.
+    #[serde(default)]
+    pub attacked_types_this_turn: crate::oftenempty::OftenEmpty<(crate::card::CreatureType, u16)>,
+    /// Changelings among this turn's declared attackers — every type's count.
+    #[serde(default)]
+    pub attacked_changelings_this_turn: u16,
     /// True once a creature this player controlled dealt combat damage to a
     /// player this turn. Set in `fire_combat_damage_to_player_triggers`,
     /// reset at the turn boundary.
@@ -1926,6 +1933,8 @@ impl Player {
             prowl_any_type_this_turn: false,
             attacked_this_turn: false,
             creatures_attacked_this_turn: 0,
+            attacked_types_this_turn: Default::default(),
+            attacked_changelings_this_turn: 0,
             dealt_combat_damage_to_player_this_turn: false,
             freerunning_unlocked_this_turn: false,
             attacked_by_assassins_of: 0,
