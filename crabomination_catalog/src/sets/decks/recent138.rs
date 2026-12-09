@@ -62,24 +62,19 @@ pub fn break_the_spell() -> CardDefinition {
         name: "Break the Spell",
         cost: cost(&[w()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::If {
-            cond: Predicate::EntityMatches {
-                what: Selector::Target(0),
-                filter: R::ControlledByYou.or(R::IsToken),
+        // Counted off what the destroy actually did: an indestructible or
+        // regenerated enchantment draws nothing.
+        effect: Effect::Seq(vec![
+            Effect::Destroy { what: target_filtered(R::Enchantment) },
+            Effect::If {
+                cond: Predicate::ValueAtLeast(
+                    Value::PermanentsDestroyedThisResolutionControlledByOrToken(PlayerRef::You),
+                    Value::ONE,
+                ),
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+                else_: Box::new(Effect::Noop),
             },
-            then: Box::new(Effect::Seq(vec![
-                Effect::Destroy {
-                    what: Selector::Target(0),
-                },
-                Effect::Draw {
-                    who: Selector::You,
-                    amount: Value::ONE,
-                },
-            ])),
-            else_: Box::new(Effect::Destroy {
-                what: target_filtered(R::Enchantment),
-            }),
-        },
+        ]),
         ..Default::default()
     }
 }

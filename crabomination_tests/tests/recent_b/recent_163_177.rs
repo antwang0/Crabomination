@@ -2585,6 +2585,10 @@ mod recent175 {
         // opponent (`EvalWeights::default()`); a bare test seat does not.
         g.players[0].hostile_player_targets = true;
         let hulk = g.add_card_to_battlefield(0, catalog::oildeep_gearhulk());
+        // "You may choose a card from it" — yes.
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Bool(true),
+        ]));
         g.add_card_to_hand(1, catalog::lightning_bolt());
         g.add_card_to_library(1, catalog::forest());
         let hand_before = g.players[1].hand.len();

@@ -333,14 +333,18 @@ pub fn call_to_the_kindred() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
-            effect: Effect::LookPickToHand(Box::new(LookPick {
-                who: PlayerRef::You,
-                count: Value::Const(5),
-                pick_filter: Some(R::Creature.and(R::SharesCreatureTypeWithAttachedHost)),
-                to_battlefield: true,
-                optional: true,
-                ..Default::default()
-            })),
+            // "you may look" — declining leaves the top five where they are.
+            effect: Effect::MayDo {
+                description: "Look at the top five cards of your library?".into(),
+                body: Box::new(Effect::LookPickToHand(Box::new(LookPick {
+                    who: PlayerRef::You,
+                    count: Value::Const(5),
+                    pick_filter: Some(R::Creature.and(R::SharesCreatureTypeWithAttachedHost)),
+                    to_battlefield: true,
+                    optional: true,
+                    ..Default::default()
+                }))),
+            },
         }],
         ..Default::default()
     }
