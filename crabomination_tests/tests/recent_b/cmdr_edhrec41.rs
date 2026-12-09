@@ -131,6 +131,29 @@ fn cr_603_2c_amzu_counts_the_biggest_card() {
     assert_eq!(named(&g, 0, "Insect").len(), 1, "only once each turn");
 }
 
+/// CR 603.2c — Amzu's "them" is the whole batch: two cards exiled together
+/// (the smaller first) count the bigger. Bug fix: the dispatcher's one-event-
+/// per-player collapse of `CardLeftGraveyard` also shrank the bound batch.
+#[test]
+fn cr_603_2c_amzu_reads_the_whole_batch() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::amzu_swarms_hunger());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    g.add_card_to_graveyard(0, catalog::craw_wurm());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    let exile = crabomination::effect::Effect::ExilePlayerGraveyard {
+        who: crabomination::effect::PlayerRef::You,
+        filter: None,
+    };
+    let evs = g.resolve_effect(&exile, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    let insects = named(&g, 0, "Insect");
+    assert_eq!(insects.len(), 1);
+    assert_eq!(p1p1(&g, insects[0]), 6, "Craw Wurm's, not the first card's");
+}
+
 /// Zask: another Insect dying goes to the bottom of its library, then two
 /// mill.
 #[test]
