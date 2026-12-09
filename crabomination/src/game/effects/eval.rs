@@ -8809,10 +8809,13 @@ impl GameState {
 
 impl GameState {
     /// CR 604.3 — a card's power (`power`) or toughness off the battlefield:
-    /// printed, unless a `SelfBasePtFromValue` CDA defines it (Tarmogoyf in a
-    /// graveyard, Dodgy Jalopy's scavenge from exile), read for its owner.
+    /// printed, unless a CDA defines it — `dynamic_pt` (Tarmogoyf in a
+    /// graveyard) or `SelfBasePtFromValue` (Dodgy Jalopy's scavenge from exile).
     pub(crate) fn off_battlefield_pt(&self, cid: CardId, power: bool) -> Option<i32> {
         let c = self.find_card_anywhere(cid)?;
+        if let Some((p, t)) = self.dynamic_pt_now(c) {
+            return Some(if power { p } else { t });
+        }
         let cda = c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
             crate::effect::StaticEffect::SelfBasePtFromValue { power: p, toughness: t } => {
                 Some(if power { p } else { t })

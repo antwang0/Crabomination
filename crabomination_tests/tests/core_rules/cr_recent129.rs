@@ -170,3 +170,18 @@ fn precognition_bottoms_an_opponents_top_card() {
     assert_eq!(*log.lock().unwrap(), vec![(0, 1)]);
     assert_eq!(g.players[1].library.last().map(|c| c.id), Some(first));
 }
+
+/// CR 604.3 — a target filter reads a graveyard card's CDA power: Tarmogoyf
+/// with four card types in graveyards is a 4/5 there, not "power 2 or less".
+#[test]
+fn cr_604_3_a_graveyard_filter_reads_the_cda_power() {
+    use crabomination::card::SelectionRequirement as R;
+    let (mut g, _) = pod(2);
+    let goyf = g.add_card_to_graveyard(0, catalog::tarmogoyf());
+    for def in [catalog::lightning_bolt(), catalog::sol_ring(), catalog::island()] {
+        g.add_card_to_graveyard(1, def);
+    }
+    let small = R::Creature.and(R::PowerAtMost(2));
+    assert!(!g.evaluate_requirement_static(&small, &Target::Permanent(goyf), 0, None));
+    assert!(g.evaluate_requirement_static(&R::Creature.and(R::PowerAtLeast(4)), &Target::Permanent(goyf), 0, None));
+}
