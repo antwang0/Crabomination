@@ -2263,12 +2263,39 @@ pub fn omen_machine() -> CardDefinition {
                 EventKind::StepBegins(crate::game::types::TurnStep::Draw),
                 EventScope::AnyPlayer,
             ),
-            effect: Effect::ExileTopUntilNonlandMayPlay {
+            // "that player exiles the top card. If it's a land card, the player
+            // puts it onto the battlefield. Otherwise, the player casts it
+            // without paying its mana cost if able" — one card, cast during
+            // the resolution (it exiled until a nonland and granted a turn-long
+            // may-play). The cast is offered as a may (headless seats accept).
+            effect: Effect::AsPlayer {
                 who: PlayerRef::ActivePlayer,
-                duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                free: true,
-                hand_unless_mv_below: None,
-                grant_to_exiling_player: true,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::ExileTopOfLibrary {
+                        who: Selector::You,
+                        amount: Value::ONE,
+                        link_to_source: false,
+                        face_down: false,
+                    },
+                    Effect::If {
+                        cond: crate::effect::Predicate::SelectorCountAtLeast {
+                            sel: Selector::ExiledThisResolution { filter: R::Land },
+                            n: Value::ONE,
+                        },
+                        then: Box::new(Effect::Move {
+                            what: Selector::ExiledThisResolution { filter: R::Land },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                        }),
+                        else_: Box::new(Effect::CastWithoutPayingImmediate {
+                            what: Selector::ExiledThisResolution { filter: R::Any },
+                            source_zone: crate::card::Zone::Exile,
+                            exile_after: false,
+                            copy: false,
+                            reduce_generic: 0,
+                            pay_own_cost: false,
+                        }),
+                    },
+                ])),
             },
         }],
         ..artifact("Omen Machine", cost(&[generic(6)]))

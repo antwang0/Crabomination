@@ -802,6 +802,25 @@ fn omen_machine_stops_draws() {
     assert_eq!(g.players[0].library.len(), 5, "nothing left the library");
 }
 
+/// Omen Machine's draw-step trigger exiles ONE card: a land enters, anything
+/// else is cast for free right away (it exiled until a nonland and only
+/// granted a may-play, so lands stayed in exile).
+#[test]
+fn omen_machine_plays_the_exiled_card() {
+    for (top, on_bf) in [(catalog::forest(), "Forest"), (catalog::grizzly_bears(), "Grizzly Bears")] {
+        let mut g = main_phase();
+        g.add_card_to_battlefield(0, catalog::omen_machine());
+        g.players[0].library.clear();
+        let id = g.add_card_to_library(0, top);
+        g.add_card_to_library(0, catalog::island());
+        g.step = TurnStep::Upkeep;
+        let _ = g.advance_step(Vec::new());
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(id).is_some(), "{on_bf} onto the battlefield");
+        assert_eq!(g.players[0].library.len(), 1, "only one card exiled");
+    }
+}
+
 /// CR 121.2a vs CR 104.3c — a draw Omen Machine skips is not a draw from an
 /// empty library, so the caster keeps playing.
 ///
