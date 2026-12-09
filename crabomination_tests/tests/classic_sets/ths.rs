@@ -1362,6 +1362,29 @@ fn steam_augury_splits_five() {
     assert_eq!(g.players[0].library.len(), 0, "all five left the library");
 }
 
+/// Steam Augury reverses Fact or Fiction's roles: YOU split, the opponent
+/// picks your pile. MVs 6,2,2,2,1 split evenly as {6,1} / {2,2,2}; the
+/// opponent hands you the lighter three (it used to isolate the Wurm and let
+/// you take the four-card pile).
+#[test]
+fn steam_augury_opponent_picks_your_pile() {
+    let mut g = main_phase();
+    g.players[0].library.clear();
+    let wurm = g.add_card_to_library(0, catalog::craw_wurm());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    let elf = g.add_card_to_library(0, catalog::llanowar_elves());
+    let augury = g.add_card_to_hand(0, catalog::steam_augury());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    cast_at(&mut g, augury, None);
+    let yard: Vec<_> = g.players[0].graveyard.iter().map(|c| c.id).collect();
+    assert!(yard.contains(&wurm) && yard.contains(&elf), "the heavier pile is binned");
+    assert_eq!(g.players[0].hand.iter().filter(|c| c.definition.name == "Grizzly Bears").count(), 3);
+}
+
 /// Stat / keyword lines for the batch-4 bodies.
 #[test]
 fn ths_batch4_stat_lines() {

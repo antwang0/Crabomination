@@ -38106,7 +38106,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::FactOrFiction { count, to_bottom } => {
+            Effect::FactOrFiction { count, to_bottom, you_split } => {
                 self.note_pile_or_guess();
                 use crate::effect::ZoneDest;
                 let p = ctx.controller;
@@ -38135,7 +38135,24 @@ impl GameState {
                         sum_b += *mv;
                     }
                 }
-                let take_a = sum_a > sum_b || (sum_a == sum_b && pile_a.len() >= pile_b.len());
+                if *you_split {
+                    // Greedy even split, heaviest first (ties to the lower pile index).
+                    let mut by_mv = revealed.clone();
+                    by_mv.sort_by_key(|(_, mv)| std::cmp::Reverse(*mv));
+                    (pile_a, pile_b, sum_a, sum_b) = (Vec::new(), Vec::new(), 0, 0);
+                    for (cid, mv) in by_mv {
+                        if sum_a <= sum_b {
+                            pile_a.push(cid);
+                            sum_a += mv;
+                        } else {
+                            pile_b.push(cid);
+                            sum_b += mv;
+                        }
+                    }
+                }
+                let heavier_a = sum_a > sum_b || (sum_a == sum_b && pile_a.len() >= pile_b.len());
+                // You pick the heavier pile; an opponent picking for you hands over the lighter.
+                let take_a = heavier_a != *you_split;
                 let (to_hand, to_rest) = if take_a { (pile_a, pile_b) } else { (pile_b, pile_a) };
                 for cid in to_hand {
                     self.move_card_to(cid, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);

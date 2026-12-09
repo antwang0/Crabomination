@@ -85,6 +85,7 @@ pub fn atris_oracle_of_half_truths() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::FactOrFiction {
             count: Value::Const(3),
             to_bottom: false,
+            you_split: false,
         })],
         ..Default::default()
     }

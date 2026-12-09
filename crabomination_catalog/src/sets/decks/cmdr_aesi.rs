@@ -180,7 +180,7 @@ pub fn slinn_voda_the_rising_deep() -> CardDefinition {
 pub fn sphinx_of_uthuun() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::FactOrFiction { count: Value::Const(5), to_bottom: false })],
+        triggered_abilities: vec![etb(Effect::FactOrFiction { count: Value::Const(5), to_bottom: false, you_split: false })],
         ..creature("Sphinx of Uthuun", cost(&[generic(5), u(), u()]), vec![CreatureType::Sphinx], 5, 6)
     }
 }
