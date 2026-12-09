@@ -776,8 +776,8 @@ impl GameState {
                     }
                     // Every other zone — the library and the stack included
                     // (Sapling of Colfenor reads a revealed top card) — at
-                    // the printed value.
-                    self.find_card_anywhere(cid).map(|c| c.definition.power)
+                    // the printed value, or its CDA's (CR 604.3).
+                    self.off_battlefield_pt(cid, true)
                 })
                 .fold(0, i32::saturating_add),
             Value::BaseToughnessOf(s) => self
@@ -802,10 +802,8 @@ impl GameState {
                     if let Some(snap) = self.target_lki(cid) {
                         return Some(snap.toughness());
                     }
-                    // Every other zone — the library and the stack included
-                    // (Sapling of Colfenor reads a revealed top card) — at
-                    // the printed value.
-                    self.find_card_anywhere(cid).map(|c| c.definition.toughness)
+                    // Every other zone, as in `PowerOf`.
+                    self.off_battlefield_pt(cid, false)
                 })
                 .fold(0, i32::saturating_add),
             Value::MarkedDamageOn(s) => self
@@ -8810,6 +8808,24 @@ impl GameState {
 }
 
 impl GameState {
+    /// CR 604.3 — a card's power (`power`) or toughness off the battlefield:
+    /// printed, unless a `SelfBasePtFromValue` CDA defines it (Tarmogoyf in a
+    /// graveyard, Dodgy Jalopy's scavenge from exile), read for its owner.
+    pub(crate) fn off_battlefield_pt(&self, cid: CardId, power: bool) -> Option<i32> {
+        let c = self.find_card_anywhere(cid)?;
+        let cda = c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            crate::effect::StaticEffect::SelfBasePtFromValue { power: p, toughness: t } => {
+                Some(if power { p } else { t })
+            }
+            _ => None,
+        });
+        Some(match cda {
+            Some(v) => self.evaluate_value(v, &EffectContext::for_ability(cid, c.owner, None)),
+            None if power => c.definition.power,
+            None => c.definition.toughness,
+        })
+    }
+
     /// A nontoken permanent shares `card`'s name (Bazaar of Wonders).
     fn same_name_as_a_nontoken_permanent(&self, card: &CardInstance) -> bool {
         self.battlefield.iter().any(|p| !p.is_token && p.definition.name == card.definition.name)

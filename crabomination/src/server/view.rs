@@ -3087,6 +3087,7 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::LookTopMayRevealMatchToHandElseBottom { .. } => "Look at top (draw or bottom)",
         Effect::CommandTheDreadhorde => "Reanimate from graveyards",
         Effect::RearrangeTop { .. } => "Rearrange top",
+        Effect::LookTopArrangeTopOrBottom { .. } => "Arrange top or bottom",
         Effect::ShuffleGraveyardIntoLibrary { .. } => "Shuffle into library",
         Effect::PutOnLibraryFromHand { .. } => "Put on library",
         Effect::RevealTopAndDrawIf { .. } => "Reveal top",
