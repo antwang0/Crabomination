@@ -185,3 +185,22 @@ fn cr_604_3_a_graveyard_filter_reads_the_cda_power() {
     assert!(!g.evaluate_requirement_static(&small, &Target::Permanent(goyf), 0, None));
     assert!(g.evaluate_requirement_static(&R::Creature.and(R::PowerAtLeast(4)), &Target::Permanent(goyf), 0, None));
 }
+
+/// CR 604.3 — the hidden-zone walker too: a library search for "a creature
+/// card with power 2 or less" can't find a Tarmogoyf that is a 3/4 there.
+#[test]
+fn cr_604_3_a_library_card_filter_reads_the_cda_power() {
+    use crabomination::card::SelectionRequirement as R;
+    let (mut g, _) = pod(2);
+    let goyf = g.add_card_to_library(0, catalog::tarmogoyf());
+    for def in [catalog::lightning_bolt(), catalog::sol_ring(), catalog::island()] {
+        g.add_card_to_graveyard(1, def);
+    }
+    let card = g.players[0].library.iter().find(|c| c.id == goyf).expect("goyf").clone();
+    let small = R::Creature.and(R::PowerAtMost(2));
+    let lib = &g.players[0].library;
+    let here = lib.iter().find(|c| c.id == goyf).expect("goyf");
+    assert!(!g.evaluate_requirement_on_card(&small, here, 0));
+    // A detached copy (an LKI snapshot) keeps its own P/T.
+    assert!(g.evaluate_requirement_on_card(&small, &card, 0));
+}

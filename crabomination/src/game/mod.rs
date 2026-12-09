@@ -33201,7 +33201,7 @@ impl GameState {
     /// CR 604.3 — a CDA P/T holds in every zone: `card` read where it sits (a
     /// graveyard / hand / exile instance, not an LKI snapshot, whose P/T is
     /// baked) answers its `SelfBasePtFromValue` value. `None` otherwise.
-    fn zoned_cda_pt(&self, card: &CardInstance, power: bool) -> Option<i32> {
+    pub(crate) fn zoned_cda_pt(&self, card: &CardInstance, power: bool) -> Option<i32> {
         if card.definition.dynamic_pt.is_none()
             && !card.definition.static_abilities.iter().any(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::SelfBasePtFromValue { .. })
