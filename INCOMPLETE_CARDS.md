@@ -1008,9 +1008,7 @@ Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::ruling
 OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
 a `CastAnyOrderWithoutPaying` MV-≤-X filter), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), ~~Tempting Wurm~~ (fixed fifty-ninth: `repeat: true`; the "may" is unprompted, as for every `EachPlayerMayPutPermanentFromHand`), ~~Territory Culler~~
 (fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), Spy Network (top-card look
-missing), Knight of Valor (flanking blockers shrink too), Living Twister (targets the land), Manifold Mouse (trample
-mode missing), Magmatic Chasm (a snapshot, not a turn rule), Phytotitan (returns on the controller's upkeep, not the
-owner's), Printlifter Ooze (counters added after entry, CR 614.1c), Serpentine Ambush (keeps old creature types,
+missing), Knight of Valor (flanking blockers shrink too), Living Twister (targets the land), ~~Manifold Mouse~~ (fixed fifty-ninth), Magmatic Chasm (a snapshot, not a turn rule), ~~Phytotitan~~ (fixed fifty-ninth: the owner's upkeep), Printlifter Ooze (counters added after entry, CR 614.1c), Serpentine Ambush (keeps old creature types,
 CR 205.1b), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), Overburden (the
 chooser). Unverified: WOE Role tokens carry a colour (`woe_roles::role_aura`) — check the token printings before
 changing. Cube-frozen exact fixes: Rootwater Hunter (any target), Repeal (`ManaValueExactlyXFromCost` on the target),

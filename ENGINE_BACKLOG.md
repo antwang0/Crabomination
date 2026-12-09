@@ -718,6 +718,7 @@ exclusion), "Lifetime" Pass Holder (graveyard return), Expose the Culprit (cloak
   (`CopyCountersOnto`, which now reads a dead source's LKI).
 - ✅ Omen Machine: one card per draw step, a land enters, else a free cast during the resolution (was exile-until-
   nonland + a turn-long may-play — lands never entered). Tempting Wurm: "any number" (`repeat: true`; was one each).
+  Manifold Mouse (the trample mode), Phytotitan (the owner's upkeep, not the thief's).
 - ✅ Census, **"for each permanent destroyed/exiled this way" counted off the board before the wipe**: Rampage of the
   Clans (a `ForEach` that paid a Centaur before each destroy — indestructibles paid), Death Begets Life (drew for
   indestructibles), Sunfall (incubated before exiling) → `PermanentsDestroyedThisResolution(ControlledBy)` /
