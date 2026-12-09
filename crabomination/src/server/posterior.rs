@@ -102,6 +102,13 @@ pub struct Universe {
     /// The background's share of each observation's chance (see the module
     /// docs): near zero where the deck is named outright (Commander).
     lambda: f64,
+    /// Every name above as a deal pool, for the popularity sampler: the
+    /// format's pool plus whatever the decks run beyond it (FRA's packs hold
+    /// no basic land, so `mode_pool(SealedFra)` cannot deal one).
+    pool: OnceLock<crate::table_selfplay::PoolIx>,
+    /// Copies of each name across every candidate deck (the popularity
+    /// sampler's weights), built on first use.
+    popularity: OnceLock<HashMap<String, f32>>,
 }
 
 /// Off-colour background mass relative to on-colour.
@@ -129,6 +136,8 @@ impl Universe {
             by_commander: HashMap::default(),
             in_colors: [0; 32],
             lambda,
+            pool: OnceLock::new(),
+            popularity: OnceLock::new(),
         };
         let mut by_ptr: HashMap<usize, u32> = HashMap::default();
         let mut ix = |u: &mut Universe, f: CardFactory| -> u32 {
@@ -189,6 +198,21 @@ impl Universe {
 
     pub fn deck_count(&self) -> usize {
         self.decks.len()
+    }
+
+    /// Copies of each name summed over the candidate decks: the
+    /// `CRAB_HONEST_POP` weights (ML_NOTES 2026-11-19 used the card counts of
+    /// 100 ladder fields), read off this universe's bank instead.
+    fn popularity(&self) -> &HashMap<String, f32> {
+        self.popularity.get_or_init(|| {
+            let mut out: HashMap<String, f32> = HashMap::default();
+            for d in &self.decks {
+                for &(n, c) in &d.cards {
+                    *out.entry(self.names[n as usize].to_string()).or_insert(0.0) += c as f32;
+                }
+            }
+            out
+        })
     }
 
     fn def(&self, i: u32) -> Arc<CardDefinition> {
@@ -409,6 +433,19 @@ pub(crate) fn observe_in(g: &GameState, seat: usize, u: &'static Universe) -> Ob
         })
         .collect();
     Observed { universe: u, per }
+}
+
+/// `EvalWeights::popularity_redeal`: `server::honest`'s deal by the card
+/// counts of [`universe_for`]'s decks over the format's pool. Pins nothing
+/// (the caller does). `false`, with `g` untouched, when no deal fits.
+pub(crate) fn popularity_redeal(g: &mut GameState, seat: usize, salt: u64) -> bool {
+    popularity_redeal_in(g, seat, salt, universe_for(g))
+}
+
+/// [`popularity_redeal`] by the counts of `u`'s decks.
+fn popularity_redeal_in(g: &mut GameState, seat: usize, salt: u64, u: &'static Universe) -> bool {
+    let pool = u.pool.get_or_init(|| crate::table_selfplay::PoolIx::new(u.factories.iter().copied(), super::net_eval::vocab()));
+    super::honest::redeal_popularity(g, seat, salt, pool, u.popularity())
 }
 
 /// One opponent's posterior over decks, as cumulative weights.
@@ -713,11 +750,23 @@ pub enum Sampler {
     Posterior,
     /// The deck posterior with the hand evidence (step 4).
     Evidence,
+    /// `server::honest`'s redeal under its popularity control: every hidden
+    /// card drawn from the format's pool by how often the universe's decks
+    /// run it, deck rules applied, known cards pinned. The existing
+    /// leak-free redeal, and the one that matched the table net's belief in
+    /// play (ML_NOTES 2026-11-19): the fair baseline.
+    Popularity,
 }
 
 impl Sampler {
-    pub const ALL: [Sampler; 5] =
-        [Sampler::TrueDeck, Sampler::TrueDeckKnown, Sampler::Prior, Sampler::Posterior, Sampler::Evidence];
+    pub const ALL: [Sampler; 6] = [
+        Sampler::TrueDeck,
+        Sampler::TrueDeckKnown,
+        Sampler::Popularity,
+        Sampler::Prior,
+        Sampler::Posterior,
+        Sampler::Evidence,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -726,6 +775,7 @@ impl Sampler {
             Sampler::Prior => "prior",
             Sampler::Posterior => "posterior",
             Sampler::Evidence => "posterior+evidence",
+            Sampler::Popularity => "honest-popularity",
         }
     }
 
@@ -735,6 +785,13 @@ impl Sampler {
         match self {
             Sampler::TrueDeck => super::bot::redeal_hidden(g, seat, salt, &w),
             Sampler::TrueDeckKnown => super::bot::redeal_hidden(g, seat, salt, &w.known()),
+            Sampler::Popularity => {
+                let pinned = super::known::pin(g, seat);
+                if !popularity_redeal_in(g, seat, salt, u) {
+                    super::bot::determinize_hidden(g, seat, salt);
+                }
+                super::known::unpin(g, seat, pinned);
+            }
             Sampler::Prior | Sampler::Posterior | Sampler::Evidence => {
                 let weighting = match self {
                     Sampler::Prior => Weighting::Prior,
@@ -942,7 +999,10 @@ pub fn census(mode: Mode, games: usize, seed: u64, samples: usize) -> String {
             sc.positions
         );
     }
-    out += &format!("posterior stats: redeals {redeals}, fallbacks {fallbacks}, pads {pads}, off-universe {off}\n");    let (land, castable) = cal.ratios();
+    out += &format!("posterior stats: redeals {redeals}, fallbacks {fallbacks}, pads {pads}, off-universe {off}\n");
+    let (honest, honest_fallbacks, off_pool) = super::honest::stats();
+    out += &format!("honest stats: redeals {honest}, fallbacks {honest_fallbacks}, off-pool {off_pool}\n");
+    let (land, castable) = cal.ratios();
     out += &format!(
         "evidence calibration: no-land slots {} (lands {}), odds ratio {land:.3}; held-mana slots {} (castable {}), odds ratio {castable:.3}\n",
         cal.no_land.0, cal.no_land.1, cal.held.0, cal.held.1
@@ -1047,7 +1107,7 @@ mod tests {
             c.known_to = 0;
         }
         let u = universe(Mode::Cube);
-        for w in [Sampler::Posterior, Sampler::Evidence] {
+        for w in [Sampler::Popularity, Sampler::Posterior, Sampler::Evidence] {
             let (mut x, mut y) = (a.clone(), b.clone());
             w.redeal(&mut x, 0, 9, u);
             w.redeal(&mut y, 0, 9, u);
