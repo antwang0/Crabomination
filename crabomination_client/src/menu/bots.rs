@@ -65,6 +65,13 @@ use super::*;
 /// 75 vs 70.8, at 1.22x the CPU per game (`.ladder/x31`, `x32`; ML_NOTES
 /// "x31"). One net distilled from it tied fra-distill (49.85).
 ///
+/// Since 2026-12-09 [`FRA_NET`] is four nets of the same recipe on encoder
+/// v9 (`nets/fra-v9-s*.safetensors`: poison and deck-out globals). Against
+/// this search on the hard-row nets, FRA sealed 120 x 12 paired: 50.1 /
+/// 51.2 (seeds 3801 / 3907, pooled 50.65), blunders 80.7 vs 80.8 / 89; the
+/// raw leaf reads an empty own library at 0.02-0.03 (was 0.12-0.14)
+/// (`.ladder/x36`; ML_NOTES "x36").
+///
 /// Since 2026-11-02 the same games (`fra || limited`) search their main
 /// phases and combat over the complete move list (`MctsConfig::
 /// menu_windows`) on the priors of the phase-5 policy net
@@ -231,9 +238,9 @@ pub(crate) fn load_champion_once() {
 
 /// The FRA leaf's nets (a comma list loads as an ensemble,
 /// `net_eval::load_slot`). The previous leaf, one net:
-/// `nets/fra-distill.safetensors`.
-const FRA_NET: &str = "nets/fra-hard-s43.safetensors,nets/fra-hard-s97.safetensors,\
-nets/fra-hard-s151.safetensors,nets/fra-hard-s199.safetensors";
+/// `nets/fra-hard-s*.safetensors` (encoder v8).
+const FRA_NET: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
+nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
 
 /// Load the FRA value net into its slot, once per process; whether it is
 /// there. Missing or bad: announced, and the FRA game keeps the champion.

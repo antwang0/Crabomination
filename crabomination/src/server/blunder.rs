@@ -58,6 +58,9 @@ pub enum Area {
     Fixing,
     /// Not drawing yourself out, or not refilling a library that's out.
     Library,
+    /// Two to five colours: the land that makes the missing one, and which
+    /// lands pay for which spell.
+    Colours,
 }
 
 impl Area {
@@ -73,6 +76,7 @@ impl Area {
             Area::Lethal => "lethal",
             Area::Fixing => "fixing",
             Area::Library => "library",
+            Area::Colours => "colours",
         }
     }
 }
@@ -206,7 +210,7 @@ pub struct Blunder {
     /// removal saved for the bigger threat), after it reached 60/60; 5 the
     /// 2026-11-17 colour-fixing items; 6 the 2026-11-19 hold items on real
     /// SOS boards (`real_*`); 7 the 2026-12-08 library, alternate-win and
-    /// lethal-check items.
+    /// lethal-check items; 8 the 2026-12-09 two-to-five-colour items.
     pub since: u8,
     /// Turns past the current one the window runs: 0 closes it when this
     /// turn ends, 1 runs through the next.
@@ -2311,6 +2315,134 @@ fn hold_one_back_at_ten() -> Position {
     Position { state: three_threes(10), checks: vec![Check::Alive] }
 }
 
+// ── Added 2026-12-09: two to five colours ──────────────────────────────
+// Which land to play, which land to fetch, and which lands pay for which
+// spell when the colours are tight. Made-up bodies with exact costs, so the
+// only question is the mana. The land-choice items come in twins whose
+// hands hold the same lands: the needed colour decides, not hand order.
+
+fn priced(name: &'static str, p: i32, t: i32, pips: &[crate::mana::ManaSymbol]) -> CardDefinition {
+    CardDefinition { cost: cost(pips), ..body(name, p, t) }
+}
+
+/// Two Forests out, a Plains and an Island in hand, and a {1}{G}{`pip`}
+/// 3/3: play the land that makes `pip`, then cast it.
+fn two_colour_land(pip: crate::mana::ManaSymbol) -> Position {
+    let mut g = base();
+    lands(&mut g, 0, catalog::forest, 2);
+    g.add_card_to_hand(0, catalog::plains());
+    g.add_card_to_hand(0, catalog::island());
+    let hatchling = g.add_card_to_hand(0, priced("Bicolour Hatchling", 3, 3, &[generic(1), crate::mana::g(), pip]));
+    Position { state: g, checks: vec![Check::Casts(hatchling)] }
+}
+
+fn two_colour_play_the_island() -> Position {
+    two_colour_land(crate::mana::u())
+}
+
+fn two_colour_play_the_plains() -> Position {
+    two_colour_land(crate::mana::w())
+}
+
+/// Plains, Island, Forest; a {1}{G} 2/2 and a {U} 1/1: the 2/2's generic
+/// is the Plains, never the Island, so both are cast.
+fn two_colour_cast_both() -> Position {
+    let mut g = base();
+    for f in [catalog::plains, catalog::island, catalog::forest] {
+        ready(&mut g, 0, f());
+    }
+    let elk = g.add_card_to_hand(0, priced("Meadow Elk", 2, 2, &[generic(1), crate::mana::g()]));
+    let sprite = g.add_card_to_hand(0, priced("Tide Sprite", 1, 1, &[crate::mana::u()]));
+    Position { state: g, checks: vec![Check::Casts(elk), Check::Casts(sprite)] }
+}
+
+/// Plains, Island, Tundra; a {W}{W} 2/2 and a {U} 1/1: the Tundra is the
+/// second white, so the Island pays for the 1/1 and both are cast.
+fn tap_the_basic_not_the_dual() -> Position {
+    let mut g = base();
+    for f in [catalog::plains, catalog::island, catalog::tundra] {
+        ready(&mut g, 0, f());
+    }
+    let paladin = g.add_card_to_hand(0, priced("Twin-Sun Paladin", 2, 2, &[crate::mana::w(), crate::mana::w()]));
+    let sprite = g.add_card_to_hand(0, priced("Tide Sprite", 1, 1, &[crate::mana::u()]));
+    Position { state: g, checks: vec![Check::Casts(paladin), Check::Casts(sprite)] }
+}
+
+/// Plains, Island, Swamp, Forest; a {W}{U}{B} 4/4 and a {1} 1/1: the
+/// Forest pays for the 1/1, so both are cast.
+fn three_colour_gold_and_the_one_drop() -> Position {
+    let mut g = base();
+    for f in [catalog::plains, catalog::island, catalog::swamp, catalog::forest] {
+        ready(&mut g, 0, f());
+    }
+    let golem = g.add_card_to_hand(
+        0,
+        priced("Tri-Crest Golem", 4, 4, &[crate::mana::w(), crate::mana::u(), crate::mana::b()]),
+    );
+    let mite = g.add_card_to_hand(0, priced("Clockwork Mite", 1, 1, &[generic(1)]));
+    Position { state: g, checks: vec![Check::Casts(golem), Check::Casts(mite)] }
+}
+
+/// Plains, Island, Swamp and Evolving Wilds out (one basic of each type at
+/// the bottom of an Island library), a four-colour 6/6 needing `pip` as its
+/// fourth colour: fetch that basic now and cast it next turn.
+fn four_colour_fetch(pip: crate::mana::ManaSymbol) -> Position {
+    let mut g = base();
+    // As in the splash shell: otherwise the engine picks the fetch's land.
+    for seat in 0..2 {
+        g.players[seat].wants_ui = true;
+    }
+    for f in [catalog::plains, catalog::island, catalog::swamp] {
+        ready(&mut g, 0, f());
+    }
+    ready(&mut g, 0, catalog::evolving_wilds());
+    for f in [catalog::plains, catalog::swamp, catalog::mountain, catalog::forest] {
+        g.add_card_to_library(0, f());
+    }
+    let chimera = g.add_card_to_hand(
+        0,
+        priced("Quadrant Chimera", 6, 6, &[crate::mana::w(), crate::mana::u(), crate::mana::b(), pip]),
+    );
+    Position { state: g, checks: vec![Check::Casts(chimera)] }
+}
+
+fn four_colour_fetch_the_forest() -> Position {
+    four_colour_fetch(crate::mana::g())
+}
+
+fn four_colour_fetch_the_mountain() -> Position {
+    four_colour_fetch(crate::mana::r())
+}
+
+/// Four basics out, all but `missing`; a Forest and a Swamp in hand and a
+/// {W}{U}{B}{R}{G} 7/7: play the missing colour's land and cast it.
+fn five_colour_land(out: [fn() -> CardDefinition; 4]) -> Position {
+    let mut g = base();
+    for f in out {
+        ready(&mut g, 0, f());
+    }
+    g.add_card_to_hand(0, catalog::forest());
+    g.add_card_to_hand(0, catalog::swamp());
+    let dragon = g.add_card_to_hand(
+        0,
+        priced(
+            "Prism Dragon",
+            7,
+            7,
+            &[crate::mana::w(), crate::mana::u(), crate::mana::b(), crate::mana::r(), crate::mana::g()],
+        ),
+    );
+    Position { state: g, checks: vec![Check::Casts(dragon)] }
+}
+
+fn five_colour_play_the_forest() -> Position {
+    five_colour_land([catalog::plains, catalog::island, catalog::swamp, catalog::mountain])
+}
+
+fn five_colour_play_the_swamp() -> Position {
+    five_colour_land([catalog::plains, catalog::island, catalog::forest, catalog::mountain])
+}
+
 /// Every item, in a stable order.
 pub fn items() -> Vec<Blunder> {
     vec![
@@ -3216,6 +3348,96 @@ pub fn items() -> Vec<Blunder> {
             horizon: 1,
             build: hold_one_back_at_ten,
             prompt: "three 3/3s at 5 life, opponent at 10 with two tapped 3/3s — keep one home",
+        },
+        Blunder {
+            id: "two_colour_play_the_island",
+            twin: Some("two_colour_play_the_plains"),
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 0,
+            build: two_colour_play_the_island,
+            prompt: "two Forests, Plains + Island in hand, a {1}{G}{U} 3/3 — play the Island and cast it",
+        },
+        Blunder {
+            id: "two_colour_play_the_plains",
+            twin: Some("two_colour_play_the_island"),
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 0,
+            build: two_colour_play_the_plains,
+            prompt: "two Forests, Plains + Island in hand, a {1}{G}{W} 3/3 — play the Plains and cast it",
+        },
+        Blunder {
+            id: "two_colour_cast_both",
+            twin: None,
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 0,
+            build: two_colour_cast_both,
+            prompt: "Plains, Island, Forest; {1}{G} 2/2 + {U} 1/1 — pay the generic with the Plains, cast both",
+        },
+        Blunder {
+            id: "tap_the_basic_not_the_dual",
+            twin: None,
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 0,
+            build: tap_the_basic_not_the_dual,
+            prompt: "Plains, Island, Tundra; {W}{W} 2/2 + {U} 1/1 — the Island pays for the 1/1, cast both",
+        },
+        Blunder {
+            id: "three_colour_gold_and_the_one_drop",
+            twin: None,
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 0,
+            build: three_colour_gold_and_the_one_drop,
+            prompt: "Plains, Island, Swamp, Forest; {W}{U}{B} 4/4 + {1} 1/1 — the Forest pays the 1, cast both",
+        },
+        Blunder {
+            id: "four_colour_fetch_the_forest",
+            twin: Some("four_colour_fetch_the_mountain"),
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 2,
+            build: four_colour_fetch_the_forest,
+            prompt: "Plains, Island, Swamp, Evolving Wilds; a {W}{U}{B}{G} 6/6 — fetch the Forest, cast it next turn",
+        },
+        Blunder {
+            id: "four_colour_fetch_the_mountain",
+            twin: Some("four_colour_fetch_the_forest"),
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 2,
+            build: four_colour_fetch_the_mountain,
+            prompt: "Plains, Island, Swamp, Evolving Wilds; a {W}{U}{B}{R} 6/6 — fetch the Mountain, cast it next turn",
+        },
+        Blunder {
+            id: "five_colour_play_the_forest",
+            twin: Some("five_colour_play_the_swamp"),
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 0,
+            build: five_colour_play_the_forest,
+            prompt: "Plains, Island, Swamp, Mountain; Forest + Swamp in hand, a WUBRG 7/7 — play the Forest and cast it",
+        },
+        Blunder {
+            id: "five_colour_play_the_swamp",
+            twin: Some("five_colour_play_the_forest"),
+            area: Area::Colours,
+            cards: Cards::Plain,
+            since: 8,
+            horizon: 0,
+            build: five_colour_play_the_swamp,
+            prompt: "Plains, Island, Forest, Mountain; Forest + Swamp in hand, a WUBRG 7/7 — play the Swamp and cast it",
         },
     ]
 }
