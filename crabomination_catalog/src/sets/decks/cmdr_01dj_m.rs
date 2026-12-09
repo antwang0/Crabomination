@@ -259,9 +259,10 @@ pub fn deepway_navigator() -> CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "As long as you attacked with three or more Merfolk this turn, Merfolk you control get +1/+0.",
             effect: StaticEffect::PumpTeamIf {
-                condition: Predicate::SelectorCountAtLeast {
-                    sel: Selector::EachPermanent(my_merfolk().and(R::AttackedThisTurn)),
-                    n: Value::Const(3),
+                condition: Predicate::AttackedWithTypeThisTurn {
+                    who: PlayerRef::You,
+                    ty: CreatureType::Merfolk,
+                    n: 3,
                 },
                 applies_to: Selector::EachPermanent(my_merfolk()),
                 power: 1,
