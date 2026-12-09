@@ -234,8 +234,16 @@ impl GameState {
 
     /// `Effect::CopyCountersOnto`.
     pub(super) fn copy_counters_onto(&mut self, from: &Selector, to: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
-        let Some(src) = self.permanents_of(from, ctx).into_iter().next() else { return };
-        let Some(c) = self.battlefield_find(src) else { return };
+        // CR 603.10a — a dies trigger reads the source's last-known counters
+        // ("put its counters on target creature" — Star Pupil).
+        let Some(src) = self.resolve_selector(from, ctx).into_iter().find_map(|e| e.as_card_id()) else { return };
+        let Some(c) = self
+            .battlefield_find(src)
+            .or_else(|| self.died_card_snapshots.get(&src))
+            .or_else(|| self.leaves_bf_lki.get(&src))
+        else {
+            return;
+        };
         let mut counts: Vec<(CounterKind, u32)> =
             c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, n)| (CounterKind::Plain(*k), *n)).collect();
         counts.extend(c.keyword_counters.iter().filter(|(_, n)| **n > 0).map(|(k, n)| (CounterKind::Keyword(k.clone()), *n)));

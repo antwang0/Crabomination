@@ -1131,18 +1131,13 @@ pub fn star_pupil() -> CardDefinition {
         },
         // Enters with a +1/+1 counter (→ 1/1).
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::Const(1))),
-        // Dies: put its +1/+1 counters on target creature you control.
+        // Dies: put its counters (every kind, last known) on target creature
+        // you control.
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: Effect::AddCounter {
-                what: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                ),
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::CountersOn {
-                    what: Box::new(Selector::This),
-                    kind: CounterType::PlusOnePlusOne,
-                },
+            effect: Effect::CopyCountersOnto {
+                from: Selector::This,
+                to: target_filtered(SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou)),
             },
         }],
         ..Default::default()
