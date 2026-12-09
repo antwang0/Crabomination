@@ -3196,6 +3196,8 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8: 31113 x 1,000 — 7,000 games, 0 panics, 0 stalls, 1 board cap (31113 / 6 / 227,
                  a Doubling Season + Parallel Lives token board). Turns/game 18.69 / 28.96 / 38.86 / 49.30 / 59.18 / 70.06 /
                  79.49 at 2..8 seats; 31114 x 500 (CRAB_POD_CONCEDE=20) — 3,500 games, all decided, 0 panics
+                 31115 x 1,000 at the final tip — 7,000 games, 0 panics, 0 stalls, 12 undecided (8 draws, 4 token-board
+                 caps); 17,500 pod games this run
 final tip        7ef703f2b (+ the walker / look-and-exile / power-site commits): --bench 193,642 / 27.64 / 605.1
                  byte-identical, 175,904 dec/s, determinism ok, thread_determinism ok (3 vs 1); pools identical
 suite            full workspace (strict, less the precon pod sample) at 6661252f4: 30,451 run, 30,450 / 1 / 14 — the
