@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-09 (Commander run, `modern_decks` sixtieth) — guardrail; card fixes, two small primitives
+
+Engine: `Value::PermanentsDestroyedThisResolutionControlledByOrToken` (one eval arm), `VoteTally::PerVoteLastFirst`
+(one schedule order). ~40 catalog cards re-encoded. `release`, 4-core Xeon:
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical, 0 stalls, determinism ok, at ceb7bbc1b and 8fc04e4f9;
+                 interleaved 6-pair A/B ceb7bbc1b vs 8fc04e4f9: median 297.6 vs 301.0 games/s (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical, at both tips
+pods             --pod-random x 2..8 x 1,000: 31122 (ceb7bbc1b) — 7,000 games, 0 panics, 5 board caps (real token
+                 exponentials, boards read), 1 draw; 31123 (CRAB_POD_CONCEDE=20) — 7,000, all decided; 31127 (8fc04e4f9)
+                 — 7,000, 0 panics, 0 caps, 3 CR 104.4a draws. Turns/game 19.24 / 28.48 / 38.59 / 49.24 / 59.53 /
+                 69.49 / 80.39 at 2..8 seats (31127). 21,000 pod games this run.
+suite            full workspace (strict, less the precon pod sample) at 03bf82f9e: 30,492 / 2 / 14 — the 2 were
+                 cr_recent53's CR 603.3d / 603.4 tests riding Sneaky Snacker's old trigger, fixed in 7842d03cc and
+                 re-run green
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-ninth) — guardrail; card fixes, `KeywordAct::RolledToVisit`
 
 Engine: one more `Performed` payload arm (`RolledToVisitAttractions` → the existing bit), `CloakPileWithTop` reads the
