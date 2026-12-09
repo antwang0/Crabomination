@@ -700,6 +700,16 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: INCOMPLETE_CARDS' OPEN rows Calamity, Galloping Inferno (a pick per repetition), Animal Friend (by-name self
 exclusion), "Lifetime" Pass Holder (graveyard return), Expose the Culprit (cloaks the exiled pile), Mogg Assassin
 (opponent-chosen target slot); pod seeds 31119-31121.
+- ✅ Calamity, Galloping Inferno: `choose_one_then` per repetition (ruling: not the same creature both times).
+- ✅ Animal Friend: "other than Animal Friend" is the object — all attached Auras/Equipment less one attached Animal
+  Friend (`Value::Diff` / `Min`); the granted trigger can't name its granter (`Selector::AttachmentGranting`).
+- ✅ `KeywordAct::RolledToVisit` (CR 701.52a; amount = the result) — ⚠ **`EventKind` has 128 variants and the
+  `u128` kind mask is full**: a new trigger kind must ride a payload (`Performed(KeywordAct)`) or widen the mask.
+  "Lifetime" Pass Holder returns from the graveyard on a 6 (`FromYourGraveyard` + `DieResultAtLeast(6)`).
+- ✅ Expose the Culprit mode 2 cloaks the chosen pile (`CloakPileWithTop { count: 0, tapped: false }`, now cloaked
+  under the resolving player; Become Anonymous `tapped: true`). Its `HasKeyword(Disguise(default))` compared the cost
+  and matched nothing — census of `HasKeyword(<payload keyword>)`: the rest are exact (Landwalk(Island), Rampage(2)).
+- Not taken: Mogg Assassin (an opponent-chosen target slot at activation — one card, no other printing needs it).
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-eighth) — who-vs-picker over another player's hand, pods from 31116
 
