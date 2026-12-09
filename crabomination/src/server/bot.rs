@@ -9564,6 +9564,14 @@ fn decide_scry(
     mode: crate::decision::ScryMode,
 ) -> crate::decision::DecisionAnswer {
     use crate::decision::ScryMode;
+    // Another player's library (Portent, Ransack): score for its owner, and
+    // for an opponent negate — their worst cards on top, their best bottomed.
+    let chooser = seat;
+    let in_lib = |p: usize, id| state.players[p].library.iter().any(|c| c.id == id);
+    let seat = match cards.first() {
+        Some(&(id, _)) if !in_lib(seat, id) => (0..state.players.len()).find(|&p| in_lib(p, id)).unwrap_or(seat),
+        _ => seat,
+    };
     let lands_in_play = state
         .battlefield
         .iter()
@@ -9604,6 +9612,11 @@ fn decide_scry(
         })
         .collect();
     // Stable sort: equal scores keep the engine's order.
+    if !state.same_team(chooser, seat) {
+        for (s, _) in &mut scored {
+            *s = -*s;
+        }
+    }
     scored.sort_by_key(|(s, _)| std::cmp::Reverse(*s));
     match mode {
         // Rearrange has no second bucket — everything stays on top,
@@ -39459,6 +39472,24 @@ mod stack_response_tests {
                 assert_eq!(kept_top, vec![land, shock],
                     "wanted land first, then the castable spell");
                 assert_eq!(bottom, vec![wurm], "a 6-drop at one source is a brick");
+            }
+            other => panic!("expected ScryOrder, got {other:?}"),
+        }
+    }
+
+    /// Ransack / Portent over an opponent's library: the bot keeps the
+    /// card the owner would bottom and bottoms the one they'd keep.
+    #[test]
+    fn arranging_an_opponents_library_inverts_the_scry() {
+        use crate::decision::{DecisionAnswer, ScryMode};
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::forest());
+        let land = g.add_card_to_library(1, catalog::forest());
+        let wurm = g.add_card_to_library(1, catalog::craw_wurm());
+        let cards = vec![(land, "Forest".into()), (wurm, "Craw Wurm".into())];
+        match decide_scry(&g, 0, &cards, ScryMode::Scry) {
+            DecisionAnswer::ScryOrder { kept_top, bottom } => {
+                assert_eq!((kept_top, bottom), (vec![wurm], vec![land]));
             }
             other => panic!("expected ScryOrder, got {other:?}"),
         }

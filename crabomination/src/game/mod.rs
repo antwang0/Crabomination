@@ -31069,7 +31069,9 @@ impl GameState {
     ) -> Result<Vec<GameEvent>, GameError> {
         match state {
             PendingEffectState::Seated { inner, .. } => self.apply_pending_effect_answer_inner(*inner, answer),
-            PendingEffectState::ScryPeeked { count, player } => {
+            PendingEffectState::ScryPeeked { count, player }
+            | PendingEffectState::ArrangePeeked { count, player } => {
+                let scry = matches!(state, PendingEffectState::ScryPeeked { .. });
                 let DecisionAnswer::ScryOrder { kept_top, bottom } = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
@@ -31100,14 +31102,15 @@ impl GameState {
                 for c in top_cards.into_iter().rev() {
                     lib.insert(0, c);
                 }
-                Ok(vec![
-                    GameEvent::ScryPerformed { player, looked_at: count, bottomed },
-                    // CR 701.22 — fires "whenever you scry or surveil" payoffs
-                    // (Matoya). Emitted here so both the synchronous and the
-                    // suspended (human) resolution paths report it; RearrangeTop
-                    // (Index/Spire Owl) is deliberately excluded.
-                    GameEvent::ScriedOrSurveiled { player, surveil: false, looked_at: count as u32 },
-                ])
+                let mut out = vec![GameEvent::ScryPerformed { player, looked_at: count, bottomed }];
+                // CR 701.22 — fires "whenever you scry or surveil" payoffs
+                // (Matoya). Emitted here so both the synchronous and the
+                // suspended (human) resolution paths report it; RearrangeTop
+                // (Index/Spire Owl) and Ransack's look are deliberately excluded.
+                if scry {
+                    out.push(GameEvent::ScriedOrSurveiled { player, surveil: false, looked_at: count as u32 });
+                }
+                Ok(out)
             }
             PendingEffectState::RearrangePeeked { count, player } => {
                 // Index / Spire Owl — every peeked card returns to the top in
