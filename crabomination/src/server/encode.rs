@@ -18,7 +18,7 @@ use crate::fxhash::HashMap;
 
 use crabomination_nn::{
     EncodedObject, EncodedState, G_BF_OPP, G_BF_SELF, G_GY_OPP, G_GY_SELF, G_HAND_SELF,
-    G_LIB_SELF, G_STACK_OPP, G_STACK_SELF, GLOBAL_FEATS,
+    G_LIB_SELF, G_STACK_OPP, G_STACK_SELF, GLOBAL_FEATS, V9_GLOBAL_START,
 };
 
 use crate::card::{CardInstance, CounterType};
@@ -144,6 +144,7 @@ const ABLATE_HISTORY: u16 = 32;
 const ABLATE_EXPIRY: u16 = 64;
 const ABLATE_COUNTERS: u16 = 128;
 const ABLATE_V8: u16 = 256;
+const ABLATE_V9: u16 = 512;
 
 /// Every ablatable block by the name the trainer and the ladder accept: one
 /// table so the two binaries can't drift, since a mistyped block that
@@ -164,7 +165,10 @@ const ABLATE_V8: u16 = 256;
 ///   type bits (object feats 53/54), the modern counter kinds
 ///   (55..=58: Lore, Charge, Shield, Finality), and land drops
 ///   remaining (globals 55/56).
-pub const ABLATION_BLOCKS: [(&str, u16); 9] = [
+/// * `v9` — 2026-12-09: poison counters and the library cliff (globals
+///   57..=64; see `crabomination_nn::GLOBAL_FEATS`). ⚠ A v8 shard upgraded
+///   on read carries the library half lit whatever this bit says.
+pub const ABLATION_BLOCKS: [(&str, u16); 10] = [
     ("lib", ABLATE_LIBRARY),
     ("cast", ABLATE_CASTABILITY),
     ("rel", ABLATE_RELATIONS),
@@ -174,6 +178,7 @@ pub const ABLATION_BLOCKS: [(&str, u16); 9] = [
     ("exp", ABLATE_EXPIRY),
     ("ctr", ABLATE_COUNTERS),
     ("v8", ABLATE_V8),
+    ("v9", ABLATE_V9),
 ];
 
 /// Turn the named feature blocks *off*; everything else stays on and an
@@ -688,7 +693,21 @@ fn encode_state_inner(
             gl[55 + side] = remaining as f32 / 2.0;
         }
     }
-    const _: () = assert!(GLOBAL_FEATS == 57, "extend the fill above when adding globals");
+    if !ablated(ABLATE_V9) {
+        // v9: the two losses gl 0/1 don't cover. Poison / 10 (the duel
+        // encoder is two-seat, so no 2HG team pool); then the library
+        // cliff, from the shared helper the v8-shard upgrade also uses.
+        for (side, p) in [(0usize, seat), (1, opp)] {
+            gl[V9_GLOBAL_START + side] = g.players[p].poison_counters.min(10) as f32 / 10.0;
+        }
+        let cliff = crabomination_nn::library_cliff_globals(
+            g.players[seat].library.len(),
+            g.players[opp].library.len(),
+            g.active_player_idx == seat,
+        );
+        gl[V9_GLOBAL_START + 2..V9_GLOBAL_START + 8].copy_from_slice(&cliff);
+    }
+    const _: () = assert!(GLOBAL_FEATS == 65, "extend the fill above when adding globals");
 
     s
 }
@@ -2129,10 +2148,10 @@ pub(super) mod tests {
         // nothing else moved. `v8` joins the off-list since its block
         // (2026-08-30) — the v7 gate's historical control arm was
         // `hist,exp,ctr` alone, before v8 existed to blank.
-        off(&["hist", "exp", "ctr", "v8"]);
+        off(&["hist", "exp", "ctr", "v8", "v9"]);
         let v6 = encode_state(&g, 0, &vocab);
         assert_eq!(v6.global[..43], v7.global[..43]);
-        assert_eq!(v6.global[43..], [0.0; 14]);
+        assert_eq!(v6.global[43..], [0.0; GLOBAL_FEATS - 43]);
         let c6 = find(&v6);
         assert_eq!(c6.feats[..45], c7.feats[..45]);
         assert_eq!(c6.feats[45..], [0.0; 14]);
@@ -2552,6 +2571,104 @@ pub(super) mod tests {
         assert_eq!(bf3.feats[34], bf.feats[34], "the round-12 counter sum survives");
         assert_eq!(s3.group(G_HAND_SELF)[0].feats[53], 0.0, "hand bit off too");
         off(&[]);
+    }
+
+    /// The v9 block (2026-12-09): poison and the library cliff reach the
+    /// encoding — 9 poison vs 0 and 0 library cards vs 1 used to encode
+    /// identically or 0.025 apart (`bot_puzzles --certain`) — and the `v9`
+    /// bit blanks exactly them.
+    #[test]
+    fn the_v9_block_reaches_the_encoding() {
+        let _guard = encode_guard();
+        off(&[]);
+        let vocab = Vocab::sos_sealed();
+        let lib_card = |id: u32| CardInstance::new(crate::card::CardId(id), catalog::forest(), 0);
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        for i in 0..20 {
+            g.players[0].library.push(lib_card(100 + i));
+            g.players[1].library.push(lib_card(200 + i));
+        }
+        let base = encode_state(&g, 0, &vocab);
+        assert_eq!(base.global[V9_GLOBAL_START..], [0.0; 8], "an ordinary position reads zero");
+
+        // Poison: self then opponent, / 10.
+        g.players[0].poison_counters = 9;
+        g.players[1].poison_counters = 3;
+        let p = encode_state(&g, 0, &vocab);
+        assert!((p.global[57] - 0.9).abs() < 1e-6, "own 9 poison");
+        assert!((p.global[58] - 0.3).abs() < 1e-6, "their 3 poison");
+        let p1 = encode_state(&g, 1, &vocab);
+        assert!((p1.global[57] - 0.3).abs() < 1e-6 && (p1.global[58] - 0.9).abs() < 1e-6, "seat swap");
+        g.players[0].poison_counters = 0;
+        g.players[1].poison_counters = 0;
+
+        // One card vs none: the bit and the ramp both move. We are active
+        // (the opponent draws next) but they hold 20, so we deck first.
+        g.players[0].library.truncate(1);
+        let one = encode_state(&g, 0, &vocab);
+        g.players[0].library.clear();
+        let zero = encode_state(&g, 0, &vocab);
+        assert_eq!((one.global[59], zero.global[59]), (0.0, 1.0), "library-empty bit");
+        assert!((one.global[61] - 0.8).abs() < 1e-6 && zero.global[61] == 1.0, "deck-out proximity");
+        assert_eq!(zero.global[60], 0.0);
+        assert_eq!(zero.global[62], 0.0, "their 20 cards are far from the cliff");
+        assert_eq!([zero.global[63], zero.global[64]], [1.0, 0.0], "we deck first");
+        let opp_view = encode_state(&g, 1, &vocab);
+        assert_eq!([opp_view.global[59], opp_view.global[60]], [0.0, 1.0], "mirrored");
+        assert_eq!([opp_view.global[63], opp_view.global[64]], [0.0, 1.0]);
+
+        // The ablation bit blanks exactly this block.
+        g.players[0].poison_counters = 9;
+        let full = encode_state(&g, 0, &vocab);
+        off(&["v9"]);
+        let no_v9 = encode_state(&g, 0, &vocab);
+        off(&[]);
+        assert_eq!(no_v9.global[V9_GLOBAL_START..], [0.0; 8], "v9 globals off");
+        assert_eq!(no_v9.global[..V9_GLOBAL_START], full.global[..V9_GLOBAL_START], "older globals untouched");
+        assert_eq!(no_v9.objects(), full.objects(), "objects untouched");
+    }
+
+    /// A v8-width checkpoint (every committed net) loads zero-widened and
+    /// scores a poisoned, decked position bit-identically with and without
+    /// the v9 block lit: the new columns carry no weight, so champions,
+    /// golden traces and the ladder do not move.
+    #[test]
+    fn a_v8_net_cannot_see_the_v9_block() {
+        use crabomination_nn::{NUM_GROUPS, OBJ_FEATS, PlayNet, to_safetensors};
+        let _guard = encode_guard();
+        off(&[]);
+        let vocab = Vocab::sos_sealed();
+        let (v, e, h) = (vocab.size(), 4usize, 3usize);
+        let t = |n: usize, k: u64| -> Vec<f32> {
+            (0..n).map(|i| ((i as u64 * 2654435761 + k) % 97) as f32 / 97.0 - 0.5).collect()
+        };
+        let trunk_in = NUM_GROUPS * 2 * h + 57;
+        let bytes = to_safetensors(&[
+            ("emb.weight", vec![v, e], t(v * e, 1)),
+            ("obj.weight", vec![h, e + OBJ_FEATS], t(h * (e + OBJ_FEATS), 2)),
+            ("obj.bias", vec![h], t(h, 3)),
+            ("trunk1.weight", vec![4, trunk_in], t(4 * trunk_in, 4)),
+            ("trunk1.bias", vec![4], t(4, 5)),
+            ("trunk2.weight", vec![2, 4], t(8, 6)),
+            ("trunk2.bias", vec![2], t(2, 7)),
+            ("head_win.weight", vec![1, 2], t(2, 8)),
+            ("head_win.bias", vec![1], vec![0.1]),
+        ]);
+        let net = PlayNet::load(&bytes).expect("a v8-width net loads");
+
+        let mut g = two_player_game();
+        g.players[0].poison_counters = 9;
+        g.players[1].library.push(CardInstance::new(crate::card::CardId(7), catalog::forest(), 1));
+        g.players[0]
+            .hand
+            .push(CardInstance::new(crate::card::CardId(8), catalog::forest(), 0));
+        let v9 = encode_state(&g, 0, &vocab);
+        assert!(v9.global[57] > 0.0 && v9.global[59] == 1.0, "the block is lit");
+        off(&["v9"]);
+        let v8 = encode_state(&g, 0, &vocab);
+        off(&[]);
+        assert_eq!(net.forward(&v9).to_bits(), net.forward(&v8).to_bits());
     }
 
     /// A static keyword grant — which never touches the instance fields
