@@ -1140,13 +1140,16 @@ pub fn detonate() -> CardDefinition {
     )
 }
 
-/// Drafna's Restoration — any number of target artifact cards from one
-/// graveyard on top of that library, in the caster's order.
+/// Drafna's Restoration — target player (slot 0), then any number of target
+/// artifact cards from a graveyard on top of that library, in the caster's order.
 pub fn drafnas_restoration() -> CardDefinition {
     sorcery(
         "Drafna's Restoration",
         cost(&[u()]),
-        crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Artifact),
+        Effect::SlotGroups(vec![
+            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
+            crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Artifact),
+        ]),
     )
 }
 
