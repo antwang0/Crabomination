@@ -12661,10 +12661,12 @@ impl GameState {
             Effect::LookTopExileOneOfN { who, count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as usize;
                 let source = ctx.source.unwrap_or(CardId(0));
-                // Each player picks from their own top cards (CR 608.2d); all
+                // "Look at the top N of target opponent's library, then exile
+                // one of them": the effect's controller picks (CR 109.5). All
                 // asks first, then the exiles.
                 let mut cursor = 0;
                 let mut picks: Vec<(usize, CardId)> = Vec::new();
+                let chooser = ctx.controller;
                 for p in self.resolve_players(who, ctx) {
                     let cands: Vec<(CardId, String)> = self.players[p]
                         .library
@@ -12675,7 +12677,7 @@ impl GameState {
                     let Some(&(first, _)) = cands.first() else { continue };
                     let Some(v) = self.ask_seat_cards_logged(
                         &mut cursor,
-                        p,
+                        chooser,
                         "Exile which of these cards?".to_string(),
                         source,
                         cands,
@@ -13211,7 +13213,11 @@ impl GameState {
                     .filter_map(|e| e.as_card_id())
                     .filter_map(|id| {
                         self.find_card_anywhere(id).map(|c| {
-                            let n = if *by_power { c.definition.power.max(0) as u32 } else { c.definition.cost.cmc() };
+                            let n = if *by_power {
+                                self.off_battlefield_pt(id, true).unwrap_or(c.definition.power).max(0) as u32
+                            } else {
+                                c.definition.cost.cmc()
+                            };
                             (id, n)
                         })
                     })
@@ -30969,7 +30975,7 @@ impl GameState {
                     let mut by_power: Vec<(i32, crate::card::CardId)> = taken
                         .iter()
                         .filter_map(|id| {
-                            self.find_card_anywhere(*id).map(|c| (c.definition.power, *id))
+                            self.off_battlefield_pt(*id, true).map(|p| (p, *id))
                         })
                         .collect();
                     by_power.sort_by_key(|(pw, _)| std::cmp::Reverse(*pw));
@@ -47892,8 +47898,8 @@ impl GameState {
                         EntityRef::Permanent(id) => {
                             self.computed_permanent(*id).is_some_and(|c| c.power > than)
                         }
-                        // A card off the battlefield reads its printed power.
-                        EntityRef::Card(id) => self.find_card_anywhere(*id).is_some_and(|c| c.definition.power > than),
+                        // A card off the battlefield: printed, or its CDA (CR 604.3).
+                        EntityRef::Card(id) => self.off_battlefield_pt(*id, true).is_some_and(|p| p > than),
                         EntityRef::Player(_) => false,
                     })
                     .collect()
@@ -47977,11 +47983,12 @@ impl GameState {
                 let mut all = self.resolve_selector(inner, ctx);
                 // Stable sort: equal powers keep resolution order. A permanent's
                 // power is its current one (Highcliff Felidar's "greatest power
-                // among creatures that player controls"); a card elsewhere, printed.
+                // among creatures that player controls"); a card elsewhere, printed
+                // or its CDA.
                 all.sort_by_key(|e| {
                     std::cmp::Reverse(e.as_card_id().map_or(i32::MIN, |id| match self.battlefield.find_by_id(id) {
                         Some(c) => self.effective_power_on(c),
-                        None => self.find_card_anywhere(id).map_or(i32::MIN, |c| c.definition.power),
+                        None => self.off_battlefield_pt(id, true).unwrap_or(i32::MIN),
                     }))
                 });
                 all.truncate(n);

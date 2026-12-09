@@ -594,7 +594,14 @@ pub fn sealed_fate() -> CardDefinition {
         ..sorcery(
             "Sealed Fate",
             cost(&[x(), u(), b()]),
-            crate::effect::shortcut::on_target_opponent(Effect::LookTopExileOneOfN { who: PlayerRef::Target(0), count: Value::XFromCost }),
+            crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
+                Effect::LookTopExileOneOfN { who: PlayerRef::Target(0), count: Value::XFromCost },
+                // "…and put the rest back on top of that player's library in any order."
+                Effect::RearrangeTop {
+                    who: PlayerRef::Target(0),
+                    amount: Value::Sum(vec![Value::XFromCost, Value::Const(-1)]),
+                },
+            ])),
         )
     }
 }

@@ -114,7 +114,7 @@ fn drafnas_restoration_targets_artifact_cards_and_the_caster_orders_them() {
     let b = g.add_card_to_graveyard(2, catalog::arcane_signet());
     let bear = g.add_card_to_graveyard(2, catalog::grizzly_bears());
     let s = g.add_card_to_hand(0, catalog::drafnas_restoration());
-    cast(&mut g, s, &[Target::Permanent(a), Target::Permanent(b)]);
+    cast(&mut g, s, &[Target::Player(2), Target::Permanent(a), Target::Permanent(b)]);
     // Moved one at a time: b above a; the caster's reversal puts a first.
     assert_eq!(top(&g, 2, 2), vec![a, b]);
     assert_eq!(log.lock().unwrap().first(), Some(&(0, 2)));
@@ -203,4 +203,46 @@ fn cr_604_3_a_library_card_filter_reads_the_cda_power() {
     assert!(!g.evaluate_requirement_on_card(&small, here, 0));
     // A detached copy (an LKI snapshot) keeps its own P/T.
     assert!(g.evaluate_requirement_on_card(&small, &card, 0));
+}
+
+/// CR 604.3 — "greatest power among … creature cards in your graveyard"
+/// (Ambitious Dragonborn) reads a graveyard Tarmogoyf's CDA, not its printed 0.
+#[test]
+fn cr_604_3_ambitious_dragonborn_counts_a_graveyard_goyf() {
+    let (mut g, _) = pod(2);
+    g.add_card_to_graveyard(0, catalog::tarmogoyf());
+    for def in [catalog::lightning_bolt(), catalog::sol_ring(), catalog::island()] {
+        g.add_card_to_graveyard(1, def);
+    }
+    let d = g.add_card_to_hand(0, catalog::ambitious_dragonborn());
+    cast(&mut g, d, &[]);
+    // Creature, instant, artifact, land in graveyards: Tarmogoyf is a 4/5.
+    assert_eq!(g.battlefield_find(d).expect("dragonborn").counter_count(CounterType::PlusOnePlusOne), 4);
+}
+
+/// Bug fix: "look at the top X cards of target opponent's library. Exile one
+/// of those cards" (Sealed Fate) asked the opponent which; the caster picks.
+#[test]
+fn sealed_fate_the_caster_picks_the_exile() {
+    let (mut g, _) = pod(2);
+    g.decider = Box::new(AutoDecider);
+    g.players[0].wants_ui = true;
+    let s = g.add_card_to_hand(0, catalog::sealed_fate());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell {
+        card_id: s,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: Some(2),
+    })
+    .expect("cast");
+    for _ in 0..4 {
+        if g.pending_decision.is_some() {
+            break;
+        }
+        let _ = g.perform_action(GameAction::PassPriority);
+    }
+    let pending = g.pending_decision.as_ref().expect("the caster is asked");
+    assert!(matches!(&pending.decision, Decision::ChooseCards { prompt, .. } if prompt.contains("Exile")));
 }

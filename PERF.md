@@ -3181,6 +3181,29 @@ the A/B base. ⚠ **Every reading below this line was taken on 1.95.0** — no
 1.99.0 baseline has been taken yet, so the first perf row on the new pin
 re-takes its own base rather than diffing against one of them.
 
+### 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — guardrail; library arrangement chooser, CDA off the battlefield
+
+Engine: the layer gather's inline `DynamicPt` match moved to `game/dynamic_pt.rs` (`dynamic_pt_value`, called per
+`dynamic_pt` permanent as before); `effective_power`'s off-gather fallback checks the definition for a CDA before the
+printed read (`zoned_cda_pt`); one chooser branch in the scry arm; the bot's `decide_scry` checks its own library first.
+`release`, 4-core Xeon, at c4882130c:
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical, 0 stalls, determinism ok; 182,942 dec/s after the
+                 extraction (141,809 before it, under a concurrent compile — noise either way)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8: 31113 x 1,000 — 7,000 games, 0 panics, 0 stalls, 1 board cap (31113 / 6 / 227,
+                 a Doubling Season + Parallel Lives token board). Turns/game 18.69 / 28.96 / 38.86 / 49.30 / 59.18 / 70.06 /
+                 79.49 at 2..8 seats; 31114 x 500 (CRAB_POD_CONCEDE=20) — 3,500 games, all decided, 0 panics
+                 31115 x 1,000 at the final tip — 7,000 games, 0 panics, 0 stalls, 12 undecided (8 draws, 4 token-board
+                 caps); 17,500 pod games this run
+final tip        7ef703f2b (+ the walker / look-and-exile / power-site commits): --bench 193,642 / 27.64 / 605.1
+                 byte-identical, 175,904 dec/s, determinism ok, thread_determinism ok (3 vs 1); pools identical
+suite            full workspace (strict, less the precon pod sample) at 6661252f4: 30,451 run, 30,450 / 1 / 14 — the
+                 one red was target_walkers' Drafna's Restoration player slot, fixed in 7ef703f2b
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` fifty-sixth) — guardrail; per-type attack tally, batch-binding fix
 
 Engine: `note_attacker_types` per declared attacker (a type-list walk + an `OftenEmpty` push on the declaring
