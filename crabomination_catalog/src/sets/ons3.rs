@@ -618,10 +618,12 @@ pub fn kamahl_fist_of_krosa() -> CardDefinition {
 /// Tempting Wurm — a cheap fatty that unloads everyone else's hand.
 pub fn tempting_wurm() -> CardDefinition {
     CardDefinition {
+        // "each opponent may put ANY NUMBER": passes repeat while anyone puts
+        // one (it was one card each).
         triggered_abilities: vec![etb(Effect::EachPlayerMayPutPermanentFromHand {
             filter: R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
             others_only: true,
-            repeat: false,
+            repeat: true,
         })],
         ..creature("Tempting Wurm", cost(&[generic(1), g()]), vec![CreatureType::Wurm], 5, 5)
     }
