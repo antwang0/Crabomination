@@ -1407,12 +1407,7 @@ pub fn quiet_speculation() -> CardDefinition {
     sorcery(
         "Quiet Speculation",
         cost(&[generic(1), u()]),
-        Effect::SearchUpToN {
-            who: PlayerRef::Target(0),
-            filter: R::HasFlashback,
-            to: ZoneDest::Graveyard,
-            count: Value::Const(3),
-        },
+        crate::effect::shortcut::search_their_library_up_to(PlayerRef::Target(0), R::HasFlashback, ZoneDest::Graveyard, Value::Const(3)),
     )
 }
 

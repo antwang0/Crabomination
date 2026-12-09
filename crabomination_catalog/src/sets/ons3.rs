@@ -696,12 +696,7 @@ pub fn supreme_inquisitor() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_n_filter: Some((R::Creature.and(R::HasCreatureType(CreatureType::Wizard)), 5)),
-            effect: Effect::SearchUpToN {
-                who: PlayerRef::Target(0),
-                filter: R::Any,
-                to: ZoneDest::Exile,
-                count: Value::Const(5),
-            },
+            effect: crate::effect::shortcut::search_their_library_up_to(PlayerRef::Target(0), R::Any, ZoneDest::Exile, Value::Const(5)),
             ..Default::default()
         }],
         ..creature(

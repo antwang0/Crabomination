@@ -625,12 +625,7 @@ pub fn denying_wind() -> CardDefinition {
     sorcery(
         "Denying Wind",
         cost(&[generic(7), u(), u()]),
-        Effect::SearchUpToN {
-            who: PlayerRef::Target(0),
-            filter: R::Any,
-            to: ZoneDest::Exile,
-            count: Value::Const(7),
-        },
+        crate::effect::shortcut::search_their_library_up_to(PlayerRef::Target(0), R::Any, ZoneDest::Exile, Value::Const(7)),
     )
 }
 

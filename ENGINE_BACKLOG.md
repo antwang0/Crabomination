@@ -699,7 +699,22 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: NEXT item 8's per-type "attacked with this turn" tally (Deepway Navigator's gone Merfolk; Avengers Assemble's
 end-step "attacked with a Hero this turn" reads the live `attacking` list, which is empty by then), Mogg Assassin,
-Spirit of Resilience; pod seeds 31110-31112.
+Spirit of Resilience; pod seeds 31110-31112 (the fifty-fifth had already swept 31110 × 1,000 with concede: 31111+).
+- ✅ `Predicate::AttackedWithTypeThisTurn { who, ty, n }` over `Player.attacked_types_this_turn` (computed types at
+  declaration, changelings in their own count; CR 508.1 — a gone attacker still counts). Deepway Navigator; Avengers
+  Assemble!'s end-step arm was dead (`AttackedWithCreatureMatching` reads the live `attacking`, empty by the end step).
+  Census of the combat-scoped predicates (`AttackingAlone`, `AttackedDefenderWithCountAtLeast`, `PlayerAttackedByMatching`,
+  `AnOpponentIsAttacked`, …) outside attack/block triggers: none other. Rahilda already rides `wake_may_play_for_attacker_type`.
+- ✅ CR 603.2c: the dispatcher's one-`CardLeftGraveyard`-per-player collapse also fed `trigger_effect_for`, so a
+  leaves-graveyard `Over/WithTriggerBatch` bound only the first card — Amzu read the first card's mana value, not the
+  greatest. Gate `structural_audit::a_trigger_batch_binder_is_the_root_of_its_trigger` (a nested binder keeps empty
+  `ids`); none nested today.
+- ✅ Spirit of Resilience: `WithTriggerBatch` root, may + pick among the batch (was mandatory, the first card).
+- 🟡 Mogg Assassin: the lost flip destroys the targeted creature's controller's pick — at resolution, not as a target.
+- ✅ CR 701.23a census of `SearchUpToN { who: <not You> }` (9 sites): "search target player's library" handed every pick
+  to the library's owner — Denying Wind, Life's Finale, Quiet Speculation, Nightmare Incursion, Supreme Inquisitor →
+  `shortcut::search_their_library_up_to` (`OneSearch` + `Repeat` + `SearchPickedBy { picker: You }`). The other four
+  ("its controller / each player searches their library") are right.
 
 ## CLAIMED/FIXED 2026-12-09 (Commander run, `modern_decks` fifty-fifth) — cast-only residue, filed residuals, pods from 31107
 

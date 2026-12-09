@@ -858,12 +858,7 @@ pub fn lifes_finale() -> CardDefinition {
         cost(&[generic(4), b(), b()]),
         crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::Destroy { what: Selector::EachPermanent(R::Creature) },
-            Effect::SearchUpToN {
-                who: PlayerRef::Target(0),
-                filter: R::Creature,
-                to: ZoneDest::Graveyard,
-                count: Value::Const(3),
-            },
+            crate::effect::shortcut::search_their_library_up_to(PlayerRef::Target(0), R::Creature, ZoneDest::Graveyard, Value::Const(3)),
         ])),
     )
 }
@@ -2095,8 +2090,10 @@ pub fn praetors_grasp() -> CardDefinition {
         "Praetor's Grasp",
         cost(&[generic(1), b(), b()]),
         Effect::Seq(vec![
-            crate::effect::shortcut::on_target_opponent(Effect::Search {
+            // CR 701.23a — you search their library; the pick is yours.
+            crate::effect::shortcut::on_target_opponent(Effect::SearchPickedBy {
                 who: PlayerRef::Target(0),
+                picker: PlayerRef::You,
                 filter: R::Any,
                 to: ZoneDest::ExileWithSourceStamp,
             }),
