@@ -157,21 +157,23 @@ pub(super) fn contract_answer(state: &GameState, seat: usize, source: CardId, de
 /// creature they control; for each opponent who does, you gain protection
 /// from that player" (CR 702.16j). The generic screen takes the counters, so
 /// a seat bought its last opponent's immunity every upkeep and swung 925
-/// Goblins into it for 150 turns (6-seat pod, seed 31095 game 222). Declined
-/// when the offering seat is the one this seat would attack; taken otherwise.
+/// Goblins into it for 150 turns (6-seat pod, seed 31095 game 222). The
+/// Second Doctor's draw-for-no-attacks is the same deal. Declined when the
+/// offering seat is the one this seat would attack; taken otherwise.
 pub(super) fn protection_offer_answer(state: &GameState, seat: usize, source: CardId, description: &str) -> Option<bool> {
     fn grants_protection(e: &Effect, desc: &str) -> bool {
         match e {
             Effect::MayDoBy { description, body, .. } if description == desc => contains_protection(body),
             Effect::Seq(v) => v.iter().any(|x| grants_protection(x, desc)),
-            Effect::ForEach { body, .. } => grants_protection(body, desc),
+            Effect::ForEach { body, .. } | Effect::ForEachOpponent { body } => grants_protection(body, desc),
             Effect::If { then, else_, .. } => grants_protection(then, desc) || grants_protection(else_, desc),
             _ => false,
         }
     }
     fn contains_protection(e: &Effect) -> bool {
         match e {
-            Effect::GainProtectionFromPlayer { .. } => true,
+            Effect::GainProtectionFromPlayer { .. } | Effect::CantAttackYouDuringTheirNextTurn { .. } => true,
+            Effect::AsPlayer { body, .. } => contains_protection(body),
             Effect::Seq(v) => v.iter().any(contains_protection),
             Effect::If { then, else_, .. } => contains_protection(then) || contains_protection(else_),
             _ => false,
@@ -222,6 +224,11 @@ mod tests {
         g.players[2].life = 5;
         assert_eq!(protection_offer_answer(&g, 0, abdel, ask), Some(true), "seat 0 is after seat 2");
         assert_eq!(protection_offer_answer(&g, 0, abdel, "Other ask?"), None);
+        // The Second Doctor: a draw that bars attacking its controller.
+        let mut g = crate::game::multi_player_game(2);
+        let doc = g.add_card_to_battlefield(1, catalog::the_second_doctor());
+        let ask = "Draw a card? You can't attack The Second Doctor's controller next turn.";
+        assert_eq!(protection_offer_answer(&g, 0, doc, ask), Some(false), "the only opponent");
     }
 
     /// The bots of a cube pair took Browbeat's 5 at 2 and 4 life and drew
