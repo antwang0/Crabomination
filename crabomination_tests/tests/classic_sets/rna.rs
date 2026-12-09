@@ -1297,11 +1297,15 @@ fn kayas_wrath_wraths_and_gains() {
 fn rampage_of_the_clans_swaps_for_centaurs() {
     let mut g = two_player_game();
     g.add_card_to_battlefield(1, catalog::glass_of_the_guildpact()); // an artifact
+    // "For each permanent destroyed this way": an indestructible one survives
+    // and gives no Centaur (it used to give one regardless).
+    g.add_card_to_battlefield(0, catalog::darksteel_ingot());
     let ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
     let effect = catalog::rampage_of_the_clans().effect.clone();
     g.resolve_effect(&effect, &ctx).unwrap();
-    let centaurs = g.battlefield.iter().filter(|c| c.controller == 1 && c.definition.subtypes.creature_types.contains(&crabomination::card::CreatureType::Centaur)).count();
-    assert_eq!(centaurs, 1, "opponent gets a Centaur for their destroyed artifact");
+    let centaurs = |p: usize| g.battlefield.iter().filter(|c| c.controller == p && c.definition.subtypes.creature_types.contains(&crabomination::card::CreatureType::Centaur)).count();
+    assert_eq!(centaurs(1), 1, "opponent gets a Centaur for their destroyed artifact");
+    assert_eq!(centaurs(0), 0, "the indestructible Ingot gives none");
 }
 
 /// Goblin Gathering scales with copies already in your graveyard.
