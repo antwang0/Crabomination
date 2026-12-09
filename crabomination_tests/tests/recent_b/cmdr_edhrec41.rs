@@ -154,6 +154,29 @@ fn cr_603_2c_amzu_reads_the_whole_batch() {
     assert_eq!(p1p1(&g, insects[0]), 6, "Craw Wurm's, not the first card's");
 }
 
+/// CR 603.2c — Twilight Diviner: two creatures returning together from the
+/// graveyard are one trigger whose copy is of the one picked (was the first).
+#[test]
+fn cr_603_2c_twilight_diviner_copies_the_picked_one() {
+    use crabomination::card::{SelectionRequirement as R, Zone};
+    use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::twilight_diviner());
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let giant = g.add_card_to_graveyard(0, catalog::hill_giant());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![giant])]));
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    let reanimate = Effect::Move {
+        what: Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter: R::Creature },
+        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+    };
+    let evs = g.resolve_effect(&reanimate, &ctx).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    let tokens: Vec<_> = g.battlefield.iter().filter(|c| c.is_token).map(|c| c.definition.name).collect();
+    assert_eq!(tokens, vec!["Hill Giant"], "one copy, of the picked card");
+}
+
 /// Zask: another Insect dying goes to the bottom of its library, then two
 /// mill.
 #[test]
