@@ -3012,6 +3012,40 @@ fn namor_merfolk_lords() {
     .expect("attack");
     drain_stack(&mut g);
     assert_eq!(power(&g, nav), 4, "+1/+1 lord and +1/+0 Navigator");
+    // Ruling: an attacker that has left still counts — "attacked with" is
+    // counted as declared (CR 508.1), not over the attackers still around.
+    kill(&mut g, sygg);
+    assert_eq!(power(&g, nav), 4, "the gone Sygg still counts toward three");
+}
+
+/// Avengers Assemble!'s end-step draw reads "attacked with a Hero this turn",
+/// long after combat: a Villain made a Hero by Valentina attacked and died.
+#[test]
+fn avengers_assemble_counts_a_hero_that_attacked_and_left() {
+    for attack in [false, true] {
+        let mut g = pod(2);
+        ready(&mut g, 0, catalog::avengers_assemble());
+        ready(&mut g, 0, catalog::valentina_allegra_de_fontaine());
+        let kree = ready(&mut g, 0, catalog::kree_commandos());
+        if attack {
+            g.step = TurnStep::DeclareAttackers;
+            g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+                attacker: kree,
+                target: AttackTarget::Player(1),
+            }]))
+            .expect("attack");
+            drain_stack(&mut g);
+            kill(&mut g, kree);
+        }
+        let hand = g.players[0].hand.len();
+        for _ in 0..200 {
+            if g.active_player_idx != 0 {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        assert_eq!(g.players[0].hand.len(), hand + usize::from(attack), "attacked: {attack}");
+    }
 }
 
 /// Summon the School makes two Merfolk Wizards and climbs back by tapping four

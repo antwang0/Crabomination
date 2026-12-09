@@ -836,7 +836,7 @@ pub fn avengers_assemble() -> CardDefinition {
     let hero = || R::HasCreatureType(CreatureType::Hero);
     let assembled = || {
         Predicate::Any(vec![
-            Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: hero() },
+            Predicate::AttackedWithTypeThisTurn { who: PlayerRef::You, ty: CreatureType::Hero, n: 1 },
             Predicate::CreatureEnteredThisTurnMatching { who: PlayerRef::You, filter: hero() },
         ])
     };
