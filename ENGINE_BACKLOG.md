@@ -705,7 +705,7 @@ Mordor on the March, Dermotaxi, Deadly Cover-Up, Krenko's Buzzcrusher, Aviary Me
 
 Claimed: INCOMPLETE_CARDS' OPEN rows Break the Spell, Undercity Scavenger, Apostle's Blessing, Call to the Kindred,
 Oildeep Gearhulk, Phytotitan, Living Twister, Life's Finale, Manifold Mouse, Knight of Valor; NEXT's unfinished
-`crabomination_tests --all-targets` clippy; pod seeds 31122-31124 (first pods over Omen Machine / Tempting Wurm).
+`crabomination_tests --all-targets` clippy; pod seeds 31122-31123 + 31127 (31124-31126: sixty-first).
 - ✅ `crabomination_tests --all-targets` clippy: 0 (80 min cold).
 - ✅ Filed OPEN rows: Break the Spell (`Value::PermanentsDestroyedThisResolutionControlledByOrToken`), Oildeep Gearhulk,
   Call to the Kindred, Fertile Thicket, Traumatic Revelation, Bucolic Ranch (mays), Apostle's Blessing
