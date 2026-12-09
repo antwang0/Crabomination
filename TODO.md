@@ -400,6 +400,15 @@ The plan (snapshot ring, `SubmitAuto`, consent, view rewind) is in
 
 ## Bot / AI
 
+### The hidden-information model: the ladder gate is owed (2026-12-09)
+
+The suffixes `+known`, `+post` and `+evid` are built and census-measured
+(ML_NOTES "The hidden-information distribution model"), and all default off.
+Owed: (1) a paired ladder of `X+known` / `X+post` / `X+evid` vs X on sealed
+and cube; (2) `honest.rs` as a census sampler, for the fair baseline;
+(3) a PERF callgrind of the `known_to` / `hand_evidence` stamps on `fixed`
+and `cube`; (4) a client toggle.
+
 ### Playing stack — next steps after the combat fix (2026-11-11)
 **Status (ML_NOTES "Five search flags, gated").** Items 2a, 2b, 4 (`-wd2`, a
 missing sooner-win preference) and 5 (`-hr`) are adopted as a bundle,

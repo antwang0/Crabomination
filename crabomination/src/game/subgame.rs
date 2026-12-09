@@ -7,7 +7,6 @@
 //! nest can't wedge the outer game. Shahrazad is the only card that starts
 //! one.
 
-use rand::seq::SliceRandom;
 
 use crate::game::GameState;
 use crate::player::Player;

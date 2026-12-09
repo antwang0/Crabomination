@@ -1533,6 +1533,24 @@ pub struct EvalWeights {
     /// falls back to the old one and `honest::stats` counts it. Off by
     /// default — every adopted profile reads the true decklist.
     pub honest_redeal: bool,
+    /// Keep the hidden cards this seat knows where they are in every redeal
+    /// (`server::known`): a card bounced to an opponent's hand, a hand a
+    /// discard spell revealed, a library top a scry ordered. The engine
+    /// records the knowledge (`CardInstance::known_to`) whatever this says;
+    /// this decides whether the redeals read it. Only meaningful with
+    /// `determinize > 0` (the [`known`](Self::known) builder sees to it). Off
+    /// by default — every adopted profile redeals every hidden card.
+    pub known_cards: bool,
+    /// Redeal each opponent's hidden cards from the deck posterior
+    /// (`server::posterior`): a candidate deck weighted by what the seat has
+    /// seen, conformed to it, dealt into the unknown slots. Implies
+    /// [`known_cards`](Self::known_cards) (the [`posterior`](Self::posterior)
+    /// builder sets both). Off by default.
+    pub deck_posterior: bool,
+    /// With [`deck_posterior`](Self::deck_posterior): deal the opponent's
+    /// hand slots by what the table saw them hold
+    /// (`CardInstance::hand_evidence`). Off by default.
+    pub evidence_redeal: bool,
     /// Copied onto this seat's [`Player::smart_tap`] before the game
     /// starts: spend the most replaceable mana source for each pip
     /// instead of the first in battlefield order.
@@ -1946,6 +1964,9 @@ impl EvalWeights {
             determinize: 0,
             belief_determinize: false,
             honest_redeal: false,
+            known_cards: false,
+            deck_posterior: false,
+            evidence_redeal: false,
             smart_tap: false,
             buff_2for1: false,
             converge_lands: false,
@@ -2097,6 +2118,9 @@ impl EvalWeights {
             determinize: 0,
             belief_determinize: false,
             honest_redeal: false,
+            known_cards: false,
+            deck_posterior: false,
+            evidence_redeal: false,
             smart_tap: false,
             buff_2for1: false,
             converge_lands: false,
@@ -2231,6 +2255,9 @@ impl EvalWeights {
             determinize: 0,
             belief_determinize: false,
             honest_redeal: false,
+            known_cards: false,
+            deck_posterior: false,
+            evidence_redeal: false,
             smart_tap: false,
             buff_2for1: false,
             converge_lands: false,
@@ -3729,6 +3756,24 @@ impl EvalWeights {
     /// the flag has something to act on. The ladder's `+honest` suffix.
     pub const fn honest(self) -> Self {
         Self { honest_redeal: true, determinize: if self.determinize == 0 { 1 } else { self.determinize }, ..self }
+    }
+
+    /// `self` keeping the hidden cards it knows in place through every
+    /// redeal ([`known_cards`](Self::known_cards)), with at least one redeal.
+    pub const fn known(self) -> Self {
+        Self { known_cards: true, determinize: if self.determinize == 0 { 1 } else { self.determinize }, ..self }
+    }
+
+    /// `self` redealing from the deck posterior
+    /// ([`deck_posterior`](Self::deck_posterior)), known cards pinned.
+    pub const fn posterior(self) -> Self {
+        Self { deck_posterior: true, ..self.known() }
+    }
+
+    /// [`posterior`](Self::posterior) with the hand evidence
+    /// ([`evidence_redeal`](Self::evidence_redeal)).
+    pub const fn evidence(self) -> Self {
+        Self { evidence_redeal: true, ..self.posterior() }
     }
 
     /// `self` with the [`fra_fixes_on`](Self::fra_fixes_on) flags set —
@@ -9988,7 +10033,6 @@ fn mulligan_branch_value(
     samples: u32,
     horizon: u32,
 ) -> Option<i64> {
-    use rand::seq::SliceRandom;
     let inner = EvalWeights { mull_sim: false, ..*w };
     let mut total: i64 = 0;
     let mut taken = 0u32;
@@ -20574,7 +20618,6 @@ fn assert_canonical_by_id(cards: &[crate::card::CardInstance]) {
 }
 
 pub(crate) fn determinize_hidden(g: &mut GameState, seat: usize, salt: u64) {
-    use rand::seq::SliceRandom;
     let mut rng = StdRng::seed_from_u64(
         salt ^ ((g.turn_number as u64) << 32) ^ ((seat as u64) << 16) ^ g.step as u64,
     );
@@ -20612,6 +20655,29 @@ pub(crate) fn determinize_hidden(g: &mut GameState, seat: usize, salt: u64) {
     }
 }
 
+/// [`determinize_hidden`]'s opponent half for every opponent not in
+/// `skip`, leaving `seat`'s own library alone: the deck posterior's
+/// fallback for an opponent it has no candidate deck for.
+pub(crate) fn determinize_hidden_except(g: &mut GameState, seat: usize, salt: u64, skip: &[usize]) {
+    use rand::seq::SliceRandom;
+    let mut rng = StdRng::seed_from_u64(
+        salt ^ 0xE8C3_0000_0000 ^ ((g.turn_number as u64) << 32) ^ ((seat as u64) << 16) ^ g.step as u64,
+    );
+    for p in 0..g.players.len() {
+        if p == seat || skip.contains(&p) {
+            continue;
+        }
+        let n = g.players[p].hand.len();
+        let returned: Vec<_> = g.players[p].hand.drain(..).collect();
+        (*g.players[p].library).extend(returned);
+        g.players[p].library.sort_unstable_by_key(|c| c.id.0);
+        (*g.players[p].library).shuffle(&mut rng);
+        let split = g.players[p].library.len().saturating_sub(n);
+        let redrawn: Vec<_> = g.players[p].library.split_off(split);
+        (*g.players[p].hand).extend(redrawn);
+    }
+}
+
 /// [`determinize_hidden`] with the opponent's hand drawn from a learned
 /// belief instead of uniformly (round 39). A hidden hand is not uniform
 /// given observed play — held-back mana, declined blocks, and what was
@@ -20636,7 +20702,6 @@ pub(crate) fn determinize_hidden_belief(
     salt: u64,
     belief: &[f32],
 ) {
-    use rand::seq::SliceRandom;
     let mut rng = StdRng::seed_from_u64(
         salt ^ ((g.turn_number as u64) << 32) ^ ((seat as u64) << 16) ^ g.step as u64,
     );
@@ -20691,6 +20756,39 @@ pub(crate) fn determinize_hidden_belief(
 /// from the true unseen cards — by the round-39 hand belief when the
 /// profile has one, uniformly otherwise.
 pub(crate) fn redeal_hidden(g: &mut GameState, seat: usize, salt: u64, w: &EvalWeights) {
+    let obs = w.deck_posterior.then(|| super::posterior::observe(g, seat));
+    if w.known_cards || w.deck_posterior {
+        let pinned = super::known::pin(g, seat);
+        redeal_hidden_unpinned(g, seat, salt, w, obs.as_ref());
+        super::known::unpin(g, seat, pinned);
+    } else {
+        redeal_hidden_unpinned(g, seat, salt, w, None);
+    }
+}
+
+/// [`redeal_hidden`] without the known-card pins: every hidden card left in
+/// the zones is dealt. `obs` is the deck posterior's observation, read
+/// *before* pinning (the pinned cards are part of what was seen); with it,
+/// opponents are dealt from the posterior and any it has no deck for
+/// uniformly. The search's `determinise` pins around its own library
+/// shuffle and calls this.
+pub(crate) fn redeal_hidden_unpinned(
+    g: &mut GameState,
+    seat: usize,
+    salt: u64,
+    w: &EvalWeights,
+    obs: Option<&super::posterior::Observed>,
+) {
+    if let Some(obs) = obs {
+        let weighting = if w.evidence_redeal {
+            super::posterior::Weighting::Evidence
+        } else {
+            super::posterior::Weighting::Posterior
+        };
+        let dealt = super::posterior::redeal(g, seat, salt, obs, weighting);
+        determinize_hidden_except(g, seat, salt, &dealt);
+        return;
+    }
     if w.honest_redeal && super::honest::redeal(g, seat, salt) {
         return;
     }
@@ -20780,30 +20878,45 @@ fn is_trick_card(def: &CardDefinition, w: &EvalWeights) -> bool {
 /// random card. Nothing changes when the unseen cards hold no trick, the hand
 /// is empty, or no trick is affordable — the redeal stays a function of the
 /// information set and the salt.
-fn condition_on_trick_attack(real: &GameState, g: &mut GameState, seat: usize, salt: u64, w: &EvalWeights) {
-    use rand::seq::SliceRandom;
+/// The opponents whose attack on `seat` is evidence of a held combat
+/// trick: at `seat`'s block decision, each controller of an attacker one of
+/// `seat`'s legal blockers kills without dying (`trick_read`'s question,
+/// shared with the posterior's step-4 evidence). Public facts only.
+pub(crate) fn trick_suspects(g: &GameState, seat: usize) -> Vec<usize> {
     if g.step != TurnStep::DeclareBlockers || g.blockers_declared() || g.attacking().is_empty() {
-        return;
+        return Vec::new();
     }
     let mut suspects: Vec<usize> = Vec::new();
-    {
-        let blockers: Vec<&crate::card::CardInstance> =
-            legal_blockers(g, seat).into_iter().map(|(c, _)| c).collect();
-        if blockers.is_empty() {
-            return;
+    let blockers: Vec<&crate::card::CardInstance> = legal_blockers(g, seat).into_iter().map(|(c, _)| c).collect();
+    if blockers.is_empty() {
+        return suspects;
+    }
+    for a in g.attacking() {
+        if g.defender_for(a.target) != Some(seat) {
+            continue;
         }
-        for a in g.attacking() {
-            if g.defender_for(a.target) != Some(seat) {
-                continue;
-            }
-            let Some(c) = g.battlefield_find(a.attacker) else { continue };
-            if suspects.contains(&c.controller) || g.same_team(c.controller, seat) {
-                continue;
-            }
-            if blockers.iter().any(|b| block_outcomes(g, c, &[*b]) == (true, false)) {
-                suspects.push(c.controller);
-            }
+        let Some(c) = g.battlefield_find(a.attacker) else { continue };
+        if suspects.contains(&c.controller) || g.same_team(c.controller, seat) {
+            continue;
         }
+        if blockers.iter().any(|b| block_outcomes(g, c, &[*b]) == (true, false)) {
+            suspects.push(c.controller);
+        }
+    }
+    suspects
+}
+
+/// Does `p` hold a combat trick it can pay for right now?
+pub(crate) fn holds_affordable_trick(g: &GameState, p: usize, w: &EvalWeights) -> bool {
+    let have = SweepMana::new(g, p);
+    g.players[p].hand.iter().any(|c| is_trick_card(&c.definition, w) && can_afford_in_state_with(g, p, c, w, &have))
+}
+
+fn condition_on_trick_attack(real: &GameState, g: &mut GameState, seat: usize, salt: u64, w: &EvalWeights) {
+    use rand::seq::SliceRandom;
+    let suspects = trick_suspects(g, seat);
+    if suspects.is_empty() {
+        return;
     }
     let mut rng = StdRng::seed_from_u64(salt ^ ((g.turn_number as u64) << 32) ^ ((seat as u64) << 16));
     for p in suspects {
@@ -27314,7 +27427,6 @@ mod tests {
     #[test]
     fn determinized_decisions_ignore_library_order() {
         use rand::SeedableRng;
-        use rand::seq::SliceRandom;
 
         let build = || {
             let mut g = two_player_game();
@@ -27363,7 +27475,6 @@ mod tests {
     #[test]
     fn redeal_depends_only_on_the_information_set() {
         use rand::SeedableRng;
-        use rand::seq::SliceRandom;
 
         let mut g = two_player_game();
         for _ in 0..10 {
@@ -39639,7 +39750,6 @@ mod stack_response_tests {
         // curve-and-removal deck (not the BRG combo deck, whose games are
         // decided by drawing the combo, drowning out play-skill signal).
         fn mirror_game() -> GameState {
-            use rand::seq::SliceRandom;
             let deck: Vec<fn() -> CardDefinition> = {
                 let mut d: Vec<fn() -> CardDefinition> = Vec::new();
                 let mut push = |f: fn() -> CardDefinition, n: usize| {

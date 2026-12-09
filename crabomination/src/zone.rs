@@ -147,6 +147,8 @@ impl Graveyard {
     /// `DerefMut` does.
     pub fn push(&mut self, mut card: CardInstance) {
         card.in_library = false;
+        // Public: every seat saw it arrive (`CardInstance::known_to`).
+        card.known_to = crate::card::KNOWN_ALL;
         self.lanes.store(0, Ordering::Relaxed);
         self.cards.push(card);
     }
@@ -360,16 +362,54 @@ impl CardPile {
 
     /// CR 400.7 — a card reaching a library from another zone is "put into a
     /// library"; one already in it (a scry, a reorder) is not.
+    ///
+    /// Also the library half of [`CardInstance::known_to`]: a placement is
+    /// seen by the owner (a scry, a put-on-top, a card returned from hand);
+    /// a card arriving from a public zone (`KNOWN_ALL`) stays known to all.
+    /// A hand card some looker saw keeps only the owner's bit — the looker
+    /// cannot tell which cards went back. Errs toward *more* knowledge in
+    /// one place: cards put on the bottom "in a random order" are pinned at
+    /// their true position for the owner (the bottom of a library, past any
+    /// search horizon in practice).
+    ///
+    /// A hand (or exile) admit leaves the mask alone: a drawn card carries
+    /// the library's, a card from a public zone carries `KNOWN_ALL`. Either
+    /// admit zeroes [`CardInstance::hand_evidence`]: the evidence is about
+    /// a stay in one hand.
     #[inline]
     fn admit(&mut self, card: &mut CardInstance) {
+        card.hand_evidence = 0;
         if self.library {
+            let owner = crate::card::seat_bit(card.owner);
             if !card.in_library {
                 card.in_library = true;
                 self.arrivals = self.arrivals.saturating_add(1);
+                if card.known_to != crate::card::KNOWN_ALL {
+                    card.known_to = owner;
+                }
+            } else {
+                card.known_to |= owner;
             }
         } else {
             card.in_library = false;
         }
+    }
+
+    /// `SliceRandom::shuffle`, shadowed (an inherent method wins method
+    /// resolution, so every `library.shuffle(rng)` lands here): a shuffled
+    /// library's positions are known to no one, so its cards'
+    /// [`CardInstance::known_to`] clear. Same draws from `rng` as the slice
+    /// shuffle, so no game's randomness moves.
+    pub fn shuffle<R: rand::Rng + ?Sized>(&mut self, rng: &mut R) {
+        use rand::seq::SliceRandom;
+        let clear = self.library && self.cards.iter().any(|c| c.known_to != 0);
+        let cards = self.deref_mut();
+        if clear {
+            for c in cards.iter_mut() {
+                c.known_to = 0;
+            }
+        }
+        cards.shuffle(rng);
     }
 
     /// Cards put into this library from elsewhere since the last call.
@@ -2170,6 +2210,8 @@ impl Battlefield {
     pub fn push(&mut self, mut card: CardInstance) {
         card.entered_from_library = card.in_library;
         card.in_library = false;
+        // Public: every seat saw it arrive (`CardInstance::known_to`).
+        card.known_to = crate::card::KNOWN_ALL;
         self.note_write();
         self.lanes_after_push(&card);
         self.cards.push(card);

@@ -306,6 +306,31 @@ fn parse_profile(name: &str) -> Option<Pilot> {
             _ => None,
         };
     }
+    // `<profile>+post`: `EvalWeights::deck_posterior` — hidden cards dealt
+    // from a candidate deck weighted by what the seat has seen
+    // (`server::posterior`); `+evid` adds the hand evidence. `--decks cube`
+    // pins the cube bank (a cube game cannot be told from sealed).
+    if let Some((base, evid)) =
+        name.strip_suffix("+post").map(|b| (b, false)).or_else(|| name.strip_suffix("+evid").map(|b| (b, true)))
+    {
+        let f = |w: EvalWeights| if evid { w.evidence() } else { w.posterior() };
+        return Some(match parse_profile(base)? {
+            Pilot::Scored(w) => Pilot::Scored(f(w)),
+            Pilot::Policy(w) => Pilot::Policy(f(w)),
+            Pilot::Mcts(c) => Pilot::Mcts(MctsConfig { weights: f(c.weights), ..c }),
+            Pilot::Uniform => return None,
+        });
+    }
+    // `<profile>+known`: `EvalWeights::known_cards` — the redeals keep the
+    // hidden cards the seat has seen where they are (`server::known`).
+    if let Some(base) = name.strip_suffix("+known") {
+        return Some(match parse_profile(base)? {
+            Pilot::Scored(w) => Pilot::Scored(w.known()),
+            Pilot::Policy(w) => Pilot::Policy(w.known()),
+            Pilot::Mcts(c) => Pilot::Mcts(MctsConfig { weights: c.weights.known(), ..c }),
+            Pilot::Uniform => return None,
+        });
+    }
     if let Some(base) = name.strip_suffix("+honest") {
         return Some(match parse_profile(base)? {
             Pilot::Scored(w) => Pilot::Scored(w.honest()),
@@ -1430,6 +1455,10 @@ fn parse_args() -> Result<Args, String> {
         .ok_or_else(|| format!("unknown profile {a_name}; expected one of: {PROFILES}"))?;
     let b = parse_profile(&b_name)
         .ok_or_else(|| format!("unknown profile {b_name}; expected one of: {PROFILES}"))?;
+    let posterior = [&a_name, &b_name].iter().any(|n| n.ends_with("+post") || n.ends_with("+evid"));
+    if posterior && deck_set == "cube" && !commander {
+        crabomination::server::posterior::pin_universe(Some(crabomination::table_selfplay::Mode::Cube));
+    }
     let honest = a_name.ends_with("+honest") || b_name.ends_with("+honest");
     if a_name.contains("table") || b_name.contains("table") || honest {
         let path = std::env::var("CRAB_TABLE_NET")
@@ -2559,10 +2588,45 @@ fn report_honest() {
     if redeals + fallbacks > 0 {
         eprintln!("honest redeal: {redeals} redeals, {fallbacks} fell back to the true deck, {off_pool} public cards off the pool");
     }
+    let (redeals, fallbacks, pads, off) = crabomination::server::posterior::stats();
+    if redeals + fallbacks > 0 {
+        eprintln!(
+            "posterior redeal: {redeals} opponents dealt, {fallbacks} fell back to the true deck, {pads} padded, {off} seen cards off the universe"
+        );
+    }
 }
 
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
+    // `--belief-census <sos|fra|cube|pod4|...> [games] [samples]`: how close
+    // each redeal's worlds come to the opponent's true hidden cards
+    // (`server::posterior::census`), on games between scored bots.
+    if let Some(i) = argv.iter().position(|a| a == "--belief-census") {
+        use crabomination::table_selfplay::Mode;
+        let mode = match argv.get(i + 1).map(String::as_str) {
+            Some("sos") => Mode::SealedSos,
+            Some("fra") => Mode::SealedFra,
+            Some("cube") => Mode::Cube,
+            Some(m) if m.starts_with("pod") => Mode::Pod(m[3..].parse().unwrap_or(4)),
+            other => {
+                eprintln!("error: --belief-census needs sos, fra, cube or pod<N>, got {other:?}");
+                std::process::exit(2);
+            }
+        };
+        let games = argv.get(i + 2).and_then(|g| g.parse().ok()).unwrap_or(20);
+        let samples = argv.get(i + 3).and_then(|g| g.parse().ok()).unwrap_or(16);
+        let seed = argv.iter().position(|a| a == "--seed").and_then(|j| argv.get(j + 1)).and_then(|s| s.parse().ok()).unwrap_or(43);
+        // Games run on a 32 MB stack, as the ladder's workers do (debug
+        // frames are large).
+        let report = std::thread::Builder::new()
+            .stack_size(32 * 1024 * 1024)
+            .spawn(move || crabomination::server::posterior::census(mode, games, seed, samples))
+            .expect("spawn the census")
+            .join()
+            .expect("the census panicked");
+        print!("{report}");
+        return;
+    }
     if let Some(i) = argv.iter().position(|a| a == "--bench-net") {
         let games = argv.get(i + 1).and_then(|g| g.parse().ok()).unwrap_or(40);
         bench_net(games);

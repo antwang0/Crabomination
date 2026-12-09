@@ -148,7 +148,6 @@ impl GameState {
     /// the command zone instead (a prompting owner is asked once the action
     /// settles).
     pub(crate) fn shuffle_into_library_instead(&mut self, card: crate::card::CardInstance) {
-        use rand::seq::SliceRandom;
         let (owner, id) = (card.owner, card.id);
         self.players[owner].library.push(card);
         let mut rng = self.rng.draw();

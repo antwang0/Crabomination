@@ -16,10 +16,8 @@ impl GameState {
             self.controlled_by.resize(self.players.len(), None);
         }
         self.controlled_by[seat] = controller;
-        if let Some(c) = controller
-            && !self.hands_revealed_to.contains(&(c, seat))
-        {
-            self.hands_revealed_to.push((c, seat));
+        if let Some(c) = controller {
+            self.note_hand_seen(c, seat);
         }
     }
 

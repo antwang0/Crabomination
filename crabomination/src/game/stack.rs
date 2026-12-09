@@ -5586,6 +5586,9 @@ impl GameState {
         // front. Both go through `discard_card`, so `CardDiscarded` fires
         // (CR 514.3) and Madness (CR 702.35) is honored.
         let active = self.active_player_idx;
+        // Before the discard: what the table saw the active player hold
+        // through their turn (bots' bookkeeping, `CardInstance::hand_evidence`).
+        self.note_hand_evidence(active);
         // CR 402.2 — "Each player's maximum hand size is normally seven
         // cards. A player may have any number of cards in their hand, but as
         // part of their cleanup step, the player must discard excess cards
@@ -5623,6 +5626,35 @@ impl GameState {
         }
 
         self.finish_cleanup(events)
+    }
+
+    /// Stamp [`CardInstance::hand_evidence`] on `p`'s hand at their cleanup:
+    /// every seat saw `p` end the turn holding these cards with `untapped`
+    /// lands open, and — when `p` played no land though it could have — saw
+    /// that none of them was a land it wanted to play. Public facts about
+    /// hidden cards; read only by the bots' posterior redeal. Writes only
+    /// when a card's byte changes, so a quiet turn unshares nothing.
+    ///
+    /// [`CardInstance::hand_evidence`]: crate::card::CardInstance::hand_evidence
+    fn note_hand_evidence(&mut self, p: usize) {
+        use crate::card::{HELD_MANA_MASK, HELD_NO_LAND};
+        let Some(pl) = self.players.get(p) else { return };
+        if pl.hand.is_empty() {
+            return;
+        }
+        let no_land = if pl.lands_played_this_turn == 0 && pl.can_play_land() { HELD_NO_LAND } else { 0 };
+        let untapped = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == p && !c.tapped && c.definition.is_land())
+            .count()
+            .min(HELD_MANA_MASK as usize) as u8;
+        let next = |old: u8| (old & HELD_NO_LAND) | no_land | (old & HELD_MANA_MASK).max(untapped);
+        if self.players[p].hand.iter().any(|c| next(c.hand_evidence) != c.hand_evidence) {
+            for c in self.players[p].hand.iter_mut() {
+                c.hand_evidence = next(c.hand_evidence);
+            }
+        }
     }
 
     /// Pose the CR 514.1 cleanup discard-down as an interactive decision:

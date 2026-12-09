@@ -11263,9 +11263,16 @@ impl GameState {
     /// at it earlier (`hands_revealed_to`) or because a live hand-reveal
     /// static covers it (Telepathy, Enduring Renewal, Revelation).
     pub fn hand_visible_to(&self, viewer: usize, owner: usize) -> bool {
-        if viewer == owner || self.hands_revealed_to.contains(&(viewer, owner)) {
-            return true;
-        }
+        viewer == owner
+            || self.hands_revealed_to.contains(&(viewer, owner))
+            || self.hand_revealed_by_effect(viewer, owner)
+    }
+
+    /// [`hand_visible_to`](Self::hand_visible_to)'s live half: a static or
+    /// this turn's grant shows `viewer` the whole of `owner`'s hand *now*,
+    /// cards drawn later included. (A past look shows only the cards it saw:
+    /// those carry `viewer`'s bit in `CardInstance::known_to`.)
+    pub fn hand_revealed_by_effect(&self, viewer: usize, owner: usize) -> bool {
         // Sen Triplets — "plays with their hand revealed" this turn.
         if self.players.iter().any(|p| p.may_play_hand_of.contains(&owner)) {
             return true;
@@ -29264,7 +29271,6 @@ impl GameState {
     }
 
     fn shuffle_library_silently(&mut self, seat: usize) {
-        use rand::seq::SliceRandom;
         self.players[seat].library.shuffle(&mut self.rng.draw());
     }
 
@@ -29307,7 +29313,6 @@ impl GameState {
     /// emitting the `LibraryShuffled` event that "whenever a player shuffles"
     /// triggers key on (Psychogenic Probe). Game-setup shuffles bypass this.
     pub(crate) fn shuffle_library(&mut self, seat: usize, events: &mut Vec<GameEvent>) {
-        use rand::seq::SliceRandom;
         self.players[seat].library.shuffle(&mut self.rng.draw());
         // A one-shot top reveal (Aven Windreader) only covers the card that was
         // on top; a shuffle moves it.
@@ -29315,8 +29320,32 @@ impl GameState {
         events.push(GameEvent::LibraryShuffled { player: seat, cause: self.resolution_causer });
     }
 
+    /// `viewer` sees `owner`'s hand (CR 701.20 reveal, or a look): the
+    /// persistent pair the view reads (`hands_revealed_to`), and the cards in
+    /// that hand *now* marked known to `viewer` (`CardInstance::known_to`) —
+    /// a card drawn later stays unknown to the bots' redeals.
+    pub(crate) fn note_hand_seen(&mut self, viewer: usize, owner: usize) {
+        if !self.hands_revealed_to.contains(&(viewer, owner)) {
+            self.hands_revealed_to.push((viewer, owner));
+        }
+        self.mark_hand_known(viewer, owner);
+    }
+
+    /// [`note_hand_seen`](Self::note_hand_seen)'s mask half alone, for a
+    /// one-shot reveal the view does not keep showing (Duress's "reveals
+    /// their hand. You choose").
+    pub(crate) fn mark_hand_known(&mut self, viewer: usize, owner: usize) {
+        let bit = crate::card::seat_bit(viewer);
+        if let Some(p) = self.players.get_mut(owner)
+            && p.hand.iter().any(|c| c.known_to & bit == 0)
+        {
+            for c in p.hand.iter_mut() {
+                c.known_to |= bit;
+            }
+        }
+    }
+
     fn shuffle_hand_to_library(&mut self, seat: usize) {
-        use rand::seq::SliceRandom;
         let hand = std::mem::take(&mut *self.players[seat].hand);
         for card in hand {
             self.players[seat].library.push(card);
