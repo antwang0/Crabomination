@@ -624,20 +624,35 @@ pub fn serra_paragon() -> CardDefinition {
 /// it; it may become a copy of an artifact or creature card among them until
 /// end of turn.
 pub fn spirit_of_resilience() -> CardDefinition {
+    let batch_copyable =
+        || Selector::MatchingAmong { inner: Box::new(Selector::BoundTriggerBatch), filter: R::Artifact.or(R::Creature) };
     CardDefinition {
-        triggered_abilities: vec![left_your_graveyard(Effect::Seq(vec![
-            Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
-            Effect::If {
-                cond: Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Artifact.or(R::Creature) },
-                then: Box::new(Effect::BecomeCopyOfFor {
-                    what: Selector::This,
-                    source: Selector::TriggerSource,
-                    duration: Duration::EndOfTurn,
-                    non_legendary: false,
-                }),
-                else_: Box::new(Effect::Noop),
-            },
-        ]))],
+        // CR 603.2c — one trigger per batch; "from among those cards" is the
+        // batch, wherever each card went (the copy is of the card). The batch
+        // binds only at the top of the trigger's effect.
+        triggered_abilities: vec![left_your_graveyard(Effect::WithTriggerBatch {
+            ids: vec![],
+            body: Box::new(Effect::Seq(vec![
+                Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
+                Effect::If {
+                    cond: Predicate::SelectorExists(batch_copyable()),
+                    then: Box::new(Effect::MayDo {
+                        description: "Have this creature become a copy of one of those cards until end of turn?".into(),
+                        body: Box::new(crate::effect::shortcut::choose_one_then(
+                            batch_copyable(),
+                            PlayerRef::You,
+                            Effect::BecomeCopyOfFor {
+                                what: Selector::This,
+                                source: crate::effect::shortcut::chosen_one(),
+                                duration: Duration::EndOfTurn,
+                                non_legendary: false,
+                            },
+                        )),
+                    }),
+                    else_: Box::new(Effect::Noop),
+                },
+            ])),
+        })],
         ..creature("Spirit of Resilience", cost(&[generic(2), r()]), vec![CreatureType::Spirit, CreatureType::Warrior], 2, 2)
     }
 }
