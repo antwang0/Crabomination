@@ -7,7 +7,7 @@ use crate::card::{
 };
 use crate::effect::shortcut::target_filtered;
 use crate::effect::{
-    Duration, Effect, LibraryPosition, PlayerRef, Predicate, StaticAbility, StaticEffect, ZoneDest,
+    Duration, Effect, PlayerRef, Predicate, StaticAbility, StaticEffect,
 };
 use crate::mana::{Color, ManaCost, b, cost, generic, r, u, w};
 
@@ -312,19 +312,9 @@ pub fn chittering_rats() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: crate::effect::shortcut::on_target_opponent(Effect::MoveChosen {
-                from: Selector::CardsInZone {
-                    who: PlayerRef::Target(0),
-                    zone: crate::card::Zone::Hand,
-                    filter: R::Any,
-                },
-                filter: None,
-                count: Value::ONE,
-                up_to: false,
-                to: ZoneDest::Library {
-                    who: PlayerRef::OwnerOfMoved,
-                    pos: LibraryPosition::Top,
-                },
+            // The opponent picks the card (was a caster-picked `MoveChosen`).
+            effect: crate::effect::shortcut::on_target_opponent(Effect::PutCardFromHandOnTopOfLibrary {
+                who: Selector::Player(PlayerRef::Target(0)),
             }),
         }],
         ..Default::default()
