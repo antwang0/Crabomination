@@ -340,15 +340,145 @@ pub fn opp_hand_probs(state: &GameState, seat: usize, slot: u8) -> Option<Vec<f3
 pub fn viewer_win_prob(state: &GameState, seat: usize) -> Option<f32> {
     let fra = crate::fra_mode::is_fra_game(state) && net_for(SLOT_FRA).is_some();
     let p = win_prob(state, seat, if fra { SLOT_FRA } else { SLOT_BEST })?;
+    // CR 104.3c's exceptions: a "win instead" static (Laboratory Maniac)
+    // or a can't-lose seat (Platinum Angel) turns the race off.
+    let exempt = |s: usize| {
+        state.player_cant_lose_game(s)
+            || state.battlefield.iter().any(|c| {
+                c.controller == s
+                    && c.definition
+                        .static_abilities
+                        .iter()
+                        .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::WinInsteadOfDrawFromEmpty))
+            })
+    };
+    if exempt(0) || exempt(1) {
+        return Some(p);
+    }
+    // Lethal on board against a defender who can do nothing about it.
+    let active = state.active_player_idx;
+    if forced_lethal(state, active) {
+        return Some(if active == seat { 1.0 } else { 0.0 });
+    }
     let me_active = state.active_player_idx == seat;
     let drawn = state.step >= crate::game::TurnStep::Draw;
+    // The doomed player's current turn is their last; whether it can still
+    // win decides it (the race is otherwise lost already).
+    let last_turn_live = could_win_this_turn(state, state.active_player_idx, seat);
     Some(deck_out_adjust(
         p,
         state.players[seat].library.len(),
         state.players[1 - seat].library.len(),
         me_active,
         drawn,
+        last_turn_live,
     ))
+}
+
+/// An upper bound on whether the active seat `d` can still win this turn:
+/// its attack-capable (or attacking) creatures' power, doubled for double
+/// strike and with blockers ignored, reaches the other seat's life; or it
+/// holds a card it might cast or an ability it might activate (the hidden
+/// hand of a seat other than `viewer` counts by size: the meter reads only
+/// what the viewer sees); or something is on the stack, or a poison source
+/// is in play. `false` means the turn cannot be won.
+fn could_win_this_turn(state: &GameState, d: usize, viewer: usize) -> bool {
+    use crate::card::Keyword;
+    use crate::game::TurnStep;
+    if !state.stack.is_empty() {
+        return true;
+    }
+    let mana = super::bot::mana_upper_bound(state, d);
+    let hand = &state.players[d].hand;
+    let castable = if d == viewer {
+        hand.iter().any(|c| !c.definition.is_land() && c.definition.cost.cmc() <= mana)
+    } else {
+        !hand.is_empty() && mana > 0
+    };
+    if castable {
+        return true;
+    }
+    let mine = || state.battlefield.iter().filter(|c| c.controller == d);
+    let activatable = mine().any(|c| {
+        c.definition.activated_abilities.iter().any(|ab| {
+            !crate::game::actions::is_mana_ability_public(&ab.effect)
+                && ab.mana_cost.cmc() <= mana
+                && (!ab.tap_cost || !c.tapped)
+        })
+    });
+    if activatable || mine().any(|c| c.has_keyword(&Keyword::Infect)) {
+        return true;
+    }
+    let declared = !state.attacking().is_empty();
+    let reach: i32 = match state.step {
+        TurnStep::CombatDamage | TurnStep::EndCombat | TurnStep::PostCombatMain | TurnStep::End | TurnStep::Cleanup => 0,
+        _ if declared => state
+            .attacking()
+            .iter()
+            .filter_map(|a| state.battlefield.find_by_id(a.attacker))
+            .map(|c| strike(state, c))
+            .sum(),
+        _ => mine().filter(|c| state.computed_is_creature(c) && c.can_attack()).map(|c| strike(state, c)).sum(),
+    };
+    reach >= state.effective_life(1 - d)
+}
+
+/// The active seat `a` wins this turn by attacking, whatever the other seat
+/// does: the defender has no untapped creature, no card in hand, no mana,
+/// no non-mana ability and nothing on the stack, and can lose; and `a`'s
+/// attack-capable (or declared) creatures deal its life in damage or its
+/// remaining poison in infect. Blocks, tricks and fogs need a card, mana or
+/// a creature, so none is possible. (An unblockable lethal attacker at a
+/// defenceless opponent read 0.93 on the meter, 2026-12-08.)
+fn forced_lethal(state: &GameState, a: usize) -> bool {
+    use crate::card::Keyword;
+    use crate::game::TurnStep;
+    let d = 1 - a;
+    if !state.stack.is_empty()
+        || !matches!(
+            state.step,
+            TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain | TurnStep::BeginCombat | TurnStep::DeclareAttackers | TurnStep::DeclareBlockers
+        )
+        || !state.players[d].hand.is_empty()
+        || super::bot::mana_upper_bound(state, d) > 0
+        || state.player_cant_lose_game(d)
+    {
+        return false;
+    }
+    let theirs = || state.battlefield.iter().filter(|c| c.controller == d);
+    if theirs().any(|c| state.computed_is_creature(c) && !c.tapped)
+        || theirs().any(|c| c.definition.activated_abilities.iter().any(|ab| !crate::game::actions::is_mana_ability_public(&ab.effect)))
+    {
+        return false;
+    }
+    let declared = !state.attacking().is_empty();
+    let hitters: Vec<&crate::card::CardInstance> = if declared {
+        state.attacking().iter().filter_map(|x| state.battlefield.find_by_id(x.attacker)).collect()
+    } else if state.step <= TurnStep::DeclareAttackers {
+        state
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == a && state.computed_is_creature(c) && c.can_attack())
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let (mut damage, mut poison) = (0i32, 0i32);
+    for c in hitters {
+        let n = strike(state, c);
+        if c.has_keyword(&Keyword::Infect) {
+            poison += n;
+        } else {
+            damage += n;
+        }
+    }
+    (damage > 0 && damage >= state.effective_life(d)) || (poison > 0 && poison >= 10 - state.players[d].poison_counters as i32)
+}
+
+/// `c`'s combat damage this turn, at most: power, twice with double strike.
+fn strike(state: &GameState, c: &crate::card::CardInstance) -> i32 {
+    let power = state.computed_permanent(c.id).map_or(0, |cp| cp.power).max(0);
+    if c.has_keyword(&crate::card::Keyword::DoubleStrike) { 2 * power } else { power }
 }
 
 /// The meter's deck-out correction. The value net sees library sizes but
@@ -359,7 +489,7 @@ pub fn viewer_win_prob(state: &GameState, seat: usize) -> Option<f32> {
 /// half per turn the doomed player has left to act (0 turns: all the way).
 /// `me_active`/`drawn`: whose turn it is and whether its draw is past.
 /// Extra draws and mill only make the real clock shorter.
-fn deck_out_adjust(p: f32, my_lib: usize, opp_lib: usize, me_active: bool, drawn: bool) -> f32 {
+fn deck_out_adjust(p: f32, my_lib: usize, opp_lib: usize, me_active: bool, drawn: bool, last_turn_live: bool) -> f32 {
     // Who draws next: the active player before their draw step, else the
     // other. A player with L cards dies on their (L+1)-th draw, at global
     // draw index 2L (if they draw next) or 2L+1.
@@ -367,8 +497,13 @@ fn deck_out_adjust(p: f32, my_lib: usize, opp_lib: usize, me_active: bool, drawn
     let my_death = 2 * my_lib + usize::from(!me_next);
     let opp_death = 2 * opp_lib + usize::from(me_next);
     // Turns the doomed player can still act in: one per surviving draw,
-    // plus the current turn if it is theirs and its draw is past.
-    let turns_left = |lib: usize, active: bool| lib + usize::from(active && drawn);
+    // plus the current turn if it is theirs and its draw is past — unless
+    // that current turn is the last and cannot be won (a stall with an
+    // empty library read only halved, 2026-12-08).
+    let turns_left = |lib: usize, active: bool| {
+        let now = active && drawn;
+        if lib == 0 && now && !last_turn_live { 0 } else { lib + usize::from(now) }
+    };
     if my_death < opp_death {
         let t = turns_left(my_lib, me_active);
         p * (1.0 - 0.5f32.powi(t.min(30) as i32))
@@ -382,6 +517,11 @@ fn deck_out_adjust(p: f32, my_lib: usize, opp_lib: usize, me_active: bool, drawn
 pub fn slot_has_opp(slot: u8) -> bool {
     net_for(slot).is_some_and(|n| n.has_opp())
 }
+
+/// Tests that install a net into [`SLOT_FRA`] hold this: the slots are
+/// process-global, and no test installs into the FRA slot without it.
+#[cfg(test)]
+pub(crate) static FRA_SLOT_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {
@@ -425,18 +565,59 @@ mod tests {
     #[test]
     fn deck_out_adjust_reads_the_decking_race() {
         // Viewer's library empty, opponent's turn: the next draw kills.
-        assert_eq!(deck_out_adjust(0.6, 0, 10, false, true), 0.0);
+        assert_eq!(deck_out_adjust(0.6, 0, 10, false, true, true), 0.0);
         // Viewer's own upkeep, library empty: dies in this draw step.
-        assert_eq!(deck_out_adjust(0.6, 0, 10, true, false), 0.0);
-        // Viewer's main phase, library empty: this turn left to act.
-        assert!((deck_out_adjust(0.6, 0, 10, true, true) - 0.3).abs() < 1e-6);
+        assert_eq!(deck_out_adjust(0.6, 0, 10, true, false, true), 0.0);
+        // Viewer's main phase, library empty: this turn left to act, if it
+        // can still be won; a dead last turn is a certain loss.
+        assert!((deck_out_adjust(0.6, 0, 10, true, true, true) - 0.3).abs() < 1e-6);
+        assert_eq!(deck_out_adjust(0.6, 0, 10, true, true, false), 0.0);
+        // Mirror: the opponent's dead last turn is a certain win.
+        assert_eq!(deck_out_adjust(0.4, 10, 0, false, true, false), 1.0);
         // Mirror: the opponent decks first, so the viewer's chance rises.
-        assert_eq!(deck_out_adjust(0.4, 10, 0, true, true), 1.0);
+        assert_eq!(deck_out_adjust(0.4, 10, 0, true, true, true), 1.0);
         // Equal libraries: whoever draws next decks first.
-        assert!(deck_out_adjust(0.5, 3, 3, true, false) < 0.5);
-        assert!(deck_out_adjust(0.5, 3, 3, false, false) > 0.5);
+        assert!(deck_out_adjust(0.5, 3, 3, true, false, true) < 0.5);
+        assert!(deck_out_adjust(0.5, 3, 3, false, false, true) > 0.5);
         // Full libraries move the estimate by nothing visible.
-        assert!((deck_out_adjust(0.6, 25, 26, true, true) - 0.6).abs() < 1e-4);
+        assert!((deck_out_adjust(0.6, 25, 26, true, true, true) - 0.6).abs() < 1e-4);
+    }
+
+    /// The meter on `blunder::certain_items`' decking positions, over a
+    /// coin-flip net (so the number is the meter's correction alone), in
+    /// the FRA palette (an FRA game: the meter reads `SLOT_FRA`, which only
+    /// lock holders install into). `KNOWN_GAPS` are the items the meter
+    /// misses today, measured 2026-12-08: an empty library on the doomed
+    /// player's own turn with the draw past counts that turn as one left to
+    /// act and only halves the estimate (0.25 / 0.75 here), though no
+    /// stalled board can be won in it. Fixing the meter empties the list.
+    #[test]
+    fn the_meter_on_certain_decking_positions() {
+        use super::super::blunder::{Cards, certain_items};
+        const KNOWN_GAPS: [&str; 0] = [];
+        let _g = FRA_SLOT_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_slot(SLOT_FRA, Some(Arc::new(constant_net(0.0))));
+        let mut missed = Vec::new();
+        for it in certain_items().iter().filter(|it| it.id.contains("library_empty")) {
+            let g = (it.build)(Cards::Fra);
+            let p = viewer_win_prob(&g, 0).expect("a net is loaded");
+            if !it.holds(p) {
+                missed.push((it.id, p));
+            }
+        }
+        // CR 104.3c's exceptions turn the race off: Laboratory Maniac on
+        // the doomed seat leaves the net's own number (a coin flip here).
+        let items = certain_items();
+        let doomed = items.iter().find(|it| it.id == "my_library_empty_my_main").expect("item");
+        let mut g = (doomed.build)(Cards::Fra);
+        g.add_card_to_battlefield(0, crate::catalog::laboratory_maniac());
+        assert!((viewer_win_prob(&g, 0).expect("net") - 0.5).abs() < 1e-6, "the Maniac wins instead");
+        set_slot(SLOT_FRA, None);
+        let ids: Vec<&str> = missed.iter().map(|m| m.0).collect();
+        assert_eq!(ids, KNOWN_GAPS, "{missed:?}");
+        for (_, p) in missed {
+            assert!((p - 0.25).abs() < 1e-6 || (p - 0.75).abs() < 1e-6, "{p}");
+        }
     }
 
     #[test]

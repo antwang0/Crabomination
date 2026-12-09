@@ -178,6 +178,86 @@ fn run_leaf_pairs() {
     }
 }
 
+/// The client's FRA leaf (`crabomination_client`'s `FRA_NET`), the
+/// `--certain` default for `SLOT_FRA`.
+const FRA_LEAF: &str = "nets/fra-hard-s43.safetensors,nets/fra-hard-s97.safetensors,\
+nets/fra-hard-s151.safetensors,nets/fra-hard-s199.safetensors";
+
+/// `--certain [--cards plain|sos|fra|all]`: `blunder::certain_items` — boards
+/// whose result is forced for seat 0 (decking, lethal on board, poison) and
+/// open controls — read by the value nets raw (`CRAB_NET` in `SLOT_BEST`,
+/// default the champion; `CRAB_FRA_NET` in `SLOT_FRA`, default the client's
+/// FRA leaf) and by the client's win meter (`net_eval::viewer_win_prob`:
+/// the FRA net on an FRA game, the champion otherwise, then the deck-out
+/// correction). Default palettes: sos and fra.
+fn run_certain() {
+    use crabomination::server::blunder::{Cards, certain_items};
+    use crabomination::server::net_eval::{self, SLOT_BEST, SLOT_FRA, viewer_win_prob, win_prob};
+    let fra_path = std::env::var("CRAB_FRA_NET").unwrap_or_else(|_| FRA_LEAF.to_string());
+    if let Err(e) = net_eval::load_slot(SLOT_FRA, std::path::Path::new(&fra_path)) {
+        eprintln!("FRA net {fra_path}: {e}; the fra column is empty and FRA games read the champion");
+    }
+    let a: Vec<String> = std::env::args().collect();
+    let palettes = match a.iter().position(|x| x == "--cards").and_then(|i| a.get(i + 1)).map(String::as_str) {
+        None => vec![Cards::Sos, Cards::Fra],
+        Some("all") => vec![Cards::Plain, Cards::Sos, Cards::Fra],
+        Some("plain") => vec![Cards::Plain],
+        Some("sos") => vec![Cards::Sos],
+        Some("fra") => vec![Cards::Fra],
+        Some(other) => panic!("--cards {other}: expected plain, sos, fra or all"),
+    };
+    let items = certain_items();
+    let show = |p: Option<f32>| p.map_or("     -".to_string(), |p| format!("{p:>6.3}"));
+    let mark = |ok: bool| if ok { " " } else { "✗" };
+    println!("certain outcomes: seat 0's win chance; champ = CRAB_NET raw, fra = CRAB_FRA_NET raw, leaf = the meter's net raw, meter = viewer_win_prob\n");
+    println!("{:<32} {:<5} {:>11}  {:>6}  {:>6}  {:>6}   {:>6}", "item", "cards", "range", "champ", "fra", "leaf", "meter");
+    let (mut leaf_ok, mut meter_ok, mut n) = (0, 0, 0);
+    let mut by_kind = std::collections::BTreeMap::<&str, (usize, usize, usize)>::new();
+    for cards in palettes {
+        for it in &items {
+            let g = (it.build)(cards);
+            let champ = win_prob(&g, 0, SLOT_BEST);
+            let fra = win_prob(&g, 0, SLOT_FRA);
+            let leaf = if crabomination::fra_mode::is_fra_game(&g) && fra.is_some() { fra } else { champ };
+            let meter = viewer_win_prob(&g, 0);
+            let (lo, hi) = it.range;
+            let l = leaf.is_some_and(|p| it.holds(p));
+            let m = meter.is_some_and(|p| it.holds(p));
+            n += 1;
+            leaf_ok += usize::from(l);
+            meter_ok += usize::from(m);
+            let kind = if it.range == crabomination::server::blunder::OPEN {
+                "control"
+            } else if it.range.1 <= 0.5 {
+                "certain loss"
+            } else {
+                "certain win"
+            };
+            let e = by_kind.entry(kind).or_default();
+            *e = (e.0 + 1, e.1 + usize::from(l), e.2 + usize::from(m));
+            println!(
+                "{:<32} {:<5} [{lo:.2},{hi:.2}]  {}  {}  {}{} {}{}",
+                it.id,
+                cards.name(),
+                show(champ),
+                show(fra),
+                show(leaf),
+                mark(l),
+                show(meter),
+                mark(m)
+            );
+        }
+    }
+    println!("\nin range: leaf {leaf_ok}/{n}, meter {meter_ok}/{n}");
+    for (kind, (k, l, m)) in by_kind {
+        println!("  {kind:<13} leaf {l}/{k}, meter {m}/{k}");
+    }
+    println!();
+    for it in &items {
+        println!("  {}: {}", it.id, it.prompt);
+    }
+}
+
 /// `--action-gap GAMES [--probe N] [--sample P] [--threads T] [--seed S]
 /// [PROFILE]`: the legal-action gap (`server::action_gap`) over sealed
 /// games between client-built decks (`CRAB_SEALED_SET=fra` for FRA pools;
@@ -778,7 +858,18 @@ fn run_blunders(profiles: &[String]) {
                 println!("    cards {:<5} {s:.1}/{}", c.name(), idx.len());
             }
         }
-        let areas = [Area::Attack, Area::HoldBack, Area::Block, Area::Removal, Area::Instant, Area::Mana, Area::Polarity, Area::Lethal];
+        let areas = [
+            Area::Attack,
+            Area::HoldBack,
+            Area::Block,
+            Area::Removal,
+            Area::Instant,
+            Area::Mana,
+            Area::Polarity,
+            Area::Lethal,
+            Area::Fixing,
+            Area::Library,
+        ];
         for area in areas {
             let idx: Vec<usize> = (0..all.len()).filter(|&i| all[i].area == area).collect();
             if !idx.is_empty() {
@@ -897,6 +988,7 @@ fn main() {
             "bot_puzzles [--set core|fra] [--depth N] [--certify] [PROFILE ...]\n\
              bot_puzzles --blunders [--reps N] [--show-lines] [--only ID,ID] [--cards plain|sos|fra] [PROFILE ...]\n\
              bot_puzzles --leaf-pairs   (CRAB_NET's value head and the material heuristic on pairs of boards)\n\
+             bot_puzzles --certain [--cards plain|sos|fra|all]   (forced-outcome boards: CRAB_NET / CRAB_FRA_NET raw and the client's win meter)\n\
              bot_puzzles --action-gap GAMES [--probe N] [--sample P] [--threads T] [--seed S] [--scored-rollouts] [MCTS PROFILE]\n\
              bot_puzzles --crn-census GAMES [--probe N] [--arms A] [--sample P] [--threads T] [--seed S] [MCTS PROFILE]\n\
              bot_puzzles --menu-census GAMES [--threads T] [--seed S] [MCTS PROFILE]\n\
@@ -914,12 +1006,33 @@ fn main() {
     // silently degrade to the heuristic, which would make a net column
     // that is really a second gang column.
     let net = std::env::var("CRAB_NET").unwrap_or_else(|_| CHAMPION.to_string());
-    if std::path::Path::new(&net).exists() {
+    // A comma list is an ensemble (`net_eval::load_slot`); no file has
+    // that name, so the existence check alone skipped it and every net
+    // pilot ran on the material leaf.
+    if net.contains(',') || std::path::Path::new(&net).exists() {
         crabomination::server::net_eval::load_slot(
             crabomination::server::net_eval::SLOT_BEST,
             std::path::Path::new(&net),
         )
         .expect("load the value net");
+        eprintln!("loaded value net from {net}");
+    }
+    // `-vb` / `-pb` pilots read the B slots, as in `bot_ladder`. Unloaded,
+    // a `-vb` pilot searched on the material leaf: every blunder run of a
+    // `-vb` candidate before 2026-12-09 measured no net at all.
+    let wants = |tag: &str| std::env::args().any(|a| a.split('-').any(|p| p == tag));
+    for (var, slot, tag) in [
+        ("CRAB_NET_B", crabomination::server::net_eval::SLOT_VALUE_B, "vb"),
+        ("CRAB_POLICY_NET_B", crabomination::server::net_eval::SLOT_POLICY_B, "pb"),
+    ] {
+        match std::env::var(var) {
+            Ok(pp) => {
+                crabomination::server::net_eval::load_slot(slot, std::path::Path::new(&pp)).expect(var);
+                eprintln!("loaded {var} from {pp}");
+            }
+            Err(_) if wants(tag) => panic!("a `-{tag}` pilot needs {var}=<weights>"),
+            Err(_) => {}
+        }
     }
     // The menu search's priors (`mcts-net67-menu-mc-fixes`).
     if let Ok(pp) = std::env::var("CRAB_POLICY_NET") {
@@ -936,6 +1049,10 @@ fn main() {
             std::path::Path::new(&pp),
         )
         .expect("load the second policy net");
+    }
+    if args.iter().any(|a| a == "--certain") {
+        run_certain();
+        return;
     }
     if args.iter().any(|a| a == "--leaf-pairs") {
         run_leaf_pairs();
