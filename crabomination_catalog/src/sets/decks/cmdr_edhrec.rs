@@ -2806,9 +2806,6 @@ pub fn queen_allenal_of_ruadach() -> CardDefinition {
 pub fn rabble_rousing() -> CardDefinition {
     let mut citizen = token_1_1("Citizen", Color::Green, CreatureType::Citizen);
     citizen.colors = vec![Color::Green, Color::White];
-    let attackers = Value::CountOf(Box::new(Selector::EachPermanent(
-        R::Creature.and(R::IsAttacking).and(R::ControlledByYou),
-    )));
     CardDefinition {
         name: "Rabble Rousing",
         cost: cost(&[generic(4), w()]),
@@ -2816,9 +2813,11 @@ pub fn rabble_rousing() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Hideaway { count: Value::Const(5) }),
             TriggeredAbility {
-                event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).once_per_batch(),
+                // "That many" is fixed as it triggers (CR 603.2).
+                event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
+                    .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::Creature }),
                 effect: Effect::Seq(vec![
-                    mint(citizen, attackers),
+                    mint(citizen, Value::TriggerEventAmount),
                     Effect::If {
                         cond: Predicate::ValueAtLeast(
                             Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::ControlledByYou)))),
