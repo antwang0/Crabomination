@@ -1314,3 +1314,31 @@ fn cunning_goes_after_a_block() {
     assert!(g.battlefield_find(host).is_some(), "the Wurm survived");
     assert!(g.battlefield_find(cunning).is_none(), "sacrificed after the block");
 }
+
+/// Mogg Assassin: on a lost flip the creature that dies is the one the
+/// targeted creature's controller picked (2004-10-04 ruling: the opponent
+/// chooses), at three seats — never the activator's choice of a bystander's.
+#[test]
+fn mogg_assassin_lost_flip_destroys_the_opponents_pick() {
+    for heads in [true, false] {
+        let mut g = multi_player_game(3);
+        g.step = TurnStep::PreCombatMain;
+        let ma = ready(&mut g, 0, catalog::mogg_assassin());
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let giant = ready(&mut g, 1, catalog::hill_giant());
+        let bystander = ready(&mut g, 2, catalog::grizzly_bears());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(heads)]));
+        activate(&mut g, ma, 0, Some(Target::Permanent(giant))).expect("activate");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(bystander).is_some());
+        if heads {
+            assert!(g.battlefield_find(giant).is_none(), "won flip: your pick dies");
+        } else {
+            assert!(g.battlefield_find(giant).is_some(), "lost flip: theirs dies");
+            assert!(
+                g.battlefield_find(ma).is_none() || g.battlefield_find(bear).is_none(),
+                "seat 1 picked one of the activator's creatures"
+            );
+        }
+    }
+}
