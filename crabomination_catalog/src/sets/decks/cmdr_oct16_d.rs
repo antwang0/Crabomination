@@ -688,7 +688,7 @@ pub fn nightmare_incursion() -> CardDefinition {
         "Nightmare Incursion",
         cost(&[generic(5), b()]),
         false,
-        Effect::SearchUpToN { who: PlayerRef::Target(0), filter: R::Any, to: ZoneDest::Exile, count: swamps() },
+        crate::effect::shortcut::search_their_library_up_to(PlayerRef::Target(0), R::Any, ZoneDest::Exile, swamps()),
     )
 }
 

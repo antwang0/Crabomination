@@ -805,3 +805,36 @@ fn task_mage_assembly_sacrifices_itself_on_an_empty_board() {
     g.check_state_based_actions();
     assert!(g.battlefield_find(assembly).is_none());
 }
+
+/// CR 701.23a — "search target player's library": the caster searches, so
+/// every pick is asked of the caster, not of the library's owner (who would
+/// keep their best cards). Was `SearchUpToN`, which routes to its `who`.
+#[test]
+fn cr_701_23a_searching_another_library_is_the_casters_pick() {
+    use crabomination::decision::{Decision, DeciderKind, ScriptedDecider};
+    for def in [
+        catalog::denying_wind(),
+        catalog::lifes_finale(),
+        catalog::quiet_speculation(),
+        catalog::praetors_grasp(),
+    ] {
+        let name = def.name;
+        let mut g = main_phase();
+        for _ in 0..8 {
+            g.add_card_to_library(1, catalog::grizzly_bears());
+        }
+        g.add_card_to_library(1, catalog::deep_analysis());
+        let id = g.add_card_to_hand(0, def);
+        g.decider = Box::new(ScriptedDecider::new([]));
+        cast(&mut g, 0, id, Some(Target::Player(1)));
+        let DeciderKind::Scripted { asked, .. } = g.decider.kind() else { unreachable!() };
+        let seats: Vec<usize> = asked
+            .iter()
+            .filter_map(|d| match d {
+                Decision::SearchLibrary { player, .. } => Some(*player),
+                _ => None,
+            })
+            .collect();
+        assert!(!seats.is_empty() && seats.iter().all(|&p| p == 0), "{name}: picks asked of {seats:?}");
+    }
+}
