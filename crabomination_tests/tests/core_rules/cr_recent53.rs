@@ -226,12 +226,25 @@ fn cr_603_6_a_graveyard_trigger_fans_out_per_matching_event() {
     assert_eq!(g.stack.len(), 2, "one Punishing Fire trigger per life gain");
 }
 
+/// A graveyard-resident "once each turn" draw trigger behind an intervening
+/// if — Sneaky Snacker's shape before it was re-keyed off the third draw
+/// itself (`NthCardDrawnThisTurn`); these tests pin the engine machinery.
+fn graveyard_once_per_turn_drawer() -> crabomination::card::CardDefinition {
+    use crabomination::card::{EventKind, EventScope, EventSpec, Predicate};
+    use crabomination::effect::PlayerRef;
+    let mut def = catalog::sneaky_snacker();
+    def.triggered_abilities[0].event = EventSpec::new(EventKind::CardDrawn, EventScope::FromYourGraveyard)
+        .with_filter(Predicate::PlayerDrewAtLeastThisTurn { who: PlayerRef::You, n: 3 })
+        .once_per_turn();
+    def
+}
+
 /// CR 603.3d — a graveyard-resident "once each turn" trigger fires once for a
 /// batch of three draws and not again that turn.
 #[test]
 fn cr_603_3d_a_graveyard_once_per_turn_trigger_fires_once_a_batch_and_once_a_turn() {
     let mut g = two_player_game();
-    g.add_card_to_graveyard(0, catalog::sneaky_snacker());
+    g.add_card_to_graveyard(0, graveyard_once_per_turn_drawer());
     let c = g.add_card_to_library(0, catalog::forest());
     g.players[0].cards_drawn_this_turn = 3;
     let draw = GameEvent::CardDrawn { player: 0, card_id: c };
@@ -242,11 +255,11 @@ fn cr_603_3d_a_graveyard_once_per_turn_trigger_fires_once_a_batch_and_once_a_tur
 }
 
 /// CR 603.4 — a failed intervening if does not spend the once-per-turn slot:
-/// the second draw fails Sneaky Snacker's "your third card", the third fires.
+/// the second draw fails the "drew three" condition, the third fires.
 #[test]
 fn cr_603_4_a_failed_intervening_if_keeps_the_graveyard_once_per_turn_slot() {
     let mut g = two_player_game();
-    g.add_card_to_graveyard(0, catalog::sneaky_snacker());
+    g.add_card_to_graveyard(0, graveyard_once_per_turn_drawer());
     let c = g.add_card_to_library(0, catalog::forest());
     let draw = GameEvent::CardDrawn { player: 0, card_id: c };
     g.players[0].cards_drawn_this_turn = 2;
