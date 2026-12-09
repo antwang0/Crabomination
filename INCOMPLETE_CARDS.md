@@ -809,7 +809,7 @@ OPEN (filed, not built): Teferi's Response (`CounterAbility` can't counter a spe
 host), Aphetto Dredging (auto picks, type named on resolution), Allure of the Unknown (auto opponent/pick; grant not an
 immediate cast), Wave of Rats (any damage vs combat damage — needs a combat-only requirement), Urban Burgeoning (other
 player's untap step read off the Aura's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), Trickbind
-(no activation lock), Trap Runner (no timing gate), ~~Undercity Scavenger~~ (fixed sixtieth: `MaySacrifice`),
+(no activation lock), ~~Trap Runner~~ (already gated: `IsUnblocked` holds only after blockers, CR 509.1h), ~~Undercity Scavenger~~ (was already gated by `may_do_cost_unpayable`; sixtieth re-encoded it as `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
 not optional), Avacyn's Collar (trigger on the host), ~~Asmira~~ (fixed sixtieth: `CreatureDeathsThisTurnMatching { OwnedByYou }`), ~~Ardent Soldier / the
 Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), Agency Coroner (suspected clause),
