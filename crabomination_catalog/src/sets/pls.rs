@@ -750,14 +750,17 @@ pub fn honorable_scout() -> CardDefinition {
 /// Horned Kavu — {R}{G} 3/4 that rebuys an ETB.
 pub fn horned_kavu() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(
+        // "return a … you control" is chosen on resolution, not targeted —
+        // the drawback can't be dodged by removing a target in response.
+        triggered_abilities: vec![etb(crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(
                 R::Creature
                     .and(R::ControlledByYou)
                     .and(R::HasColor(Color::Red).or(R::HasColor(Color::Green))),
             ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+            PlayerRef::You,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        ))],
         ..creature("Horned Kavu", cost(&[r(), g()]), vec![CreatureType::Kavu], 3, 4)
     }
 }
@@ -888,14 +891,17 @@ pub fn keldon_mantle() -> CardDefinition {
 /// Lava Zombie — {1}{B}{R} 4/3 that rebuys an ETB and firebreathes.
 pub fn lava_zombie() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(
+        // "return a … you control" is chosen on resolution, not targeted —
+        // the drawback can't be dodged by removing a target in response.
+        triggered_abilities: vec![etb(crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(
                 R::Creature
                     .and(R::ControlledByYou)
                     .and(R::HasColor(Color::Black).or(R::HasColor(Color::Red))),
             ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+            PlayerRef::You,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        ))],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
             effect: Effect::PumpPT {

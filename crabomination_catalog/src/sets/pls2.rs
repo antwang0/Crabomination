@@ -959,14 +959,17 @@ pub fn warped_devotion() -> CardDefinition {
 /// Natural Emergence — {2}{R}{G}. Lands stand up and fight.
 pub fn natural_emergence() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::Move {
-            what: target_filtered(
+        // "return a … you control" is chosen on resolution, not targeted —
+        // the drawback can't be dodged by removing a target in response.
+        triggered_abilities: vec![etb(crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(
                 R::Enchantment
                     .and(R::ControlledByYou)
                     .and(R::HasColor(Color::Red).or(R::HasColor(Color::Green))),
             ),
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        })],
+            PlayerRef::You,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        ))],
         static_abilities: vec![StaticAbility {
             description: "Lands you control are 2/2 creatures with first strike. They're still \
                           lands.",
