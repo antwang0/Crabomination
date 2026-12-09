@@ -136,10 +136,54 @@ pub const OBJ_FEATS: usize = 59;
 ///   47/48 spells cast / 4; 49/50 creatures died / 3; 51/52 cards that
 ///   left the graveyard / 3; 53/54 cards exiled / 3.
 /// * 55/56 (v8): land drops remaining this turn, self then opponent, / 2.
-pub const GLOBAL_FEATS: usize = 57;
+/// * 57..=64 (v9, 2026-12-09), gated by the `v9` ablation bit — the two
+///   other ways to lose that the encoding could not read (the
+///   `bot_puzzles --certain` probe: 9 poison encoded exactly like 0, and an
+///   empty library differed from a one-card one by 0.025 in gl 4/5).
+///   Self then opponent throughout, and all zero in an ordinary position,
+///   so they only fire near the cliff they describe:
+///   * 57/58 poison counters / 10, clamped at 10 (CR 704.5c loses there).
+///   * 59/60 library empty (`len == 0`): the next draw loses (CR 704.5b).
+///   * 61/62 deck-out proximity `(5 − min(len, 5)) / 5` — 1.0 empty, 0.8
+///     one card, ... 0 at five or more: a ramp with 8x gl 4's slope where
+///     the count matters, and no signal where it doesn't.
+///   * 63/64 decks out first: at one draw a turn, whose (len + 1)-th draw
+///     comes first, set only when that seat's library is under 5.
+///     Assumes the active player has already drawn this turn, so a tie in
+///     the active player's untap/upkeep reads the wrong way round.
+///
+///   59..=64 are a pure function of gl 4, 5 and 9 ([`library_cliff_globals`]),
+///   which is what lets [`read_shard`] upgrade a v8 shard exactly (poison
+///   reads 0 there; see [`LEGACY_SHARD_VERSION`]).
+pub const GLOBAL_FEATS: usize = 65;
+
+/// First global slot of the v9 block (see [`GLOBAL_FEATS`]).
+pub const V9_GLOBAL_START: usize = 57;
+/// Libraries this small or smaller light the v9 cliff features.
+const DECK_CLIFF: usize = 5;
+
+/// v9 globals 59..=64 from the two library sizes and whether `self` is the
+/// active player: `[empty self, empty opp, proximity self, proximity opp,
+/// self decks first, opp decks first]`. One function so the encoder and the
+/// v8-shard upgrade cannot disagree.
+pub fn library_cliff_globals(lib_self: usize, lib_opp: usize, self_active: bool) -> [f32; 6] {
+    let empty = |n: usize| if n == 0 { 1.0 } else { 0.0 };
+    let near = |n: usize| (DECK_CLIFF - n.min(DECK_CLIFF)) as f32 / DECK_CLIFF as f32;
+    // A seat loses on its (len + 1)-th draw; draws alternate starting with
+    // the non-active player (the active one has drawn this turn). Self's
+    // k-th draw is at 2k (active) or 2k - 1 (not), the opponent's the other.
+    let self_first = if self_active { lib_self < lib_opp } else { lib_self <= lib_opp };
+    let (sf, of) = if self_first {
+        (if lib_self < DECK_CLIFF { 1.0 } else { 0.0 }, 0.0)
+    } else {
+        (0.0, if lib_opp < DECK_CLIFF { 1.0 } else { 0.0 })
+    };
+    [empty(lib_self), empty(lib_opp), near(lib_self), near(lib_opp), sf, of]
+}
 
 /// `(OBJ_FEATS, GLOBAL_FEATS)` of earlier encoder generations, oldest
-/// first: v5 (pre-round-28), v6 (rounds 28-39), v7 (round 40 to v8).
+/// first: v5 (pre-round-28), v6 (rounds 28-39), v7 (round 40 to v8), v8
+/// (2026-08-30 to v9; same object width, globals 57 → 65).
 /// [`PlayNet::load`] widens such checkpoints with zero columns, which
 /// computes exactly what the old binary did, so every historical net stays
 /// loadable and golden traces do not move.
@@ -150,7 +194,7 @@ pub const GLOBAL_FEATS: usize = 57;
 /// Public because the trainer must apply the same rule (`--use-best` pads
 /// an old checkpoint before candle's exact-shape `VarMap::load`). The two
 /// loaders must never disagree.
-pub const LEGACY_FEATS: [(usize, usize); 3] = [(37, 36), (45, 43), (53, 55)];
+pub const LEGACY_FEATS: [(usize, usize); 4] = [(37, 36), (45, 43), (53, 55), (59, 57)];
 
 /// Standard trainer configuration (the file's shapes win at load time).
 /// Quadrupled in round 4; capacity turned out not to be the limit (see
@@ -361,7 +405,24 @@ pub struct TrainRow {
 /// `OBJ_FEATS`, `GLOBAL_FEATS`, group order, or the row layout changes —
 /// stale shards must fail loudly, not decode as garbage.
 pub const SHARD_MAGIC: [u8; 4] = *b"CRML";
-pub const SHARD_VERSION: u32 = 9;
+pub const SHARD_VERSION: u32 = 10;
+/// The v8-encoder shard (57 globals, same objects and row layout).
+/// [`read_shard`] still reads it and upgrades each row to v9: globals
+/// 59..=64 recomputed from gl 4/5/9 by [`library_cliff_globals`] (exact —
+/// `len / 40` round-trips), poison 57/58 zero. Zero poison is the truth for
+/// a pool without poison cards (FRA, SOS sealed) and *wrong* for one with
+/// them — regenerate such shards. An `--ablate v9` run must regenerate too:
+/// the upgrade fills the library features the ablation would have blanked.
+pub const LEGACY_SHARD_VERSION: u32 = 9;
+const LEGACY_SHARD_GLOBALS: usize = 57;
+
+/// Fill the v9 globals a v8 row lacked (see [`LEGACY_SHARD_VERSION`]).
+fn upgrade_v8_globals(global: &mut [f32; GLOBAL_FEATS]) {
+    let lib = |x: f32| (x * 40.0).round().max(0.0) as usize;
+    let cliff = library_cliff_globals(lib(global[4]), lib(global[5]), global[9] > 0.5);
+    global[V9_GLOBAL_START..V9_GLOBAL_START + 2].fill(0.0);
+    global[V9_GLOBAL_START + 2..V9_GLOBAL_START + 8].copy_from_slice(&cliff);
+}
 
 /// Serialize rows into a self-describing shard (little-endian throughout).
 pub fn write_shard(rows: &[TrainRow]) -> Vec<u8> {
@@ -398,7 +459,8 @@ pub fn write_shard(rows: &[TrainRow]) -> Vec<u8> {
     out
 }
 
-/// Decode a shard produced by [`write_shard`]. Returns `None` on any
+/// Decode a shard produced by [`write_shard`] (or a v8 one, upgraded — see
+/// [`LEGACY_SHARD_VERSION`]). Returns `None` on any
 /// magic/version/length mismatch — a torn or stale shard is dropped whole
 /// rather than half-read.
 pub fn read_shard(bytes: &[u8]) -> Option<Vec<TrainRow>> {
@@ -406,15 +468,20 @@ pub fn read_shard(bytes: &[u8]) -> Option<Vec<TrainRow>> {
     if r.take(4)? != SHARD_MAGIC {
         return None;
     }
-    if r.u32()? != SHARD_VERSION {
-        return None;
-    }
+    let n_global = match r.u32()? {
+        SHARD_VERSION => GLOBAL_FEATS,
+        LEGACY_SHARD_VERSION => LEGACY_SHARD_GLOBALS,
+        _ => return None,
+    };
     let n = r.u32()? as usize;
     let mut rows = Vec::with_capacity(n);
     for _ in 0..n {
         let mut state = EncodedState::default();
-        for g in state.global.iter_mut() {
+        for g in state.global[..n_global].iter_mut() {
             *g = r.f32()?;
+        }
+        if n_global == LEGACY_SHARD_GLOBALS {
+            upgrade_v8_globals(&mut state.global);
         }
         for g in 0..NUM_GROUPS {
             let len = r.u16()? as usize;
@@ -2257,6 +2324,71 @@ mod tests {
         assert!(read_shard(&stale).is_none());
     }
 
+    /// A v8 shard (57 globals) still reads, upgraded: the v9 library block
+    /// recomputed from gl 4/5/9 exactly as the encoder would, poison zero,
+    /// everything else bit-identical.
+    #[test]
+    fn v8_shards_read_upgraded_to_v9() {
+        let mut row = tiny_row();
+        row.state.global[V9_GLOBAL_START..].fill(0.0);
+        // Self: empty library, not active. Opponent: 3 cards.
+        row.state.global[4] = 0.0;
+        row.state.global[5] = 3.0 / 40.0;
+        row.state.global[9] = 0.0;
+        let mut row2 = tiny_row();
+        row2.state.global[V9_GLOBAL_START..].fill(0.0);
+        row2.state.global[4] = 23.0 / 40.0;
+        row2.state.global[5] = 1.0 / 40.0;
+        row2.state.global[9] = 1.0;
+        let rows = vec![row, row2];
+        // Hand-write the v8 layout: version 9, 57 globals a row.
+        let v10 = write_shard(&rows);
+        let per_row_drop = (GLOBAL_FEATS - LEGACY_SHARD_GLOBALS) * 4;
+        let mut v8 = Vec::new();
+        v8.extend_from_slice(&SHARD_MAGIC);
+        v8.extend_from_slice(&LEGACY_SHARD_VERSION.to_le_bytes());
+        v8.extend_from_slice(&(rows.len() as u32).to_le_bytes());
+        let mut pos = 12;
+        for row in &rows {
+            let one = write_shard(std::slice::from_ref(row)).len() - 12;
+            v8.extend_from_slice(&v10[pos..pos + LEGACY_SHARD_GLOBALS * 4]);
+            v8.extend_from_slice(&v10[pos + GLOBAL_FEATS * 4..pos + one]);
+            pos += one;
+        }
+        assert_eq!(v8.len(), v10.len() - rows.len() * per_row_drop);
+        let got = read_shard(&v8).expect("v8 shard decodes");
+        assert_eq!(got.len(), 2);
+        let mut want = rows.clone();
+        want[0].state.global[V9_GLOBAL_START..]
+            .copy_from_slice(&[0.0, 0.0, 1.0, 0.0, 1.0, 0.4, 1.0, 0.0]);
+        want[1].state.global[V9_GLOBAL_START..]
+            .copy_from_slice(&[0.0, 0.0, 0.0, 0.0, 0.0, 0.8, 0.0, 1.0]);
+        assert_eq!(got, want);
+        // Truncation and unknown versions still fail whole.
+        assert!(read_shard(&v8[..v8.len() - 1]).is_none());
+        let mut v7 = v8.clone();
+        v7[4..8].copy_from_slice(&8u32.to_le_bytes());
+        assert!(read_shard(&v7).is_none());
+    }
+
+    /// The cliff block's semantics, by case.
+    #[test]
+    fn library_cliff_globals_cases() {
+        // Ordinary position: all zero.
+        assert_eq!(library_cliff_globals(30, 28, true), [0.0; 6]);
+        assert_eq!(library_cliff_globals(5, 5, false), [0.0; 6]);
+        // 0 vs 1 card differ in both the bit and the ramp.
+        let (a, b) = (library_cliff_globals(0, 9, true), library_cliff_globals(1, 9, true));
+        assert_eq!((a[0], a[2]), (1.0, 1.0));
+        assert_eq!((b[0], b[2]), (0.0, 0.8));
+        // Equal libraries: the non-active seat draws first, so decks first.
+        assert_eq!(library_cliff_globals(2, 2, false)[4..], [1.0, 0.0]);
+        assert_eq!(library_cliff_globals(2, 2, true)[4..], [0.0, 1.0]);
+        // Fewer cards decks first whoever is active.
+        assert_eq!(library_cliff_globals(1, 3, true)[4..], [1.0, 0.0]);
+        assert_eq!(library_cliff_globals(3, 1, false)[4..], [0.0, 1.0]);
+    }
+
     /// Forward pass against hand-computed values on a minimal net: vocab 2,
     /// embedding 1, one object-hidden unit, trunk 1×1. Every weight is
     /// chosen so the arithmetic is checkable on paper.
@@ -2527,6 +2659,10 @@ mod tests {
             assert!((got - want).abs() < 1e-6, "gen {legacy_obj}: got {got}, want {want}");
 
             // Half-legacy shapes are a corrupt file, not a version: rejected.
+            // (v8 kept the object width, so its "half" is today's shape.)
+            if legacy_obj == OBJ_FEATS {
+                continue;
+            }
             let mut obj_w = vec![0.0f32; 1 + legacy_obj];
             obj_w[0] = 1.0;
             let trunk_in = NUM_GROUPS * 2 + GLOBAL_FEATS;

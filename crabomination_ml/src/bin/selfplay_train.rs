@@ -3325,7 +3325,8 @@ fn obj_block(i: usize) -> &'static str {
         37..=39 => "combat",
         40..=44 => "kw",
         45..=47 => "exp",
-        _ => "ctr",
+        48..=52 => "ctr",
+        _ => "v8",
     }
 }
 
@@ -3335,7 +3336,9 @@ fn gl_block(i: usize) -> &'static str {
         24..=35 => "cast",
         36..=40 => "combat",
         41..=42 => "kw",
-        _ => "hist",
+        43..=54 => "hist",
+        55..=56 => "v8",
+        _ => "v9",
     }
 }
 
