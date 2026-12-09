@@ -12477,6 +12477,10 @@ pub enum VoteTally {
     Majority,
     /// Council's dilemma — every option's effect runs once per vote it drew.
     PerVote,
+    /// `PerVote`, options run last-listed first, so the printed order ("for
+    /// each fellowship vote … Then for each aid vote") holds while option 0
+    /// stays the headless vote (Elrond of the White Council).
+    PerVoteLastFirst,
     /// "…each choice with the most votes or tied for most votes" (Council
     /// Guardian): every winning option's effect runs once.
     AllTied,
