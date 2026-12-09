@@ -11066,3 +11066,102 @@ Latency 0.78x fra-distill (EH4 0.93x on the same contended run). Vs EH4:
 **NOT proposed** (one cell below 48.5). With x31 (DE) and x32 (DH), a
 one-net FRA leaf at EH4's strength is closed on this trainer: width does
 not move the holdout fit, and the ensemble's gain stays in the averaging.
+
+## The hidden-information distribution model: known cards, a deck posterior, evidence-weighted deals (2026-12-09)
+
+Four steps, landed in order, **all behind flags that default off**: no
+profile, lobby or client pilot changes. The golden traces and `core_rules`
+(2999 / 0) are unchanged.
+
+1. **The known-card record** (`known_to` on the `CardInstance` handle, a seat
+   bitmask; the handle stays 24 bytes). Graveyard and battlefield stamp
+   `KNOWN_ALL`. A library arrival stamps its owner (a tutor-to-top or a
+   reorder is seen by its owner), and `CardPile::shuffle` clears the record.
+   That method shadows `SliceRandom::shuffle`, which is why the import is
+   gone from 14 files. Every hand reveal calls `note_hand_seen`, which stamps
+   the viewer onto the hand as it is now (a later draw stays unknown), and
+   `DiscardChosen`'s picker sees the hand. `server/known.rs` pins what the
+   seat knows (known library cards at their index, the known top, known hand
+   cards, a whole hand under a reveal static) out of a redeal and puts them
+   back. Profile suffix: `+known`.
+2. **A deck posterior** (`server/posterior.rs`). A `Universe` of candidate
+   decks per format:
+   - the pod precons, where a commander names the deck;
+   - for sealed, a bank of 300 `heuristic_sealed_build` decks on fixed seeds;
+   - for cube, 300 `cube_deck` builds.
+
+   Each candidate is weighted by the likelihood of the cards seen (public
+   plus known). Each seen copy counts as (1−λ)·share-of-list plus λ·a
+   colour-masked background, with off-colour names at 0.05. λ is 0.02 for
+   pods and 0.25 for sealed and cube; a λ ∈ {0.1, 0.25, 0.5} × bank ∈
+   {300, 1000} sweep on SOS was flat. A sampled deck is *conformed*: each
+   seen card the list lacks displaces a list card of the same kind (land or
+   spell), and the seen cards come out. The remainder is dealt into the
+   hand slots (their ids and count are public) and the library. Profile
+   suffix: `+post`, which implies `+known`.
+3. **The belief census** (`bot_ladder --belief-census <sos|fra|cube|podN>
+   [games] [samples]`). It plays `Scored` games, and at each of the
+   observer's decisions it scores each sampler. `hand_hit` is the share of
+   sampled hand slots holding a name the opponent really holds. `deck_hit`
+   is the posterior mass on the true deck, which is 1 for true-deck.
+   `hand_logloss` is the log-loss per true hand card.
+4. **Evidence weighting** (`+evid`, which implies `+post`). Cleanup stamps
+   `hand_evidence` on each card the active player keeps: "no land played
+   while one could be" and the most untapped lands it was held over.
+   - A land held through a no-land cleanup weighs 0.01.
+   - A main-phase spell that was castable on the held mana weighs 0.1.
+   - Hand slots are assigned sequentially by those weights.
+   - An attack the trick read flags as bad (`trick_suspects`) is
+     rejection-sampled toward a hand with an affordable trick, at
+     likelihood ratio 3.25 (the trick_read census), up to 8 tries.
+
+**Census, seed 43, 16 samples a position** (20 games; pod4 is 8 games of
+four seats). Each cell is hand_hit / deck_hit / hand_logloss.
+
+| sampler | SOS | FRA | cube | pod4 |
+|---|---|---|---|---|
+| true-deck | .264 / 1 / 1.51 | .217 / 1 / 1.78 | .164 / 1 / 2.10 | .093 / 1 / 2.57 |
+| true-deck+known | .272 / 1 / 1.50 | .245 / 1 / 1.70 | .171 / 1 / 2.09 | .111 / 1 / 2.52 |
+| prior (conformed) | .080 / .22 / 2.66 | .090 / .20 / 2.72 | .047 / .14 / 3.08 | .035 / .10 / 3.26 |
+| posterior | .158 / .49 / 2.22 | .153 / .44 / 2.40 | .085 / .33 / 2.95 | .109 / .9998 / 2.54 |
+| posterior+evidence | **.182** / .49 / **2.08** | **.170** / .44 / **2.28** | **.096** / .33 / **2.91** | **.120** / .9998 / **2.43** |
+
+Zero fallbacks, pads and off-universe names in every format. Readings:
+
+- **true-deck is the default redeal's information, a leak.** The default
+  shuffles the opponent's real hidden cards, so its hand_hit is a ceiling
+  an honest model is not owed in limited formats. In pods the posterior
+  names the precon (deck_hit 0.9998), and with evidence it *beats* the
+  leaking default (.120 vs .093). Neither true-deck row uses the cleanup
+  evidence.
+- The posterior doubles the prior's deck_hit in every limited format, and
+  evidence adds 10–15 % hand_hit at no deck cost.
+- **Evidence constants: the measured odds were worse than guesses.** The
+  census's calibration odds ratio for "land held through a no-land
+  cleanup" is 0.001–0.007 in every format (stable). For "castable spell
+  held on open mana" it is 0.33–0.88, and it moves between runs and
+  formats. Plugging in the measured 0.01 / 0.65 scored worse than the
+  guessed 0.08 / 0.3. A seed-1000 sweep (`CRAB_EVID_LAND` /
+  `CRAB_EVID_CAST`) found:
+  - land 0.01 ≈ 0.08;
+  - castable is monotone better from 0.65 down to 0.03 (SOS hand_hit
+    .167 → .179), flat below 0.1.
+
+  Shipped 0.01 / 0.1, and the table above is the held-out seed. The
+  marginal odds ratio understates the evidence: it pools castable spells
+  the opponent kept for a reason (a counterspell turn, a sandbagged
+  creature) with ones it never held.
+
+**Owed before any adoption:**
+- the ladder gate `X+known` / `X+post` / `X+evid` vs X, paired, sealed and
+  cube. The smoke runs (`det1+evid` vs `det1`, 4 games; `+post` in a pod;
+  `mcts-dflt-128+evid` on cube) only show that it runs. Census accuracy is
+  not strength: a better-informed redeal can still lose to the leaking
+  default.
+- `honest.rs`'s existing leak-free redeal is not a census sampler yet; it is
+  the fair baseline for the posterior.
+- the perf cost of the engine bookkeeping: the `known_to` stamps on every
+  zone move, the cleanup stamp, and the shuffle clear. All are guarded
+  writes on the handle, not on a CoW group, but no callgrind was run (PERF
+  `fixed` and `cube` owed).
+- a client toggle, as with `CRAB_HONEST`. The client was not built here.

@@ -15,7 +15,6 @@
 
 use crate::fxhash::HashMap;
 
-use rand::seq::SliceRandom;
 use rand::{Rng, RngExt};
 
 use crate::card::CardDefinition;

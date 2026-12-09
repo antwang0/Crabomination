@@ -314,7 +314,6 @@ fn play_recording_turns(state: &GameState, seat: usize, bot: &mut dyn Bot, horiz
 /// if the game reaches it.
 pub fn real_positions(games: u64, seed0: u64) -> Vec<GameState> {
     use crate::selfplay::{heuristic_sealed_build, sealed_game_template, sealed_pool};
-    use rand::seq::SliceRandom;
     use rand::{RngExt, SeedableRng};
     let mut out = Vec::new();
     for i in 0..games {
@@ -591,7 +590,6 @@ pub fn hold_or_spend_truth(pos: &Position, cards: CounterCards, n: u64, honest: 
         g.perform_action(cards.spend()).ok()?;
     }
     use rand::SeedableRng;
-    use rand::seq::SliceRandom;
     let turn = pos.state.turn_number;
     let mut wins = [0u64; 3];
     for (line, w) in wins.iter_mut().enumerate() {
@@ -3619,7 +3617,6 @@ mod tests {
         use crate::selfplay::{heuristic_sealed_build, sealed_game_template, sealed_pool};
         use crate::server::net_eval::{self, SLOT_BEST};
         use rand::SeedableRng;
-        use rand::seq::SliceRandom;
         net_eval::load_slot(SLOT_BEST, std::path::Path::new("../nets/champion.safetensors")).expect("the champion");
         let games: u64 = std::env::var("CRAB_DIAG_N").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
         let mut states = Vec::new();
