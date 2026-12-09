@@ -2991,12 +2991,15 @@ pub fn rampage_of_the_clans() -> CardDefinition {
         name: "Rampage of the Clans",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::ForEach {
-            selector: Selector::EachPermanent(R::Artifact.or(R::Enchantment)),
-            body: Box::new(Effect::Seq(vec![
-                Effect::CreateToken {
-                    who: PlayerRef::ControllerOf(Box::new(Selector::TriggerSource)),
-                    count: Value::Const(1),
+        // One simultaneous destroy (CR 701.8), then a Centaur per permanent
+        // actually destroyed — an indestructible one gives none.
+        effect: Effect::Seq(vec![
+            Effect::Destroy { what: Selector::EachPermanent(R::Artifact.or(R::Enchantment)) },
+            Effect::EachPlayerDoes {
+                who: PlayerRef::EachPlayer,
+                body: Box::new(Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::PermanentsDestroyedThisResolutionControlledBy(PlayerRef::You),
                     definition: std::sync::Arc::new(token(
                         "Centaur",
                         vec![Color::Green],
@@ -3005,12 +3008,9 @@ pub fn rampage_of_the_clans() -> CardDefinition {
                         vec![CreatureType::Centaur],
                         vec![],
                     )),
-                },
-                Effect::Destroy {
-                    what: Selector::TriggerSource,
-                },
-            ])),
-        },
+                }),
+            },
+        ]),
         ..Default::default()
     }
 }
