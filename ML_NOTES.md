@@ -11102,3 +11102,24 @@ probe shows it directly: raw leaf on "my library is empty" 0.02-0.03 (EH4
 drop from ~0.2 to ~0.12: the probe's stalled boards read as losing for
 seat 0 under both, so the [0.2, 0.8] control band is a board artifact
 rather than a regression. The meter (exact deck-out read) is unchanged.
+
+## x37: EV9 adopted; two-to-five-colour items (2026-12-09)
+
+The user adopted EV9 as the client FRA leaf (`nets/fra-v9-s*.safetensors`;
+`crabomination_client` `FRA_NET`, `bot_puzzles` `FRA_LEAF`).
+
+Blunder set version 8 (98 items, 21 pairs): nine `Area::Colours` items on
+made-up bodies with exact costs. Land choice for a two- and a five-colour
+spell (twins, same lands in hand), pip-aware payment for two spells off
+three or four lands (a basic beside a Tundra; a gold {W}{U}{B} beside a
+{1}), and an Evolving Wilds fetch for a four-colour spell (twins, the
+fourth colour differs). 20 reps (`.ladder/x37`):
+
+| pilot | items /98 | colours /9 |
+|---|---|---|
+| scored (`dflt`) | 80.0 | 7 (never cracks Evolving Wilds) |
+| client, champion leaf | 89.7 | 8 (casts the {U} 1/1, then passes the {W}{W} 2/2) |
+| client, EV9 leaf | 89.9 | 9 |
+
+The engine pays the dual item correctly (the Island for the {U}; the {W}{W}
+stays castable), so the champion-leaf miss is the search's choice.

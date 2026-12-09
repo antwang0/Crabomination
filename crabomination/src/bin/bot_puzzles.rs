@@ -180,8 +180,8 @@ fn run_leaf_pairs() {
 
 /// The client's FRA leaf (`crabomination_client`'s `FRA_NET`), the
 /// `--certain` default for `SLOT_FRA`.
-const FRA_LEAF: &str = "nets/fra-hard-s43.safetensors,nets/fra-hard-s97.safetensors,\
-nets/fra-hard-s151.safetensors,nets/fra-hard-s199.safetensors";
+const FRA_LEAF: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
+nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
 
 /// `--certain [--cards plain|sos|fra|all]`: `blunder::certain_items` — boards
 /// whose result is forced for seat 0 (decking, lethal on board, poison) and
@@ -869,6 +869,7 @@ fn run_blunders(profiles: &[String]) {
             Area::Lethal,
             Area::Fixing,
             Area::Library,
+            Area::Colours,
         ];
         for area in areas {
             let idx: Vec<usize> = (0..all.len()).filter(|&i| all[i].area == area).collect();
