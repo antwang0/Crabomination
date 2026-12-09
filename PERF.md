@@ -3195,6 +3195,24 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-09 (Commander run, `modern_decks` sixty-first) — guardrail; resolution picks, combat-only damage requirement
+
+Engine: one `SelectionRequirement` arm (`CombatDamagedAPlayerThisTurn`, the `DamagedAPlayerThisTurn` shape over the
+combat list). ~11 catalog cards onto existing shapes. `release`, 4-core Xeon, at f9c70b0a2 (code as 0619ade0c):
+
+```
+--bench          193,642 / 27.64 / 605.1 — byte-identical, 0 stalls, determinism ok; 165,461 dec/s (single run — noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,010 / 747,536 / 463,898 /
+                 1,066,392 — identical
+pods             --pod-random x 2..8 x 1,000 at f44d6840c: 31124 — 7,000 games, 0 panics, 0 stalls, 3 board caps (real
+                 token exponentials); 31125 (CRAB_POD_CONCEDE=20) — 7,000, 0 panics, 2 CR 104.4a draws. Turns/game
+                 18.98 / 28.84 / 39.02 / 49.32 / 59.47 / 69.57 / 80.47 at 2..8 seats (31124). Audit build (overflow +
+                 debug-assertions) every-deck sweep 31126 at 4 + 6 seats: 2,657 games, 0 panics / asserts / overflows,
+                 4 draws (one a breakable Boros Reckoner loop — ENGINE_BACKLOG sixty-first OPEN). Next seed 31128
+                 (31127: the sixtieth's).
+suite            full workspace (strict, less the precon pod sample) at 0619ade0c: 30,498 / 0 / 14 (1,538 s run)
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` sixtieth) — guardrail; card fixes, two small primitives
 
 Engine: `Value::PermanentsDestroyedThisResolutionControlledByOrToken` (one eval arm), `VoteTally::PerVoteLastFirst`
