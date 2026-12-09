@@ -9806,13 +9806,8 @@ pub fn choco_seeker_of_paradise() -> CardDefinition {
                         filter: SelectionRequirement::HasCreatureType(CreatureType::Bird),
                     },
                 ),
-                effect: Effect::LookTopTakeOneDeployLandsRestGraveyard {
-                    count: Value::count(Selector::EachPermanent(
-                        SelectionRequirement::HasCreatureType(CreatureType::Bird)
-                            .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::IsAttacking),
-                    )),
-                },
+                // "That many" is fixed as it triggers (CR 603.2).
+                effect: Effect::LookTopTakeOneDeployLandsRestGraveyard { count: Value::TriggerEventAmount },
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::YourControl)

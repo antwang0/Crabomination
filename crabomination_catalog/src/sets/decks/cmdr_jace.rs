@@ -593,14 +593,10 @@ pub fn the_ur_sphinx() -> CardDefinition {
             },
         }],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::Attacks, EventScope::YourControl)
-                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: sphinx() })
-                .once_per_batch(),
-            effect: Effect::EachPlayerMillsYouMayCastOne {
-                count: Value::count(Selector::EachPermanent(
-                    R::Creature.and(R::ControlledByYou).and(sphinx()).and(R::IsAttacking),
-                )),
-            },
+            // "That many" is fixed as it triggers (CR 603.2): the declared Sphinxes.
+            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
+                .with_filter(Predicate::AttackedWithCreatureMatching { who: PlayerRef::You, filter: R::Creature.and(sphinx()) }),
+            effect: Effect::EachPlayerMillsYouMayCastOne { count: Value::TriggerEventAmount },
         }],
         ..legend(
             "The Ur-Sphinx",

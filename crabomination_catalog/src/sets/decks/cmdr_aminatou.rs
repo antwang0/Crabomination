@@ -398,11 +398,6 @@ pub fn sower_of_discord() -> CardDefinition {
 /// Varina, Lich Queen — Zombie attacks loot and gain life; {2} and two
 /// graveyard cards make a tapped Zombie.
 pub fn varina_lich_queen() -> CardDefinition {
-    let zombies = || {
-        Value::CountOf(Box::new(Selector::EachPermanent(
-            R::HasCreatureType(CreatureType::Zombie).and(R::IsAttacking).and(R::ControlledByYou),
-        )))
-    };
     let zombie = TokenDefinition {
         name: "Zombie".into(),
         power: 2,
@@ -416,12 +411,18 @@ pub fn varina_lich_queen() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl)
-                .with_filter(Predicate::ValueAtLeast(zombies(), Value::ONE)),
+            // Ruling 2018-07-13: the Zombies you attacked with, even ones that
+            // left combat — fixed at trigger time (`TriggerEventAmount`).
+            event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl).with_filter(
+                Predicate::AttackedWithCreatureMatching {
+                    who: PlayerRef::You,
+                    filter: R::HasCreatureType(CreatureType::Zombie),
+                },
+            ),
             effect: Effect::Seq(vec![
-                Effect::Draw { who: Selector::You, amount: zombies() },
-                Effect::Discard { who: Selector::You, amount: zombies(), random: false },
-                Effect::GainLife { who: Selector::You, amount: zombies() },
+                Effect::Draw { who: Selector::You, amount: Value::TriggerEventAmount },
+                Effect::Discard { who: Selector::You, amount: Value::TriggerEventAmount, random: false },
+                Effect::GainLife { who: Selector::You, amount: Value::TriggerEventAmount },
             ]),
         }],
         activated_abilities: vec![ActivatedAbility {
