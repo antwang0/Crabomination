@@ -488,7 +488,7 @@ pub fn wave_of_rats() -> CardDefinition {
     });
     dies.event = dies
         .event
-        .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::DamagedAPlayerThisTurn });
+        .with_filter(Predicate::EntityMatches { what: Selector::This, filter: R::CombatDamagedAPlayerThisTurn });
     CardDefinition {
         keywords: vec![Keyword::Trample],
         alternative_cost: Some(blitz(cost(&[generic(4), b()]))),

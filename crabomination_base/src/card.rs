@@ -4010,6 +4010,10 @@ pub enum SelectionRequirement {
     /// Fury). Reads every seat's
     /// `creatures_that_damaged_me_this_turn`. Battlefield-only.
     DamagedAPlayerThisTurn,
+    /// As `DamagedAPlayerThisTurn`, combat damage only (Wave of Rats: "if it
+    /// dealt combat damage to a player this turn"); reads every seat's
+    /// `creatures_that_combat_damaged_me_this_turn`.
+    CombatDamagedAPlayerThisTurn,
     /// The permanent dealt damage to anything this turn (Red Guardian's
     /// "creature an opponent controls that dealt damage this turn"): read off
     /// every player's `creatures_that_damaged_me_this_turn` and every
