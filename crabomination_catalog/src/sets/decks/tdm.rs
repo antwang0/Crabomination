@@ -1925,7 +1925,7 @@ pub fn dracogenesis() -> CardDefinition {
 
 /// Death Begets Life — {5}{B}{G}{U} Sorcery. Destroy all creatures and
 /// enchantments, then draw a card for each permanent destroyed this way.
-/// (Draw count is the pre-destruction match count.)
+/// (An indestructible one isn't destroyed and draws nothing.)
 pub fn death_begets_life() -> CardDefinition {
     let matching = || R::Creature.or(R::Enchantment);
     CardDefinition {
@@ -1933,12 +1933,12 @@ pub fn death_begets_life() -> CardDefinition {
         cost: cost(&[generic(5), b(), g(), u()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![
-            Effect::Draw {
-                who: Selector::You,
-                amount: Value::count(Selector::EachPermanent(matching())),
-            },
             Effect::Destroy {
                 what: Selector::EachPermanent(matching()),
+            },
+            Effect::Draw {
+                who: Selector::You,
+                amount: Value::PermanentsDestroyedThisResolution,
             },
         ]),
         ..Default::default()
