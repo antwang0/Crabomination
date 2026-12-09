@@ -3189,6 +3189,8 @@ fn star_pupil_death_puts_its_counters_on_target_creature() {
     // Give Star Pupil two +1/+1 counters so we exercise "its counters" (all of them).
     g.battlefield_find_mut(star).unwrap()
         .counters.insert(CounterType::PlusOnePlusOne, 2);
+    // "its counters" is every kind, not just +1/+1 (it moved only +1/+1).
+    g.battlefield_find_mut(star).unwrap().counters.insert(CounterType::Charge, 1);
     g.clear_sickness(star);
     g.clear_sickness(recipient);
 
@@ -3205,6 +3207,7 @@ fn star_pupil_death_puts_its_counters_on_target_creature() {
     let bear = g.battlefield.iter().find(|c| c.id == recipient).unwrap();
     assert_eq!(bear.counter_count(CounterType::PlusOnePlusOne), 2,
         "death moves all of Star Pupil's +1/+1 counters to the target");
+    assert_eq!(bear.counter_count(CounterType::Charge), 1, "and the other kinds");
 }
 
 #[test]
