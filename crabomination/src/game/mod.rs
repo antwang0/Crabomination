@@ -26177,6 +26177,8 @@ impl GameState {
         // per-turn tally and the client event mirror want the per-card
         // granularity — so collapse to the first event per player here, at
         // trigger dispatch only.
+        // `batch_subjects` ("those cards") reads every card of the batch.
+        let all_events = events;
         let gy_batched: Vec<GameEvent>;
         let events: &[GameEvent] = if gy_left > 1 {
             let mut seen_players: Vec<usize> = Vec::new();
@@ -26957,7 +26959,7 @@ impl GameState {
                     }
                     candidates.push(TriggerCandidate {
                         source: trig_source,
-                        effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, events),
+                        effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                         controller,
                         filter: ta.event.filter.clone(),
                         subject,
@@ -27145,7 +27147,7 @@ impl GameState {
                             from_mana_ability: false,
                             actor: None,
                             source: snap.id,
-                            effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, events),
+                            effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, all_events),
                             controller: snap.controller,
                             filter: ta.event.filter.clone(),
                             subject: crate::game::effects::event_subject(ev, &ta.event.kind),
@@ -27183,7 +27185,7 @@ impl GameState {
                                 from_mana_ability: false,
                                 actor: None,
                                 source: src,
-                                effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, events),
+                                effect: self.trigger_effect_for(&ta.effect, &ta.event, snap, ev, all_events),
                                 controller: ctrl,
                                 filter: ta.event.filter.clone(),
                                 subject: crate::game::effects::event_subject(ev, &ta.event.kind),
@@ -27232,7 +27234,7 @@ impl GameState {
                                 from_mana_ability: false,
                                 actor: None,
                                 source: card.id,
-                                effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, events),
+                                effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                                 controller: card.controller,
                                 filter: ta.event.filter.clone(),
                                 subject: crate::game::effects::event_subject(ev, &ta.event.kind),
@@ -27344,7 +27346,7 @@ impl GameState {
                         candidates.push(TriggerCandidate {
                             actor: crate::game::effects::events::event_actor(self, ev),
                             source: card.id,
-                            effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, events),
+                            effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                             controller: card.owner,
                             filter: ta.event.filter.clone(),
                             subject,
@@ -27412,7 +27414,7 @@ impl GameState {
                             candidates.push(TriggerCandidate {
                                 actor: None,
                                 source: card.id,
-                                effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, events),
+                                effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                                 controller,
                                 filter: ta.event.filter.clone(),
                                 subject: crate::game::effects::event_subject(ev, &ta.event.kind),
@@ -27492,7 +27494,7 @@ impl GameState {
                         candidates.push(TriggerCandidate {
                             actor: None,
                             source: card.id,
-                            effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, events),
+                            effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                             controller: card.owner,
                             filter: ta.event.filter.clone(),
                             subject,
@@ -27541,7 +27543,7 @@ impl GameState {
                                     from_mana_ability: false,
                                     actor: None,
                                     source: card.id,
-                                    effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, events),
+                                    effect: self.trigger_effect_for(&ta.effect, &ta.event, card, ev, all_events),
                                     controller: card.owner,
                                     filter: ta.event.filter.clone(),
                                     subject: crate::game::effects::event_subject(

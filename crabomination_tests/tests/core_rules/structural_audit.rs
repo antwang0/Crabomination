@@ -854,6 +854,59 @@ fn no_shipped_card_nests_two_answer_log_arms() {
     assert!(gone.is_empty(), "allowlisted nesting(s) no longer exist — drop them: {gone:#?}");
 }
 
+/// CR 603.2c — the dispatcher binds a batch ("those cards") only into an
+/// `OverTriggerBatch` / `WithTriggerBatch` at the root of a trigger's effect;
+/// one nested deeper keeps empty `ids`, so "them" is nobody (Spirit of
+/// Resilience's copy pick never offered anything).
+#[test]
+fn a_trigger_batch_binder_is_the_root_of_its_trigger() {
+    use serde_json::Value;
+    const BINDERS: &[&str] = &["OverTriggerBatch", "WithTriggerBatch"];
+    fn has_binder(v: &Value) -> bool {
+        match v {
+            Value::Object(m) => m.iter().any(|(k, x)| BINDERS.contains(&k.as_str()) || has_binder(x)),
+            Value::Array(a) => a.iter().any(has_binder),
+            _ => false,
+        }
+    }
+    fn walk(v: &Value, hits: &mut usize) {
+        match v {
+            Value::Object(m) => {
+                if m.contains_key("event")
+                    && let Some(e) = m.get("effect")
+                {
+                    let rooted = e.as_object().is_some_and(|o| o.keys().any(|k| BINDERS.contains(&k.as_str())));
+                    let inner = match e.as_object().and_then(|o| o.iter().find(|(k, _)| BINDERS.contains(&k.as_str()))) {
+                        Some((_, body)) => has_binder(body),
+                        None => has_binder(e),
+                    };
+                    if inner || (!rooted && has_binder(e)) {
+                        *hits += 1;
+                    }
+                }
+                m.values().for_each(|x| walk(x, hits));
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, hits)),
+            _ => {}
+        }
+    }
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut flagged: Vec<&'static str> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut hits = 0;
+        walk(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut hits);
+        if hits > 0 {
+            flagged.push(def.name);
+        }
+    }
+    flagged.sort();
+    assert!(flagged.is_empty(), "trigger-batch binder below a trigger's root (its batch stays empty): {flagged:#?}");
+}
+
 /// CR 202.1b / 601.3e — a card that prints NO mana cost can't be cast by
 /// paying one, and the engine enforces that off `CardDefinition.no_mana_cost`.
 /// Seven shipped cards were missing the flag and four of them had no `cost:`
