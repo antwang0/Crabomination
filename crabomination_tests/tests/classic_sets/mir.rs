@@ -2447,3 +2447,23 @@ fn sirocco_charges_the_life_once_per_card_when_the_asks_suspend() {
     assert!(g.players[1].hand.iter().any(|c| c.id == first), "kept");
     assert!(g.players[1].hand.iter().any(|c| c.id == second), "kept");
 }
+
+/// Ebony Charm's middle mode exiles up to three target cards from a single
+/// graveyard — the caster's picks (the Rag Dealer shape). Was "target player
+/// exiles three cards", which let the graveyard's owner keep their best.
+#[test]
+fn ebony_charm_exiles_the_casters_picks_from_one_graveyard() {
+    let mut g = two_player_game();
+    let mine = g.add_card_to_graveyard(0, catalog::craw_wurm());
+    let wurm = g.add_card_to_graveyard(1, catalog::craw_wurm());
+    for _ in 0..3 {
+        g.add_card_to_graveyard(1, catalog::lightning_bolt());
+    }
+    let charm = g.add_card_to_hand(0, catalog::ebony_charm());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    cast_mode(&mut g, charm, 1, None).expect("cast");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == wurm), "their best card is taken");
+    assert_eq!(g.players[1].graveyard.len(), 1);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == mine));
+}
