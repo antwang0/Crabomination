@@ -285,6 +285,33 @@ fn spirit_of_resilience_grows() {
     assert_eq!(g.battlefield_find(s).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
 }
 
+/// Spirit of Resilience: two cards leaving together are one trigger (one
+/// counter, CR 603.2c), and the copy is of the card picked from that batch —
+/// not the batch's first card — and only if its controller wants it.
+#[test]
+fn spirit_of_resilience_picks_from_the_batch() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, PlayerRef};
+    for take in [false, true] {
+        let mut g = pod(2);
+        let s = g.add_card_to_battlefield(0, catalog::spirit_of_resilience());
+        g.add_card_to_graveyard(0, catalog::lightning_bolt());
+        g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        let giant = g.add_card_to_graveyard(0, catalog::hill_giant());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(take), DecisionAnswer::Cards(vec![giant])]));
+        let ctx = EffectContext::for_spell(0, None, 0, 0);
+        let evs = g
+            .resolve_effect(&Effect::ExilePlayerGraveyard { who: PlayerRef::You, filter: None }, &ctx)
+            .unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+        let c = g.battlefield_find(s).unwrap();
+        assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 1, "one trigger for the batch");
+        let name = g.computed_permanent(s).unwrap().def.name.to_string();
+        assert_eq!(name == "Hill Giant", take, "copy taken: {take}, now {name}");
+    }
+}
+
 /// Fateful Tempest's council's dilemma resolves for every voter (CR 701.38).
 #[test]
 fn fateful_tempest_resolves_the_votes() {
