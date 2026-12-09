@@ -710,6 +710,22 @@ exclusion), "Lifetime" Pass Holder (graveyard return), Expose the Culprit (cloak
   under the resolving player; Become Anonymous `tapped: true`). Its `HasKeyword(Disguise(default))` compared the cost
   and matched nothing — census of `HasKeyword(<payload keyword>)`: the rest are exact (Landwalk(Island), Rampage(2)).
 - Not taken: Mogg Assassin (an opponent-chosen target slot at activation — one card, no other printing needs it).
+- ✅ Filed OPEN rows: Territory Culler / Archghoul of Thraben ("if you don't put it into your hand, you MAY put it into
+  your graveyard" → `rest_on_top` + `then_if_not_picked: MayDo(Mill 1)`; census of the 6 `RevealTopAndDrawIf` users —
+  the rest print a mandatory hit), Stream of Consciousness (`SlotGroups` player + cards, as Suffer the Past), Verdant
+  Mastery (`ChooseOpponentThen`), Steam Augury (`FactOrFiction { you_split }`; the other eight users print "an opponent
+  separates"), Rowdy Research (`self_cost_reduction_per` over `CreaturesAttackedWithThisTurn`), Star Pupil
+  (`CopyCountersOnto`, which now reads a dead source's LKI).
+- ✅ Census, **"for each permanent destroyed/exiled this way" counted off the board before the wipe**: Rampage of the
+  Clans (a `ForEach` that paid a Centaur before each destroy — indestructibles paid), Death Begets Life (drew for
+  indestructibles), Sunfall (incubated before exiling) → `PermanentsDestroyedThisResolution(ControlledBy)` /
+  `ExiledThisResolution`. Clean: Anzrag's Rampage, Infinite Authority, Corrosion.
+- Census, **"you choose" written as `Take` / `TakeGreatestManaValue`** (13 rows): frozen-pool exact fixes — Dauthi
+  Voidwalker (cube; `choose_one_then` over the void-counter exile), Embrace the Paradox (sos; a land pick from hand),
+  Fork (cube; the copy isn't red). Filed: Eivor, Wolf-Kissed (a Saga and/or a land: two picks among the milled cards —
+  the second `Move` rewrites `LastMoved`), Foreboding Steamboat, Thief of Existence (a cast trigger — the "gains"
+  grant needs a stack-object bake that survives resolution). Census clean: "player to your left/right" (8 rows),
+  "When you cast this spell" encoded as ETB (Thief only), `HasKeyword(<payload>)`.
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-eighth) — who-vs-picker over another player's hand, pods from 31116
 
