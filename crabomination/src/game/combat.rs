@@ -2157,6 +2157,7 @@ impl GameState {
             }
             // Robber of the Rich's "during any turn you attacked with a Rogue".
             self.wake_may_play_for_attacker_type(id, p);
+            self.note_attacker_types(id, p);
             if !self.players[p].attacked_with_commander_this_turn && self.is_commander(id) {
                 self.players[p].attacked_with_commander_this_turn = true;
                 self.wake_may_play(crate::card::MayPlayDuration::TurnsHolderAttacksWithACommander { holder: p }, p);
@@ -8528,6 +8529,32 @@ struct AttackerInfo {
 impl GameState {
     /// Wake `p`'s dormant `TurnsHolderAttacksWithType` grants whose type the
     /// declared attacker `id` has. One exile read when none is parked.
+    /// Tally a declared attacker's creature types for `p`, as declared (CR
+    /// 508.1): "you attacked with three or more Merfolk this turn" still counts
+    /// one that has since left (Deepway Navigator).
+    fn note_attacker_types(&mut self, id: CardId, p: usize) {
+        let Some(c) = self.battlefield_find(id) else { return };
+        let cp = if self.creature_type_change_in_scope() { self.computed_permanent_on(c) } else { None };
+        // CR 613.1d — a layer-4 "set" overrides changeling's every-type CDA.
+        let set = cp.as_ref().is_some_and(|cp| cp.creature_types_set());
+        if !set && self.permanent_is_changeling(c) {
+            let n = &mut self.players[p].attacked_changelings_this_turn;
+            *n = n.saturating_add(1);
+            return;
+        }
+        let types: smallvec::SmallVec<[crate::card::CreatureType; 4]> = match &cp {
+            Some(cp) => cp.subtypes().creature_types.iter().copied().collect(),
+            None => c.definition.subtypes.creature_types.iter().copied().collect(),
+        };
+        let tally = &mut self.players[p].attacked_types_this_turn;
+        for t in types {
+            match tally.iter_mut().find(|(k, _)| *k == t) {
+                Some((_, n)) => *n = n.saturating_add(1),
+                None => tally.push((t, 1)),
+            }
+        }
+    }
+
     fn wake_may_play_for_attacker_type(&mut self, id: CardId, p: usize) {
         let mut types: Vec<crate::card::CreatureType> = Vec::new();
         for c in self.exile.iter() {

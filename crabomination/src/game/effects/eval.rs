@@ -4843,6 +4843,11 @@ impl GameState {
             Predicate::AttackedWithCreatureMatching { who, filter } => {
                 self.attackers_matching_count(who, filter, ctx) > 0
             }
+            Predicate::AttackedWithTypeThisTurn { who, ty, n } => self.resolve_player(who, ctx).is_some_and(|p| {
+                let pl = &self.players[p];
+                let typed = pl.attacked_types_this_turn.iter().find(|(k, _)| k == ty).map_or(0, |&(_, c)| c);
+                typed.saturating_add(pl.attacked_changelings_this_turn) >= *n
+            }),
             Predicate::PlayerAttackedByMatching { player, filter } => {
                 let Some(q) = self.resolve_player(player, ctx) else { return false };
                 self.attacking.iter().any(|a| {
