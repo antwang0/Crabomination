@@ -727,7 +727,7 @@ seeds 31116-31118.
 - Pods (release, `--pod-random` 2..8, tip `0927b1d1d`): 31116 × 500, 31117 × 1,000, 31118 × 1,000
   (`CRAB_POD_CONCEDE=20`) — 17,500 games, 0 panics, 0 stalls, 6 undecided (5 CR 104.4a draws, 1 board cap: 31117 / 4 /
   141, The Sixth Doctor's non-legendary copies of Adrix and Nev under Doubling Season, 852 of them — real). Next seed
-  31119.
+  31122 (31119-31121 claimed by the fifty-ninth).
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — "on top in any order" chooser, scavenge LKI, pods from 31113
 

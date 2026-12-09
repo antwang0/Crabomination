@@ -3192,7 +3192,7 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 (CRAB_POD_CONCEDE=20) — 17,500 games,
                  0 panics, 0 stalls, 6 undecided (5 CR 104.4a draws, 1 board cap: 31117 / 4 / 141, 852 non-legendary
                  Adrix and Nev token copies under Doubling Season — real). Turns/game 18.92 / 28.76 / 39.25 / 49.48 /
-                 60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31119
+                 60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
 ### 2026-12-09 (Commander run, `modern_decks` fifty-seventh) — guardrail; library arrangement chooser, CDA off the battlefield
