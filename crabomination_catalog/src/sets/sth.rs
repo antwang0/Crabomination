@@ -1323,13 +1323,14 @@ pub fn provoke() -> CardDefinition {
     }
 }
 
-/// Ransack — {3}{U} Sorcery. Sort the top five of a library.
+/// Ransack — {3}{U} Sorcery. The caster sorts a target player's top five,
+/// any number to the bottom.
 pub fn ransack() -> CardDefinition {
     CardDefinition {
         name: "Ransack",
         cost: cost(&[generic(3), u()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::RearrangeTop { who: PlayerRef::Target(0), amount: Value::Const(5) },
+        effect: Effect::LookTopArrangeTopOrBottom { who: PlayerRef::Target(0), amount: Value::Const(5) },
         ..Default::default()
     }
 }

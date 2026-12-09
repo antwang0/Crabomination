@@ -13332,7 +13332,8 @@ impl GameState {
             Effect::Scry { who, amount }
             | Effect::Surveil { who, amount }
             | Effect::LookAtTop { who, amount }
-            | Effect::RearrangeTop { who, amount } => {
+            | Effect::RearrangeTop { who, amount }
+            | Effect::LookTopArrangeTopOrBottom { who, amount } => {
                 use crate::decision::Decision;
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
                 let mut n = self.evaluate_value(amount, ctx).max(0) as usize;
@@ -13405,10 +13406,23 @@ impl GameState {
                     Effect::RearrangeTop { .. } => crate::decision::ScryMode::Rearrange,
                     _ => crate::decision::ScryMode::Scry,
                 };
-                let decision = Decision::Scry { player: p, cards: peek.clone(), mode: scry_mode };
+                // "Look at the top N of target player's library, then put them
+                // back in any order" (Portent): the effect's controller orders
+                // it, not the library's owner. A scry or surveil is its own.
+                let chooser = if matches!(effect, Effect::RearrangeTop { .. } | Effect::LookTopArrangeTopOrBottom { .. })
+                    && self.players.get(ctx.controller).is_some_and(|pl| pl.is_alive())
+                {
+                    ctx.controller
+                } else {
+                    p
+                };
+                let decision = Decision::Scry { player: chooser, cards: peek.clone(), mode: scry_mode };
                 let pending_state = match effect {
                     Effect::Surveil { .. } => PendingEffectState::SurveilPeeked { count: actual, player: p },
                     Effect::RearrangeTop { .. } => PendingEffectState::RearrangePeeked { count: actual, player: p },
+                    Effect::LookTopArrangeTopOrBottom { .. } => {
+                        PendingEffectState::ArrangePeeked { count: actual, player: p }
+                    }
                     _ => PendingEffectState::ScryPeeked { count: actual, player: p },
                 };
 
@@ -13416,7 +13430,7 @@ impl GameState {
                 // resolver will convert `suspend_signal` into `pending_decision`
                 // and `submit_decision` will apply the answer + run any
                 // remaining Seq effects.
-                if self.seat_prompts(p) {
+                if self.seat_prompts(chooser) {
                     self.suspend_signal = Some(Box::new((decision, pending_state, Effect::Noop)));
                     return Ok(());
                 }
@@ -48471,6 +48485,9 @@ impl GameState {
                         .battlefield_find(cid)
                         .map(|c| c.controller)
                         .or_else(|| self.stack_caster_for_card(cid))
+                        // The spell resolving now is off the stack: its caster
+                        // ("your library" inside Tahngarth's Glare's `AsPlayer`).
+                        .or_else(|| self.scratch.resolving_source.as_ref().filter(|r| r.0 == cid).map(|r| r.1))
                         // LKI (CR 608.2h) — "its controller" for a permanent
                         // destroyed earlier in the same resolution (Erode's
                         // searcher, Foolish Fate's life loss) is the

@@ -28,6 +28,27 @@ pub fn on_target_opponent(body: Effect) -> Effect {
     }
 }
 
+/// "Put up to `max` target `filter` cards from a single graveyard on top of
+/// their owner's library in any order" (Drafna's Restoration, Lodestone
+/// Bauble): the moved block is then ordered by this effect's controller.
+pub fn graveyard_targets_to_top_any_order(max: u8, filter: SelectionRequirement) -> Effect {
+    let owner = || PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
+    Effect::Seq(vec![
+        Effect::ApplyToTargets {
+            max_targets: max,
+            min_targets: 0,
+            filter: filter
+                .and(SelectionRequirement::InGraveyard)
+                .and(SelectionRequirement::SameGraveyardAsTargetSlot(0)),
+            effect: Box::new(Effect::Move {
+                what: Selector::Target(0),
+                to: ZoneDest::Library { who: owner(), pos: LibraryPosition::Top },
+            }),
+        },
+        Effect::RearrangeTop { who: owner(), amount: Value::CountOf(Box::new(Selector::LastMoved)) },
+    ])
+}
+
 pub fn each_creature() -> Selector {
     Selector::EachPermanent(SelectionRequirement::Creature)
 }

@@ -1140,22 +1140,13 @@ pub fn detonate() -> CardDefinition {
     )
 }
 
-/// Drafna's Restoration — stacks a graveyard's artifacts back on the library.
+/// Drafna's Restoration — any number of target artifact cards from one
+/// graveyard on top of that library, in the caster's order.
 pub fn drafnas_restoration() -> CardDefinition {
     sorcery(
         "Drafna's Restoration",
         cost(&[u()]),
-        Effect::Move {
-            what: Selector::CardsInZone {
-                who: PlayerRef::Target(0),
-                zone: crate::card::Zone::Graveyard,
-                filter: R::Artifact,
-            },
-            to: ZoneDest::Library {
-                who: PlayerRef::OwnerOfMoved,
-                pos: crate::effect::LibraryPosition::Top,
-            },
-        },
+        crate::effect::shortcut::graveyard_targets_to_top_any_order(20, R::Artifact),
     )
 }
 
