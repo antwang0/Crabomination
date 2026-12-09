@@ -2884,3 +2884,24 @@ fn words_of_wind_bounces_one_permanent_each_when_both_asks_suspend() {
     assert_eq!(count(&g, 0), before0 - 1, "the controller returned exactly one permanent");
     assert_eq!(count(&g, 1), before1 - 1, "and so did the opponent");
 }
+
+/// Tempting Wurm: "each opponent may put any number of artifact, creature,
+/// enchantment, and/or land cards from their hand" — all of them, not one
+/// each; its controller puts none, and a sorcery stays in hand.
+#[test]
+fn tempting_wurm_lets_each_opponent_dump_any_number() {
+    let mut g = multi_player_game(3);
+    let mine = g.add_card_to_hand(0, catalog::forest());
+    let theirs = [
+        g.add_card_to_hand(1, catalog::grizzly_bears()),
+        g.add_card_to_hand(1, catalog::island()),
+        g.add_card_to_hand(2, catalog::sol_ring()),
+        g.add_card_to_hand(2, catalog::forest()),
+    ];
+    let sorcery = g.add_card_to_hand(1, catalog::divination());
+    let wurm = g.add_card_to_battlefield(0, catalog::tempting_wurm());
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentEntered { card_id: wurm }]);
+    drain_stack(&mut g);
+    assert!(theirs.iter().all(|id| g.battlefield_find(*id).is_some()), "every eligible card");
+    assert!(g.battlefield_find(mine).is_none() && g.battlefield_find(sorcery).is_none());
+}
