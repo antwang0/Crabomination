@@ -5082,8 +5082,8 @@ pub enum Effect {
     /// so the bottoming order is the hand order.
     BottomHandThenDrawThatMany { who: PlayerRef },
     /// "Look at the top `count` cards of `who`'s library, then exile one of
-    /// them" (Thoughtpicker Witch). The rest stay on top in their original
-    /// order; the auto picker exiles the highest-mana-value card.
+    /// them" (Thoughtpicker Witch): the effect's controller picks. The rest
+    /// stay on top in their original order.
     LookTopExileOneOfN { who: PlayerRef, count: Value },
     /// "For each player, choose a [`keep`] that player controls. Then destroy
     /// all [`of`] except those chosen" (Unstable Glyphbridge) — the
