@@ -1123,9 +1123,9 @@ mod tests {
         assert!(bots.iter().map(|b| b.decisions).sum::<u64>() > 100 && combat > 0, "too little play: {combat} declarations");
     }
 
-    /// The net slots are process-global; these tests use the FRA slot,
-    /// which no other test installs into, and serialize among themselves.
-    static SLOT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    /// The net slots are process-global; these tests use the FRA slot and
+    /// serialize with every other test that installs into it.
+    use super::super::net_eval::FRA_SLOT_TEST_LOCK as SLOT;
 
     /// The hybrid's cut keeps the root-only net's top moves in list order,
     /// always carries the anchor, and is off without a root-only net.

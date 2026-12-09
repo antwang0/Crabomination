@@ -399,6 +399,10 @@ pub struct MctsConfig {
     /// 0.1); rewards here are already calibrated win probabilities.
     pub gumbel_c_visit: f64,
     pub gumbel_c_scale: f64,
+    /// The scored bot's final guards ([`super::bot::settle_action`]) on the
+    /// menu's moves and the search's pick (ce2a5dab2). On by default; the
+    /// ladder's `-ng` turns them off for the A/B.
+    pub search_guards: bool,
     /// Worker threads the root search may use. 1 (the default) is the
     /// serial search every `ML_NOTES.md` ladder number was measured on; the
     /// client sets it, the training actors must not (they already run a game
@@ -639,6 +643,7 @@ impl Default for MctsConfig {
             gumbel: false,
             gumbel_c_visit: 50.0,
             gumbel_c_scale: 0.1,
+            search_guards: true,
             search_threads: 1,
             menu_threads: 0,
             stop_margin: 0.0,
@@ -757,9 +762,13 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     // 2026-12-04 x23: `csNN` the Gumbel σ scale in hundredths
     // ([`MctsConfig::gumbel_c_scale`], default 10).
     let mut c_scale = MctsConfig::default().gumbel_c_scale;
+    // 2026-12-08: `ng` drops the search's final guards (the A/B's control).
+    let mut search_guards = true;
     for p in parts {
         if p == "crn" {
             crn = true;
+        } else if p == "ng" {
+            search_guards = false;
         } else if p == "rp" {
             rollout_prompts = true;
         } else if p == "hc" {
@@ -869,6 +878,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         stop_margin,
         menu_threads,
         gumbel_c_scale: c_scale,
+        search_guards,
         ..MctsConfig::default()
     })
 }
@@ -2188,8 +2198,17 @@ impl MctsBot {
         // passes ScoredBot's final step (Tomik, Orzhov Lawmage gave the
         // opponent's creature flying in an FRA client game, 2026-12-07).
         // Rewrites can collide (a stray target dropped), so dedup.
-        let settled: Vec<Option<GameAction>> =
-            m.moves.iter().map(|a| super::bot::settle_action(state, seat, a, &self.cfg.weights)).collect();
+        let settled: Vec<Option<GameAction>> = if self.cfg.search_guards {
+            m.moves.iter().map(|a| super::bot::settle_search_action(state, seat, a, &self.cfg.weights)).collect()
+        } else {
+            // The control: the menu's filters before ce2a5dab2.
+            let w = &self.cfg.weights;
+            let old = |a: &GameAction| {
+                !(w.hold_removal && super::bot::wasted_removal(state, seat, a))
+                    && !(w.rating_fixes & super::bot::RF_POLARITY != 0 && super::bot::rf_polarity_misaimed(state, seat, a))
+            };
+            m.moves.iter().map(|a| old(a).then(|| a.clone())).collect()
+        };
         if settled.iter().any(Option::is_some) {
             let mut kept: Vec<GameAction> = Vec::with_capacity(settled.len());
             for a in settled.into_iter().flatten() {
@@ -2785,7 +2804,10 @@ impl MctsBot {
     /// plain search's arms and the sink returns never passed them.
     fn next_action_untimed(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
         let a = self.searched_action(state, seat)?;
-        Some(super::bot::settle_action(state, seat, &a, &self.cfg.weights).unwrap_or(GameAction::PassPriority))
+        if !self.cfg.search_guards {
+            return Some(a);
+        }
+        Some(super::bot::settle_search_action(state, seat, &a, &self.cfg.weights).unwrap_or(GameAction::PassPriority))
     }
 
     fn searched_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {

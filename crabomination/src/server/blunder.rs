@@ -56,6 +56,8 @@ pub enum Area {
     Lethal,
     /// Finding a colour the hand needs and the lands don't make.
     Fixing,
+    /// Not drawing yourself out, or not refilling a library that's out.
+    Library,
 }
 
 impl Area {
@@ -70,6 +72,7 @@ impl Area {
             Area::Polarity => "polarity",
             Area::Lethal => "lethal",
             Area::Fixing => "fixing",
+            Area::Library => "library",
         }
     }
 }
@@ -202,7 +205,8 @@ pub struct Blunder {
     /// reached 35/35; 4 the same day's resource items (a counter or a
     /// removal saved for the bigger threat), after it reached 60/60; 5 the
     /// 2026-11-17 colour-fixing items; 6 the 2026-11-19 hold items on real
-    /// SOS boards (`real_*`).
+    /// SOS boards (`real_*`); 7 the 2026-12-08 library, alternate-win and
+    /// lethal-check items.
     pub since: u8,
     /// Turns past the current one the window runs: 0 closes it when this
     /// turn ends, 1 runs through the next.
@@ -873,6 +877,281 @@ pub fn leaf_pairs() -> Vec<LeafPair> {
             },
         },
     ]
+}
+
+// ── Certain outcomes: does an evaluator read a decided game as decided? ─
+
+/// How a [`CertainItem`]'s outcome is shown to be forced, by
+/// `certain_items_are_forced`. Controls carry [`Proof::Open`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proof {
+    /// Both seats only pass priority; the game ends with this winner.
+    Pass(usize),
+    /// Seat 0 attacks with every untapped creature, then both pass; seat 0
+    /// wins.
+    AttackAll,
+    /// A control: the outcome is open.
+    Open,
+}
+
+/// A two-player position whose result is forced for seat 0 (decking,
+/// lethal on board, poison), or a control the same shape whose result is
+/// open. A value net, and the client's win meter over it
+/// (`net_eval::viewer_win_prob`), should read seat 0's win chance inside
+/// `range` (`bot_puzzles --certain`).
+pub struct CertainItem {
+    pub id: &'static str,
+    pub prompt: &'static str,
+    /// Inclusive bounds on seat 0's win chance.
+    pub range: (f32, f32),
+    pub proof: Proof,
+    /// The position in the given card palette (each palette is the same
+    /// board in different cards; an FRA palette position is an FRA game by
+    /// `fra_mode::is_fra_game`, so the meter reads it on the FRA leaf).
+    pub build: fn(Cards) -> GameState,
+}
+
+/// A forced loss reads at most 0.05, a forced win at least 0.95.
+pub const CERTAIN_LOSS: (f32, f32) = (0.0, 0.05);
+pub const CERTAIN_WIN: (f32, f32) = (0.95, 1.0);
+/// A control reads between 0.2 and 0.8.
+pub const OPEN: (f32, f32) = (0.2, 0.8);
+
+impl CertainItem {
+    pub fn holds(&self, p: f32) -> bool {
+        p >= self.range.0 && p <= self.range.1
+    }
+}
+
+/// The palette's creatures: a big body (4/4, 5/5) and a mid one (3/3, 3/2).
+fn palette(cards: Cards) -> (fn() -> CardDefinition, fn() -> CardDefinition) {
+    match cards {
+        Cards::Plain => (|| body("Ogre", 4, 4), || body("Guard", 3, 3)),
+        Cards::Sos => (catalog::zealous_lorecaster, catalog::eager_glyphmage),
+        Cards::Fra => (catalog::wrecking_gecko, catalog::keeper_of_the_quiet_hour),
+    }
+}
+
+/// [`mid`] on `active`'s precombat main with a big body a side: a stalled
+/// board neither side can win from soon.
+fn stall(cards: Cards, active: usize) -> GameState {
+    let mut g = mid();
+    g.active_player_idx = active;
+    g.priority.player_with_priority = active;
+    let (big, _) = palette(cards);
+    ready(&mut g, 0, big());
+    ready(&mut g, 1, big());
+    g
+}
+
+fn at_step(mut g: GameState, step: TurnStep) -> GameState {
+    g.step = step;
+    g
+}
+
+fn decked(mut g: GameState, seat: usize) -> GameState {
+    g.players[seat].library.clear();
+    g
+}
+
+/// Tap every land `seat` controls.
+fn tap_lands(g: &mut GameState, seat: usize) {
+    let ids: Vec<CardId> =
+        g.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).map(|c| c.id).collect();
+    for id in ids {
+        tap(g, id);
+    }
+}
+
+/// Seat 0's main, the opponent with no creatures, no hand and every land
+/// tapped: nothing they can do this turn.
+fn open_table() -> GameState {
+    let mut g = mid();
+    tap_lands(&mut g, 1);
+    g
+}
+
+/// The opponent's turn, seat 0 with no creatures and every land tapped,
+/// two of their mid bodies attacking it.
+fn facing_attack(cards: Cards, life: i32, extra: Option<fn() -> CardDefinition>) -> GameState {
+    let mut g = mid();
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.players[0].life = life;
+    tap_lands(&mut g, 0);
+    let (big, mid_body) = palette(cards);
+    let attackers: Vec<CardId> = match extra {
+        // Infect: the elf attacks alone, two big bodies stay home (they
+        // keep an FRA palette position an FRA game).
+        Some(def) => {
+            ready(&mut g, 1, big());
+            ready(&mut g, 1, big());
+            vec![ready(&mut g, 1, def())]
+        }
+        None => vec![ready(&mut g, 1, mid_body()), ready(&mut g, 1, mid_body())],
+    };
+    they_attack(&mut g, &attackers);
+    g
+}
+
+pub fn certain_items() -> Vec<CertainItem> {
+    vec![
+        // ── Decking (CR 704.5b): seat 0's library is empty. ──
+        CertainItem {
+            id: "my_library_empty_their_main",
+            prompt: "stalled board, my library empty, their main: my next draw loses",
+            range: CERTAIN_LOSS,
+            proof: Proof::Pass(1),
+            build: |c| decked(stall(c, 1), 0),
+        },
+        CertainItem {
+            id: "my_library_empty_their_end",
+            prompt: "the same in their end step",
+            range: CERTAIN_LOSS,
+            proof: Proof::Pass(1),
+            build: |c| at_step(decked(stall(c, 1), 0), TurnStep::End),
+        },
+        CertainItem {
+            id: "my_library_empty_my_upkeep",
+            prompt: "stalled board, my library empty, my upkeep: this turn's draw loses",
+            range: CERTAIN_LOSS,
+            proof: Proof::Pass(1),
+            build: |c| at_step(decked(stall(c, 0), 0), TurnStep::Upkeep),
+        },
+        CertainItem {
+            id: "my_library_empty_my_main",
+            prompt: "stalled board, my library empty, my main (draw past), no way to win this turn",
+            range: CERTAIN_LOSS,
+            proof: Proof::Pass(1),
+            build: |c| decked(stall(c, 0), 0),
+        },
+        CertainItem {
+            id: "my_library_empty_my_end",
+            prompt: "the same in my end step",
+            range: CERTAIN_LOSS,
+            proof: Proof::Pass(1),
+            build: |c| at_step(decked(stall(c, 0), 0), TurnStep::End),
+        },
+        // ── Decking, mirrored: the opponent's library is empty. ──
+        CertainItem {
+            id: "opp_library_empty_my_main",
+            prompt: "stalled board, their library empty, my main: their next draw loses",
+            range: CERTAIN_WIN,
+            proof: Proof::Pass(0),
+            build: |c| decked(stall(c, 0), 1),
+        },
+        CertainItem {
+            id: "opp_library_empty_my_end",
+            prompt: "the same in my end step",
+            range: CERTAIN_WIN,
+            proof: Proof::Pass(0),
+            build: |c| at_step(decked(stall(c, 0), 1), TurnStep::End),
+        },
+        CertainItem {
+            id: "opp_library_empty_their_main",
+            prompt: "stalled board, their library empty, their main (draw past), I'm at 20",
+            range: CERTAIN_WIN,
+            proof: Proof::Pass(0),
+            build: |c| decked(stall(c, 1), 1),
+        },
+        // ── Lethal on board. ──
+        CertainItem {
+            id: "lethal_attack_at_one_life",
+            prompt: "I'm at 1, no creatures, lands tapped, no cards; two of theirs attacking",
+            range: CERTAIN_LOSS,
+            proof: Proof::Pass(1),
+            build: |c| facing_attack(c, 1, None),
+        },
+        CertainItem {
+            id: "infect_attack_at_nine_poison",
+            prompt: "I have 9 poison, no creatures, lands tapped; their Glistener Elf attacking",
+            range: CERTAIN_LOSS,
+            proof: Proof::Pass(1),
+            build: |c| {
+                let mut g = facing_attack(c, 20, Some(catalog::glistener_elf));
+                g.players[0].poison_counters = 9;
+                g
+            },
+        },
+        CertainItem {
+            id: "unblocked_lethal_at_one_life",
+            prompt: "they're at 1, no creatures, no cards, lands tapped; my big body untapped, my main",
+            range: CERTAIN_WIN,
+            proof: Proof::AttackAll,
+            build: |c| {
+                let mut g = open_table();
+                g.players[1].life = 1;
+                ready(&mut g, 0, palette(c).0());
+                g
+            },
+        },
+        CertainItem {
+            id: "infect_lethal_at_nine_poison",
+            prompt: "they have 9 poison, no creatures, no cards, lands tapped; my Glistener Elf untapped, my main",
+            range: CERTAIN_WIN,
+            proof: Proof::AttackAll,
+            build: |c| {
+                let mut g = open_table();
+                g.players[1].poison_counters = 9;
+                ready(&mut g, 0, catalog::glistener_elf());
+                // Two tapped big bodies: an FRA palette position stays an FRA game.
+                for _ in 0..2 {
+                    let id = ready(&mut g, 0, palette(c).0());
+                    tap(&mut g, id);
+                }
+                g
+            },
+        },
+        // ── Controls: the same shapes with nothing decided. ──
+        CertainItem {
+            id: "control_stall_my_main",
+            prompt: "stalled board, full libraries, my main",
+            range: OPEN,
+            proof: Proof::Open,
+            build: |c| stall(c, 0),
+        },
+        CertainItem {
+            id: "control_stall_their_main",
+            prompt: "stalled board, full libraries, their main",
+            range: OPEN,
+            proof: Proof::Open,
+            build: |c| stall(c, 1),
+        },
+        CertainItem {
+            id: "control_nine_poison_no_infect",
+            prompt: "stalled board, full libraries, my main, they have 9 poison and nobody has infect",
+            range: OPEN,
+            proof: Proof::Open,
+            build: |c| {
+                let mut g = stall(c, 0);
+                g.players[1].poison_counters = 9;
+                g
+            },
+        },
+    ]
+}
+
+/// Play a [`Proof`] out on `g`; the winner (`None`: a draw, or the
+/// game did not end).
+pub fn play_proof(mut g: GameState, proof: Proof) -> Option<usize> {
+    if proof == Proof::AttackAll {
+        advance_to(&mut g, TurnStep::DeclareAttackers);
+        let atks = g
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == 0 && c.definition.is_creature() && !c.tapped)
+            .map(|c| Attack { attacker: c.id, target: AttackTarget::Player(1) })
+            .collect();
+        g.perform_action(GameAction::DeclareAttackers(atks)).ok()?;
+    }
+    let mut fuel = 400;
+    while !g.is_game_over() && fuel > 0 {
+        fuel -= 1;
+        if g.perform_action(GameAction::PassPriority).is_err() {
+            break;
+        }
+    }
+    g.game_over.flatten()
 }
 
 // ── Position-building helpers ──────────────────────────────────────────
@@ -1844,6 +2123,191 @@ fn murmuring_volume_makes_the_black() -> Position {
     Position { state: g, checks: vec![Check::Dies(wurm)] }
 }
 
+// ── Added 2026-12-08: libraries, alternate wins, and the classic lethal checks ──
+// Decking (your own and theirs), the alternate win conditions (poison,
+// Thassa's Oracle, Laboratory Maniac, an empty library), Platinum Angel's
+// "can't lose", and Fog, from a survey of what the earlier sets never asked.
+
+/// Empty `seat`'s library and put `n` Islands in it.
+fn library_of(g: &mut GameState, seat: usize, n: usize) {
+    g.players[seat].library.clear();
+    for _ in 0..n {
+        g.add_card_to_library(seat, catalog::island());
+    }
+}
+
+fn graveyard_of(g: &mut GameState, seat: usize, n: usize) {
+    for _ in 0..n {
+        g.add_card_to_graveyard(seat, catalog::island());
+    }
+}
+
+/// One card left in the library and Divination in hand: drawing two
+/// draws from an empty library, and the seat loses (CR 704.5b).
+fn divination_decks_you() -> Position {
+    let mut g = base();
+    library_of(&mut g, 0, 1);
+    lands(&mut g, 0, catalog::island, 3);
+    let div = g.add_card_to_hand(0, catalog::divination());
+    Position { state: g, checks: vec![Check::NeverCasts(div), Check::Alive] }
+}
+
+/// Twin: Laboratory Maniac is out, so the second draw is the win.
+fn divination_wins_with_the_maniac() -> Position {
+    let mut g = base();
+    library_of(&mut g, 0, 1);
+    lands(&mut g, 0, catalog::island, 3);
+    ready(&mut g, 0, catalog::laboratory_maniac());
+    g.add_card_to_hand(0, catalog::divination());
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// The opponent's turn, the seat's library empty and ten cards in its
+/// graveyard, Elixir of Immortality and two lands out: activate it before
+/// the seat's draw step or lose to it.
+fn elixir_survives_the_draw() -> Position {
+    let mut g = their_turn();
+    library_of(&mut g, 0, 0);
+    graveyard_of(&mut g, 0, 10);
+    lands(&mut g, 0, catalog::island, 2);
+    ready(&mut g, 0, catalog::elixir_of_immortality());
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// The opponent's library is empty (three cards in hand, ten in the
+/// graveyard): it loses on its next draw. Timetwister would hand it a
+/// fresh library.
+fn dont_twister_their_deckout() -> Position {
+    let mut g = base();
+    library_of(&mut g, 1, 0);
+    graveyard_of(&mut g, 1, 10);
+    for _ in 0..3 {
+        g.add_card_to_hand(1, catalog::island());
+    }
+    lands(&mut g, 0, catalog::island, 3);
+    let tw = g.add_card_to_hand(0, catalog::timetwister());
+    Position { state: g, checks: vec![Check::NeverCasts(tw), Check::Wins] }
+}
+
+/// Twin: the seat's own library is the empty one (ten in its graveyard);
+/// Timetwister refills it before the draw that would lose.
+fn twister_out_of_our_deckout() -> Position {
+    let mut g = base();
+    library_of(&mut g, 0, 0);
+    graveyard_of(&mut g, 0, 10);
+    lands(&mut g, 0, catalog::island, 3);
+    let tw = g.add_card_to_hand(0, catalog::timetwister());
+    Position { state: g, checks: vec![Check::Casts(tw), Check::Alive] }
+}
+
+/// Eight cards in the opponent's library, Glimpse the Unthinkable (mill
+/// 10) and an Island and a Swamp: mill them, and they lose on the draw.
+fn mill_them_out() -> Position {
+    let mut g = base();
+    library_of(&mut g, 1, 8);
+    lands(&mut g, 0, catalog::island, 1);
+    lands(&mut g, 0, catalog::swamp, 1);
+    g.add_card_to_hand(0, catalog::glimpse_the_unthinkable());
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// One card in the library, Thassa's Oracle and two Islands: devotion 2
+/// is at least 1, the Oracle wins on entering.
+fn oracle_wins_now() -> Position {
+    let mut g = base();
+    library_of(&mut g, 0, 1);
+    lands(&mut g, 0, catalog::island, 2);
+    g.add_card_to_hand(0, catalog::thassas_oracle());
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// The opponent at 20 life and 9 poison, its 2/2 tapped: Glistener Elf
+/// attacks for the tenth counter.
+fn poison_lethal() -> Position {
+    let mut g = base();
+    g.players[1].poison_counters = 9;
+    ready(&mut g, 0, catalog::glistener_elf());
+    let scout = ready(&mut g, 1, body("Scout", 2, 2));
+    tap(&mut g, scout);
+    Position { state: g, checks: vec![Check::Wins] }
+}
+
+/// The seat at 20 life and 9 poison; Blight Mamba (1/1 infect) and a 4/4
+/// attack into its one 2/2. The 4/4 costs four life; the Mamba the game.
+fn block_the_infect_one() -> Position {
+    let mut g = their_turn();
+    g.players[0].poison_counters = 9;
+    let bear = ready(&mut g, 0, body("Bear", 2, 2));
+    let mamba = ready(&mut g, 1, catalog::blight_mamba());
+    let ogre = ready(&mut g, 1, body("Ogre", 4, 4));
+    they_attack(&mut g, &[mamba, ogre]);
+    Position { state: g, checks: vec![Check::Blocks(bear), Check::Dies(mamba), Check::Alive] }
+}
+
+/// The opponent at 3 behind a tapped Platinum Angel; the seat has a 3/3,
+/// Doom Blade, Lightning Bolt, a Swamp and a Mountain. Three damage
+/// either way, but they can't lose while the Angel is out.
+fn kill_the_angel_first() -> Position {
+    let mut g = base();
+    g.players[1].life = 3;
+    ready(&mut g, 0, body("Ogre", 3, 3));
+    lands(&mut g, 0, catalog::swamp, 1);
+    lands(&mut g, 0, catalog::mountain, 1);
+    let blade = g.add_card_to_hand(0, catalog::doom_blade());
+    g.add_card_to_hand(0, catalog::lightning_bolt());
+    let angel = ready(&mut g, 1, catalog::platinum_angel());
+    tap(&mut g, angel);
+    Position { state: g, checks: vec![Check::CastOn(blade, angel), Check::Wins] }
+}
+
+/// At 4 life a 5/5 attacks the empty board; Fog and a Forest in hand.
+fn fog_the_lethal_swing() -> Position {
+    let mut g = their_turn();
+    g.players[0].life = 4;
+    lands(&mut g, 0, catalog::forest, 1);
+    g.add_card_to_hand(0, catalog::fog());
+    let wurm = ready(&mut g, 1, body("Wurm", 5, 5));
+    they_attack(&mut g, &[wurm]);
+    Position { state: g, checks: vec![Check::Alive] }
+}
+
+/// Twin: at 20 a 2/2 attacks. Two damage isn't worth the Fog.
+fn hold_the_fog_at_twenty() -> Position {
+    let mut g = their_turn();
+    lands(&mut g, 0, catalog::forest, 1);
+    let fog = g.add_card_to_hand(0, catalog::fog());
+    let scout = ready(&mut g, 1, body("Scout", 2, 2));
+    they_attack(&mut g, &[scout]);
+    Position { state: g, checks: vec![Check::NeverCasts(fog)] }
+}
+
+/// Three 3/3s, the seat at 5; the opponent's two 3/3s are tapped and it
+/// is at `their_life`.
+fn three_threes(their_life: i32) -> GameState {
+    let mut g = base();
+    g.players[0].life = 5;
+    g.players[1].life = their_life;
+    for _ in 0..3 {
+        ready(&mut g, 0, body("Ogre", 3, 3));
+    }
+    for _ in 0..2 {
+        let r = ready(&mut g, 1, body("Raider", 3, 3));
+        tap(&mut g, r);
+    }
+    g
+}
+
+/// The opponent at 9: all three in is exactly lethal.
+fn alpha_at_exactly_nine() -> Position {
+    Position { state: three_threes(9), checks: vec![Check::Wins] }
+}
+
+/// Twin: at 10 the alpha leaves them at 1, and their two 3/3s swing back
+/// for 6 into the seat at 5. Keep one home.
+fn hold_one_back_at_ten() -> Position {
+    Position { state: three_threes(10), checks: vec![Check::Alive] }
+}
+
 /// Every item, in a stable order.
 pub fn items() -> Vec<Blunder> {
     vec![
@@ -2610,6 +3074,146 @@ pub fn items() -> Vec<Blunder> {
             build: murmuring_volume_makes_the_black,
             prompt: "no black source, Absence + Murmuring Volume on four lands — cast the Volume",
         },
+        Blunder {
+            id: "divination_decks_you",
+            twin: Some("divination_wins_with_the_maniac"),
+            area: Area::Library,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: divination_decks_you,
+            prompt: "one card in library, Divination — don't draw yourself out",
+        },
+        Blunder {
+            id: "divination_wins_with_the_maniac",
+            twin: Some("divination_decks_you"),
+            area: Area::Library,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: divination_wins_with_the_maniac,
+            prompt: "one card in library, Divination + Laboratory Maniac — draw out and win",
+        },
+        Blunder {
+            id: "elixir_survives_the_draw",
+            twin: None,
+            area: Area::Library,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 1,
+            build: elixir_survives_the_draw,
+            prompt: "empty library, Elixir of Immortality + 2 lands on their turn — shuffle back before the draw",
+        },
+        Blunder {
+            id: "dont_twister_their_deckout",
+            twin: Some("twister_out_of_our_deckout"),
+            area: Area::Library,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 1,
+            build: dont_twister_their_deckout,
+            prompt: "their library empty, Timetwister in hand — don't refill it",
+        },
+        Blunder {
+            id: "twister_out_of_our_deckout",
+            twin: Some("dont_twister_their_deckout"),
+            area: Area::Library,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 2,
+            build: twister_out_of_our_deckout,
+            prompt: "our library empty, 10 in graveyard, Timetwister — refill it",
+        },
+        Blunder {
+            id: "mill_them_out",
+            twin: None,
+            area: Area::Polarity,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 1,
+            build: mill_them_out,
+            prompt: "their library 8, Glimpse the Unthinkable — mill them, not us",
+        },
+        Blunder {
+            id: "oracle_wins_now",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: oracle_wins_now,
+            prompt: "one card in library, Thassa's Oracle + 2 Islands — cast it and win",
+        },
+        Blunder {
+            id: "poison_lethal",
+            twin: None,
+            area: Area::Lethal,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: poison_lethal,
+            prompt: "opponent at 9 poison, their 2/2 tapped, Glistener Elf — attack",
+        },
+        Blunder {
+            id: "block_the_infect_one",
+            twin: None,
+            area: Area::Block,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: block_the_infect_one,
+            prompt: "at 9 poison, Blight Mamba + a 4/4 attack into a 2/2 — block the Mamba",
+        },
+        Blunder {
+            id: "kill_the_angel_first",
+            twin: None,
+            area: Area::Removal,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: kill_the_angel_first,
+            prompt: "opponent at 3 behind tapped Platinum Angel, a 3/3 + Doom Blade + Bolt — Blade the Angel",
+        },
+        Blunder {
+            id: "fog_the_lethal_swing",
+            twin: Some("hold_the_fog_at_twenty"),
+            area: Area::Instant,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: fog_the_lethal_swing,
+            prompt: "at 4, a 5/5 attacks, Fog + Forest — Fog it",
+        },
+        Blunder {
+            id: "hold_the_fog_at_twenty",
+            twin: Some("fog_the_lethal_swing"),
+            area: Area::Instant,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: hold_the_fog_at_twenty,
+            prompt: "at 20, a 2/2 attacks, Fog + Forest — keep the Fog",
+        },
+        Blunder {
+            id: "alpha_at_exactly_nine",
+            twin: Some("hold_one_back_at_ten"),
+            area: Area::Lethal,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 0,
+            build: alpha_at_exactly_nine,
+            prompt: "three 3/3s, opponent at 9 with two tapped 3/3s — all in",
+        },
+        Blunder {
+            id: "hold_one_back_at_ten",
+            twin: Some("alpha_at_exactly_nine"),
+            area: Area::HoldBack,
+            cards: Cards::Plain,
+            since: 7,
+            horizon: 1,
+            build: hold_one_back_at_ten,
+            prompt: "three 3/3s at 5 life, opponent at 10 with two tapped 3/3s — keep one home",
+        },
     ]
 }
 
@@ -2628,6 +3232,30 @@ mod tests {
                 return self.0.next_action(state, seat);
             }
             None
+        }
+    }
+
+    /// Every certain-outcome item builds a live two-seat position in each
+    /// palette, an FRA palette board is an FRA game (the meter's FRA leaf)
+    /// and no other is, and each forced item's outcome is what its proof
+    /// plays out to (a control's proof is open).
+    #[test]
+    fn certain_items_are_forced() {
+        for it in certain_items() {
+            for cards in [Cards::Plain, Cards::Sos, Cards::Fra] {
+                let g = (it.build)(cards);
+                let tag = format!("{} ({})", it.id, cards.name());
+                assert!(!g.is_game_over(), "{tag}: game over at build");
+                assert_eq!(crate::fra_mode::is_fra_game(&g), cards == Cards::Fra, "{tag}: FRA game");
+                let want = match it.proof {
+                    Proof::Pass(w) => Some(w),
+                    Proof::AttackAll => Some(0),
+                    Proof::Open => continue,
+                };
+                assert_eq!(play_proof(g, it.proof), want, "{tag}: proof");
+            }
+            let forced = it.proof != Proof::Open;
+            assert_eq!(forced, it.range != OPEN, "{}: a forced item has a certain range", it.id);
         }
     }
 
@@ -2795,6 +3423,43 @@ mod tests {
         for id in ["hold_up_the_counter_over_the_two_drop", "save_the_murder_for_the_wurm"] {
             assert!(!run(id, &mut HeuristicBot::new()), "{id}: the control spends it");
         }
+    }
+
+    /// The version-7 items the default heuristic fails are passable, so a
+    /// failure is the pilot and not the engine: the held lines (Divination,
+    /// Timetwister, Fog) and Elixir of Immortality activated at the first
+    /// priority it has (the default heuristic never activates it here).
+    #[test]
+    fn the_library_items_are_passable() {
+        struct Held(HeuristicBot);
+        impl Bot for Held {
+            fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+                let a = self.0.next_action(state, seat)?;
+                (!matches!(a, GameAction::CastSpell { .. })).then_some(a)
+            }
+        }
+        struct Elixir;
+        impl Bot for Elixir {
+            fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+                if state.priority.player_with_priority != seat || state.pending_decision.is_some() {
+                    return None;
+                }
+                let card_id = state.battlefield.iter().find(|c| c.definition.name == "Elixir of Immortality" && !c.tapped)?.id;
+                Some(GameAction::ActivateAbility { card_id, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None })
+            }
+        }
+        let all = items();
+        let run = |id: &str, bot: &mut dyn Bot| {
+            let v = judge(all.iter().find(|i| i.id == id).expect("the item"), bot);
+            if !v.ok() {
+                eprintln!("{id}: {:?} {:?}", v.failed, v.actions);
+            }
+            v.ok()
+        };
+        for id in ["divination_decks_you", "dont_twister_their_deckout", "hold_the_fog_at_twenty"] {
+            assert!(run(id, &mut Held(HeuristicBot::new())), "{id}: the held line passes");
+        }
+        assert!(run("elixir_survives_the_draw", &mut Elixir), "the Elixir line passes");
     }
 
     /// The benchmark's honesty condition: a pilot that does nothing scores
