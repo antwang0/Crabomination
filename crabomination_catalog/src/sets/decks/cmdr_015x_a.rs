@@ -1326,18 +1326,7 @@ pub fn lodestone_bauble() -> CardDefinition {
             sac_cost: true,
             mana_cost: cost(&[generic(1)]),
             effect: Effect::Seq(vec![
-                Effect::ApplyToTargets {
-                    max_targets: 4,
-                    min_targets: 0,
-                    filter: R::IsBasicLand.and(R::InGraveyard).and(R::SameGraveyardAsTargetSlot(0)),
-                    effect: Box::new(Effect::Move {
-                        what: Selector::Target(0),
-                        to: crate::effect::ZoneDest::Library {
-                            who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
-                            pos: crate::effect::LibraryPosition::Top,
-                        },
-                    }),
-                },
+                crate::effect::shortcut::graveyard_targets_to_top_any_order(4, R::IsBasicLand),
                 Effect::AsPlayer {
                     who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
                     body: Box::new(Effect::AtNextTurnsUpkeep {

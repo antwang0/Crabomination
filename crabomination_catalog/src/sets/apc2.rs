@@ -221,15 +221,21 @@ pub fn martyrs_tomb() -> CardDefinition {
     }
 }
 
-/// Tahngarth's Glare — {R}. Both players restack three; each rearrangement is
-/// made by that library's owner.
+/// Tahngarth's Glare — {R}. You restack the opponent's top three; that player
+/// restacks yours.
 pub fn tahngarths_glare() -> CardDefinition {
     sorcery(
         "Tahngarth's Glare",
         cost(&[r()]),
         crate::effect::shortcut::on_target_opponent(Effect::Seq(vec![
             Effect::RearrangeTop { who: PlayerRef::Target(0), amount: Value::Const(3) },
-            Effect::RearrangeTop { who: PlayerRef::You, amount: Value::Const(3) },
+            Effect::AsPlayer {
+                who: PlayerRef::Target(0),
+                body: Box::new(Effect::RearrangeTop {
+                    who: PlayerRef::ControllerOf(Box::new(Selector::This)),
+                    amount: Value::Const(3),
+                }),
+            },
         ])),
     )
 }
