@@ -4564,6 +4564,16 @@ pub enum SelectionRequirement {
 }
 
 impl SelectionRequirement {
+    /// The filter less a trailing cast-only leaf (`And(f, TappedAsCastTarget)`
+    /// → `f`): what the target must still satisfy at resolution (CR 601.2c,
+    /// 608.2b) and what "enchant ___" means (CR 303.4a).
+    pub fn without_cast_only(&self) -> &SelectionRequirement {
+        match self {
+            SelectionRequirement::And(f, cast) if matches!(**cast, SelectionRequirement::TappedAsCastTarget) => f,
+            f => f,
+        }
+    }
+
     /// `Any`, as a function so it can be a `#[serde(default)]` for filter
     /// fields added to existing effect variants.
     pub fn any() -> Self {
@@ -8840,12 +8850,9 @@ impl CardDefinition {
             use crate::effect::{Effect, Selector};
             match e {
                 // A cast-only restriction isn't part of "enchant ___" (CR 601.2c).
-                Effect::Attach { to: Selector::TargetFiltered { filter: SelectionRequirement::And(filter, cast), .. }, .. }
-                    if matches!(**cast, SelectionRequirement::TappedAsCastTarget) =>
-                {
-                    Some(filter)
+                Effect::Attach { to: Selector::TargetFiltered { filter, .. }, .. } => {
+                    Some(filter.without_cast_only())
                 }
-                Effect::Attach { to: Selector::TargetFiltered { filter, .. }, .. } => Some(filter),
                 Effect::Seq(inner) => inner.iter().find_map(from_effect),
                 _ => None,
             }

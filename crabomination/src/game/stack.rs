@@ -2774,6 +2774,8 @@ impl GameState {
                         .effect
                         .target_filter_for_slot_in_mode_kicked(0, mode, card.kicked)
                         .is_some_and(|f| {
+                            // CR 601.2c — "as you cast it" isn't re-checked here.
+                            let f = f.without_cast_only();
                             !self.evaluate_requirement_static(f, t, caster, Some(card.id))
                         });
                     let untargetable = self
