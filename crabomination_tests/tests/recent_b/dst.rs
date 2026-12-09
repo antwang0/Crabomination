@@ -941,7 +941,7 @@ fn savage_beating_only_casts_during_your_combat() {
     assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::DoubleStrike));
 }
 
-/// Scrounge steals an artifact out of an opponent's graveyard.
+/// Scrounge steals an artifact out of an opponent's graveyard (they pick; one here).
 #[test]
 fn scrounge_reanimates_an_opposing_artifact() {
     let mut g = main_phase();
@@ -950,7 +950,7 @@ fn scrounge_reanimates_an_opposing_artifact() {
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpell {
-        card_id: spell, target: Some(Target::Permanent(buried)), additional_targets: vec![],
+        card_id: spell, target: Some(Target::Player(1)), additional_targets: vec![],
         mode: None, x_value: None,
     })
     .expect("cast");
