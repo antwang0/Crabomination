@@ -385,6 +385,8 @@ pub fn mask_of_riddles() -> CardDefinition {
                 description: "Draw a card?".into(),
                 body: Box::new(draw_one()),
             })],
+            // "You may draw": the Equipment's controller (CR 603.3a).
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )

@@ -1560,10 +1560,13 @@ pub fn gravedig() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Entwine(cost(&[generic(2)]))],
         effect: Effect::ChooseMode(vec![
-            Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(zombie),
+            Effect::TargetPlayerThen {
+                filter: R::Player,
+                then: Box::new(Effect::CreateToken {
+                    who: PlayerRef::Target(0),
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(zombie),
+                }),
             },
             Effect::Move {
                 what: Selector::TargetFiltered {

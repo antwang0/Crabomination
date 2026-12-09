@@ -1297,16 +1297,23 @@ pub fn lions_eye_diamond() -> CardDefinition {
 pub fn ersatz_gnomes() -> CardDefinition {
     CardDefinition {
         card_types: vec![CardType::Artifact, CardType::Creature],
-        activated_abilities: vec![ActivatedAbility {
-            tap_cost: true,
-            effect: Effect::BecomeColor {
-                what: target_filtered(R::Permanent),
-                colors: vec![],
-                duration: Duration::EndOfTurn,
-                additive: false,
+        activated_abilities: vec![
+            ActivatedAbility {
+                tap_cost: true,
+                effect: Effect::SpellBecomesChosenColor { what: target_filtered(R::IsSpellOnStack), colorless: true },
+                ..Default::default()
             },
-            ..Default::default()
-        }],
+            ActivatedAbility {
+                tap_cost: true,
+                effect: Effect::BecomeColor {
+                    what: target_filtered(R::Permanent),
+                    colors: vec![],
+                    duration: Duration::EndOfTurn,
+                    additive: false,
+                },
+                ..Default::default()
+            },
+        ],
         ..creature("Ersatz Gnomes", cost(&[generic(3)]), vec![CreatureType::Gnome], 1, 1)
     }
 }

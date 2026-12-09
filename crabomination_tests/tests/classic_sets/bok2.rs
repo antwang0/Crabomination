@@ -173,6 +173,23 @@ fn flames_of_the_blood_hand_locks_out_life_gain() {
     assert_eq!(g.players[1].life, before - 4, "the lock held");
 }
 
+/// Flames of the Blood Hand can aim at a planeswalker: 4 damage to it, and
+/// "that planeswalker's controller" can't gain life this turn.
+#[test]
+fn flames_of_the_blood_hand_hits_a_planeswalker_and_locks_its_controller() {
+    let mut g = two_player_game();
+    let pw = g.add_card_to_battlefield(1, catalog::liliana_of_the_veil());
+    g.battlefield_find_mut(pw).unwrap().add_counters(CounterType::Loyalty, 10);
+    let loyalty = g.battlefield_find(pw).unwrap().counter_count(CounterType::Loyalty);
+    let flames = g.add_card_to_hand(0, catalog::flames_of_the_blood_hand());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 3);
+    let before = g.players[1].life;
+    cast(&mut g, flames, Some(Target::Permanent(pw)));
+    assert_eq!(g.battlefield_find(pw).unwrap().counter_count(CounterType::Loyalty), loyalty - 4);
+    assert_eq!(g.players[1].life, before);
+    assert!(g.players[1].cannot_gain_life_this_turn);
+}
+
 /// Chisei eats a counter off one of your permanents each upkeep.
 #[test]
 fn chisei_removes_a_counter_instead_of_dying() {

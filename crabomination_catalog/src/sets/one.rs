@@ -2987,12 +2987,13 @@ pub fn kemba_kha_enduring() -> CardDefinition {
                     what: Selector::TriggerSource,
                     filter: SelectionRequirement::HasCreatureType(CreatureType::Cat),
                 }),
-            effect: Effect::Attach {
-                what: target_filtered(
-                    SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment)
-                        .and(SelectionRequirement::ControlledByYou),
-                ),
-                to: Selector::TriggerSource,
+            // "Attach up to one target Equipment you control".
+            effect: Effect::ApplyToTargets {
+                max_targets: 1,
+                min_targets: 0,
+                filter: SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment)
+                    .and(SelectionRequirement::ControlledByYou),
+                effect: Box::new(Effect::Attach { what: Selector::Target(0), to: Selector::TriggerSource }),
             },
         }],
         static_abilities: vec![StaticAbility {
