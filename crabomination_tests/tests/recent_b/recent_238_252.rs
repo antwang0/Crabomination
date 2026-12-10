@@ -1066,7 +1066,8 @@ mod recent241 {
     use crabomination::decision::{DecisionAnswer, ScriptedDecider};
     use crabomination::game::effects::{EffectContext, EntityRef};
     use crabomination::game::types::{Target, TurnStep};
-    use crabomination::game::{drain_stack, two_player_game, GameEvent};
+    use crabomination::game::{drain_stack, two_player_game, GameAction, GameEvent};
+    use crabomination::mana::Color;
 
     fn clues(g: &crabomination::game::GameState, who: usize) -> usize {
         g.battlefield.iter().filter(|c| c.definition.name == "Clue" && c.controller == who).count()
@@ -1524,17 +1525,20 @@ mod recent241 {
         g.fire_self_etb_triggers(goat, 0);
         drain_stack(&mut g);
         assert!(g.battlefield_find(goat).unwrap().suspected, "ETB suspected it");
-        // Accept the choice and aim it at the creature that just entered.
-        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        // Accept the choice; "one of the other creatures" is one of those that
+        // entered, never a creature already on the battlefield.
+        let old = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+        g.players[0].mana_pool.add(Color::Green, 1);
+        g.players[0].mana_pool.add_colorless(1);
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
         g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
-        let effect = catalog::frantic_scapegoat().triggered_abilities[1].effect.clone();
-        let ctx = EffectContext {
-            targets: vec![Target::Permanent(bear)],
-            ..EffectContext::for_trigger(goat, 0, None, 0)
-        };
-        g.resolve_effect(&effect, &ctx).unwrap();
+        g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("cast the bear");
         drain_stack(&mut g);
         assert!(g.battlefield_find(bear).unwrap().suspected, "the new body takes it");
+        assert!(!g.battlefield_find(old).unwrap().suspected, "not a creature that was already there");
         assert!(!g.battlefield_find(goat).unwrap().suspected, "and the Goat sheds it");
     }
 

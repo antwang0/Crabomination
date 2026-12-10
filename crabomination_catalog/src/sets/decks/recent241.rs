@@ -874,27 +874,32 @@ pub fn frantic_scapegoat() -> CardDefinition {
                         filter: R::Creature.and(R::OtherThanSource),
                     })
                     .once_per_batch(),
-                effect: Effect::If {
-                    // CR 603.4 intervening 'if' — only while this one is
-                    // suspected is there anything to move.
-                    cond: Predicate::SelectorExists(Selector::EachPermanent(
-                        R::IsSource.and(R::IsSuspected),
-                    )),
-                    then: Box::new(Effect::MayDo {
-                        description: "Suspect another creature you control instead?".into(),
-                        body: Box::new(Effect::Seq(vec![
-                            Effect::Suspect {
-                                what: Selector::TargetFiltered {
-                                    slot: 0,
-                                    filter: R::Creature
-                                        .and(R::ControlledByYou)
-                                        .and(R::OtherThanSource),
+                // "Suspect one of the other creatures": one of the batch that
+                // entered, chosen (the binder is the effect's root).
+                effect: Effect::WithTriggerBatch {
+                    ids: vec![],
+                    body: Box::new(Effect::If {
+                        // CR 603.4 intervening 'if' — only while this one is
+                        // suspected is there anything to move.
+                        cond: Predicate::SelectorExists(Selector::EachPermanent(
+                            R::IsSource.and(R::IsSuspected),
+                        )),
+                        then: Box::new(Effect::MayDo {
+                            description: "Suspect one of the other creatures instead?".into(),
+                            body: Box::new(crate::effect::shortcut::choose_one_then(
+                                Selector::MatchingAmong {
+                                    inner: Box::new(Selector::BoundTriggerBatch),
+                                    filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
                                 },
-                            },
-                            Effect::ClearSuspected { what: Selector::This },
-                        ])),
+                                PlayerRef::You,
+                                Effect::Seq(vec![
+                                    Effect::Suspect { what: crate::effect::shortcut::chosen_one() },
+                                    Effect::ClearSuspected { what: Selector::This },
+                                ]),
+                            )),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     }),
-                    else_: Box::new(Effect::Noop),
                 },
             },
         ],
