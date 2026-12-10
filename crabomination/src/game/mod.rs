@@ -1724,6 +1724,11 @@ pub struct ColdState {
     /// that card enters, dropped at the next turn's start.
     #[serde(default)]
     pub(crate) pending_etb_keyword_grants: Vec<(CardId, crate::card::Keyword, crate::effect::Duration)>,
+    /// CR 400.7a — triggered abilities an effect granted a permanent spell on
+    /// the stack (Thief of Existence's cast trigger): baked onto the permanent
+    /// it becomes as it resolves, dropped at the next turn's start.
+    #[serde(default)]
+    pub(crate) pending_spell_trigger_grants: Vec<(CardId, crate::card::TriggeredAbility)>,
     /// `StaticEffect::AttachedIsCopyOfChosen`: each Aura's locked model —
     /// the chosen creature's copiable values as the copy first applied.
     /// Dropped as the Aura leaves (`revert_copy_on_leave`); a snapshot reloads

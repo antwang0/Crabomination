@@ -196,8 +196,12 @@ fn thief_of_existence_exiles_and_grants_ltb_draw() {
     g.perform_action(GameAction::CastSpell {
         card_id: thief, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast");
+    // It's a cast trigger: the exile resolves above the Thief spell, so a
+    // countered Thief still exiles (was an ETB). CR 400.7a carries the grant.
+    g.resolve_top_of_stack().expect("cast trigger");
+    assert!(g.exile.iter().any(|c| c.id == stone), "exiled while the Thief is a spell");
+    assert!(g.stack.iter().any(|si| matches!(si, StackItem::Spell { card, .. } if card.id == thief)));
     drain_stack(&mut g);
-    assert!(g.exile.iter().any(|c| c.id == stone), "opponent artifact exiled");
     let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
     // Kill the Thief (3/4) with lethal damage; its granted LTB trigger makes
     // "target opponent" draw (was the controller).

@@ -226,9 +226,10 @@ pub fn dog_umbra() -> CardDefinition {
     }
 }
 
-/// Thief of Existence — {1}{C}{G} 3/4 Devoid Eldrazi. ETB: exile up to one
-/// noncreature, nonland permanent an opponent controls with mana value 4 or
-/// less; if you do, it gains "When this leaves the battlefield, draw a card."
+/// Thief of Existence — {1}{C}{G} 3/4 Devoid Eldrazi. When you cast it, exile
+/// up to one noncreature, nonland permanent an opponent controls with mana
+/// value 4 or less; if you do, the spell gains "When this creature leaves the
+/// battlefield, target opponent draws a card" (CR 400.7a carries it over).
 pub fn thief_of_existence() -> CardDefinition {
     CardDefinition {
         name: "Thief of Existence",
@@ -241,7 +242,7 @@ pub fn thief_of_existence() -> CardDefinition {
         power: 3,
         toughness: 4,
         keywords: vec![Keyword::Devoid],
-        triggered_abilities: vec![etb(Effect::ApplyToTargets {
+        triggered_abilities: vec![on_cast(Effect::ApplyToTargets {
             max_targets: 1,
             min_targets: 0,
             filter: R::Permanent

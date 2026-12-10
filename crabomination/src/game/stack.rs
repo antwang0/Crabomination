@@ -1215,6 +1215,9 @@ impl GameState {
                 if !self.pending_etb_keyword_grants.is_empty() {
                     self.pending_etb_keyword_grants.clear();
                 }
+                if !self.pending_spell_trigger_grants.is_empty() {
+                    self.pending_spell_trigger_grants.clear();
+                }
                 for pl in &mut self.players {
                     // One `Player::deref_mut` for the run: `Player` is a CoW
                     // handle, so each write below was its own `Arc::make_mut`.
@@ -3110,6 +3113,16 @@ impl GameState {
                     {
                         for (kind, n) in std::mem::take(&mut c.pending_etb_counters) {
                             counter_specs.push((kind, crate::effect::Value::Const(n as i32)));
+                        }
+                    }
+                    // CR 400.7a — a grant to the spell applies to the permanent.
+                    if self.pending_spell_trigger_grants.iter().any(|(id, _)| *id == card_id) {
+                        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending_spell_trigger_grants)
+                            .into_iter()
+                            .partition(|(id, _)| *id == card_id);
+                        self.pending_spell_trigger_grants = rest;
+                        if let Some(c) = self.battlefield.find_by_id_mut(card_id) {
+                            c.bake_grant().triggered_abilities.extend(mine.into_iter().map(|(_, t)| t));
                         }
                     }
                     if self.pending_etb_keyword_grants.iter().any(|(id, ..)| *id == card_id) {

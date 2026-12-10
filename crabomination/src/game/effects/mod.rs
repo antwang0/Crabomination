@@ -19405,6 +19405,10 @@ impl GameState {
                         None => {
                             if let Some(c) = self.battlefield_find_mut(cid) {
                                 c.bake_grant().triggered_abilities.push((**trigger).clone());
+                            } else if self.stack_spell_caster(cid).is_some() {
+                                // CR 400.7a — granted to a permanent spell, it
+                                // applies to the permanent the spell becomes.
+                                self.pending_spell_trigger_grants.push((cid, (**trigger).clone()));
                             }
                         }
                     }
