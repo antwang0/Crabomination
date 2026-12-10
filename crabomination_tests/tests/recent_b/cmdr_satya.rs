@@ -119,6 +119,16 @@ fn satya_copies_and_charges_energy() {
     end_step(&mut g);
     assert_eq!(named(&g, 0, "Grizzly Bears").len(), 2, "paid {{E}}{{E}}");
     assert_eq!(g.players[0].energy, 0);
+    // CR 614.13 bug fix: under Doubling Season both copies carry the end-step
+    // rider — the twin the rider missed stayed forever.
+    let mut g = pod(2);
+    let s = g.add_card_to_battlefield(0, catalog::satya_aetherflux_genius());
+    let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
+    g.add_card_to_battlefield(0, catalog::doubling_season());
+    attack(&mut g, &[s]);
+    assert_eq!(named(&g, 0, "Hill Giant").into_iter().filter(|&id| id != giant).count(), 2, "twins");
+    end_step(&mut g);
+    assert_eq!(named(&g, 0, "Hill Giant"), vec![giant], "both twins exiled");
 }
 
 /// Aether Refinery — energy doubles; its tap makes an X/X for the {E} paid.
