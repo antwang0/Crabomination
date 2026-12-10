@@ -407,7 +407,9 @@ pub fn tracker() -> CardDefinition {
     }
 }
 
-/// Whippoorwill — marks a creature for a death nothing undoes.
+/// Whippoorwill — marks a creature for a death nothing undoes. "When the
+/// creature dies this turn, exile it" is a delayed trigger (it dies, then
+/// leaves the graveyard), not a replacement.
 pub fn whippoorwill() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -415,7 +417,11 @@ pub fn whippoorwill() -> CardDefinition {
             tap_cost: true,
             effect: Effect::Seq(vec![
                 Effect::CantBeRegeneratedThisTurn { what: target_filtered(R::Creature) },
-                Effect::ExileIfWouldDieThisTurn { what: Selector::Target(0) },
+                Effect::WhenTargetDiesThisTurn {
+                    body: Box::new(Effect::Exile { what: Selector::TriggerSource }),
+                    slot: 0,
+                    filter: None,
+                },
             ]),
             ..Default::default()
         }],

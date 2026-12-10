@@ -663,6 +663,9 @@ fn tracker_trades_damage_both_ways() {
     assert!(g.battlefield_find(tracker).is_none(), "the 4/5 swings back for lethal");
 }
 
+/// Whippoorwill: "when the creature dies this turn, exile the creature" is a
+/// delayed trigger. Bug fix: it was a replacement, so the creature never died
+/// (no "dies" triggers) and went straight to exile.
 #[test]
 fn whippoorwill_exiles_its_mark_instead_of_burying_it() {
     let mut g = main_phase();
@@ -670,9 +673,15 @@ fn whippoorwill_exiles_its_mark_instead_of_burying_it() {
     g.clear_sickness(bird);
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     activate(&mut g, 0, bird, Some(Target::Permanent(bear)));
-    g.destroy_permanent(bear, false, &mut vec![]);
+    let mut events = vec![];
+    g.destroy_permanent(bear, false, &mut events);
+    assert!(
+        events.iter().any(|e| matches!(e, GameEvent::CreatureDied { card_id } if *card_id == bear)),
+        "the creature dies"
+    );
+    g.dispatch_triggers_for_events(&events);
     drain_stack(&mut g);
-    assert!(g.exile.iter().any(|c| c.id == bear));
+    assert!(g.exile.iter().any(|c| c.id == bear), "then leaves the graveyard for exile");
 }
 
 #[test]
