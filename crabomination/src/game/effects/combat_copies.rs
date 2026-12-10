@@ -74,7 +74,9 @@ impl GameState {
             .or_else(|| self.default_hostile_opponent(me).map(AttackTarget::Player));
         let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
-        for token in self.mint_tokens_scaled(def, me, 1, true, events) {
+        let minted = self.mint_tokens_scaled(def, me, 1, true, events);
+        self.record_token_twins(&minted);
+        for token in minted {
             self.last_created_token = Some(token);
             if self.put_into_combat_attacking(token, target) {
                 let cleanup = if sacrifice {
@@ -89,7 +91,7 @@ impl GameState {
     }
 
     /// `Effect::TokenCopyTappedAttacking` — the token stays after combat and
-    /// is `last_created_token` for a chained rider (Satya).
+    /// is `last_created_token` (every doubler twin) for a chained rider (Satya).
     pub(super) fn token_copy_tapped_attacking(
         &mut self,
         source: &Selector,
@@ -116,7 +118,9 @@ impl GameState {
             .or_else(|| self.default_hostile_opponent(me).map(AttackTarget::Player));
         let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
-        for token in self.mint_tokens_scaled(def, me, 1, true, events) {
+        let minted = self.mint_tokens_scaled(def, me, 1, true, events);
+        self.record_token_twins(&minted);
+        for token in minted {
             self.put_into_combat_attacking(token, target);
             self.last_created_token = Some(token);
         }
