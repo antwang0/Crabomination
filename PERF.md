@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` sixty-eighth) — guardrail; the defending-player class, X-can't-be-0, still-resolves
+
+Engine: `PlayerRef::DefendingPlayer` reorders two `attack_for` reads (trigger subject first; no new work),
+`ControlledByTriggerSubjectsDefender` (one more requirement arm; stamped only when a filter names it),
+`Predicate::TriggerSourceCastWithManaSpent`, `CardDefinition::trigger_resolves_if_target_illegal` (one bool; the card
+lookup runs only on a trigger fizzle). `release-fast`, 4-core Xeon:
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical, 0 stalls, determinism ok (at 898b541d0); 190,441 dec/s
+                 (one run; this box read 115k-154k at the sixty-seventh — host noise, no A/B: no bench-path change)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,536 / 463,898 /
+                 1,066,484 — identical to the sixty-seventh
+pods             --pod-random x 2..8: 31161 x 2,000, 31162 x 1,000 CRAB_POD_CONCEDE=20 (binary 898b541d0) — 21,000
+                 games, 0 panics, 0 stalls; undecided 4 board caps (real exponentials: Troubling Tribbles under Mondrak,
+                 Koma under Doubling Season + ten Adrix, Darien + Anointed Procession, Academy Manufactor Food) + 5
+                 CR 104.4a draws. Turns/game 18.72 / 28.84 / 38.84 / 48.85 / 59.43 / 69.99 / 80.57 at 2..8 seats (31161).
+                 Debug-assertions every-deck sweep (overflow, pod_sweep.py 31163, 4 + 6 seats): 2,657 games, 0 panics,
+                 0 assertions, 1 board cap (The Ooze's Mutagens under Branching Evolution — real) + 2 draws
+golden traces    golden_trace (14 tests incl. seeded_commander_pods_match_their_digests): unchanged
 ### 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — guardrail; runaway-doubler picks, CR 400.7a, Equipment triggers
 
 Engine: `token_copy_is_runaway_doubler` in the token-copy target ranks (copy effects only) and the pod gate (pods
