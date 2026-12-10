@@ -1119,8 +1119,8 @@ Eight read-only agents, 800 cards (~1 real bug per 25), plus one class census. T
 | Cao Cao, Lord of Wei | not at beginning of combat | any time before attackers |
 
 OPEN (filed, not built): Nissa, Worldwaker −7 (search caps at 5 and animates every land you control — needs "any
-number" + `LastMoved`), Calix −3 (exile until a *target* enchantment leaves — no primitive), Jump Scare (Horror
-enchantment until end of turn — no end-of-turn card-type add). Cube-frozen exact fixes: Damping Sphere (scale per
+number" + `LastMoved`), Calix −3 (exile until a *target* enchantment leaves — no primitive), ~~Jump Scare (Horror
+enchantment until end of turn — no end-of-turn card-type add)~~ (fixed sixty-fourth: `AddCardTypeIndefinitely { until_eot }` + `AddCreatureTypes`). Cube-frozen exact fixes: Damping Sphere (scale per
 spell), Part the Waterveil (awaken {6}{U}{U}{U}), Nervous Gardener (basic land *type*), Corrupt (life = damage dealt).
 ⚠ Karai's "sneak marks_kicked" report was wrong: `cmdr_01dj_b.rs` has its own `sneak()` that sets it.
 
