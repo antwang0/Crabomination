@@ -1283,10 +1283,17 @@ pub fn vislor_turlough() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::MayDo {
                 description: "Have an opponent gain control of Vislor Turlough?".into(),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::GainControl { what: Selector::This, to: Some(PlayerRef::HostileOpponent), duration: Duration::Permanent },
-                    Effect::GoadWhile { what: Selector::This, hold: crate::effect::GoadLasts::WhileControllerKeepsIt },
-                ])),
+                // "An opponent" is the controller's pick (`ChooseOpponentThen`).
+                body: Box::new(Effect::ChooseOpponentThen {
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::GainControl {
+                            what: Selector::This,
+                            to: Some(PlayerRef::ChosenPlayerOfSource),
+                            duration: Duration::Permanent,
+                        },
+                        Effect::GoadWhile { what: Selector::This, hold: crate::effect::GoadLasts::WhileControllerKeepsIt },
+                    ])),
+                }),
             }),
             step(
                 TurnStep::End,
