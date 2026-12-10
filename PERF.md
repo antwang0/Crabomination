@@ -3209,9 +3209,10 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8: 31133 x 500 (3,500, 1 draw); 31134 x 1,000 CRAB_POD_CONCEDE=20 (7,000, 1 real board
                  cap: Doubling Season + Academy Manufactor + Peregrin Took); 31136 x 1,000 (7,000 at the final tip, 3
                  all-lose draws; its first run found the twin-span panic, fixed); 31137 x 1,000 CONCEDE (7,000, 1 draw).
-                 Audit sweep 31135 (2,657, strict): 1 invariant (Ghastly Mimicry transformed in exile, fixed). Next seed
-                 31143 (31138-31142 claimed concurrently)
-suite            full workspace (strict, less the precon pod sample) at the tip: 30,509 / 0 / 15 (432 s run)
+                 Audit sweep 31135 (2,657, strict): 1 invariant (Ghastly Mimicry transformed in exile, fixed). 31143 x 500
+                 after the Satya twin fix (3,500, all decided). Next seed 31144 (31138-31142 claimed concurrently)
+clippy           workspace --all-targets (client excluded): 0 (80 min, -j 3)
+suite            full workspace (strict, less the precon pod sample): 30,509 / 0 / 15, then 30,510 / 0 / 15 at the final tip
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-second) — guardrail; a bot damage-trigger trim, a CR 118.12a card class
