@@ -1340,15 +1340,25 @@ pub fn reapers_talisman() -> CardDefinition {
         cost(&[generic(2)]),
         EquipBonus {
             triggered_abilities: vec![
-                on_attack(Effect::GrantKeyword { what: Selector::This, keyword: Keyword::Deathtouch, duration: Duration::EndOfTurn }),
+                on_attack(Effect::GrantKeyword {
+                    what: Selector::AttachedTo(Box::new(Selector::This)),
+                    keyword: Keyword::Deathtouch,
+                    duration: Duration::EndOfTurn,
+                }),
                 TriggeredAbility {
                     event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::AttackingAlone),
                     effect: Effect::Seq(vec![
-                        Effect::LoseLife { who: Selector::Player(PlayerRef::DefendingPlayer), amount: Value::Const(2) },
+                        Effect::LoseLife {
+                            who: Selector::Player(PlayerRef::DefendingPlayerOf(Box::new(Selector::AttachedTo(Box::new(Selector::This))))),
+                            amount: Value::Const(2),
+                        },
                         Effect::GainLife { who: Selector::You, amount: Value::Const(2) },
                     ]),
                 },
             ],
+            // The Equipment's own triggers (CR 603.3a): "you" is its controller,
+            // and the equipped creature is `AttachedTo(This)`.
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )

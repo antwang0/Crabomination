@@ -329,8 +329,11 @@ pub fn holy_avenger() -> CardDefinition {
             keywords: vec![Keyword::DoubleStrike],
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
-                effect: Effect::PutAuraFromHandAttachedTo { host: Selector::This },
+                effect: Effect::PutAuraFromHandAttachedTo { host: Selector::AttachedTo(Box::new(Selector::This)) },
             }],
+            // The Equipment's own triggers (CR 603.3a): "you" is its controller,
+            // and the equipped creature is `AttachedTo(This)`.
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )

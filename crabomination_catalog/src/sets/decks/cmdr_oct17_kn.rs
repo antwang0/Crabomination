@@ -219,10 +219,13 @@ pub fn shield_spy_kit() -> CardDefinition {
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource).with_filter(Predicate::AttackingAlone),
                 effect: Effect::Seq(vec![
-                    Effect::Untap { what: Selector::This, up_to: None },
+                    Effect::Untap { what: Selector::AttachedTo(Box::new(Selector::This)), up_to: None },
                     Effect::Scry { who: PlayerRef::You, amount: Value::ONE },
                 ]),
             }],
+            // The Equipment's own triggers (CR 603.3a): "you" is its controller,
+            // and the equipped creature is `AttachedTo(This)`.
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )
