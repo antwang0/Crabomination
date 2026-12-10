@@ -37305,6 +37305,7 @@ fn blocker_matches_block_filter(
         R::HasProtection => computed.keywords().iter().any(Keyword::is_protection),
         R::HasPartner => computed.keywords().iter().any(Keyword::is_partner),
         R::HasMutate => blocker.definition.mutate.is_some(),
+        R::AuraWithEnchantCreature => blocker.definition.is_aura_with_enchant_creature(),
         // Jasmine Boreal of the Seven's "creatures with abilities": a granted
         // keyword counts, and so does losing them all.
         R::HasNoAbilities => {
