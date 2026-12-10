@@ -343,10 +343,9 @@ pub fn lost_jitte() -> CardDefinition {
             cost(&[generic(1)]),
             EquipBonus {
                 triggers_on_equipment: true,
-                triggered_abilities: vec![
-                    charge(EventKind::DealsCombatDamageToPlayer),
-                    charge(EventKind::DealsCombatDamageToCreature),
-                ],
+                // CR 510.2 — "deals combat damage" names no recipient: one
+                // charge per damage step, planeswalkers included.
+                triggered_abilities: vec![charge(EventKind::DealsCombatDamage)],
                 ..Default::default()
             },
         )

@@ -184,6 +184,34 @@ fn briarbridge_patrol_investigates_once_for_two_blockers() {
     assert_eq!(tokens_named(&g, "Clue"), 1);
 }
 
+/// CR 510.2 — Lost Jitte: "deals combat damage" names no recipient, so a
+/// trampler hitting a blocker and the player charges it once, not twice.
+#[test]
+fn lost_jitte_charges_once_per_damage_step() {
+    let mut g = pod(2);
+    let maw = ready(&mut g, 0, catalog::colossal_dreadmaw());
+    let jitte = ready(&mut g, 0, catalog::lost_jitte());
+    g.battlefield_find_mut(jitte).unwrap().attached_to = Some(maw);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![crabomination::game::types::Attack {
+        attacker: maw,
+        target: crabomination::game::types::AttackTarget::Player(1),
+    }]))
+    .expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(bear, maw)])).expect("block");
+    drain_stack(&mut g);
+    g.step = TurnStep::CombatDamage;
+    let ev = g.resolve_combat().expect("damage");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert!(g.players[1].life < g.players[1].starting_life, "trample reached the player");
+    assert_eq!(g.battlefield_find(jitte).unwrap().counter_count(CounterType::Charge), 1);
+}
+
 /// Haze Frog: other creatures' combat damage is prevented; its own isn't
 /// touched by the filter.
 #[test]
