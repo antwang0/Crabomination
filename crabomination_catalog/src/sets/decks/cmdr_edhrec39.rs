@@ -9,7 +9,7 @@ use crate::card::{
     SelectionRequirement as R, Selector, StaticAbility, StaticEffect, Subtypes, Supertype, TokenDefinition,
     TriggeredAbility, Value, Zone,
 };
-use crate::effect::shortcut::{etb, on_attack, target_filtered};
+use crate::effect::shortcut::{choose_some_then, chosen_one, etb, on_attack, target_filtered};
 use crate::effect::{ActivatedAbility, Duration, Effect, LoyaltyAbility, ManaPayload, PlayerRef, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{b, cost, g, generic, hybrid, r, u, w, Color, ManaCost};
@@ -147,23 +147,28 @@ pub fn myojin_of_blooming_dawn() -> CardDefinition {
 /// trample, haste. Combat damage to a player: mill that many; you may put a
 /// Saga card and/or a land card from among them onto the battlefield.
 pub fn eivor_wolf_kissed() -> CardDefinition {
-    let among = |filter: R| Selector::one_of(Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter });
+    let among = |filter: R| {
+        choose_some_then(
+            Selector::MatchingAmong { inner: Box::new(Selector::LastMoved), filter: filter.and(R::InGraveyard) },
+            PlayerRef::You,
+            Value::ONE,
+            true,
+            Effect::Move {
+                what: chosen_one(),
+                to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            },
+        )
+    };
     CardDefinition {
         keywords: vec![Keyword::Trample, Keyword::Haste],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
             effect: Effect::Seq(vec![
                 Effect::Mill { who: Selector::You, amount: Value::TriggerEventAmount },
-                may(
-                    "Put a Saga card and/or a land card from among them onto the battlefield?",
-                    Effect::Move {
-                        what: Selector::Both(
-                            Box::new(among(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga))),
-                            Box::new(among(R::Land)),
-                        ),
-                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
-                    },
-                ),
+                // Two independent "up to one" picks; `Move` appends to
+                // `LastMoved`, so the second still sees the milled cards.
+                among(R::HasEnchantmentSubtype(EnchantmentSubtype::Saga)),
+                among(R::Land),
             ]),
         }],
         ..legend(
