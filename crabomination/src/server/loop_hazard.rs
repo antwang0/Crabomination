@@ -159,6 +159,13 @@ const PROBE_GROWTH: usize = 24;
 /// may spend held one pod decision past 30 minutes (sweep seed 29741 game 52).
 const PROBE_STACK_MAX: usize = 128;
 
+/// A stack already this deep before the action is a running chain: probing
+/// each candidate re-resolves the chain, and its verdict is the chain's, not
+/// the action's. Displacer Kitten blinking Etali per free cast stood at
+/// 115-206 items; each pass of the deciding seat probed it at ~1 s and the
+/// game took 1,388 s (pod 31133 / 6 / 572).
+const PRE_STACK_MAX: usize = PROBE_STACK_MAX / 4;
+
 /// What resolving a stack to empty showed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Probe {
@@ -321,6 +328,9 @@ fn primed(g: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
 /// The action that settled `pre` into `post` leaves a loop running or primed
 /// that `pre` didn't have.
 pub(super) fn sets_up_loop(pre: &GameState, post: &GameState, seat: usize, w: &super::bot::EvalWeights) -> bool {
+    if pre.stack.len() >= PRE_STACK_MAX {
+        return false;
+    }
     let mut g = post.clone();
     match resolve_probe(&mut g, w) {
         Probe::Loop => true,
@@ -522,6 +532,26 @@ mod tests {
         assert!(sets_up_loop(&g, &post, 0, &w));
         let post = GameState::accept_on(&g, cast(bear)).expect("castable");
         assert!(!sets_up_loop(&g, &post, 0, &w));
+    }
+
+    /// PERF guard — a chain already `PRE_STACK_MAX` deep is not re-probed per
+    /// candidate (pod 31133 / 6 / 572: 1,388 s → 17 s, the game unchanged).
+    #[test]
+    fn a_deep_running_chain_is_not_re_probed() {
+        let (mut g, _) = arcade_game();
+        let poly = g.add_card_to_battlefield(0, crate::catalog::polyraptor());
+        let raptor = g.add_card_to_hand(0, crate::catalog::marauding_raptor());
+        g.players[0].mana_pool.add(Color::Red, 2);
+        g.players[0].mana_pool.add(Color::Green, 2);
+        let w = crate::server::bot::EvalWeights::default();
+        let cast = GameAction::CastSpell { card_id: raptor, target: None, additional_targets: Vec::new(), mode: None, x_value: None };
+        let post = GameState::accept_on(&g, cast).expect("castable");
+        let mut deep = g.clone();
+        for _ in 0..PRE_STACK_MAX {
+            deep.push_stack(crate::game::types::TriggerPush::new(poly, 0, Effect::Noop).build());
+        }
+        assert!(sets_up_loop(&g, &post, 0, &w), "probed from a quiet stack");
+        assert!(!sets_up_loop(&deep, &post, 0, &w), "not from a deep one");
     }
 
     /// CR 104.4b — turning a manifested Ghostly Dancers face up under an

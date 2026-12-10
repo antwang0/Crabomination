@@ -438,9 +438,10 @@ pub(crate) fn settle_declaration(state: &GameState, seat: usize, mut attacks: Ve
 }
 
 /// CR 704.5b / 121.4 — an attacker whose own "whenever this attacks" trigger
-/// would draw `seat` past its library stays home (a stolen Grizzlegom drew one
-/// per Island, ~35, and decked its new controller: 6-seat pod, seed 31128 game
-/// 848). The count is read now, per extra fire; a Laboratory Maniac keeps it.
+/// would empty `seat`'s library stays home (a stolen Grizzlegom read 33 Islands
+/// over 33 cards, two Overlord attack triggers added Everywhere lands first,
+/// and it decked its new controller: 6-seat pod, seed 31128 game 848). The
+/// count is read now, per extra fire; a Laboratory Maniac keeps it.
 /// Kept whole if the engine refuses the trimmed set (a forced attacker).
 pub(crate) fn drop_decking_attacks(state: &GameState, seat: usize, attacks: Vec<Attack>) -> Vec<Attack> {
     use crate::card::{EventKind, EventScope};
@@ -474,7 +475,7 @@ pub(crate) fn drop_decking_attacks(state: &GameState, seat: usize, attacks: Vec<
         .copied()
         .filter(|a| {
             let n = draws_of(a.attacker);
-            (n == 0 || drawn + n <= lib) && {
+            (n == 0 || drawn + n < lib) && {
                 drawn += n;
                 true
             }
@@ -514,9 +515,10 @@ mod tests {
     }
 
     /// CR 704.5b / 121.4 — bug fix (6-seat pod, seed 31128 game 848): a
-    /// Grizzlegom over five Islands draws five on attack, so with four cards
-    /// in library it stays home; with five it attacks. Its draw is a `Value`
-    /// the cast-time decking guard never read.
+    /// Grizzlegom over five Islands draws five on attack, so with five cards
+    /// in library it stays home (other attack triggers can add Islands first —
+    /// 848's did); with six it attacks. Its draw is a `Value` the cast-time
+    /// decking guard never read.
     #[test]
     fn cr_704_5b_an_attack_trigger_that_decks_us_stays_home() {
         let mut g = multi_player_game(3);
@@ -529,13 +531,13 @@ mod tests {
             g.add_card_to_battlefield(0, crate::catalog::island());
         }
         g.players[0].library.clear();
-        for _ in 0..4 {
+        for _ in 0..5 {
             g.add_card_to_library(0, crate::catalog::island());
         }
         let attack = vec![Attack { attacker: griz, target: AttackTarget::Player(1) }];
-        assert!(drop_decking_attacks(&g, 0, attack.clone()).is_empty(), "five draws from four cards loses");
+        assert!(drop_decking_attacks(&g, 0, attack.clone()).is_empty(), "five draws empty five cards");
         g.add_card_to_library(0, crate::catalog::island());
-        assert_eq!(drop_decking_attacks(&g, 0, attack.clone()), attack, "five from five survives");
+        assert_eq!(drop_decking_attacks(&g, 0, attack.clone()), attack, "a card to spare");
     }
 
     /// CR 615.1 — bug fix (6-seat pod, seed 31095 game 222): a seat behind
