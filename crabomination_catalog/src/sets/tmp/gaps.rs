@@ -418,15 +418,16 @@ pub fn interdict() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
-            // Source-addressed so the lock below can read "that permanent";
-            // the activated-only restriction needs an ability-to-source
-            // selector (INCOMPLETE_CARDS, forty-fourth).
-            Effect::CounterAbility {
+            // "Target activated ability" — Squelch's source-addressed shape
+            // (a source with a trigger on the stack too is passed over), and
+            // Trickbind's counter-and-lock (CR 602.5 — "can't be activated").
+            Effect::CounterAbilityAndLockSource {
                 what: target_filtered(
-                    R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
+                    R::HasAbilityOnStack
+                        .and(R::HasTriggeredAbilityOnStack.negate())
+                        .and(R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land)),
                 ),
             },
-            Effect::LockActivatedAbilitiesThisTurn { what: Selector::Target(0) },
             draw(1),
         ]),
         ..Default::default()

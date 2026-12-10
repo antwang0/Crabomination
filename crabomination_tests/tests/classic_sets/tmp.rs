@@ -909,6 +909,26 @@ fn abandon_hope_trades_x_for_x() {
     assert_eq!(g.players[1].hand.len(), 1, "two of the three are gone");
 }
 
+/// Interdict targets an activated ability: a permanent with none on the stack
+/// isn't a legal target (it was — the lock alone could be bought for {1}{U}).
+#[test]
+fn interdict_needs_an_activated_ability_on_the_stack() {
+    let mut g = two_player_game();
+    let scroll = ready(&mut g, 1, catalog::cursed_scroll());
+    let interdict = g.add_card_to_hand(0, catalog::interdict());
+    g.step = TurnStep::PreCombatMain;
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    let cast = g.perform_action(GameAction::CastSpell {
+        card_id: interdict,
+        target: Some(Target::Permanent(scroll)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    });
+    assert!(cast.is_err(), "no ability of the Scroll's is on the stack");
+}
+
 /// Interdict counters an activated ability and locks the source for the turn.
 #[test]
 fn interdict_locks_the_permanent_it_answers() {
@@ -934,7 +954,7 @@ fn interdict_locks_the_permanent_it_answers() {
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::CastSpell {
         card_id: interdict,
-        target: Some(Target::Permanent(scroll)),
+        target: Some(Target::Permanent(g.top_ability_of(scroll).expect("the Scroll's ability"))),
         additional_targets: vec![],
         mode: None,
         x_value: None,
