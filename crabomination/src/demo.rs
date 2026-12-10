@@ -4,7 +4,6 @@
 //! P0 plays **BRG combo** (Cosmogoyf + Thud), P1 **Goryo's Vengeance**
 //! reanimator. Many cards are stubs — see `DECK_FEATURES.md`.
 
-use rand::seq::SliceRandom;
 
 use crate::card::CardDefinition;
 use crate::catalog::*;
