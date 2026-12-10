@@ -650,8 +650,8 @@ Dreamweaver ("started the turn untapped")~~ (fixed, fifty-first: `R::StartedTurn
 artifact's controller, not "as long as you control this creature"); Pulsemage/Forcemage/Nullmage Advocate (three
 targets from one opponent's graveyard); Phyrexian Purge (3 life per target is a cast-time cost); Pattern Matcher
 (`SameNameAsACreatureYouControl` doesn't exclude the source); Rebound (player-only redirect); Old-Growth Troll (auto
-Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); Provoke the Trolls (+5/+0
-even when the damage is prevented); Rohirrim Chargers (attaches to any host, no-host to hand); Rites of Initiation
+Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); ~~Provoke the Trolls (+5/+0
+even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); Rohirrim Chargers (attaches to any host, no-host to hand); Rites of Initiation
 (discard at random). Frozen: Parallax Tide (returns tapped; oracle says untapped).
 ## Rulings pass over pod seat ranks 20251-21050 (2026-12-08, `modern_decks` forty-eighth)
 
@@ -813,7 +813,7 @@ player's untap step read off the Aura's controller), ~~Usher of the Fallen~~ (fi
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
 not optional), Avacyn's Collar (trigger on the host), ~~Asmira~~ (fixed sixtieth: `CreatureDeathsThisTurnMatching { OwnedByYou }`), ~~Ardent Soldier / the
 Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), Agency Coroner (suspected clause),
-Aegis Sculptor (`Take` pick), Abomination (one remembered blocker), Afflicted Deserter (owner, not controller),
+Aegis Sculptor (`Take` pick), Abomination (one remembered blocker), ~~Afflicted Deserter (owner, not controller)~~ (fixed sixty-fifth: `ControllerOf`, LKI),
 Suq'Ata Firewalker (hexproof-from vs "can't be the target"), target caps (Touch of Darkness cycle 3, Waxmane Baku 6,
 Yannik 5). Cube-frozen: Vengevine (≥ 2, not exactly the second creature spell).
 
@@ -1038,12 +1038,11 @@ census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13
 
 Clarion Conqueror now also locks loyalty abilities (`NoLoyaltyAbilities`); OPEN: its printed lock has no
 mana-ability exception, the shared artifact/creature locks do. OPEN (filed, not built): Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
-caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked and may take the equip target), Deadly Cover-Up
-(no draw per hand card exiled), Depose // Deploy (RNA `token()` Thopters lack the artifact type), Djinn of Wishes
+caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked and may take the equip target), ~~Deadly Cover-Up (no draw per hand card exiled)~~ (fixed sixty-fifth: `ExileSameNameAsTarget.draw_for_hand_exiles`), ~~Depose // Deploy (RNA `token()` Thopters lack the artifact type)~~ (fixed sixty-fifth), Djinn of Wishes
 (a revealed land is played without asking), Kaya Spirits' Justice (owner vs controller, no batch, no may), Huatli
 Warrior Poet (divided damage capped at 5 targets), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
 the first face-down creature, not the new manifest), Chisei (counter-removal auto-pick, no loyalty), Cryoshatter (the
-Aura's triggers ride the host), Galvanic Relay (no "during your next turn only" duration), ~~Fresh Meat~~ (fixed sixtieth: owner-keyed, + Urborg Justice), ~~Fertile Thicket~~ (fixed sixtieth: a may look; the land pick is still auto). Cube-frozen exact fixes: Consign to Memory
+Aura's triggers ride the host), ~~Galvanic Relay (no "during your next turn only" duration)~~ (fixed sixty-fifth: `MayPlayDuration::DuringHoldersNextTurn`), ~~Fresh Meat~~ (fixed sixtieth: owner-keyed, + Urborg Justice), ~~Fertile Thicket~~ (fixed sixtieth: a may look; the land pick is still auto). Cube-frozen exact fixes: Consign to Memory
 (colorless spell, triggered ability), Enlisted Wurm (`cascade(6)`), Urza Chief Artificer / Broodstar / Sojourner's
 Companion / Qumulox / Thought Monitor / Frogmite / Myr Enforcer (affinity `ControlledByYou`; allowlisted in `structural_audit::cr_702_41a_affinity_filters_name_a_controller`).
 
