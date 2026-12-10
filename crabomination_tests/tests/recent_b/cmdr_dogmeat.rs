@@ -132,6 +132,22 @@ fn cr_603_10a_cass_moves_the_fallen_creatures_gear() {
     assert_eq!(pt(&g, cass), (6, 5), "Acquired Mutation on Cass");
 }
 
+/// CR 303.4g — Animate Dead ("enchant creature card in a graveyard") can't be
+/// put onto the battlefield attached to a creature, so Cass leaves it in the
+/// graveyard. It came back onto Cass and looped (pod 31148 / 7 seats / 183:
+/// 505 Foods, action cap).
+#[test]
+fn cr_303_4g_cass_leaves_animate_dead_in_the_graveyard() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::cass_hand_of_vengeance());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::animate_dead());
+    attach(&mut g, aura, bear);
+    kill(&mut g, bear);
+    assert!(g.battlefield_find(aura).is_none(), "no legal host on the battlefield");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == aura), "it stays in the graveyard");
+}
+
 /// Strong Back — equipping the enchanted creature is {3} cheaper, and an
 /// Aura spell targeting it too; another creature pays full price.
 #[test]

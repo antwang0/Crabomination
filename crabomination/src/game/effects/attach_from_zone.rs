@@ -47,7 +47,7 @@ impl GameState {
         let fits = |id: CardId| -> bool {
             let Some(h) = self.battlefield_find(id) else { return false };
             if def.is_aura() {
-                if creatures_only && !self.computed_is_creature(h) {
+                if def.enchants_a_graveyard_card() || (creatures_only && !self.computed_is_creature(h)) {
                     return false;
                 }
                 match def.aura_enchant_filter() {
