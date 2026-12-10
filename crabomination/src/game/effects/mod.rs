@@ -24363,8 +24363,8 @@ impl GameState {
                 if cursor > 0 {
                     self.clear_answer_log();
                 }
-                let mark = self.scratch.last_created_tokens.len();
                 let one_seat = players.len() == 1;
+                let mut twins: Vec<CardId> = Vec::new();
                 for p in players {
                     // CR 614.13 token-doubling replacement: each
                     // `StaticEffect::DoubleTokens` permanent that player has on
@@ -24421,22 +24421,24 @@ impl GameState {
                     // `Into<Arc<_>>`, so the loop hands out refcount bumps.
                     let def = token_arc_with_pt(definition, dyn_pt);
                     for _ in 0..n {
-                        self.mint_token_with_counters(
+                        let id = self.mint_token_with_counters(
                             def.clone(),
                             p,
                             definition.tapped,
                             counters,
                             events,
                         );
+                        if base == 1 && one_seat && n > 1 {
+                            twins.push(id);
+                        }
                     }
                 }
                 // CR 614.13 — "create a token … it gains haste": a doubled
                 // single token is every twin. Written only when it happened.
-                // `get`: a resumed resolution can leave the list shorter than
-                // the mark (pod 31138 / 6 / 886 — a slice panic).
-                let made = self.scratch.last_created_tokens.get(mark..).map_or(0, <[_]>::len);
-                if base == 1 && one_seat && made > 1 {
-                    let twins = self.scratch.last_created_tokens[mark..].to_vec();
+                // The ids themselves, not a span of `last_created_tokens`: a
+                // mint's nested resolution root can clear that list (4-seat
+                // pod 31136 game 338 sliced past its end).
+                if !twins.is_empty() {
                     self.scratch.last_token_twins = twins;
                 } else {
                     clear_scratch!(self.last_token_twins);
@@ -25035,20 +25037,20 @@ impl GameState {
                 let def: std::sync::Arc<crate::card::CardDefinition> = std::sync::Arc::from(def);
                 let n = self.scaled_token_count(p, base, def.is_creature());
                 let aura = def.is_aura();
-                let mark = self.scratch.last_created_tokens.len();
+                let mut twins: Vec<CardId> = Vec::new();
                 for _ in 0..n {
                     let counters = enters_with_counters.as_ref().map(|(kind, v)| (*kind, v, ctx));
                     let id = self.mint_token_with_counters(def.clone(), p, *enters_tapped, counters, events);
+                    if base == 1 && n > 1 {
+                        twins.push(id);
+                    }
                     // CR 303.4f — a copied Aura enters attached.
                     if aura {
                         self.attach_entering_aura_token(id, p, events);
                     }
                 }
                 // CR 614.13 — a doubled Kiki-Jiki copy: "it" is both twins.
-                // `get`, as above: the mark can outrun a resumed list.
-                let made = self.scratch.last_created_tokens.get(mark..).map_or(0, <[_]>::len);
-                if base == 1 && made > 1 {
-                    let twins = self.scratch.last_created_tokens[mark..].to_vec();
+                if !twins.is_empty() {
                     self.scratch.last_token_twins = twins;
                 } else {
                     clear_scratch!(self.last_token_twins);

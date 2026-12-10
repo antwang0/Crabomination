@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` sixty-third) — guardrail; doubler twins, CR 712.6a stack exile, X/X mints
+
+Engine: `scratch.last_token_twins` (one `Vec` push only when a doubler multiplies a one-token mint), `exile_off_stack`,
+`R::AuraWithEnchantCreature`, `GrantChosenTypeLandwalk { duration }`. Bot: `pod_attack::drop_decking_attacks`
+(Commander seats only). `release`, 4-core Xeon, at the tip (base = the sixty-second row):
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical, 0 stalls, determinism ok; 209,219 / 216,282 dec/s (single
+                 runs, two builds — noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,536 / 463,898 /
+                 1,066,484 — identical to the sixty-second
+pods             --pod-random x 2..8: 31133 x 500 (3,500, 1 draw); 31134 x 1,000 CRAB_POD_CONCEDE=20 (7,000, 1 real board
+                 cap: Doubling Season + Academy Manufactor + Peregrin Took); 31136 x 1,000 (7,000 at the final tip, 3
+                 all-lose draws; its first run found the twin-span panic, fixed); 31137 x 1,000 CONCEDE (7,000, 1 draw).
+                 Audit sweep 31135 (2,657, strict): 1 invariant (Ghastly Mimicry transformed in exile, fixed). Next seed
+                 31143 (31138-31142 claimed concurrently)
+suite            full workspace (strict, less the precon pod sample) at the tip: 30,509 / 0 / 15 (432 s run)
+```
+
 ### 2026-12-10 (Commander run, `modern_decks` sixty-second) — guardrail; a bot damage-trigger trim, a CR 118.12a card class
 
 Bot: `damage_pick::trim_self_feed` (one `ChooseTarget` arm). Catalog: 4 cards onto `shortcut::sacrifice_unless_return`.
