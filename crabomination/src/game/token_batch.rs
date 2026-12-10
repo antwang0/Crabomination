@@ -26,4 +26,15 @@ impl GameState {
             .map(|_| self.mint_token_onto_battlefield(def.clone(), controller, tapped, events))
             .collect()
     }
+
+    /// CR 614.13 — a printed one-token mint a doubler made several of: record
+    /// the twins so `Selector::LastCreatedToken` names each (else clear them).
+    pub(crate) fn record_token_twins(&mut self, minted: &[CardId]) {
+        if minted.len() > 1 {
+            self.scratch.last_token_twins.clear();
+            self.scratch.last_token_twins.extend_from_slice(minted);
+        } else if !self.scratch.last_token_twins.is_empty() {
+            self.scratch.last_token_twins.clear();
+        }
+    }
 }

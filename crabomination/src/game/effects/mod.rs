@@ -24686,11 +24686,13 @@ impl GameState {
                 };
                 let Some(target) = target else { return Ok(()); };
                 // CR 614.13 — doublers apply to tokens created attacking too.
+                let base = self.evaluate_value(count, ctx).max(0) as u32;
                 let n = self.scaled_token_count(
                     p,
-                    self.evaluate_value(count, ctx).max(0) as u32,
+                    base,
                     definition.card_types.contains(&crate::card::CardType::Creature),
                 );
+                let mut twins: Vec<CardId> = Vec::new();
                 // Mint-time dynamic P/T, resolved in the minting effect's
                 // context (Gemini Engine's Twin copies the Engine's P/T).
                 let dyn_pt = definition.dynamic_pt.as_ref().map(|(pv, tv)| {
@@ -24699,6 +24701,9 @@ impl GameState {
                 let def = token_arc_with_pt(definition, dyn_pt);
                 for _ in 0..n {
                     let id = self.mint_token_onto_battlefield(def.clone(), p, true, events);
+                    if base == 1 && n > 1 {
+                        twins.push(id);
+                    }
                     // CR 702.181a — Mobilize's tokens go at the next end step.
                     if matches!(cleanup, AttackingTokenCleanup::SacrificeAtNextEndStep)
                         && self.battlefield.find_by_id(id).is_some()
@@ -24727,6 +24732,7 @@ impl GameState {
                         }
                     }
                 }
+                self.record_token_twins(&twins);
                 Ok(())
             }
 
@@ -36615,85 +36621,98 @@ impl GameState {
             Effect::DelayUntilWithCapture { kind, capture, body } => {
                 // The capture is resolved now, so the delayed body's
                 // `Selector::Target(0)` still names the right object later.
-                let target = self.resolve_selector(capture, ctx).into_iter().find_map(|e| match e {
-                    EntityRef::Player(p) => Some(Target::Player(p)),
-                    other => other.as_card_id().map(Target::Permanent),
-                });
-                let captured_player = match target {
-                    Some(Target::Player(p)) => Some(p),
-                    _ => None,
-                };
-                // CR 400.7 — a card captured OFF the battlefield (a dies
-                // trigger's graveyard card) is that object only until it next
-                // enters the battlefield: the body runs only while its entry
-                // stamp is the captured one. A permanent captured on the
-                // battlefield is often one this resolution just put there, and
-                // its entry stamp is drawn after this point, so it is left
-                // unstamped (Gift of Immortality, Nahiri's return).
-                let effect = match target {
-                    Some(Target::Permanent(cid)) if self.battlefield_find(cid).is_none() => match self.find_card_anywhere(cid) {
-                        Some(c) => Effect::If {
-                            // An object whose entry is still undispatched in
-                            // this resolution gets its entry stamp later: wait
-                            // for it UNBOUND (Ashling's freshly minted token).
-                            cond: crate::effect::Predicate::TargetIsCapturedObject {
-                                battlefield_timestamp: if events
-                                    .iter()
-                                    .any(|e| matches!(e, GameEvent::PermanentEntered { card_id, .. } if *card_id == cid))
-                                {
-                                    crate::effect::UNBOUND_OBJECT_STAMP
-                                } else {
-                                    c.battlefield_timestamp
-                                },
-                            },
-                            then: body.clone(),
-                            else_: Box::new(Effect::Noop),
-                        },
-                        None => {
-                            // A token already gone (a sacrificed Treasure):
-                            // keep its last-known object for the copy.
-                            let lki = self
-                                .died_card_snapshots
-                                .get(&cid)
-                                .or_else(|| self.leaves_bf_lki.get(&cid))
-                                .or_else(|| self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid))
-                                .filter(|c| c.is_token)
-                                .cloned();
-                            if let Some(lki) = lki
-                                && !self.captured_token_lki.iter().any(|c| c.id == cid)
-                            {
-                                self.captured_token_lki.push(lki);
-                            }
-                            (**body).clone()
-                        }
-                    },
-                    _ => (**body).clone(),
-                };
-                // CR 603.7c — an X fixed now (a `WithX` snapshot: Ochre Jelly's
-                // counter count as it died) is the X the delayed body reads.
-                let effect = if ctx.x_value > 0 {
-                    Effect::WithX { x: crate::effect::Value::Const(ctx.x_value as i32), body: Box::new(effect) }
+                let resolved = self.resolve_selector(capture, ctx);
+                // CR 614.13 — a doubled one-token mint's "that token" is every
+                // twin: each gets its own delayed trigger (Satya under Doubling Season).
+                let twins = matches!(capture, Selector::LastCreatedToken) && resolved.len() > 1;
+                let captures: Vec<Option<Target>> = if twins {
+                    resolved.iter().filter_map(|e| e.as_card_id()).map(|c| Some(Target::Permanent(c))).collect()
                 } else {
-                    effect
+                    vec![resolved.into_iter().find_map(|e| match e {
+                        EntityRef::Player(p) => Some(Target::Player(p)),
+                        other => other.as_card_id().map(Target::Permanent),
+                    })]
                 };
-                self.delayed_triggers.push(DelayedTrigger {
-                    controller: ctx.controller,
-                    source: ctx.source.unwrap_or(crate::card::CardId(0)),
-                    kind: delayed_kind_from_effect(
-                        *kind,
-                        captured_player,
-                        match &target { Some(Target::Permanent(c)) => Some(*c), _ => None },
-                        ctx.source.unwrap_or(crate::card::CardId(0)),
-                        ctx.controller,
-                        self.turn_number,
-                    ),
-                    effect,
-                    target,
-                    bound_token: self.last_created_token,
-                    bound_subject: None,
-                    fires_once: delayed::delayed_fires_once(*kind),
-                    expires_after_turn: delayed::delayed_expiry(*kind, self.turn_number),
-                });
+                for target in captures {
+                    let captured_player = match target {
+                        Some(Target::Player(p)) => Some(p),
+                        _ => None,
+                    };
+                    // CR 400.7 — a card captured OFF the battlefield (a dies
+                    // trigger's graveyard card) is that object only until it next
+                    // enters the battlefield: the body runs only while its entry
+                    // stamp is the captured one. A permanent captured on the
+                    // battlefield is often one this resolution just put there, and
+                    // its entry stamp is drawn after this point, so it is left
+                    // unstamped (Gift of Immortality, Nahiri's return).
+                    let effect = match target {
+                        Some(Target::Permanent(cid)) if self.battlefield_find(cid).is_none() => match self.find_card_anywhere(cid) {
+                            Some(c) => Effect::If {
+                                // An object whose entry is still undispatched in
+                                // this resolution gets its entry stamp later: wait
+                                // for it UNBOUND (Ashling's freshly minted token).
+                                cond: crate::effect::Predicate::TargetIsCapturedObject {
+                                    battlefield_timestamp: if events
+                                        .iter()
+                                        .any(|e| matches!(e, GameEvent::PermanentEntered { card_id, .. } if *card_id == cid))
+                                    {
+                                        crate::effect::UNBOUND_OBJECT_STAMP
+                                    } else {
+                                        c.battlefield_timestamp
+                                    },
+                                },
+                                then: body.clone(),
+                                else_: Box::new(Effect::Noop),
+                            },
+                            None => {
+                                // A token already gone (a sacrificed Treasure):
+                                // keep its last-known object for the copy.
+                                let lki = self
+                                    .died_card_snapshots
+                                    .get(&cid)
+                                    .or_else(|| self.leaves_bf_lki.get(&cid))
+                                    .or_else(|| self.scratch.sacrificed_token_lki.as_deref().filter(|c| c.id == cid))
+                                    .filter(|c| c.is_token)
+                                    .cloned();
+                                if let Some(lki) = lki
+                                    && !self.captured_token_lki.iter().any(|c| c.id == cid)
+                                {
+                                    self.captured_token_lki.push(lki);
+                                }
+                                (**body).clone()
+                            }
+                        },
+                        _ => (**body).clone(),
+                    };
+                    // CR 603.7c — an X fixed now (a `WithX` snapshot: Ochre Jelly's
+                    // counter count as it died) is the X the delayed body reads.
+                    let effect = if ctx.x_value > 0 {
+                        Effect::WithX { x: crate::effect::Value::Const(ctx.x_value as i32), body: Box::new(effect) }
+                    } else {
+                        effect
+                    };
+                    self.delayed_triggers.push(DelayedTrigger {
+                        controller: ctx.controller,
+                        source: ctx.source.unwrap_or(crate::card::CardId(0)),
+                        kind: delayed_kind_from_effect(
+                            *kind,
+                            captured_player,
+                            match &target { Some(Target::Permanent(c)) => Some(*c), _ => None },
+                            ctx.source.unwrap_or(crate::card::CardId(0)),
+                            ctx.controller,
+                            self.turn_number,
+                        ),
+                        effect,
+                        bound_token: match &target {
+                            Some(Target::Permanent(c)) if twins => Some(*c),
+                            _ => self.last_created_token,
+                        },
+                        target,
+                        bound_subject: None,
+                        fires_once: delayed::delayed_fires_once(*kind),
+                        expires_after_turn: delayed::delayed_expiry(*kind, self.turn_number),
+                    });
+                }
                 Ok(())
             }
 
