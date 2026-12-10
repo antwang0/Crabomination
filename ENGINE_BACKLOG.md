@@ -722,10 +722,13 @@ rewrite.
   Necromancy) attach through their enters trigger, so `aura_enchant_filter` is `None` and `attach_hosts_for` read them
   as enchant creature. `CardDefinition::enchants_a_graveyard_card` makes every permanent host illegal; Cass's return
   asks `attach_hosts_for`. Covers Unfinished Business / every attach-from-zone path too.
+- ✅ Trickbind: `Effect::CounterAbilityAndLockSource` (Ouphe Vandals' shape) locks the countered ability's permanent
+  source this turn; the bot's `effect_counters_abilities` reads it like `CounterAbility`.
 - ✅ The Lady of Otaria: `turn.land_died_seats` + `Value::LandYouControlledDiedThisTurn` (a stolen land went to
   its owner's graveyard and was missed).
 - Read, left: Sen Triplets (mana
-  abilities lock touches auto-pay), Trickbind (needs an ability → source selector, shared with Interdict), Agency
+  abilities lock touches auto-pay), Interdict (still source-addressed: its "activated ability from an artifact, …"
+  target filter on a stack ability is the gap), Agency
   Coroner (suspected LKI of the sacrificed creature), Rites of Initiation (number-then-random discard), Spy Network's
   top-card look (information only), False Peace (extra combats on that turn), Quicksmith Rebel (CR 611.2b edge).
 
