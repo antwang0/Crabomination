@@ -25240,11 +25240,13 @@ impl GameState {
                 else {
                     return Ok(());
                 };
-                // Token doublers (Doubling Season / Parallel Lives) apply.
+                // Token doublers (Doubling Season / Parallel Lives) apply, and
+                // "the token created this way" is every twin (CR 614.13 —
+                // Determined Iteration's haste + end-step sacrifice).
                 let n = self.scaled_token_count(p, 1, true);
-                for _ in 0..n {
-                    self.mint_token_onto_battlefield(def.clone(), p, false, events);
-                }
+                let minted: Vec<CardId> =
+                    (0..n).map(|_| self.mint_token_onto_battlefield(def.clone(), p, false, events)).collect();
+                self.record_token_twins(&minted);
                 Ok(())
             }
 
