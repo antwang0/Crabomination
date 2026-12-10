@@ -4200,7 +4200,7 @@ fn own_draws(eff: &Effect) -> u32 {
 
 /// `seat` controls a "win instead of drawing from an empty library" static
 /// (Laboratory Maniac).
-fn wins_on_empty_draw(state: &GameState, seat: usize) -> bool {
+pub(super) fn wins_on_empty_draw(state: &GameState, seat: usize) -> bool {
     state.battlefield.iter().any(|c| {
         c.controller == seat
             && c.definition
@@ -4567,6 +4567,11 @@ impl HeuristicBot {
                     let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
                     let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
                     let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
+                    let attacks = if self.weights.rating_fixes & RF_NO_DECKING == 0 && !state.players[seat].commanders.is_empty() {
+                        super::pod_attack::drop_decking_attacks(state, seat, attacks)
+                    } else {
+                        attacks
+                    };
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
                 } else if self.weights.rating_fixes & RF_ABILITY != 0
                     && let Some(a) = pick_combat_ability_scored(state, seat, &self.weights)
