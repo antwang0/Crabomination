@@ -231,6 +231,20 @@ fn jailbreak_frees_both_sides() {
     assert!(g.battlefield_find(mine).is_some_and(|c| c.controller == 0));
 }
 
+/// "When that permanent enters": Containment Priest exiles their returning
+/// Angel, so it never enters and your Mind Stone stays in the graveyard.
+#[test]
+fn jailbreak_second_return_needs_the_first_to_enter() {
+    let mut g = main_phase(2);
+    g.add_card_to_battlefield(1, catalog::containment_priest());
+    let theirs = g.add_card_to_graveyard(1, catalog::serra_angel());
+    let mine = g.add_card_to_graveyard(0, catalog::mind_stone());
+    let j = g.add_card_to_hand(0, catalog::jailbreak());
+    cast_at(&mut g, j, &[Target::Permanent(theirs)]).expect("cast");
+    assert!(g.battlefield_find(theirs).is_none(), "the Priest exiled it");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == mine), "no second return");
+}
+
 /// Kamiz: an attacker goes unblockable and connives; a smaller one gets
 /// double strike.
 #[test]
