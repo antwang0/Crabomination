@@ -35107,37 +35107,52 @@ impl GameState {
 
             Effect::LookTopLandToHandElseBin { who } => {
                 let mut cursor = 0;
-                let mut plan: Vec<(usize, CardId, &'static str, bool)> = Vec::new();
+                let mut plan: Vec<(usize, CardId, &'static str, bool, bool)> = Vec::new();
                 for p in self.resolve_players(who, ctx) {
                     let Some(top) = self.players[p].library.first() else { continue };
                     let (cid, name, is_land) =
                         (top.id, top.definition.name, top.definition.is_land());
-                    // "Otherwise, you may put it into your graveyard": a UI
-                    // seat is asked; a headless one bins it, as it always has.
-                    if !is_land && self.seat_prompts(p) {
-                        let Some(bin) = self.ask_seat_bool(
-                            &mut cursor,
-                            p,
-                            format!("Put {name} into your graveyard?"),
-                            ctx.source.unwrap_or(CardId(0)),
-                            effect,
-                            OptionalKind::MayBody,
-                        ) else {
-                            return Ok(());
-                        };
-                        if !bin {
-                            continue;
+                    // "If it's a land card, you may … put it into your hand. If
+                    // you don't, you may put it into your graveyard": a UI seat
+                    // is asked both; a headless one takes the land and bins the
+                    // rest, as it always has.
+                    let mut to_hand = is_land;
+                    if self.seat_prompts(p) {
+                        let src = ctx.source.unwrap_or(CardId(0));
+                        if is_land {
+                            let Some(take) = self.ask_seat_bool(
+                                &mut cursor,
+                                p,
+                                format!("Reveal {name} and put it into your hand?"),
+                                src,
+                                effect,
+                                OptionalKind::MayBody,
+                            ) else {
+                                return Ok(());
+                            };
+                            to_hand = take;
+                        }
+                        if !to_hand {
+                            let Some(bin) = self.ask_seat_bool(
+                                &mut cursor,
+                                p,
+                                format!("Put {name} into your graveyard?"),
+                                src,
+                                effect,
+                                OptionalKind::MayBody,
+                            ) else {
+                                return Ok(());
+                            };
+                            if !bin {
+                                continue;
+                            }
                         }
                     }
-                    plan.push((p, cid, name, is_land));
+                    plan.push((p, cid, name, is_land, to_hand));
                 }
-                for (p, cid, name, is_land) in plan {
+                for (p, cid, name, is_land, to_hand) in plan {
                     events.push(GameEvent::TopCardRevealed { player: p, card_name: name, is_land });
-                    let dest = if is_land {
-                        ZoneDest::Hand(PlayerRef::Seat(p))
-                    } else {
-                        ZoneDest::Graveyard
-                    };
+                    let dest = if to_hand { ZoneDest::Hand(PlayerRef::Seat(p)) } else { ZoneDest::Graveyard };
                     self.move_card_to(cid, &dest, ctx, events);
                 }
                 self.clear_answer_log();
