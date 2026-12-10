@@ -699,7 +699,32 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: `PlayerRef::DefendingPlayer` / `ControlledByDefendingPlayer` read in "whenever a creature you control attacks"
 triggers on a creature that can itself attack (15-card census); "X can't be 0" vs `x_nonzero`; Satoru's free cast;
-seated INCOMPLETE OPEN rows (second read of the Residue paragraphs); pod seeds 31159-31170; the NEXT rewrite.
+seated INCOMPLETE OPEN rows (second read of the Residue paragraphs); pod seeds 31161-31170 (31159-31160 were the
+sixty-seventh's); the NEXT rewrite.
+- ✅ **CR 506.2 — `PlayerRef::DefendingPlayer` asks the triggering attacker first.** It read `ctx.source`'s attack
+  before `ctx.trigger_source`'s, so a "whenever a creature you control attacks" trigger on a creature that itself
+  attacked named the source's defender for every attacker (Brutal Hordechief drained seat 1 twice and seat 2 never;
+  Labyrinth Raptor let the Raptor's defender pick another seat's sacrifice; Mbaku's monarch check). Census: 15 cards
+  print "defending player" on such a trigger. Two-player games have one defender — `--bench`, the four pools and the
+  pod digests are byte-identical.
+- ✅ **The target-filter twin: `SelectionRequirement::ControlledByTriggerSubjectsDefender`** (`mentions_trigger_subject`,
+  so it is stamped at target time and at resolution; else the old walk). Elite Scaleguard, Nazahn, Gornog, Whirlwind
+  — the four whose trigger fires off another creature's attack. `OwnedByDefendingPlayer` census: all self triggers
+  (closed). `audit_defending_player.py` accepts the new token.
+- ✅ **"X can't be 0" census (`scripts/audit_x_nonzero.py`, a suite gate):** Lair of the Hydra, Gogo, Marath,
+  Aladdin's Lamp set `x_nonzero` (Lamp used a `condition`). Reviewed: Thieving Skydiver (kicker X), Light Up the Night
+  (flashback-only X).
+- ✅ Satoru, the Infiltrator: "or no mana was spent to cast them" (`Predicate::TriggerSourceCastWithManaSpent`).
+- Read, left: Gilded Drake's "still resolves if its target becomes illegal" (needs an Effect wrapper the fizzle
+  paths ask — one card); the singular `OpponentOf(You)` "an opponent" picks (Brilliant Ultimatum, Boneyard Parley,
+  Coin of Fate, Zuko, Endless Whispers' untargeted "target opponent") take the first live opponent, not a chosen one;
+  Protector of the Wastes is opponents-only; Dauntless Dourbark counts a Forest Treefolk once. Stale INCOMPLETE rows
+  struck: Kaervek, Quartzwood Crasher, Necromancy, Breaching Dragonstorm, Pattern of Rebirth, Sigil of Sleep, Glen
+  Elendra Guardian.
+- Pods (binary at 898b541d0): 31161 × 2..8 × 2,000, 31162 × 2..8 × 1,000 `CRAB_POD_CONCEDE=20` — 21,000 games,
+  0 panics, 0 stalls; undecided: 4 board caps, all real exponentials (Troubling Tribbles under Mondrak; Koma under
+  Doubling Season + ten Sakashima-legal Adrix copies; Darien + Anointed Procession Soldiers; Academy Manufactor
+  Food/Treasure), the rest CR 104.4a draws.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — runaway-doubler copy picks, cast-trigger grants, pods from 31156
 
