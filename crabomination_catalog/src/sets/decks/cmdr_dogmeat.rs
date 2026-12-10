@@ -747,9 +747,11 @@ pub fn pip_boy_3000() -> CardDefinition {
         cost(&[generic(1)]),
         cost(&[generic(2)]),
         EquipBonus {
+            // The Equipment's own trigger (CR 603.3a): "you" is its controller,
+            // "that creature" the equipped one.
             triggered_abilities: vec![on_attack(Effect::ChooseMode(vec![
                 Effect::Seq(vec![draw(1), discard(Selector::You)]),
-                plus(Selector::This, 1),
+                plus(Selector::AttachedTo(Box::new(Selector::This)), 1),
                 Effect::ApplyToTargets {
                     max_targets: 2,
                     min_targets: 0,
@@ -757,6 +759,7 @@ pub fn pip_boy_3000() -> CardDefinition {
                     effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
                 },
             ]))],
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )

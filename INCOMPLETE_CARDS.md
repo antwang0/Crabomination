@@ -1630,8 +1630,8 @@ Eight read-only agents, 400 cards (~1 real bug per 22 — the yield is thinning)
 | Resurgent Belief | a leftover {4}{W} alternative cost | no mana cost; Suspend only |
 
 Residue (🟡): ~~Thrumming Stone~~ (thirty-sixth: CR 702.60a may-reveal, in place). ~~Animation Module~~
-(thirty-sixth: the controller picks the kind). **Pip-Boy 3000** — the attack trigger is the host's, not the Equipment's
-(`triggers_on_equipment`). ~~Nerd Rage~~ (thirty-fifth: `HostControllerNoMaximumHandSize`). ~~Riveteers
+(thirty-sixth: the controller picks the kind). ~~**Pip-Boy 3000** — the attack trigger is the host's, not the Equipment's
+(`triggers_on_equipment`)~~ (sixty-eighth). ~~Nerd Rage~~ (thirty-fifth: `HostControllerNoMaximumHandSize`). ~~Riveteers
 Confluence~~ (thirty-sixth: enters tapped). Read and kept: Settle the Wreckage stays a board-wide attacker sweep (only
 the active seat attacks; a player target only lets a bot whiff).
 

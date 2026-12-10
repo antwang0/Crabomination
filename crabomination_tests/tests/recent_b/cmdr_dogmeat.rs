@@ -170,6 +170,40 @@ fn strong_back_discounts_gear_for_its_host() {
     cast(&mut g, 0, friend, Some(Target::Permanent(bear))).expect("{1}{G} - 3 = {G}");
 }
 
+/// CR 603.3a — Pip-Boy 3000's attack trigger is the Equipment's: on a host
+/// another seat controls, the Equipment's controller draws, and the counter
+/// lands on the equipped creature.
+#[test]
+fn cr_603_3a_pip_boy_3000_is_its_controllers_trigger() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    for (mode, mine_draws) in [(0usize, true), (1, false)] {
+        let mut g = pod(2);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let pip = g.add_card_to_battlefield(0, catalog::pip_boy_3000());
+        attach(&mut g, pip, bear);
+        g.battlefield_find_mut(bear).unwrap().controller = 1;
+        g.clear_sickness(bear);
+        for seat in 0..2 {
+            g.add_card_to_library(seat, catalog::island());
+            g.add_card_to_hand(seat, catalog::island());
+        }
+        let libs = (g.players[0].library.len(), g.players[1].library.len());
+        g.active_player_idx = 1;
+        g.priority.player_with_priority = 1;
+        g.step = TurnStep::DeclareAttackers;
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(mode)]));
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(0) }]))
+            .expect("attack");
+        drain_stack(&mut g);
+        if mine_draws {
+            assert_eq!((g.players[0].library.len(), g.players[1].library.len()), (libs.0 - 1, libs.1));
+        } else {
+            assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 1);
+            assert_eq!(g.battlefield_find(pip).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+        }
+    }
+}
+
 /// Codsworth — its {W}{W} pays for an Aura or Equipment spell, never a
 /// creature spell.
 #[test]
