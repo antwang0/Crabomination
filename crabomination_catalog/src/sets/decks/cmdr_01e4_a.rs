@@ -2609,10 +2609,15 @@ pub fn avacyns_collar() -> CardDefinition {
             keywords: vec![Keyword::Vigilance],
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource).with_filter(
-                    Predicate::EntityMatches { what: Selector::This, filter: R::HasCreatureType(CreatureType::Human) },
+                    Predicate::EntityMatches {
+                        what: Selector::TriggerSource,
+                        filter: R::HasCreatureType(CreatureType::Human),
+                    },
                 ),
                 effect: make(1, spirit),
             }],
+            // The Collar's own trigger: its controller makes the Spirit (CR 603.3a).
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )
