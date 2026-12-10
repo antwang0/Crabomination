@@ -3226,6 +3226,10 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8 x 500: 31143 (twin fix, 3,500, all decided); 31144 CRAB_POD_CONCEDE=20 (tip,
                  3,500, all decided); 31145 (tip, 3,500, 3 CR 104.4a draws — 2-seat 275 is Tomb of Annihilation's
                  "each player loses 1 life" at 1 / 1). 0 panics, 0 stalls. Next seed 31148
+suite            full workspace (strict, less the precon pod sample) at 7114065ca: 30,516 / 0 / 15 (632 s run)
+clippy           --workspace --exclude crabomination_client --all-targets: 0 (123 min cold, -j 2)
+after 06a117df2  (False Peace, one `advance_step` branch): --bench 194,086 / 27.74 / 606.5 byte-identical, 121,348 dec/s;
+                 pods 31146 x 2..8 x 500: 3,500, 0 panics, 2 all-lose draws
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-third) — guardrail; doubler twins, CR 712.6a stack exile, X/X mints
 

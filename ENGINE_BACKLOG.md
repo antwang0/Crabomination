@@ -744,7 +744,11 @@ Claimed: the sixty-third's OPEN `combat_copies.rs` mints (`last_created_token` s
   battlefield put is almost never a drawback).
 - Pods: 31143 / 31144 (`CRAB_POD_CONCEDE=20`) / 31145 × 2..8 × 500 = 10,500 games, 0 panics, 0 stalls, 3 CR 104.4a
   draws (31145 / 2 / 275: at 1 / 1 life the bot ventured into Tomb of Annihilation, whose first room drains each
-  player 1 — rules-correct, a draw it chose over playing on). Seeds 31146-31147 unused; next 31148.
+  player 1 — rules-correct, a draw it chose over playing on). After False Peace: 31146 × 2..8 × 500 (3,500, 0 panics,
+  2 all-lose draws). 31147 unused.
+- ✅ False Peace / Empty City Ruse ("skips all combat phases of their next turn" was one skip charge — a banked extra
+  combat still ran): `Effect::SkipCombatPhasesOfNextTurn`, a pending count consumed at that player's next turn start
+  into `Player::skips_all_combats_turn` (CR 500.11). `--bench` byte-identical after it.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-third) — the attack-trigger decking OPEN, pods from 31133
 
