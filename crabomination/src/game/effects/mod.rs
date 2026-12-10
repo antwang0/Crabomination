@@ -24432,7 +24432,9 @@ impl GameState {
                 }
                 // CR 614.13 — "create a token … it gains haste": a doubled
                 // single token is every twin. Written only when it happened.
-                let made = self.scratch.last_created_tokens.len() - mark;
+                // `get`: a resumed resolution can leave the list shorter than
+                // the mark (pod 31138 / 6 / 886 — a slice panic).
+                let made = self.scratch.last_created_tokens.get(mark..).map_or(0, <[_]>::len);
                 if base == 1 && one_seat && made > 1 {
                     let twins = self.scratch.last_created_tokens[mark..].to_vec();
                     self.scratch.last_token_twins = twins;
@@ -25043,7 +25045,8 @@ impl GameState {
                     }
                 }
                 // CR 614.13 — a doubled Kiki-Jiki copy: "it" is both twins.
-                let made = self.scratch.last_created_tokens.len() - mark;
+                // `get`, as above: the mark can outrun a resumed list.
+                let made = self.scratch.last_created_tokens.get(mark..).map_or(0, <[_]>::len);
                 if base == 1 && made > 1 {
                     let twins = self.scratch.last_created_tokens[mark..].to_vec();
                     self.scratch.last_token_twins = twins;
