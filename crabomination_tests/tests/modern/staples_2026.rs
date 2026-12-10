@@ -2235,6 +2235,25 @@ fn lair_of_the_hydra_x_animate() {
     assert_eq!((cp.power, cp.toughness), (4, 4));
 }
 
+/// CR 107.3 / 601.2b — "X can't be 0": an X-0 activation is rejected and pays
+/// nothing (Lair of the Hydra, Marath; `scripts/audit_x_nonzero.py` gates the rest).
+#[test]
+fn x_cant_be_0_activations_reject_x_0() {
+    for def in [catalog::lair_of_the_hydra, catalog::marath_will_of_the_wild] {
+        let mut g = two_player_game();
+        let id = g.add_card_to_battlefield(0, def());
+        g.battlefield_find_mut(id).unwrap().add_counters(CounterType::PlusOnePlusOne, 3);
+        g.clear_sickness(id);
+        g.players[0].mana_pool.add(Color::Green, 1);
+        let index = g.battlefield_find(id).unwrap().definition.activated_abilities.len() - 1;
+        let r = g.perform_action(GameAction::ActivateAbility {
+            card_id: id, ability_index: index, target: None, additional_targets: Vec::new(), x_value: Some(0), mode: None,
+        });
+        assert!(r.is_err(), "{}: X = 0 accepted", g.battlefield_find(id).unwrap().definition.name);
+        assert_eq!(g.players[0].mana_pool.total(), 1, "nothing paid");
+    }
+}
+
 /// Klothys exiles a graveyard land for mana, a nonland for drain.
 #[test]
 fn klothys_main_phase_exile_branches() {

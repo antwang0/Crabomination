@@ -2544,6 +2544,8 @@ pub fn lair_of_the_hydra() -> CardDefinition {
     use crate::effect::Duration;
     let animate = ActivatedAbility {
         mana_cost: cost(&[crate::mana::x(), crate::mana::g()]),
+        // "X can't be 0."
+        x_nonzero: true,
         effect: crate::effect::shortcut::colored_animation(Effect::BecomeCreature {
             what: Selector::This,
             power: Value::XFromCost,
