@@ -564,8 +564,8 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 | Time Reaper | face-down exiles too | face-up |
 | Thought-Knot Seer, Thief of Existence | any player / you draw | target opponent draws |
 
-OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); Traveler's Cloak
-(`GrantChosenTypeLandwalk` is permanent, not while attached); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
+OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); ~~Traveler's Cloak
+(`GrantChosenTypeLandwalk` is permanent, not while attached)~~ (fixed sixty-third: a `duration`; Giant Slug's is end of turn); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
