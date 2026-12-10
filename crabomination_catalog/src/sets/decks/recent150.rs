@@ -161,8 +161,8 @@ pub fn killers_mask() -> CardDefinition {
     }
 }
 
-/// Jump Scare — {W} Instant. Until end of turn, target creature gets +2/+2 and
-/// gains flying. (The Horror-enchantment-creature type rider is cosmetic.)
+/// Jump Scare — {W} Instant. Until end of turn, target creature gets +2/+2,
+/// gains flying, and becomes a Horror enchantment creature too.
 pub fn jump_scare() -> CardDefinition {
     CardDefinition {
         name: "Jump Scare",
@@ -178,6 +178,16 @@ pub fn jump_scare() -> CardDefinition {
             Effect::GrantKeyword {
                 what: Selector::Target(0),
                 keyword: Keyword::Flying,
+                duration: Duration::EndOfTurn,
+            },
+            Effect::AddCardTypeIndefinitely {
+                what: Selector::Target(0),
+                card_type: CardType::Enchantment,
+                until_eot: true,
+            },
+            Effect::AddCreatureTypes {
+                what: Selector::Target(0),
+                creature_types: vec![CreatureType::Horror],
                 duration: Duration::EndOfTurn,
             },
         ]),

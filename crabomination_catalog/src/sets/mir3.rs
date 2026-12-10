@@ -395,10 +395,24 @@ pub fn sabertooth_cobra() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::AddPoison {
-                who: Selector::Player(PlayerRef::TriggerEventPlayer),
-                amount: Value::ONE,
-            },
+            effect: Effect::Seq(vec![
+                Effect::AddPoison { who: Selector::Player(PlayerRef::TriggerEventPlayer), amount: Value::ONE },
+                // "another poison counter at the beginning of their next upkeep
+                // unless they pay {2} before that step" — offered as it resolves.
+                Effect::DelayUntilWithCapture {
+                    kind: crate::effect::DelayedTriggerKind::TargetsNextUpkeep,
+                    capture: Selector::Player(PlayerRef::TriggerEventPlayer),
+                    body: Box::new(Effect::UnlessPlayerPays {
+                        who: PlayerRef::Target(0),
+                        cost: crate::card::WardCost::generic(2),
+                        then: Box::new(Effect::AddPoison {
+                            who: Selector::Player(PlayerRef::Target(0)),
+                            amount: Value::ONE,
+                        }),
+                        if_paid: None,
+                    }),
+                },
+            ]),
         }],
         ..creature("Sabertooth Cobra", cost(&[generic(2), g()]), vec![CreatureType::Snake], 2, 2)
     }

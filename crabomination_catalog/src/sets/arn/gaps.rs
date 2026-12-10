@@ -1074,20 +1074,11 @@ pub fn drop_of_honey() -> CardDefinition {
             upkeep(Effect::DestroyNoRegen {
                 what: Selector::LeastPowerAmongAll,
             }),
-            TriggeredAbility {
-                event: EventSpec::new(
-                    EventKind::StepBegins(TurnStep::Upkeep),
-                    EventScope::AnyPlayer,
-                ),
-                effect: Effect::If {
-                    cond: Predicate::Not(Box::new(Predicate::SelectorExists(
-                        Selector::EachPermanent(R::Creature),
-                    ))),
-                    then: Box::new(Effect::SacrificeSource),
-                    else_: Box::new(Effect::Noop),
-                },
-            },
         ],
+        // A state trigger (CR 603.8), not an upkeep check.
+        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+            Selector::EachPermanent(R::Creature),
+        )))),
         ..Default::default()
     }
 }
