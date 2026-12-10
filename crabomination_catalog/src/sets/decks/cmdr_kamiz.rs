@@ -319,19 +319,25 @@ pub fn jailbreak() -> CardDefinition {
                 what: target_filtered(R::PermanentCard.and(R::InOpponentGraveyard)),
                 to: ZoneDest::Battlefield { controller: PlayerRef::OwnerOfMoved, tapped: false },
             },
-            Effect::WithX {
-                x: Value::ManaValueOf(Box::new(Selector::LastMoved)),
-                body: Box::new(Effect::Move {
-                    what: Selector::TakeGreatestManaValue {
-                        inner: Box::new(Selector::CardsInZone {
-                            who: PlayerRef::You,
-                            zone: Zone::Graveyard,
-                            filter: R::PermanentCard.and(R::ManaValueAtMostXFromCost),
-                        }),
-                        count: Box::new(Value::ONE),
-                    },
-                    to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+            // "When that permanent enters": no second return when it never did
+            // (a replacement exiled it — Containment Priest).
+            Effect::If {
+                cond: Predicate::EntityMatches { what: Selector::LastMoved, filter: R::OnBattlefield },
+                then: Box::new(Effect::WithX {
+                    x: Value::ManaValueOf(Box::new(Selector::LastMoved)),
+                    body: Box::new(Effect::Move {
+                        what: Selector::TakeGreatestManaValue {
+                            inner: Box::new(Selector::CardsInZone {
+                                who: PlayerRef::You,
+                                zone: Zone::Graveyard,
+                                filter: R::PermanentCard.and(R::ManaValueAtMostXFromCost),
+                            }),
+                            count: Box::new(Value::ONE),
+                        },
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    }),
                 }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
     )
