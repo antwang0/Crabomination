@@ -760,7 +760,7 @@ sixty-seventh's); the NEXT rewrite.
   0 panics, 0 assertions; 1 board cap (The Ooze: 965 Mutagens under Branching Evolution + Hardened Scales + Ozolith —
   real), 2 CR 104.4a draws (Descent into Avernus).
 - ⚠ Seed collision: the sixty-seventh's closing pods ran 31159-31161 concurrently with this run's 31161-31163; both
-  clean. 31164-31165 confirmed the merged tip. Next seed 31166.
+  clean. 31164-31165 confirmed the merged tip, 31166 the closing tip. Next seed 31167.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — runaway-doubler copy picks, cast-trigger grants, pods from 31156
 

@@ -3221,6 +3221,9 @@ merged tip       0c669156a (+ the sixty-seventh's closing commits): --bench and 
 suite            full workspace (strict, less the precon pod sample) at 0c669156a: 30,558 / 0 / 15 (336 s run)
 clippy           workspace --all-targets (client excluded) -j 3 at c75d65e46: 0 (73 min); the merge after it is
                  another session's clippy-clean tree with no .rs conflict
+closing tip      ff0fbe53b (+ Oubliette's lazy phase-in tap, Pip-Boy, the CR 510.2 combat-damage census): --bench and
+                 the four pools byte-identical again; suite 30,562 / 0 / 15; pods 31166 x 2..8 x 1,000
+                 CRAB_POD_CONCEDE=20 — 7,000 games, 0 panics, 0 stalls, 1 draw. Next seed 31167
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — guardrail; runaway-doubler picks, CR 400.7a, Equipment triggers
