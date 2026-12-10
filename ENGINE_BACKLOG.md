@@ -719,7 +719,10 @@ Claimed: the sixty-second's OPEN (31128 / 6 / 848, a bot decking itself off an a
   records `scratch.last_token_twins`; `Selector::LastCreatedToken` resolves to every twin (a doubled Kiki-Jiki copy
   kept one hasty twin forever). Printed multi-token mints keep the singular. Census of riders on the singular: 23
   `GrantKeyword`, 14 `AddCounter`, 11 `Tap`, 9 `Exile`, 8 `SacrificeAtNextEndStep`, … — `Attach` (47) is fine; the
-  `combat_copies.rs` mints set `last_created_token` without the record (OPEN, read next).
+  `combat_copies.rs` mints set `last_created_token` without the record — ✅ `token_copy_tapped_attacking` (Satya) now
+  records twins and `DelayUntilWithCapture` over `LastCreatedToken` captures each; Gyrus's copies already clean up
+  every minted token. A first cut sliced `last_created_tokens` by span and panicked when a mint's nested resolution
+  cleared it (pod 31136 / 4 / 338) — twins are recorded by id.
 - Closed, no change: karoo / Lair `ReturnMatchingToHand` auto-picks — every filter is untapped + one land type, so the
   candidates are interchangeable.
 - Pods: 31133 (3,500, 0 panics, 1 CR 104.4a all-lose draw at 8 seats); 31134 (`CRAB_POD_CONCEDE=20`, 7,000, 1 real
