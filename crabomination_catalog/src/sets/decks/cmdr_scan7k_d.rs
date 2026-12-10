@@ -362,13 +362,19 @@ pub fn old_man_willow() -> CardDefinition {
 /// Treefolk you control; trample while you control another Treefolk. (Old
 /// Man Willow.)
 pub fn dauntless_dourbark() -> CardDefinition {
+    let dourbark_count = || {
+        Value::Sum(vec![
+            Value::count(yours(R::HasLandType(LandType::Forest))),
+            Value::count(yours(R::HasCreatureType(CreatureType::Treefolk))),
+        ])
+    };
     CardDefinition {
-        dynamic_pt: Some(DynamicPt::PermanentsControlledMatching {
-            base_p: 0,
-            base_t: 0,
-            filter: Box::new(R::HasLandType(LandType::Forest).or(R::HasCreatureType(CreatureType::Treefolk))),
-        }),
+        // CR 604.3 — Forests plus Treefolk: a Forest Treefolk counts twice.
         static_abilities: vec![StaticAbility {
+            description: "Dauntless Dourbark's power and toughness are each equal to the number of Forests you \
+                          control plus the number of Treefolk you control.",
+            effect: StaticEffect::SelfBasePtFromValue { power: dourbark_count(), toughness: dourbark_count() },
+        }, StaticAbility {
             description: "This creature has trample as long as you control another Treefolk.",
             effect: StaticEffect::SelfHasKeywordWhilePredicate {
                 keyword: Keyword::Trample,
