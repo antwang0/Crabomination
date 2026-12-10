@@ -6145,6 +6145,11 @@ pub struct CardDefinition {
     /// the cast validator rejects a declared X of 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub x_nonzero: bool,
+    /// "This ability still resolves if its target becomes illegal" (Gilded
+    /// Drake): the CR 608.2b fizzle of this card's triggers leaves a target
+    /// hole and resolves the rest of the effect.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub trigger_resolves_if_target_illegal: bool,
     /// CR 601.2g — "Spend only [colour] mana on X." (Consume Spirit): X is
     /// paid as that many coloured pips. The ability twin is
     /// `ActivatedAbility::x_mana_color`.

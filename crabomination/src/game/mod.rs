@@ -32627,6 +32627,12 @@ impl GameState {
         Ok(events)
     }
 
+    /// The source's printed "this ability still resolves if its target
+    /// becomes illegal", read wherever the source now is.
+    fn trigger_resolves_if_target_illegal(&self, source: CardId) -> bool {
+        self.find_card_anywhere(source).is_some_and(|c| c.definition.trigger_resolves_if_target_illegal)
+    }
+
     /// CR 608.2b — a resumed trigger that fizzles on its stored target never
     /// re-runs the arm that asked, so the stashed answer would leak into the
     /// next resolution (a strict pod: Caesar's reflexive modes). Drop both
@@ -32693,12 +32699,15 @@ impl GameState {
         // CR 608.2b / 800.4a — slot 0 left its zone (a permanent off the
         // battlefield, a player out of the game).
         // A departed player is re-checked on a resume too, as it always was.
+        // A printed "still resolves if its target becomes illegal" (Gilded
+        // Drake) turns every fizzle below into a hole; asked only on a fizzle.
+        let still_resolves = |g: &Self| !resuming && g.trigger_resolves_if_target_illegal(source);
         if (!resuming || matches!(target, Some(Target::Player(_))))
             && target
                 .as_ref()
                 .is_some_and(|t| crate::game::target_hole::target_departed(self, &effect, mode, bf_slots, 0, t))
         {
-            if !rest_legal {
+            if !rest_legal && !still_resolves(self) {
                 self.drop_resume_channels_on_fizzle(resuming);
                 return Ok(());
             }
@@ -32729,7 +32738,7 @@ impl GameState {
                     if !resuming
                         && !self.evaluate_requirement_static(&filter, t, controller, Some(source)) =>
                 {
-                    if !rest_legal {
+                    if !rest_legal && !still_resolves(self) {
                         self.drop_resume_channels_on_fizzle(resuming);
                         return Ok(());
                     }
@@ -32745,8 +32754,12 @@ impl GameState {
                     && additional_targets.is_empty()
                     && self.ability_target_newly_untargetable(t, controller, source) =>
                 {
-                    self.drop_resume_channels_on_fizzle(resuming);
-                    return Ok(());
+                    if still_resolves(self) {
+                        Some(crate::game::target_hole::TARGET_HOLE)
+                    } else {
+                        self.drop_resume_channels_on_fizzle(resuming);
+                        return Ok(());
+                    }
                 }
                 _ => Some(t.clone()),
             },
