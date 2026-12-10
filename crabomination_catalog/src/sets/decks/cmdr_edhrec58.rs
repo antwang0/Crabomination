@@ -336,16 +336,14 @@ pub fn zuko_conflicted() -> CardDefinition {
                     pay(Effect::Draw { who: Selector::You, amount: Value::ONE }),
                     pay(Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE }),
                     pay(Effect::AddMana { who: PlayerRef::You, pool: crate::effect::ManaPayload::Colors(vec![Color::Red]) }),
-                    pay(Effect::Seq(vec![
+                    // "An opponent" is the controller's pick, not the first live seat.
+                    pay(Effect::ChooseOpponentThen { then: Box::new(Effect::Seq(vec![
                         Effect::Move { what: Selector::This, to: ZoneDest::Exile },
                         Effect::Move {
                             what: Selector::LastMoved,
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OpponentOf(Box::new(PlayerRef::You)),
-                                tapped: false,
-                            },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::ChosenPlayerOfSource, tapped: false },
                         },
-                    ])),
+                    ])) }),
                 ],
             },
         }],
