@@ -170,11 +170,13 @@ pub fn diluvian_primordial() -> CardDefinition {
 /// deals combat damage, put a blaze (charge) counter on this; remove five to
 /// deal 5 damage to any target.
 pub fn five_alarm_fire() -> CardDefinition {
+    // CR 510.2 — "deals combat damage" names no recipient: one blaze counter
+    // per creature per damage step (a trampler counted twice).
     let gain_counter = |kind: EventKind| TriggeredAbility {
         event: EventSpec::new(kind, EventScope::YourControl),
         effect: Effect::AddCounter {
             what: Selector::This,
-            kind: CounterType::Charge,
+            kind: CounterType::Blaze,
             amount: Value::ONE,
         },
     };
@@ -182,12 +184,9 @@ pub fn five_alarm_fire() -> CardDefinition {
         name: "Five-Alarm Fire",
         cost: cost(&[generic(1), r(), r()]),
         card_types: vec![CardType::Enchantment],
-        triggered_abilities: vec![
-            gain_counter(EventKind::DealsCombatDamageToPlayer),
-            gain_counter(EventKind::DealsCombatDamageToCreature),
-        ],
+        triggered_abilities: vec![gain_counter(EventKind::DealsCombatDamage)],
         activated_abilities: vec![ActivatedAbility {
-            remove_counter_cost: Some((CounterType::Charge, 5)),
+            remove_counter_cost: Some((CounterType::Blaze, 5)),
             effect: Effect::DealDamage {
                 to: target_any(),
                 amount: Value::Const(5),

@@ -734,6 +734,13 @@ sixty-seventh's); the NEXT rewrite.
   return waits on the first permanent having entered (Containment Priest). Census: every other "enchantment creature
   token" goes through `nyx_token` / `glimmer_token` (clean). Stale rows struck: Skyknight Squire, Rites of
   Flourishing, Scourge of the Throne, Mimic Vat (+ the seven above).
+- ✅ After the first close-out (not in the sixty-ninth / seventieth claims): Oubliette phases its creature in tapped
+  (`CardDefinition::held_creatures_phase_in_tapped`, read lazily in `phase_in_held_by`; the only "as it phases in"
+  card); Pip-Boy 3000's attack trigger is the Equipment's (`triggers_on_equipment`, counter on `AttachedTo(This)`).
+- ✅ **CR 510.2 census — "deals combat damage" (no recipient) written as paired to-player + to-creature triggers:**
+  a trampler fired both (two counters) and a planeswalker hit fired neither. `EventKind::DealsCombatDamage` is already
+  one event per dealer per damage step, amount the total. Lost Jitte, Five-Alarm Fire (also blaze counters, not
+  charge), Leyline Phantom, The Aetherspark. Umezawa's Jitte is the cube-frozen fifth (the frozen pile has it).
 - Closed census: the other `ctx.source`-first combat readers (`CreateTokenAttacking`'s default defender,
   `JoinCombatAttacking`, Kaalia's same-defender put) are CR 508.4 defender *choices* or self triggers — legal as
   written.
