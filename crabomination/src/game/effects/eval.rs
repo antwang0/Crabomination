@@ -1140,25 +1140,7 @@ impl GameState {
                 }
                 self.players[me].attacked_players_this_turn.iter().filter(|&&d| d != me).count() as i32
             }
-            Value::OpponentsAttackedThisCombat => {
-                use crate::game::types::AttackTarget;
-                let mut seats = crate::fxhash::HashSet::default();
-                for atk in &self.attacking {
-                    let defender = match atk.target {
-                        AttackTarget::Player(p) => Some(p),
-                        AttackTarget::Planeswalker(id) => {
-                            self.battlefield_find(id).map(|c| c.controller)
-                        }
-                        AttackTarget::Battle(id) => {
-                            self.battlefield_find(id).and_then(|c| c.protected_by)
-                        }
-                    };
-                    if let Some(seat) = defender {
-                        seats.insert(seat);
-                    }
-                }
-                seats.len() as i32
-            }
+            Value::OpponentsAttackedThisCombat => self.opponents_attacked_this_combat() as i32,
             Value::ArtifactDamageToPlayerThisTurn { who } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return 0 };
                 self.turn.artifact_damage_to_players_this_turn
@@ -5460,20 +5442,17 @@ impl GameState {
 
     /// CR 702.121 — how many distinct players are being attacked this combat.
     /// Shared by melee's pump and Custodi Soulcaller's mana-value gate.
+    /// Distinct players being attacked: a planeswalker or battle attack is
+    /// not an attack on a player (CR 509.1a; Melee ruling 2016-08-23).
     pub(crate) fn opponents_attacked_this_combat(&self) -> u32 {
         use crate::game::types::AttackTarget;
-        let mut seats = crate::fxhash::HashSet::default();
+        let mut seats = 0u64;
         for atk in &self.attacking {
-            let defender = match atk.target {
-                AttackTarget::Player(p) => Some(p),
-                AttackTarget::Planeswalker(id) => self.battlefield_find(id).map(|c| c.controller),
-                AttackTarget::Battle(id) => self.battlefield_find(id).and_then(|c| c.protected_by),
-            };
-            if let Some(seat) = defender {
-                seats.insert(seat);
+            if let AttackTarget::Player(p) = atk.target {
+                seats |= 1u64.checked_shl(p as u32).unwrap_or(0);
             }
         }
-        seats.len() as u32
+        seats.count_ones()
     }
 
     pub fn evaluate_requirement_static(

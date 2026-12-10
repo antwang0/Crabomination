@@ -270,6 +270,30 @@ fn pack_attack_counts_the_attacked_players() {
     assert_eq!(pt(&g, a), (4, 2), "two players attacked");
 }
 
+/// CR 509.1a + Melee ruling — attacking a planeswalker isn't attacking its
+/// controller: Pack Attack counts players only. Bug fix: the walker's
+/// controller was counted as a player being attacked.
+#[test]
+fn cr_509_1a_pack_attack_skips_a_planeswalker_attack() {
+    let mut g = pod(3);
+    let a = g.add_token_to_battlefield(0, &body("Bear", 2, CreatureType::Bear));
+    let b = g.add_token_to_battlefield(0, &body("Bear", 2, CreatureType::Bear));
+    for id in [a, b] {
+        g.battlefield_find_mut(id).unwrap().summoning_sick = false;
+    }
+    let jace = g.add_card_to_battlefield(2, catalog::jace_beleren());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: a, target: AttackTarget::Player(1) },
+        Attack { attacker: b, target: AttackTarget::Planeswalker(jace) },
+    ]))
+    .expect("attack");
+    drain_stack(&mut g);
+    let attack = g.add_card_to_hand(0, catalog::pack_attack());
+    cast(&mut g, attack, None);
+    assert_eq!(pt(&g, a), (3, 2), "one player attacked; the walker doesn't count");
+}
+
 /// Savage Alliance's third mode pings each creature ONE target opponent
 /// controls (CR 115.1: a target player, not each opponent).
 #[test]
