@@ -38991,6 +38991,15 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             };
             (*card_id, target, &ab.effect)
         }
+        // Elspeth, Storm Slayer's +1 under eight Mondraks made 512 Soldiers a
+        // go (2 seats, `--pod-decks 1081,3517 --seed 31157 --first 444`).
+        GameAction::ActivateLoyaltyAbility { card_id, ability_index, target, .. } => {
+            let Some(ab) = g.battlefield_find(*card_id).and_then(|c| c.definition.loyalty_abilities.get(*ability_index))
+            else {
+                return false;
+            };
+            (*card_id, target, &ab.effect)
+        }
         GameAction::CastSpell { card_id, target, .. } => {
             // CR 614.13 — Vesuvan Duplimancy copies the single permanent a
             // spell targets: aiming any spell at a doubler past the ceiling
@@ -47507,6 +47516,29 @@ mod tests {
             x_value: None,
         };
         assert!(token_blowup(&g, 0, &conspired), "CR 702.78a — a conspired copy compounds the same way");
+    }
+
+    /// A loyalty ability is gated like an activation: Elspeth, Storm Slayer's
+    /// +1 Soldier under eight Mondraks (her own replacement makes nine) is 512
+    /// tokens, past the board gate on a board of 400 (seed 31157 / 2 / 444).
+    #[test]
+    fn a_loyalty_token_maker_past_the_board_gate_is_passed() {
+        let mut g = crate::game::multi_player_game(2);
+        let elspeth = g.add_card_to_battlefield(0, crate::catalog::elspeth_storm_slayer());
+        let plus = crate::game::GameAction::ActivateLoyaltyAbility {
+            card_id: elspeth,
+            ability_index: 0,
+            target: None,
+            x_value: None,
+        };
+        for _ in 0..8 {
+            g.add_card_to_battlefield(0, crate::catalog::mondrak_glory_dominus());
+        }
+        assert!(!token_blowup(&g, 0, &plus), "512 Soldiers on a small board");
+        for _ in 0..400 {
+            g.add_card_to_battlefield(1, crate::catalog::forest());
+        }
+        assert!(token_blowup(&g, 0, &plus), "412 + 512 is past the gate");
     }
 
     /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past
