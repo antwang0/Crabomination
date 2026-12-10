@@ -103,21 +103,26 @@ pub fn last_rites() -> CardDefinition {
     )
 }
 
-/// Rites of Initiation — {R}. Discard any number of cards; your team gets
-/// +1/+0 for each.
+/// Rites of Initiation — {R}. Choose a number, discard that many cards at
+/// random; your team gets +1/+0 for each.
 pub fn rites_of_initiation() -> CardDefinition {
     instant(
         "Rites of Initiation",
         cost(&[r()]),
-        Effect::Seq(vec![
-            Effect::DiscardAnyNumber { who: Selector::You, filter: crate::card::SelectionRequirement::Any , max: None},
-            Effect::PumpPT {
-                what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature },
-                power: Value::CardsDiscardedThisEffect,
-                toughness: Value::ZERO,
-                duration: Duration::EndOfTurn,
-            },
-        ]),
+        Effect::PlayerChoosesNumber {
+            who: Selector::You,
+            prompt: "Discard how many cards at random?".into(),
+            max: Value::HandSizeOf(PlayerRef::You),
+            then: Box::new(Effect::Seq(vec![
+                Effect::Discard { who: Selector::You, amount: Value::ChosenNumber, random: true },
+                Effect::PumpPT {
+                    what: Selector::ControlledBy { who: PlayerRef::You, filter: R::Creature },
+                    power: Value::CardsDiscardedThisEffect,
+                    toughness: Value::ZERO,
+                    duration: Duration::EndOfTurn,
+                },
+            ])),
+        },
     )
 }
 

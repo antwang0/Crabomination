@@ -80,6 +80,29 @@ fn cr_302_6_a_manland_played_this_turn_cant_attack() {
     assert!(attack(&mut g, old), "controlled since the turn began");
 }
 
+/// Rites of Initiation: "discard any number of cards at random" — the caster
+/// picks the number, chance picks the cards. Bug fix: the caster chose which
+/// cards (a `DiscardAnyNumber` pick), and a headless seat discarded none.
+#[test]
+fn rites_of_initiation_discards_a_chosen_number_at_random() {
+    use crabomination::decision::{DecisionAnswer as A, ScriptedDecider};
+    let mut g = two_player_game();
+    main_phase(&mut g);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for _ in 0..4 {
+        g.add_card_to_hand(0, catalog::forest());
+    }
+    let rites = g.add_card_to_hand(0, catalog::rites_of_initiation());
+    flood(&mut g);
+    g.decider = Box::new(ScriptedDecider::new([A::Amount(3)]));
+    g.perform_action(GameAction::CastSpell { card_id: rites, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 1, "three of four discarded");
+    assert_eq!(g.players[0].graveyard.len(), 4, "three Forests and the Rites");
+    assert_eq!(g.computed_permanent(bear).expect("bear").power, 5, "+3/+0");
+}
+
 /// Uba Mask: "cards they exiled with this artifact this turn" — the
 /// permission ends as the Mask leaves (CR 611.3a), and at end of turn.
 /// Bug fix: it outlived the Mask.
