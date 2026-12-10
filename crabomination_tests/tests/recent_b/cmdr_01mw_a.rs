@@ -1080,6 +1080,32 @@ fn the_lady_of_otaria_taps_three_dwarves() {
     assert!(dwarves.iter().all(|&d| g.battlefield_find(d).unwrap().tapped));
 }
 
+/// The Lady of Otaria's end-step check reads lands you CONTROLLED: a stolen
+/// land destroyed goes to its owner's graveyard and still counts (it read your
+/// own graveyard).
+#[test]
+fn the_lady_of_otaria_counts_a_controlled_land_owned_by_another() {
+    use crabomination::mana::Color;
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::the_lady_of_otaria());
+    let nori = g.add_card_to_library(0, catalog::nori_teller_of_tales());
+    g.players[0].library.rotate_right(1);
+    let land = g.add_card_to_battlefield(1, catalog::forest());
+    g.battlefield_find_mut(land).unwrap().controller = 0;
+    let rain = g.add_card_to_hand(0, catalog::stone_rain());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell { card_id: rain, target: Some(Target::Permanent(land)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("Stone Rain");
+    drain_stack(&mut g);
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == land), "into its owner's graveyard");
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![nori])]));
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == nori), "the trigger fired and found the Dwarf");
+}
+
 /// Predictive Preparations cast with flashback asks for its second target
 /// the way the hand cast does: the flashback path never posed slot 1, so a
 /// player's flashback could only name one creature (a play-test report).

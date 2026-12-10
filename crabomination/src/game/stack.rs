@@ -5831,6 +5831,7 @@ impl GameState {
         clear_turn!(self.permanents_gained_counter_this_turn);
         clear_turn!(self.p1p1_put_this_turn);
         self.turn.p1p1_on_permanent_seats = 0;
+        self.turn.land_died_seats = 0;
         clear_turn!(self.counter_put_this_turn);
         clear_turn!(self.assisted_spells);
         clear_turn!(self.excess_damaged_seats);
@@ -9349,6 +9350,9 @@ impl GameState {
                 self.permanents_to_graveyard_this_turn =
                     self.permanents_to_graveyard_this_turn.saturating_add(1);
                 self.deaths.graveyard_from_battlefield_this_turn.insert(id);
+                if card.definition.is_land() {
+                    self.turn.land_died_seats |= 1u64.checked_shl(card.controller as u32).unwrap_or(0);
+                }
                 // CR 700.4 — record the death for the batched `PermanentDied`
                 // synthesis (dispatch drains this into "creature or artifact
                 // you control dies" triggers). CreatureDied already covers

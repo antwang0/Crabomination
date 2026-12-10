@@ -2546,7 +2546,7 @@ pub fn druid_of_the_emerald_grove() -> CardDefinition {
 /// Dwarf cards; the rest go to the bottom in a random order.
 pub fn the_lady_of_otaria() -> CardDefinition {
     use crate::card::{AlternativeCost, Predicate};
-    use crate::effect::{LookPick, ZoneRef};
+    use crate::effect::LookPick;
     use crate::game::TurnStep;
     let dwarf = || R::HasCreatureType(CreatureType::Dwarf);
     CardDefinition {
@@ -2563,11 +2563,9 @@ pub fn the_lady_of_otaria() -> CardDefinition {
             ..Default::default()
         }),
         triggered_abilities: vec![TriggeredAbility {
+            // "If a land you CONTROLLED was put into a graveyard" — any owner's.
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer).with_filter(
-                Predicate::SelectorExists(Selector::EachMatching {
-                    zone: ZoneRef::Graveyard(PlayerRef::You),
-                    filter: R::Land.and(R::PutIntoGraveyardFromBattlefieldThisTurn),
-                }),
+                Predicate::ValueAtLeast(Value::LandYouControlledDiedThisTurn(PlayerRef::You), Value::ONE),
             ),
             effect: Effect::LookPickToHand(Box::new(LookPick {
                 who: PlayerRef::You,

@@ -714,7 +714,9 @@ rewrite.
   Necromancy) attach through their enters trigger, so `aura_enchant_filter` is `None` and `attach_hosts_for` read them
   as enchant creature. `CardDefinition::enchants_a_graveyard_card` makes every permanent host illegal; Cass's return
   asks `attach_hosts_for`. Covers Unfinished Business / every attach-from-zone path too.
-- Read, left: Lady of Otaria (needs a per-turn "land you controlled died" record — one card), Sen Triplets (mana
+- ✅ The Lady of Otaria: `turn.land_died_seats` + `Value::LandYouControlledDiedThisTurn` (a stolen land went to
+  its owner's graveyard and was missed).
+- Read, left: Sen Triplets (mana
   abilities lock touches auto-pay), Trickbind (needs an ability → source selector, shared with Interdict), Agency
   Coroner (suspected LKI of the sacrificed creature), Rites of Initiation (number-then-random discard), Spy Network's
   top-card look (information only), False Peace (extra combats on that turn), Quicksmith Rebel (CR 611.2b edge).

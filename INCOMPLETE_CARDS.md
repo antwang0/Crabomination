@@ -609,7 +609,7 @@ after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope 
 takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); ~~Tallowisp ("Aura with enchant creature"
 filter)~~ (fixed sixty-third: `R::AuraWithEnchantCreature`, Rootwater Shaman too); Bladewheel Chariot (tap-two-artifacts animation missing); ~~Serpent Generator~~ (fixed sixty-first: `DealsDamageToPlayer`); Sen Triplets
 (mana abilities too); Teferi's Realm (four options, non-Aura enchantment); ~~Tephraderm (LKI damager, spells only)~~ (spells only fixed sixty-fifth); ~~Thelon
-of Havenwood (every player's Fungus)~~ (fixed, fiftieth: `any_controller`); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
+of Havenwood (every player's Fungus)~~ (fixed, fiftieth: `any_controller`); ~~The Lady of Otaria (controlled, not owned, lands)~~ (fixed sixty-fifth: `Value::LandYouControlledDiedThisTurn`); Tenth District Hero (Detective
 check on resolution, becomes legendary Mileva). Frozen: Shared Triumph (`all_players: false`).
 
 ## Rulings pass over pod seat ranks 21051-21850 (2026-12-08, `modern_decks` forty-ninth)
