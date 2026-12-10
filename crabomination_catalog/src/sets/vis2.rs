@@ -590,8 +590,16 @@ pub fn teferis_realm() -> CardDefinition {
 }
 
 /// Equipoise — each upkeep, the opponent's excess of each type phases out.
+/// "You choose": the most valuable go (greatest mana value artifacts,
+/// greatest power creatures; lands in board order).
 pub fn equipoise() -> CardDefinition {
-    let excess = |filter: R| {
+    #[derive(Clone, Copy)]
+    enum Pick {
+        Board,
+        ManaValue,
+        Power,
+    }
+    let excess = |filter: R, pick: Pick| {
         let theirs = Value::CountMatching {
             sel: Box::new(Selector::ControlledBy {
                 who: PlayerRef::Target(0),
@@ -603,13 +611,13 @@ pub fn equipoise() -> CardDefinition {
             sel: Box::new(Selector::EachPermanent(filter.clone().and(R::ControlledByYou))),
             filter: filter.clone(),
         };
+        let inner = Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter });
+        let count = Box::new(Value::NonNeg(Box::new(Value::Diff(Box::new(theirs), Box::new(yours)))));
         Effect::PhaseOut {
-            what: Selector::Take {
-                inner: Box::new(Selector::ControlledBy { who: PlayerRef::Target(0), filter }),
-                count: Box::new(Value::NonNeg(Box::new(Value::Diff(
-                    Box::new(theirs),
-                    Box::new(yours),
-                )))),
+            what: match pick {
+                Pick::Board => Selector::Take { inner, count },
+                Pick::ManaValue => Selector::TakeGreatestManaValue { inner, count },
+                Pick::Power => Selector::TakeGreatestPower { inner, count },
             },
             until_source_leaves: false,
         }
@@ -617,7 +625,11 @@ pub fn equipoise() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: your_upkeep(),
-            effect: Effect::Seq(vec![excess(R::Land), excess(R::Artifact), excess(R::Creature)]),
+            effect: Effect::Seq(vec![
+                excess(R::Land, Pick::Board),
+                excess(R::Artifact, Pick::ManaValue),
+                excess(R::Creature, Pick::Power),
+            ]),
         }],
         ..enchantment("Equipoise", cost(&[generic(2), w()]))
     }

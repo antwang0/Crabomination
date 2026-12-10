@@ -750,7 +750,8 @@ rows (Agency Coroner, Avacyn's Collar, Interdict, Demonmail Hauberk); pod seeds 
   (`DealDamageFrom` the host to the Equipment controller's opponents). Census closed for Equipment.
 - ✅ Interdict targets the activated *ability object* (CR 113.7 / 115.1 — Squelch's filter asked of the ability) and
   uses Trickbind's `CounterAbilityAndLockSource`; it could target any permanent and buy the lock alone. Demonmail
-  Hauberk's equip sacrifice never takes the equip target.
+  Hauberk's equip sacrifice never takes the equip target. Equipoise's "you choose" phases out the most valuable excess
+  (`TakeGreatestManaValue` artifacts, `TakeGreatestPower` creatures; was board order).
 - ✅ Pod gate: `token_blowup` reads loyalty abilities (pod 31157 / 2 / 444, Elspeth, Storm Slayer's +1 under eight
   Mondraks: 977 Soldiers).
 - Pods (binary at 15be5ed): 31156 × 2..8 × 500, 31157 × 2..8 × 2,000, 31158 × 2..8 × 1,000 `CRAB_POD_CONCEDE=20` —
@@ -760,8 +761,7 @@ rows (Agency Coroner, Avacyn's Collar, Interdict, Demonmail Hauberk); pod seeds 
   Lives (480 each); the rest CR 104.4a draws (31157 / 6 / 582: Descent into Avernus kills both survivors).
 - Read, left: Uba Mask (the grant needs "this turn AND while the Mask is here" — `WhileSourceOnBattlefield` has no
   turn bound); Rocket Launcher (`summoning_sick` is set for creatures only on some entry paths, so "controlled since
-  your most recent turn" has no reliable carrier for an artifact); Equipoise (`Take` picks battlefield order, not the
-  controller's choice); Sen Triplets (mana abilities — moot while the target can't cast).
+  your most recent turn" has no reliable carrier for an artifact); Sen Triplets (mana abilities — moot while the target can't cast).
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-sixth) — seated INCOMPLETE OPEN rows (second pass), pods from 31152
 
