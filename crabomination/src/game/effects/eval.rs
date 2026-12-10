@@ -5845,6 +5845,7 @@ impl GameState {
             R::Unattached => Some(card.attached_to.is_none() && card.attached_to_player.is_none()),
             R::AttachedToYou => Some(card.attached_to_player == Some(controller)),
             R::EnteredThisTurn => Some(card.entered_turn == Some(self.turn_number)),
+            R::ControlledSinceYourTurnBegan => Some(!card.summoning_sick),
             R::StartedTurnUntapped => Some(self.started_turn_untapped(card)),
             R::PaidGrantedOffspring => Some(card.paid_granted_offspring()),
             // CR 603.10 — an attacker that just left reads as attacking.
@@ -7011,6 +7012,7 @@ impl GameState {
                     }
                     // CR 603.4 — entered this turn (stamped on every ETB).
                     R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+                    R::ControlledSinceYourTurnBegan => !card.summoning_sick,
                     R::StartedTurnUntapped => self.started_turn_untapped(card),
                     R::PaidGrantedOffspring => card.paid_granted_offspring(),
                     R::EnteredFromGraveyardThisTurn => {
@@ -8204,6 +8206,7 @@ impl GameState {
             // CR 603.4 — entered this turn (hidden-zone cards are never
             // stamped, so this is false off the battlefield).
             R::EnteredThisTurn => card.entered_turn == Some(self.turn_number),
+            R::ControlledSinceYourTurnBegan => !card.summoning_sick,
             R::StartedTurnUntapped => self.started_turn_untapped(card),
             R::PaidGrantedOffspring => card.paid_granted_offspring(),
             R::EnteredFromGraveyardThisTurn => {

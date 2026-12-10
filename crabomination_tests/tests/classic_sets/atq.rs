@@ -310,16 +310,16 @@ fn obelisk_of_undoing_only_rewinds_what_you_own() {
     assert!(g.players[0].hand.iter().any(|c| c.id == mine));
 }
 
+/// Rocket Launcher: "activate only if you've controlled this artifact
+/// continuously since the beginning of your most recent turn" (CR 302.6's
+/// status, for a noncreature). Bug fix: it read "didn't enter this turn", so a
+/// Launcher stolen this turn fired at once.
 #[test]
 fn rocket_launcher_waits_a_turn_then_blows_itself_up() {
-    let mut g = main_phase();
-    let launcher = g.add_card_to_battlefield(0, catalog::rocket_launcher());
-    let turn = g.turn_number;
-    if let Some(c) = g.battlefield_find_mut(launcher) {
-        c.entered_turn = Some(turn);
-    }
-    mana(&mut g, 0);
-    assert!(
+    use crabomination::effect::{Duration, Effect, Selector};
+    let fire = |g: &mut GameState, launcher| {
+        mana(g, 0);
+        g.priority.player_with_priority = 0;
         g.perform_action(GameAction::ActivateAbility {
             card_id: launcher,
             ability_index: 0,
@@ -328,9 +328,19 @@ fn rocket_launcher_waits_a_turn_then_blows_itself_up() {
             x_value: None,
             mode: None,
         })
-        .is_err(),
-        "summoning-sick the turn it lands"
-    );
+    };
+    let mut g = main_phase();
+    let stolen = g.add_card_to_battlefield(1, catalog::rocket_launcher());
+    let steal = Effect::GainControl { what: Selector::Target(0), to: None, duration: Duration::EndOfTurn };
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Permanent(stolen)), 0, 0);
+    g.resolve_effect(&steal, &ctx).expect("steal");
+    assert!(fire(&mut g, stolen).is_err(), "not controlled since this turn began");
+    let launcher = g.add_card_to_hand(0, catalog::rocket_launcher());
+    mana(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: launcher, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(fire(&mut g, launcher).is_err(), "summoning-sick the turn it lands");
     for _ in 0..2 {
         end_turn(&mut g);
     }
