@@ -55,6 +55,8 @@ pub fn marath_will_of_the_wild() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[x()]),
             remove_counter_x: Some(CounterType::PlusOnePlusOne),
+            // Every mode prints "X can't be 0."
+            x_nonzero: true,
             effect: Effect::ChooseMode(vec![
                 Effect::AddCounter {
                     what: target_filtered(R::Creature),

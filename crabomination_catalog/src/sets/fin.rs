@@ -9556,6 +9556,8 @@ pub fn gogo_master_of_mimicry() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[x(), x()]),
+            // "X can't be 0."
+            x_nonzero: true,
             effect: Effect::CopyAbility {
                 what: target_filtered(
                     SelectionRequirement::HasAbilityOnStack

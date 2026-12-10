@@ -1270,7 +1270,8 @@ pub fn aladdins_lamp() -> CardDefinition {
         vec![ActivatedAbility {
             mana_cost: cost(&[x()]),
             tap_cost: true,
-            condition: Some(Predicate::ValueAtLeast(Value::XFromCost, Value::ONE)),
+            // "X can't be 0."
+            x_nonzero: true,
             effect: Effect::ReplaceYourNextDrawThisTurn {
                 body: Box::new(Effect::Seq(vec![
                     Effect::LookTopKeepOneRestToGraveyard {
