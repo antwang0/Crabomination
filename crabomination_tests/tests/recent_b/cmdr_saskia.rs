@@ -227,6 +227,25 @@ fn brutal_hordechief_drains_per_attacker() {
     assert_eq!(lost(&g, 0), -2);
 }
 
+/// CR 506.2 — "defending player" is the triggering attacker's: with Hordechief
+/// on seat 1 and a Bear on seat 2, each seat loses 1 (it drained seat 1 twice).
+#[test]
+fn brutal_hordechief_drains_each_attackers_own_defender() {
+    let mut g = pod(3);
+    let hc = g.add_card_to_battlefield(0, catalog::brutal_hordechief());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(hc);
+    g.clear_sickness(bear);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: hc, target: AttackTarget::Player(1) },
+        Attack { attacker: bear, target: AttackTarget::Player(2) },
+    ]))
+    .expect("attack two seats");
+    drain_stack(&mut g);
+    assert_eq!((lost(&g, 1), lost(&g, 2), lost(&g, 0)), (1, 1, -2));
+}
+
 /// Brutal Hordechief — "{3}{R/W}{R/W}: creatures your opponents control block
 /// this turn if able, and you choose how those creatures block".
 #[test]
