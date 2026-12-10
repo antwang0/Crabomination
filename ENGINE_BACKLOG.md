@@ -698,8 +698,37 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — runaway-doubler copy picks, cast-trigger grants, pods from 31156
 
 Claimed: the sixty-sixth's board-cap lead (Extravagant Replication / Vesuvan Duplimancy copying a doubler past
-`TOKEN_DOUBLER_CEILING`); Thief of Existence (cast trigger + CR 400.7a grant to the spell); INCOMPLETE OPEN rows
-Rocket Launcher, Crawling Barrens, Zero, Suq'Ata Firewalker; pod seeds 31156-31165; the NEXT rewrite.
+`TOKEN_DOUBLER_CEILING`); Thief of Existence (cast trigger + CR 400.7a grant to the spell); seated INCOMPLETE OPEN
+rows (Agency Coroner, Avacyn's Collar, Interdict, Demonmail Hauberk); pod seeds 31156-31165; the NEXT rewrite.
+- ✅ The board-cap lead: `GameState::token_copy_is_runaway_doubler` ranks a doubler past the ceiling last beside the
+  legend rule, in the auto-target walk (`targeting.rs`'s `legend_copy`) and the bot's trigger-target trim
+  (`token_copy_nonlegend_targets`); the pod gate passes a spell aimed at such a doubler while its seat controls a
+  `CastSpellTarget` copier (Vesuvan Duplimancy). Lead closed.
+- ✅ **CR 400.7a — a grant to a permanent spell carries to the permanent:** `GrantTriggeredAbility` on a spell on the
+  stack parks in `ColdState::pending_spell_trigger_grants` (`pending_etb_keyword_grants`' twin), baked as the spell
+  resolves. Thief of Existence is a cast trigger now (a countered Thief still exiles). ⚠ A countered spell's park is
+  dropped only at the next turn start: recast the same turn, it would carry the stale grant.
+- ✅ Agency Coroner (`Predicate::SacrificedWasSuspected`; `SacrificedTraits.suspected` — the death snapshots are gone
+  by resolution, so a generic "cost-sacrificed matched R" predicate over them read nothing); Avacyn's Collar
+  (`triggers_on_equipment`). **Census (EquipBonus triggers naming "you" without `triggers_on_equipment`):** six more
+  — Transmogrant's Crown, Goggles of Night, Skeleton Key, Infiltration Lens, Hammer of Ruin, Bilbo's Ring. Then
+  the four that read the host as `Selector::This` (the flag alone would break them), re-addressed through
+  `AttachedTo(This)`: Reaper's Talisman (`DefendingPlayerOf`), S.H.I.E.L.D. Spy Kit, Holy Avenger, Hawkeye's Bow
+  (`DealDamageFrom` the host to the Equipment controller's opponents). Census closed for Equipment.
+- ✅ Interdict targets the activated *ability object* (CR 113.7 / 115.1 — Squelch's filter asked of the ability) and
+  uses Trickbind's `CounterAbilityAndLockSource`; it could target any permanent and buy the lock alone. Demonmail
+  Hauberk's equip sacrifice never takes the equip target.
+- ✅ Pod gate: `token_blowup` reads loyalty abilities (pod 31157 / 2 / 444, Elspeth, Storm Slayer's +1 under eight
+  Mondraks: 977 Soldiers).
+- Pods (binary at 15be5ed): 31156 × 2..8 × 500, 31157 × 2..8 × 2,000, 31158 × 2..8 × 1,000 `CRAB_POD_CONCEDE=20` —
+  21,500 games, 0 panics, 0 stalls; undecided: 31157 / 2 / 444 (fixed above); 31157 / 7 / 1727 the known saturated-
+  life board; 31157 / 8 / 1215 a rules-correct combo (Aettir and Priwen's life-sized power + lifelink + The Reaver
+  Cleaver's "create that many Treasures": 958 Treasures); 31157 / 8 / 1729 Food + Treasure engines under Parallel
+  Lives (480 each); the rest CR 104.4a draws (31157 / 6 / 582: Descent into Avernus kills both survivors).
+- Read, left: Uba Mask (the grant needs "this turn AND while the Mask is here" — `WhileSourceOnBattlefield` has no
+  turn bound); Rocket Launcher (`summoning_sick` is set for creatures only on some entry paths, so "controlled since
+  your most recent turn" has no reliable carrier for an artifact); Equipoise (`Take` picks battlefield order, not the
+  controller's choice); Sen Triplets (mana abilities — moot while the target can't cast).
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-sixth) — seated INCOMPLETE OPEN rows (second pass), pods from 31152
 

@@ -564,7 +564,7 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 | Time Reaper | face-down exiles too | face-up |
 | Thought-Knot Seer, Thief of Existence | any player / you draw | target opponent draws |
 
-OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); ~~Traveler's Cloak
+OPEN (filed): ~~Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles)~~ (fixed sixty-seventh: `on_cast`; the grant to the spell rides `pending_spell_trigger_grants` onto the permanent, CR 400.7a); ~~Traveler's Cloak
 (`GrantChosenTypeLandwalk` is permanent, not while attached)~~ (fixed sixty-third: a `duration`; Giant Slug's is end of turn); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
@@ -810,8 +810,8 @@ immediate cast), ~~Wave of Rats~~ (fixed sixty-first: `R::CombatDamagedAPlayerTh
 player's untap step read off the Aura's controller)~~ (fixed sixty-fifth: the land's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), ~~Trickbind
 (no activation lock)~~ (fixed sixty-fifth: `CounterAbilityAndLockSource`), ~~Trap Runner~~ (already gated: `IsUnblocked` holds only after blockers, CR 509.1h), ~~Undercity Scavenger~~ (was already gated by `may_do_cost_unpayable`; sixtieth re-encoded it as `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
-not optional), Avacyn's Collar (trigger on the host), ~~Asmira~~ (fixed sixtieth: `CreatureDeathsThisTurnMatching { OwnedByYou }`), ~~Ardent Soldier / the
-Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), Agency Coroner (suspected clause),
+not optional), ~~Avacyn's Collar (trigger on the host)~~ (fixed sixty-seventh: `triggers_on_equipment`, Human read off `TriggerSource`; census: six more Equipment with "you" triggers), ~~Asmira~~ (fixed sixtieth: `CreatureDeathsThisTurnMatching { OwnedByYou }`), ~~Ardent Soldier / the
+Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), ~~Agency Coroner (suspected clause)~~ (fixed sixty-seventh: `Predicate::SacrificedWasSuspected` via `SacrificedTraits`),
 Aegis Sculptor (`Take` pick), Abomination (one remembered blocker), ~~Afflicted Deserter (owner, not controller)~~ (fixed sixty-fifth: `ControllerOf`, LKI),
 Suq'Ata Firewalker (hexproof-from vs "can't be the target"), target caps (~~Touch of Darkness cycle 3~~ stale — 16; ~~Waxmane Baku 6~~ 20, sixty-sixth; Yannik 5). Cube-frozen: Vengevine (≥ 2, not exactly the second creature spell).
 
@@ -1082,7 +1082,7 @@ fifty-sixth: a pick among the batch), Reverse the Sands (swap with one opponent,
 redistribution), Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
 type change), Treachery (your lands only, engine-picked), ~~Varina~~ (already fixed: `TriggerEventAmount` fixed at trigger time), Aerie
 Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), ~~Apostle's
-Blessing~~ (fixed sixtieth: `PlayerChoosesOne` color / artifacts). Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector). Cube-frozen exact fixes:
+Blessing~~ (fixed sixtieth: `PlayerChoosesOne` color / artifacts). ~~Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector)~~ (fixed sixty-seventh: targets the activated ability object, `CounterAbilityAndLockSource`). Cube-frozen exact fixes:
 Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
 damage; Instigator's Goblin needs `R::Creature`), Somber Hoverguard (affinity `ControlledByYou`).
 
