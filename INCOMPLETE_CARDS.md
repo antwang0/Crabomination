@@ -1693,7 +1693,7 @@ Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::
 Residue: ~~Comet Storm~~ (thirty-fifth: `CapTargetsAt` 1 + times kicked, as Strength of the Tajuru).
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
 is zero, so the swap would idle bots). ~~Spell Swindle~~ (`CounterSpell` reads an uncounterable target's mana value). **Roiling Canopy** — the
-recheck counts the triggering Forest. **Mimic Vat** — returns the old card before checking the new one can be exiled.
+recheck counts the triggering Forest. ~~**Mimic Vat** — returns the old card before checking the new one can be exiled~~ (stale at the sixty-eighth: the `If` gates on the dying card still being in a graveyard).
 **The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the
 sacrifice, outside the reflexive trigger.
 
@@ -1739,8 +1739,8 @@ Four read-only agents, 195 cards (~1 real bug per 12). Fixed (tests in `modern::
 | Sublime Epiphany (mode 4) | you drew | target player draws |
 
 Residue (🟡): ~~**Necromancy** — no "cast at instant speed → sacrifice at cleanup" tracking~~ (stale at the sixty-eighth: the cast trigger delays a cleanup sacrifice). **Ultima, Origin of
-Oblivion** — blighted lands recover when Ultima leaves (the effect is Ultima's static, not counter-bound). **Scourge of
-the Throne** — a filtered-out first attack doesn't spend "first time each turn". **Atogatog** — its "Sacrifice an Atog"
+Oblivion** — blighted lands recover when Ultima leaves (the effect is Ultima's static, not counter-bound). ~~**Scourge of
+the Throne** — a filtered-out first attack doesn't spend "first time each turn"~~ (stale at the sixty-eighth: `SourceFirstAttackThisTurn` is a filter conjunct, so the first attack spends it). **Atogatog** — its "Sacrifice an Atog"
 cost still excludes itself (helper shape). ~~Fathom Mage~~ (2026-12-05: `EventSpec::per_counter`, Bloodcrazed Hoplite too).
 
 ## Rulings pass over pod seat ranks 1451-1650 (2026-12-04, `modern_decks` thirty-second)
