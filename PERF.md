@@ -3211,6 +3211,7 @@ pods             --pod-random x 2..8 x 1,000 at f44d6840c: 31124 — 7,000 games
                  4 draws (one a breakable Boros Reckoner loop — ENGINE_BACKLOG sixty-first OPEN). Next seed 31128
                  (31127: the sixtieth's).
 suite            full workspace (strict, less the precon pod sample) at 0619ade0c: 30,498 / 0 / 14 (1,538 s run)
+clippy           --workspace --exclude crabomination_client --all-targets: 0 at 1c5188d9c (70 min cold, -j 3)
 ```
 
 ### 2026-12-09 (Commander run, `modern_decks` sixtieth) — guardrail; card fixes, two small primitives
