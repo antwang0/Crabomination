@@ -31,7 +31,7 @@ impl GameState {
                 && !card.is_token
             {
                 let id = card.id;
-                self.exile.push(*card);
+                self.exile_off_stack(*card);
                 events.push(GameEvent::PermanentExiled { card_id: id });
             }
         }
