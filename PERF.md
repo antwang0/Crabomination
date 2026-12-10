@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` sixty-sixth) — guardrail; 7 card rows, declared attackers, Populate twins
+
+Engine: `Player::attacked_seats_this_combat` (one `u16` store per attack declaration, a guarded clear as combat ends),
+`AdditionalCastCost::PayLifePerTarget`, `CardDefinition::x_mana_color`, the library search's
+`resolve_same_name_creature`, LKI on `return_self_cost`, Populate's `record_token_twins`, and the bot's runaway-doubler
+guard reading a copied trigger subject. `release`, 4-core Xeon:
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical, 0 stalls, determinism ok (at 4f0a5c627 and 2b8d3afd9)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,536 / 463,898 /
+                 1,066,484 — identical to the sixty-fifth (both tips)
+pods             --pod-random x 2..8: 31152 x 500, 31153 x 2,000, 31154 x 1,000 CRAB_POD_CONCEDE=20 (binary at
+                 4f0a5c627) — 24,500 games, 0 panics, 0 stalls; undecided: Mondrak board caps (31153 / 2 / 671 fixed by
+                 Populate's twins; 31153 / 7 / 76 by the doubler guard), two real token combos, the rest CR 104.4a draws.
+                 Turns/game 18.75 / 28.88 / 39.37 / 49.01 / 58.81 / 70.56 / 79.92 at 2..8 seats (31152)
+suite            full workspace (strict, less the precon pod sample): 30,529 / 1 / 15 — the one red was audit_amounts'
+                 stale Phyrexian Purge row, dropped in 2b8d3afd9
+```
+
 ### 2026-12-10 (Commander run, `modern_decks` sixty-fifth) — guardrail; 11 card rows, CR 303.4g attach legality
 
 Engine: `MayPlayDuration::DuringHoldersNextTurn` (one more arm in the turn sweep), `ExileSameNameAsTarget.

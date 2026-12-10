@@ -74,8 +74,10 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
     }
 }
 
-/// True when `body` copies its slot-0 target, the suspended trigger's target is
-/// a token doubler or tripler, and the copies would take its controller to
+/// True when `body` copies its slot-0 target or the trigger's subject (Cadric,
+/// Soul Kindler under Harmonic Prodigy copying Mondrak twice: 2 then 8, and a
+/// populate past 2^10 — pod 31153 / 7 / 76), that object is a token doubler or
+/// tripler, and the copies would take its controller to
 /// [`TOKEN_DOUBLER_CEILING`](crate::recommend::TOKEN_DOUBLER_CEILING) doublings
 /// (CR 614.13): every later mint is then board-bound. The resolving-offer twin
 /// of the pod loop's activation gate — Calix, Guided by Fate copying Doubling
@@ -83,24 +85,37 @@ pub(super) fn makes_token_copy(e: &Effect) -> bool {
 /// 734,1810,4922,1825,5120,617,391,5 --seed 29771 --first 422`).
 pub(super) fn token_copy_of_runaway_doubler(state: &GameState, body: &Effect) -> bool {
     use crate::effect::Selector;
+    use crate::game::effects::EntityRef;
     use crate::game::types::{ResumeContext, Target};
-    fn copies_slot_zero(e: &Effect) -> bool {
+    /// Which object the body copies: its slot-0 target, or the trigger's
+    /// subject (Cadric, Soul Kindler copying an entering Mondrak).
+    #[derive(PartialEq)]
+    enum Copies {
+        SlotZero,
+        TriggerSubject,
+    }
+    fn copied(e: &Effect) -> Option<Copies> {
         match e {
-            Effect::CreateTokenCopyOf { source, .. } => {
-                matches!(source, Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. })
-            }
-            Effect::Seq(steps) => steps.iter().any(copies_slot_zero),
-            _ => false,
+            Effect::CreateTokenCopyOf { source, .. } | Effect::CreateTokenCopiesHasteSac { source, .. } => match source {
+                Selector::Target(0) | Selector::TargetFiltered { slot: 0, .. } => Some(Copies::SlotZero),
+                Selector::TriggerSource => Some(Copies::TriggerSubject),
+                _ => None,
+            },
+            Effect::Seq(steps) => steps.iter().find_map(copied),
+            _ => None,
         }
     }
-    if !copies_slot_zero(body) {
-        return false;
-    }
+    let Some(kind) = copied(body) else { return false };
     let Some(pd) = &state.pending_decision else { return false };
-    let ResumeContext::Trigger { controller, target: Some(Target::Permanent(id)), .. } = &pd.resume else {
+    let ResumeContext::Trigger { controller, target, trigger_source_ent, .. } = &pd.resume else {
         return false;
     };
-    let Some(weight) = state.battlefield.find_by_id(*id).map(GameState::token_multiplier_weight).filter(|&w| w > 0)
+    let id = match (kind, target, trigger_source_ent) {
+        (Copies::SlotZero, Some(Target::Permanent(id)), _) => *id,
+        (Copies::TriggerSubject, _, Some(EntityRef::Permanent(id))) => *id,
+        _ => return false,
+    };
+    let Some(weight) = state.battlefield.find_by_id(id).map(GameState::token_multiplier_weight).filter(|&w| w > 0)
     else {
         return false;
     };
