@@ -99,7 +99,7 @@ pub fn elite_scaleguard() -> CardDefinition {
                 event: EventSpec::new(EventKind::Attacks, EventScope::YourControl).with_filter(
                     Predicate::EntityMatches { what: Selector::TriggerSource, filter: with_counter() },
                 ),
-                effect: Effect::Tap { what: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)) },
+                effect: Effect::Tap { what: target_filtered(R::Creature.and(R::ControlledByTriggerSubjectsDefender)) },
             },
         ],
         ..creature(

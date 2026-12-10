@@ -2080,7 +2080,7 @@ pub fn whirlwind_killer_cyclone() -> CardDefinition {
                 })
                 .once_per_batch(),
             effect: Effect::GrantKeyword {
-                what: crate::effect::shortcut::target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
+                what: crate::effect::shortcut::target_filtered(R::Creature.and(R::ControlledByTriggerSubjectsDefender)),
                 keyword: Keyword::CantBlock,
                 duration: Duration::EndOfTurn,
             },

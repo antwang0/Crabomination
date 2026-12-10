@@ -2335,7 +2335,7 @@ pub fn gornog_the_red_reaper() -> CardDefinition {
                 })
                 .once_per_batch_per_defender(),
             effect: Effect::BecomeCreatureType {
-                what: target_filtered(R::Creature.and(R::ControlledByDefendingPlayer)),
+                what: target_filtered(R::Creature.and(R::ControlledByTriggerSubjectsDefender)),
                 creature_types: vec![CreatureType::Coward],
                 duration: Duration::Permanent,
             },
