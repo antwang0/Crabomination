@@ -432,6 +432,12 @@ fn giant_slug_gains_landwalk_next_upkeep() {
             .any(|k| matches!(k, Keyword::Landwalk(_))),
         "chosen on the upkeep"
     );
+    // Bug fix: "until the end of that turn" — the grant was permanent.
+    start_turn_of(&mut g, 1);
+    assert!(
+        !g.computed_permanent(slug).unwrap().keywords().iter().any(|k| matches!(k, Keyword::Landwalk(_))),
+        "gone at that turn's cleanup"
+    );
 }
 
 
