@@ -103,7 +103,7 @@ pub fn black_vise() -> CardDefinition {
         name: "Black Vise",
         cost: cost(&[generic(1)]),
         card_types: vec![CardType::Artifact],
-        as_enters_effect: Some(Effect::RememberPlayerOnSource { who: PlayerRef::HostileOpponent }),
+        as_enters_effect: Some(Effect::ChoosePlayerForSource { opponent: true }),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::AnyPlayer)
                 .with_filter(Predicate::IsTurnOf(PlayerRef::ChosenPlayerOfSource)),

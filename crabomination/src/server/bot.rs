@@ -14839,6 +14839,13 @@ fn pick_self_pump_counter(state: &GameState, seat: usize, w: &EvalWeights) -> Op
 /// the Vehicle is at least as big as the power tapped to crew it (a net combat
 /// gain). Dry-run-gated, so crew legality (CR 702.122) bottoms out in
 /// `would_accept`.
+/// CR 302.6 — a Vehicle that came under its controller's control this turn
+/// can't attack once crewed (haste aside), so crewing it to attack only taps
+/// the crew.
+fn vehicle_cant_attack_yet(v: &crate::card::CardInstance) -> bool {
+    v.summoning_sick && !v.has_keyword(&crate::card::Keyword::Haste)
+}
+
 fn pick_crew_vehicle(state: &GameState, seat: usize) -> Option<GameAction> {
     use crate::card::CardType;
     let mut crewers: Vec<(CardId, i32)> = state
@@ -14854,6 +14861,9 @@ fn pick_crew_vehicle(state: &GameState, seat: usize) -> Option<GameAction> {
 
     for v in state.battlefield.iter().filter(|c| c.controller == seat) {
         let Some(cost) = state.effective_crew_cost(v.id) else { continue };
+        if vehicle_cant_attack_yet(v) {
+            continue;
+        }
         let Some(cp) = state.computed_permanent_on(v) else { continue };
         // Already a creature (crewed/animated this turn) → nothing to do.
         if cp.card_types().contains(&CardType::Creature) {
@@ -15946,6 +15956,9 @@ fn pick_crew(state: &GameState, seat: usize) -> Option<GameAction> {
             continue;
         }
         let Some(crew_n) = state.effective_crew_cost(vehicle.id) else { continue };
+        if vehicle_cant_attack_yet(vehicle) {
+            continue;
+        }
         // Already a creature this turn (crewed / animated)? Don't re-crew.
         if state
             .computed_permanent_on(vehicle)
@@ -37953,6 +37966,23 @@ mod stack_response_tests {
                 Some(GameAction::Crew { vehicle, .. }) if vehicle == veh),
             "crews the Vehicle with the spare creature",
         );
+    }
+
+    /// CR 302.6 — a Vehicle that entered this turn can't attack when crewed,
+    /// so neither crew picker taps creatures for it.
+    #[test]
+    fn bot_doesnt_crew_a_vehicle_that_entered_this_turn() {
+        let mut g = two_player_game();
+        let veh = g.add_card_to_battlefield(0, catalog::broadcast_rambler());
+        g.battlefield_find_mut(veh).unwrap().summoning_sick = true;
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        assert!(pick_crew_vehicle(&g, 0).is_none() && pick_crew(&g, 0).is_none());
+        g.clear_sickness(veh);
+        assert!(pick_crew_vehicle(&g, 0).is_some(), "next turn it crews");
     }
 
     /// The bot fires a "deal N to each opponent" ability for lethal, and only

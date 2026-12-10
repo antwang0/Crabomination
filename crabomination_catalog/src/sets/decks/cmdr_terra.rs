@@ -203,9 +203,10 @@ pub fn coin_of_fate() -> CardDefinition {
             sac_cost: true,
             exile_other_filter: Some((R::Creature, 2)),
             effect: Effect::Seq(vec![
-                Effect::ChooseOneAmong {
+                // "An opponent" is the activator's pick, not the first live seat.
+                Effect::ChooseOpponentThen { then: Box::new(Effect::ChooseOneAmong {
                     what: Selector::CostExiledCards,
-                    chooser: PlayerRef::OpponentOf(Box::new(PlayerRef::You)),
+                    chooser: PlayerRef::ChosenPlayerOfSource,
                     chosen: Box::new(Effect::Move {
                         what: Selector::SeparatedPile { chosen: true },
                         to: ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Bottom },
@@ -214,7 +215,7 @@ pub fn coin_of_fate() -> CardDefinition {
                         what: Selector::SeparatedPile { chosen: false },
                         to: to_battlefield(true),
                     }),
-                },
+                }) },
                 Effect::BecomeMonarch { who: PlayerRef::You },
             ]),
             ..Default::default()

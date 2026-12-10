@@ -838,19 +838,18 @@ pub fn endless_whispers() -> CardDefinition {
             description: "Each creature returns under an opponent's control when it dies",
             effect: StaticEffect::GrantTriggeredAbility {
                 filter: R::Creature,
-                ability: Box::new(crate::effect::shortcut::on_dies(
-                    Effect::DelayUntilWithCapture {
+                // "Choose target opponent" is the dying creature's controller's
+                // pick, kept by the delayed trigger (CR 603.7c); not the first seat.
+                ability: Box::new(crate::effect::shortcut::on_dies(Effect::ChooseOpponentThen {
+                    then: Box::new(Effect::DelayUntilWithCapture {
                         kind: crate::effect::DelayedTriggerKind::NextEndStep,
                         capture: Selector::TriggerSource,
                         body: Box::new(Effect::Move {
                             what: Selector::Target(0),
-                            to: ZoneDest::Battlefield {
-                                controller: PlayerRef::OpponentOf(Box::new(PlayerRef::You)),
-                                tapped: false,
-                            },
+                            to: ZoneDest::Battlefield { controller: PlayerRef::ChosenPlayerOfSource, tapped: false },
                         }),
-                    },
-                )),
+                    }),
+                })),
             },
         }],
         ..enchantment("Endless Whispers", cost(&[generic(2), b(), b()]))

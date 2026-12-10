@@ -3731,19 +3731,23 @@ pub fn relms_sketching() -> CardDefinition {
 /// land and/or Town cards, put them onto the battlefield tapped, then shuffle.
 pub fn reach_the_horizon() -> CardDefinition {
     use crate::card::LandType;
+    let land = || SelectionRequirement::IsBasicLand.or(SelectionRequirement::HasLandType(LandType::Town));
+    let fetch = |filter| Effect::Search {
+        who: PlayerRef::You,
+        filter,
+        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: true },
+    };
     CardDefinition {
         name: "Reach the Horizon",
         cost: cost(&[generic(3), g()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::SearchUpToN {
-            who: PlayerRef::You,
-            filter: SelectionRequirement::IsBasicLand
-                .or(SelectionRequirement::HasLandType(LandType::Town)),
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::You,
-                tapped: true,
-            },
-            count: Value::Const(2),
+        // "Up to two … with different names": the second pick may not share
+        // the first's name (`NameDiffersFromLastMoved`); one shuffle.
+        effect: Effect::OneSearch {
+            body: Box::new(Effect::Seq(vec![
+                fetch(land()),
+                fetch(land().and(SelectionRequirement::NameDiffersFromLastMoved)),
+            ])),
         },
         ..Default::default()
     }

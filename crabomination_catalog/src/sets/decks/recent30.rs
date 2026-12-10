@@ -9,7 +9,7 @@ use crate::card::{
     Selector, StaticAbility, StaticEffect, Subtypes, TokenDefinition, TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{attacks_while_saddled, deal, etb, target_any, target_filtered};
-use crate::effect::{LookPick, Duration, ManaPayload, PlayerRef, ZoneDest};
+use crate::effect::{Duration, ManaPayload, PlayerRef, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{Color, b, cost, g, generic, r, u, w};
 
@@ -506,18 +506,16 @@ pub fn dredgers_insight() -> CardDefinition {
         cost: cost(&[generic(1), g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            etb(Effect::LookPickToHand(Box::new(LookPick {
-                who: PlayerRef::You,
-                count: Value::Const(4),
-                rest_to_graveyard: true,
+            // A mill: the pick leaves the graveyard, so the first ability
+            // can hear it.
+            etb(Effect::MillThenToHand {
+                amount: Value::Const(4),
+                filter: SelectionRequirement::Artifact
+                    .or(SelectionRequirement::Creature)
+                    .or(SelectionRequirement::Land),
+                otherwise: None,
                 optional: true,
-                pick_filter: Some(
-                    SelectionRequirement::Artifact
-                        .or(SelectionRequirement::Creature)
-                        .or(SelectionRequirement::Land),
-                ),
-    ..Default::default()
-}))),
+            }),
             TriggeredAbility {
                 // CR 603.2c — "whenever ONE OR MORE cards leave your graveyard":
                 // one fire per batch, however many left at once.

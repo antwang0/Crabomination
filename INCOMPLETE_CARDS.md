@@ -567,7 +567,7 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 OPEN (filed): ~~Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles)~~ (fixed sixty-seventh: `on_cast`; the grant to the spell rides `pending_spell_trigger_grants` onto the permanent, CR 400.7a); ~~Traveler's Cloak
 (`GrantChosenTypeLandwalk` is permanent, not while attached)~~ (fixed sixty-third: a `duration`; Giant Slug's is end of turn); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
-Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
+Whippoorwill (per-creature unpreventable damage; ~~dies-then-exile is a replacement~~ fixed seventieth: `WhenTargetDiesThisTurn`); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
 "can't block" missing); ~~Wurmquake (0/0 token pumped, copies die)~~ (fixed sixty-third: mint-time `dynamic_pt`); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
 Zero, Incorporeal Sensate (forced exile); ~~Voda Sea Scavenger /
@@ -650,8 +650,8 @@ artifact's controller, not "as long as you control this creature")~~ (fixed sixt
 targets from one opponent's graveyard); ~~Phyrexian Purge (3 life per target is a cast-time cost)~~ (fixed sixty-sixth: `AdditionalCastCost::PayLifePerTarget`); ~~Pattern Matcher
 (`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Rebound (player-only redirect); Old-Growth Troll (auto
 Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); ~~Provoke the Trolls (+5/+0
-even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); Rohirrim Chargers (attaches to any host, no-host to hand); Rites of Initiation
-(discard at random). Frozen: Parallax Tide (returns tapped; oracle says untapped).
+even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); Rohirrim Chargers (attaches to any host, no-host to hand); ~~Rites of Initiation
+(discard at random)~~ (fixed seventieth: `PlayerChoosesNumber` + random `Discard`). Frozen: Parallax Tide (returns tapped; oracle says untapped).
 ## Rulings pass over pod seat ranks 20251-21050 (2026-12-08, `modern_decks` forty-eighth)
 
 Eight read-only agents, 800 cards (~40 findings, ~1 real bug per 20). Tests in `modern::rulings_pass_b` (the 20251+
@@ -845,7 +845,7 @@ Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~
 target", ~~Pack Attack (planeswalker attacks count its controller)~~ (fixed sixty-fourth: players only, also Melee / Custodi Soulcaller / Iron Mastiff …), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Serra's Hymn (divided target caps 4 / 4; ~~Scapegoat 6~~ 20, sixty-sixth), Start // Finish
 (sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
-pick), Rocket Launcher (needs a "controlled since your most recent turn" predicate), Priest of the Blessed Graf
+pick), ~~Rocket Launcher (needs a "controlled since your most recent turn" predicate)~~ (fixed seventieth: `R::ControlledSinceYourTurnBegan`), Priest of the Blessed Graf
 (`PlayersWithGreaterTally` counts players — same as opponents without teams). Cube-frozen: Peer Through Depths
 (`optional`), Rabid Bite (`DealDamageFrom`), Nessian Wilds Ravager (monstrosity instead of tribute), Remand (bounces an
 uncounterable spell).
@@ -971,7 +971,7 @@ OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy
 grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
 Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
 non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), ~~Verdant Mastery~~ (fixed fifty-ninth: `ChooseOpponentThen`),
-Uba Mask (permission outlives the Mask), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), ~~Cauldron Haze (8 targets)~~ (20, sixty-sixth), ~~Consume Spirit (no "spend only black mana on X" restriction)~~ (fixed sixty-sixth: `CardDefinition::x_mana_color`).
+~~Uba Mask (permission outlives the Mask)~~ (fixed seventieth: `MayPlayDuration::ThisTurnWhileSource`), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), ~~Cauldron Haze (8 targets)~~ (20, sixty-sixth), ~~Consume Spirit (no "spend only black mana on X" restriction)~~ (fixed sixty-sixth: `CardDefinition::x_mana_color`).
 Cube-frozen exact fix: Promise of Power (`dynamic_pt: (HandSizeOf(You), HandSizeOf(You))` instead of counters).
 
 ## Rulings pass over pod seat ranks 14251-15050 (2026-12-06, `modern_decks` forty-fourth, third band)
@@ -1347,7 +1347,7 @@ Twenty read-only agents, 2,000 cards (~1 real bug per 20). Tests in `modern::rul
 | Solar Blaze | the spell dealt the damage | each creature to itself |
 | Sunken Citadel | colour chosen by ETB trigger | as it enters |
 
-Residue (🟡): **Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen. **Battlefield
+Residue (🟡): ~~**Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen.~~ (sixty-ninth: `choose_some_then`, ranked as a cost; still exiled on resolution, not as the cost). **Battlefield
 Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
 per player; no shuffle when it already left the graveyard. **Unable to Scream** — no "can't be turned face up".
 **Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode).
@@ -1356,9 +1356,9 @@ per player; no shuffle when it already left the graveyard. **Unable to Scream** 
 graveyard *casts* and any graveyard; misses yours entering under another's control. **Reason // Believe** — a creature
 is always put onto the battlefield (the hand option is never offered). **Vraska the Unseen** +1 — destroys the last
 damager, and nothing once Vraska died (needs each damage event's source bound to its trigger). **Jailbreak** — the
-second return is the priciest and mandatory (sixty-eighth: ~~runs if the first never entered~~ — gated on `LastMoved` being on the battlefield). **Dauntless Dourbark** — a Forest Treefolk counts once.
+second return is the priciest and mandatory (sixty-eighth: ~~runs if the first never entered~~ — gated on `LastMoved` being on the battlefield). ~~**Dauntless Dourbark** — a Forest Treefolk counts once.~~ (sixty-ninth: `Value::Sum`).
 **Glaring Spotlight** — later creatures can be blocked. ~~**Glen Elendra Guardian** — the owner draws (printed: the
-countered spell's controller)~~ (stale at the sixty-eighth: `ControllerOf(Target(0))`). **Willbender** — can't target abilities. **Venser, the Sojourner** −1 — a snapshot
+countered spell's controller)~~ (stale at the sixty-eighth: `ControllerOf(Target(0))`). ~~**Willbender** — can't target abilities.~~ (sixty-ninth: Bolt Bend's `ChooseNewTargetsForSpell`). **Venser, the Sojourner** −1 — a snapshot
 keyword grant, not a turn rule. **Nissa, Sage Animist** −7 — untargeted, first six lands (two different sets).
 **Kodama of the Center Tree** — soulshift X misses itself. ~~**Oubliette** — phases in untapped~~ (sixty-eighth: `held_creatures_phase_in_tapped`). ~~**Labyrinth Raptor** —
 the Raptor's defender picks for another attack~~ (sixty-eighth: `DefendingPlayer` reads the triggering attacker first). **Opal-Eye** — redirects only damage to you and yours. **Triumph of
@@ -1394,7 +1394,7 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed:
 Residue (🟡): ~~**Kaervek, the Punisher** — the copy is cast free and the 2 life is lost even when declined (printed: you
 pay the copy's costs; life only if you cast it — needs an "if you cast it" guard)~~ (stale at the sixty-eighth: `pay_own_cost` + `CastImmediatelyThisResolution`). ~~**Pattern of Rebirth** — the Aura's
 controller searches (printed: the creature's controller)~~ (stale at the sixty-eighth: `ControllerOf(TriggerSource)`). ~~**Sigil of Sleep** — the trigger is granted to the host (it
-is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). **Protector of the Wastes** — "controlled by different players" is opponents-only. **Armory
+is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). ~~**Protector of the Wastes** — "controlled by different players" is opponents-only.~~ (sixty-ninth: `ForEachPlayerTarget`). **Armory
 Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). **Kasmina** −8 — hardcoded
 green/blue (printed: shares a color with this planeswalker). ~~**Lost Jitte** — two triggers (trample double-counts,
 planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). **Magma Opus** — the tap is untargeted. **Dennick, Pious Apparition** — hears creature
@@ -1453,10 +1453,10 @@ Four read-only agents, 400 cards (~1 real bug per 30). Fixed (tests in `modern::
 | Azure Beastbinder | a noncreature target became a 2/2 | "If it's a creature, …" |
 | Ellywick Tumblestrum (−2), Dredger's Insight | mandatory pick | "you may" |
 
-Residue (🟡): **Reckless Crew** — the Equipment per Dwarf is the first in battlefield order. **Morningtide's Light**
+Residue (🟡): ~~**Reckless Crew** — the Equipment per Dwarf is the first in battlefield order.~~ (stale at the sixty-ninth: `choose_one_then`). **Morningtide's Light**
 — "any number of targets" capped at 8 (the `cast_bf_slots` class). ~~**Hammer of Purphoros** — the Golem token isn't an
-enchantment (shared `golem_3_3_token`)~~ (sixty-eighth). **Dredger's Insight** — the pick never passes through the graveyard (no
-leave-graveyard life). **Battle for Bretagard** III — copies every distinct-named token (no pick). Cube / SOS-frozen:
+enchantment (shared `golem_3_3_token`)~~ (sixty-eighth). ~~**Dredger's Insight** — the pick never passes through the graveyard (no
+leave-graveyard life).~~ (sixty-ninth: `MillThenToHand`). **Battle for Bretagard** III — copies every distinct-named token (no pick). Cube / SOS-frozen:
 **Banefire** ("the damage can't be prevented" at X ≥ 5), **The Mightstone and Weakstone** (`ArtifactOnly` blocks
 ability spends; printed "can't be spent to cast nonartifact spells"), **Vastlands Scavenger** (the put is `up_to`).
 
@@ -1503,8 +1503,8 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::
 
 Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). **Skyknight
 Squire** — no Knight type at 3+ counters. ~~**Dominus of Fealty**~~ (fortieth). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
-destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). **Reach the Horizon** —
-no distinct-names check. **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
+destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). ~~**Reach the Horizon** —
+no distinct-names check.~~ (sixty-ninth: two searches, `NameDiffersFromLastMoved`). **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
 chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may. Cube-frozen: **Stubborn Denial** (the
 ferocious branch is a pay-{3} soft counter, printed a hard counter), **Get Lost** (Maps to the owner, printed the
 controller), **Vorinclex, Voice of Hunger** (`Tapped`, printed "for mana"), **Den of the Bugbear** (the AFR land row).
@@ -1647,8 +1647,8 @@ Four read-only agents, 200 cards (~1 real bug per 15). Fixed (tests in `modern::
 | Amphibian Downpour | kept the host's other card types | "is a blue Frog creature" |
 
 Residue (🟡): ~~**Breaching Dragonstorm** — the free cast lasts the turn and an uncast card stays exiled (needs a
-cast-now-else-hand step)~~ (stale at the sixty-eighth: fixed with Solstice Revelations). **Sarinth Steelseeker** — a land always goes to hand. **Endurance** (cube-frozen), ~~**Bow of Nylea** (mode 4)~~ (sixty-eighth: targets, to the bottom)
-— shuffle instead of bottom. **Dragonhawk, Fate's Tempest** — the penalty fires at the next end step (any player's).
+cast-now-else-hand step)~~ (stale at the sixty-eighth: fixed with Solstice Revelations). ~~**Sarinth Steelseeker** — a land always goes to hand.~~ (sixty-ninth: a UI seat is asked, then offered the graveyard; Traveling Botanist too). **Endurance** (cube-frozen), ~~**Bow of Nylea** (mode 4)~~ (sixty-eighth: targets, to the bottom)
+— shuffle instead of bottom. ~~**Dragonhawk, Fate's Tempest** — the penalty fires at the next end step (any player's).~~ (sixty-ninth: `PlayersNextEndStep` for an `UntilYourNextEndStep` grant).
 
 ## Rulings pass over pod seat ranks 2251-2450 (2026-12-04, `modern_decks` thirty-third)
 
@@ -1667,9 +1667,9 @@ Four read-only agents, 200 cards (~1 real bug per 10). Fixed (tests in `modern::
 | Robe of the Archmagi | host's trigger (a thief drew) | the Equipment's own (CR 603.3a) |
 | Clan Crafter (granted) | an artifact commander couldn't sacrifice itself | "Sacrifice an artifact" |
 
-Residue (🟡): **Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts the best land, else the best card).
-**Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
-the graveyard and takes the first land. ~~Heartstone~~ (thirty-sixth:
+Residue (🟡): ~~**Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts the best land, else the best card).~~ (sixty-ninth: a UI seat picks the land or declines, then the card; headless unchanged).
+~~**Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
+the graveyard and takes the first land.~~ (sixty-ninth: `SelfBasePtFromValue`, `Selector::Both`; census: no other token prints a CDA). ~~Heartstone~~ (thirty-sixth:
 `CreatureActivatedAbilitiesCostLess`). ~~All Will Be One~~ (thirty-sixth: `PoisonAdded.placer`, energy heard; rad
 counters still missed — no rad event). ~~Neoform~~ (2026-12-05: `LastMoved`). ~~Teferi's
 Time Twist~~ (2026-12-05: the counter is read as the card returns; 24 plain flickers moved off the counter variant). **Balefire Dragon** —
@@ -1692,10 +1692,10 @@ Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::
 
 Residue: ~~Comet Storm~~ (thirty-fifth: `CapTargetsAt` 1 + times kicked, as Strength of the Tajuru).
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
-is zero, so the swap would idle bots). ~~Spell Swindle~~ (`CounterSpell` reads an uncounterable target's mana value). **Roiling Canopy** — the
-recheck counts the triggering Forest. ~~**Mimic Vat** — returns the old card before checking the new one can be exiled~~ (stale at the sixty-eighth: the `If` gates on the dying card still being in a graveyard).
-**The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the
-sacrifice, outside the reflexive trigger.
+is zero, so the swap would idle bots). ~~Spell Swindle~~ (`CounterSpell` reads an uncounterable target's mana value). ~~**Roiling Canopy** — the
+recheck counts the triggering Forest.~~ (sixty-ninth: subtracted only while it is still here). ~~**Mimic Vat** — returns the old card before checking the new one can be exiled~~ (stale at the sixty-eighth: the `If` gates on the dying card still being in a graveyard).
+~~**The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1).~~ (stale at the sixty-ninth: `MillThenToHand.optional`, 43f50d071). ~~**Nyssa of Traken** — draws during the
+sacrifice, outside the reflexive trigger.~~ (sixty-ninth: the draw is in the reflexive trigger).
 
 ## Rulings pass over pod seat ranks 1851-2050 (2026-12-04, `modern_decks` thirty-third)
 

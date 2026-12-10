@@ -162,19 +162,26 @@ fn myojin_of_blooming_dawn_spends_its_counter_on_spirits() {
 }
 
 /// Eivor, Wolf-Kissed: seven combat damage mills seven; a Saga and a land
-/// from among them enter.
+/// from among them enter. Bug fix: each is its own "up to one" pick (the
+/// engine took the first of each kind, and both or neither).
 #[test]
 fn eivor_puts_a_saga_and_a_land_from_its_mill() {
-    let mut g = pod(2);
-    let saga = g.add_card_to_library(0, catalog::fall_of_the_first_civilization());
-    let land = g.add_card_to_library(0, catalog::plains());
-    library(&mut g, 0, 8);
-    let eivor = ready(&mut g, 0, catalog::eivor_wolf_kissed());
-    declare(&mut g, &[(eivor, 1)]).expect("attack");
-    g.decider = Box::new(ScriptedDecider::new([A::Bool(true)]));
-    combat_damage(&mut g);
-    assert!(g.battlefield_find(saga).is_some() && g.battlefield_find(land).is_some());
-    assert_eq!(g.players[0].graveyard.len(), 5, "the other five stay milled");
+    for (land_too, milled_left) in [(true, 5), (false, 6)] {
+        let mut g = pod(2);
+        let saga = g.add_card_to_library(0, catalog::fall_of_the_first_civilization());
+        let land = g.add_card_to_library(0, catalog::plains());
+        let other = g.add_card_to_library(0, catalog::forest());
+        library(&mut g, 0, 8);
+        let eivor = ready(&mut g, 0, catalog::eivor_wolf_kissed());
+        declare(&mut g, &[(eivor, 1)]).expect("attack");
+        let lands = if land_too { vec![land] } else { vec![] };
+        g.decider = Box::new(ScriptedDecider::new([A::Cards(vec![saga]), A::Cards(lands)]));
+        combat_damage(&mut g);
+        assert!(g.battlefield_find(saga).is_some());
+        assert_eq!(g.battlefield_find(land).is_some(), land_too, "the land is the seat's pick");
+        assert!(g.battlefield_find(other).is_none(), "the Forest wasn't picked");
+        assert_eq!(g.players[0].graveyard.len(), milled_left, "the rest stay milled");
+    }
 }
 
 /// Fall of the First Civilization III: each player keeps three nonland

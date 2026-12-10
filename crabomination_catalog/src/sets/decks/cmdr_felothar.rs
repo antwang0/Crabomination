@@ -380,11 +380,13 @@ pub fn jaws_of_defeat() -> CardDefinition {
 /// up to two artifacts and/or enchantments of different players;
 /// monstrosity 3.
 pub fn protector_of_the_wastes() -> CardDefinition {
-    let exile = || Effect::ForEachOpponentTarget {
+    // CR 601.2c — "controlled by different players": any players, you
+    // included, one target each (`ForEachPlayerTarget`).
+    let exile = || Effect::ForEachPlayerTarget {
         body: Box::new(Effect::ApplyToTargets {
             max_targets: 2,
             min_targets: 0,
-            filter: R::Artifact.or(R::Enchantment).and(R::ControlledByOpponent),
+            filter: R::Artifact.or(R::Enchantment),
             effect: Box::new(Effect::Exile { what: Selector::Target(0) }),
         }),
     };

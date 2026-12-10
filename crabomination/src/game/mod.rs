@@ -22789,7 +22789,20 @@ impl GameState {
         }
         // CR 614 — Uba Mask: "If a player would draw a card, that player exiles
         // that card face up instead" and may play it from exile this turn.
-        if global_static(&crate::effect::StaticEffect::PlayersDrawExiledPlayable) {
+        // The permission is "cards they exiled with this artifact": it ends
+        // with that Mask (CR 611.3a), not with whichever Mask is left.
+        let mask = draw_statics
+            .then(|| {
+                self.battlefield.iter().find(|c| {
+                    c.definition
+                        .static_abilities
+                        .iter()
+                        .any(|sa| sa.effect == crate::effect::StaticEffect::PlayersDrawExiledPlayable)
+                })
+            })
+            .flatten()
+            .map(|c| c.id);
+        if let Some(mask) = mask {
             let Some(mut card) = self.players[p].library.first().cloned() else {
                 return DrawOutcome::Skipped;
             };
@@ -22797,7 +22810,7 @@ impl GameState {
             card.may_play_until = Some(crate::card::MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
                 player: p,
                 granted_turn: self.turn_number,
-                duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                duration: crate::card::MayPlayDuration::ThisTurnWhileSource { source: mask },
                 exile_after: false,
                 miracle: false,
                 pay_life: false,
@@ -25612,6 +25625,12 @@ impl GameState {
                     let mut creature_ctrl = None;
                     if let Some(c) = self.battlefield_find_mut(*card_id) {
                         c.entered_turn = Some(turn);
+                        // CR 302.6 — every new permanent starts "sick": a
+                        // Vehicle or manland that becomes a creature this
+                        // turn can't attack or {T}. Entry sites mark creatures.
+                        if !c.summoning_sick {
+                            c.summoning_sick = true;
+                        }
                         // CR 800.4a — a new object enters under its own
                         // controller, not a control-changing effect's.
                         if c.pre_effect_controller.is_some() {

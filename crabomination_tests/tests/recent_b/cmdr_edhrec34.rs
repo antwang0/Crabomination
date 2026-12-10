@@ -189,6 +189,28 @@ fn nyxathid_counts_the_chosen_opponents_hand() {
     assert_eq!(g.computed_permanent(nyx).unwrap().power, 4);
 }
 
+/// Bug fix: "As this enters, choose an opponent" is the controller's choice
+/// (`ChoosePlayerForSource`), not the engine's hostile pick — a scripted seat
+/// can name the ballot's second opponent.
+#[test]
+fn nyxathid_chosen_opponent_is_the_controllers_pick() {
+    let chosen = |answer: u32| {
+        let mut g = pod(3);
+        for _ in 0..3 {
+            g.add_card_to_hand(1, catalog::island());
+        }
+        let nyx = g.add_card_to_hand(0, catalog::nyxathid());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(answer)]));
+        cast(&mut g, nyx, None).expect("nyxathid");
+        let seat = g.battlefield_find(nyx).and_then(|c| c.chosen_player).expect("a chosen opponent");
+        assert_eq!(g.computed_permanent(nyx).unwrap().power, 7 - g.players[seat].hand.len() as i32);
+        seat
+    };
+    let (a, b) = (chosen(0), chosen(1));
+    assert!(a != 0 && b != 0 && a != b, "two different opponents: {a} vs {b}");
+
+}
+
 /// Torrent Elemental taps the defending player's creatures as it attacks and
 /// comes back from exile tapped.
 #[test]

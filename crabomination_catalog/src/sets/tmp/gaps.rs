@@ -477,9 +477,7 @@ pub fn hand_to_hand() -> CardDefinition {
 /// chosen as it entered.
 pub fn pallimud() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::RememberPlayerOnSource {
-            who: PlayerRef::HostileOpponent,
-        }),
+        as_enters_effect: Some(Effect::ChoosePlayerForSource { opponent: true }),
         dynamic_pt: Some(crate::card::DynamicPt::TappedLandsChosenPlayerControls { base_t: 3 }),
         ..creature("Pallimud", cost(&[generic(2), r()]), vec![CreatureType::Beast], 0, 3)
     }

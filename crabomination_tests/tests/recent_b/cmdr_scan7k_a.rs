@@ -3071,6 +3071,21 @@ fn endless_whispers_returns_under_one_opponent_in_a_pod() {
     assert_ne!(back.controller, 0, "under an opponent's control");
 }
 
+/// CR 603.7c — the opponent chosen as the dies trigger resolves is the one the
+/// end-step return reads: the ballot leads with seat 2 (no creatures), not
+/// seat 1, the first live opponent the old `OpponentOf(You)` took.
+#[test]
+fn endless_whispers_returns_under_the_chosen_opponent() {
+    let mut g = pod(3);
+    library(&mut g, 0, 2);
+    ready(&mut g, 1, catalog::grizzly_bears());
+    ready(&mut g, 0, catalog::endless_whispers());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    kill(&mut g, bear);
+    step_to(&mut g, 0, TurnStep::End);
+    assert_eq!(g.battlefield_find(bear).map(|c| c.controller), Some(2));
+}
+
 /// Howl of the Horde copies the next instant or sorcery once, twice with raid.
 #[test]
 fn howl_of_the_horde_copies_the_next_spell() {

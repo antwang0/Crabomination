@@ -252,3 +252,22 @@ fn dragonhawk_digs_per_big_creature() {
     );
     let _ = hawk;
 }
+
+/// Bug fix: "at the beginning of YOUR next end step" — entering on an
+/// opponent's turn, the penalty skips that turn's end step and burns at yours.
+#[test]
+fn dragonhawk_penalty_waits_for_your_end_step() {
+    let mut g = main_phase();
+    g.add_card_to_library(0, catalog::mountain());
+    g.active_player_idx = 1;
+    etb(&mut g, catalog::dragonhawk_fates_tempest());
+    let life = g.players[1].life;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life, "the opponent's end step is not yours");
+    g.turn_number += 1;
+    g.active_player_idx = 0;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life - 2, "one card still exiled");
+}
