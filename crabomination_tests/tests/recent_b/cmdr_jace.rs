@@ -204,6 +204,26 @@ fn cr_704_5j_token_copy_targeting_skips_your_legend() {
     assert_eq!(t, Some(Target::Permanent(bears)), "not {venser:?}");
 }
 
+/// CR 614.13 — a token copy of a doubler past the doubling ceiling is ranked
+/// last too: Extravagant Replication copied an Ojer Taq token each upkeep to
+/// 996 of them (8 seats, seed 31154 game 594; Sakashima lifted the legend
+/// rule). A nonlegendary doubler is the biggest body, so power alone took it.
+#[test]
+fn cr_614_13_replication_skips_a_doubler_past_the_ceiling() {
+    let mut g = main_phase(3);
+    let sunborn = g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+    g.add_card_to_battlefield(0, catalog::parallel_lives());
+    g.add_card_to_battlefield(0, catalog::parallel_lives());
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let copy = catalog::extravagant_replication().triggered_abilities[0].effect.clone();
+    assert_eq!(g.auto_target_for_effect(&copy, 0), Some(Target::Permanent(bears)), "not {sunborn:?}");
+    // Below the ceiling the biggest body is still the pick.
+    let mut g = main_phase(3);
+    let sunborn = g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    assert_eq!(g.auto_target_for_effect(&copy, 0), Some(Target::Permanent(sunborn)));
+}
+
 /// The same rule on an OPPONENT's board: Venser's own "copies of target
 /// permanent an opponent controls" took the opponent's Venser, and each token
 /// Venser's ETB copied it again — two Vensers at a table looped to the pod's

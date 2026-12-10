@@ -621,12 +621,16 @@ impl GameState {
         let copies_to_token = eff.any_nested(&|e| {
             matches!(e, Effect::CreateTokenCopyOf { .. } | Effect::CreateTokenCopiesHasteSac { .. })
         });
+        // So does a doubler past the doubling ceiling: Extravagant Replication
+        // copied an Ojer Taq token each upkeep to 996 of them (8 seats, seed
+        // 31154 game 594).
         let legend_copy = |cid: CardId| {
             copies_to_token
-                && self
+                && (self
                     .battlefield
                     .find_by_id(cid)
                     .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
+                    || self.token_copy_is_runaway_doubler(controller, cid))
         };
         let mut primary_candidates = collect_legal_on_player(primary_player);
         if prefer_friendly && !primary_candidates.is_empty() {
