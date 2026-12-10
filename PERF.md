@@ -3210,7 +3210,7 @@ pods             --pod-random x 2..8: 31133 x 500 (3,500, 1 draw); 31134 x 1,000
                  cap: Doubling Season + Academy Manufactor + Peregrin Took); 31136 x 1,000 (7,000 at the final tip, 3
                  all-lose draws; its first run found the twin-span panic, fixed); 31137 x 1,000 CONCEDE (7,000, 1 draw).
                  Audit sweep 31135 (2,657, strict): 1 invariant (Ghastly Mimicry transformed in exile, fixed). Next seed
-                 31138
+                 31143 (31138-31142 claimed concurrently)
 suite            full workspace (strict, less the precon pod sample) at the tip: 30,509 / 0 / 15 (432 s run)
 ```
 
