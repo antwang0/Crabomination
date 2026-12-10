@@ -746,8 +746,13 @@ Claimed: the sixty-third's OPEN `combat_copies.rs` mints (`last_created_token` s
   draws (31145 / 2 / 275: at 1 / 1 life the bot ventured into Tomb of Annihilation, whose first room drains each
   player 1 — rules-correct, a draw it chose over playing on). After False Peace: 31146 × 2..8 × 500 (3,500, 0 panics,
   2 all-lose draws). 31147 unused.
-- Claimed (late): Pack Attack's row — `Value::OpponentsAttackedThisCombat` counted a planeswalker's / battle's
-  controller as a player being attacked (CR 509.1a; Melee's ruling).
+- ✅ Pack Attack's row (claimed late): `Value::OpponentsAttackedThisCombat` and `R::ManaValueAtMostOpponentsAttacked-
+  ThisCombat` were two copies of a counter that mapped a planeswalker / battle attack to its controller — one helper,
+  players only (CR 509.1a; Melee ruling 2016-08-23 "counts only opponents (and not planeswalkers)"). Nine cards read it
+  (Melee, Pack Attack, Custodi Soulcaller, Liara Portyr, Dimir Strandcatcher, Astral Confrontation, Iron Mastiff,
+  Nemesis Phoenix, Amber Gristle O'Maul). `--bench` and the four pools identical; pods 31147 (`CONCEDE`, 3,500, all
+  decided). Left: the counter reads the live `attacking` list, so a creature put onto the battlefield attacking counts
+  and a removed attacker doesn't — the ruling says declared attackers only.
 - ✅ False Peace / Empty City Ruse ("skips all combat phases of their next turn" was one skip charge — a banked extra
   combat still ran): `Effect::SkipCombatPhasesOfNextTurn`, a pending count consumed at that player's next turn start
   into `Player::skips_all_combats_turn` (CR 500.11). `--bench` byte-identical after it.
