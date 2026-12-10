@@ -998,11 +998,12 @@ pub fn peel_from_reality() -> CardDefinition {
     }
 }
 
-/// Consume Spirit — {X}{1}{B} Sorcery. Deals X damage to any target and you
-/// gain X life.
+/// Consume Spirit — {X}{1}{B} Sorcery. Spend only black mana on X. Deals X
+/// damage to any target and you gain X life.
 pub fn consume_spirit() -> CardDefinition {
     CardDefinition {
         name: "Consume Spirit",
+        x_mana_color: Some(crate::mana::Color::Black),
         cost: cost(&[x(), generic(1), b()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::Seq(vec![

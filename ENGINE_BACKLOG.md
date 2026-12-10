@@ -702,6 +702,19 @@ INCOMPLETE_CARDS OPEN rows whose cards are seated: Thief of Existence, Pattern M
 Rebel, Halfdane, Ydwen Efreet, Krasis Incubation, Mutated Cultist, Overburden, Consume Spirit, Nine Lives, Equipoise,
 Uba Mask, Exotic Pets, Tenth District Hero, Sneaky Snacker, Spy Network, Decorated Griffin, Avacyn's Collar; pod seeds
 31152-31160; the NEXT rewrite.
+- ✅ Pattern Matcher ("another creature you control": the library search concretizes `SameNameAsACreatureYouControl`
+  without its source — `resolve_same_name_creature`); Phyrexian Purge (`AdditionalCastCost::PayLifePerTarget`, paid at
+  cast); Quicksmith Rebel + Quicksmith Spy (the grant gates on the creature — read as its owner — not the artifact's
+  controller); Krasis Incubation (`return_self_cost`, which now records LKI for "enchanted creature").
+- ✅ The declared-attackers lead, **half of it**: past-tense "you attacked this combat" (melee via `shortcut::melee()`,
+  Custodi Soulcaller, Rose) reads `Player::attacked_seats_this_combat` (`Value::OpponentsYouAttackedThisCombat`); the
+  present-tense "players being attacked" cards (Pack Attack, Astral Confrontation, Liara Portyr, Apothecary White,
+  Dimir Strandcatcher, Iron Mastiff, Nemesis Phoenix, Amber Gristle) keep the live `attacking` count — an attacker put
+  onto the battlefield attacking *is* attacking that player. Lead closed.
+- Read, left (cost > value): Thief of Existence (a cast trigger granting the *spell* an ability — 3 cards in all:
+  Emrakul the Exigent Doom, Starfleet Communicator); Avacyn's Collar (dies-trigger `triggers_on_equipment`); Overburden
+  (stale — the entrant's controller is the putter in every seated case); Halfdane (UntilYourNextUpkeep ends as it
+  begins; the trigger re-sets it); Mutated Cultist's "or opponent"; Sneaky Snacker (reads right; `stx` is frozen).
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-fifth) — seated INCOMPLETE OPEN rows, pods from 31148
 
