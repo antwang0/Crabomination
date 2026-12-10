@@ -1561,6 +1561,10 @@ pub enum MayPlayDuration {
     /// [`MAY_PLAY_DORMANT`] by the turn sweep, woken for `holder` whenever a
     /// lore counter goes on `source`. Printed with holder 0 and `CardId(0)`.
     TurnsLoreCounterPutOnSource { holder: usize, source: CardId },
+    /// "During your next turn, you may play that card" (Galvanic Relay): parked
+    /// at [`MAY_PLAY_DORMANT`] when granted, woken as `holder`'s next turn
+    /// begins, ended with that turn. Printed with holder 0.
+    DuringHoldersNextTurn { holder: usize },
 }
 
 impl MayPlayDuration {
@@ -1593,6 +1597,7 @@ impl MayPlayDuration {
             Self::TurnsLoreCounterPutOnSource { source, .. } => {
                 Self::TurnsLoreCounterPutOnSource { holder: seat, source }
             }
+            Self::DuringHoldersNextTurn { .. } => Self::DuringHoldersNextTurn { holder: seat },
             d => d,
         }
     }

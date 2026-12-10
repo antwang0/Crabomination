@@ -43600,6 +43600,8 @@ impl GameState {
                             crate::card::MayPlayDuration::HolderTurnsAfterNontokenSacrifice { .. } => {
                                 self.nontoken_sacrifice_grant_seat(ctx.controller)
                             }
+                            // Galvanic Relay's waits for the next turn.
+                            crate::card::MayPlayDuration::DuringHoldersNextTurn { .. } => crate::card::MAY_PLAY_DORMANT,
                             // Neriv's, likewise, unless a commander attacked.
                             crate::card::MayPlayDuration::TurnsHolderAttacksWithACommander { .. }
                                 if !self.players[ctx.controller].attacked_with_commander_this_turn =>
