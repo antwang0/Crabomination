@@ -867,6 +867,24 @@ fn gtc6_leyline_phantom_bounces() {
         "phantom returned to hand after combat damage");
 }
 
+/// CR 510.2 — "deals combat damage" names no recipient: Leyline Phantom
+/// returns after hitting a planeswalker too.
+#[test]
+fn gtc6_leyline_phantom_bounces_off_a_planeswalker() {
+    let mut g = two_player_game();
+    let phantom = g.add_card_to_battlefield(0, catalog::leyline_phantom());
+    let jace = g.add_card_to_battlefield(1, catalog::jace_beleren());
+    g.clear_sickness(phantom);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: phantom, target: AttackTarget::Planeswalker(jace),
+    }])).expect("attack the walker");
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == phantom), "back in hand");
+}
+
 /// Slate Street Ruffian makes the defending player discard when it's blocked.
 #[test]
 fn gtc6_slate_street_ruffian_discards_on_block() {
@@ -1901,12 +1919,12 @@ fn gtc15_diluvian_primordial_casts_from_opp_gy() {
     assert!(g.players[1].graveyard.iter().all(|c| c.id != bolt), "Bolt exiled, not back in gy");
 }
 
-/// Five-Alarm Fire accrues a counter on combat damage and burns for 5 at five.
+/// Five-Alarm Fire accrues a blaze counter on combat damage and burns for 5 at five.
 #[test]
 fn gtc15_five_alarm_fire_accrues_and_burns() {
     let mut g = two_player_game();
     let fire = g.add_card_to_battlefield(0, catalog::five_alarm_fire());
-    g.battlefield_find_mut(fire).unwrap().add_counters(CounterType::Charge, 4);
+    g.battlefield_find_mut(fire).unwrap().add_counters(CounterType::Blaze, 4);
     let attacker = g.add_card_to_battlefield(0, catalog::gutter_skulk()); // 2/2
     g.clear_sickness(attacker);
     advance_to(&mut g, TurnStep::DeclareAttackers);
@@ -1916,7 +1934,7 @@ fn gtc15_five_alarm_fire_accrues_and_burns() {
     drain_stack(&mut g);
     advance_to(&mut g, TurnStep::CombatDamage);
     drain_stack(&mut g);
-    assert_eq!(g.battlefield_find(fire).unwrap().counters.get(&CounterType::Charge).copied().unwrap_or(0),
+    assert_eq!(g.battlefield_find(fire).unwrap().counters.get(&CounterType::Blaze).copied().unwrap_or(0),
         5, "a fifth counter from the combat-damage trigger");
     // Remove five counters to deal 5 to the opponent.
     let life = g.players[1].life;
@@ -1926,8 +1944,28 @@ fn gtc15_five_alarm_fire_accrues_and_burns() {
     }).expect("burn");
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, life - 5, "dealt 5");
-    assert_eq!(g.battlefield_find(fire).unwrap().counters.get(&CounterType::Charge).copied().unwrap_or(0),
+    assert_eq!(g.battlefield_find(fire).unwrap().counters.get(&CounterType::Blaze).copied().unwrap_or(0),
         0, "five counters removed");
+    // CR 510.2 — a trampler hitting its blocker and the player adds one blaze
+    // counter, not two.
+    let maw = g.add_card_to_battlefield(0, catalog::colossal_dreadmaw());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.clear_sickness(maw);
+    g.attacking.clear();
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: maw, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(bear, maw)])).expect("block");
+    drain_stack(&mut g);
+    g.step = TurnStep::CombatDamage;
+    let ev = g.resolve_combat().expect("damage");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(fire).unwrap().counter_count(CounterType::Blaze), 1, "one per damage step");
 }
 
 /// Simic Manipulator removes counters to steal a small enough creature.

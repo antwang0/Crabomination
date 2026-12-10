@@ -84,18 +84,9 @@ pub fn scorchwalker() -> CardDefinition {
 /// Leyline Phantom — {4}{U} 5/5 Illusion. When it deals combat damage, return it
 /// to its owner's hand.
 pub fn leyline_phantom() -> CardDefinition {
+    // CR 510.2 — any combat damage, a planeswalker's included.
     let bounce = || TriggeredAbility {
-        event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-        effect: Effect::Move {
-            what: Selector::This,
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        },
-    };
-    let bounce_creature = TriggeredAbility {
-        event: EventSpec::new(
-            EventKind::DealsCombatDamageToCreature,
-            EventScope::SelfSource,
-        ),
+        event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource),
         effect: Effect::Move {
             what: Selector::This,
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
@@ -108,7 +99,7 @@ pub fn leyline_phantom() -> CardDefinition {
         subtypes: creatures(vec![CreatureType::Illusion]),
         power: 5,
         toughness: 5,
-        triggered_abilities: vec![bounce(), bounce_creature],
+        triggered_abilities: vec![bounce()],
         ..Default::default()
     }
 }

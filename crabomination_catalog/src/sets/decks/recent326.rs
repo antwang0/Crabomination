@@ -850,20 +850,17 @@ pub fn the_aetherspark() -> CardDefinition {
             },
         }],
         equipped_bonus: Some(crate::card::EquipBonus {
-            triggered_abilities: [
-                EventKind::DealsCombatDamageToPlayer,
-                EventKind::DealsCombatDamageToCreature,
-            ]
-            .map(|kind| TriggeredAbility {
-                event: EventSpec::new(kind, EventScope::SelfSource)
+            // CR 510.2 — one trigger per damage step, "that many" the total
+            // (a planeswalker's share included).
+            triggered_abilities: vec![TriggeredAbility {
+                event: EventSpec::new(EventKind::DealsCombatDamage, EventScope::SelfSource)
                     .with_filter(Predicate::IsTurnOf(PlayerRef::You)),
                 effect: Effect::AddCounter {
                     what: Selector::AttachmentGranting,
                     kind: CounterType::Loyalty,
                     amount: Value::TriggerEventAmount,
                 },
-            })
-            .to_vec(),
+            }],
             ..Default::default()
         }),
         loyalty_abilities: vec![
