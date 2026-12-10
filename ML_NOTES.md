@@ -11067,6 +11067,226 @@ Latency 0.78x fra-distill (EH4 0.93x on the same contended run). Vs EH4:
 one-net FRA leaf at EH4's strength is closed on this trainer: width does
 not move the holdout fit, and the ensemble's gain stays in the averaging.
 
+## The hidden-information distribution model: known cards, a deck posterior, evidence-weighted deals (2026-12-09)
+
+Four steps, landed in order, **all behind flags that default off**: no
+profile, lobby or client pilot changes. The golden traces and `core_rules`
+(2999 / 0) are unchanged.
+
+1. **The known-card record** (`known_to` on the `CardInstance` handle, a seat
+   bitmask; the handle stays 24 bytes). Graveyard and battlefield stamp
+   `KNOWN_ALL`. A library arrival stamps its owner (a tutor-to-top or a
+   reorder is seen by its owner), and `CardPile::shuffle` clears the record.
+   That method shadows `SliceRandom::shuffle`, which is why the import is
+   gone from 14 files. Every hand reveal calls `note_hand_seen`, which stamps
+   the viewer onto the hand as it is now (a later draw stays unknown), and
+   `DiscardChosen`'s picker sees the hand. `server/known.rs` pins what the
+   seat knows (known library cards at their index, the known top, known hand
+   cards, a whole hand under a reveal static) out of a redeal and puts them
+   back. Profile suffix: `+known`.
+2. **A deck posterior** (`server/posterior.rs`). A `Universe` of candidate
+   decks per format:
+   - the pod precons, where a commander names the deck;
+   - for sealed, a bank of 300 `heuristic_sealed_build` decks on fixed seeds;
+   - for cube, 300 `cube_deck` builds.
+
+   Each candidate is weighted by the likelihood of the cards seen (public
+   plus known). Each seen copy counts as (1−λ)·share-of-list plus λ·a
+   colour-masked background, with off-colour names at 0.05. λ is 0.02 for
+   pods and 0.25 for sealed and cube; a λ ∈ {0.1, 0.25, 0.5} × bank ∈
+   {300, 1000} sweep on SOS was flat. A sampled deck is *conformed*: each
+   seen card the list lacks displaces a list card of the same kind (land or
+   spell), and the seen cards come out. The remainder is dealt into the
+   hand slots (their ids and count are public) and the library. Profile
+   suffix: `+post`, which implies `+known`.
+3. **The belief census** (`bot_ladder --belief-census <sos|fra|cube|podN>
+   [games] [samples]`). It plays `Scored` games, and at each of the
+   observer's decisions it scores each sampler. `hand_hit` is the share of
+   sampled hand slots holding a name the opponent really holds. `deck_hit`
+   is the posterior mass on the true deck, which is 1 for true-deck.
+   `hand_logloss` is the log-loss per true hand card.
+4. **Evidence weighting** (`+evid`, which implies `+post`). Cleanup stamps
+   `hand_evidence` on each card the active player keeps: "no land played
+   while one could be" and the most untapped lands it was held over.
+   - A land held through a no-land cleanup weighs 0.01.
+   - A main-phase spell that was castable on the held mana weighs 0.1.
+   - Hand slots are assigned sequentially by those weights.
+   - An attack the trick read flags as bad (`trick_suspects`) is
+     rejection-sampled toward a hand with an affordable trick, at
+     likelihood ratio 3.25 (the trick_read census), up to 8 tries.
+
+**Census, seed 43, 16 samples a position** (20 games; pod4 is 8 games of
+four seats). Each cell is hand_hit / deck_hit / hand_logloss.
+
+| sampler | SOS | FRA | cube | pod4 |
+|---|---|---|---|---|
+| true-deck | .264 / 1 / 1.51 | .217 / 1 / 1.78 | .164 / 1 / 2.10 | .093 / 1 / 2.57 |
+| true-deck+known | .272 / 1 / 1.50 | .245 / 1 / 1.70 | .171 / 1 / 2.09 | .111 / 1 / 2.52 |
+| prior (conformed) | .080 / .22 / 2.66 | .090 / .20 / 2.72 | .047 / .14 / 3.08 | .035 / .10 / 3.26 |
+| posterior | .158 / .49 / 2.22 | .153 / .44 / 2.40 | .085 / .33 / 2.95 | .109 / .9998 / 2.54 |
+| posterior+evidence | **.182** / .49 / **2.08** | **.170** / .44 / **2.28** | **.096** / .33 / **2.91** | **.120** / .9998 / **2.43** |
+
+Zero fallbacks, pads and off-universe names in every format. Readings:
+
+- **true-deck is the default redeal's information, a leak.** The default
+  shuffles the opponent's real hidden cards, so its hand_hit is a ceiling
+  an honest model is not owed in limited formats. In pods the posterior
+  names the precon (deck_hit 0.9998), and with evidence it *beats* the
+  leaking default (.120 vs .093). Neither true-deck row uses the cleanup
+  evidence.
+- The posterior doubles the prior's deck_hit in every limited format, and
+  evidence adds 10–15 % hand_hit at no deck cost.
+- **Evidence constants: the measured odds were worse than guesses.** The
+  census's calibration odds ratio for "land held through a no-land
+  cleanup" is 0.001–0.007 in every format (stable). For "castable spell
+  held on open mana" it is 0.33–0.88, and it moves between runs and
+  formats. Plugging in the measured 0.01 / 0.65 scored worse than the
+  guessed 0.08 / 0.3. A seed-1000 sweep (`CRAB_EVID_LAND` /
+  `CRAB_EVID_CAST`) found:
+  - land 0.01 ≈ 0.08;
+  - castable is monotone better from 0.65 down to 0.03 (SOS hand_hit
+    .167 → .179), flat below 0.1.
+
+  Shipped 0.01 / 0.1, and the table above is the held-out seed. The
+  marginal odds ratio understates the evidence: it pools castable spells
+  the opponent kept for a reason (a counterspell turn, a sandbagged
+  creature) with ones it never held.
+
+**Owed before any adoption:**
+- the ladder gate `X+known` / `X+post` / `X+evid` vs X, paired, sealed and
+  cube. The smoke runs (`det1+evid` vs `det1`, 4 games; `+post` in a pod;
+  `mcts-dflt-128+evid` on cube) only show that it runs. Census accuracy is
+  not strength: a better-informed redeal can still lose to the leaking
+  default.
+- `honest.rs`'s existing leak-free redeal is not a census sampler yet; it is
+  the fair baseline for the posterior.
+- the perf cost of the engine bookkeeping: the `known_to` stamps on every
+  zone move, the cleanup stamp, and the shuffle clear. All are guarded
+  writes on the handle, not on a CoW group, but no callgrind was run (PERF
+  `fixed` and `cube` owed).
+- a client toggle, as with `CRAB_HONEST`. The client was not built here.
+
+**Follow-up (2026-12-10): the census against the existing honest redeal,
+the cost, and the gate script.**
+
+- **The fair baseline.** The census gained `honest-popularity`:
+  `server::honest`'s deal under its popularity control. The weights are the
+  card counts of the universe's 300 decks, the pool is the universe's own
+  names, and known cards are pinned. It is the redeal that tied the table
+  net's belief in play (2026-11-19). Seed 43, hand_hit / deck_hit:
+
+  | | SOS | FRA | cube | pod4 |
+  |---|---|---|---|---|
+  | honest-popularity | .092 / .25 | .102 / .24 | .052 / .15 | .061 / .26 |
+  | posterior+evidence | .182 / .49 | .170 / .44 | .096 / .33 | .120 / .9998 |
+
+  The posterior is about 2x the existing honest redeal in every format,
+  which is roughly the 1.8x by which the table net's belief beat popularity
+  on recall. That 1.8x turned into no strength at all, so the gate below is
+  the real question, not a formality.
+- **A defect in `+honest` on FRA, found by the census.**
+  `mode_pool(SealedFra)` is built from the packs and holds no basic land, so
+  the honest deal could never give an FRA opponent a basic (44,416 off-pool
+  public cards across the FRA census). The popularity deal now uses the
+  universe's names. The net-backed `+honest` path still reads `mode_pool`,
+  which is part of the table net's encoding, so it is left alone. No
+  recorded result is affected: the 2026-11-19 gate ran cube and SOS only.
+- **`+pop`** (`EvalWeights::popularity_redeal`): the same deal as a
+  profile suffix, with no table net. It is the gate's fair opponent.
+- **Cost:** PERF `(-373)`. The record costs +0.06–0.08 % Ir with flags off,
+  and the games replay identically.
+- **The gate** (`.ladder/run_hidden_gate.sh`, pre-registered, NOT RUN: 18
+  cells of about 250 search games each need a large box):
+  - `fair`: `mcts-net67-256+evid` vs `+pop`;
+  - `price`: `+evid` vs plain;
+  - `pop`: `+pop` vs plain;
+  - each on SOS, FRA and cube, seeds 4401 / 4503;
+  - plus a 4-seat pod cell.
+
+  Bar: `fair` mean >= 50.75 with no cell < 48.5 proposes `+evid` as the
+  client's honest redeal. 49.25–50.75 is equal, and popularity stays the
+  cheaper choice.
+
+**Before the gate (2026-12-10): latency, a scored pre-read, and how well the
+census holds up off its own decks.**
+
+- **Search latency.** `CRAB_MCTS_TIMING`, `mcts-dflt-128` mirrors, SOS
+  sealed `--games 2 --threads 1 --seed 5`, `profiling-fast`, three
+  processes at once:
+
+  | redeal | redeal per rollout | rollout sim per rollout | mean searched call |
+  |---|---|---|---|
+  | default | 6 µs | 1334 µs | 0.174 s |
+  | `+pop` | 28 µs | 1590 µs | 0.210 s |
+  | `+evid` | 26 µs | 1316 µs | 0.175 s |
+
+  The posterior redeal costs +20 µs a rollout, about 1.5 % of search time on
+  the material leaf (less under a net leaf), and is not a latency concern.
+  `+pop`'s slower sims (+19 %) are one run of different games, unconfirmed.
+- **Scored pre-read** (`det1` pilots, `profiling-fast`, 10 seeds per cell
+  (4601 + 17i), 264 sealed or 512 cube games per seed; mean A win % ± SE
+  over the seeds):
+
+  | A vs B | SOS | FRA | cube |
+  |---|---|---|---|
+  | `+evid` vs `+pop` | 49.93 ± .31 | 49.30 ± .31 | 49.32 ± .19 |
+  | `+evid` vs plain | 50.14 ± .31 | 50.46 ± .26 | 49.22 ± .25 |
+  | `+pop` vs plain | 50.36 ± .24 | 50.60 ± .46 | 50.32 ± .22 |
+  | `+post` vs `+pop` | 49.96 ± .24 | | 48.95 ± .24 |
+  | `+evid` vs `+post` | 49.93 ± .27 | | 49.71 ± .31 |
+  | `+post` vs plain | | | 49.26 ± .20 |
+  | `+post` vs `+pop`, λ 0.9 | | | 49.46 ± .25 |
+  | `+known` vs plain | 49.94 ± .09 | | 49.84 ± .11 |
+
+  The scored pilot redeals only inside its sims (`sim_start_state`, about
+  19 redeals a game), so it is a weak instrument. Three readings anyway:
+  - honesty is free here, since `+pop` does not lose to the leaking
+    default;
+  - the posterior's 2x hand_hit buys nothing in SOS or FRA;
+  - **in cube the posterior LOSES about 1 point** to both popularity and the
+    truth (4 SE), and a flatter posterior (λ 0.9) loses less.
+
+  Play quality is not monotone in hand_hit here (truth > popularity > flat
+  posterior > sharp posterior). Not explained. The default redeal moves the
+  real cards with their ids, while the posterior deals new cards into kept
+  slot ids; nothing found there. The gate's cube cells will say whether it
+  carries into the search.
+- **Builder mismatch** (`--census-decks rated|client`; the bank stays
+  heuristic). hand_hit, posterior+evidence / honest-popularity, seed 43:
+
+  | decks | SOS | FRA |
+  |---|---|---|
+  | heuristic (the bank's own) | .182 / .092 | .170 / .102 |
+  | rated | .127 / .072 | .158 / .087 |
+  | client | .135 / .071 | .131 / .072 |
+
+  About a quarter of the gain was the bank recognising its own builder. It
+  stays about 1.8x popularity off-builder.
+- **A mixed bank** (`CRAB_POSTERIOR_BUILDERS`). Heuristic + rated, scored
+  on client decks, a builder the bank does not hold:
+  - SOS .154 / .095 (heuristic-only bank: .135 / .071);
+  - FRA .141 / .081 (.131 / .072).
+
+  On heuristic decks it costs a little: SOS .171 (vs .182), FRA .168 (vs
+  .170). **The default bank is now heuristic + rated.** Popularity gains
+  from the mixed counts too. A bank holding the client builder as well
+  (in-sample for client decks) does no better: SOS .147, FRA .147. Mixing
+  helps, matching does not, and the learned builder takes minutes to build
+  100 bank decks.
+- **Commander decks the universe never saw** (`--census-decks held-out`:
+  pods of the ~200 held-out precons, left out of the universe). The
+  results:
+  - hand_hit .079 vs .056 popularity (known decks: .120 vs .061), below
+    the leaking default's .110;
+  - deck_hit .49, since other lists for the same commander still describe
+    half the deck.
+
+  A player's own Commander deck sits nearer this row than the native one.
+  15,600 seen-card observations (about 3 %) had a printed name the index
+  lacks, in held-out decks only; not chased.
+- **The gate script** gained `fair_{sos,fra}_client_4401` (`+evid` vs
+  `+pop`, `CRAB_SEALED_BUILDER=client`), recorded beside `fair`.
+
 ## x35: blunders re-read on the fixed loader; x36: decking guards, encoder v9 (2026-12-09)
 
 **x35** (`.ladder/x35`): the 89-item blunder set re-read with the nets

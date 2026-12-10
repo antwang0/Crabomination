@@ -44,7 +44,6 @@
 //! heuristic bot sees, so the ladder compares policies, not information.
 
 use rand::RngExt;
-use rand::seq::SliceRandom;
 use rand::rng;
 
 /// Wall-clock split of where search time goes (PERF "MCTS leaf-evaluation
@@ -1465,6 +1464,11 @@ impl MctsBot {
     /// Determinise `g` for a rollout: the real top of each library is
     /// information a search has no business exploiting.
     fn determinise<R: rand::Rng>(&self, g: &mut GameState, seat: usize, r: &mut R) {
+        // Under `known_cards` the cards `seat` knows sit out the shuffle and
+        // the redeal both (`server::known`): a scried top stays on top.
+        let w = &self.cfg.weights;
+        let obs = (w.deck_posterior && w.determinize > 0).then(|| super::posterior::observe(g, seat));
+        let pinned = (w.known_cards || w.deck_posterior).then(|| super::known::pin(g, seat));
         for p in &mut g.players {
             let mut lib = std::mem::take(&mut p.library);
             lib.shuffle(r);
@@ -1475,7 +1479,10 @@ impl MctsBot {
         // rollout so the bandit averages over imagined hands.
         if self.cfg.weights.determinize > 0 {
             let salt = 0x3C75_0000 ^ r.random::<u32>() as u64;
-            super::bot::redeal_hidden(g, seat, salt, &self.cfg.weights);
+            super::bot::redeal_hidden_unpinned(g, seat, salt, &self.cfg.weights, obs.as_ref());
+        }
+        if let Some(pinned) = pinned {
+            super::known::unpin(g, seat, pinned);
         }
         if self.cfg.rollout_reseed {
             g.rng.reseed(r.random::<u64>() ^ 0x5EED_F00D_0000_0001);

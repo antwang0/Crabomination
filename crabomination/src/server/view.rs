@@ -603,6 +603,17 @@ fn known_library_top(
     player_seat: usize,
     viewer_seat: usize,
 ) -> Vec<crate::net::KnownCard> {
+    if library_top_known_to(state, player_seat, viewer_seat) {
+        state.players[player_seat].library.first().map(known_card).into_iter().collect()
+    } else {
+        Vec::new()
+    }
+}
+
+/// [`known_library_top`]'s question alone: may `viewer_seat` see the top
+/// of `player_seat`'s library right now (a live static or a one-shot
+/// reveal)? The bots' known-card redeal pins that card (`server::known`).
+pub(crate) fn library_top_known_to(state: &GameState, player_seat: usize, viewer_seat: usize) -> bool {
     use crate::effect::StaticEffect;
     // A Class's level-gated static counts once the Class reaches that level
     // (Ranger Class's level 3).
@@ -642,11 +653,7 @@ fn known_library_top(
             }));
     // Xanathar — "you may look at the top card of their library any time".
     let granted_look = state.players.get(viewer_seat).is_some_and(|v| v.may_play_library_top_of.contains(&player_seat));
-    if revealed_to_all || owner_may_look || granted_look {
-        state.players[player_seat].library.first().map(known_card).into_iter().collect()
-    } else {
-        Vec::new()
-    }
+    revealed_to_all || owner_may_look || granted_look
 }
 
 #[allow(clippy::too_many_arguments)]

@@ -446,7 +446,6 @@ mod tests {
     /// same shuffle did after the snapshot.
     #[test]
     fn a_rewind_restores_the_state_and_its_randomness() {
-        use rand::seq::SliceRandom;
         let mut g = two_player_game();
         g.step = TurnStep::PreCombatMain;
         g.priority.player_with_priority = 0;
