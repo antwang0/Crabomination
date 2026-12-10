@@ -870,6 +870,13 @@ fn tephraderm_sends_spell_damage_to_the_spells_controller() {
     assert_eq!(g.battlefield_find(derm).unwrap().damage, 3, "took the Bolt");
     assert_eq!(g.players[1].life, 17, "and handed it back to the caster");
     assert_eq!(g.players[0].life, 20);
+    // A noncreature permanent's damage is not a spell's: nothing comes back.
+    let launcher = g.add_card_to_battlefield(1, catalog::rocket_launcher());
+    let mut evs = vec![];
+    g.deal_damage_to_from(crabomination::game::effects::EntityRef::Permanent(derm), 1, Some(launcher), &mut evs);
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 17, "an artifact's damage is not reflected");
 }
 
 /// Entrails Feaster — "exile a creature card from a graveyard": one card,
