@@ -36612,6 +36612,25 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::DelayUntilWithCapture { kind, capture, body }
+                if matches!(capture, Selector::LastCreatedToken)
+                    && self.scratch.last_token_twins.len() > 1
+                    && self.scratch.last_token_twins.last().is_some_and(|t| Some(*t) == self.last_created_token) =>
+            {
+                // CR 614.13 — doubler twins each get the delayed rider
+                // ("exile that token at the next end step"): one capture per
+                // twin, `LastCreatedToken` narrowed to it.
+                let twins = std::mem::take(&mut self.scratch.last_token_twins);
+                let saved = self.last_created_token;
+                let one = Effect::DelayUntilWithCapture { kind: *kind, capture: capture.clone(), body: body.clone() };
+                for &id in &twins {
+                    self.last_created_token = Some(id);
+                    self.run_effect(&one, ctx, events)?;
+                }
+                self.last_created_token = saved;
+                self.scratch.last_token_twins = twins;
+                Ok(())
+            }
             Effect::DelayUntilWithCapture { kind, capture, body } => {
                 // The capture is resolved now, so the delayed body's
                 // `Selector::Target(0)` still names the right object later.

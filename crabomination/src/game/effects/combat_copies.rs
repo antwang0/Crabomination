@@ -116,9 +116,15 @@ impl GameState {
             .or_else(|| self.default_hostile_opponent(me).map(AttackTarget::Player));
         let Some(target) = target else { return Ok(()) };
         // CR 111.1 — the multipliers apply; every copy attacks.
-        for token in self.mint_tokens_scaled(def, me, 1, true, events) {
+        let minted = self.mint_tokens_scaled(def, me, 1, true, events);
+        for &token in &minted {
             self.put_into_combat_attacking(token, target);
             self.last_created_token = Some(token);
+        }
+        // CR 614.13 — a doubled copy's chained rider ("exile that token") is
+        // every twin's (Satya under Doubling Season).
+        if minted.len() > 1 {
+            self.scratch.last_token_twins = minted.into_iter().collect();
         }
         Ok(())
     }
