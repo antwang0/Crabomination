@@ -11594,6 +11594,10 @@ impl GameState {
                 crate::card::AdditionalCastCost::PayLifeX => {
                     *c = crate::card::AdditionalCastCost::PayLife { amount: x_value.unwrap_or(0) };
                 }
+                crate::card::AdditionalCastCost::PayLifePerTarget { per } => {
+                    let n = target.iter().count() + additional_targets.len();
+                    *c = crate::card::AdditionalCastCost::PayLife { amount: *per * n as u32 };
+                }
                 // "Discard X cards" (Sickening Dreams, the Torment Dreams
                 // cycle) — X is the cast's chosen X.
                 crate::card::AdditionalCastCost::DiscardXFromCost => {
@@ -12502,6 +12506,7 @@ impl GameState {
             A::DiscardXFromCost
             | A::DiscardXRandomFromCost
             | A::PayLifeX
+            | A::PayLifePerTarget { .. }
             | A::ExileFromGraveyardXFromCost { .. }
             | A::SacrificeXFromCost { .. } => true,
             // "Sacrifice one or more" — zero is a legal choice, so the cost
@@ -12757,6 +12762,7 @@ impl GameState {
                 | A::DiscardXFromCost
                 | A::DiscardXRandomFromCost
                 | A::PayLifeX
+                | A::PayLifePerTarget { .. }
                 | A::ExileFromGraveyardXFromCost { .. }
                 | A::SacrificeXFromCost { .. } => {}
                 A::SacrificePermanent { filter, count } => {
@@ -25921,8 +25927,10 @@ impl GameState {
         // resolves, mirroring `sac_cost`. The mana ability / spell-copy then
         // runs with the source already in hand (Grinning Ignus, Rootha).
         if ability.return_self_cost
-            && let Some(owner) = self.battlefield_find(card_id).map(|c| c.owner)
+            && let Some((owner, snap)) = self.battlefield_find(card_id).map(|c| (c.owner, self.lki_clone(c)))
         {
+            // LKI for the body (CR 608.2h): Krasis Incubation's "enchanted creature".
+            self.leaves_bf_lki.insert(card_id, snap);
             let ctx = crate::game::effects::EffectContext::for_spell(owner, None, 0, 0);
             self.move_card_to(
                 card_id,

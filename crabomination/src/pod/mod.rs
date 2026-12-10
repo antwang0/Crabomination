@@ -47194,7 +47194,7 @@ mod tests {
         // Melee is modelled as its attack trigger rather than as
         // `Keyword::Melee` here, because the printed second line grants it.
         assert!(
-            format!("{:?}", def.triggered_abilities).contains("OpponentsAttackedThisCombat"),
+            format!("{:?}", def.triggered_abilities).contains("OpponentsYouAttackedThisCombat"),
             "Adriana has melee herself",
         );
         assert_eq!(

@@ -28356,6 +28356,21 @@ impl GameState {
                 } else {
                     filter
                 };
+                // "Another creature you control" — the searching source excluded.
+                let creature_named_filter;
+                let filter = if filter.mentions_same_name_creature() {
+                    let names: Vec<String> = self
+                        .battlefield
+                        .iter()
+                        .filter(|c| c.controller == ctx.controller && Some(c.id) != ctx.source)
+                        .filter(|c| self.permanent_is_creature(c.id))
+                        .map(|c| c.definition.name.to_string())
+                        .collect();
+                    creature_named_filter = filter.resolve_same_name_creature(&names);
+                    &creature_named_filter
+                } else {
+                    filter
+                };
                 // Collect candidates from the library using definition-level evaluation
                 // (cards are not on the battlefield so battlefield_find would fail).
                 // X-dependent filters concretize against the paid X (Chord of Calling).

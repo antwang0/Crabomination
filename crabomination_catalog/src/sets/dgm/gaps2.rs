@@ -114,8 +114,9 @@ pub fn dragonshift() -> CardDefinition {
 }
 
 /// Krasis Incubation — {2}{G}{U} Aura. Enchanted creature can't attack or
-/// block and its activated abilities can't be activated. {1}{G}{U}: return this
-/// Aura to its owner's hand and put two +1/+1 counters on the creature.
+/// block and its activated abilities can't be activated. {1}{G}{U}, return this
+/// Aura to its owner's hand (a cost, CR 602.2b): two +1/+1 counters on the
+/// creature it enchanted (last known, CR 608.2h).
 pub fn krasis_incubation() -> CardDefinition {
     let enchanted = || Selector::AttachedTo(Box::new(Selector::This));
     CardDefinition {
@@ -140,18 +141,12 @@ pub fn krasis_incubation() -> CardDefinition {
         }),
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), g(), u()]),
-            // Counters land while the Aura is still attached, then it bounces.
-            effect: Effect::Seq(vec![
-                Effect::AddCounter {
-                    what: enchanted(),
-                    kind: crate::card::CounterType::PlusOnePlusOne,
-                    amount: Value::Const(2),
-                },
-                Effect::Move {
-                    what: Selector::This,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                },
-            ]),
+            return_self_cost: true,
+            effect: Effect::AddCounter {
+                what: enchanted(),
+                kind: crate::card::CounterType::PlusOnePlusOne,
+                amount: Value::Const(2),
+            },
             ..Default::default()
         }],
         ..Default::default()

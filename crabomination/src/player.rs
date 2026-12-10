@@ -919,6 +919,10 @@ pub struct PlayerData {
     /// Powers `Value::CreaturesAttackedWithThisTurn` (Windbrisk Heights).
     #[serde(default)]
     pub creatures_attacked_this_turn: u32,
+    /// The seats this player declared an attack on this combat, one bit a seat
+    /// (CR 508.1 / 509.1a): fixed at the declaration, cleared as combat ends.
+    #[serde(default)]
+    pub attacked_seats_this_combat: u16,
     /// Creature types of this turn's declared attackers, counted as declared
     /// (a gone attacker still counts). Backs `Predicate::AttackedWithTypeThisTurn`.
     #[serde(default)]
@@ -1940,6 +1944,7 @@ impl Player {
             prowl_any_type_this_turn: false,
             attacked_this_turn: false,
             creatures_attacked_this_turn: 0,
+            attacked_seats_this_combat: 0,
             attacked_types_this_turn: Default::default(),
             attacked_changelings_this_turn: 0,
             dealt_combat_damage_to_player_this_turn: false,

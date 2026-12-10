@@ -2043,6 +2043,12 @@ impl GameState {
             }
             seats.len() as i32
         };
+        // The players being attacked this combat, as declared: an attacker put
+        // onto the battlefield attacking or removed from combat doesn't move it.
+        self.players[p].attacked_seats_this_combat = attacks.iter().fold(0u16, |m, atk| match atk.target {
+            AttackTarget::Player(s) => m | 1u16.checked_shl(s as u32).unwrap_or(0),
+            AttackTarget::Planeswalker(_) | AttackTarget::Battle(_) => m,
+        });
         // Statics-granted (Thorncaster) and equipment-granted (CR 702.6e)
         // attack triggers come off whole-board scans whose answer is the same
         // for every attacker, so walk once here. Consumed by value in the main
@@ -3882,10 +3888,17 @@ impl GameState {
         Ok(())
     }
 
+    pub(crate) fn clear_attacked_seats_this_combat(&mut self) {
+        for pl in self.players.iter_mut().filter(|pl| pl.attacked_seats_this_combat != 0) {
+            pl.attacked_seats_this_combat = 0;
+        }
+    }
+
     /// CR 511.3 — "As the end of combat step ends, all creatures, battles,
     /// and planeswalkers are removed from combat." Also CR 725.1b's
     /// end-the-turn teardown.
     pub(crate) fn remove_all_from_combat(&mut self) {
+        self.clear_attacked_seats_this_combat();
         if !self.attack_player_requirements.is_empty() {
             self.attack_player_requirements.clear();
         }
