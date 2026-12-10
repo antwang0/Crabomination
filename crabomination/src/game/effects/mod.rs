@@ -43693,12 +43693,22 @@ impl GameState {
                             }
                         }
                         // "If you don't [cast it], …" — check at the next
-                        // end step whether the card is still in exile.
+                        // end step whether the card is still in exile; "until
+                        // your next end step" waits for the controller's own
+                        // (Dragonhawk, Fate's Tempest), as `YourNextEndStep` does.
                         if let Some(pen) = uncast_penalty {
+                            let kind = if *duration == crate::card::MayPlayDuration::UntilYourNextEndStep {
+                                crate::game::types::DelayedKind::PlayersNextEndStep {
+                                    player: ctx.controller,
+                                    after_turn: self.turn_number.saturating_sub(1),
+                                }
+                            } else {
+                                crate::game::types::DelayedKind::NextEndStep
+                            };
                             self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                                 controller: ctx.controller,
                                 source: ctx.source.unwrap_or(CardId(0)),
-                                kind: crate::game::types::DelayedKind::NextEndStep,
+                                kind,
                                 effect: Effect::If {
                                     cond: crate::effect::Predicate::EntityMatches {
                                         what: crate::effect::Selector::Target(0),
