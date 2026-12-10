@@ -3215,6 +3215,7 @@ final tip        ec09fb193 (+ the doubler guard): --bench and all four pools byt
                  Swarm x841; Citizens x952 under Doubling Season + Rabble Rousing — real) + 1 draw. Next seed 31156
 suite            full workspace (strict, less the precon pod sample): 30,529 / 1 / 15 (the one red: audit_amounts'
                  stale Phyrexian Purge row, dropped in 2b8d3afd9); 30,531 / 0 / 15 at 5879921c4
+clippy           workspace --all-targets (client excluded): 0 at 5879921c4 (114 min, -j 3)
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-fifth) — guardrail; 11 card rows, CR 303.4g attach legality
