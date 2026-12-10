@@ -3195,6 +3195,21 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` sixty-fourth) — guardrail; doubler twins on attacking copies, 5 card rows
+
+Engine: `GameState::record_token_twins` (a `Vec` write only on a doubled one-token mint), `DelayUntilWithCapture` per
+twin, `turn.p1p1_on_permanent_seats` (one OR per +1/+1 `CounterAdded`), an on-entrant fallback in
+`apply_enters_tapped_replacement` (only where `selector_to_affected` returns `None`). `release`, 4-core Xeon:
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical, 0 stalls, determinism ok; 117,396 (twin fix only) vs
+                 130,164 dec/s (tip) — single runs, noise
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,536 / 463,898 /
+                 1,066,484 — identical to the sixty-third
+pods             --pod-random x 2..8 x 500: 31143 (twin fix, 3,500, all decided); 31144 CRAB_POD_CONCEDE=20 (tip,
+                 3,500, all decided); 31145 (tip, 3,500, 3 CR 104.4a draws — 2-seat 275 is Tomb of Annihilation's
+                 "each player loses 1 life" at 1 / 1). 0 panics, 0 stalls. Next seed 31148
+
 ### 2026-12-10 (Commander run, `modern_decks` sixty-third) — guardrail; doubler twins, CR 712.6a stack exile, X/X mints
 
 Engine: `scratch.last_token_twins` (one `Vec` push only when a doubler multiplies a one-token mint), `exile_off_stack`,

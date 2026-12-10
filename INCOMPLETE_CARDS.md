@@ -917,8 +917,7 @@ Four read-only agents, 400 cards (~1 real bug per 22). Fixed:
 | Cut Propulsion | the spell dealt the damage, twice when flying | the creature, one event of 2x power |
 | Didgeridoo, Dr. Eggman | `MayDo` (AutoDecider declines) around an already-optional put | the put's own up-to pick |
 
-OPEN (filed, not built): Cultural Exchange and Daring Thief (`ExchangeControlChoosing` narrows `filter` with
-`ControlledByYou`, so an opponent-side filter matches nothing — the spells do nothing; N-for-N between two target
+OPEN (filed, not built): Cultural Exchange and Daring Thief (~~the spells do nothing~~ stale, checked sixty-fourth: Daring Thief is a two-target `ExchangeControl`, Cultural Exchange swaps one of yours for one target opponent's; N-for-N between two target
 players / a targeted shared-type swap need new shapes), Drop of Honey (~~upkeep check, not a state trigger~~ fixed sixty-fourth: `sacrifice_when`; tied-least pick), Equipoise (`Take` picks), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
 round-robin), False Peace (one combat phase, not all of their next turn's), Decree of Savagery / Decree of Silence /
 Deceiver of Form (cycle "may" as `MayDo`, declined headless).

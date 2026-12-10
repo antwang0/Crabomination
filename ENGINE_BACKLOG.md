@@ -700,6 +700,25 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the sixty-third's OPEN `combat_copies.rs` mints (`last_created_token` set without the
 `scratch.last_token_twins` record) and the rest of its `LastCreatedToken` census (`CreateTokenAttacking`); pod seeds
 31143-31147; the NEXT rewrite.
+- ✅ The OPEN: `GameState::record_token_twins` (`token_batch.rs`) — the `combat_copies.rs` attacking-copy mints and
+  `CreateTokenAttacking` record every doubler twin; `DelayUntilWithCapture` on `LastCreatedToken` schedules one delayed
+  trigger per twin (CR 614.13). Satya under Doubling Season kept one twin free past the end-step pay-or-sacrifice;
+  Phantom Steed's second twin wasn't an Illusion. Both tests fail on the old engine. Census of the other base-1
+  `mint_tokens_scaled` sites: Amass / Jace's Army (CR 701.47a picks one), Myriad, the Powerstone mint — per id, clean.
+  The `LastCreatedToken` twin lead is closed.
+- ✅ INCOMPLETE_CARDS OPEN rows (all in seated decks): Sabertooth Cobra's next-upkeep poison (`DelayUntilWithCapture` on
+  the trigger-event player + `UnlessPlayerPays`); Fairgrounds Trumpeter ("a +1/+1 counter was put on a permanent under
+  your control": any placer, any permanent — `Value::PlusOneCounterOnYourPermanentThisTurn`, `turn.p1p1_on_permanent_
+  seats`); Jump Scare's Horror enchantment type until end of turn; Uphill Battle (only *cast* creatures enter tapped —
+  tokens were tapped too; `apply_enters_tapped_replacement` now asks an `EachPermanent` filter the layer translator
+  can't express of the entrant instead of skipping the static); Drop of Honey's "no creatures → sacrifice" is a
+  `sacrifice_when` state trigger, not an upkeep check.
+- Read, stale or not worth a primitive: Cultural Exchange / Daring Thief (the row's "do nothing" is already fixed);
+  Telekinesis (a two-step untap skip needs `skip_next_untap` as a count — one card); Whiskervale Forerunner (a forced
+  battlefield put is almost never a drawback).
+- Pods: 31143 / 31144 (`CRAB_POD_CONCEDE=20`) / 31145 × 2..8 × 500 = 10,500 games, 0 panics, 0 stalls, 3 CR 104.4a
+  draws (31145 / 2 / 275: at 1 / 1 life the bot ventured into Tomb of Annihilation, whose first room drains each
+  player 1 — rules-correct, a draw it chose over playing on). Seeds 31146-31147 unused; next 31148.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-third) — the attack-trigger decking OPEN, pods from 31133
 
