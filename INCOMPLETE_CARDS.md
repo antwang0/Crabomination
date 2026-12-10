@@ -646,10 +646,10 @@ block) and `core_rules::as_enters`. Fixed:
 
 OPEN (filed, not built): ~~Nael, Avizoa Aeronaut (`LookTopKeepOneRestToGraveyard` can't keep zero — "up to one")~~ (fixed, fiftieth);
 Nathan Drake (own exiled card castable only when no opponent's is); Nick Fury (DFC transform clause); ~~Rasputin
-Dreamweaver ("started the turn untapped")~~ (fixed, fifty-first: `R::StartedTurnUntapped`); Quicksmith Rebel (grant tracks the
-artifact's controller, not "as long as you control this creature"); Pulsemage/Forcemage/Nullmage Advocate (three
-targets from one opponent's graveyard); Phyrexian Purge (3 life per target is a cast-time cost); Pattern Matcher
-(`SameNameAsACreatureYouControl` doesn't exclude the source); Rebound (player-only redirect); Old-Growth Troll (auto
+Dreamweaver ("started the turn untapped")~~ (fixed, fifty-first: `R::StartedTurnUntapped`); ~~Quicksmith Rebel (grant tracks the
+artifact's controller, not "as long as you control this creature")~~ (fixed sixty-sixth: gated on the Rebel, + Quicksmith Spy); Pulsemage/Forcemage/Nullmage Advocate (three
+targets from one opponent's graveyard); ~~Phyrexian Purge (3 life per target is a cast-time cost)~~ (fixed sixty-sixth: `AdditionalCastCost::PayLifePerTarget`); ~~Pattern Matcher
+(`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Rebound (player-only redirect); Old-Growth Troll (auto
 Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); ~~Provoke the Trolls (+5/+0
 even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); Rohirrim Chargers (attaches to any host, no-host to hand); Rites of Initiation
 (discard at random). Frozen: Parallax Tide (returns tapped; oracle says untapped).
@@ -693,7 +693,7 @@ block). Fixed:
 
 OPEN (filed, not built): ~~Jabari's Influence~~ (fixed fifty-third: `cast_after_combat`, `R::AttackedYouThisTurn`); ~~Magnetic Web~~
 (fixed fifty-third: `MustBlockTarget` at the magnetized attacker); Marath (X/X token built as 0/0 + counters); ~~Kukemssa Serpent /
-Floodchaser ("becomes an Island" adds the type)~~ (fixed: `BecomeBasicLand`); Krasis Incubation (return-to-hand in the effect, not the cost); ~~Magus
+Floodchaser ("becomes an Island" adds the type)~~ (fixed: `BecomeBasicLand`); ~~Krasis Incubation (return-to-hand in the effect, not the cost)~~ (fixed sixty-sixth: `return_self_cost` + LKI); ~~Magus
 of the Bridge~~ (already fixed: `OwnedByYou`); ~~Iname as One~~ (already fixed: `If InGraveyard`); ~~Lightning Diadem~~ (verified sixtieth: the ETB lands — `cr_recent130`);
 Heliod's Punishment (task counters, documented). Frozen: Ichorid (no printed end-step sacrifice; engine-picked fodder),
 Mausoleum Turnkey (opponent's choice), Mind Roots (up to one, chosen).
