@@ -2595,6 +2595,11 @@ pub struct ResolutionScratch {
     /// Spawning). Cleared at each resolution root (`reset_effect_scratch`).
     #[serde(skip)]
     pub(crate) last_created_tokens: Vec<CardId>,
+    /// Transient: a one-token `CreateToken` that a doubler (CR 614.13) made
+    /// into several — `Selector::LastCreatedToken` ("it") is all of them
+    /// (Doubling Season rulings). Empty unless that happened this resolution.
+    #[serde(skip)]
+    pub(crate) last_token_twins: Vec<CardId>,
     /// Transient: every card moved in the current resolution, filled by
     /// `Effect::Move` and the mill/exile helpers and read by `Selector::LastMoved`
     /// so a follow-up `GrantMayPlay` targets exactly those cards (Practiced
