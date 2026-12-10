@@ -1394,7 +1394,7 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed:
 Residue (🟡): ~~**Kaervek, the Punisher** — the copy is cast free and the 2 life is lost even when declined (printed: you
 pay the copy's costs; life only if you cast it — needs an "if you cast it" guard)~~ (stale at the sixty-eighth: `pay_own_cost` + `CastImmediatelyThisResolution`). ~~**Pattern of Rebirth** — the Aura's
 controller searches (printed: the creature's controller)~~ (stale at the sixty-eighth: `ControllerOf(TriggerSource)`). ~~**Sigil of Sleep** — the trigger is granted to the host (it
-is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). **Protector of the Wastes** — "controlled by different players" is opponents-only. **Armory
+is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). ~~**Protector of the Wastes** — "controlled by different players" is opponents-only.~~ (sixty-ninth: `ForEachPlayerTarget`). **Armory
 Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). **Kasmina** −8 — hardcoded
 green/blue (printed: shares a color with this planeswalker). ~~**Lost Jitte** — two triggers (trample double-counts,
 planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). **Magma Opus** — the tap is untargeted. **Dennick, Pious Apparition** — hears creature
