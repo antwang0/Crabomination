@@ -2681,6 +2681,37 @@ fn quicksmith_spy_grants_a_draw_ability() {
     assert!(activate(&mut g, ring, 1).is_err(), "the grant ended with the control");
 }
 
+/// CR 611.2b — Quicksmith Spy's "for as long as you control Quicksmith Spy"
+/// is about the Spy: a stolen artifact keeps the ability. Bug fix: the grant
+/// was gated on the artifact's controller.
+#[test]
+fn quicksmith_spy_grant_follows_a_stolen_artifact() {
+    let mut g = pod(2);
+    let ring = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let spy = g.add_card_to_hand(0, catalog::quicksmith_spy());
+    cast(&mut g, spy, None);
+    let steal = crabomination::effect::Effect::GainControl {
+        what: crabomination::effect::Selector::ExactObjects(vec![ring]),
+        to: None,
+        duration: crabomination::effect::Duration::Permanent,
+    };
+    g.resolve_effect(&steal, &EffectContext::for_spell(1, None, 0, 0)).unwrap();
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    let hand = g.players[1].hand.len();
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: ring,
+        ability_index: 1,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("the thief keeps the granted draw");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].hand.len(), hand + 1);
+}
+
 /// Shape Anew trades an artifact for the next artifact in its controller's
 /// library.
 #[test]

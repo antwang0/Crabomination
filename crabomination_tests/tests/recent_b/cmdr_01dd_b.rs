@@ -294,6 +294,30 @@ fn cr_509_1a_pack_attack_skips_a_planeswalker_attack() {
     assert_eq!(pt(&g, a), (3, 2), "one player attacked; the walker doesn't count");
 }
 
+/// Melee / Custodi Soulcaller rulings (2016-08-23) — "players you attacked
+/// this combat" are the declared ones: an attacker removed from combat still
+/// counts. Bug fix: X read the live attacking list, so the trigger fizzled.
+#[test]
+fn custodi_soulcaller_counts_declared_attacks() {
+    let mut g = pod(3);
+    let soul = g.add_card_to_battlefield(0, catalog::custodi_soulcaller());
+    let b = g.add_token_to_battlefield(0, &body("Bear", 2, CreatureType::Bear));
+    for id in [soul, b] {
+        g.battlefield_find_mut(id).unwrap().summoning_sick = false;
+    }
+    let dead = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: soul, target: AttackTarget::Player(1) },
+        Attack { attacker: b, target: AttackTarget::Player(2) },
+    ]))
+    .expect("attack");
+    g.attacking.retain(|atk| atk.attacker != b);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(dead).is_some(), "X = 2: two players were attacked");
+    assert_eq!(pt(&g, soul), (3, 4), "melee counts both too");
+}
+
 /// Savage Alliance's third mode pings each creature ONE target opponent
 /// controls (CR 115.1: a target player, not each opponent).
 #[test]

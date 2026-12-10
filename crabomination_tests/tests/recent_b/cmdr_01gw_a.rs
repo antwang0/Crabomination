@@ -761,3 +761,83 @@ fn righteous_fury_punishes_the_tapped() {
     assert!(g.battlefield_find(untapped).is_some());
     assert_eq!(g.players[0].life, 24);
 }
+
+// ── `modern_decks` sixty-sixth: seated INCOMPLETE_CARDS rows ────────────────
+
+/// Pattern Matcher — "the same name as another creature you control": it
+/// never names itself (ruling 2019-07-12: a second Matcher finds a third).
+#[test]
+fn pattern_matcher_does_not_name_itself() {
+    let mut g = pod(2);
+    let third = g.add_card_to_library(0, catalog::pattern_matcher());
+    flood(&mut g, 0);
+    let first = g.add_card_to_hand(0, catalog::pattern_matcher());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    cast(&mut g, first);
+    assert!(!g.players[0].hand.iter().any(|c| c.id == third), "alone, it can't name itself");
+    flood(&mut g, 0);
+    let second = g.add_card_to_hand(0, catalog::pattern_matcher());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    cast(&mut g, second);
+    assert!(g.players[0].hand.iter().any(|c| c.id == third), "the first Matcher names the third");
+}
+
+/// Phyrexian Purge — CR 601.2b/601.2h: the 3 life per target is an
+/// additional cost, paid as it's cast and kept if a target is gone. Bug fix:
+/// the life was lost per target at resolution.
+#[test]
+fn phyrexian_purge_pays_life_per_target_on_cast() {
+    let mut g = pod(2);
+    let a = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let purge = g.add_card_to_hand(0, catalog::phyrexian_purge());
+    flood(&mut g, 0);
+    let life = g.players[0].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: purge,
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(b)],
+        mode: None,
+        x_value: None,
+    })
+    .expect("purge");
+    assert_eq!(g.players[0].life, life - 6, "paid on cast");
+    g.remove_from_battlefield_to_graveyard_raw(b);
+    settle(&mut g);
+    assert!(g.battlefield_find(a).is_none());
+    assert_eq!(g.players[0].life, life - 6, "nothing more at resolution");
+}
+
+/// Krasis Incubation — returning the Aura is part of the cost (CR 602.2b):
+/// it's in hand before the ability resolves, and the counters go on the
+/// creature it enchanted (CR 608.2h).
+#[test]
+fn krasis_incubation_returns_as_a_cost() {
+    let mut g = pod(2);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let aura = g.add_card_to_hand(0, catalog::krasis_incubation());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: aura,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("aura");
+    settle(&mut g);
+    assert_eq!(g.battlefield_find(aura).and_then(|c| c.attached_to), Some(bear));
+    flood(&mut g, 0);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: aura,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("activate");
+    assert!(g.players[0].hand.iter().any(|c| c.id == aura), "returned as the cost");
+    settle(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
+}

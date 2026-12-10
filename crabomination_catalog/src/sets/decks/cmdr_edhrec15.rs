@@ -2437,23 +2437,23 @@ pub fn stigma_lasher() -> CardDefinition {
     }
 }
 
-/// Phyrexian Purge — {2}{B}{R} sorcery: destroy any number of target
-/// creatures, 3 life for each target.
+/// Phyrexian Purge — {2}{B}{R} sorcery: as an additional cost, pay 3 life for
+/// each target; destroy any number of target creatures.
 pub fn phyrexian_purge() -> CardDefinition {
-    spell(
-        "Phyrexian Purge",
-        cost(&[generic(2), b(), r()]),
-        CardType::Sorcery,
-        Effect::ApplyToTargets {
-            max_targets: 20,
-            min_targets: 0,
-            filter: R::Creature,
-            effect: Box::new(Effect::Seq(vec![
-                Effect::Destroy { what: Selector::Target(0) },
-                Effect::LoseLife { who: Selector::You, amount: Value::Const(3) },
-            ])),
-        },
-    )
+    CardDefinition {
+        additional_cast_cost: vec![crate::card::AdditionalCastCost::PayLifePerTarget { per: 3 }],
+        ..spell(
+            "Phyrexian Purge",
+            cost(&[generic(2), b(), r()]),
+            CardType::Sorcery,
+            Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::Creature,
+                effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+            },
+        )
+    }
 }
 
 /// Doors of Durin — {3}{R}{G} legendary artifact. Whenever you attack: scry 2,

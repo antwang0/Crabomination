@@ -1141,6 +1141,7 @@ impl GameState {
                 self.players[me].attacked_players_this_turn.iter().filter(|&&d| d != me).count() as i32
             }
             Value::OpponentsAttackedThisCombat => self.opponents_attacked_this_combat() as i32,
+            Value::OpponentsYouAttackedThisCombat => self.players_declared_attacked_this_combat() as i32,
             Value::ArtifactDamageToPlayerThisTurn { who } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return 0 };
                 self.turn.artifact_damage_to_players_this_turn
@@ -5440,10 +5441,8 @@ impl GameState {
             .any(|c| c.controller == seat && self.permanent_has_land_type(c, lt))
     }
 
-    /// CR 702.121 — how many distinct players are being attacked this combat.
-    /// Shared by melee's pump and Custodi Soulcaller's mana-value gate.
-    /// Distinct players being attacked: a planeswalker or battle attack is
-    /// not an attack on a player (CR 509.1a; Melee ruling 2016-08-23).
+    /// Distinct players being attacked right now: a planeswalker or battle
+    /// attack is not an attack on a player (CR 509.1a; Melee ruling 2016-08-23).
     pub(crate) fn opponents_attacked_this_combat(&self) -> u32 {
         use crate::game::types::AttackTarget;
         let mut seats = 0u64;
@@ -5453,6 +5452,13 @@ impl GameState {
             }
         }
         seats.count_ones()
+    }
+
+    /// CR 702.121 — the distinct players declared as attacked this combat
+    /// ("each opponent you attacked this combat"): removed attackers still
+    /// count, ones put onto the battlefield attacking don't (Melee ruling).
+    pub(crate) fn players_declared_attacked_this_combat(&self) -> u32 {
+        self.players.iter().fold(0u16, |m, pl| m | pl.attacked_seats_this_combat).count_ones()
     }
 
     pub fn evaluate_requirement_static(
@@ -6923,7 +6929,7 @@ impl GameState {
                     R::SameNameAsAPermanent => {
                         self.battlefield.iter().any(|p| p.definition.name == card.definition.name)
                     }
-                    R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller),
+                    R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller, source),
             R::SameNameAsANontokenPermanent => self.same_name_as_a_nontoken_permanent(card),
                     R::SameNameAsAGraveyardCard => self.same_name_as_a_graveyard_card(card),
                     R::IsBasicLand => card.definition.is_land() && self.is_basic_card(card),
@@ -7259,7 +7265,7 @@ impl GameState {
                     R::HasTriggeredAbilityOnStack => self.has_unstamped_ability_from(card.id, true),
                     R::ManaValueAtMost(n) => card.definition.cost.cmc() <= *n,
                     R::ManaValueAtMostOpponentsAttackedThisCombat => {
-                        card.definition.cost.cmc() <= self.opponents_attacked_this_combat()
+                        card.definition.cost.cmc() <= self.players_declared_attacked_this_combat()
                     }
                     R::ManaValueAtMostDevotion(color) => {
                         card.definition.cost.cmc() <= self.devotion_to(controller, &[*color]).max(0) as u32
@@ -8191,7 +8197,7 @@ impl GameState {
             R::SameNameAsAPermanent => {
                 self.battlefield.iter().any(|p| p.definition.name == card.definition.name)
             }
-            R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller),
+            R::SameNameAsACreatureYouControl => self.same_name_as_a_creature_of(card, controller, None),
             R::SameNameAsANontokenPermanent => self.same_name_as_a_nontoken_permanent(card),
             R::SameNameAsAGraveyardCard => self.same_name_as_a_graveyard_card(card),
             R::HasPhyrexianManaInCost => card.definition.cost.has_phyrexian(),
@@ -8201,7 +8207,7 @@ impl GameState {
             R::IsSnow => card.definition.is_snow(),
             R::ManaValueAtMost(n) => card.definition.cost.cmc() <= *n,
             R::ManaValueAtMostOpponentsAttackedThisCombat => {
-                card.definition.cost.cmc() <= self.opponents_attacked_this_combat()
+                card.definition.cost.cmc() <= self.players_declared_attacked_this_combat()
             }
             // Need the ability's source or the live trigger context, which
             // only the static walker carries.
@@ -8845,9 +8851,10 @@ impl GameState {
     }
 
     /// A creature `seat` controls, other than `card`, shares its name.
-    fn same_name_as_a_creature_of(&self, card: &CardInstance, seat: usize) -> bool {
+    /// "another creature you control": the searching `source` never names itself.
+    fn same_name_as_a_creature_of(&self, card: &CardInstance, seat: usize, source: Option<CardId>) -> bool {
         self.battlefield.iter().any(|p| {
-            p.id != card.id && p.controller == seat && p.definition.name == card.definition.name && self.permanent_is_creature(p.id)
+            p.id != card.id && Some(p.id) != source && p.controller == seat && p.definition.name == card.definition.name && self.permanent_is_creature(p.id)
         })
     }
 

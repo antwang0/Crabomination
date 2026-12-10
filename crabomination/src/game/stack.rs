@@ -3822,6 +3822,7 @@ impl GameState {
         }
         // CR 725.1b — remove all attackers and blockers from combat.
         self.attacking.clear();
+        self.clear_attacked_seats_this_combat();
         if !self.attacked_permanent_defenders.is_empty() {
             self.attacked_permanent_defenders.clear();
         }

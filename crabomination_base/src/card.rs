@@ -3590,8 +3590,8 @@ pub enum SelectionRequirement {
     /// The candidate shares a name with some permanent on the battlefield
     /// (Mitotic Manipulation). A permanent matches itself.
     SameNameAsAPermanent,
-    /// Shares a name with a creature the evaluating player controls (Pattern
-    /// Matcher's search).
+    /// Shares a name with another creature the evaluating player controls,
+    /// the ability's source excluded (Pattern Matcher's search).
     SameNameAsACreatureYouControl,
     /// Shares a name with a nontoken permanent on the battlefield (Bazaar of
     /// Wonders). A permanent matches itself.
@@ -4105,7 +4105,7 @@ pub enum SelectionRequirement {
     CrewedSourceThisTurn,
     ManaValueAtMost(u32),
     /// "…with mana value X or less, where X is the number of players you
-    /// attacked this combat" (Custodi Soulcaller).
+    /// attacked this combat" (Custodi Soulcaller): the declared defenders.
     ManaValueAtMostOpponentsAttackedThisCombat,
     /// CR 905.2b — power at most the highest number the controller noted for
     /// the ability's source card name (Custodi Peacekeeper).
@@ -4798,6 +4798,39 @@ impl SelectionRequirement {
             }
             Self::Not(inner) => Self::Not(Box::new(inner.resolve_target_name(name))),
             other => other.clone(),
+        }
+    }
+
+    /// Concretize `SameNameAsACreatureYouControl` against those creatures'
+    /// names (`HasName` each; "matches nothing" with none), recursing through
+    /// And/Or/Not. The library search is source-blind (Pattern Matcher).
+    pub fn resolve_same_name_creature(&self, names: &[String]) -> Self {
+        match self {
+            Self::SameNameAsACreatureYouControl => names
+                .iter()
+                .map(|n| Self::HasName(n.clone()))
+                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
+                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+            Self::And(a, b) => Self::And(
+                Box::new(a.resolve_same_name_creature(names)),
+                Box::new(b.resolve_same_name_creature(names)),
+            ),
+            Self::Or(a, b) => Self::Or(
+                Box::new(a.resolve_same_name_creature(names)),
+                Box::new(b.resolve_same_name_creature(names)),
+            ),
+            Self::Not(inner) => Self::Not(Box::new(inner.resolve_same_name_creature(names))),
+            other => other.clone(),
+        }
+    }
+
+    /// Does this tree name [`SameNameAsACreatureYouControl`](Self::SameNameAsACreatureYouControl)?
+    pub fn mentions_same_name_creature(&self) -> bool {
+        match self {
+            Self::SameNameAsACreatureYouControl => true,
+            Self::And(a, b) | Self::Or(a, b) => a.mentions_same_name_creature() || b.mentions_same_name_creature(),
+            Self::Not(inner) => inner.mentions_same_name_creature(),
+            _ => false,
         }
     }
 
@@ -6991,6 +7024,9 @@ pub enum AdditionalCastCost {
     /// concretized to `PayLife { amount: X }` from the cast's X before payment,
     /// so CR 119.4's "life ≥ X" gates the cast.
     PayLifeX,
+    /// "As an additional cost to cast this spell, pay N life for each target"
+    /// (Phyrexian Purge): concretized to `PayLife` from the cast's target count.
+    PayLifePerTarget { per: u32 },
     /// "As an additional cost to cast this spell, exile [count] [filter]
     /// permanent(s) you control." (Necrotic Fumes.) Auto-picker exiles the
     /// cheapest matches (tokens first, then lowest mana value); a `wants_ui`

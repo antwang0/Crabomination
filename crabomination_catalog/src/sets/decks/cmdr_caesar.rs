@@ -762,7 +762,7 @@ pub fn rose_cutthroat_raider() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::EndCombat), EventScope::YourControl)
                     .with_filter(Predicate::PlayerAttackedThisTurn { who: PlayerRef::You }),
-                effect: make(junk_token(), Value::OpponentsAttackedThisCombat),
+                effect: make(junk_token(), Value::OpponentsYouAttackedThisCombat),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::PermanentSacrificed, EventScope::YourControl).with_filter(

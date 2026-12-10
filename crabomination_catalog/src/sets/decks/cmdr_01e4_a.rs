@@ -5815,11 +5815,9 @@ pub fn quicksmith_spy() -> CardDefinition {
                     ..Default::default()
                 },
                 // "For as long as you control this creature" (CR 611.2b): off once
-                // another player takes it.
-                condition: Some(Predicate::EntityMatches {
-                    what: Selector::ChosenPermanentOfSource,
-                    filter: R::ControlledByYou,
-                }),
+                // another player takes this creature; the artifact's controller
+                // doesn't matter (a stolen artifact keeps the ability).
+                condition: Some(Predicate::EntityMatches { what: Selector::This, filter: R::OwnedByYou }),
             },
         }],
         ..creature("Quicksmith Spy", cost(&[generic(3), u()]), vec![CreatureType::Human, CreatureType::Artificer], 2, 3)
@@ -6001,7 +5999,8 @@ pub fn spirit_away() -> CardDefinition {
 /// Quicksmith Rebel — {3}{R} 3/2 Human Artificer. When it enters, target
 /// artifact you control gains "{T}: This artifact deals 2 damage to any
 /// target" while you control this creature (chosen as it enters, like
-/// Quicksmith Spy — INCOMPLETE_CARDS).
+/// Quicksmith Spy). "You" is read as the Rebel's owner: a stolen Rebel grants
+/// nothing; regained, it grants again (CR 611.2b says it shouldn't).
 pub fn quicksmith_rebel() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::ChoosePermanentForSource { filter: R::Artifact.and(R::ControlledByYou) })],
@@ -6015,11 +6014,9 @@ pub fn quicksmith_rebel() -> CardDefinition {
                     ..Default::default()
                 },
                 // "For as long as you control this creature" (CR 611.2b): off once
-                // another player takes it.
-                condition: Some(Predicate::EntityMatches {
-                    what: Selector::ChosenPermanentOfSource,
-                    filter: R::ControlledByYou,
-                }),
+                // another player takes this creature; the artifact's controller
+                // doesn't matter (a stolen artifact keeps the ability).
+                condition: Some(Predicate::EntityMatches { what: Selector::This, filter: R::OwnedByYou }),
             },
         }],
         ..creature("Quicksmith Rebel", cost(&[generic(3), r()]), vec![CreatureType::Human, CreatureType::Artificer], 3, 2)
