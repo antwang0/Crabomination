@@ -25612,6 +25612,12 @@ impl GameState {
                     let mut creature_ctrl = None;
                     if let Some(c) = self.battlefield_find_mut(*card_id) {
                         c.entered_turn = Some(turn);
+                        // CR 302.6 — every new permanent starts "sick": a
+                        // Vehicle or manland that becomes a creature this
+                        // turn can't attack or {T}. Entry sites mark creatures.
+                        if !c.summoning_sick {
+                            c.summoning_sick = true;
+                        }
                         // CR 800.4a — a new object enters under its own
                         // controller, not a control-changing effect's.
                         if c.pre_effect_controller.is_some() {
