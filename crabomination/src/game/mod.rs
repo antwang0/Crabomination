@@ -1486,6 +1486,10 @@ pub struct TurnRegistries {
     /// this turn, by any placer — Fairgrounds Trumpeter. Cleared at cleanup.
     #[serde(default)]
     pub(crate) p1p1_on_permanent_seats: u64,
+    /// Seats (bit per controller) a land was put into a graveyard from the
+    /// battlefield under this turn — The Lady of Otaria. Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) land_died_seats: u64,
     /// (permanent, placer) for each counter of ANY kind put on a permanent
     /// this turn — La Forge's "each permanent you control that you've put a
     /// counter on this turn". Cleared at cleanup.

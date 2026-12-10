@@ -2994,6 +2994,9 @@ impl GameState {
             // Second Sunrise's restore set — battlefield → graveyard moves.
             if matches!(resolved_dest, ZoneDest::Graveyard) {
                 self.deaths.graveyard_from_battlefield_this_turn.insert(cid);
+                if card.definition.is_land() {
+                    self.turn.land_died_seats |= 1u64.checked_shl(card.controller as u32).unwrap_or(0);
+                }
             }
             // CR 400.7 — "put into exile from the battlefield" (Ketramose).
             if matches!(resolved_dest, ZoneDest::Exile | ZoneDest::ExilePlotted) {

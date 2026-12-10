@@ -929,6 +929,10 @@ impl GameState {
                 .resolve_player(p, ctx)
                 .is_some_and(|p| self.turn.p1p1_on_permanent_seats >> p.min(63) & 1 == 1)
                 as i32,
+            Value::LandYouControlledDiedThisTurn(p) => self
+                .resolve_player(p, ctx)
+                .is_some_and(|p| self.turn.land_died_seats >> p.min(63) & 1 == 1)
+                as i32,
             Value::PlusOneCountersPutOnYourCreaturesThisTurn(p) => self
                 .resolve_player(p, ctx)
                 .map(|p| self.own_p1p1_counters_this_turn(p) as i32)

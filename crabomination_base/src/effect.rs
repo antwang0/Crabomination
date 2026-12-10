@@ -789,6 +789,9 @@ pub enum Value {
     /// 1 if a +1/+1 counter was put on a permanent the player controls this
     /// turn, by anyone (Fairgrounds Trumpeter), else 0.
     PlusOneCounterOnYourPermanentThisTurn(PlayerRef),
+    /// 1 if a land the player controlled was put into a graveyard from the
+    /// battlefield this turn (The Lady of Otaria), else 0.
+    LandYouControlledDiedThisTurn(PlayerRef),
     /// The {E} the players `who` resolves to have (summed) — Razorfield
     /// Ripper's "+X/+X, where X is the amount of {E} you have".
     EnergyOf(PlayerRef),
