@@ -2,7 +2,7 @@
 //! finisher. Tests in `tests/recent59.rs`.
 
 use crate::card::{
-    ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, Effect, EventKind,
+    ActivatedAbility, CardDefinition, CardType, CreatureType, Effect, EventKind,
     EventScope, EventSpec, Keyword, Predicate, SelectionRequirement as R, Selector, Subtypes,
     TokenDefinition, TriggeredAbility, Value,
 };
@@ -167,15 +167,19 @@ pub fn metallurgic_summonings() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl)
                 .with_filter(cast_is_instant_or_sorcery()),
-            // An X/X token = a 0/0 body plus X +1/+1 counters (X = the cast
-            // spell's mana value, read off the trigger source on the stack).
-            effect: Effect::Seq(vec![
-                Effect::CreateToken {
-                    who: PlayerRef::You,
-                    count: Value::ONE,
-                    definition: std::sync::Arc::new(construct.entering_with(CounterType::PlusOnePlusOne, Value::ManaValueOf(Box::new(Selector::TriggerSource)))),
-                },
-            ]),
+            // An X/X token, X = the cast spell's mana value read off the
+            // trigger source on the stack — minted as its base P/T (CR 707.2).
+            effect: Effect::CreateToken {
+                who: PlayerRef::You,
+                count: Value::ONE,
+                definition: std::sync::Arc::new(TokenDefinition {
+                    dynamic_pt: Some((
+                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                        Value::ManaValueOf(Box::new(Selector::TriggerSource)),
+                    )),
+                    ..construct
+                }),
+            },
         }],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3), u(), u()]),

@@ -3211,8 +3211,12 @@ pub fn the_skullspore_nexus() -> CardDefinition {
                 .once_per_batch(),
             effect: Effect::WithTriggerBatch {
                 body: Box::new(Effect::Seq(vec![
-                    Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(fungus) },
-                    Effect::SetBasePT { what: Selector::LastCreatedToken, power: total(), toughness: total(), duration: Duration::Permanent },
+                    // Base P/T at mint (CR 707.2): a doubled or copied Fungus is X/X too.
+                    Effect::CreateToken {
+                        who: PlayerRef::You,
+                        count: Value::ONE,
+                        definition: Arc::new(TokenDefinition { dynamic_pt: Some((total(), total())), ..fungus }),
+                    },
                 ])),
                 ids: vec![],
             },

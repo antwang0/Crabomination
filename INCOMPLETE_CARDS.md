@@ -569,7 +569,7 @@ OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countere
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
-"can't block" missing); Wurmquake (0/0 token pumped, copies die); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
+"can't block" missing); ~~Wurmquake (0/0 token pumped, copies die)~~ (fixed sixty-third: mint-time `dynamic_pt`); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
 Zero, Incorporeal Sensate (forced exile); ~~Voda Sea Scavenger /
 Nael (`domain_dig` can't keep zero on top)~~ (fixed, fiftieth: `LookTopKeepOneRestToGraveyard { up_to }`).
 

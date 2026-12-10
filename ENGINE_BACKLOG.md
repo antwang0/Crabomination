@@ -700,6 +700,25 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the sixty-second's OPEN (31128 / 6 / 848, a bot decking itself off an attack trigger's `Value` draw); the
 `SacrificeSourceUnlessCost { ReturnMatchingToHand }` auto-pick (Lairs, karoo lands); Tallowisp / Rootwater Shaman's
 "Aura with enchant creature"; pod seeds 31133-31137; the NEXT rewrite.
+- ✅ The OPEN: `pod_attack::drop_decking_attacks` — a Commander seat's attacker whose own "whenever this attacks" draw
+  (a `Value`, read now, × extra fires) would empty the library stays home; Laboratory Maniac keeps it. 2-player path
+  untouched (`--bench` byte-identical).
+- ✅ `R::AuraWithEnchantCreature` (CR 303.4a, exact phrase): Tallowisp's search, Rootwater Shaman's flash. Oracle audit
+  `every_enchant_creature_aura_carries_exactly_the_creature_filter` (both directions) passed first run.
+- ✅ `GrantChosenTypeLandwalk { duration }`: Traveler's Cloak's grant was permanent (outlived the Aura), Giant Slug's
+  too (oracle: until end of that turn).
+- ✅ Audit sweep 31135 (2,657 games, 1 invariant): Ghastly Mimicry countered under Guile sat in exile transformed —
+  `countered_spell_off_stack`'s Guile and flashback branches skipped the CR 712.6a revert. Class: 12 more
+  stack-to-exile pushes → `GameState::exile_off_stack`.
+- ✅ Census, **"create an X/X" written as a 0/0 plus a later `SetBasePT` / `PumpPT` on `LastCreatedToken(s)` or
+  +1/+1 counters** (a Doubling Season twin stayed 0/0 and died; copies were 0/0): Wurmquake, The Skullspore Nexus,
+  Baru, Aether Refinery (also colourless → black), Metallurgic Summonings, Marath's Elemental → `TokenDefinition::
+  dynamic_pt`. Left: Saw in Half (a copy exception, fine); **frozen exact fix: Promise of Power** (cube) — its Demon
+  `entering_with(+1/+1, HandSizeOf(You))` → `dynamic_pt: Some((HandSizeOf(You), HandSizeOf(You)))`.
+- Closed, no change: karoo / Lair `ReturnMatchingToHand` auto-picks — every filter is untapped + one land type, so the
+  candidates are interchangeable.
+- Pods: 31133 (3,500, 0 panics, 1 CR 104.4a all-lose draw at 8 seats); 31134 (`CRAB_POD_CONCEDE=20`, 7,000, 1 real
+  board cap: Doubling Season + Academy Manufactor + Peregrin Took + Nuka-Cola, 504 Treasures).
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-second) — the loop-watchdog OPEN, pods from 31128
 

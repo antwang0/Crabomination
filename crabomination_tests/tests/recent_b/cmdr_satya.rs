@@ -133,6 +133,15 @@ fn aether_refinery_doubles_and_mints() {
     assert_eq!(t.len(), 1);
     assert_eq!(pt(&g, t[0]), (6, 6), "4 + 2 (doubled) {{E}} paid");
     assert_eq!(g.players[0].energy, 0);
+    assert!(g.computed_permanent(t[0]).unwrap().colors.contains(Color::Black), "a black Aetherborn");
+    // Bug fix: the X/X is minted, not set on the last token afterward — a
+    // Doubling Season twin was a 0/0 that died (CR 707.2 / 614.13).
+    g.add_card_to_battlefield(0, catalog::doubling_season());
+    g.battlefield_find_mut(ar).unwrap().tapped = false;
+    activate(&mut g, 0, ar, 0, None).expect("refinery again");
+    let t = named(&g, 0, "Aetherborn");
+    assert_eq!(t.len(), 3);
+    assert!(t.iter().filter(|&&id| pt(&g, id) == (2, 2)).count() == 2, "the doubled {{E}} pays for two 2/2 twins");
 }
 
 /// Aethergeode Miner — attacking gets {E}{E}; {E}{E} blinks it.
