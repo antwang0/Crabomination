@@ -48606,41 +48606,42 @@ impl GameState {
                 .source
                 .and_then(|src| self.battlefield_find(src))
                 .and_then(|c| c.attached_to_player),
-            PlayerRef::DefendingPlayer => ctx
-                .source
-                .and_then(|src| self.attack_for(src).map(|a| a.target))
-                .and_then(|target| self.defender_for(target))
-                // "Whenever a [creature] you control attacks" triggers fire
-                // off *another* permanent, so `ctx.source` (the ability's
-                // owner) isn't the attacker — read the defending player from
-                // the triggering attacker instead. (Leeching Sliver.)
-                .or_else(|| match ctx.trigger_source {
-                    Some(EntityRef::Permanent(att)) => self
-                        .attack_for(att)
-                        .map(|a| a.target)
-                        .and_then(|target| self.defender_for(target)),
+            // CR 506.2 — "defending player" is relative to an attacker. A
+            // "whenever a creature you control attacks" trigger fires off
+            // *another* permanent: the triggering attacker's defender comes
+            // first, else an attacking source (Brutal Hordechief, Leeching
+            // Sliver) names its own at N > 2. A self trigger reads the same.
+            PlayerRef::DefendingPlayer => [
+                match ctx.trigger_source {
+                    Some(EntityRef::Permanent(att)) => Some(att),
+                    _ => None,
+                },
+                ctx.source,
+            ]
+            .into_iter()
+            .flatten()
+            .find_map(|att| self.attack_for(att).map(|a| a.target))
+            .and_then(|target| self.defender_for(target))
+            // CR 603.3a — an attachment's own trigger ("whenever equipped
+            // creature attacks, … defending player") reads its host's attack.
+            .or_else(|| self.attack_of_source_host(ctx).and_then(|target| self.defender_for(target)))
+            // Fallback for post-combat-damage triggers: by the time a
+            // `DealsCombatDamageToPlayer` body resolves, the attack
+            // record is gone, so `attack_for` returns nothing. The
+            // dispatcher stamps the damaged player as the trigger's
+            // `Target::Player`, so read it back here.
+            .or_else(|| {
+                ctx.targets.iter().find_map(|t| match t {
+                    Target::Player(p) => Some(*p),
                     _ => None,
                 })
-                // CR 603.3a — an attachment's own trigger ("whenever equipped
-                // creature attacks, … defending player") reads its host's attack.
-                .or_else(|| self.attack_of_source_host(ctx).and_then(|target| self.defender_for(target)))
-                // Fallback for post-combat-damage triggers: by the time a
-                // `DealsCombatDamageToPlayer` body resolves, the attack
-                // record is gone, so `attack_for` returns nothing. The
-                // dispatcher stamps the damaged player as the trigger's
-                // `Target::Player`, so read it back here.
-                .or_else(|| {
-                    ctx.targets.iter().find_map(|t| match t {
-                        Target::Player(p) => Some(*p),
-                        _ => None,
-                    })
-                })
-                // CR 506.2 — the last two shapes, shared with the
-                // `ControlledByDefendingPlayer` filter so they never disagree: an
-                // Aura/Equipment source whose host is the attacker (Kusari-Gama,
-                // Pretender's Claim), and an instant cast during combat, which
-                // reads the combat's single defender (Yare, Mercadia's Downfall).
-                .or_else(|| self.defending_player_in_combat(ctx.source)),
+            })
+            // CR 506.2 — the last two shapes, shared with the
+            // `ControlledByDefendingPlayer` filter so they never disagree: an
+            // Aura/Equipment source whose host is the attacker (Kusari-Gama,
+            // Pretender's Claim), and an instant cast during combat, which
+            // reads the combat's single defender (Yare, Mercadia's Downfall).
+            .or_else(|| self.defending_player_in_combat(ctx.source)),
             PlayerRef::OwnerOf(sel) => self
                 .resolve_selector(sel, ctx)
                 .into_iter()
