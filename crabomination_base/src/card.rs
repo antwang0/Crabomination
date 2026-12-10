@@ -6138,6 +6138,11 @@ pub struct CardDefinition {
     /// the cast validator rejects a declared X of 0.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub x_nonzero: bool,
+    /// CR 601.2g — "Spend only [colour] mana on X." (Consume Spirit): X is
+    /// paid as that many coloured pips. The ability twin is
+    /// `ActivatedAbility::x_mana_color`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_mana_color: Option<crate::mana::Color>,
     /// CR 702.95 — Soulbond bonus. When `Some`, this card carries the Soulbond
     /// keyword and, while paired (`CardInstance.soulbond_partner`), confers
     /// this bonus on BOTH itself and its partner. Defaults to `None`.

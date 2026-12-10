@@ -23360,6 +23360,21 @@ pub fn max_affordable_x_for_def(
         .count()
         .max(1) as u32;
     let affordable = affordable / x_pips;
+    // CR 601.2g — "spend only black mana on X" (Consume Spirit): X is bounded
+    // by what that colour can make beyond the printed pips of it.
+    let affordable = match def.x_mana_color {
+        Some(c) => {
+            let made = if w.legacy_pretap {
+                state.players[seat].mana_pool.amount(c)
+            } else {
+                available_mana(state, seat).by_color[crate::game::actions::color_index(c)]
+            };
+            let printed =
+                def.cost.symbols.iter().filter(|s| matches!(s, crate::mana::ManaSymbol::Colored(k) if *k == c)).count() as u32;
+            affordable.min(made.saturating_sub(printed) / x_pips)
+        }
+        None => affordable,
+    };
     // CR 601.2b — a printed ceiling on X (Winter's Chill: your snow lands).
     let affordable = match &def.x_max {
         Some(max) => {

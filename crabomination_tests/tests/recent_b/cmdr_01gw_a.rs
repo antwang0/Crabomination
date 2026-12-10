@@ -841,3 +841,28 @@ fn krasis_incubation_returns_as_a_cost() {
     settle(&mut g);
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
 }
+
+/// Consume Spirit — CR 601.2g "Spend only black mana on X": X is paid in
+/// {B}. Bug fix: any mana paid X.
+#[test]
+fn consume_spirit_pays_x_in_black_only() {
+    let mut g = pod(2);
+    let spell = g.add_card_to_hand(0, catalog::consume_spirit());
+    g.players[0].mana_pool.add(Color::Black, 2);
+    g.players[0].mana_pool.add(Color::Red, 5);
+    let cast = |g: &mut GameState| {
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: Some(2),
+        })
+    };
+    assert!(cast(&mut g).is_err(), "X = 2 needs {{B}}{{B}} on X plus the printed {{B}}");
+    g.players[0].mana_pool.add(Color::Black, 1);
+    let life = g.players[1].life;
+    cast(&mut g).expect("three black pays it");
+    settle(&mut g);
+    assert_eq!(g.players[1].life, life - 2);
+}

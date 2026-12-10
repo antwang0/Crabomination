@@ -11686,7 +11686,10 @@ impl GameState {
             }
         };
         let mut cost = if base_cost.has_x() {
-            base_cost.with_x_value(x_value.unwrap_or(0))
+            match card.definition.x_mana_color {
+                Some(c) => base_cost.with_x_value_colored(x_value.unwrap_or(0), c),
+                None => base_cost.with_x_value(x_value.unwrap_or(0)),
+            }
         } else {
             base_cost
         };
@@ -15954,7 +15957,10 @@ impl GameState {
             card.definition.cost.clone()
         };
         let mut cost = if base_cost.has_x() {
-            base_cost.with_x_value(x_value.unwrap_or(0))
+            match card.definition.x_mana_color {
+                Some(c) => base_cost.with_x_value_colored(x_value.unwrap_or(0), c),
+                None => base_cost.with_x_value(x_value.unwrap_or(0)),
+            }
         } else {
             base_cost
         };
