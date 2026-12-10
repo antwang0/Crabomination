@@ -22004,7 +22004,7 @@ impl GameState {
                     if let StackItem::Spell { card, .. } = self.stack.remove(pos) {
                         let mut card = *card;
                         card.add_counters(CounterType::Delay, n);
-                        self.exile.push(card);
+                        self.exile_off_stack(card);
                     }
                 }
                 Ok(())
@@ -23359,7 +23359,7 @@ impl GameState {
                     && let StackItem::Spell { mut card, .. } = self.stack.remove(pos)
                 {
                     card.exiled_with = Some(src);
-                    self.exile.push(*card);
+                    self.exile_off_stack(*card);
                     events.push(GameEvent::PermanentExiled { card_id: spell });
                 }
                 let pile: Vec<CardId> = self
@@ -25480,7 +25480,7 @@ impl GameState {
                                 | CounteredSpellZone::ExileSuspended(_)
                         );
                         if card.cast_via_flashback && !card.is_token && !exiling {
-                            self.exile.push(*card);
+                            self.exile_off_stack(*card);
                             continue;
                         }
                         // CR 903.9b — a commander bound for its owner's hand
@@ -25648,7 +25648,7 @@ impl GameState {
                         });
                     }
                     events.push(GameEvent::PermanentExiled { card_id: card.id });
-                    self.exile.push(card);
+                    self.exile_off_stack(card);
                     if let Some(src) = self.battlefield_find_mut(source) {
                         src.named_card = Some(name);
                     }
@@ -25730,7 +25730,7 @@ impl GameState {
                         // CR 707.10a — a countered copy ceases to exist; it
                         // is never exiled or put into a graveyard.
                     } else if *exile {
-                        self.exile.push(*card);
+                        self.exile_off_stack(*card);
                     } else {
                         self.route_to_graveyard(*card, events);
                     }
@@ -33847,7 +33847,7 @@ impl GameState {
                             affinity_for_artifacts: false,
                             enters_tapped: false,
                         });
-                        self.exile.push(*card);
+                        self.exile_off_stack(*card);
                         events.push(GameEvent::PermanentExiled { card_id });
                     }
                 }
@@ -38293,7 +38293,7 @@ impl GameState {
                 let mut c = *card;
                 c.exiled_with = ctx.source;
                 let eid = c.id;
-                self.exile.push(c);
+                self.exile_off_stack(c);
                 events.push(GameEvent::PermanentExiled { card_id: eid });
                 // Offer each other card in the pool, in exile order.
                 let pool: Vec<CardId> = self
@@ -38358,7 +38358,7 @@ impl GameState {
                     let mut c = *card;
                     c.exiled_with = ctx.source;
                     let eid = c.id;
-                    self.exile.push(c);
+                    self.exile_off_stack(c);
                     events.push(GameEvent::PermanentExiled { card_id: eid });
                     exiled.push(eid);
                 }
@@ -41522,7 +41522,7 @@ impl GameState {
                         return Ok(());
                     };
                     let name = card.definition.name;
-                    self.exile.push(*card);
+                    self.exile_off_stack(*card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                     (name, caster)
                 } else if let Some(c) = self.battlefield_find(cid) {

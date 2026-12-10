@@ -119,7 +119,7 @@ impl GameState {
                 self.stack.iter().position(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid))
             {
                 if let StackItem::Spell { card, .. } = self.stack.remove(pos) {
-                    self.exile.push(*card);
+                    self.exile_off_stack(*card);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
             } else if !self.exile.iter().any(|c| c.id == cid) {

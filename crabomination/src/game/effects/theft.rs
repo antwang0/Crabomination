@@ -44,7 +44,7 @@ impl GameState {
                     continue;
                 }
                 card.exiled_with = ctx.source;
-                self.exile.push(*card);
+                self.exile_off_stack(*card);
                 events.push(GameEvent::PermanentExiled { card_id: cid });
             }
         }

@@ -12067,6 +12067,14 @@ impl GameState {
         events.push(crate::game::GameEvent::CardPutIntoHandFromGraveyard { player: p, card_id });
     }
 
+    /// A spell card taken off the stack straight into exile (a counter's
+    /// "exile it instead", a stack sweep, a theft). CR 712.6a — it shows its
+    /// front face there: a disturbed back face stayed transformed in exile.
+    pub(crate) fn exile_off_stack(&mut self, mut card: crate::card::CardInstance) {
+        card.revert_transform();
+        self.exile.push(card);
+    }
+
     /// A spell removed from the stack by a counter / ward effect goes to
     /// its owner's graveyard — unless it's a copy (`is_token`), which
     /// simply ceases to exist (CR 707.10a): it never transits the
@@ -12129,9 +12137,7 @@ impl GameState {
         // CR 702.34a / 702.133a — flashback, jump-start and the "exile it
         // instead" grants exile the card whenever it leaves the stack.
         if card.cast_via_flashback {
-            let mut card = card;
-            card.revert_transform();
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return;
         }
         let Some(card) = self.bottom_instead_of_graveyard(card) else { return };
