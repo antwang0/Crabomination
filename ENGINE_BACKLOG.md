@@ -715,6 +715,15 @@ sixty-seventh's); the NEXT rewrite.
   Aladdin's Lamp set `x_nonzero` (Lamp used a `condition`). Reviewed: Thieving Skydiver (kicker X), Light Up the Night
   (flashback-only X).
 - ✅ Satoru, the Infiltrator: "or no mana was spent to cast them" (`Predicate::TriggerSourceCastWithManaSpent`).
+- ✅ Seated INCOMPLETE rows: Back for Seconds picks its returns (`MoveChosen`; the take-as-choice class is closed —
+  `audit_graveyard_take.py` reads it alone, and no Michelangelo reads `take`); Bow of Nylea mode 4 is four targets to
+  the library's bottom (was an untargeted shuffle); Hammer of Purphoros' Golem is an enchantment; Jailbreak's second
+  return waits on the first permanent having entered (Containment Priest). Census: every other "enchantment creature
+  token" goes through `nyx_token` / `glimmer_token` (clean). Stale rows struck: Skyknight Squire, Rites of
+  Flourishing, Scourge of the Throne, Mimic Vat (+ the seven above).
+- Closed census: the other `ctx.source`-first combat readers (`CreateTokenAttacking`'s default defender,
+  `JoinCombatAttacking`, Kaalia's same-defender put) are CR 508.4 defender *choices* or self triggers — legal as
+  written.
 - ✅ Gilded Drake: "this ability still resolves if its target becomes illegal" —
   `CardDefinition::trigger_resolves_if_target_illegal`, asked (lazily) at the three single-target fizzle exits of
   `continue_trigger_resolution_with_source_into`; the target becomes a hole and the sacrifice still happens.
@@ -727,6 +736,11 @@ sixty-seventh's); the NEXT rewrite.
   0 panics, 0 stalls; undecided: 4 board caps, all real exponentials (Troubling Tribbles under Mondrak; Koma under
   Doubling Season + ten Sakashima-legal Adrix copies; Darien + Anointed Procession Soldiers; Academy Manufactor
   Food/Treasure), the rest CR 104.4a draws.
+- Debug-assertions every-deck sweep (overflow, `pod_sweep.py` 31163, 4 + 6 seats, strict answer log): 2,657 games,
+  0 panics, 0 assertions; 1 board cap (The Ooze: 965 Mutagens under Branching Evolution + Hardened Scales + Ozolith —
+  real), 2 CR 104.4a draws (Descent into Avernus).
+- ⚠ Seed collision: the sixty-seventh's closing pods ran 31159-31161 concurrently with this run's 31161-31163; both
+  clean. Next seed 31164.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — runaway-doubler copy picks, cast-trigger grants, pods from 31156
 
