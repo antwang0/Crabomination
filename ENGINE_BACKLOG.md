@@ -751,7 +751,8 @@ rows (Agency Coroner, Avacyn's Collar, Interdict, Demonmail Hauberk); pod seeds 
 - ✅ Interdict targets the activated *ability object* (CR 113.7 / 115.1 — Squelch's filter asked of the ability) and
   uses Trickbind's `CounterAbilityAndLockSource`; it could target any permanent and buy the lock alone. Demonmail
   Hauberk's equip sacrifice never takes the equip target. Equipoise's "you choose" phases out the most valuable excess
-  (`TakeGreatestManaValue` artifacts, `TakeGreatestPower` creatures; was board order).
+  (`TakeGreatestManaValue` artifacts, `TakeGreatestPower` creatures; was board order). Magmatic Chasm and Immobilizer Eldrazi
+  are the live block lock (`MatchingCantBlockThisTurn { live: true }`, CR 509.1b) — was an EOT `CantBlock` snapshot.
 - ✅ Pod gate: `token_blowup` reads loyalty abilities (pod 31157 / 2 / 444, Elspeth, Storm Slayer's +1 under eight
   Mondraks: 977 Soldiers).
 - Pods (binary at 15be5ed): 31156 × 2..8 × 500, 31157 × 2..8 × 2,000, 31158 × 2..8 × 1,000 `CRAB_POD_CONCEDE=20` —

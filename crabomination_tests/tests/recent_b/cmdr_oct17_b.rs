@@ -147,17 +147,27 @@ fn chain_devil_edicts_nontoken_creatures() {
     assert!(g.battlefield_find(devil).is_none(), "its controller sacrifices the Devil itself");
 }
 
-/// Magmatic Chasm stops only creatures without flying from blocking.
+/// Magmatic Chasm stops only creatures without flying from blocking — a rules
+/// lock checked as blockers are declared, so a creature that enters after it
+/// resolves can't block either (it was a snapshot grant).
 #[test]
 fn magmatic_chasm_spares_flyers() {
+    use crabomination::game::types::{Attack, AttackTarget};
     let mut g = pod(2);
-    let bears = ready(&mut g, 1, catalog::grizzly_bears());
     let geist = ready(&mut g, 1, catalog::battleground_geist());
+    let attacker = ready(&mut g, 0, catalog::grizzly_bears());
     let s = g.add_card_to_hand(0, catalog::magmatic_chasm());
     g.players[0].mana_pool.add(Color::Red, 2);
     cast(&mut g, s, None).expect("Chasm");
-    assert!(has(&g, bears, Keyword::CantBlock));
-    assert!(!has(&g, geist, Keyword::CantBlock));
+    let late = ready(&mut g, 1, catalog::grizzly_bears());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    let mut g2 = g.clone();
+    assert!(g.perform_action(GameAction::DeclareBlockers(vec![(late, attacker)])).is_err(), "entered later");
+    g2.perform_action(GameAction::DeclareBlockers(vec![(geist, attacker)])).expect("a flyer blocks");
 }
 
 /// Shoot Down can't hit a creature without flying; Surgical Precision's first
