@@ -348,6 +348,16 @@ fn satoru_draws_only_for_uncast_arrivals() {
     .expect("hard cast");
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), before, "a cast creature draws nothing");
+    // "… or no mana was spent to cast them": a {0} Ornithopter draws.
+    let thopter = g.add_card_to_hand(0, catalog::ornithopter());
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    let before = g.players[0].hand.len() - 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: thopter, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("free cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), before + 1, "cast for no mana → draw");
 }
 
 /// Bonny Pall brings a land-scaled Ox and draws on the attack.

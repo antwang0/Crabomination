@@ -628,7 +628,7 @@ pub fn bonny_pall_clearcutter() -> CardDefinition {
 
 /// Satoru, the Infiltrator — {U}{B} 2/3 Human Ninja Rogue with menace.
 /// Whenever one or more nontoken creatures you control enter without being
-/// cast, draw a card — ONE card for the batch, hence `once_per_batch`.
+/// cast (or cast for no mana), draw a card — ONE card for the batch.
 pub fn satoru_the_infiltrator() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -642,7 +642,7 @@ pub fn satoru_the_infiltrator() -> CardDefinition {
                         what: Selector::TriggerSource,
                         filter: R::Creature.and(R::NotToken),
                     },
-                    Predicate::Not(Box::new(Predicate::TriggerSourceEnteredByCast)),
+                    Predicate::Not(Box::new(Predicate::TriggerSourceCastWithManaSpent)),
                 ]))
                 .once_per_batch(),
             effect: Effect::Draw {
