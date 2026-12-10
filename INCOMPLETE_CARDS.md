@@ -1396,8 +1396,8 @@ pay the copy's costs; life only if you cast it — needs an "if you cast it" gua
 controller searches (printed: the creature's controller)~~ (stale at the sixty-eighth: `ControllerOf(TriggerSource)`). ~~**Sigil of Sleep** — the trigger is granted to the host (it
 is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). **Protector of the Wastes** — "controlled by different players" is opponents-only. **Armory
 Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). **Kasmina** −8 — hardcoded
-green/blue (printed: shares a color with this planeswalker). **Lost Jitte** — two triggers (trample double-counts,
-planeswalker damage none). **Magma Opus** — the tap is untargeted. **Dennick, Pious Apparition** — hears creature
+green/blue (printed: shares a color with this planeswalker). ~~**Lost Jitte** — two triggers (trample double-counts,
+planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). **Magma Opus** — the tap is untargeted. **Dennick, Pious Apparition** — hears creature
 deaths (printed: creature *cards* put into graveyards from anywhere). **Lobelia** — grants the priciest exiled card.
 Cube-frozen: **Baloth Prime** (enters tapped with six stun counters is an ETB trigger), **Goblin Lackey** (a Goblin
 *permanent* card).
