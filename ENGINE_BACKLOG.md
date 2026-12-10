@@ -695,6 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-eighth) — the defending-player census, X-can't-be-0, pods from 31159
+
+Claimed: `PlayerRef::DefendingPlayer` / `ControlledByDefendingPlayer` read in "whenever a creature you control attacks"
+triggers on a creature that can itself attack (15-card census); "X can't be 0" vs `x_nonzero`; Satoru's free cast;
+seated INCOMPLETE OPEN rows (second read of the Residue paragraphs); pod seeds 31159-31170; the NEXT rewrite.
+
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — runaway-doubler copy picks, cast-trigger grants, pods from 31156
 
 Claimed: the sixty-sixth's board-cap lead (Extravagant Replication / Vesuvan Duplimancy copying a doubler past
