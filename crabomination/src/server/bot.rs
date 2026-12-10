@@ -459,6 +459,19 @@ pub const RF_NO_DECKING: u32 = 1 << 25;
 /// ([`land_ramp::pick_land_fix`](super::land_ramp::pick_land_fix); needs
 /// `color_fixing`). Blunder set v8's four-colour fetch items (2026-12-09).
 pub const RF_LAND_FIX: u32 = 1 << 26;
+/// [`EvalWeights::rating_fixes`] bit: a held pump goes on an unblocked
+/// attacker when it makes the damage at a player lethal
+/// ([`pick_combat_trick`] read only blocked fights: a 2/2 with Giant Growth
+/// swung at an empty board at 5 life and kept the Growth). Blunder set's
+/// `pump_then_attack_for_lethal` (2026-12-10).
+pub const RF_FACE_PUMP: u32 = 1 << 27;
+/// [`EvalWeights::rating_fixes`] bit: in a duel, when the opponent's next
+/// swing is still lethal with the auto-targeter's creature gone, a removal
+/// spell is re-aimed at a creature whose loss stops that
+/// ([`rf_evader_aim`]: two walls hold the 3/3 and Murder took it, leaving
+/// the 2/2 flier to kill a seat at 2). Blunder set's `kill_the_flier`
+/// (2026-12-10).
+pub const RF_EVADER_AIM: u32 = 1 << 28;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
 /// game (2026-11-29: 15 bits vs 11 FRA 52.5-53.2; `gang`, `payoffs` on the
@@ -517,9 +530,12 @@ pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
     ("fetch", RF_FETCH),
     ("splash", RF_SPLASH),
     ("fetchfix", RF_LAND_FIX),
+    ("facepump", RF_FACE_PUMP),
+    ("evader", RF_EVADER_AIM),
 ];
 
-/// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask.
+/// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask;
+/// `"adopted"` among the names is [`RF_ADOPTED`] (`adopted,facepump`).
 pub fn rating_fix_mask(names: &str) -> Option<u32> {
     if names == "all" {
         return Some(RATING_FIX_NAMES.iter().fold(0, |m, (_, b)| m | b));
@@ -527,7 +543,12 @@ pub fn rating_fix_mask(names: &str) -> Option<u32> {
     if names == "none" {
         return Some(0);
     }
-    names.split(',').try_fold(0, |m, n| RATING_FIX_NAMES.iter().find(|(k, _)| *k == n).map(|(_, b)| m | b))
+    names.split(',').try_fold(0, |m, n| {
+        if n == "adopted" {
+            return Some(m | RF_ADOPTED);
+        }
+        RATING_FIX_NAMES.iter().find(|(k, _)| *k == n).map(|(_, b)| m | b)
+    })
 }
 
 
@@ -8079,6 +8100,41 @@ fn rf_aim_target(
     Some(target)
 }
 
+/// [`RF_EVADER_AIM`]: the creature a removal spell should take instead of
+/// `target` when the opponent's next swing ([`clock_through`]) is lethal
+/// with `target` gone and not with this one gone. Duels; `legal` is the
+/// engine's word on the re-aimed cast. `None` keeps the aim.
+fn rf_evader_aim(
+    state: &GameState,
+    seat: usize,
+    eff: &Effect,
+    target: Option<&Target>,
+    legal: impl Fn(CardId) -> bool,
+) -> Option<CardId> {
+    let Some(Target::Permanent(id)) = target else { return None };
+    if state.players.len() != 2 || !removes_its_target(eff) {
+        return None;
+    }
+    let opp = 1 - seat;
+    let aimed = state.battlefield_find(*id)?;
+    if aimed.controller != opp || !state.computed_is_creature(aimed) {
+        return None;
+    }
+    let life = state.effective_life(seat);
+    if clock_through(state, opp, seat, Some(*id)) < life {
+        return None;
+    }
+    state
+        .battlefield
+        .iter()
+        .filter(|c| c.controller == opp && c.id != *id && state.computed_is_creature(c))
+        .map(|c| (c.id, clock_through(state, opp, seat, Some(c.id))))
+        .filter(|&(_, through)| through < life)
+        .min_by_key(|&(_, through)| through)
+        .map(|(alt, _)| alt)
+        .filter(|&alt| legal(alt))
+}
+
 /// Does `seat` control a permanent worth strictly less than `source`? That is
 /// the whole question behind "sacrifice another permanent / return a land to
 /// keep this one": declining loses `source`, so the swap is only good when
@@ -11342,6 +11398,22 @@ fn cast_candidates_all<'a>(
                     Some(t) => t,
                     None => continue,
                 }
+            } else {
+                target
+            };
+            // `RF_EVADER_AIM`: under a lethal swing, the creature that
+            // gets through over the biggest one.
+            let target = if w.rating_fixes & RF_EVADER_AIM != 0
+                && let Some(alt) = rf_evader_aim(state, seat, mode_effect, target.as_ref(), |alt| {
+                    state.would_accept(GameAction::CastSpell {
+                        card_id: c.id,
+                        target: Some(Target::Permanent(alt)),
+                        additional_targets: additional_targets.clone(),
+                        mode,
+                        x_value,
+                    })
+                }) {
+                Some(Target::Permanent(alt))
             } else {
                 target
             };
@@ -24764,18 +24836,35 @@ fn clock_edge(state: &GameState, seat: usize) -> i32 {
 /// tricks, removal and the attacker's own risk: a deliberately rough read
 /// of the one thing the material count cannot see.
 fn clock_points(state: &GameState, att: usize, def: usize) -> i32 {
-    use crate::card::Keyword;
     let life = state.effective_life(def);
     if life <= 0 || !state.players[def].is_alive() {
         return 0;
     }
+    let through = clock_through(state, att, def, None);
+    if through <= 0 {
+        return 0;
+    }
+    match turns_to_lethal(life, through) {
+        1 => 10,
+        2 => 6,
+        3 => 3,
+        4 => 1,
+        _ => 0,
+    }
+}
+
+/// [`clock_points`]'s read: the damage `att`'s next all-out swing gets past
+/// `def`'s blockers, with `without` (a creature of either side) off the
+/// board.
+fn clock_through(state: &GameState, att: usize, def: usize, without: Option<CardId>) -> i32 {
+    use crate::card::Keyword;
     // (power, flying, shadow, menace, unblockable) per attacker; (flying or
     // reach, shadow, used) per blocker.
     type ClockAttacker = (i32, bool, bool, bool, bool);
     let mut attackers: smallvec::SmallVec<[ClockAttacker; 16]> = smallvec::SmallVec::new();
     let mut blockers: smallvec::SmallVec<[(bool, bool, bool); 16]> = smallvec::SmallVec::new();
     for c in &state.battlefield {
-        if !state.computed_is_creature(c) {
+        if without == Some(c.id) || !state.computed_is_creature(c) {
             continue;
         }
         let Some(cp) = state.computed_permanent(c.id) else { continue };
@@ -24819,16 +24908,7 @@ fn clock_points(state: &GameState, att: usize, def: usize) -> i32 {
             }
         }
     }
-    if through <= 0 {
-        return 0;
-    }
-    match turns_to_lethal(life, through) {
-        1 => 10,
-        2 => 6,
-        3 => 3,
-        4 => 1,
-        _ => 0,
-    }
+    through
 }
 
 /// Material value of one emblem for `seat`. Emblems are ultimates and
@@ -26354,6 +26434,58 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
             };
             if let Some(next) = state.accept(action.clone()) {
                 return Some(Picked::Probed(action, Box::new(next)));
+            }
+        }
+    }
+    // `RF_FACE_PUMP`: no fight to flip — a pump on an unblocked attacker
+    // that makes the damage at its player lethal.
+    if w.rating_fixes & RF_FACE_PUMP != 0 && state.active_player_idx == seat {
+        use crate::card::Keyword;
+        use crate::game::types::AttackTarget;
+        // (attacker, defending player, damage it deals, strikes).
+        let unblocked: Vec<(CardId, usize, i32, i32)> = state
+            .attacking()
+            .iter()
+            .filter(|a| !state.blocked_attackers.contains(&a.attacker))
+            .filter(|a| state.battlefield_find(a.attacker).is_some_and(|c| c.controller == seat))
+            .filter_map(|a| match a.target {
+                AttackTarget::Player(q) if state.players[q].is_alive() => {
+                    let cp = state.computed_permanent(a.attacker)?;
+                    let strikes = if cp.keywords().has_kw(&Keyword::DoubleStrike) { 2 } else { 1 };
+                    Some((a.attacker, q, cp.power.max(0), strikes))
+                }
+                _ => None,
+            })
+            .collect();
+        for &(our_id, q, op, strikes) in &unblocked {
+            let life = state.effective_life(q);
+            let at_q: i32 =
+                unblocked.iter().filter(|u| u.1 == q).map(|u| u.2.saturating_mul(u.3)).fold(0, i32::saturating_add);
+            if at_q >= life {
+                continue;
+            }
+            for &(cid, mode, shape) in &tricks {
+                let p = match shape {
+                    Shape::Pump(p, _) => p,
+                    Shape::SetBase(bp, _) => match state.battlefield_find(our_id) {
+                        Some(raw) => bp - raw.definition.power,
+                        None => continue,
+                    },
+                    Shape::PumpBySelfPower(_) => op,
+                };
+                if p <= 0 || at_q.saturating_add(p.saturating_mul(strikes)) < life {
+                    continue;
+                }
+                let action = GameAction::CastSpell {
+                    card_id: cid,
+                    target: Some(Target::Permanent(our_id)),
+                    additional_targets: vec![],
+                    mode,
+                    x_value: None,
+                };
+                if let Some(next) = state.accept(action.clone()) {
+                    return Some(Picked::Probed(action, Box::new(next)));
+                }
             }
         }
     }

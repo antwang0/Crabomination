@@ -532,6 +532,15 @@ pub struct MctsConfig {
     /// 2/2 read above 2 damage) held a castable {W}{W} 2/2 for the turn
     /// (2026-12-09). 0.0 (default) is off; ladder suffix `-hm<hundredths>`.
     pub hold_margin: f64,
+    /// Once the hold arm has taken a main window's pick, it is priced
+    /// through every round of this turn's later main windows and a cast
+    /// there must clear it by this much (a land drop is still taken, and
+    /// so is a cast that wins in every rollout). Each
+    /// window was searched afresh: on the blunder set's `real_removal_23`
+    /// the hold won the precombat main on 86 rollouts and lost the
+    /// postcombat main on 14 or 42 (2026-12-10). 0.0 (default) is off;
+    /// ladder suffix `-hk<hundredths>`.
+    pub hold_carry: f64,
     /// Read a net leaf from both seats and average `p(seat)` with
     /// `1 − p(opponent)` (two-player only; twice the leaf's cost). The two
     /// readings' errors partly cancel: +0.013 AUC offline (ML_NOTES "Why
@@ -678,6 +687,7 @@ impl Default for MctsConfig {
             win_discount: 0.0,
             win_discount_wins_only: false,
             hold_margin: 0.0,
+            hold_carry: 0.0,
             two_seat_leaf: false,
             menu_no_noise: false,
             menu_state_keys: false,
@@ -755,7 +765,10 @@ impl MctsConfig {
 /// [`MctsConfig::menu_hold_arm`]; `-cs<N>` sets
 /// [`MctsConfig::gumbel_c_scale`] in hundredths; `-wl` is
 /// [`MctsConfig::win_discount_wins_only`] and `-hm<N>`
-/// [`MctsConfig::hold_margin`] in hundredths; `-lf` adds
+/// [`MctsConfig::hold_margin`] in hundredths; `-hk<N>` sets
+/// [`MctsConfig::hold_carry`] in hundredths; `-fp` / `-ea` add
+/// [`RF_FACE_PUMP`](super::bot::RF_FACE_PUMP) /
+/// [`RF_EVADER_AIM`](super::bot::RF_EVADER_AIM) to the pilot's weights; `-lf` adds
 /// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX).
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
@@ -769,7 +782,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut arms = MctsConfig::default().menu_arms;
     let (mut crn, mut declare_fix, mut anchor, mut anchor_material) = (false, false, -1.0f64, false);
     let (mut win_discount, mut two_seat, mut no_noise, mut state_keys) = (0.0f64, false, false, false);
-    let (mut wins_only, mut hold_margin) = (false, 0.0f64);
+    let (mut wins_only, mut hold_margin, mut hold_carry) = (false, 0.0f64, 0.0f64);
     let (mut heuristic_rollouts, mut hold_arm) = (false, false);
     let (mut rollout_prompts, mut hold_all_casts, mut survivor_pick, mut reseed) = (false, false, false, false);
     let (mut side_keys, mut instant_anchor) = (false, false);
@@ -790,6 +803,14 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             weights.rating_fixes |= super::bot::RF_NO_DECKING;
         } else if p == "lf" {
             weights.rating_fixes |= super::bot::RF_LAND_FIX;
+        } else if p == "fp" {
+            weights.rating_fixes |= super::bot::RF_FACE_PUMP;
+        } else if p == "ea" {
+            weights.rating_fixes |= super::bot::RF_EVADER_AIM;
+        } else if let Some(n) = p.strip_prefix("hk")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            hold_carry = n as f64 / 100.0;
         } else if p == "rp" {
             rollout_prompts = true;
         } else if p == "hc" {
@@ -894,6 +915,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         win_discount,
         win_discount_wins_only: wins_only,
         hold_margin,
+        hold_carry,
         two_seat_leaf: two_seat,
         menu_no_noise: no_noise,
         menu_state_keys: state_keys,
@@ -1367,6 +1389,10 @@ fn leader_decided(visits: &[u32], totals: &[f64], parent: f64, exploration: f64)
         .all(|i| totals[i] / visits[i] as f64 + radius(i) < lb)
 }
 
+/// [`MctsConfig::hold_carry`]: a cast arm whose mean is at least this won
+/// every rollout on the spot (a win a turn later reads `1 - win_discount`).
+const CARRY_WIN_NOW: f64 = 0.995;
+
 /// Monte Carlo bot. Falls back to the heuristic bot for everything that
 /// isn't a main-phase play — combat declarations, decisions, instant-speed
 /// responses — so the comparison isolates *which spell to cast* rather than
@@ -1385,6 +1411,9 @@ pub struct MctsBot {
     /// the policy's answer re-opens (an optional cost it can't stop paying,
     /// a redo) can't hold the game.
     policy_prompted: (u32, u32),
+    /// The turn whose main window the hold arm last took
+    /// ([`MctsConfig::hold_carry`]).
+    menu_held: Option<u32>,
 }
 
 /// Stack for a root-parallel search worker: 32 MB like the engine's other
@@ -1394,7 +1423,7 @@ use crate::server::ENGINE_STACK_BYTES as WORKER_STACK_BYTES;
 
 impl MctsBot {
     pub fn new(cfg: MctsConfig) -> Self {
-        Self { cfg, fallback: HeuristicBot::with_weights(cfg.weights), menu_declared: None, menu_predeclared: None, policy_prompted: (0, 0) }
+        Self { cfg, fallback: HeuristicBot::with_weights(cfg.weights), menu_declared: None, menu_predeclared: None, policy_prompted: (0, 0), menu_held: None }
     }
 
     /// How the menu search keys its moves.
@@ -2354,11 +2383,13 @@ impl MctsBot {
             }
         }
         let anchor = anchor_key.as_ref().and_then(|k| arms.iter().position(|a| &key(a) == k));
-        let pick = if arms.len() == 1 || self.confident(&logits) {
+        // `hold_carry`: this turn's earlier main window chose to hold.
+        let carried = hold.filter(|_| self.cfg.hold_carry > 0.0 && self.menu_held == Some(state.turn_number));
+        let pick = if carried.is_none() && (arms.len() == 1 || self.confident(&logits)) {
             search_census::add(13, u64::from(open));
             arms[0].clone()
         } else {
-            let st = self.prior_search(state, seat, &arms, hold, &logits, noise, anchor);
+            let st = self.prior_search(state, seat, &arms, hold, &logits, noise, anchor.or(carried));
             let q = |i: usize| if st.visits[i] > 0 { st.total[i] / st.visits[i] as f64 } else { f64::NAN };
             // The anchor stands unless the search's pick clears the margin.
             let best = match anchor {
@@ -2371,13 +2402,36 @@ impl MctsBot {
             // `hold_margin`: a hold that doesn't clear the best cast arm by
             // the margin gives the pick to that cast.
             let best = match hold {
-                Some(h) if best == h && self.cfg.hold_margin > 0.0 => (0..arms.len())
+                Some(h) if best == h && self.cfg.hold_margin > 0.0 && carried.is_none() => (0..arms.len())
                     .filter(|&i| i != h && st.visits[i] > 0 && arms[i].is_cast())
                     .max_by(|&a, &b| q(a).total_cmp(&q(b)))
                     .filter(|&c| q(h) - q(c) <= self.cfg.hold_margin)
                     .unwrap_or(best),
                 _ => best,
             };
+            // `hold_carry`: the hold stands against a cast that doesn't
+            // clear it; a land drop spends nothing the hold keeps. A cast
+            // that wins in every rollout is taken: near a won game the
+            // means sit within the margin of one another (Bolt to the face
+            // 1.000 against a hold at 0.980, `attack_then_bolt_for_lethal`).
+            let best = match carried {
+                Some(h)
+                    if best != h
+                        && arms[best].is_cast()
+                        && st.visits[h] > 0
+                        && q(best) < CARRY_WIN_NOW
+                        && q(best) - q(h) <= self.cfg.hold_carry =>
+                {
+                    (0..arms.len())
+                        .filter(|&i| st.visits[i] > 0 && matches!(arms[i], GameAction::PlayLand(_)))
+                        .max_by(|&a, &b| q(a).total_cmp(&q(b)))
+                        .unwrap_or(h)
+                }
+                _ => best,
+            };
+            if self.cfg.hold_carry > 0.0 && hold == Some(best) {
+                self.menu_held = Some(state.turn_number);
+            }
             if open && search_census::on() {
                 let o = if attacking { 4 } else { 8 };
                 match anchor {
@@ -3399,6 +3453,11 @@ mod tests {
         assert!(menu_profile("mcts-net67-menu-mc-df-anm10-rh").is_some_and(|c| c.heuristic_rollouts && c.horizon_turns == 3));
         assert!(menu_profile("mcts-net67-menu-mc-df-anm10-ho").is_some_and(|c| c.menu_hold_arm && c.horizon_turns == 3));
         assert!(!MctsConfig::default().menu_hold_arm, "the hold arm is opt-in");
+        let carried = menu_profile("mcts-net67-menu-mc-ho-hk10-fp-ea").expect("the profile parses");
+        assert!((carried.hold_carry - 0.10).abs() < 1e-9 && carried.horizon_turns == 3);
+        let both = crate::server::bot::RF_FACE_PUMP | crate::server::bot::RF_EVADER_AIM;
+        assert_eq!(carried.weights.rating_fixes & both, both);
+        assert!(MctsConfig::default().hold_carry == 0.0 && built.weights.rating_fixes & both == 0, "all three are opt-in");
         // The 2026-11-23 audit flags, each opt-in and each its own suffix.
         let d = MctsConfig::default();
         assert!(!d.rollout_prompts && !d.hold_all_casts && !d.menu_survivor_pick && !d.rollout_reseed);

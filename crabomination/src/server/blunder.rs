@@ -3601,6 +3601,33 @@ mod tests {
         assert!(!run("hold_the_murder_at_high_life", EvalWeights::default()), "the control spends it");
     }
 
+    /// `RF_FACE_PUMP` and `RF_EVADER_AIM` on the adopted profile: Giant
+    /// Growth goes on the unblocked 2/2 for lethal and Murder takes the
+    /// flier the walls can't block. The adopted profile fails both, and
+    /// the lord pair still passes with the bits on.
+    #[test]
+    fn the_face_pump_and_evader_aim_pass_their_items() {
+        use crate::server::bot::{EvalWeights, HeuristicBot, RF_EVADER_AIM, RF_FACE_PUMP};
+        let all = items();
+        let run = |id: &str, w: EvalWeights| {
+            let it = all.iter().find(|i| i.id == id).expect("the item");
+            let v = judge(it, &mut HeuristicBot::with_weights(w));
+            if !v.ok() {
+                eprintln!("{id}: {:?} {:?}", v.failed, v.actions);
+            }
+            v.ok()
+        };
+        let adopted = EvalWeights::default().with_fra_fixes();
+        let on = EvalWeights { rating_fixes: adopted.rating_fixes | RF_FACE_PUMP | RF_EVADER_AIM, ..adopted };
+        for id in ["pump_then_attack_for_lethal", "kill_the_flier"] {
+            assert!(run(id, on), "{id}: the bits pass it");
+            assert!(!run(id, adopted), "{id}: the control fails it");
+        }
+        for id in ["kill_the_lord", "kill_the_beater_not_the_lord"] {
+            assert!(run(id, on), "{id}: still passes");
+        }
+    }
+
     /// The version-4 resource items are passable, and the default heuristic
     /// fails the two whose wrong play it makes. The heuristic that casts
     /// nothing on its own turn keeps the counter for the Wurm. The Murder it
