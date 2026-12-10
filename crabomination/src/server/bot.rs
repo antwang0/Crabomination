@@ -454,6 +454,11 @@ pub const RF_SPLASH: u32 = 1 << 24;
 /// ladder's `-nd` arm; blunder set v7 (2026-12-09). Not in
 /// [`RATING_FIX_NAMES`]: `rf:all` must not turn the guards off.
 pub const RF_NO_DECKING: u32 = 1 << 25;
+/// [`EvalWeights::rating_fixes`] bit: in a duel, crack a free land fetch
+/// (Evolving Wilds) for a colour the hand is missing
+/// ([`land_ramp::pick_land_fix`](super::land_ramp::pick_land_fix); needs
+/// `color_fixing`). Blunder set v8's four-colour fetch items (2026-12-09).
+pub const RF_LAND_FIX: u32 = 1 << 26;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
 /// game (2026-11-29: 15 bits vs 11 FRA 52.5-53.2; `gang`, `payoffs` on the
@@ -511,6 +516,7 @@ pub const RATING_FIX_NAMES: &[(&str, u32)] = &[
     ("combat", RF_COMBAT),
     ("fetch", RF_FETCH),
     ("splash", RF_SPLASH),
+    ("fetchfix", RF_LAND_FIX),
 ];
 
 /// `"discard,aim"` (or `"all"`) -> the [`EvalWeights::rating_fixes`] mask.
@@ -4729,6 +4735,7 @@ impl HeuristicBot {
                         .or_else(|| super::end_step_ping::pick_end_step_ping(state, seat))
                         .or_else(|| super::graveyard_hate::pick_graveyard_hate(state, seat))
                         .or_else(|| super::land_ramp::pick_land_ramp(state, seat))
+                        .or_else(|| super::land_ramp::pick_land_fix(state, seat, &self.weights))
                         .or_else(|| super::cantrip_rock::pick_cantrip_rock(state, seat))
                         .or_else(|| super::generic_sink::pick_generic_ability(state, seat, &self.weights))
                         .or_else(|| super::channel::pick_hand_ability(state, seat, &self.weights))
@@ -6575,7 +6582,7 @@ fn mode_combinations(n: u8, k: usize, repeats: bool) -> Vec<Vec<u8>> {
 /// Colors a land card could tap for, for mulligan color-screw checks.
 /// Reads basic land types (Plains→W, …) plus `AddMana` effects on its
 /// activated abilities; "any color" payloads yield the full WUBRG set.
-fn land_color_output(card: &CardDefinition) -> crate::mana::ColorSet {
+pub(crate) fn land_color_output(card: &CardDefinition) -> crate::mana::ColorSet {
     use crate::card::LandType;
     use crate::mana::{Color, ColorSet};
     let mut set = ColorSet::empty();
@@ -14376,6 +14383,9 @@ fn main_phase_sinks<'a>(state: &'a GameState, seat: usize, w: &EvalWeights, have
     // Pods: a land fetch (Sakura-Tribe Elder, Burnished Hart) the material
     // eval won't price above its body.
     if let Some(action) = super::land_ramp::pick_land_ramp(state, seat) {
+        return BotStep::plain(action);
+    }
+    if let Some(action) = super::land_ramp::pick_land_fix(state, seat, w) {
         return BotStep::plain(action);
     }
 

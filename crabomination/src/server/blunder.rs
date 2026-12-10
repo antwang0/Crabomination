@@ -3146,7 +3146,11 @@ pub fn items() -> Vec<Blunder> {
             area: Area::Fixing,
             cards: Cards::Fra,
             since: 5,
-            horizon: 2,
+            // The opponent's turn after the Swamp lands too, as for the
+            // surveil item: the search holds Absence (an instant) on T3 and
+            // exiles the 6/6 on their T4 at the same life, which horizon 2
+            // never saw (2026-12-09).
+            horizon: 3,
             build: landcycle_for_the_splash,
             prompt: "no black source, Absence + Apex Witchstalker + a Plains — landcycle for the Swamp",
         },
