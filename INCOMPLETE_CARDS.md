@@ -1357,11 +1357,11 @@ graveyard *casts* and any graveyard; misses yours entering under another's contr
 is always put onto the battlefield (the hand option is never offered). **Vraska the Unseen** +1 — destroys the last
 damager, and nothing once Vraska died (needs each damage event's source bound to its trigger). **Jailbreak** — the
 second return is the priciest, mandatory, and runs if the first never entered. **Dauntless Dourbark** — a Forest Treefolk counts once.
-**Glaring Spotlight** — later creatures can be blocked. **Glen Elendra Guardian** — the owner draws (printed: the
-countered spell's controller). **Willbender** — can't target abilities. **Venser, the Sojourner** −1 — a snapshot
+**Glaring Spotlight** — later creatures can be blocked. ~~**Glen Elendra Guardian** — the owner draws (printed: the
+countered spell's controller)~~ (stale at the sixty-eighth: `ControllerOf(Target(0))`). **Willbender** — can't target abilities. **Venser, the Sojourner** −1 — a snapshot
 keyword grant, not a turn rule. **Nissa, Sage Animist** −7 — untargeted, first six lands (two different sets).
-**Kodama of the Center Tree** — soulshift X misses itself. **Oubliette** — phases in untapped. **Labyrinth Raptor** —
-the Raptor's defender picks for another attack. **Opal-Eye** — redirects only damage to you and yours. **Triumph of
+**Kodama of the Center Tree** — soulshift X misses itself. **Oubliette** — phases in untapped. ~~**Labyrinth Raptor** —
+the Raptor's defender picks for another attack~~ (sixty-eighth: `DefendingPlayer` reads the triggering attacker first). **Opal-Eye** — redirects only damage to you and yours. **Triumph of
 Gerrard** (cube-frozen) — untargeted greatest-power pick. Cube-frozen (apply
 at the next retrain): **Embrace the Paradox** (`choose_one_then` over the hand's lands), **Phyrexian Revoker** (stops
 mana abilities too; abilities in hand), **Nowhere to Run** (prints no shroud; ward doesn't trigger — needs a static),
@@ -1391,10 +1391,10 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed:
 | Dyadrine, Synthesis Amalgam | first two creatures in order | your pick |
 | Ghostly Dancers | first locked Room | your pick |
 
-Residue (🟡): **Kaervek, the Punisher** — the copy is cast free and the 2 life is lost even when declined (printed: you
-pay the copy's costs; life only if you cast it — needs an "if you cast it" guard). **Pattern of Rebirth** — the Aura's
-controller searches (printed: the creature's controller). **Sigil of Sleep** — the trigger is granted to the host (it
-is the Aura's). **Protector of the Wastes** — "controlled by different players" is opponents-only. **Armory
+Residue (🟡): ~~**Kaervek, the Punisher** — the copy is cast free and the 2 life is lost even when declined (printed: you
+pay the copy's costs; life only if you cast it — needs an "if you cast it" guard)~~ (stale at the sixty-eighth: `pay_own_cost` + `CastImmediatelyThisResolution`). ~~**Pattern of Rebirth** — the Aura's
+controller searches (printed: the creature's controller)~~ (stale at the sixty-eighth: `ControllerOf(TriggerSource)`). ~~**Sigil of Sleep** — the trigger is granted to the host (it
+is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). **Protector of the Wastes** — "controlled by different players" is opponents-only. **Armory
 Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). **Kasmina** −8 — hardcoded
 green/blue (printed: shares a color with this planeswalker). **Lost Jitte** — two triggers (trample double-counts,
 planeswalker damage none). **Magma Opus** — the tap is untargeted. **Dennick, Pious Apparition** — hears creature
@@ -1434,7 +1434,7 @@ Residue (🟡): **Gilded Drake** — "still resolves if its target becomes illeg
 sacrifice). **Mister Hyde, Monster Within** — the counter removed is auto-ranked, never asked. **Botanical Brawler** —
 "first time +1/+1 counters were put on that permanent this turn" counts only while Brawler watches (needs a
 per-permanent tally). **Fire Covenant** — at most 8 targets. **Skyknight Squire** — no Knight type at 3+ counters.
-**Lair of the Hydra** — X can be 0. Cube-frozen (apply at the next retrain): **Grim Affliction** (proliferate is
+~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). Cube-frozen (apply at the next retrain): **Grim Affliction** (proliferate is
 immediate, not delayed — drop the `DelayUntil`), **The Endstone** (`land_was_played()` filter), **Umezawa's Jitte**
 (one `DealsCombatDamage` trigger `.once_per_batch()`: trample double-counts, planeswalker damage none), **Welcome to
 Sweettooth** III (X = 1 + Foods), **Restless Spire** (first strike during your turn only; not blue-red), **Cursed
@@ -1477,7 +1477,7 @@ Four read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern::
 | Summon: Good King Mog XII | copied the first token in zone order | "a non-Saga token you control" (your pick) |
 | Black Cat, Cunning Thief | the rest bottomed in looked-at order | "in a random order" (`theft.rs`) |
 
-Residue (🟡): **Satoru, the Infiltrator** — "or no mana was spent to cast them" missing (a free cast never draws).
+Residue (🟡): ~~**Satoru, the Infiltrator** — "or no mana was spent to cast them" missing (a free cast never draws)~~ (sixty-eighth: `TriggerSourceCastWithManaSpent`).
 **Transmute Artifact** — the sacrifice is a cast cost (ruling: an effect). **Muxus** — "all" Goblins is a pick of
 any number; the rest isn't shuffled. **Snort** — an opponent who opts in with an empty hand takes no damage.
 ~~**Shrieking Drake**~~ (fortieth). **Orvar** — copies the priciest of several
@@ -1501,7 +1501,7 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::
 | Mogg Maniac, Wall of Souls | could target their controller | "target opponent or planeswalker" |
 | Turntimber Symbiosis, Avengers Tower, Director Nick Fury | mandatory pick; Turntimber's rest unordered | "you may"; "random order" |
 
-Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). **Lair of the Hydra** — X can be 0. **Skyknight
+Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). **Skyknight
 Squire** — no Knight type at 3+ counters. ~~**Dominus of Fealty**~~ (fortieth). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
 destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). **Reach the Horizon** —
 no distinct-names check. **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
@@ -1549,8 +1549,8 @@ Four read-only agents, 200 cards (~1 real bug per 25). Fixed (tests in `modern::
 | Crossway Troublemakers | "pay 2 life" was a life loss | CR 119.4 `MayPayLife` |
 | Extract from Darkness | took the first creature card in zone order | your pick from any graveyard |
 
-Residue (🟡): **Yorion** — "any number" exiles all of them (no pick). **Quartzwood Crasher** — the X/X token is a
-0/0 with X +1/+1 counters. **The Ancient One** — the mill's player target is declared at activation (the ruling
+Residue (🟡): **Yorion** — "any number" exiles all of them (no pick). ~~**Quartzwood Crasher** — the X/X token is a
+0/0 with X +1/+1 counters~~ (stale at the sixty-eighth: `dynamic_pt`). **The Ancient One** — the mill's player target is declared at activation (the ruling
 picks it in a reflexive trigger after the discard) and isn't filtered to players. **Chaos Wand** — the uncast card
 is bottomed after the random misses, not shuffled in with them. **Demonic Junker** — a destroyed stolen creature may
 not count as "you controlled" (unconfirmed).
@@ -1646,8 +1646,8 @@ Four read-only agents, 200 cards (~1 real bug per 15). Fixed (tests in `modern::
 | Time Sieve | needed five *other* artifacts | may sacrifice itself (2020-08-07 ruling) |
 | Amphibian Downpour | kept the host's other card types | "is a blue Frog creature" |
 
-Residue (🟡): **Breaching Dragonstorm** — the free cast lasts the turn and an uncast card stays exiled (needs a
-cast-now-else-hand step). **Sarinth Steelseeker** — a land always goes to hand. **Endurance**, **Bow of Nylea** (mode 4)
+Residue (🟡): ~~**Breaching Dragonstorm** — the free cast lasts the turn and an uncast card stays exiled (needs a
+cast-now-else-hand step)~~ (stale at the sixty-eighth: fixed with Solstice Revelations). **Sarinth Steelseeker** — a land always goes to hand. **Endurance**, **Bow of Nylea** (mode 4)
 — shuffle instead of bottom. **Dragonhawk, Fate's Tempest** — the penalty fires at the next end step (any player's).
 
 ## Rulings pass over pod seat ranks 2251-2450 (2026-12-04, `modern_decks` thirty-third)
@@ -1738,7 +1738,7 @@ Four read-only agents, 195 cards (~1 real bug per 12). Fixed (tests in `modern::
 | Numa, Joraga Chieftain | at most 5 Elves | any number |
 | Sublime Epiphany (mode 4) | you drew | target player draws |
 
-Residue (🟡): **Necromancy** — no "cast at instant speed → sacrifice at cleanup" tracking. **Ultima, Origin of
+Residue (🟡): ~~**Necromancy** — no "cast at instant speed → sacrifice at cleanup" tracking~~ (stale at the sixty-eighth: the cast trigger delays a cleanup sacrifice). **Ultima, Origin of
 Oblivion** — blighted lands recover when Ultima leaves (the effect is Ultima's static, not counter-bound). **Scourge of
 the Throne** — a filtered-out first attack doesn't spend "first time each turn". **Atogatog** — its "Sacrifice an Atog"
 cost still excludes itself (helper shape). ~~Fathom Mage~~ (2026-12-05: `EventSpec::per_counter`, Bloodcrazed Hoplite too).
