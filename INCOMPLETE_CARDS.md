@@ -522,7 +522,7 @@ Ral, Monsoon Mage — a seated commander — had four on his back face. New pass
 Residue (open):
 - 🟡 **Zaffai and the Tempests** — the free IS cast is pre-picked at your first main. `ZeroAlternativeCostOncePerYourTurn { IS }` is the fix, but Zaffai is in the SOS pool (frozen for nets).
 - 🟡 **Jadzi, Steward of Fate** — Oracle's Gift counters only the new Fractals; in the cube pool (frozen).
-- 🟡 **Back for Seconds** — the two graveyard targets are auto-picked.
+- ~~🟡 **Back for Seconds** — the two graveyard targets are auto-picked~~ (sixty-eighth: `MoveChosen`).
 - 🟡 **Song of Freyalise** — the mana grant is revoked at your next upkeep, not as your turn begins.
 - ~~Ral, Monsoon Mage — returns transformed under the controller's control~~ ✅ `ExileSelfReturnTransformedToOwner` (13 cards + craft).
 
@@ -1766,7 +1766,7 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 
 Residue (🟡): ~~Emergence Zone~~ (`GrantSpellsFlashThisTurn`). ~~Carpet of Flowers~~ (both main phases, `SourceMarkedThisTurn`;
 stale rows struck 2026-12-05). ~~Pain for All~~ (thirty-sixth: the host is excluded; thirty-seventh: the dead host's LKI power).
-**Divine Gambit**, **Another Chance** ("up to two"), **Back for Seconds**, **Michelangelo** — still `Selector::take` over a
+**Divine Gambit**, **Another Chance** ("up to two"), ~~**Back for Seconds**~~ (sixty-eighth), **Michelangelo** — still `Selector::take` over a
 hand/graveyard where a choice is printed (the take-as-choice class; ENGINE_BACKLOG thirty-second).
 
 ## Rulings pass over pod seat ranks 1251-1450 (2026-12-04, `modern_decks` thirty-second)
