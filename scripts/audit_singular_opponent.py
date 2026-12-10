@@ -8,7 +8,9 @@ opponent"). The fan-out readers (`Selector::Player(..)`, `EachPlayerDoes { who }
 resolve every opponent and are fine. Write `ChooseOpponentThen` + `ChosenPlayerOfSource`
 (the sixty-ninth Commander run: Brilliant Ultimatum, Boneyard Parley, Coin of Fate,
 Zuko, Conflicted, Endless Whispers). A row is a catalog site outside those readers.
-`--gate` exits 1 on any row.
+Also a row: `RememberPlayerOnSource { who: HostileOpponent }` — "as this enters, choose an
+opponent" made by the engine; `ChoosePlayerForSource { opponent: true }` asks the controller
+(same headless pick: the ballot leads with the hostile seat). `--gate` exits 1 on any row.
 
     python3 scripts/audit_singular_opponent.py [--gate]
 """
@@ -49,6 +51,10 @@ def main():
                 continue
             line = src.count("\n", 0, m.start()) + 1
             rows.append(f"{path.relative_to(ROOT.parent.parent)}:{line}\t{fn}")
+        for m in re.finditer(r"RememberPlayerOnSource \{\s*who: PlayerRef::HostileOpponent", src):
+            fns = [f.group(1) for f in FN.finditer(src, 0, m.start())]
+            line = src.count("\n", 0, m.start()) + 1
+            rows.append(f"{path.relative_to(ROOT.parent.parent)}:{line}\t{fns[-1] if fns else '?'} (as-enters pick)")
     for r in rows:
         print(r)
     print(f"# {len(rows)} singular OpponentOf site(s)")

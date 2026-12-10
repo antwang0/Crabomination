@@ -639,9 +639,7 @@ pub fn tawnoss_weaponry() -> CardDefinition {
 /// The Rack — the chosen opponent bleeds for every card they're missing.
 pub fn the_rack() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::RememberPlayerOnSource {
-            who: PlayerRef::HostileOpponent,
-        }),
+        as_enters_effect: Some(Effect::ChoosePlayerForSource { opponent: true }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(

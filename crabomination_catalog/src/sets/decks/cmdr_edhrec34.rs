@@ -348,7 +348,7 @@ pub fn force_of_savagery() -> CardDefinition {
 /// gets -1/-1 for each card in that player's hand.
 pub fn nyxathid() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::RememberPlayerOnSource { who: PlayerRef::HostileOpponent }),
+        as_enters_effect: Some(Effect::ChoosePlayerForSource { opponent: true }),
         static_abilities: vec![StaticAbility {
             description: "This creature gets -1/-1 for each card in the chosen player's hand.",
             effect: StaticEffect::PumpSelfByValue {

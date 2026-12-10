@@ -1576,7 +1576,9 @@ pub fn zenos_yae_galvus() -> CardDefinition {
             keywords: vec![Keyword::Flying],
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Transformed, EventScope::SelfSource),
-                effect: Effect::RememberPlayerOnSource { who: PlayerRef::HostileOpponent },
+                // "Choose an opponent": the controller's pick (the ballot leads
+                // with the hostile seat, the old headless reading).
+                effect: Effect::ChoosePlayerForSource { opponent: true },
             }],
             static_abilities: vec![crate::card::StaticAbility {
                 description: "Burning Chains — When the chosen player loses the game, you win the game.",
