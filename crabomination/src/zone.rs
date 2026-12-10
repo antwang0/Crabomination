@@ -400,11 +400,17 @@ impl CardPile {
     /// library's positions are known to no one, so its cards'
     /// [`CardInstance::known_to`] clear. Same draws from `rng` as the slice
     /// shuffle, so no game's randomness moves.
+    ///
+    /// One unconditional pass, not a scan for a set bit and then a clear:
+    /// a bot's redeal (`determinize_hidden`) puts the hand back through
+    /// `admit`, which stamps those cards, at the END of the library, so a
+    /// scan walked the whole pile before clearing it, twice per redeal. The
+    /// shuffle unshares and rewrites the pile anyway.
     pub fn shuffle<R: rand::Rng + ?Sized>(&mut self, rng: &mut R) {
         use rand::seq::SliceRandom;
-        let clear = self.library && self.cards.iter().any(|c| c.known_to != 0);
+        let library = self.library;
         let cards = self.deref_mut();
-        if clear {
+        if library {
             for c in cards.iter_mut() {
                 c.known_to = 0;
             }
