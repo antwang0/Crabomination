@@ -3210,6 +3210,9 @@ pods             --pod-random x 2..8: 31148 x 500 (base build, 1 draw + 1 action
                  fixed — replay decided at turn 73); 31149 x 500 CRAB_POD_CONCEDE=20 (1 draw); 31150 x 1,000 (tip,
                  1 draw at 8 seats); 31151 x 500 CONCEDE (tip, all decided). 21,000 games, 0 panics, 0 stalls.
                  Turns/game 18.95 / 29.17 / 38.60 / 48.70 / 59.18 / 69.23 / 80.05 at 2..8 seats (31150). Next seed 31152
+final tip        be6ff9c16 (+ Lady of Otaria's `turn.land_died_seats`): --bench and all four pools byte-identical again
+clippy           workspace --all-targets (client excluded): 0 (79 min, -j 3)
+suite            full workspace (strict, less the precon pod sample): 30,520 / 0 / 15 (one audit row re-reviewed)
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-fourth) — guardrail; doubler twins on attacking copies, 5 card rows
