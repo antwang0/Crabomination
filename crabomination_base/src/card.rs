@@ -6150,6 +6150,11 @@ pub struct CardDefinition {
     /// hole and resolves the rest of the effect.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub trigger_resolves_if_target_illegal: bool,
+    /// "Tap that creature as it phases in this way" (Oubliette): a creature
+    /// this card holds phased out (`PhaseOut { until_source_leaves }`) phases
+    /// in tapped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_creatures_phase_in_tapped: bool,
     /// CR 601.2g — "Spend only [colour] mana on X." (Consume Spirit): X is
     /// paid as that many coloured pips. The ability twin is
     /// `ActivatedAbility::x_mana_color`.

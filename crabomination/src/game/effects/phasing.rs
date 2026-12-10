@@ -75,6 +75,8 @@ impl GameState {
             }
             return;
         }
+        // Asked once, and only when something is held (this runs on every leave).
+        let mut tapped: Option<bool> = None;
         let mut i = 0;
         let mut phased_in: Vec<CardId> = Vec::new();
         while i < self.phased_out.len() {
@@ -90,6 +92,14 @@ impl GameState {
                     continue;
                 }
                 c.phased_out_by = None;
+                // Oubliette taps the creature, not the Auras that came along.
+                if c.definition.is_creature()
+                    && *tapped.get_or_insert_with(|| {
+                        self.find_card_anywhere(source).is_some_and(|s| s.definition.held_creatures_phase_in_tapped)
+                    })
+                {
+                    c.tapped = true;
+                }
                 phased_in.push(c.id);
                 self.phase_in_card(c);
             } else {
