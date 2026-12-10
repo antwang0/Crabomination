@@ -351,6 +351,33 @@ fn determined_iteration_populates_a_hasty_copy() {
     assert_eq!(named(&g, 0, "Elemental").len(), 1);
 }
 
+/// CR 614.13 — under a token doubler, "the token created this way" is both
+/// populated twins: each gains haste and each is sacrificed. Bug fix (pod
+/// 31153 / 2 / 671, 1,005 Mondraks): Populate didn't record its twins, so
+/// one copy per combat outlived the end step and the doublers compounded.
+#[test]
+fn cr_614_13_determined_iteration_sacrifices_every_populated_twin() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::determined_iteration());
+    g.add_card_to_battlefield(0, catalog::parallel_lives());
+    let ff = g.add_card_to_hand(0, catalog::prismari_pianist());
+    cast(&mut g, 0, ff, None).expect("pianist");
+    let opt = g.add_card_to_hand(0, catalog::opt());
+    stock_libraries(&mut g, 5);
+    cast(&mut g, 0, opt, None).expect("opt");
+    let before = named(&g, 0, "Elemental").len();
+    step(&mut g, TurnStep::BeginCombat);
+    let els = named(&g, 0, "Elemental");
+    assert_eq!(els.len(), before + 2, "populate made two under the doubler");
+    let hasty = els
+        .iter()
+        .filter(|id| g.computed_permanent(**id).unwrap().keywords().contains(&Keyword::Haste))
+        .count();
+    assert_eq!(hasty, 2, "both twins gained haste");
+    step(&mut g, TurnStep::End);
+    assert_eq!(named(&g, 0, "Elemental").len(), before, "both twins were sacrificed");
+}
+
 /// Mirrorwing Dragon — a spell that targets only it is copied for each other
 /// creature its caster controls (CR 707.10).
 #[test]
