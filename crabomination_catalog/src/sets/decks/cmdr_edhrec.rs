@@ -8102,6 +8102,8 @@ pub fn infiltration_lens() -> CardDefinition {
                     body: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(2) }),
                 },
             }],
+            // The Equipment's own trigger: "you" is its controller (CR 603.3a).
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )

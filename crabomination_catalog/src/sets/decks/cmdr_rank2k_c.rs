@@ -304,6 +304,8 @@ pub fn goggles_of_night() -> CardDefinition {
                 event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
                 effect: Effect::Seq(vec![Effect::Scry { who: PlayerRef::You, amount: Value::ONE }, draw(1)]),
             }],
+            // The Equipment's own trigger: "you" is its controller (CR 603.3a).
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )

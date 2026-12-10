@@ -611,6 +611,8 @@ pub fn hammer_of_ruin() -> crate::card::CardDefinition {
                     }),
                 },
             }],
+            // The Equipment's own trigger: "you" is its controller (CR 603.3a).
+            triggers_on_equipment: true,
             ..Default::default()
         }),
         ..Default::default()
