@@ -11400,6 +11400,12 @@ cost) is met by neither. x37c's 48.1 on seed 4309 was the two flags
 together on one seed; whether that is an interaction or the seed is not
 separated by this stage (the bundle was not rerun on 4801).
 
+**x38 stage 2 (2026-12-10): the ladder order stands.** P-vb (EV9) vs P
+(`fra-champion`), FRA 120 x 12 paired: 50.7 [48.6, 52.8] / 50.8 [48.7,
+52.8] (seeds 4901 / 5003), pooled 50.75 against the pre-registered 50.5.
+The single net's blunder lead (82.2 vs 79.8, x35) is read as the set's
+bias, not a reason to reopen the leaf; neither cell clears 50 alone.
+
 ## x39: carry the hold; pump the face; aim at the evader (2026-12-10)
 
 Three off-by-default flags for the misses x37b left open.
@@ -11463,3 +11469,7 @@ seeds 43 / 97; KEEP iff both cells >= 49.8 and pooled >= 50.0. Search:
 P-hk10 vs P and P-fp-ea vs P, 120 x 12 paired, FRA on EV9 5101 / 5303, SOS
 on the champion 5201; per arm KEEP iff FRA >= 49.5, SOS >= 49.0 and the
 three-cell mean >= 50.0, PROPOSE iff also the mean >= 50.5.
+
+**x39 stage 0 (2026-12-10): the scored bits KEEP.** 50.1 [50.0, 50.2] on
+both seeds (43 / 97), pooled 50.1. The bits change few games: of 5,947
+pairs, 14 swept to the bits and 5 against, the rest split.
