@@ -2009,6 +2009,20 @@ fn mechtitan_core_assembles_and_disassembles() {
     assert!(g.exile.iter().any(|c| c.id == core), "the Core stays exiled");
 }
 
+/// Bug fix: Mechtitan Core's four are chosen, not the first four on the
+/// battlefield — with five candidates the headless pick keeps the priciest.
+#[test]
+fn mechtitan_core_chooses_its_four() {
+    let mut g = pod(2);
+    let core = ready(&mut g, 0, catalog::mechtitan_core());
+    let golem = ready(&mut g, 0, catalog::solemn_simulacrum());
+    let parts: Vec<CardId> = (0..4).map(|_| ready(&mut g, 0, catalog::memnite())).collect();
+    flood(&mut g);
+    activate(&mut g, core, None);
+    assert!(g.battlefield_find(golem).is_some(), "the 4-drop is kept");
+    assert!(parts.iter().all(|p| g.battlefield_find(*p).is_none()), "the four Memnites go");
+}
+
 /// Efficient Construction makes a Thopter per artifact spell; Crystal Skull
 /// casts a historic (artifact) card off the library top but not a Bear.
 #[test]

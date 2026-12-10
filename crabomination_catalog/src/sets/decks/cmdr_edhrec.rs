@@ -3366,14 +3366,19 @@ pub fn mechtitan_core() -> CardDefinition {
                 Value::Const(4),
             )),
             effect: Effect::Seq(vec![
-                Effect::ExileLinked {
-                    what: Selector::Take {
-                        inner: Box::new(Selector::EachPermanent(R::Artifact.and(
-                            R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)),
-                        ).and(R::ControlledByYou))),
-                        count: Box::new(Value::Const(4)),
-                    },
-                },
+                // The four are the activator's pick (chosen on resolution; the
+                // printed cost is approximated by the `condition`).
+                crate::effect::shortcut::choose_some_then(
+                    Selector::EachPermanent(
+                        R::Artifact
+                            .and(R::Creature.or(R::HasArtifactSubtype(ArtifactSubtype::Vehicle)))
+                            .and(R::ControlledByYou),
+                    ),
+                    PlayerRef::You,
+                    Value::Const(4),
+                    false,
+                    Effect::ExileLinked { what: crate::effect::shortcut::chosen_one() },
+                ),
                 Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(mechtitan) },
                 Effect::WhenLastCreatedTokenLeaves {
                     body: Box::new(Effect::Move {

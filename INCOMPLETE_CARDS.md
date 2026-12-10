@@ -1347,7 +1347,7 @@ Twenty read-only agents, 2,000 cards (~1 real bug per 20). Tests in `modern::rul
 | Solar Blaze | the spell dealt the damage | each creature to itself |
 | Sunken Citadel | colour chosen by ETB trigger | as it enters |
 
-Residue (🟡): **Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen. **Battlefield
+Residue (🟡): ~~**Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen.~~ (sixty-ninth: `choose_some_then`, ranked as a cost; still exiled on resolution, not as the cost). **Battlefield
 Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
 per player; no shuffle when it already left the graveyard. **Unable to Scream** — no "can't be turned face up".
 **Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode).
@@ -1453,7 +1453,7 @@ Four read-only agents, 400 cards (~1 real bug per 30). Fixed (tests in `modern::
 | Azure Beastbinder | a noncreature target became a 2/2 | "If it's a creature, …" |
 | Ellywick Tumblestrum (−2), Dredger's Insight | mandatory pick | "you may" |
 
-Residue (🟡): **Reckless Crew** — the Equipment per Dwarf is the first in battlefield order. **Morningtide's Light**
+Residue (🟡): ~~**Reckless Crew** — the Equipment per Dwarf is the first in battlefield order.~~ (stale at the sixty-ninth: `choose_one_then`). **Morningtide's Light**
 — "any number of targets" capped at 8 (the `cast_bf_slots` class). ~~**Hammer of Purphoros** — the Golem token isn't an
 enchantment (shared `golem_3_3_token`)~~ (sixty-eighth). **Dredger's Insight** — the pick never passes through the graveyard (no
 leave-graveyard life). **Battle for Bretagard** III — copies every distinct-named token (no pick). Cube / SOS-frozen:
