@@ -768,8 +768,9 @@ Claimed later the same run: pod seeds **31138-31142**.
 - Pods 31138 (2..8 × 1,000, `slow game` lines on): 1 **panic** — 6 / 886, the doubler-twin mark (`len() - mark` after a
   resumed resolution emptied the list, a slice past the end). The sixty-third fixed the same site concurrently (ids,
   not a span — its 31136 / 4 / 338); merged onto theirs, kept the replay test `pod::tests::
-  a_resumed_token_mint_does_not_slice_past_its_mark` (fails on the old code). Also 31138 / 7 / 15, a 336 s slow game
-  (not yet read), and 5 undecided (draws / 1 board cap, not yet read).
+  a_resumed_token_mint_does_not_slice_past_its_mark` (fails on the old code). Also 31138 / 7 / 15, a 343 s slow game
+  in `loop_hazard::primed` (a reorder + per-decision cache was refuted at 770 s — PERF candidates), and 5 undecided
+  (draws / 1 board cap, not read).
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` sixty-first) — the sixtieth's leftovers, pods from 31124
 
