@@ -608,7 +608,7 @@ Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mo
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
 takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); ~~Tallowisp ("Aura with enchant creature"
 filter)~~ (fixed sixty-third: `R::AuraWithEnchantCreature`, Rootwater Shaman too); Bladewheel Chariot (tap-two-artifacts animation missing); ~~Serpent Generator~~ (fixed sixty-first: `DealsDamageToPlayer`); Sen Triplets
-(mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); ~~Thelon
+(mana abilities too); Teferi's Realm (four options, non-Aura enchantment); ~~Tephraderm (LKI damager, spells only)~~ (spells only fixed sixty-fifth); ~~Thelon
 of Havenwood (every player's Fungus)~~ (fixed, fiftieth: `any_controller`); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
 check on resolution, becomes legendary Mileva). Frozen: Shared Triumph (`all_players: false`).
 
@@ -775,8 +775,8 @@ The forty-sixth's "Ardent Soldier / the Volver cycle" row is ✅ (`8228b9450`: k
 Also fixed: Ayesha Tanaka (triggered abilities and idle artifacts were targetable — `CounterUnless` now reads a
 stamped ability id). OPEN (filed, not built): Boot Nipper / Wingfold Pteron / Helica Glider ("enters with your choice of" counter is an ETB
 trigger: an as-enters `ChooseMode` reads the push-time mode, so it needs an asking as-enters mode pick); ~~Break the Spell~~
-(fixed sixtieth: `PermanentsDestroyedThisResolutionControlledByOrToken`); Chained Throatseeker (attack gate
-sums every opponent's poison — needs a per-defender restriction); Decorated Griffin (combat-only prevent-next shield for
+(fixed sixtieth: `PermanentsDestroyedThisResolutionControlledByOrToken`); ~~Chained Throatseeker (attack gate
+sums every opponent's poison — needs a per-defender restriction)~~ (stale, checked sixty-fifth: fixed per defender, row 665); Decorated Griffin (combat-only prevent-next shield for
 players); Codie, Vociferous Codex (`Discover` where the card grants an end-of-turn free cast).
 Frozen (net-retrain pile): Corpse Dance (top creature card → `TakeLast`), Conflagrate (4-target cap), Concealing
 Curtains (draw without a discard), Bubble Smuggler (`turned_face_up_counters`), Borderland Marauder (attack trigger),
@@ -807,8 +807,8 @@ block) and beside each card. Fixed:
 
 OPEN (filed, not built): Teferi's Response (`CounterAbility` can't counter a spell; no opponent check), Aura Graft (auto
 host), Aphetto Dredging (auto picks, type named on resolution), Allure of the Unknown (auto opponent/pick; grant not an
-immediate cast), ~~Wave of Rats~~ (fixed sixty-first: `R::CombatDamagedAPlayerThisTurn`), Urban Burgeoning (other
-player's untap step read off the Aura's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), Trickbind
+immediate cast), ~~Wave of Rats~~ (fixed sixty-first: `R::CombatDamagedAPlayerThisTurn`), ~~Urban Burgeoning (other
+player's untap step read off the Aura's controller)~~ (fixed sixty-fifth: the land's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), Trickbind
 (no activation lock), ~~Trap Runner~~ (already gated: `IsUnblocked` holds only after blockers, CR 509.1h), ~~Undercity Scavenger~~ (was already gated by `may_do_cost_unpayable`; sixtieth re-encoded it as `MaySacrifice`),
 Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step skips), Aurora Shifter (energy payment
 not optional), Avacyn's Collar (trigger on the host), ~~Asmira~~ (fixed sixtieth: `CreatureDeathsThisTurnMatching { OwnedByYou }`), ~~Ardent Soldier / the
@@ -1204,7 +1204,7 @@ OPEN (filed, not built):
 - Autumn's Veil — blue/black-only uncounterability and creature-only blue/black targeting need new variants.
 - Fork — the copy isn't red (no colour-override on spell copies).
 - ~~Fairgrounds Trumpeter — the tally counts counters placed by each creature's controller on creatures only.~~ (fixed sixty-fourth: `Value::PlusOneCounterOnYourPermanentThisTurn`, any placer, any permanent)
-- Devouring Greed — the Spirit sacrifice is at resolution, not an additional cost.
+- ~~Devouring Greed — the Spirit sacrifice is at resolution, not an additional cost.~~ (fixed sixty-fifth: `AdditionalCastCost::SacrificeAnyNumber`)
 - Auto-picks: Breath of Fury (new host), Harold and Bob (Forest), Assimilation Assessor, Aerith Rescue Mission mode
   2 (stun on slot 0), Desperate Gambit (highest-power source).
 - Cube-frozen exact fixes: Thopter Foundry (`sac_other_may_be_source`), Killian's Confidence (`.once_per_batch()`),
