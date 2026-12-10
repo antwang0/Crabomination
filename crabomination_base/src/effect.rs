@@ -9158,6 +9158,10 @@ pub enum Effect {
     /// Tishana's Tidebinder: counter up to one ability; an artifact, creature or
     /// planeswalker source loses all abilities while this remains.
     CounterAbilityAndStripSource { what: Selector },
+    /// Trickbind: counter an ability; if a permanent's ability is countered
+    /// this way, that permanent's activated abilities can't be activated this
+    /// turn (`GameState.abilities_locked_this_turn`).
+    CounterAbilityAndLockSource { what: Selector },
     /// Voidslime: counter a spell (by card id) or ability (by source, like
     /// `CounterAbility`). Uncounterable spells are skipped.
     CounterSpellOrAbility { what: Selector },

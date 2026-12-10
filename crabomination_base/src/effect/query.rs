@@ -2353,7 +2353,8 @@ impl Effect {
             | Effect::GainControlWhileMonarch { what, .. }
             | Effect::GainKeywordsYourCreaturesHave { what, .. }
             | Effect::CounterAbilityAndDestroySource { what }
-            | Effect::CounterAbilityAndStripSource { what } => sel_has_target(what),
+            | Effect::CounterAbilityAndStripSource { what }
+            | Effect::CounterAbilityAndLockSource { what } => sel_has_target(what),
             Effect::CreateToken { who, count, .. }
             | Effect::CreateTokenAttacking { who, count, .. }
             | Effect::Amass { who, count, .. }
@@ -3096,6 +3097,7 @@ impl Effect {
             | Effect::ReturnSameNameFromAllGraveyards { what }
             | Effect::CounterAbilityAndDestroySource { what }
             | Effect::CounterAbilityAndStripSource { what }
+            | Effect::CounterAbilityAndLockSource { what }
             | Effect::GainControlAndReattachAura { what }
             | Effect::BounceStealAttachmentsReattach { what }
             | Effect::AddMusicCounterGrantUpkeepToll { what }
@@ -5899,7 +5901,8 @@ impl Effect {
                 | Effect::SacrificeThenRevealUntilSharedType { what }
                 | Effect::ExileThenRevealUntilSharedType { what }
                 | Effect::CounterAbilityAndDestroySource { what }
-                | Effect::CounterAbilityAndStripSource { what } => sel_find(what, slot),
+                | Effect::CounterAbilityAndStripSource { what }
+            | Effect::CounterAbilityAndLockSource { what } => sel_find(what, slot),
                 Effect::RevealLibraryNamedCountPunish { who, .. }
                 | Effect::AlternatingExileFromHand { who } => sel_find(who, slot),
                 Effect::ExileHandThenReclaimLinked => None,
