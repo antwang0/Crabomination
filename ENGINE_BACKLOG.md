@@ -715,8 +715,10 @@ sixty-seventh's); the NEXT rewrite.
   Aladdin's Lamp set `x_nonzero` (Lamp used a `condition`). Reviewed: Thieving Skydiver (kicker X), Light Up the Night
   (flashback-only X).
 - ✅ Satoru, the Infiltrator: "or no mana was spent to cast them" (`Predicate::TriggerSourceCastWithManaSpent`).
-- Read, left: Gilded Drake's "still resolves if its target becomes illegal" (needs an Effect wrapper the fizzle
-  paths ask — one card); the singular `OpponentOf(You)` "an opponent" picks (Brilliant Ultimatum, Boneyard Parley,
+- ✅ Gilded Drake: "this ability still resolves if its target becomes illegal" —
+  `CardDefinition::trigger_resolves_if_target_illegal`, asked (lazily) at the three single-target fizzle exits of
+  `continue_trigger_resolution_with_source_into`; the target becomes a hole and the sacrifice still happens.
+- Read, left: the singular `OpponentOf(You)` "an opponent" picks (Brilliant Ultimatum, Boneyard Parley,
   Coin of Fate, Zuko, Endless Whispers' untargeted "target opponent") take the first live opponent, not a chosen one;
   Protector of the Wastes is opponents-only; Dauntless Dourbark counts a Forest Treefolk once. Stale INCOMPLETE rows
   struck: Kaervek, Quartzwood Crasher, Necromancy, Breaching Dragonstorm, Pattern of Rebirth, Sigil of Sleep, Glen
