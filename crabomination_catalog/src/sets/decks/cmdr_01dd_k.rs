@@ -1085,7 +1085,7 @@ pub fn the_end() -> CardDefinition {
             Effect::WithX {
                 x: Value::CardsInHandMatching { who: owner(), filter: R::SameNameAsTarget },
                 body: Box::new(Effect::Seq(vec![
-                    Effect::ExileSameNameAsTarget { what: target_filtered(R::Creature.or(R::Planeswalker)) },
+                    Effect::ExileSameNameAsTarget { what: target_filtered(R::Creature.or(R::Planeswalker)), draw_for_hand_exiles: false },
                     Effect::Draw { who: Selector::Player(owner()), amount: Value::XFromCost },
                 ])),
             },

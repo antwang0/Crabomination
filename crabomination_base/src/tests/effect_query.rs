@@ -35,7 +35,7 @@ fn targeted_effects_carry_slot_filters() {
         },
         Effect::ExileReturnNextEndStep { what: tgt(), loyalty: false },
         Effect::ExileWithSource { what: tgt() },
-        Effect::ExileSameNameAsTarget { what: tgt() },
+        Effect::ExileSameNameAsTarget { what: tgt(), draw_for_hand_exiles: false },
         Effect::GrantTriggeredAbility {
             what: tgt(),
             trigger: Box::new(etb(Effect::Noop)),

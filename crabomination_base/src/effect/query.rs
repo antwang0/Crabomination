@@ -2115,7 +2115,7 @@ impl Effect {
             | Effect::PutFaceDownAsCyberman { what, .. }
             | Effect::ExileWithSource { what }
             | Effect::RemoveAllCountersDiscountNextSpell { what }
-            | Effect::ExileSameNameAsTarget { what }
+            | Effect::ExileSameNameAsTarget { what, .. }
             | Effect::ExileTaggedWithSource { what }
             | Effect::ExileLinked { what }
             | Effect::ExileUntilSourceLeaves { what, .. }
@@ -3031,7 +3031,7 @@ impl Effect {
             | Effect::PutFaceDownAsCyberman { what, .. }
             | Effect::ExileWithSource { what }
             | Effect::RemoveAllCountersDiscountNextSpell { what }
-            | Effect::ExileSameNameAsTarget { what }
+            | Effect::ExileSameNameAsTarget { what, .. }
             | Effect::ExileTaggedWithSource { what }
             | Effect::ExileLinked { what }
             | Effect::ExileOntoAttractionWithMidway { what }
@@ -6123,7 +6123,7 @@ impl Effect {
                 | Effect::RegenerateThenGainControl { what }
                 | Effect::CantBeRegeneratedThisTurn { what }
                 | Effect::ExileWithSource { what }
-                | Effect::ExileSameNameAsTarget { what }
+                | Effect::ExileSameNameAsTarget { what, .. }
                 | Effect::ExileTaggedWithSource { what }
                 | Effect::ExileLinked { what }
                 | Effect::ExileOntoAttractionWithMidway { what }

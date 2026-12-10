@@ -2732,13 +2732,15 @@ impl GameState {
     /// Exile `anchor_id` and every same-named card in its owner's graveyard,
     /// hand, and library, then shuffle that library (CR 701.19c). Shared by
     /// Crumble to Dust / Surgical Extraction / Reap Intellect.
-    pub(crate) fn exile_all_copies_of(&mut self, anchor_id: CardId, events: &mut Vec<GameEvent>) {
+    /// Returns the anchor's owner and how many cards left their hand.
+    pub(crate) fn exile_all_copies_of(&mut self, anchor_id: CardId, events: &mut Vec<GameEvent>) -> (Option<usize>, usize) {
         let Some((name, owner)) = self
             .find_card_anywhere(anchor_id)
             .map(|c| (c.definition.name.to_string(), c.owner))
         else {
-            return;
+            return (None, 0);
         };
+        let mut from_hand = 0usize;
         if self.battlefield_find(anchor_id).is_some() {
             self.remove_from_battlefield_to_exile(anchor_id);
             events.push(GameEvent::PermanentExiled { card_id: anchor_id });
@@ -2776,6 +2778,8 @@ impl GameState {
                         from_gy.push(zone[i].id);
                     } else if zi == 2 {
                         from_lib.push(zone[i].id);
+                    } else {
+                        from_hand += 1;
                     }
                     swept.push(zone.remove(i));
                 } else {
@@ -2796,8 +2800,9 @@ impl GameState {
         for cid in from_lib {
             self.note_exiled_from_library(owner, cid, events);
         }
-        
+
         self.shuffle_library(owner, events);
+        (Some(owner), from_hand)
     }
 
     pub fn move_card_to(

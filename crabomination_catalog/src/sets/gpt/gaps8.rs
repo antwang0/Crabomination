@@ -192,6 +192,7 @@ pub fn moratorium_stone() -> CardDefinition {
                 sac_cost: true,
                 effect: Effect::ExileSameNameAsTarget {
                     what: target_filtered(R::InGraveyard.and(R::Nonland)),
+                    draw_for_hand_exiles: false,
                 },
                 ..Default::default()
             },
