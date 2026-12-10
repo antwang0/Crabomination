@@ -57,6 +57,30 @@ pub(super) fn trim_unhurt(state: &GameState, seat: usize, legal: &[Target]) -> O
     (kept.len() < legal.len() && hostile_left).then_some(kept)
 }
 
+/// CR 104.4b — the legal targets minus our own permanents a pending damage
+/// trigger can't hurt that answer damage with a trigger (Boros Reckoner aimed
+/// at itself once indestructible, opponents hexproof: drawn as a mandatory
+/// loop the pick could break). `None` when nothing is dropped or left.
+pub(super) fn trim_self_feed(state: &GameState, seat: usize, legal: &[Target]) -> Option<Vec<Target>> {
+    use crate::effect::{EventKind, EventScope};
+    let pd = state.pending_decision.as_ref()?;
+    let ResumeContext::TriggerTargetPick { pending, .. } = &pd.resume else { return None };
+    if !deals_damage(&pending.effect) {
+        return None;
+    }
+    let feeds = |id: crate::card::CardId| {
+        state.battlefield_find(id).is_some_and(|c| {
+            c.controller == seat
+                && c.definition
+                    .triggered_abilities
+                    .iter()
+                    .any(|t| t.event.kind == EventKind::DealtDamage && t.event.scope == EventScope::SelfSource)
+        }) && unhurt(state, id)
+    };
+    let kept: Vec<Target> = legal.iter().filter(|t| !matches!(t, Target::Permanent(id) if feeds(*id))).cloned().collect();
+    (!kept.is_empty() && kept.len() < legal.len()).then_some(kept)
+}
+
 /// The constant (or X) amount a damage effect deals to its slot-0 target.
 fn target_damage(e: &Effect, x: u32) -> Option<i32> {
     use crate::effect::{Selector, Value};
@@ -161,5 +185,49 @@ mod tests {
         // The opponent's face out of reach: only our own face and Zetalpa.
         let legal = [Target::Player(0), Target::Permanent(zetalpa)];
         assert_eq!(super::trim_unhurt(&g, 0, &legal), None);
+    }
+
+    /// CR 104.4b — a loop is a draw only when nothing can stop it. With the
+    /// opponent hexproof, an indestructible Boros Reckoner's "that much damage
+    /// to any target" aimed at itself re-fired forever (pod_sweep 31126, 6
+    /// seats); another creature or our face ends the chain.
+    #[test]
+    fn a_damage_trigger_does_not_feed_its_own_indestructible_source() {
+        let mut g = crate::game::multi_player_game(2);
+        g.active_player_idx = 1;
+        g.step = TurnStep::PreCombatMain;
+        let mut def = crate::catalog::boros_reckoner();
+        def.keywords.push(crate::card::Keyword::Indestructible);
+        let reckoner = g.add_card_to_battlefield(0, def);
+        let angel = g.add_card_to_battlefield(0, crate::catalog::serra_angel());
+        g.add_card_to_battlefield(1, crate::catalog::leyline_of_sanctity());
+        g.players[0].wants_ui = true;
+        let bolt = g.add_card_to_hand(1, crate::catalog::lightning_bolt());
+        g.players[1].mana_pool.add(crate::mana::Color::Red, 1);
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Permanent(reckoner)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("bolt");
+        for _ in 0..4 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            let _ = g.perform_action(GameAction::PassPriority);
+        }
+        let pd = g.pending_decision.clone().expect("the Reckoner asks for a target");
+        let crate::decision::Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+        assert!(legal.contains(&Target::Permanent(reckoner)) && !legal.contains(&Target::Player(1)), "{legal:?}");
+        let kept = super::trim_self_feed(&g, 0, legal).expect("the Reckoner is trimmed");
+        assert!(!kept.contains(&Target::Permanent(reckoner)) && kept.contains(&Target::Permanent(angel)));
+        let w = crate::server::bot::EvalWeights::default();
+        for eval_modes in [false, true] {
+            let answer = crate::server::bot::decide_pending_policy(&g, 0, &w, &pd.decision, eval_modes);
+            assert!(!matches!(answer, DecisionAnswer::Target(Target::Permanent(id)) if id == reckoner), "{answer:?}");
+        }
     }
 }
