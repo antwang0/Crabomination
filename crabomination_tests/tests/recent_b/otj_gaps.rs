@@ -382,6 +382,25 @@ fn bonny_pall_makes_beau_and_draws_on_attack() {
     assert!(g.players[0].hand.len() > before, "attack drew");
 }
 
+/// Bug fix (CR 604.3): Beau's P/T is a live characteristic-defining ability,
+/// not stamped at creation; and the attack trigger may put a land from the
+/// GRAVEYARD onto the battlefield.
+#[test]
+fn bonny_pall_beau_grows_and_lands_come_from_the_graveyard() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::forest());
+    let bonny = etb(&mut g, catalog::bonny_pall_clearcutter());
+    let beau = g.battlefield.iter().find(|c| c.definition.name == "Beau").expect("Beau").id;
+    let land = g.add_card_to_graveyard(0, catalog::island());
+    g.add_card_to_library(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    swing(&mut g, bonny);
+    assert!(g.battlefield_find(land).is_some(), "the Island came back from the graveyard");
+    let cp = g.computed_permanent(beau).unwrap();
+    assert_eq!((cp.power, cp.toughness), (2, 2), "Beau counts the new land");
+}
+
 /// Kambal copies an opponent's token once a turn and drains on your own.
 #[test]
 fn kambal_copies_opposing_tokens_and_drains_on_yours() {

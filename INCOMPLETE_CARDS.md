@@ -1356,7 +1356,7 @@ per player; no shuffle when it already left the graveyard. **Unable to Scream** 
 graveyard *casts* and any graveyard; misses yours entering under another's control. **Reason // Believe** — a creature
 is always put onto the battlefield (the hand option is never offered). **Vraska the Unseen** +1 — destroys the last
 damager, and nothing once Vraska died (needs each damage event's source bound to its trigger). **Jailbreak** — the
-second return is the priciest and mandatory (sixty-eighth: ~~runs if the first never entered~~ — gated on `LastMoved` being on the battlefield). **Dauntless Dourbark** — a Forest Treefolk counts once.
+second return is the priciest and mandatory (sixty-eighth: ~~runs if the first never entered~~ — gated on `LastMoved` being on the battlefield). ~~**Dauntless Dourbark** — a Forest Treefolk counts once.~~ (sixty-ninth: `Value::Sum`).
 **Glaring Spotlight** — later creatures can be blocked. ~~**Glen Elendra Guardian** — the owner draws (printed: the
 countered spell's controller)~~ (stale at the sixty-eighth: `ControllerOf(Target(0))`). **Willbender** — can't target abilities. **Venser, the Sojourner** −1 — a snapshot
 keyword grant, not a turn rule. **Nissa, Sage Animist** −7 — untargeted, first six lands (two different sets).
@@ -1668,8 +1668,8 @@ Four read-only agents, 200 cards (~1 real bug per 10). Fixed (tests in `modern::
 | Clan Crafter (granted) | an artifact commander couldn't sacrifice itself | "Sacrifice an artifact" |
 
 Residue (🟡): ~~**Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts the best land, else the best card).~~ (sixty-ninth: a UI seat picks the land or declines, then the card; headless unchanged).
-**Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
-the graveyard and takes the first land. ~~Heartstone~~ (thirty-sixth:
+~~**Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
+the graveyard and takes the first land.~~ (sixty-ninth: `SelfBasePtFromValue`, `Selector::Both`; census: no other token prints a CDA). ~~Heartstone~~ (thirty-sixth:
 `CreatureActivatedAbilitiesCostLess`). ~~All Will Be One~~ (thirty-sixth: `PoisonAdded.placer`, energy heard; rad
 counters still missed — no rad event). ~~Neoform~~ (2026-12-05: `LastMoved`). ~~Teferi's
 Time Twist~~ (2026-12-05: the counter is read as the card returns; 24 plain flickers moved off the counter variant). **Balefire Dragon** —

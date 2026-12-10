@@ -586,10 +586,15 @@ pub fn bonny_pall_clearcutter() -> CardDefinition {
                             creature_types: vec![CreatureType::Ox],
                             ..Default::default()
                         },
-                        dynamic_pt: Some((
-                            Value::count(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
-                            Value::count(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
-                        )),
+                        // CR 604.3 — a characteristic-defining ability, read
+                        // live (not stamped at mint).
+                        static_abilities: vec![crate::card::StaticAbility {
+                            description: "Beau's power and toughness are each equal to the number of lands you control.",
+                            effect: crate::card::StaticEffect::SelfBasePtFromValue {
+                                power: Value::count(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
+                                toughness: Value::count(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
+                            },
+                        }],
                         ..Default::default()
                     }),
                 },
@@ -602,9 +607,16 @@ pub fn bonny_pall_clearcutter() -> CardDefinition {
                         amount: Value::ONE,
                     },
                     Effect::MayDo {
-                        description: "put a land card from your hand onto the battlefield".into(),
+                        description: "put a land card from your hand or graveyard onto the battlefield".into(),
                         body: Box::new(crate::effect::shortcut::choose_one_then(
-                            Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Land },
+                            Selector::Both(
+                                Box::new(Selector::CardsInZone { who: PlayerRef::You, zone: crate::card::Zone::Hand, filter: R::Land }),
+                                Box::new(Selector::CardsInZone {
+                                    who: PlayerRef::You,
+                                    zone: crate::card::Zone::Graveyard,
+                                    filter: R::Land,
+                                }),
+                            ),
                             PlayerRef::You,
                             Effect::Move {
                                 what: crate::effect::shortcut::chosen_one(),
