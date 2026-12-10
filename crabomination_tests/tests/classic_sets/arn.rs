@@ -582,9 +582,9 @@ fn drop_of_honey_culls_the_smallest_then_expires() {
     assert!(g.battlefield_find(small).is_none());
     assert!(g.battlefield_find(big).is_some());
     g.destroy_permanent(big, false, &mut Vec::new());
-    drain_stack(&mut g);
-    upkeep(&mut g);
-    assert!(g.battlefield_find(drop).is_none(), "no creatures left, so it goes");
+    g.check_state_based_actions();
+    // Bug fix: a state trigger (CR 603.8), not a check at the next upkeep.
+    assert!(g.battlefield_find(drop).is_none(), "no creatures left, so it goes at once");
 }
 
 /// CR 613 — "the creature with the least power" is ranked by the **computed**

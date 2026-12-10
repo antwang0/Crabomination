@@ -487,14 +487,14 @@ pub fn rishadan_brigand() -> CardDefinition {
 
 // ── Enchantments ────────────────────────────────────────────────────────────
 
-/// Uphill Battle — {2}{R}. Opponents' creatures arrive tapped.
+/// Uphill Battle — {2}{R}. Creatures your opponents cast enter tapped.
 pub fn uphill_battle() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "Creatures played by your opponents enter tapped.",
             effect: StaticEffect::EntersTapped {
                 applies_to: Selector::EachPermanent(
-                    R::Creature.and(R::ControlledByOpponent),
+                    R::Creature.and(R::ControlledByOpponent).and(R::EnteredByCast),
                 ),
             },
         }],

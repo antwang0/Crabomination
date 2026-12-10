@@ -5904,6 +5904,15 @@ impl GameState {
                     continue;
                 };
                 let Some(mut affected) = super::selector_to_affected(applies_to, src) else {
+                    // A filter the layer translator can't express (Uphill
+                    // Battle's "creatures played by your opponents" reads
+                    // `EnteredByCast`): ask it of the entrant directly.
+                    if let crate::effect::Selector::EachPermanent(req) = applies_to
+                        && self.evaluate_requirement_on_card(req, &self.battlefield[idx], src.controller)
+                    {
+                        should_tap = true;
+                        break;
+                    }
                     continue;
                 };
                 // Team-aware: fill `friendly_seats` like gather_continuous_effects.
