@@ -1134,6 +1134,27 @@ fn avacyns_collar_remembers_a_human() {
     }
 }
 
+/// CR 603.3a — "whenever equipped creature dies, draw a card" is the
+/// Equipment's trigger: Transmogrant's Crown's controller draws, not the
+/// stolen host's controller (the census of Equipment granting "you" triggers
+/// to the host: Crown, Goggles of Night, Skeleton Key, Infiltration Lens,
+/// Hammer of Ruin, Bilbo's Ring).
+#[test]
+fn transmogrants_crown_draws_for_its_controller_after_a_steal() {
+    let mut g = pod(2);
+    for seat in 0..2 {
+        g.add_card_to_library(seat, catalog::forest());
+    }
+    let host = g.add_token_to_battlefield(0, &body("Host", 2, CreatureType::Bear));
+    let crown = g.add_card_to_battlefield(0, catalog::transmogrants_crown());
+    equip(&mut g, crown, host);
+    g.battlefield_find_mut(host).unwrap().controller = 1;
+    let (mine, theirs) = (g.players[0].hand.len(), g.players[1].hand.len());
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    cast(&mut g, murder, Some(Target::Permanent(host)));
+    assert_eq!((g.players[0].hand.len(), g.players[1].hand.len()), (mine + 1, theirs));
+}
+
 /// Invasion of Dominaria enters for 4 life and a card.
 #[test]
 fn invasion_of_dominaria_gains_and_draws() {

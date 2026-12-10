@@ -734,6 +734,8 @@ pub fn transmogrants_crown() -> CardDefinition {
                     event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                     effect: draw(Value::ONE),
                 }],
+                // The Equipment's own trigger: "you" is its controller (CR 603.3a).
+                triggers_on_equipment: true,
                 ..Default::default()
             },
         )
