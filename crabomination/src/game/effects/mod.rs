@@ -23956,7 +23956,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::GrantChosenTypeLandwalk { what } => {
+            Effect::GrantChosenTypeLandwalk { what, duration } => {
                 let Some(lt) = ctx
                     .source
                     .and_then(|s| self.find_card_anywhere(s))
@@ -23968,7 +23968,7 @@ impl GameState {
                     &Effect::GrantKeyword {
                         what: what.clone(),
                         keyword: crate::card::Keyword::Landwalk(lt),
-                        duration: crate::effect::Duration::Permanent,
+                        duration: *duration,
                     },
                     ctx,
                     events,
