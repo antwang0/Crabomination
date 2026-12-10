@@ -699,6 +699,24 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 Claimed: the sixty-first's OPEN "mandatory-loop watchdog draws a loop a choice could break" (Boros Reckoner aimed at
 itself, pod_sweep 31126); a `--bench` re-take after `8a2a2f9b9` / `4c4950fa2`; pod seeds 31128-31130; the NEXT rewrite.
+- ✅ The OPEN loop row: `server/damage_pick.rs::trim_self_feed` — a pending damage trigger drops our own permanents it
+  can't hurt that carry a self dealt-damage trigger while anything else is legal (CR 104.4b: the loop had a way out).
+  The replay (`--seats 6 --pod-decks 5657,3631,4515,1587,1365,5704 --games 1 --seed 3115402`) now ends decided at turn
+  51. Test fails on the old policy (Serra Angel as the alternative, both `eval_modes`). `--bench` byte-identical.
+- ✅ Class, **CR 118.12a "sacrifice it unless you return"** is a may: Quickling, Faerie Impostor, Glint Hawk, Drake
+  Familiar forced the bounce (`If exists → MoveChosen`) → `shortcut::sacrifice_unless_return` (Living Tsunami's
+  `MayDoElse` shape). Drake Familiar returns *any* enchantment. Quickling was `pod_residuals --rank`'s top row (10 sole
+  decks): clean decks 6,102 → 6,112. Targeted pods over the 12 seats running these: 339 asks, all answered yes.
+  Left: the `SacrificeSourceUnlessCost { ReturnMatchingToHand }` users (karoo lands, Lairs, Bull Elephant, Ovinomancer,
+  Waterspout Djinn) ask yes/no but auto-pick the lowest-MV match — a Lair's "non-Lair land" pick matters.
+- Pods: 31128 (7,000, 0 panics, 5 draws — 4 Descent into Avernus all-lose, 1 below); 31129 (`CRAB_POD_CONCEDE=20`,
+  7,000, 1 real board cap: 988 Aven Wind Guides under 10 Mondraks); audit sweep 31130 (2,657, 0 panics / asserts, 1 real
+  board cap: Myrel + Horn of Gondor + Anointed Procession + Roaming Throne); `--a dflt` 31132 × 3/4/6/8 seats × 150
+  (600, 2 Descent draws). `pod_rejects.py` 31130 × 300: 0 rejections. Next seed 31133.
+- OPEN (bot, rules-correct): 31128 / 6 / 848 — seat 3 attacked with a stolen Grizzlegom whose trigger drained 35 / gained 35
+  (so ~35 Islands too: every land all types) and, by the life totals, decked itself on the draw clause the moment its
+  victim died → CR 104.4a draw (inferred from the trace, library size not printed).
+  `decking_misplay` covers casts / activations only; an attack trigger's `Draw` amount is a `Value`, not a `Const`.
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` sixty-first) — the sixtieth's leftovers, pods from 31124
 
