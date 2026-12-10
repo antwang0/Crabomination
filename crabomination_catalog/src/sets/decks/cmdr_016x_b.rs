@@ -268,7 +268,7 @@ pub fn norritt() -> CardDefinition {
                             R::Creature
                                 .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall))))
                                 .and(R::ControlledByActivePlayer)
-                                .and(R::Not(Box::new(R::EnteredThisTurn))),
+                                .and(R::ControlledSinceYourTurnBegan),
                         ),
                         keyword: Keyword::MustAttack,
                         duration: Duration::EndOfTurn,

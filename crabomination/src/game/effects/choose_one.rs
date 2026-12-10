@@ -131,7 +131,11 @@ impl GameState {
                 Some(c) => c.controller == seat,
                 None => true,
             });
-        (keeps || imprint || pick_is_gain(chosen), keeps)
+        // Exiling the chooser's own permanents to the source is a price
+        // (Mechtitan Core's four), not a bank of cards to cast later.
+        let own_fuel = matches!(pick_head(chosen), Effect::ExileLinked { .. })
+            && ids.iter().all(|id| self.battlefield_find(*id).is_some_and(|c| c.controller == seat));
+        (keeps || imprint || (pick_is_gain(chosen) && !own_fuel), keeps)
     }
 
     #[allow(clippy::too_many_arguments)]

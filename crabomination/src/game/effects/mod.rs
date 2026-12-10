@@ -31838,21 +31838,81 @@ impl GameState {
                         self.players[p].library.iter().find(|c| c.id == *id)
                             .map(|c| c.definition.cost.cmc()).unwrap_or(0)
                     });
-                let chosen = if let Some(land_id) = land {
-                    let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: true };
-                    self.move_card_to(land_id, &dest, ctx, events);
-                    land_id
+                let best = *looked.iter().max_by_key(|id| {
+                    self.players[p].library.iter().find(|c| c.id == **id)
+                        .map(|c| c.definition.cost.cmc()).unwrap_or(0)
+                }).unwrap();
+                let deploy = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: true };
+                let chosen = if self.seat_prompts(p) {
+                    // "You MAY put a land … If you don't, put a card … into your
+                    // hand": a UI seat picks both (Planar Genesis).
+                    let named = |g: &Self, ids: &[CardId]| -> Vec<(CardId, String)> {
+                        ids.iter()
+                            .filter_map(|id| g.players[p].library.iter().find(|c| c.id == *id))
+                            .map(|c| (c.id, c.definition.name.to_string()))
+                            .collect()
+                    };
+                    let src = ctx.source.unwrap_or(CardId(0));
+                    let mut cursor = 0;
+                    let lands: Vec<CardId> = looked
+                        .iter()
+                        .copied()
+                        .filter(|id| self.players[p].library.iter().any(|c| c.id == *id && c.definition.is_land()))
+                        .collect();
+                    let mut put = None;
+                    if !lands.is_empty() {
+                        let cands = named(self, &lands);
+                        let Some(v) = self.ask_seat_cards_logged(
+                            &mut cursor,
+                            p,
+                            "Put a land onto the battlefield tapped?".into(),
+                            src,
+                            cands,
+                            0,
+                            1,
+                            PickValue::Gain,
+                            effect,
+                            land.into_iter().collect(),
+                        ) else {
+                            return Ok(());
+                        };
+                        if let Some(&id) = v.first() {
+                            self.move_card_to(id, &deploy, ctx, events);
+                            put = Some(id);
+                        }
+                    }
+                    if put.is_none() {
+                        let cands = named(self, &looked);
+                        let Some(v) = self.ask_seat_cards_logged(
+                            &mut cursor,
+                            p,
+                            "Put a card into your hand".into(),
+                            src,
+                            cands,
+                            1,
+                            1,
+                            PickValue::Gain,
+                            effect,
+                            vec![best],
+                        ) else {
+                            return Ok(());
+                        };
+                        let id = v.first().copied().unwrap_or(best);
+                        self.move_card_to(id, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
+                        put = Some(id);
+                    }
+                    self.clear_answer_log();
+                    put
+                } else if let Some(land_id) = land {
+                    self.move_card_to(land_id, &deploy, ctx, events);
+                    Some(land_id)
                 } else {
-                    let hand_id = *looked.iter().max_by_key(|id| {
-                        self.players[p].library.iter().find(|c| c.id == **id)
-                            .map(|c| c.definition.cost.cmc()).unwrap_or(0)
-                    }).unwrap();
-                    self.move_card_to(hand_id, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
-                    hand_id
+                    self.move_card_to(best, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
+                    Some(best)
                 };
                 use rand::seq::SliceRandom;
                 let mut rest: Vec<crate::card::CardId> =
-                    looked.into_iter().filter(|id| *id != chosen).collect();
+                    looked.into_iter().filter(|id| Some(*id) != chosen).collect();
                 rest.shuffle(&mut self.rng.draw());
                 for id in rest {
                     if let Some(card) = Self::take_card(&mut self.players[p].library, id) {
@@ -35107,37 +35167,52 @@ impl GameState {
 
             Effect::LookTopLandToHandElseBin { who } => {
                 let mut cursor = 0;
-                let mut plan: Vec<(usize, CardId, &'static str, bool)> = Vec::new();
+                let mut plan: Vec<(usize, CardId, &'static str, bool, bool)> = Vec::new();
                 for p in self.resolve_players(who, ctx) {
                     let Some(top) = self.players[p].library.first() else { continue };
                     let (cid, name, is_land) =
                         (top.id, top.definition.name, top.definition.is_land());
-                    // "Otherwise, you may put it into your graveyard": a UI
-                    // seat is asked; a headless one bins it, as it always has.
-                    if !is_land && self.seat_prompts(p) {
-                        let Some(bin) = self.ask_seat_bool(
-                            &mut cursor,
-                            p,
-                            format!("Put {name} into your graveyard?"),
-                            ctx.source.unwrap_or(CardId(0)),
-                            effect,
-                            OptionalKind::MayBody,
-                        ) else {
-                            return Ok(());
-                        };
-                        if !bin {
-                            continue;
+                    // "If it's a land card, you may … put it into your hand. If
+                    // you don't, you may put it into your graveyard": a UI seat
+                    // is asked both; a headless one takes the land and bins the
+                    // rest, as it always has.
+                    let mut to_hand = is_land;
+                    if self.seat_prompts(p) {
+                        let src = ctx.source.unwrap_or(CardId(0));
+                        if is_land {
+                            let Some(take) = self.ask_seat_bool(
+                                &mut cursor,
+                                p,
+                                format!("Reveal {name} and put it into your hand?"),
+                                src,
+                                effect,
+                                OptionalKind::MayBody,
+                            ) else {
+                                return Ok(());
+                            };
+                            to_hand = take;
+                        }
+                        if !to_hand {
+                            let Some(bin) = self.ask_seat_bool(
+                                &mut cursor,
+                                p,
+                                format!("Put {name} into your graveyard?"),
+                                src,
+                                effect,
+                                OptionalKind::MayBody,
+                            ) else {
+                                return Ok(());
+                            };
+                            if !bin {
+                                continue;
+                            }
                         }
                     }
-                    plan.push((p, cid, name, is_land));
+                    plan.push((p, cid, name, is_land, to_hand));
                 }
-                for (p, cid, name, is_land) in plan {
+                for (p, cid, name, is_land, to_hand) in plan {
                     events.push(GameEvent::TopCardRevealed { player: p, card_name: name, is_land });
-                    let dest = if is_land {
-                        ZoneDest::Hand(PlayerRef::Seat(p))
-                    } else {
-                        ZoneDest::Graveyard
-                    };
+                    let dest = if to_hand { ZoneDest::Hand(PlayerRef::Seat(p)) } else { ZoneDest::Graveyard };
                     self.move_card_to(cid, &dest, ctx, events);
                 }
                 self.clear_answer_log();
@@ -36751,6 +36826,15 @@ impl GameState {
                         Effect::WithX { x: crate::effect::Value::Const(ctx.x_value as i32), body: Box::new(effect) }
                     } else {
                         effect
+                    };
+                    // CR 603.7c — so is an opponent chosen now (Endless Whispers'
+                    // "choose target opponent … at the next end step").
+                    let effect = match self.scratch.chosen_opponent_scratch {
+                        Some(seat) => Effect::BindScratch {
+                            scratch: crate::effect::ScratchBinding::ChosenOpponent(seat),
+                            body: Box::new(effect),
+                        },
+                        None => effect,
                     };
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
@@ -43684,12 +43768,22 @@ impl GameState {
                             }
                         }
                         // "If you don't [cast it], …" — check at the next
-                        // end step whether the card is still in exile.
+                        // end step whether the card is still in exile; "until
+                        // your next end step" waits for the controller's own
+                        // (Dragonhawk, Fate's Tempest), as `YourNextEndStep` does.
                         if let Some(pen) = uncast_penalty {
+                            let kind = if *duration == crate::card::MayPlayDuration::UntilYourNextEndStep {
+                                crate::game::types::DelayedKind::PlayersNextEndStep {
+                                    player: ctx.controller,
+                                    after_turn: self.turn_number.saturating_sub(1),
+                                }
+                            } else {
+                                crate::game::types::DelayedKind::NextEndStep
+                            };
                             self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                                 controller: ctx.controller,
                                 source: ctx.source.unwrap_or(CardId(0)),
-                                kind: crate::game::types::DelayedKind::NextEndStep,
+                                kind,
                                 effect: Effect::If {
                                     cond: crate::effect::Predicate::EntityMatches {
                                         what: crate::effect::Selector::Target(0),

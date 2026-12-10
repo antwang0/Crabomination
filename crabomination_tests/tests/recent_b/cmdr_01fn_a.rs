@@ -270,6 +270,21 @@ fn death_or_glory_one_opponent_chooses_at_three_seats() {
     assert_eq!(back + exiled, 3, "every creature card went to one pile or the other");
 }
 
+/// Bug fix: "an opponent's choice" — the caster chooses WHICH opponent
+/// (`ChooseOpponentLedBy`); the engine used to name its hostile seat unasked.
+#[test]
+fn death_or_glory_caster_chooses_the_opponent() {
+    let mut g = main_phase(3);
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let spell = g.add_card_to_hand(0, catalog::death_or_glory());
+    flood(&mut g, 0);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([]));
+    cast_as(&mut g, 0, spell, None).expect("cast");
+    let crabomination::decision::DeciderKind::Scripted { asked, .. } = g.decider.kind() else { panic!("scripted") };
+    assert!(asked.iter().any(|d| format!("{d:?}").contains("Choose an opponent")), "the ballot was posed");
+}
+
 fn attack_one(g: &mut GameState, attacker: CardId) {
     g.clear_sickness(attacker);
     declare(g, &[attacker]).expect("attack");

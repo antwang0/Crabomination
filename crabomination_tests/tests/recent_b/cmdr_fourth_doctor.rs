@@ -334,6 +334,24 @@ fn nyssa_of_traken_taps_up_to_that_many_targets() {
     assert_eq!(tapped, 2, "up to two targets: no more than were sacrificed");
 }
 
+/// Bug fix (CR 603.12): Nyssa draws as the reflexive trigger resolves, not
+/// while sacrificing — the hand is unchanged while that trigger waits.
+#[test]
+fn nyssa_of_traken_draws_in_the_reflexive_trigger() {
+    let mut g = pod(2);
+    let nyssa = g.add_card_to_battlefield(0, catalog::nyssa_of_traken());
+    g.add_card_to_battlefield(0, catalog::ornithopter());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    let hand = g.players[0].hand.len();
+    let effect = g.battlefield_find(nyssa).unwrap().definition.triggered_abilities[0].effect.clone();
+    g.resolve_effect(&effect, &EffectContext::for_ability(nyssa, 0, None)).expect("resolves");
+    assert_eq!(g.players[0].hand.len(), hand, "no draw before the reflexive trigger");
+    assert!(!g.stack.is_empty(), "the reflexive trigger waits");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 1);
+}
+
 /// The Second Doctor — "each opponent who [draws] can't attack YOU or
 /// permanents you control during their next turn" (CR 508.1a): a ban on the
 /// drawing PLAYER, so a creature they get afterwards is barred too, and it

@@ -156,3 +156,24 @@ fn roiling_canopy_pumps_on_the_sixth_forest() {
     drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bears).unwrap().power, 5);
 }
+
+/// Bug fix (CR 603.4): the resolution recheck counts Forests OTHER than the
+/// entering one — with it gone and five others left, the pump still happens.
+#[test]
+fn roiling_canopy_recheck_excludes_the_departed_forest() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::roiling_canopy());
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    for _ in 0..5 {
+        g.add_card_to_battlefield(0, catalog::forest());
+    }
+    let sixth = g.add_card_to_hand(0, catalog::forest());
+    g.perform_action(GameAction::PlayLand(sixth)).expect("land drop");
+    assert!(!g.stack.is_empty(), "the trigger waits");
+    let destroy = crabomination::effect::Effect::Destroy {
+        what: crabomination::effect::Selector::ExactObjects(vec![sixth]),
+    };
+    g.resolve_effect(&destroy, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    drain_stack(&mut g);
+    assert_eq!(g.computed_permanent(bears).unwrap().power, 5);
+}

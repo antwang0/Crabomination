@@ -154,7 +154,8 @@ impl GameState {
                 | MayPlayDuration::WhileHolderControlsSource { source: s, .. }
                 | MayPlayDuration::HolderTurnsAfterNontokenSacrifice { source: s, .. }
                 | MayPlayDuration::HolderTurnsAfterOpponentLostLife { source: s, .. }
-                | MayPlayDuration::HolderTurnsWhileSource { source: s, .. } if s == source
+                | MayPlayDuration::HolderTurnsWhileSource { source: s, .. }
+                | MayPlayDuration::ThisTurnWhileSource { source: s } if s == source
         )
     }
 

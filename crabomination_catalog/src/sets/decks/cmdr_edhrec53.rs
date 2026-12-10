@@ -37,11 +37,18 @@ fn forest() -> R {
 /// if you control at least five other Forests, target creature you control
 /// gets +3/+3 until end of turn. {T}: add {G}.
 pub fn roiling_canopy() -> CardDefinition {
-    // CR 603.4 — "five other Forests" besides the one entering: six in all.
+    // CR 603.4 — "five other Forests" besides the one entering, rechecked on
+    // resolution: the entering Forest is subtracted only while it is still here.
     let enough = || {
         Predicate::ValueAtLeast(
-            Value::count(Selector::ControlledBy { who: PlayerRef::You, filter: forest() }),
-            Value::Const(6),
+            Value::Diff(
+                Box::new(Value::count(Selector::ControlledBy { who: PlayerRef::You, filter: forest() })),
+                Box::new(Value::count(Selector::MatchingAmong {
+                    inner: Box::new(Selector::TriggerSource),
+                    filter: forest().and(R::OnBattlefield).and(R::ControlledByYou),
+                })),
+            ),
+            Value::Const(5),
         )
     };
     CardDefinition {

@@ -545,10 +545,7 @@ pub fn rocket_launcher() -> CardDefinition {
         cost(&[generic(4)]),
         vec![ActivatedAbility {
             mana_cost: cost(&[generic(2)]),
-            condition: Some(Predicate::Not(Box::new(Predicate::EntityMatches {
-                what: Selector::This,
-                filter: R::EnteredThisTurn,
-            }))),
+            condition: Some(Predicate::EntityMatches { what: Selector::This, filter: R::ControlledSinceYourTurnBegan }),
             effect: Effect::Seq(vec![
                 Effect::DealDamage { to: target_any(), amount: Value::Const(1) },
                 Effect::AtNextEndStep {
@@ -642,9 +639,7 @@ pub fn tawnoss_weaponry() -> CardDefinition {
 /// The Rack — the chosen opponent bleeds for every card they're missing.
 pub fn the_rack() -> CardDefinition {
     CardDefinition {
-        as_enters_effect: Some(Effect::RememberPlayerOnSource {
-            who: PlayerRef::HostileOpponent,
-        }),
+        as_enters_effect: Some(Effect::ChoosePlayerForSource { opponent: true }),
         triggered_abilities: vec![
             TriggeredAbility {
                 event: EventSpec::new(

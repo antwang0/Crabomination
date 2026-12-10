@@ -261,7 +261,8 @@ pub fn dwarven_soldier() -> CardDefinition {
 }
 
 /// Erg Raiders — {1}{B} 2/3 Human Warrior. At your end step, if it didn't
-/// attack this turn, it deals 2 damage to you — unless it entered this turn.
+/// attack this turn, it deals 2 damage to you — unless it came under your
+/// control this turn (CR 302.6's status at your end step).
 pub fn erg_raiders() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -271,10 +272,7 @@ pub fn erg_raiders() -> CardDefinition {
             )
             .with_filter(Predicate::All(vec![
                 Predicate::Not(Box::new(Predicate::SourceAttackedThisTurn)),
-                Predicate::Not(Box::new(Predicate::EntityMatches {
-                    what: Selector::This,
-                    filter: R::EnteredThisTurn,
-                })),
+                Predicate::EntityMatches { what: Selector::This, filter: R::ControlledSinceYourTurnBegan },
             ])),
             effect: Effect::DealDamage {
                 to: Selector::You,

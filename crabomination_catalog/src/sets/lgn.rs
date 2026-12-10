@@ -2163,11 +2163,10 @@ pub fn weaver_of_lies() -> CardDefinition {
 pub fn willbender() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(1), u()]))],
-        // "Change the target of target spell or ability with a single target":
-        // the spell half (`ChangeTargetOfAbility` only reads abilities, so a
-        // spell target did nothing). Abilities are not targetable here.
-        triggered_abilities: vec![on_turn_up(Effect::ChangeSpellTarget {
-            what: target_filtered(R::IsSpellOnStack),
+        // "Change the target of target spell or ability with a single target"
+        // (CR 115.7d): Bolt Bend's shape, spells and abilities on the stack.
+        triggered_abilities: vec![on_turn_up(Effect::ChooseNewTargetsForSpell {
+            what: target_filtered(R::IsSpellOnStack.or(R::HasAbilityOnStack).and(R::SpellWithSingleTarget)),
         })],
         ..creature(
             "Willbender",

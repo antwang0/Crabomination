@@ -255,6 +255,21 @@ fn zuko_conflicted_picks_a_new_mode_each_turn() {
     assert_eq!(g.battlefield_find(zuko).map(|c| c.counter_count(CounterType::PlusOnePlusOne)), Some(1), "a second, different mode");
 }
 
+/// Bug fix: "under an opponent's control" is the controller's pick of
+/// opponent (`ChooseOpponentThen`), not the first live seat.
+#[test]
+fn zuko_conflicted_goes_to_the_chosen_opponent() {
+    let mut g = pod(3);
+    ready(&mut g, 1, catalog::grizzly_bears());
+    let zuko = ready(&mut g, 0, catalog::zuko_conflicted());
+    // The ballot ranks seat 2 (no creatures) ahead of seat 1.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(3), DecisionAnswer::Amount(0)]));
+    g.fire_step_triggers(TurnStep::PreCombatMain);
+    drain_stack(&mut g);
+    let on = g.battlefield.iter().find(|c| c.definition.name == "Zuko, Conflicted").map(|c| c.controller);
+    assert_eq!(on, Some(2), "seat 2 was chosen; {zuko:?} left seat 0");
+}
+
 /// Jaws of Stone divides one damage per Mountain.
 #[test]
 fn jaws_of_stone_counts_mountains() {

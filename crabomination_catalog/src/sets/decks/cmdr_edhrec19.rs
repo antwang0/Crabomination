@@ -450,9 +450,10 @@ pub fn brilliant_ultimatum() -> CardDefinition {
         CardType::Sorcery,
         Effect::Seq(vec![
             Effect::ExileTopOfLibrary { who: Selector::You, amount: Value::Const(5), link_to_source: false, face_down: false },
-            Effect::SeparateIntoPiles {
+            // "An opponent" is the caster's pick, not the first live seat.
+            Effect::ChooseOpponentThen { then: Box::new(Effect::SeparateIntoPiles {
                 what: Selector::LastMoved,
-                splitter: PlayerRef::OpponentOf(Box::new(PlayerRef::You)),
+                splitter: PlayerRef::ChosenPlayerOfSource,
                 chooser: PlayerRef::You,
                 chosen: Box::new(Effect::Seq(vec![
                     Effect::PlayLandAmongNow { what: pile() },
@@ -466,7 +467,7 @@ pub fn brilliant_ultimatum() -> CardDefinition {
                     },
                 ])),
                 other: Box::new(Effect::Noop),
-            },
+            }) },
         ]),
     )
 }

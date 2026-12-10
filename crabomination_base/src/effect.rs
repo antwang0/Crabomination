@@ -9984,9 +9984,9 @@ pub enum Effect {
         may: bool,
     },
 
-    /// Look at the top card of `who`'s library; if it's a land, put it into
-    /// their hand, otherwise they may mill it (a UI seat is asked; headless
-    /// seats bin it). Traveling Botanist, Sarinth Steelseeker.
+    /// Look at the top card of `who`'s library; they may put a land into their
+    /// hand, and may mill whatever they didn't take (a UI seat is asked both;
+    /// headless seats take a land, bin the rest). Traveling Botanist, Sarinth.
     LookTopLandToHandElseBin { who: PlayerRef },
 
     /// Reveal the top card of `who`'s library; if it's a permanent card with

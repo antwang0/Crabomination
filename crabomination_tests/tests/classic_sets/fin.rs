@@ -2095,6 +2095,28 @@ fn reach_the_horizon_fetches_two_basics() {
         "they entered tapped");
 }
 
+/// Bug fix: "with different names" — a second Forest is no legal second pick.
+#[test]
+fn reach_the_horizon_names_differ() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let f1 = g.add_card_to_library(0, catalog::forest());
+    let f2 = g.add_card_to_library(0, catalog::forest());
+    let spell = g.add_card_to_hand(0, catalog::reach_the_horizon());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Search(Some(f1)),
+        DecisionAnswer::Search(Some(f2)),
+    ]));
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast Reach the Horizon");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(f1).is_some());
+    assert!(g.battlefield_find(f2).is_none(), "the second Forest shares a name");
+}
+
 /// Fang draws and loses 1 life when cards leave your graveyard (once per turn).
 #[test]
 fn fang_triggers_on_graveyard_exit() {
