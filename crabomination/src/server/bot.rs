@@ -40675,10 +40675,15 @@ fn token_copy_nonlegend_targets(
     {
         return None;
     }
+    // A doubler past the doubling ceiling is ranked out the same way
+    // (Extravagant Replication on an Ojer Taq token: seed 31154 / 8 / 594).
     let legend = |t: &crate::game::types::Target| match t {
-        crate::game::types::Target::Permanent(id) => state
-            .battlefield_find(*id)
-            .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary)),
+        crate::game::types::Target::Permanent(id) => {
+            state
+                .battlefield_find(*id)
+                .is_some_and(|c| c.definition.supertypes.contains(&crate::card::Supertype::Legendary))
+                || state.token_copy_is_runaway_doubler(pending.controller, *id)
+        }
         _ => false,
     };
     let keep: Vec<_> = legal.iter().filter(|t| !legend(t)).cloned().collect();

@@ -7962,6 +7962,17 @@ impl GameState {
         self.token_doublers_for(seat).saturating_add(2 * self.creature_token_triplers_for(seat))
     }
 
+    /// Whether a token copy of permanent `id` made for `seat` would take
+    /// `seat` to [`crate::recommend::TOKEN_DOUBLER_CEILING`] doublings (CR
+    /// 614.13): the target picks for a token copy rank such a doubler last.
+    pub(crate) fn token_copy_is_runaway_doubler(&self, seat: usize, id: CardId) -> bool {
+        self.battlefield.find_by_id(id).map(Self::token_multiplier_weight).is_some_and(|w| {
+            w > 0
+                && self.token_doubling_equivalents(seat).saturating_add(self.scaled_token_count(seat, 1, false).saturating_mul(w))
+                    >= crate::recommend::TOKEN_DOUBLER_CEILING
+        })
+    }
+
     /// Doublings one more copy of `c` adds to its controller's token
     /// multipliers ([`Self::token_doubling_equivalents`]'s weights); 0 when
     /// `c` multiplies no tokens.

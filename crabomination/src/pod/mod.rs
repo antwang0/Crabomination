@@ -38992,6 +38992,23 @@ fn token_blowup(g: &GameState, seat: usize, action: &crate::game::GameAction) ->
             (*card_id, target, &ab.effect)
         }
         GameAction::CastSpell { card_id, target, .. } => {
+            // CR 614.13 — Vesuvan Duplimancy copies the single permanent a
+            // spell targets: aiming any spell at a doubler past the ceiling
+            // is the copy-spiral the gate below stops (seed 31154 / 8 / 594's
+            // Extravagant Replication twin).
+            if let Some(crate::game::Target::Permanent(t)) = target
+                && g.token_copy_is_runaway_doubler(seat, *t)
+                && g.battlefield.iter().any(|p| {
+                    p.controller == seat
+                        && p.definition.triggered_abilities.iter().any(|tr| {
+                            tr.effect.any_nested(&|e| {
+                                matches!(e, Effect::CreateTokenCopyOf { source: Selector::CastSpellTarget(_), .. })
+                            })
+                        })
+                })
+            {
+                return true;
+            }
             let Some(c) = g.players.get(seat).and_then(|p| p.hand.iter().find(|c| c.id == *card_id)) else {
                 return false;
             };
@@ -47490,6 +47507,28 @@ mod tests {
             x_value: None,
         };
         assert!(token_blowup(&g, 0, &conspired), "CR 702.78a — a conspired copy compounds the same way");
+    }
+
+    /// CR 614.13 — under Vesuvan Duplimancy any spell aimed at a doubler past
+    /// the ceiling is a copy of it, so it is passed; aimed at a Bear it isn't.
+    #[test]
+    fn cr_614_13_duplimancy_spell_at_a_runaway_doubler_is_passed() {
+        let mut g = crate::game::multi_player_game(4);
+        g.add_card_to_battlefield(0, crate::catalog::vesuvan_duplimancy());
+        let ojer = g.add_card_to_battlefield(0, crate::catalog::ojer_taq_deepest_foundation());
+        g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        g.add_card_to_battlefield(0, crate::catalog::parallel_lives());
+        let bear = g.add_card_to_battlefield(0, crate::catalog::grizzly_bears());
+        let growth = g.add_card_to_hand(0, crate::catalog::giant_growth());
+        let act = |target| crate::game::GameAction::CastSpell {
+            card_id: growth,
+            target: Some(crate::game::Target::Permanent(target)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        };
+        assert!(token_blowup(&g, 0, &act(ojer)), "2 + 2 doublings, then 4 copies x 2");
+        assert!(!token_blowup(&g, 0, &act(bear)));
     }
 
     /// CR 614.13 — equipping Helm of the Host to a token multiplier is passed
