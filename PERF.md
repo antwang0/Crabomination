@@ -3195,6 +3195,23 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` sixty-fifth) — guardrail; 11 card rows, CR 303.4g attach legality
+
+Engine: `MayPlayDuration::DuringHoldersNextTurn` (one more arm in the turn sweep), `ExileSameNameAsTarget.
+draw_for_hand_exiles`, Urban Burgeoning's host-controller check, `CardDefinition::enchants_a_graveyard_card` in
+`attach_hosts_for`, `turn.land_died_seats` (one OR per land put into a graveyard). `release`, 4-core Xeon, at
+21f09cee7 (after the concurrent ML commits 2dc4b2a97 / 166f2333c):
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical, 0 stalls, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,536 / 463,898 /
+                 1,066,484 — identical to the sixty-fourth (also at 1bd013e7e's base build)
+pods             --pod-random x 2..8: 31148 x 500 (base build, 1 draw + 1 action cap: Cass returning Animate Dead,
+                 fixed — replay decided at turn 73); 31149 x 500 CRAB_POD_CONCEDE=20 (1 draw); 31150 x 1,000 (tip,
+                 1 draw at 8 seats); 31151 x 500 CONCEDE (tip, all decided). 21,000 games, 0 panics, 0 stalls.
+                 Turns/game 18.95 / 29.17 / 38.60 / 48.70 / 59.18 / 69.23 / 80.05 at 2..8 seats (31150). Next seed 31152
+```
+
 ### 2026-12-10 (Commander run, `modern_decks` sixty-fourth) — guardrail; doubler twins on attacking copies, 5 card rows
 
 Engine: `GameState::record_token_twins` (a `Vec` write only on a doubled one-token mint), `DelayUntilWithCapture` per
