@@ -400,6 +400,28 @@ pub fn etb(effect: Effect) -> TriggeredAbility {
     }
 }
 
+/// CR 118.12a — "sacrifice it unless you return a [`filter`] permanent to its
+/// owner's hand" is "you may return one; if you don't, sacrifice it": your
+/// pick, and declining is legal (Quickling, Living Tsunami).
+pub fn sacrifice_unless_return(filter: SelectionRequirement) -> Effect {
+    let pool = || Selector::EachPermanent(filter.clone());
+    Effect::If {
+        cond: crate::effect::Predicate::SelectorExists(pool()),
+        then: Box::new(Effect::MayDoElse {
+            description: "Return a permanent to its owner's hand (else sacrifice this)?".into(),
+            body: Box::new(Effect::MoveChosen {
+                from: pool(),
+                filter: None,
+                count: Value::ONE,
+                up_to: false,
+                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            }),
+            else_: Box::new(Effect::SacrificeSource),
+        }),
+        else_: Box::new(Effect::SacrificeSource),
+    }
+}
+
 /// CR 603.4 — an intervening "if": a trigger whose body is `If { cond, … }`
 /// also checks `cond` as the event happens (no trigger when false), not only
 /// on resolution. Composes with an existing filter.

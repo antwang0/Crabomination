@@ -4207,6 +4207,7 @@ fn glint_hawk_bounces_an_artifact_or_dies() {
     assert!(g.battlefield_find(hawk).is_none(), "no artifact: sacrificed");
     let orn = ready(&mut g, 0, catalog::ornithopter());
     let hawk2 = g.add_card_to_hand(0, catalog::glint_hawk());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     cast(&mut g, hawk2);
     assert!(g.battlefield_find(hawk2).is_some());
     assert!(g.players[0].hand.iter().any(|c| c.id == orn), "Ornithopter bounced");

@@ -1384,6 +1384,7 @@ fn quickling_bounce_or_sacrifice() {
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let q1 = g.add_card_to_battlefield(0, catalog::quickling());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     g.fire_self_etb_triggers(q1, 0);
     drain_stack(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.id == bear), "bear bounced");
@@ -1394,6 +1395,21 @@ fn quickling_bounce_or_sacrifice() {
     drain_stack(&mut g);
     g.check_state_based_actions();
     assert!(g.battlefield_find(q2).is_none(), "no bounce target → sacrificed");
+}
+
+/// CR 118.12a — "sacrifice it unless you return" is "you may return; if you
+/// don't, sacrifice": declining keeps the other creature (was a forced bounce).
+#[test]
+fn quickling_may_decline_the_bounce() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let q = g.add_card_to_battlefield(0, catalog::quickling());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
+    g.fire_self_etb_triggers(q, 0);
+    drain_stack(&mut g);
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(bear).is_some(), "the Bears stay");
+    assert!(g.battlefield_find(q).is_none(), "declined → Quickling sacrificed");
 }
 
 // ── Cleave (CR 702.148) ──────────────────────────────────────────────────────
