@@ -715,6 +715,11 @@ Claimed: the sixty-second's OPEN (31128 / 6 / 848, a bot decking itself off an a
   Baru, Aether Refinery (also colourless → black), Metallurgic Summonings, Marath's Elemental → `TokenDefinition::
   dynamic_pt`. Left: Saw in Half (a copy exception, fine); **frozen exact fix: Promise of Power** (cube) — its Demon
   `entering_with(+1/+1, HandSizeOf(You))` → `dynamic_pt: Some((HandSizeOf(You), HandSizeOf(You)))`.
+- ✅ CR 614.13 + Doubling Season ruling: a one-token `CreateToken` / `CreateTokenCopyOf` that a doubler made several
+  records `scratch.last_token_twins`; `Selector::LastCreatedToken` resolves to every twin (a doubled Kiki-Jiki copy
+  kept one hasty twin forever). Printed multi-token mints keep the singular. Census of riders on the singular: 23
+  `GrantKeyword`, 14 `AddCounter`, 11 `Tap`, 9 `Exile`, 8 `SacrificeAtNextEndStep`, … — `Attach` (47) is fine; the
+  `combat_copies.rs` mints set `last_created_token` without the record (OPEN, read next).
 - Closed, no change: karoo / Lair `ReturnMatchingToHand` auto-picks — every filter is untapped + one land type, so the
   candidates are interchangeable.
 - Pods: 31133 (3,500, 0 panics, 1 CR 104.4a all-lose draw at 8 seats); 31134 (`CRAB_POD_CONCEDE=20`, 7,000, 1 real
