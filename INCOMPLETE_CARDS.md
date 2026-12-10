@@ -1692,8 +1692,8 @@ Four read-only agents, 200 cards (~1 real bug per 12). Fixed (tests in `modern::
 
 Residue: ~~Comet Storm~~ (thirty-fifth: `CapTargetsAt` 1 + times kicked, as Strength of the Tajuru).
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
-is zero, so the swap would idle bots). ~~Spell Swindle~~ (`CounterSpell` reads an uncounterable target's mana value). **Roiling Canopy** — the
-recheck counts the triggering Forest. ~~**Mimic Vat** — returns the old card before checking the new one can be exiled~~ (stale at the sixty-eighth: the `If` gates on the dying card still being in a graveyard).
+is zero, so the swap would idle bots). ~~Spell Swindle~~ (`CounterSpell` reads an uncounterable target's mana value). ~~**Roiling Canopy** — the
+recheck counts the triggering Forest.~~ (sixty-ninth: subtracted only while it is still here). ~~**Mimic Vat** — returns the old card before checking the new one can be exiled~~ (stale at the sixty-eighth: the `If` gates on the dying card still being in a graveyard).
 **The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the
 sacrifice, outside the reflexive trigger.
 
