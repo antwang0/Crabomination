@@ -3195,6 +3195,24 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` sixty-second) — guardrail; a bot damage-trigger trim, a CR 118.12a card class
+
+Bot: `damage_pick::trim_self_feed` (one `ChooseTarget` arm). Catalog: 4 cards onto `shortcut::sacrifice_unless_return`.
+`release`, 4-core Xeon; base = `1c5188d9c` (origin tip, includes `8a2a2f9b9` + `4c4950fa2`):
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical base vs tip, 0 stalls, determinism ok; 179,152 vs 174,851
+                 dec/s (single runs — noise). ⚠ The move from the sixty-first's 193,642 / 27.64 / 605.1 is
+                 `8a2a2f9b9` (bot decking / Fog guards), already in the base: this is the new reference.
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,536 / 463,898 /
+                 1,066,484 — identical base vs tip (fixed + sealed moved with `8a2a2f9b9`, as above)
+pods             --pod-random x 2..8 x 1,000: 31128 — 7,000, 0 panics, 0 stalls, 5 draws (4 Descent into Avernus
+                 all-lose, 1 Grizzlegom self-deck); 31129 (CRAB_POD_CONCEDE=20) — 7,000, 1 real board cap. Audit build
+                 every-deck sweep 31130 (4 + 6 seats, strict): 2,657, 0 panics / asserts, 1 real board cap. `--a dflt`
+                 31132 x 3/4/6/8 x 150: 600, 2 Descent draws. pod_rejects 31130 x 300: 0. Next seed 31133.
+suite            full workspace (strict, less the precon pod sample) at c6d49daac: 30,504 / 0 / 15 (375 s run)
+```
+
 ### 2026-12-09 (Commander run, `modern_decks` sixty-first) — guardrail; resolution picks, combat-only damage requirement
 
 Engine: one `SelectionRequirement` arm (`CombatDamagedAPlayerThisTurn`, the `DamagedAPlayerThisTurn` shape over the
