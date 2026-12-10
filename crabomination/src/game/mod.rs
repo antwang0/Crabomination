@@ -12091,6 +12091,9 @@ impl GameState {
         {
             let mut card = card;
             let card_id = card.id;
+            // CR 712.6a — a disturbed back face shows its front in exile
+            // (Ghastly Mimicry under Guile, audit sweep seed 3119068).
+            card.revert_transform();
             card.may_play_until = Some(crate::card::MayPlayPermission {
                 cast_only: false,
                 locks_further_casts: false,
@@ -12126,6 +12129,8 @@ impl GameState {
         // CR 702.34a / 702.133a — flashback, jump-start and the "exile it
         // instead" grants exile the card whenever it leaves the stack.
         if card.cast_via_flashback {
+            let mut card = card;
+            card.revert_transform();
             self.exile.push(card);
             return;
         }
