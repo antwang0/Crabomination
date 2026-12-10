@@ -896,8 +896,9 @@ fn stoneshock_giant_stops_ground_blockers() {
     })
     .expect("monstrosity");
     drain_stack(&mut g);
-    assert!(g.computed_permanent(ground).unwrap().keywords().contains(&Keyword::CantBlock));
-    assert!(!g.computed_permanent(flyer).unwrap().keywords().contains(&Keyword::CantBlock));
+    // A live block lock (CR 509.1b), asked of an attacker of ours.
+    assert!(!g.blocker_can_block_attacker(ground, giant));
+    assert!(g.blocker_can_block_attacker(flyer, giant));
 }
 
 /// Titan of Eternal Fire arms every Human you control.

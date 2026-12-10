@@ -163,7 +163,8 @@ mod recent52 {
         }).expect("cast Hazardous Blast");
         drain_stack(&mut g);
         assert!(!g.battlefield.iter().any(|c| c.id == elf), "1/1 Elf died to the ping");
-        assert!(g.battlefield_find(small).unwrap().has_keyword(&Keyword::CantBlock), "survivor can't block");
+        let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        assert!(!g.blocker_can_block_attacker(small, attacker), "survivor can't block");
     }
 
     #[test]

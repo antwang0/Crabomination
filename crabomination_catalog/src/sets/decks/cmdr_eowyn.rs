@@ -181,11 +181,7 @@ pub fn aragorn_king_of_gondor() -> CardDefinition {
                 },
                 if_then(
                     you_are_monarch(),
-                    Effect::GrantKeyword {
-                        what: Selector::EachPermanent(R::Creature),
-                        keyword: Keyword::CantBlock,
-                        duration: Duration::EndOfTurn,
-                    },
+                    Effect::MatchingCantBlockThisTurn { filter: R::Creature, live: true },
                 ),
             ])),
         ],

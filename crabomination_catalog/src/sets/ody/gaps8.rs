@@ -335,11 +335,7 @@ pub fn demoralize() -> CardDefinition {
         cost(&[generic(2), r()]),
         Effect::If {
             cond: threshold(),
-            then: Box::new(Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature),
-                keyword: Keyword::CantBlock,
-                duration: Duration::EndOfTurn,
-            }),
+            then: Box::new(Effect::MatchingCantBlockThisTurn { filter: R::Creature, live: true }),
             else_: Box::new(Effect::GrantKeyword {
                 what: Selector::EachPermanent(R::Creature),
                 keyword: Keyword::Menace,

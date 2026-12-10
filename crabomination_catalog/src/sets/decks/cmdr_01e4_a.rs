@@ -8862,11 +8862,7 @@ pub fn destructive_tampering() -> CardDefinition {
         CardType::Sorcery,
         Effect::ChooseMode(vec![
             Effect::Destroy { what: target_filtered(R::Artifact) },
-            Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature.and(R::HasKeyword(Keyword::Flying).negate())),
-                keyword: Keyword::CantBlock,
-                duration: Duration::EndOfTurn,
-            },
+            Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::HasKeyword(Keyword::Flying).negate()), live: true },
         ]),
     )
 }
