@@ -46,6 +46,7 @@ impl GameState {
             outlaw: self.sacrificed_was_outlaw,
             vehicle: self.sacrificed_was_vehicle,
             colors: self.sacrificed_colors.clone(),
+            suspected: self.scratch.sacrificed_was_suspected,
         };
         (t != crate::effect::SacrificedTraits::default()).then(|| Box::new(t))
     }

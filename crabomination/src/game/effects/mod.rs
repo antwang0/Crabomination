@@ -35481,6 +35481,9 @@ impl GameState {
                     self.sacrificed_was_outlaw = t.outlaw;
                     self.sacrificed_was_vehicle = t.vehicle;
                     self.sacrificed_colors = t.colors.clone();
+                    if self.scratch.sacrificed_was_suspected != t.suspected {
+                        self.scratch.sacrificed_was_suspected = t.suspected;
+                    }
                 }
                 self.sacrificed_power = Some(*power);
                 self.sacrificed_total_power = *total_power;

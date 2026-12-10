@@ -1380,6 +1380,38 @@ mod recent241 {
         assert!(c.keywords().contains(&Keyword::CantBlock), "suspected -> can't block");
     }
 
+    /// CR 701.60 / 608.2h — Agency Coroner draws two when the creature its
+    /// cost sacrificed was suspected (read off its last-known snapshot), one
+    /// otherwise (the bonus was omitted).
+    #[test]
+    fn agency_coroner_draws_two_for_a_suspected_sacrifice() {
+        use crabomination::game::GameAction;
+        use crabomination::mana::Color;
+        for suspected in [false, true] {
+            let mut g = two_player_game();
+            let coroner = g.add_card_to_battlefield(0, catalog::agency_coroner());
+            let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+            g.battlefield_find_mut(bear).unwrap().suspected = suspected;
+            for _ in 0..3 {
+                g.add_card_to_library(0, catalog::forest());
+            }
+            let before = g.players[0].hand.len();
+            g.players[0].mana_pool.add(Color::Black, 3);
+            g.perform_action(GameAction::ActivateAbility {
+                card_id: coroner,
+                ability_index: 0,
+                target: None,
+                additional_targets: Vec::new(),
+                x_value: None,
+                mode: None,
+            })
+            .expect("activate");
+            drain_stack(&mut g);
+            assert!(g.battlefield_find(bear).is_none(), "sacrificed");
+            assert_eq!(g.players[0].hand.len(), before + 1 + usize::from(suspected), "suspected = {suspected}");
+        }
+    }
+
     /// CR 701.16 — an investigated Clue sacrifices for a card.
     #[test]
     fn cr_701_13_clue_sacrifices_to_draw() {

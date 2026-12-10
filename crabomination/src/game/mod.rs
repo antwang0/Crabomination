@@ -2786,6 +2786,10 @@ pub struct ResolutionScratch {
     /// copies it (Cleaver Skaab's two copies of the sacrificed Zombie).
     #[serde(skip)]
     pub(crate) sacrificed_token_lki: Option<Box<CardInstance>>,
+    /// Whether the last cost-sacrificed creature was suspected (CR 701.60),
+    /// for `Predicate::SacrificedWasSuspected`; written only once one was.
+    #[serde(skip)]
+    pub(crate) sacrificed_was_suspected: Option<bool>,
     /// The creature types named by an `EachPlayerChoosesCreatureTypeThen`
     /// resolution, read by `SelectionRequirement::IsTypeChosenThisWay`
     /// (Harsh Mercy, Patriarch's Bidding). Cleared when the body finishes.

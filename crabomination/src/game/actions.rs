@@ -26064,6 +26064,10 @@ impl GameState {
                 self.sacrificed_colors = Some(self.card_colors_anywhere(other_cid));
                 self.sacrificed_was_outlaw =
                     Some(crate::game::effects::card_is_outlaw(&snap));
+                // Cold: written only once a suspected creature is sacrificed.
+                if snap.suspected || self.scratch.sacrificed_was_suspected.is_some() {
+                    self.scratch.sacrificed_was_suspected = Some(snap.suspected);
+                }
                 // `Selector::SacrificedCard` reads the cost's victim.
                 cost_sac_card = Some(other_cid);
                 cost_sac_pt = Some((p_val, t_val));
