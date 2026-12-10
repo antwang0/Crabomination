@@ -2595,19 +2595,25 @@ fn lamplight_phoenix_cant_collect_itself_as_evidence() {
 }
 
 /// Mad Dog: "if this creature didn't attack or come under your control this
-/// turn, sacrifice it" — not on the turn it was cast.
+/// turn, sacrifice it" — not on the turn it was cast. Bug fix: a Dog stolen
+/// this turn (it didn't *enter* this turn) was sacrificed.
 #[test]
 fn mad_dog_survives_the_turn_it_arrives() {
+    use crabomination::effect::Duration;
     let mut g = pod(2);
     let dog = g.add_card_to_battlefield(0, catalog::mad_dog());
     let old = g.add_card_to_battlefield(0, catalog::mad_dog());
-    let turn = g.turn_number;
-    g.battlefield_find_mut(dog).unwrap().entered_turn = Some(turn);
-    g.battlefield_find_mut(old).unwrap().entered_turn = None;
+    g.clear_sickness(old);
+    let theirs = g.add_card_to_battlefield(1, catalog::mad_dog());
+    g.clear_sickness(theirs);
+    let steal = Effect::GainControl { what: Selector::Target(0), to: None, duration: Duration::Permanent };
+    let ctx = EffectContext::for_spell(0, Some(crabomination::game::types::Target::Permanent(theirs)), 0, 0);
+    g.resolve_effect(&steal, &ctx).expect("steal");
     g.step = TurnStep::End;
     g.fire_step_triggers(TurnStep::End);
     drain_stack(&mut g);
     assert!(g.battlefield_find(dog).is_some(), "came under your control this turn");
+    assert!(g.battlefield_find(theirs).is_some(), "so did the stolen one");
     assert!(g.battlefield_find(old).is_none(), "an old Dog that didn't attack goes");
 }
 
