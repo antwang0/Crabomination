@@ -4570,6 +4570,10 @@ pub enum SelectionRequirement {
     /// [`SlotsTotalManaValueAtMost`](Self::SlotsTotalManaValueAtMost), read off
     /// each card as it is (a card in a graveyard: its printed power).
     SlotsTotalPowerAtMost(u32),
+    /// CR 303.4a — an Aura whose enchant filter is exactly "enchant creature"
+    /// (Tallowisp's search, Rootwater Shaman's flash): not "enchant creature
+    /// you control" or "enchant artifact creature". A printed characteristic.
+    AuraWithEnchantCreature,
 }
 
 impl SelectionRequirement {
@@ -8871,6 +8875,13 @@ impl CardDefinition {
             }
         }
         from_effect(&self.effect)
+    }
+
+    /// CR 303.4a — an Aura whose enchant filter is exactly `Creature`
+    /// ([`SelectionRequirement::AuraWithEnchantCreature`]).
+    pub fn is_aura_with_enchant_creature(&self) -> bool {
+        self.subtypes.enchantment_subtypes.contains(&EnchantmentSubtype::Aura)
+            && self.aura_enchant_filter() == Some(&SelectionRequirement::Creature)
     }
 
     /// CR 702.36 / 702.109 / 702.166 — does this card print a cast-face-down

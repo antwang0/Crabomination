@@ -2535,6 +2535,10 @@ mod recent59 {
         let cp = g.compute_battlefield();
         let c = cp.iter().find(|c| c.id == con.unwrap()).unwrap();
         assert_eq!((c.power, c.toughness), (1, 1), "X = the spell's mana value (Bolt = 1)");
+        // CR 707.2 bug fix: an X/X, not a 0/0 with counters — its copies and
+        // twins are 1/1 too.
+        let tok = g.battlefield_find(con.unwrap()).unwrap();
+        assert_eq!((tok.definition.power, tok.counter_count(crabomination::card::CounterType::PlusOnePlusOne)), (1, 0));
     }
 }
 

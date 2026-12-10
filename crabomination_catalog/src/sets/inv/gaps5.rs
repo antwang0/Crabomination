@@ -842,7 +842,10 @@ pub fn travelers_cloak() -> CardDefinition {
         effect: Effect::Attach { what: Selector::This, to: target_filtered(R::Creature) },
         as_enters_effect: Some(Effect::ChooseBasicLandTypeForSource),
         triggered_abilities: vec![etb(Effect::Seq(vec![
-            Effect::GrantChosenTypeLandwalk { what: Selector::attached_to(Selector::This) },
+            Effect::GrantChosenTypeLandwalk {
+                what: Selector::attached_to(Selector::This),
+                duration: crate::effect::Duration::WhileSourceAttached,
+            },
             draw(1),
         ]))],
         ..enchantment("Traveler's Cloak", cost(&[generic(2), u()]))

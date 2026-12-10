@@ -228,3 +228,46 @@ fn cr_111_13_a_resolving_spell_copy_is_not_a_created_token() {
     assert_eq!(named(&g, "Esika's Chariot"), 2, "the printed Chariot and one copy");
     assert_eq!(named(&g, "Cat"), 8, "each Chariot's two Cats, doubled");
 }
+
+/// CR 614.13 + Doubling Season ruling — "create a token … it gains haste" (or
+/// "sacrifice it", "put a counter on it"): when a doubler makes the one token
+/// two, "it" is both. `LastCreatedToken` named only the last twin, so the
+/// other never got the rider (a doubled Kiki-Jiki-style copy stayed forever).
+#[test]
+fn cr_614_13_a_doubled_tokens_rider_reaches_every_twin() {
+    use crabomination::card::{CardType, Keyword, TokenDefinition};
+    use crabomination::effect::{Duration, Effect, PlayerRef, Selector, Value};
+    use crabomination::game::effects::EffectContext;
+    let mut g = two_player_game();
+    let season = g.add_card_to_battlefield(0, catalog::doubling_season());
+    let thopter = std::sync::Arc::new(TokenDefinition {
+        name: "Thopter".into(),
+        power: 1,
+        toughness: 1,
+        card_types: vec![CardType::Artifact, CardType::Creature],
+        ..Default::default()
+    });
+    let mint = |n: i32| {
+        Effect::Seq(vec![
+            Effect::CreateToken { who: PlayerRef::You, count: Value::Const(n), definition: thopter.clone() },
+            Effect::GrantKeyword { what: Selector::LastCreatedToken, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
+        ])
+    };
+    let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+    ctx.source = Some(season);
+    g.resolve_effect(&mint(1), &ctx).expect("mint");
+    let hasty = |g: &GameState| {
+        g.battlefield
+            .iter()
+            .filter(|c| c.definition.name == "Thopter")
+            .map(|c| g.computed_permanent(c.id).unwrap().keywords().contains(&Keyword::Haste))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(hasty(&g), vec![true, true], "both twins gain haste");
+    // A printed two-token mint keeps the singular: only the last one.
+    let mut g2 = two_player_game();
+    let src = g2.add_card_to_battlefield(0, catalog::grizzly_bears());
+    ctx.source = Some(src);
+    g2.resolve_effect(&mint(2), &ctx).expect("mint two");
+    assert_eq!(hasty(&g2), vec![false, true]);
+}

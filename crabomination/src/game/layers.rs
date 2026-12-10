@@ -1880,7 +1880,7 @@ pub(crate) fn requirement_is_card_only(req: &SelectionRequirement) -> bool {
         R::WithAnyCounter | R::WithCounter(_) => true,
         R::IsOutlaw | R::HasColor(_) | R::HasCreatureType(_) | R::HasLandType(_) | R::HasSupertype(_)
         | R::HasArtifactSubtype(_) | R::HasEnchantmentSubtype(_) | R::HasCardType(_)
-        | R::HasMutate => true,
+        | R::HasMutate | R::AuraWithEnchantCreature => true,
         // Keyword presence is live instance state too; see
         // `requirement_matches_card`'s doc.
         R::HasKeyword(_) | R::HasToxic | R::HasCumulativeUpkeep | R::HasModular | R::HasProtection | R::HasPartner => true,
@@ -2048,6 +2048,7 @@ pub(crate) fn requirement_matches_card_typed(
         R::HasProtection => keywords.map_or_else(|| card.has_protection(), |kws| kws.iter().any(Keyword::is_protection)),
         R::HasPartner => keywords.map_or_else(|| card.has_partner(), |kws| kws.iter().any(Keyword::is_partner)),
         R::HasMutate => def.mutate.is_some(),
+        R::AuraWithEnchantCreature => def.is_aura_with_enchant_creature(),
         // CR 105.2 — coloured pips (hybrid, Phyrexian included) UNION the
         // colour indicator, empty under Devoid (Kitchen Finks' {G/W}, an
         // indicator-only token).

@@ -489,6 +489,55 @@ pub(crate) fn settle_declaration(state: &GameState, seat: usize, mut attacks: Ve
     attacks
 }
 
+/// CR 704.5b / 121.4 — an attacker whose own "whenever this attacks" trigger
+/// would draw `seat` past its library stays home (a stolen Grizzlegom drew one
+/// per Island, ~35, and decked its new controller: 6-seat pod, seed 31128 game
+/// 848). The count is read now, per extra fire; a Laboratory Maniac keeps it.
+/// Kept whole if the engine refuses the trimmed set (a forced attacker).
+pub(crate) fn drop_decking_attacks(state: &GameState, seat: usize, attacks: Vec<Attack>) -> Vec<Attack> {
+    use crate::card::{EventKind, EventScope};
+    use crate::effect::{Effect, PlayerRef as P, Selector};
+    let Some(lib) = state.players.get(seat).map(|p| p.library.len() as i64) else { return attacks };
+    if attacks.is_empty() || super::bot::wins_on_empty_draw(state, seat) {
+        return attacks;
+    }
+    let draws_of = |id: CardId| -> i64 {
+        let Some(c) = state.battlefield_find(id) else { return 0 };
+        let mut ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+        ctx.source = Some(id);
+        let n = std::cell::Cell::new(0i64);
+        for t in c.definition.triggered_abilities.iter().filter(|t| t.event.kind == EventKind::Attacks && t.event.scope == EventScope::SelfSource) {
+            t.effect.any_nested(&|e| {
+                if let Effect::Draw { who: Selector::You | Selector::Player(P::You | P::EachPlayer), amount } = e {
+                    n.set(n.get() + state.evaluate_value(amount, &ctx).max(0) as i64);
+                }
+                false
+            });
+        }
+        if n.get() == 0 {
+            return 0;
+        }
+        let fires = 1 + crate::game::actions::ally_trigger_extra_fires(state, seat, id) + state.attack_trigger_extra_fires(seat);
+        n.get() * fires as i64
+    };
+    let mut drawn = 0i64;
+    let kept: Vec<Attack> = attacks
+        .iter()
+        .copied()
+        .filter(|a| {
+            let n = draws_of(a.attacker);
+            (n == 0 || drawn + n <= lib) && {
+                drawn += n;
+                true
+            }
+        })
+        .collect();
+    if kept.len() == attacks.len() || !state.would_accept(crate::game::GameAction::DeclareAttackers(kept.clone())) {
+        return attacks;
+    }
+    kept
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -514,6 +563,31 @@ mod tests {
             }
         }
         n
+    }
+
+    /// CR 704.5b / 121.4 — bug fix (6-seat pod, seed 31128 game 848): a
+    /// Grizzlegom over five Islands draws five on attack, so with four cards
+    /// in library it stays home; with five it attacks. Its draw is a `Value`
+    /// the cast-time decking guard never read.
+    #[test]
+    fn cr_704_5b_an_attack_trigger_that_decks_us_stays_home() {
+        let mut g = multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        let griz = g.add_card_to_battlefield(0, crate::catalog::lookup_by_name("Grizzlegom, Hurloon Hero").expect("Grizzlegom"));
+        g.clear_sickness(griz);
+        g.players[0].commanders.push(griz);
+        for _ in 0..5 {
+            g.add_card_to_battlefield(0, crate::catalog::island());
+        }
+        g.players[0].library.clear();
+        for _ in 0..4 {
+            g.add_card_to_library(0, crate::catalog::island());
+        }
+        let attack = vec![Attack { attacker: griz, target: AttackTarget::Player(1) }];
+        assert!(drop_decking_attacks(&g, 0, attack.clone()).is_empty(), "five draws from four cards loses");
+        g.add_card_to_library(0, crate::catalog::island());
+        assert_eq!(drop_decking_attacks(&g, 0, attack.clone()), attack, "five from five survives");
     }
 
     /// CR 615.1 — bug fix (6-seat pod, seed 31095 game 222): a seat behind

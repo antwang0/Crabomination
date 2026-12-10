@@ -65,10 +65,10 @@ pub fn marath_will_of_the_wild() -> CardDefinition {
                 Effect::CreateToken {
                     who: PlayerRef::You,
                     count: Value::ONE,
-                    definition: Arc::new(
-                        green_token("Elemental", CreatureType::Elemental, 0, 0, vec![])
-                            .entering_with(CounterType::PlusOnePlusOne, Value::XFromCost),
-                    ),
+                    definition: Arc::new(TokenDefinition {
+                        dynamic_pt: Some((Value::XFromCost, Value::XFromCost)),
+                        ..green_token("Elemental", CreatureType::Elemental, 0, 0, vec![])
+                    }),
                 },
             ]),
             ..Default::default()

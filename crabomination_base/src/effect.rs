@@ -9052,9 +9052,10 @@ pub enum Effect {
     /// mapping 1:1), stamped on `chosen_land_type` (Realmwright).
     ChooseBasicLandTypeForSource,
     /// Grant `what` landwalk of the source's `chosen_land_type` (stamped by a
-    /// preceding `ChooseBasicLandTypeForSource`), permanently. Traveler's
-    /// Cloak. No-op when no type was chosen.
-    GrantChosenTypeLandwalk { what: Selector },
+    /// preceding `ChooseBasicLandTypeForSource`) for `duration`: Traveler's
+    /// Cloak while attached, Giant Slug until end of turn. No-op when no type
+    /// was chosen.
+    GrantChosenTypeLandwalk { what: Selector, duration: Duration },
     /// CR 601.2b — "You and target spell's controller bid life. You start at
     /// 1; in turn order each may top the high bid. The high bidder loses that
     /// much life; if you win, counter that spell." Mages' Contest.
