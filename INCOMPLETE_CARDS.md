@@ -1433,7 +1433,7 @@ Eight read-only agents, 800 cards (~1 real bug per 24). Fixed:
 Residue (🟡): ~~**Gilded Drake** — "still resolves if its target becomes illegal" (an illegal target fizzles it, so no
 sacrifice)~~ (sixty-eighth: `trigger_resolves_if_target_illegal`). **Mister Hyde, Monster Within** — the counter removed is auto-ranked, never asked. **Botanical Brawler** —
 "first time +1/+1 counters were put on that permanent this turn" counts only while Brawler watches (needs a
-per-permanent tally). **Fire Covenant** — at most 8 targets. **Skyknight Squire** — no Knight type at 3+ counters.
+per-permanent tally). **Fire Covenant** — at most 8 targets. ~~**Skyknight Squire** — no Knight type at 3+ counters~~ (stale at the sixty-eighth: `AddCreatureTypeToMatching`).
 ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). Cube-frozen (apply at the next retrain): **Grim Affliction** (proliferate is
 immediate, not delayed — drop the `DelayUntil`), **The Endstone** (`land_was_played()` filter), **Umezawa's Jitte**
 (one `DealsCombatDamage` trigger `.once_per_batch()`: trample double-counts, planeswalker damage none), **Welcome to
@@ -1454,8 +1454,8 @@ Four read-only agents, 400 cards (~1 real bug per 30). Fixed (tests in `modern::
 | Ellywick Tumblestrum (−2), Dredger's Insight | mandatory pick | "you may" |
 
 Residue (🟡): **Reckless Crew** — the Equipment per Dwarf is the first in battlefield order. **Morningtide's Light**
-— "any number of targets" capped at 8 (the `cast_bf_slots` class). **Hammer of Purphoros** — the Golem token isn't an
-enchantment (shared `golem_3_3_token`). **Dredger's Insight** — the pick never passes through the graveyard (no
+— "any number of targets" capped at 8 (the `cast_bf_slots` class). ~~**Hammer of Purphoros** — the Golem token isn't an
+enchantment (shared `golem_3_3_token`)~~ (sixty-eighth). **Dredger's Insight** — the pick never passes through the graveyard (no
 leave-graveyard life). **Battle for Bretagard** III — copies every distinct-named token (no pick). Cube / SOS-frozen:
 **Banefire** ("the damage can't be prevented" at X ≥ 5), **The Mightstone and Weakstone** (`ArtifactOnly` blocks
 ability spends; printed "can't be spent to cast nonartifact spells"), **Vastlands Scavenger** (the put is `up_to`).
@@ -1673,7 +1673,7 @@ the graveyard and takes the first land. ~~Heartstone~~ (thirty-sixth:
 `CreatureActivatedAbilitiesCostLess`). ~~All Will Be One~~ (thirty-sixth: `PoisonAdded.placer`, energy heard; rad
 counters still missed — no rad event). ~~Neoform~~ (2026-12-05: `LastMoved`). ~~Teferi's
 Time Twist~~ (2026-12-05: the counter is read as the card returns; 24 plain flickers moved off the counter variant). **Balefire Dragon** —
-damage is its power, not the damage dealt. **Rites of Flourishing** — an upkeep grant, not a static.
+damage is its power, not the damage dealt. ~~**Rites of Flourishing** — an upkeep grant, not a static~~ (stale at the sixty-eighth: `ExtraLandPerTurnEachPlayer`).
 
 ## Rulings pass over pod seat ranks 2051-2250 (2026-12-04, `modern_decks` thirty-third)
 

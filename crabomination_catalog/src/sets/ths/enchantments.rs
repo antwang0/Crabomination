@@ -358,7 +358,11 @@ pub fn hammer_of_purphoros() -> CardDefinition {
             effect: Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),
-                definition: std::sync::Arc::new(crabomination_base::tokens::golem_3_3_token()),
+                // "3/3 colorless Golem enchantment artifact creature token".
+                definition: std::sync::Arc::new(crate::card::TokenDefinition {
+                    card_types: vec![CardType::Enchantment, CardType::Artifact, CardType::Creature],
+                    ..crabomination_base::tokens::golem_3_3_token()
+                }),
             },
             ..Default::default()
         }],

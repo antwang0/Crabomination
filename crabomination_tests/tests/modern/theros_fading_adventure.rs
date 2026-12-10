@@ -45,8 +45,8 @@ fn spear_of_heliod_destroys_creature_that_damaged_you() {
     assert!(g.players[1].graveyard.iter().any(|c| c.id == bear), "bear in graveyard");
 }
 
-/// Hammer of Purphoros: {1}{R}, Sacrifice a land: Create a 3/3 colorless
-/// Golem (sorcery speed).
+/// Hammer of Purphoros: {2}{R}, {T}, Sacrifice a land: create a 3/3 colorless
+/// Golem enchantment artifact creature.
 #[test]
 fn hammer_of_purphoros_sacs_land_for_golem() {
     let mut g = two_player_game();
@@ -64,6 +64,10 @@ fn hammer_of_purphoros_sacs_land_for_golem() {
     assert!(g.battlefield_find(land).is_none(), "land sacrificed");
     let golem = g.battlefield.iter().find(|c| c.controller == 0 && c.definition.name == "Golem");
     assert!(golem.is_some(), "3/3 Golem created");
+    assert!(
+        golem.unwrap().definition.card_types.contains(&CardType::Enchantment),
+        "an enchantment artifact creature token (Constellation sees it)"
+    );
     let g3 = g.computed_permanent(golem.unwrap().id).unwrap();
     assert_eq!((g3.power, g3.toughness), (3, 3));
 }
