@@ -297,6 +297,23 @@ fn protector_of_the_wastes_exiles() {
     assert!(g.battlefield_find(ring).is_none());
 }
 
+/// CR 601.2c — "controlled by different players" is any players, you included
+/// (`ForEachPlayerTarget`, was opponents only); the bot's fill still takes one
+/// artifact per opponent and spares its own.
+#[test]
+fn protector_of_the_wastes_targets_different_players() {
+    let mut g = pod(3);
+    let mine = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let a = g.add_card_to_battlefield(1, catalog::sol_ring());
+    let a2 = g.add_card_to_battlefield(1, catalog::mind_stone());
+    let b = g.add_card_to_battlefield(2, catalog::sol_ring());
+    let p = g.add_card_to_hand(0, catalog::protector_of_the_wastes());
+    cast(&mut g, 0, p, None).expect("protector");
+    assert!(g.battlefield_find(b).is_none());
+    assert_eq!([a, a2].iter().filter(|&&id| g.battlefield_find(id).is_none()).count(), 1, "one per controller");
+    assert!(g.battlefield_find(mine).is_some(), "the bot's fill spares its own");
+}
+
 /// Rampart Architect — Walls on entering and attacking; a dead Wall ramps.
 #[test]
 fn rampart_architect_builds_walls() {
