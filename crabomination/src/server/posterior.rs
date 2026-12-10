@@ -93,6 +93,12 @@ pub struct Universe {
     defs: Vec<OnceLock<Arc<CardDefinition>>>,
     index: HashMap<&'static str, u32>,
     land: Vec<bool>,
+    /// Per name, the mana value at which holding it with that many lands
+    /// open counts against it ([`evidence_weight`]): `u8::MAX` for a land
+    /// or an instant-speed card, which the evidence never weighs. A table so
+    /// a deal reads no definition (an `Arc` clone per hidden card per hand
+    /// slot, before).
+    held_cmc: Vec<u8>,
     colors: Vec<u8>,
     decks: Vec<Deck>,
     /// Commander: the decks led by each (sorted) commander set.
@@ -131,6 +137,7 @@ impl Universe {
             defs: Vec::new(),
             index: HashMap::default(),
             land: Vec::new(),
+            held_cmc: Vec::new(),
             colors: Vec::new(),
             decks: Vec::new(),
             by_commander: HashMap::default(),
@@ -154,6 +161,11 @@ impl Universe {
                     u.defs.push(OnceLock::new());
                     u.index.insert(def.name, i);
                     u.land.push(def.is_land());
+                    u.held_cmc.push(if def.is_land() || def.is_instant_speed() {
+                        u8::MAX
+                    } else {
+                        def.cost.cmc().min(254) as u8
+                    });
                     u.colors.push(crate::color_identity::color_identity(&def).0 & 0x1F);
                     i
                 }
@@ -661,11 +673,13 @@ fn evidence_weight(u: &Universe, name: u32, evidence: u8) -> f64 {
     if evidence == 0 {
         return 1.0;
     }
-    let def = u.def(name);
-    if def.is_land() {
+    if u.land[name as usize] {
         return if evidence & HELD_NO_LAND != 0 { held_land } else { 1.0 };
     }
-    if castable_at(&def, (evidence & HELD_MANA_MASK) as u32) { held_castable } else { 1.0 }
+    // `castable_at` over the precomputed table: open mana, a sorcery-speed
+    // card, mana value within it.
+    let open = (evidence & HELD_MANA_MASK) as u32;
+    if open > 0 && (u.held_cmc[name as usize] as u32) <= open { held_castable } else { 1.0 }
 }
 
 /// Redeal `g`'s hidden zones for `seat` from the deck posterior: `seat`'s
@@ -745,9 +759,11 @@ fn deal_one(g: &mut GameState, p: usize, u: &Universe, deck: &Deck, mut hidden: 
     // Hand slots in id order, each drawn from what is left — uniformly, or
     // by how well the card fits the slot's evidence (step 4).
     let mut hand_names: Vec<u32> = Vec::with_capacity(hand_slots.len());
+    let mut weights: Vec<f64> = Vec::new();
     for &(_, ev) in &hand_slots {
         let i = if evidence && ev != 0 {
-            let weights: Vec<f64> = hidden.iter().map(|&n| evidence_weight(u, n, ev)).collect();
+            weights.clear();
+            weights.extend(hidden.iter().map(|&n| evidence_weight(u, n, ev)));
             let total: f64 = weights.iter().sum();
             let mut x = rng.random_range(0.0..total.max(f64::MIN_POSITIVE));
             weights.iter().position(|&wt| {
