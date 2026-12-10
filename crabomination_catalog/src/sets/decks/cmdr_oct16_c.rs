@@ -1308,7 +1308,7 @@ pub fn cauldron_haze() -> CardDefinition {
         cost: cost(&[generic(1), hybrid(Color::White, Color::Black)]),
         card_types: vec![CardType::Instant],
         effect: Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature,
             effect: Box::new(Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Persist, duration: Duration::EndOfTurn }),

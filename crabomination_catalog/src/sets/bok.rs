@@ -1539,7 +1539,7 @@ pub fn waxmane_baku() -> CardDefinition {
             false,
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 6,
+                    max_targets: 20,
                     min_targets: 1,
                     filter: R::Creature,
                     effect: Box::new(Effect::Tap { what: Selector::Target(0) }),

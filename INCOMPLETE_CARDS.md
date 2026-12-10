@@ -814,8 +814,7 @@ Tunnel Tipster (face-up turns count), Telekinesis (stun counters, not untap-step
 not optional), Avacyn's Collar (trigger on the host), ~~Asmira~~ (fixed sixtieth: `CreatureDeathsThisTurnMatching { OwnedByYou }`), ~~Ardent Soldier / the
 Volver cycle~~ (✅ forty-seventh), Alhammarret (no reveal), Agency Coroner (suspected clause),
 Aegis Sculptor (`Take` pick), Abomination (one remembered blocker), ~~Afflicted Deserter (owner, not controller)~~ (fixed sixty-fifth: `ControllerOf`, LKI),
-Suq'Ata Firewalker (hexproof-from vs "can't be the target"), target caps (Touch of Darkness cycle 3, Waxmane Baku 6,
-Yannik 5). Cube-frozen: Vengevine (≥ 2, not exactly the second creature spell).
+Suq'Ata Firewalker (hexproof-from vs "can't be the target"), target caps (~~Touch of Darkness cycle 3~~ stale — 16; ~~Waxmane Baku 6~~ 20, sixty-sixth; Yannik 5). Cube-frozen: Vengevine (≥ 2, not exactly the second creature spell).
 
 ## Rulings pass over pod seat ranks 17051-17850 (2026-12-06, `modern_decks` forty-sixth, second band)
 
@@ -845,7 +844,7 @@ block). Fixed:
 OPEN (filed, not built): Pavel Chekov (empty-library replacement refused; land/nonland auto pick — shared with
 Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~~Oildeep Gearhulk~~ (fixed sixtieth: a may pick, the draw gated on it), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
 target", ~~Pack Attack (planeswalker attacks count its controller)~~ (fixed sixty-fourth: players only, also Melee / Custodi Soulcaller / Iron Mastiff …), Orim's Prayer / Oath of Kaya (per-batch shapes),
-Ordeal cycle (sacrificed-another-way payoff), Orca / Scapegoat / Serra's Hymn (target caps 4 / 6 / 4), Start // Finish
+Ordeal cycle (sacrificed-another-way payoff), Orca / Serra's Hymn (divided target caps 4 / 4; ~~Scapegoat 6~~ 20, sixty-sixth), Start // Finish
 (sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
 pick), Rocket Launcher (needs a "controlled since your most recent turn" predicate), Priest of the Blessed Graf
 (`PlayersWithGreaterTally` counts players — same as opponents without teams). Cube-frozen: Peer Through Depths
@@ -894,8 +893,7 @@ block). Fixed:
 OPEN (filed, not built): Mimeoplasm, Revered One (entering exile + copy pick auto); Monstrous Emergence (auto pick,
 power frozen at cast); Meticulous Excavation (unearth clause); ~~Mercadia's Downfall~~ (fixed fifty-fifth: `DefendingPlayerOf` per
 attacker); Johan (untapped check at declare); Immobilizer Eldrazi (needs a declare-time temporary rule); ~~Invocation of
-Saint Traft~~ (fixed fifty-fifth: the host's controller gets the Angel); ~~Frantic Scapegoat (any creature, not the batch)~~ (fixed sixty-fifth: `MatchingAmong { BoundTriggerBatch }` pick); Mogis's Marauder
-(`max_targets: 5` cap); Green Sun's Twilight X ≥ 5 (no one-each, no hand option); Gruul Charm (fixed set at resolution —
+Saint Traft~~ (fixed fifty-fifth: the host's controller gets the Angel); ~~Frantic Scapegoat (any creature, not the batch)~~ (fixed sixty-fifth: `MatchingAmong { BoundTriggerBatch }` pick); ~~Mogis's Marauder (`max_targets: 5` cap)~~ (20, sixty-sixth); Green Sun's Twilight X ≥ 5 (no one-each, no hand option); Gruul Charm (fixed set at resolution —
 `GrantKeywordToMatchingThisTurn` reads printed keywords, so a granted flyer would be caught); Foreboding Steamboat,
 Ludevic, Grave Sifter (auto picks — sane heuristics, not the controller's choice). Cube-frozen: Kruin Outlaw
 ("Other Werewolves"), Groundswell (lands played vs entered), Burgeoning, The Endstone (`LandPlayed` without
@@ -974,7 +972,7 @@ OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy
 grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
 Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
 non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), ~~Verdant Mastery~~ (fixed fifty-ninth: `ChooseOpponentThen`),
-Uba Mask (permission outlives the Mask), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), Cauldron Haze (8 targets), ~~Consume Spirit (no "spend only black mana on X" restriction)~~ (fixed sixty-sixth: `CardDefinition::x_mana_color`).
+Uba Mask (permission outlives the Mask), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), ~~Cauldron Haze (8 targets)~~ (20, sixty-sixth), ~~Consume Spirit (no "spend only black mana on X" restriction)~~ (fixed sixty-sixth: `CardDefinition::x_mana_color`).
 Cube-frozen exact fix: Promise of Power (`dynamic_pt: (HandSizeOf(You), HandSizeOf(You))` instead of counters).
 
 ## Rulings pass over pod seat ranks 14251-15050 (2026-12-06, `modern_decks` forty-fourth, third band)
