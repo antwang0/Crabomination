@@ -304,8 +304,15 @@ pub fn hawkeyes_bow() -> CardDefinition {
             keywords: vec![Keyword::Reach],
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::Tapped, EventScope::SelfSource),
-                effect: Effect::DealDamage { to: Selector::Player(PlayerRef::EachOpponent), amount: Value::ONE },
+                // "It deals 1 damage to each opponent": the equipped creature
+                // deals it, to the Equipment controller's opponents (CR 603.3a).
+                effect: Effect::DealDamageFrom {
+                    source: Selector::AttachedTo(Box::new(Selector::This)),
+                    to: Selector::Player(PlayerRef::EachOpponent),
+                    amount: Value::ONE,
+                },
             }],
+            triggers_on_equipment: true,
             ..Default::default()
         },
     )
