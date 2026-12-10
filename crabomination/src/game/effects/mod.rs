@@ -36752,6 +36752,15 @@ impl GameState {
                     } else {
                         effect
                     };
+                    // CR 603.7c — so is an opponent chosen now (Endless Whispers'
+                    // "choose target opponent … at the next end step").
+                    let effect = match self.scratch.chosen_opponent_scratch {
+                        Some(seat) => Effect::BindScratch {
+                            scratch: crate::effect::ScratchBinding::ChosenOpponent(seat),
+                            body: Box::new(effect),
+                        },
+                        None => effect,
+                    };
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source: ctx.source.unwrap_or(crate::card::CardId(0)),

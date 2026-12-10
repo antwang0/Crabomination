@@ -245,16 +245,17 @@ pub fn boneyard_parley() -> CardDefinition {
                 filter: R::Creature.and(R::InGraveyard),
                 effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
             },
-            Effect::SeparateIntoPiles {
+            // "An opponent" is the caster's pick, not the first live seat.
+            Effect::ChooseOpponentThen { then: Box::new(Effect::SeparateIntoPiles {
                 what: Selector::ExiledThisResolution { filter: R::Creature },
-                splitter: PlayerRef::OpponentOf(Box::new(PlayerRef::You)),
+                splitter: PlayerRef::ChosenPlayerOfSource,
                 chooser: PlayerRef::You,
                 chosen: Box::new(Effect::Move {
                     what: Selector::SeparatedPile { chosen: true },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 }),
                 other: Box::new(Effect::Move { what: Selector::SeparatedPile { chosen: false }, to: ZoneDest::Graveyard }),
-            },
+            }) },
         ]),
     )
 }
