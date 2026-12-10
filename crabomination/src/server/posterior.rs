@@ -249,6 +249,21 @@ fn bank_lambda() -> f64 {
     std::env::var("CRAB_POSTERIOR_LAMBDA").ok().and_then(|s| s.parse().ok()).unwrap_or(0.25)
 }
 
+/// The sealed bank's builders, taken in turn by bank index:
+/// `CRAB_POSTERIOR_BUILDERS=heuristic,rated,client` (default `heuristic`, the
+/// census's 2026-12-09 tables). A bank of one builder recognises that
+/// builder's decks; the census's `--census-decks rated|client` measures what
+/// that costs on another's.
+fn bank_builders() -> Vec<String> {
+    let v = std::env::var("CRAB_POSTERIOR_BUILDERS").unwrap_or_else(|_| "heuristic".into());
+    let out: Vec<String> = v.split(',').map(|b| b.trim().to_string()).filter(|b| !b.is_empty()).collect();
+    for b in &out {
+        assert!(matches!(b.as_str(), "heuristic" | "rated" | "client"), "CRAB_POSTERIOR_BUILDERS: unknown builder {b}");
+    }
+    assert!(!out.is_empty(), "CRAB_POSTERIOR_BUILDERS names no builder");
+    out
+}
+
 /// Seeds no game template uses (`mode_template` seeds are small).
 const BANK_SEED: u64 = 0xBA4C_D3C4_0000_0000;
 
@@ -283,13 +298,22 @@ pub fn universe(mode: Mode) -> &'static Universe {
                 } else {
                     crate::draft::sos_draft_pool_ref().to_vec()
                 };
+                let builders = bank_builders();
                 Universe::build(
                     label,
                     bank_lambda(),
                     pool,
                     (0..bank_size() as u64).map(|i| {
                         let pool = crate::selfplay::sealed_pool_of(set, BANK_SEED ^ (2 * i + 1), crate::selfplay::SEALED_PACKS);
-                        (Vec::new(), crate::selfplay::heuristic_sealed_build(&pool, BANK_SEED ^ (2 * i + 2)))
+                        let seed = BANK_SEED ^ (2 * i + 2);
+                        let deck = match builders[i as usize % builders.len()].as_str() {
+                            "rated" if crate::card_ratings::rates_pool(&pool) => {
+                                crate::selfplay::heuristic_sealed_build_rated(&pool, seed)
+                            }
+                            "client" => crate::selfplay::sealed_opponent_build(&pool, 16, seed, Default::default()),
+                            _ => crate::selfplay::heuristic_sealed_build(&pool, seed),
+                        };
+                        (Vec::new(), deck)
                     }),
                 )
             })
@@ -302,6 +326,24 @@ pub fn universe(mode: Mode) -> &'static Universe {
             Universe::build("cube", bank_lambda(), crate::cube::all_cube_cards(), lists)
         }),
     }
+}
+
+/// The pod universe without the held-out precons
+/// (`table_selfplay::is_held_out_deck`), every precon's names still indexed:
+/// the census's stand-in for a Commander deck the posterior has never seen.
+fn pod_universe_without_held_out() -> &'static Universe {
+    static U: OnceLock<Universe> = OnceLock::new();
+    U.get_or_init(|| {
+        let all = crate::pod::target_decks();
+        Universe::build(
+            "pod without the held-out decks",
+            0.02,
+            all.iter().flat_map(|d| d.commanders.iter().chain(d.main).copied()).collect::<Vec<_>>(),
+            all.iter().enumerate().filter(|&(i, _)| !crate::table_selfplay::is_held_out_deck(i)).map(|(_, d)| {
+                (d.commanders.to_vec(), d.commanders.iter().chain(d.main).copied().collect())
+            }),
+        )
+    })
 }
 
 static PINNED: RwLock<Option<Mode>> = RwLock::new(None);
@@ -959,8 +1001,79 @@ pub fn score_position(
 /// The census: `games` games of `mode` between scored bots
 /// (`EvalWeights::default()`), each seat's view scored at the start of every
 /// turn, `samples` redeals per sampler per position. Returns a report.
-pub fn census(mode: Mode, games: usize, seed: u64, samples: usize) -> String {
-    let u = universe(mode);
+/// How the census deals its games' decks, against a universe built the
+/// format's usual way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CensusDecks {
+    /// `mode_template`'s: sealed by the heuristic builder (the bank's own),
+    /// cube by `cube_deck`, pods from the precons the universe holds.
+    Native,
+    /// Sealed decks by `heuristic_sealed_build_rated` (the ladder's
+    /// `CRAB_SEALED_BUILDER=rated`); the bank stays heuristic.
+    Rated,
+    /// Sealed decks by `sealed_opponent_build` (the client opponent's recipe,
+    /// `CRAB_SEALED_BUILDER=client`).
+    Client,
+    /// Pods of held-out precons only, which the universe leaves out: a deck
+    /// the posterior has never seen, as a player's own Commander deck is.
+    HeldOut,
+}
+
+impl CensusDecks {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "native" | "heuristic" => CensusDecks::Native,
+            "rated" => CensusDecks::Rated,
+            "client" => CensusDecks::Client,
+            "held-out" => CensusDecks::HeldOut,
+            _ => return None,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            CensusDecks::Native => "native",
+            CensusDecks::Rated => "rated",
+            CensusDecks::Client => "client",
+            CensusDecks::HeldOut => "held-out",
+        }
+    }
+}
+
+/// The census's game `seed` of `mode` with its decks dealt `decks`' way.
+fn census_template(mode: Mode, seed: u64, decks: CensusDecks) -> GameState {
+    use crate::selfplay::{heuristic_sealed_build_rated, sealed_game_template, sealed_opponent_build, sealed_pool_of};
+    match (mode, decks) {
+        (Mode::SealedSos | Mode::SealedFra, CensusDecks::Rated | CensusDecks::Client) => {
+            let set = if mode == Mode::SealedFra { crate::fra_mode::SealedSet::Fra } else { crate::fra_mode::SealedSet::Sos };
+            let packs = crate::selfplay::SEALED_PACKS;
+            let build = |pool: &[CardFactory], s: u64| {
+                if decks == CensusDecks::Client {
+                    sealed_opponent_build(pool, 16, s, Default::default())
+                } else {
+                    assert!(crate::card_ratings::rates_pool(pool), "the rated builder needs a rated pool");
+                    heuristic_sealed_build_rated(pool, s)
+                }
+            };
+            let da = build(&sealed_pool_of(set, seed ^ 1, packs), seed ^ 3);
+            let db = build(&sealed_pool_of(set, seed ^ 2, packs), seed ^ 4);
+            sealed_game_template(&da, &db)
+        }
+        (Mode::Pod(n), CensusDecks::HeldOut) => {
+            let all = crate::pod::target_decks();
+            let mut rng = StdRng::seed_from_u64(seed ^ 0x7AB1_E5EE_D000_0001);
+            let mut pick: Vec<usize> = (0..all.len()).filter(|&i| crate::table_selfplay::is_held_out_deck(i)).collect();
+            pick.shuffle(&mut rng);
+            let seated: Vec<crate::pod::PodDeck> = pick.into_iter().take(n.clamp(2, 6)).map(|i| all[i]).collect();
+            crate::pod::build_pod_template(&seated)
+        }
+        (_, CensusDecks::Native) => crate::table_selfplay::mode_template(mode, seed),
+        _ => panic!("census decks {decks:?} do not apply to {}", mode.name()),
+    }
+}
+
+pub fn census(mode: Mode, games: usize, seed: u64, samples: usize, decks: CensusDecks) -> String {
+    let u = if decks == CensusDecks::HeldOut { pod_universe_without_held_out() } else { universe(mode) };
     let samplers = Sampler::ALL;
     let mut scores = vec![Score::default(); samplers.len()];
     let mut cal = Calibration::default();
@@ -968,7 +1081,7 @@ pub fn census(mode: Mode, games: usize, seed: u64, samples: usize) -> String {
         vec![crate::recommend::Pilot::Scored(super::bot::EvalWeights::default()); 8];
     for gi in 0..games {
         let gseed = seed.wrapping_add(gi as u64);
-        let template = crate::table_selfplay::mode_template(mode, gseed);
+        let template = census_template(mode, gseed, decks);
         let mut last = (u32::MAX, usize::MAX);
         let mut observe = |g: &GameState| {
             let key = (g.turn_number, g.active_player_idx);
@@ -983,8 +1096,9 @@ pub fn census(mode: Mode, games: usize, seed: u64, samples: usize) -> String {
     }
     let (redeals, fallbacks, pads, off) = stats();
     let mut out = format!(
-        "belief census: {} x {games} games, {samples} samples a position, universe {} ({} decks)\n",
+        "belief census: {} x {games} games, {} decks, {samples} samples a position, universe {} ({} decks)\n",
         mode.name(),
+        decks.name(),
         u.label(),
         u.deck_count()
     );

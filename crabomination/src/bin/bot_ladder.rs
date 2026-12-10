@@ -2612,6 +2612,9 @@ fn main() {
     // `--belief-census <sos|fra|cube|pod4|...> [games] [samples]`: how close
     // each redeal's worlds come to the opponent's true hidden cards
     // (`server::posterior::census`), on games between scored bots.
+    // `--census-decks rated|client` deals the sealed games' decks by another
+    // builder than the bank's; `--census-decks held-out` seats pods of
+    // precons the universe leaves out (`posterior::CensusDecks`).
     if let Some(i) = argv.iter().position(|a| a == "--belief-census") {
         use crabomination::table_selfplay::Mode;
         let mode = match argv.get(i + 1).map(String::as_str) {
@@ -2627,11 +2630,19 @@ fn main() {
         let games = argv.get(i + 2).and_then(|g| g.parse().ok()).unwrap_or(20);
         let samples = argv.get(i + 3).and_then(|g| g.parse().ok()).unwrap_or(16);
         let seed = argv.iter().position(|a| a == "--seed").and_then(|j| argv.get(j + 1)).and_then(|s| s.parse().ok()).unwrap_or(43);
+        use crabomination::server::posterior::CensusDecks;
+        let decks = match argv.iter().position(|a| a == "--census-decks").map(|j| argv.get(j + 1)) {
+            None => CensusDecks::Native,
+            Some(d) => d.and_then(|d| CensusDecks::parse(d)).unwrap_or_else(|| {
+                eprintln!("error: --census-decks needs native, rated, client or held-out, got {d:?}");
+                std::process::exit(2);
+            }),
+        };
         // Games run on a 32 MB stack, as the ladder's workers do (debug
         // frames are large).
         let report = std::thread::Builder::new()
             .stack_size(32 * 1024 * 1024)
-            .spawn(move || crabomination::server::posterior::census(mode, games, seed, samples))
+            .spawn(move || crabomination::server::posterior::census(mode, games, seed, samples, decks))
             .expect("spawn the census")
             .join()
             .expect("the census panicked");
