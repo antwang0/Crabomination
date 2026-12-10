@@ -3195,6 +3195,26 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — guardrail; runaway-doubler picks, CR 400.7a, Equipment triggers
+
+Engine: `token_copy_is_runaway_doubler` in the token-copy target ranks (copy effects only) and the pod gate (pods
+only), `ColdState::pending_spell_trigger_grants` (one guarded `any` per resolving permanent spell),
+`SacrificedTraits.suspected` (written only once a suspected creature is cost-sacrificed), the equip-sacrifice
+candidate filter. `release-fast`, 4-core Xeon:
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical, 0 stalls, determinism ok (at 15be5ed and 5ad78a8a0).
+                 decisions/s noisy on this box (115k-154k); three alternating pairs tip vs 15be5ed: tip >= base each
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,536 / 463,898 /
+                 1,066,484 — identical to the sixty-sixth
+pods             --pod-random x 2..8: 31156 x 500, 31157 x 2,000, 31158 x 1,000 CRAB_POD_CONCEDE=20 (binary 15be5ed);
+                 31159 x 1,000, 31160 x 500 CONCEDE (tip) — 35,000 games, 0 panics, 0 stalls; undecided: 1 fixed
+                 (31157 / 2 / 444, loyalty-ability gate), real token / life engines (Reaver Cleaver + Aettir, Rabble
+                 Rousing, Greensleeves, Food engines; ~0.06 %), the saturated-life board, CR 104.4a draws.
+                 Turns/game 19.00 / 28.65 / 39.10 / 49.42 / 60.50 / 69.50 / 80.83 at 2..8 seats (31159)
+suite            full workspace (strict, less the precon pod sample) at 661071335: 30,537 / 0 / 15
+```
+
 ### 2026-12-10 (Commander run, `modern_decks` sixty-sixth) — guardrail; 7 card rows, declared attackers, Populate twins
 
 Engine: `Player::attacked_seats_this_combat` (one `u16` store per attack declaration, a guarded clear as combat ends),
