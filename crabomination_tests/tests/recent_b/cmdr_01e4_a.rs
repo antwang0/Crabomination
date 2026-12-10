@@ -1112,19 +1112,25 @@ fn human_matters_equipment() {
     assert_eq!(pt(&g, human), (5, 4), "2/2 + bracers 1/1 + censer 1/1 + Human 1/0");
 }
 
-/// Avacyn's Collar leaves a Spirit only when the Human it equipped dies.
+/// Avacyn's Collar leaves a Spirit only when the Human it equipped dies —
+/// and the trigger is the Collar's, so its controller makes the Spirit even
+/// when the host was stolen (CR 603.3a; it was the host's controller's).
 #[test]
 fn avacyns_collar_remembers_a_human() {
-    for human in [false, true] {
+    for (human, stolen) in [(false, false), (true, false), (true, true)] {
         let mut g = pod(2);
         let kind = if human { CreatureType::Human } else { CreatureType::Bear };
         let host = g.add_token_to_battlefield(0, &body("Host", 2, kind));
         let collar = g.add_card_to_battlefield(0, catalog::avacyns_collar());
         equip(&mut g, collar, host);
+        if stolen {
+            g.battlefield_find_mut(host).unwrap().controller = 1;
+        }
         let murder = g.add_card_to_hand(0, catalog::murder());
         cast(&mut g, murder, Some(Target::Permanent(host)));
-        let spirits = g.battlefield.iter().filter(|c| c.definition.name == "Spirit").count();
-        assert_eq!(spirits, usize::from(human), "human {human}");
+        let spirits: Vec<usize> =
+            g.battlefield.iter().filter(|c| c.definition.name == "Spirit").map(|c| c.controller).collect();
+        assert_eq!(spirits, if human { vec![0] } else { vec![] }, "human {human}, stolen {stolen}");
     }
 }
 
