@@ -3235,7 +3235,7 @@ after 06a117df2  (False Peace, one `advance_step` branch): --bench 194,086 / 27.
                  pods 31146 x 2..8 x 500: 3,500, 0 panics, 2 all-lose draws
 after 51a7d5c27  (players-attacked counter, players only): --bench 194,086 / 27.74 / 606.5 and pools 499,324 / 747,536 /
                  463,898 / 1,066,484 — all identical; pods 31147 CRAB_POD_CONCEDE=20 x 2..8 x 500: 3,500, all decided;
-                 suite 30,522 / 0 / 15 strict (653 s run)
+                 suite 30,522 / 0 / 15 strict (653 s run); workspace clippy --all-targets 0 (119 min, -j 3)
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-third) — guardrail; doubler twins, CR 712.6a stack exile, X/X mints
 
