@@ -5058,6 +5058,15 @@ fn decide_pending_policy_inner(
             }
             decide_pending_policy_inner(state, seat, w, &d, eval_modes)
         }
+        crate::decision::Decision::ChooseTarget { legal, .. }
+            if super::damage_pick::trim_self_feed(state, seat, legal).is_some() =>
+        {
+            let mut d = decision.clone();
+            if let crate::decision::Decision::ChooseTarget { legal: l, .. } = &mut d {
+                *l = super::damage_pick::trim_self_feed(state, seat, legal).expect("guarded");
+            }
+            decide_pending_policy_inner(state, seat, w, &d, eval_modes)
+        }
         // `RF_POLARITY`: a friendly trigger (Rampart Hunter's +2/+2 and
         // deathtouch) picks among our own creatures, a hostile one (Yuriko's
         // -X/-0) among the opponent's, when both sides are legal.
