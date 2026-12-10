@@ -1680,6 +1680,15 @@ fn urban_burgeoning_untaps_on_opponents_untap() {
     g.do_untap();
     assert!(!g.battlefield_find(land).unwrap().tapped,
         "enchanted land untapped on the opponent's untap step");
+    // The granted ability is the land's: on an opponent's land, "each other
+    // player" includes the Aura's controller.
+    let theirs = g.add_card_to_battlefield(1, catalog::forest());
+    let aura2 = g.add_card_to_battlefield(0, catalog::urban_burgeoning());
+    g.battlefield_find_mut(aura2).unwrap().attached_to = Some(theirs);
+    g.battlefield_find_mut(theirs).unwrap().tapped = true;
+    g.active_player_idx = 0;
+    g.do_untap();
+    assert!(!g.battlefield_find(theirs).unwrap().tapped, "untaps on the Aura controller's untap step");
 }
 
 /// Street Sweeper destroys the Auras on a land when it attacks.

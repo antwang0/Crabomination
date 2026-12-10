@@ -4974,21 +4974,22 @@ impl GameState {
                 }
             }
         }
-        // CR 502.3 — an Aura's "Enchanted land untaps during each other
-        // player's untap step" (Urban Burgeoning). Collect the hosts whose
-        // aura carries the static and whose controller isn't the untapper.
+        // CR 502.3 — an Aura's "Enchanted land has 'Untap this land during
+        // each other player's untap step'" (Urban Burgeoning): the granted
+        // ability is the land's, so "other" is relative to the LAND's
+        // controller, not the Aura's.
         let untap_hosts: Vec<CardId> = if !any_static {
             Vec::new()
         } else {
             self.battlefield
                 .iter()
                 .filter(|src| {
-                    !untappers.contains(&src.controller)
-                        && src.definition.static_abilities.iter().any(|sa| {
-                            matches!(sa.effect, StaticEffect::UntapAttachedEachUntapStep)
-                        })
+                    src.definition.static_abilities.iter().any(|sa| {
+                        matches!(sa.effect, StaticEffect::UntapAttachedEachUntapStep)
+                    })
                 })
                 .filter_map(|src| src.attached_to)
+                .filter(|host| self.battlefield_find(*host).is_some_and(|h| !untappers.contains(&h.controller)))
                 .collect()
         };
         for host in untap_hosts {
