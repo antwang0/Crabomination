@@ -127,6 +127,30 @@ fn elite_scaleguard_bolsters_and_taps_a_blocker() {
     assert!(g.battlefield_find(blocker).unwrap().tapped);
 }
 
+/// CR 506.2 — the Bear's trigger taps a creature of the Bear's defender, not
+/// of the seat the Scaleguard itself attacks
+/// (`ControlledByTriggerSubjectsDefender`).
+#[test]
+fn elite_scaleguard_taps_on_the_triggering_attackers_defender() {
+    let mut g = main_phase(3);
+    let scale = g.add_card_to_battlefield(0, catalog::elite_scaleguard());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let one = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let two = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    g.clear_sickness(scale);
+    g.clear_sickness(bear);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: scale, target: AttackTarget::Player(1) },
+        Attack { attacker: bear, target: AttackTarget::Player(2) },
+    ]))
+    .expect("attack two seats");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(two).unwrap().tapped, "the Bear's defender's creature");
+    assert!(!g.battlefield_find(one).unwrap().tapped);
+}
+
 #[test]
 fn elvish_rejuvenator_puts_a_land_from_the_top_five() {
     let mut g = main_phase(2);

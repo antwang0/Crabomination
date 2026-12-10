@@ -61,7 +61,7 @@ LANDWALK = re.compile(r"can'?t be blocked as long as defending player controls",
 # The atom, or the mass-selection form that names the seat directly
 # (`Selector::ControlledBy { who: PlayerRef::DefendingPlayer, .. }`),
 # which is exact for an "each creature …" clause and needs no filter.
-TOKENS = ("ControlledByDefendingPlayer", "PlayerRef::DefendingPlayer")
+TOKENS = ("ControlledByDefendingPlayer", "ControlledByTriggerSubjectsDefender", "PlayerRef::DefendingPlayer")
 # Shared helpers that carry the atom for every card built out of them.
 HELPERS = ("provoke()", "on_attack_goad()")
 
