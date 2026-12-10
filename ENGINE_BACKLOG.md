@@ -724,6 +724,11 @@ Uba Mask, Exotic Pets, Tenth District Hero, Sneaky Snacker, Spy Network, Decorat
   combos (31153 / 8 / 141 Adrix and Nev + Exalted Sunborn; 31154 / 8 / 594 Ojer Taq ×996 — Extravagant Replication
   copies an Ojer Taq token each upkeep, Sakashima lifts the legend rule), the rest CR 104.4a draws. 💡 Lead: Extravagant
   Replication / Vesuvan Duplimancy target picks could skip a doubler past `TOKEN_DOUBLER_CEILING` as Populate does.
+- ✅ 31153 / 7 / 76 (969 Mondraks) was a second, rules-correct path: Harmonic Prodigy doubles Cadric's "pay {1}: copy
+  it" on a cast Mondrak (2, then 8 copies), then populate under 11 doublers. `renewal_guard::
+  token_copy_of_runaway_doubler` now also reads a copy of the *trigger subject* (`CreateTokenCopiesHasteSac` /
+  `CreateTokenCopyOf` with `Selector::TriggerSource`), so the bot declines the second payment; the replay decides at
+  turn 59. `--bench` and the four pools byte-identical.
 - Read, left (cost > value): Thief of Existence (a cast trigger granting the *spell* an ability — 3 cards in all:
   Emrakul the Exigent Doom, Starfleet Communicator); Avacyn's Collar (dies-trigger `triggers_on_equipment`); Overburden
   (stale — the entrant's controller is the putter in every seated case); Halfdane (UntilYourNextUpkeep ends as it
