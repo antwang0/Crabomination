@@ -5272,6 +5272,13 @@ impl GameState {
             .map(|c| c.definition.cost.cmc())
     }
 
+    /// CR 506.2 — the defending player of the stamped trigger subject, while
+    /// it is attacking.
+    pub(crate) fn trigger_subject_defender(&self) -> Option<usize> {
+        let id = self.scratch.trigger_subject?;
+        self.attack_for(id).and_then(|a| self.defender_for(a.target))
+    }
+
     /// CR 201.2 — `card` has the trigger subject's name (last known for a
     /// subject that left its zone). An empty name is no name and matches
     /// nothing.
@@ -6273,8 +6280,12 @@ impl GameState {
             // reads the battlefield controller, which is what "target creature
             // defending player controls" means; the owned-by arm above is for
             // the clauses that reach a hidden zone.
-            R::ControlledByDefendingPlayer => {
-                let Some(defender) = self.defending_player_in_combat(source) else {
+            R::ControlledByDefendingPlayer | R::ControlledByTriggerSubjectsDefender => {
+                let subjects = match req {
+                    R::ControlledByTriggerSubjectsDefender => self.trigger_subject_defender(),
+                    _ => None,
+                };
+                let Some(defender) = subjects.or_else(|| self.defending_player_in_combat(source)) else {
                     return false;
                 };
                 match target {
@@ -8053,7 +8064,7 @@ impl GameState {
             R::OwnedByYou => card.owner == controller,
             // Source-less path: the defending player needs the ability's
             // source, which only `evaluate_requirement_static` carries.
-            R::OwnedByDefendingPlayer | R::ControlledByDefendingPlayer => false,
+            R::OwnedByDefendingPlayer | R::ControlledByDefendingPlayer | R::ControlledByTriggerSubjectsDefender => false,
             R::Creature => {
                 // CR 604.3 — Grist is a creature everywhere but the battlefield.
                 self.computed_is_creature(card)

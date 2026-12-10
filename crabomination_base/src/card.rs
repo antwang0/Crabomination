@@ -3494,6 +3494,11 @@ pub enum SelectionRequirement {
     /// Cyclops Gladiator). Same as `ControlledByOpponent` in a duel. False
     /// outside combat or when the source isn't attacking.
     ControlledByDefendingPlayer,
+    /// CR 506.2 — controlled by the defending player of the *trigger subject*
+    /// ("whenever a creature you control attacks, tap target creature
+    /// defending player controls": Elite Scaleguard, Nazahn). Read through
+    /// the stamped `trigger_subject`, else as `ControlledByDefendingPlayer`.
+    ControlledByTriggerSubjectsDefender,
     /// Controlled by one fixed seat (a spell by its caster) — the filter of a
     /// resolved "protection from that player" grant.
     ControlledBySeat(u8),
@@ -5203,7 +5208,8 @@ impl SelectionRequirement {
             Self::OtherThanTriggerSubject
             | Self::ToughnessLessThanTriggerSubject
             | Self::ManaValueEqualsTriggerSubject
-            | Self::SameNameAsTriggerSubject => true,
+            | Self::SameNameAsTriggerSubject
+            | Self::ControlledByTriggerSubjectsDefender => true,
             Self::And(a, b) | Self::Or(a, b) => a.mentions_trigger_subject() || b.mentions_trigger_subject(),
             Self::Not(a) => a.mentions_trigger_subject(),
             _ => false,
@@ -5447,7 +5453,8 @@ fn controller_suffix(r: &SelectionRequirement) -> Option<String> {
         SelectionRequirement::YouPlayer => Some("you".to_string()),
         SelectionRequirement::ControlledByOpponent => Some("an opponent controls".to_string()),
         SelectionRequirement::ControlledByTriggerPlayer => Some("that player controls".to_string()),
-        SelectionRequirement::ControlledByDefendingPlayer => {
+        SelectionRequirement::ControlledByDefendingPlayer
+        | SelectionRequirement::ControlledByTriggerSubjectsDefender => {
             Some("defending player controls".to_string())
         }
         _ => None,
