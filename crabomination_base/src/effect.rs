@@ -961,9 +961,8 @@ pub enum Value {
     /// Creatures `who` declared as attackers this turn (max over seats); ones put
     /// onto the battlefield attacking don't count (Windbrisk Heights ruling).
     CreaturesAttackedWithThisTurn(PlayerRef),
-    /// CR 702.121 Melee — distinct opponents the active player attacked this
-    /// combat, read from `GameState.attacking` (planeswalkers and battles map to
-    /// their defending player).
+    /// CR 702.121 Melee — distinct players being attacked this combat, read from
+    /// `GameState.attacking`; planeswalker and battle attacks don't count (ruling).
     OpponentsAttackedThisCombat,
     /// The number of distinct opponents the context's controller attacked
     /// (with a creature attacking that player, CR 508.1) this turn — Fast

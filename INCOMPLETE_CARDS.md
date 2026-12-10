@@ -844,7 +844,7 @@ block). Fixed:
 
 OPEN (filed, not built): Pavel Chekov (empty-library replacement refused; land/nonland auto pick — shared with
 Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~~Oildeep Gearhulk~~ (fixed sixtieth: a may pick, the draw gated on it), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
-target", Pack Attack (planeswalker attacks count its controller), Orim's Prayer / Oath of Kaya (per-batch shapes),
+target", ~~Pack Attack (planeswalker attacks count its controller)~~ (fixed sixty-fourth: players only, also Melee / Custodi Soulcaller / Iron Mastiff …), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Scapegoat / Serra's Hymn (target caps 4 / 6 / 4), Start // Finish
 (sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
 pick), Rocket Launcher (needs a "controlled since your most recent turn" predicate), Priest of the Blessed Graf
