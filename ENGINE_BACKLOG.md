@@ -721,7 +721,8 @@ Uba Mask, Exotic Pets, Tenth District Hero, Sneaky Snacker, Spy Network, Decorat
 Claimed: INCOMPLETE_CARDS OPEN rows whose cards are seated, starting from the cheap ends (Depose // Deploy's
 Thopters, Afflicted Deserter, Sen Triplets, Mutated Cultist, Overburden, Deadly Cover-Up, Galvanic Relay, Equipoise,
 Spy Network, Tenth District Hero, Lady of Otaria, Provoke the Trolls, Nine Lives); pod seeds 31148-31152; the NEXT
-rewrite.
+rewrite. Pods: 21,000 + 2,100 games, 0 panics, 0 stalls, 1 action cap (fixed: CR 303.4g below), the rest CR 104.4a
+draws. Next seed 31153.
 - ✅ INCOMPLETE OPEN rows (all seated): Depose // Deploy's Thopters are artifacts; Werewolf Ransacker burns the
   destroyed artifact's controller (`ControllerOf`, LKI — was its owner); Provoke the Trolls' +5/+0 needs damage dealt
   (`DamageDealtThisResolution`); Galvanic Relay (`MayPlayDuration::DuringHoldersNextTurn` — dormant until the holder's

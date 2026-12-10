@@ -3211,6 +3211,8 @@ pods             --pod-random x 2..8: 31148 x 500 (base build, 1 draw + 1 action
                  1 draw at 8 seats); 31151 x 500 CONCEDE (tip, all decided). 21,000 games, 0 panics, 0 stalls.
                  Turns/game 18.95 / 29.17 / 38.60 / 48.70 / 59.18 / 69.23 / 80.05 at 2..8 seats (31150). Next seed 31152
 final tip        be6ff9c16 (+ Lady of Otaria's `turn.land_died_seats`): --bench and all four pools byte-identical again
+                 40068c28e (+ Trickbind's `CounterAbilityAndLockSource`, one bot arm): byte-identical again; pods 31152 x
+                 300 x 2..8 (2,100, 2 CR 104.4a draws); clippy -p crabomination_base -p crabomination 0. Next seed 31153
 clippy           workspace --all-targets (client excluded): 0 (79 min, -j 3)
 suite            full workspace (strict, less the precon pod sample): 30,520 / 0 / 15 (one audit row re-reviewed)
 ```
