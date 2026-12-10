@@ -63,6 +63,55 @@ pub(super) fn pick_land_ramp(state: &GameState, seat: usize) -> Option<GameActio
     fetch_lands(state, seat, true, |_, _| true)
 }
 
+/// Duels, under [`RF_LAND_FIX`](super::bot::RF_LAND_FIX): a land that
+/// fetches for free (Evolving Wilds, Terramorphic Expanse) is cracked when a
+/// basic in the library makes a colour the hand needs and nothing we control
+/// makes ([`missing_colors`](super::bot::missing_colors), so `color_fixing`
+/// must be on too); the fetch's pick takes the unmet colour. The material
+/// eval never prices an untapped land under a tapped basic, so no duel path
+/// cracked one: blunder set v8's four-colour fetch items (2026-12-09).
+pub(super) fn pick_land_fix(state: &GameState, seat: usize, w: &super::bot::EvalWeights) -> Option<GameAction> {
+    let window = match state.step {
+        TurnStep::PostCombatMain => state.active_player_idx == seat,
+        TurnStep::End => state.active_player_idx != seat,
+        _ => false,
+    };
+    if w.rating_fixes & super::bot::RF_LAND_FIX == 0 || state.players.len() != 2 || !state.stack.is_empty() || !window {
+        return None;
+    }
+    let missing = super::bot::missing_colors(state, seat, None);
+    if missing.is_empty() {
+        return None;
+    }
+    let library = &state.players[seat].library;
+    for card in state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land() && !c.tapped) {
+        for (idx, ab) in card.definition.activated_abilities.iter().enumerate() {
+            let fetches = land_fetches(&ab.effect);
+            if fetches.is_empty() || ab.mana_cost.cmc() > 0 || ab.from_hand || ab.from_graveyard {
+                continue;
+            }
+            let fixes = |c: &CardInstance| {
+                super::bot::land_color_output(&c.definition).0 & missing.0 != 0
+            };
+            if !fetches.iter().any(|f| library.iter().any(|c| fixes(c) && state.evaluate_requirement_on_card(f, c, seat))) {
+                continue;
+            }
+            let action = GameAction::ActivateAbility {
+                card_id: card.id,
+                ability_index: idx,
+                target: None,
+                additional_targets: Vec::new(),
+                x_value: None,
+                mode: None,
+            };
+            if state.accept(action.clone()).is_some() {
+                return Some(action);
+            }
+        }
+    }
+    None
+}
+
 /// A land whose fetch costs mana (Myriad Landscape's {2}, Krosan Verge's),
 /// cracked first in its controller's precombat main: by the later windows the
 /// casts have tapped it for {C} (census seed 29109: never activated in 15

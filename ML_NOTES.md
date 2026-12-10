@@ -11123,3 +11123,38 @@ fourth colour differs). 20 reps (`.ladder/x37`):
 
 The engine pays the dual item correctly (the Island for the {U}; the {W}{W}
 stays castable), so the champion-leaf miss is the search's choice.
+
+### x37b: what the misses are, and three fixes (2026-12-10)
+
+Three agents diagnosed every remaining failure on the 98-item set.
+
+- **Lord pair (client fails both): `-wd2` lifts a decided loss.** The
+  discount moved a loss toward 0.5 by 0.02 a turn, so dying in one turn
+  read 0.020, above a surviving but near-lost leaf (0.013), and Murder
+  went on the creature whose death loses (`CRAB_MCTS_ROOT` traces). `-wl`
+  (`win_discount_wins_only`): losses stay 0.0. Blunders 89.8 -> 91.8.
+- **Dual item (champion leaf): the hold arm wins a 0.003 tie.** Cast vs
+  hold read 0.670 / 0.673; the rollout cut values an untapped 2/2 over 2
+  damage. `-hm<N>` (`hold_margin`): the hold must clear the best cast arm
+  by N hundredths. `-hm1` 90.9; `-wl-hm1` 92.7, pairs 21/21.
+- **landcycle_for_the_splash was the harness.** The search holds Absence
+  (an instant) and exiles the 6/6 on the opponent's T4; horizon 2 ended on
+  T3. Now horizon 3, as the surveil item already was.
+- **Scored bot never cracks Evolving Wilds in a duel** (`land_ramp` is
+  pods-only; the material eval never prices a tapped basic over an
+  untapped land). `RF_LAND_FIX` (`fetchfix`, `-lf`): crack a free fetch
+  for a colour `missing_colors` names. `fixes+rf:fetchfix` 2/2 on the
+  fetch items (`fixes` 0/2). Off, ungated: the client already passes them.
+- Other scored-bot misses are covered by `fixes` / `fixes-hr` (colour
+  fixing, flash blocker, zero-power attacker, hold Murder) except: a pump
+  on an unblocked attacker for lethal (`pick_combat_trick` reads only
+  blocked fights), removal ranked by material over the one body that gets
+  past the walls (kill_the_flier), and the save-the-answer class.
+- **Save-the-answer (counter / Murder for a hidden Wurm, real_removal_23)**
+  is the open class for every pilot. On real_removal_23 the hold arm wins
+  main 1 and main 2 is searched afresh, the hold arm gets 14 rollouts and
+  loses: holding is not carried across a turn's windows.
+
+x37c gate (pre-registered, `.ladder/x37/run_gate.sh`): P-wl-hm1 vs P, FRA
+on EV9 4001 / 4103, SOS on the champion 4201 / 4309; KEEP iff pooled >=
+50.0 and each format >= 49.0.

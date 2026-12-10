@@ -521,6 +521,18 @@ pub struct MctsConfig {
     /// blunder set's `ping_for_lethal`). 0.0 (default) is off; ladder suffix
     /// `-wd<hundredths>`.
     pub win_discount: f64,
+    /// Under [`Self::win_discount`], a decided loss keeps its 0.0 instead
+    /// of moving toward 0.5, so dying stays below every undecided leaf. The
+    /// discount lifted a loss in one turn to 0.02, over a surviving but
+    /// near-lost leaf (0.013), and the search Murdered the wrong creature
+    /// on both lord items (2026-12-09). Ladder suffix `-wl`.
+    pub win_discount_wins_only: bool,
+    /// The hold arm ([`Self::menu_hold_arm`]) takes the pick only when its
+    /// mean clears the best cast arm's by this much; otherwise that cast
+    /// arm stands. Without it a 0.003 tie from the rollout cut (an untapped
+    /// 2/2 read above 2 damage) held a castable {W}{W} 2/2 for the turn
+    /// (2026-12-09). 0.0 (default) is off; ladder suffix `-hm<hundredths>`.
+    pub hold_margin: f64,
     /// Read a net leaf from both seats and average `p(seat)` with
     /// `1 − p(opponent)` (two-player only; twice the leaf's cost). The two
     /// readings' errors partly cancel: +0.013 AUC offline (ML_NOTES "Why
@@ -665,6 +677,8 @@ impl Default for MctsConfig {
             menu_hold_arm: false,
             deadline_ms: 0,
             win_discount: 0.0,
+            win_discount_wins_only: false,
+            hold_margin: 0.0,
             two_seat_leaf: false,
             menu_no_noise: false,
             menu_state_keys: false,
@@ -740,7 +754,10 @@ impl MctsConfig {
 /// weights plays the rollouts, not the uniform baseline); `-hr` is
 /// [`EvalWeights::hold_removal`] on the pilot's weights and `-ho`
 /// [`MctsConfig::menu_hold_arm`]; `-cs<N>` sets
-/// [`MctsConfig::gumbel_c_scale`] in hundredths.
+/// [`MctsConfig::gumbel_c_scale`] in hundredths; `-wl` is
+/// [`MctsConfig::win_discount_wins_only`] and `-hm<N>`
+/// [`MctsConfig::hold_margin`] in hundredths; `-lf` adds
+/// [`RF_LAND_FIX`](super::bot::RF_LAND_FIX).
 pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let rest = name.strip_prefix("mcts-net67-menu-")?;
     let mut parts = rest.split('-');
@@ -753,6 +770,7 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
     let mut arms = MctsConfig::default().menu_arms;
     let (mut crn, mut declare_fix, mut anchor, mut anchor_material) = (false, false, -1.0f64, false);
     let (mut win_discount, mut two_seat, mut no_noise, mut state_keys) = (0.0f64, false, false, false);
+    let (mut wins_only, mut hold_margin) = (false, 0.0f64);
     let (mut heuristic_rollouts, mut hold_arm) = (false, false);
     let (mut rollout_prompts, mut hold_all_casts, mut survivor_pick, mut reseed) = (false, false, false, false);
     let (mut side_keys, mut instant_anchor) = (false, false);
@@ -771,6 +789,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             search_guards = false;
         } else if p == "nd" {
             weights.rating_fixes |= super::bot::RF_NO_DECKING;
+        } else if p == "lf" {
+            weights.rating_fixes |= super::bot::RF_LAND_FIX;
         } else if p == "rp" {
             rollout_prompts = true;
         } else if p == "hc" {
@@ -799,6 +819,12 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
             && let Ok(n) = n.parse::<u32>()
         {
             win_discount = n as f64 / 100.0;
+        } else if p == "wl" {
+            wins_only = true;
+        } else if let Some(n) = p.strip_prefix("hm")
+            && let Ok(n) = n.parse::<u32>()
+        {
+            hold_margin = n as f64 / 100.0;
         } else if p == "df" {
             declare_fix = true;
         } else if let Some(n) = p.strip_prefix("anm")
@@ -867,6 +893,8 @@ pub fn menu_profile(name: &str) -> Option<MctsConfig> {
         menu_cut: cut,
         policy_prompts,
         win_discount,
+        win_discount_wins_only: wins_only,
+        hold_margin,
         two_seat_leaf: two_seat,
         menu_no_noise: no_noise,
         menu_state_keys: state_keys,
@@ -1592,6 +1620,9 @@ impl MctsBot {
         }
         if self.cfg.win_discount > 0.0 && g.is_game_over() {
             let k = (self.cfg.win_discount * g.turn_number.saturating_sub(start_turn) as f64).min(0.5);
+            if self.cfg.win_discount_wins_only {
+                return if r > 0.5 { (r - k).max(0.5) } else { r };
+            }
             return if r > 0.5 { (r - k).max(0.5) } else if r < 0.5 { (r + k).min(0.5) } else { r };
         }
         r
@@ -2329,6 +2360,16 @@ impl MctsBot {
                     if gap.is_nan() || gap <= self.cfg.menu_anchor { a } else { st.best }
                 }
                 _ => st.best,
+            };
+            // `hold_margin`: a hold that doesn't clear the best cast arm by
+            // the margin gives the pick to that cast.
+            let best = match hold {
+                Some(h) if best == h && self.cfg.hold_margin > 0.0 => (0..arms.len())
+                    .filter(|&i| i != h && st.visits[i] > 0 && arms[i].is_cast())
+                    .max_by(|&a, &b| q(a).total_cmp(&q(b)))
+                    .filter(|&c| q(h) - q(c) <= self.cfg.hold_margin)
+                    .unwrap_or(best),
+                _ => best,
             };
             if open && search_census::on() {
                 let o = if attacking { 4 } else { 8 };
