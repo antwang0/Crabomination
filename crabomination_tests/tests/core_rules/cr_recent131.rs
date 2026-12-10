@@ -1,0 +1,82 @@
+//! The seventieth Commander run: CR 302.6 for noncreature permanents that
+//! become creatures, and the claimed lead-8 card rows.
+
+use crabomination::catalog;
+use crabomination::game::types::{Attack, AttackTarget, GameAction, TurnStep};
+use crabomination::game::*;
+use crabomination::mana::Color;
+
+fn flood(g: &mut GameState) {
+    for c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] {
+        g.players[0].mana_pool.add(c, 20);
+    }
+    g.players[0].mana_pool.add_colorless(20);
+}
+
+fn main_phase(g: &mut GameState) {
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+}
+
+fn attack(g: &mut GameState, attacker: crabomination::card::CardId) -> bool {
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.declare_attackers(vec![Attack { attacker, target: AttackTarget::Player(1) }]).is_ok()
+}
+
+/// CR 302.6 — a permanent that becomes a creature can't attack unless its
+/// controller has controlled it continuously since their most recent turn
+/// began. Bug fix: a Vehicle cast this turn entered unsick (only creatures
+/// were marked) and attacked as soon as it was crewed.
+#[test]
+fn cr_302_6_a_vehicle_cast_this_turn_cant_attack_when_crewed() {
+    let mut g = two_player_game();
+    main_phase(&mut g);
+    let crewer = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(crewer);
+    let copter = g.add_card_to_hand(0, catalog::smugglers_copter());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell { card_id: copter, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![crewer] }).expect("crew");
+    drain_stack(&mut g);
+    assert!(!attack(&mut g, copter), "the Copter came under its controller's control this turn");
+}
+
+/// CR 302.6 — the same for a land played this turn and animated (Mishra's
+/// Factory), while one controlled since the turn began attacks.
+#[test]
+fn cr_302_6_a_manland_played_this_turn_cant_attack() {
+    let mut g = two_player_game();
+    main_phase(&mut g);
+    let factory = g.add_card_to_hand(0, catalog::mishras_factory());
+    g.perform_action(GameAction::PlayLand(factory)).expect("land drop");
+    let animate = |g: &mut GameState, id| {
+        flood(g);
+        main_phase(g);
+        let i = catalog::mishras_factory()
+            .activated_abilities
+            .iter()
+            .position(|a| !a.tap_cost && a.mana_cost.cmc() == 1)
+            .expect("animate");
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: id,
+            ability_index: i,
+            target: None,
+            additional_targets: vec![],
+            x_value: None,
+            mode: None,
+        })
+        .expect("animate");
+        drain_stack(g);
+    };
+    animate(&mut g, factory);
+    assert!(!attack(&mut g, factory), "played this turn");
+    let old = g.add_card_to_battlefield(0, catalog::mishras_factory());
+    g.clear_sickness(old);
+    animate(&mut g, old);
+    assert!(attack(&mut g, old), "controlled since the turn began");
+}
+

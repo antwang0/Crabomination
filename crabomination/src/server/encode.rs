@@ -1384,7 +1384,9 @@ fn encode_battlefield_object_into(
     }
     let f = &mut o.feats;
     f[6] = if c.tapped { 1.0 } else { 0.0 };
-    f[7] = if c.summoning_sick { 1.0 } else { 0.0 };
+    // Creatures only: CR 302.6 marks every entrant, and the nets were trained
+    // on the creature-only flag.
+    f[7] = if c.summoning_sick && c.definition.is_creature() { 1.0 } else { 0.0 };
     f[10] = if g.attacking.iter().any(|a| a.attacker == c.id) { 1.0 } else { 0.0 };
     f[11] = if c.is_token { 1.0 } else { 0.0 };
     // Layer-resolved truth (modern precondition 2): the computed view
