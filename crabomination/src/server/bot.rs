@@ -6372,7 +6372,7 @@ fn exactly_x_targets(
 /// `ChooseMode` carries a `CounterAbility` arm).
 fn effect_counters_abilities(eff: &Effect) -> bool {
     match eff {
-        Effect::CounterAbility { .. } => true,
+        Effect::CounterAbility { .. } | Effect::CounterAbilityAndLockSource { .. } => true,
         Effect::Seq(v) => v.first().is_some_and(effect_counters_abilities),
         Effect::ChooseMode(modes) => modes.iter().any(effect_counters_abilities),
         Effect::ChooseN { modes, .. } => modes.iter().any(effect_counters_abilities),

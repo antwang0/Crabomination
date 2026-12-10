@@ -26087,6 +26087,28 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::CounterAbilityAndLockSource { what } => {
+                // Trickbind — the lock lands only where an ability was
+                // actually countered, and only on a permanent source.
+                let picks: Vec<(CardId, Option<CardId>)> = self
+                    .resolve_selector(what, ctx)
+                    .iter()
+                    .filter_map(|e| e.as_card_id())
+                    .map(|cid| (cid, self.stack_ability_source(cid)))
+                    .collect();
+                self.run_effect(&Effect::CounterAbility { what: what.clone() }, ctx, events)?;
+                for (ability, source) in picks {
+                    if let Some(src) = source
+                        && self.stack_ability_pos(ability, None).is_none()
+                        && self.battlefield_find(src).is_some()
+                        && !self.abilities_locked_this_turn.contains(&src)
+                    {
+                        self.abilities_locked_this_turn.push(src);
+                    }
+                }
+                Ok(())
+            }
+
             Effect::CounterAbilityAndStripSource { what } => {
                 // Tishana's Tidebinder — the source is read before the counter
                 // takes the ability away; only an artifact, creature, or

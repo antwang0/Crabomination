@@ -1717,6 +1717,33 @@ fn trickbind_counters_activated_ability() {
     assert_eq!(g.players[1].hand.len(), hand_before, "draw countered");
 }
 
+/// Trickbind: "if a permanent's ability is countered this way, activated
+/// abilities of that permanent can't be activated this turn" (the lock was
+/// missing).
+#[test]
+fn trickbind_locks_the_permanents_activated_abilities() {
+    let mut g = two_player_game();
+    let dragon = g.add_card_to_battlefield(1, catalog::shivan_dragon());
+    g.players[1].mana_pool.add(Color::Red, 2);
+    g.priority.player_with_priority = 1;
+    let pump = GameAction::ActivateAbility {
+        card_id: dragon, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
+    };
+    g.perform_action(pump.clone()).expect("firebreathing");
+    g.priority.player_with_priority = 0;
+    let t = g.add_card_to_hand(0, catalog::trickbind());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: t, target: Some(Target::Permanent(g.top_ability_of(dragon).expect("an ability on the stack"))),
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("cast Trickbind");
+    drain_stack(&mut g);
+    assert_eq!(g.computed_permanent(dragon).unwrap().power, 5, "the pump was countered");
+    g.priority.player_with_priority = 1;
+    assert!(g.perform_action(pump).is_err(), "and the Dragon's abilities are locked this turn");
+}
+
 // ── LTR landcyclers + Typecycling (CR 702.29e) ───────────────────────────────
 
 /// Swampcycling Troll of Khazad-dûm discards it and fetches a Swamp to hand.

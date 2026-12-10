@@ -57696,7 +57696,7 @@ pub fn trickbind() -> CardDefinition {
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
         keywords: vec![Keyword::SplitSecond],
-        effect: Effect::CounterAbility {
+        effect: Effect::CounterAbilityAndLockSource {
             what: target_filtered(SelectionRequirement::HasAbilityOnStack),
         },
         ..Default::default()
