@@ -250,6 +250,58 @@ pub(crate) fn drop_shielded_face_attacks(
     attacks
 }
 
+/// CR 121.4 / 704.5b — an attacker whose own "whenever this attacks" trigger
+/// would empty `seat`'s library stays home: a stolen Grizzlegom read 33
+/// Islands over 33 cards, two Overlord attack triggers added Everywhere lands
+/// first, and it decked the turn its victim died (31128 / 6 / 848, a CR
+/// 104.4a draw). Commander seats only; kept: forced attackers, a "win
+/// instead" seat, and any trimmed set the engine refuses.
+pub(crate) fn drop_self_decking_attackers(state: &GameState, seat: usize, attacks: Vec<Attack>) -> Vec<Attack> {
+    use crate::effect::{Effect, EventKind, EventScope, PlayerRef, Selector};
+    if state.players[seat].commanders.is_empty() || super::bot::wins_on_empty_draw(state, seat) {
+        return attacks;
+    }
+    let draws = |id: CardId| -> i32 {
+        let Some(c) = state.battlefield_find(id) else { return 0 };
+        let ctx = crate::game::effects::EffectContext::for_ability(id, seat, None);
+        let n = std::cell::Cell::new(0i32);
+        for t in &c.definition.triggered_abilities {
+            if t.event.kind != EventKind::Attacks || t.event.scope != EventScope::SelfSource {
+                continue;
+            }
+            t.effect.any_nested(&|e| {
+                if let Effect::Draw { who: Selector::You | Selector::Player(PlayerRef::You), amount } = e {
+                    n.set(n.get().saturating_add(state.evaluate_value(amount, &ctx).max(0)));
+                }
+                false
+            });
+        }
+        n.get()
+    };
+    let room = state.players[seat].library.len() as i32;
+    if attacks.iter().map(|a| draws(a.attacker)).fold(0i32, i32::saturating_add) < room {
+        return attacks;
+    }
+    let forced = super::bot::forced_attacks(state);
+    let mut drawn = 0i32;
+    let kept: Vec<Attack> = attacks
+        .iter()
+        .filter(|a| {
+            let d = draws(a.attacker);
+            if forced.iter().any(|f| f.attacker == a.attacker) || d == 0 || drawn.saturating_add(d) < room {
+                drawn = drawn.saturating_add(d);
+                return true;
+            }
+            false
+        })
+        .copied()
+        .collect();
+    if !kept.is_empty() && !state.would_accept(crate::game::GameAction::DeclareAttackers(kept.clone())) {
+        return attacks;
+    }
+    kept
+}
+
 /// A defender whose board prohibits *some* attackers ("creatures with power
 /// 2 or less can't attack you") — the spill would have to ask which, so it
 /// leaves that seat alone.
@@ -506,6 +558,30 @@ mod tests {
         let at = |id| Attack { attacker: id, target: AttackTarget::Player(1) };
         assert_eq!(drop_shielded_face_attacks(&g, 0, vec![at(bear), at(jugg)]), vec![at(jugg)]);
         assert!(drop_shielded_face_attacks(&g, 0, vec![at(bear)]).is_empty());
+    }
+
+    /// CR 704.5b — a commander seat's Grizzlegom stays home when its attack
+    /// trigger's "draw a card for each Island" would empty the library (other
+    /// attack triggers can add Islands first); with a card to spare it attacks.
+    #[test]
+    fn cr_704_5b_an_attack_trigger_that_decks_its_controller_stays_home() {
+        let mut g = multi_player_game(2);
+        let griz = g.add_card_to_battlefield(0, crate::catalog::grizzlegom_hurloon_hero());
+        g.clear_sickness(griz);
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, crate::catalog::island());
+        }
+        g.players[0].commanders.push(griz);
+        for _ in 0..3 {
+            g.add_card_to_library(0, crate::catalog::island());
+        }
+        g.active_player_idx = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.priority.player_with_priority = 0;
+        let at = vec![Attack { attacker: griz, target: AttackTarget::Player(1) }];
+        assert!(drop_self_decking_attackers(&g, 0, at.clone()).is_empty(), "3 draws empty a 3-card library");
+        g.add_card_to_library(0, crate::catalog::island());
+        assert_eq!(drop_self_decking_attackers(&g, 0, at.clone()), at, "a card to spare");
     }
 
     /// CR 508.1a — under Mystic Barrier (right) seat 0 may attack only seat 3,
