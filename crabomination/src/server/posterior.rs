@@ -250,12 +250,15 @@ fn bank_lambda() -> f64 {
 }
 
 /// The sealed bank's builders, taken in turn by bank index:
-/// `CRAB_POSTERIOR_BUILDERS=heuristic,rated,client` (default `heuristic`, the
-/// census's 2026-12-09 tables). A bank of one builder recognises that
-/// builder's decks; the census's `--census-decks rated|client` measures what
-/// that costs on another's.
+/// `CRAB_POSTERIOR_BUILDERS=heuristic,rated,client`. A bank of one builder
+/// recognises that builder's decks and loses about a quarter of its
+/// hand_hit gain on another's (the census's `--census-decks rated|client`).
+/// The default `heuristic,rated` gains on decks from a builder outside the
+/// bank (`client`: SOS .135 -> .154, FRA .131 -> .141) and costs a little on
+/// the heuristic's own (.182 -> .171, .170 -> .168; ML_NOTES 2026-12-10).
+/// `client` is the learned builder at best of 16: minutes to build a bank.
 fn bank_builders() -> Vec<String> {
-    let v = std::env::var("CRAB_POSTERIOR_BUILDERS").unwrap_or_else(|_| "heuristic".into());
+    let v = std::env::var("CRAB_POSTERIOR_BUILDERS").unwrap_or_else(|_| "heuristic,rated".into());
     let out: Vec<String> = v.split(',').map(|b| b.trim().to_string()).filter(|b| !b.is_empty()).collect();
     for b in &out {
         assert!(matches!(b.as_str(), "heuristic" | "rated" | "client"), "CRAB_POSTERIOR_BUILDERS: unknown builder {b}");
