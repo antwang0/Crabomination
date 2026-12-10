@@ -1233,7 +1233,7 @@ pub fn scapegoat() -> CardDefinition {
         }],
         effect: Effect::ApplyToTargets {
             min_targets: 0,
-            max_targets: 6,
+            max_targets: 20,
             filter: R::Creature.and(R::ControlledByYou),
             effect: Box::new(Effect::Move {
                 what: target_n(0),
