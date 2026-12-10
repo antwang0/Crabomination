@@ -1031,6 +1031,32 @@ fn graft_surgeon_passes_counters_and_trumpeter_notices() {
     assert_eq!(total(&g), 2, "the Trumpeter's own end-step counter");
 }
 
+/// Fairgrounds Trumpeter — "a +1/+1 counter was put on a permanent under
+/// your control": any placer, any permanent. Bug fix: only counters you put
+/// on your creatures counted.
+#[test]
+fn fairgrounds_trumpeter_counts_any_placer_and_any_permanent() {
+    use crabomination::effect::{Effect, Selector, Value};
+    for (owner, grows) in [(0usize, true), (1, false)] {
+        let mut g = pod(2);
+        let trumpet = ready(&mut g, 0, catalog::fairgrounds_trumpeter());
+        let ring = g.add_card_to_battlefield(owner, catalog::sol_ring());
+        let add = Effect::AddCounter {
+            what: Selector::ExactObjects(vec![ring]),
+            kind: CounterType::PlusOnePlusOne,
+            amount: Value::ONE,
+        };
+        let evs = g.resolve_effect(&add, &EffectContext::for_spell(1, None, 0, 0)).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+        g.step = TurnStep::End;
+        g.fire_step_triggers(TurnStep::End);
+        drain_stack(&mut g);
+        let n = g.battlefield_find(trumpet).unwrap().counter_count(CounterType::PlusOnePlusOne);
+        assert_eq!(n, u32::from(grows), "the opponent's counter on seat {owner}'s Sol Ring");
+    }
+}
+
 /// The Lady of Otaria comes down free by tapping three Dwarves.
 #[test]
 fn the_lady_of_otaria_taps_three_dwarves() {

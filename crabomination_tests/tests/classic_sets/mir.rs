@@ -271,6 +271,35 @@ fn crypt_cobra_poisons_on_an_unblocked_attack() {
     assert_eq!(g.players[1].poison_counters, 1);
 }
 
+/// Sabertooth Cobra — a poison counter on damage, and another at the
+/// player's next upkeep unless they pay {2}. Bug fix: the upkeep half was
+/// missing (INCOMPLETE_CARDS OPEN row).
+#[test]
+fn sabertooth_cobra_poisons_again_at_their_upkeep_unless_paid() {
+    let mut g = two_player_game();
+    let cobra = ready(&mut g, 0, catalog::sabertooth_cobra());
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: cobra, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![])).expect("no blocks");
+    while g.step != TurnStep::PostCombatMain {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(g.players[1].poison_counters, 1);
+    while !(g.active_player_idx == 1 && g.step == TurnStep::Draw) {
+        if g.active_player_idx == 0 {
+            assert_eq!(g.players[1].poison_counters, 1, "nothing more before their upkeep");
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!(g.players[1].poison_counters, 2, "no mana to pay {{2}}");
+}
+
 /// Zebra Unicorn turns its damage into life.
 #[test]
 fn zebra_unicorn_gains_life_for_its_damage() {

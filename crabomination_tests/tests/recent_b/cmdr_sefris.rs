@@ -385,6 +385,24 @@ fn phantom_steed_attacks_with_a_copy() {
     assert!(types.contains(&CreatureType::Illusion) && types.contains(&CreatureType::Bear), "an Illusion too");
 }
 
+/// CR 614.13 + Doubling Season ruling — a doubled attacking copy: "it's an
+/// Illusion" reaches each twin. Bug fix: only the last twin was amended.
+#[test]
+fn cr_614_13_phantom_steed_amends_each_doubled_copy() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::doubling_season());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ps = g.add_card_to_hand(0, catalog::phantom_steed());
+    cast(&mut g, 0, ps, Some(Target::Permanent(bear))).expect("steed");
+    g.clear_sickness(ps);
+    attack(&mut g, &[ps]);
+    let copies = named(&g, 0, "Grizzly Bears");
+    assert_eq!(copies.len(), 2, "two attacking twins");
+    for c in copies {
+        assert!(g.computed_permanent(c).unwrap().subtypes().creature_types.contains(&CreatureType::Illusion));
+    }
+}
+
 /// Revivify — a high roll returns this turn's dead creatures to the
 /// battlefield, a low one to hand.
 #[test]

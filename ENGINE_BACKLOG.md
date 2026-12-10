@@ -695,6 +695,31 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-fourth) — the doubler-twin OPEN, pods from 31143
+
+Claimed: the sixty-third's OPEN `combat_copies.rs` mints (`last_created_token` set without the
+`scratch.last_token_twins` record) and the rest of its `LastCreatedToken` census (`CreateTokenAttacking`); pod seeds
+31143-31147; the NEXT rewrite.
+- ✅ The OPEN: `GameState::record_token_twins` (`token_batch.rs`) — the `combat_copies.rs` attacking-copy mints and
+  `CreateTokenAttacking` record every doubler twin; `DelayUntilWithCapture` on `LastCreatedToken` schedules one delayed
+  trigger per twin (CR 614.13). Satya under Doubling Season kept one twin free past the end-step pay-or-sacrifice;
+  Phantom Steed's second twin wasn't an Illusion. Both tests fail on the old engine. Census of the other base-1
+  `mint_tokens_scaled` sites: Amass / Jace's Army (CR 701.47a picks one), Myriad, the Powerstone mint — per id, clean.
+  The `LastCreatedToken` twin lead is closed.
+- ✅ INCOMPLETE_CARDS OPEN rows (all in seated decks): Sabertooth Cobra's next-upkeep poison (`DelayUntilWithCapture` on
+  the trigger-event player + `UnlessPlayerPays`); Fairgrounds Trumpeter ("a +1/+1 counter was put on a permanent under
+  your control": any placer, any permanent — `Value::PlusOneCounterOnYourPermanentThisTurn`, `turn.p1p1_on_permanent_
+  seats`); Jump Scare's Horror enchantment type until end of turn; Uphill Battle (only *cast* creatures enter tapped —
+  tokens were tapped too; `apply_enters_tapped_replacement` now asks an `EachPermanent` filter the layer translator
+  can't express of the entrant instead of skipping the static); Drop of Honey's "no creatures → sacrifice" is a
+  `sacrifice_when` state trigger, not an upkeep check.
+- Read, stale or not worth a primitive: Cultural Exchange / Daring Thief (the row's "do nothing" is already fixed);
+  Telekinesis (a two-step untap skip needs `skip_next_untap` as a count — one card); Whiskervale Forerunner (a forced
+  battlefield put is almost never a drawback).
+- Pods: 31143 / 31144 (`CRAB_POD_CONCEDE=20`) / 31145 × 2..8 × 500 = 10,500 games, 0 panics, 0 stalls, 3 CR 104.4a
+  draws (31145 / 2 / 275: at 1 / 1 life the bot ventured into Tomb of Annihilation, whose first room drains each
+  player 1 — rules-correct, a draw it chose over playing on). Seeds 31146-31147 unused; next 31148.
+
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-third) — the attack-trigger decking OPEN, pods from 31133
 
 Claimed: the sixty-second's OPEN (31128 / 6 / 848, a bot decking itself off an attack trigger's `Value` draw); the
@@ -762,6 +787,12 @@ Claimed later the same run: pod seeds **31138-31142**.
   614.11: a draw replacement applies to an empty library, so nobody decks) and Intruder Alarm keeps every creature
   tapped; Food life gain moves the turn digest each turn. ⚠ Seed collision: this run also swept 31133 (the sixty-third
   claimed 31133-31137) — same binary family, results above; next free seed 31138.
+- Pods 31138 (2..8 × 1,000, `slow game` lines on): 1 **panic** — 6 / 886, the doubler-twin mark (`len() - mark` after a
+  resumed resolution emptied the list, a slice past the end). The sixty-third fixed the same site concurrently (ids,
+  not a span — its 31136 / 4 / 338); merged onto theirs, kept the replay test `pod::tests::
+  a_resumed_token_mint_does_not_slice_past_its_mark` (fails on the old code). Also 31138 / 7 / 15, a 343 s slow game
+  in `loop_hazard::primed` (a reorder + per-decision cache was refuted at 770 s — PERF candidates), and 5 undecided
+  (draws / 1 board cap, not read).
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` sixty-first) — the sixtieth's leftovers, pods from 31124
 

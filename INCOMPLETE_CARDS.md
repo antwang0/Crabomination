@@ -603,7 +603,7 @@ gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
 | Soul Rend | white as a target restriction | checked on resolution |
 | The Filigree Sylex | every counter kind | oil counters |
 
-OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); ~~Sawblade
+OPEN (filed): ~~Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing)~~ (fixed sixty-fourth: `DelayUntilWithCapture` on the damaged player + `UnlessPlayerPays`, offered as it resolves rather than "before that step"); ~~Sawblade
 Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); ~~Sokenzan Renegade~~ (fifty-fifth: Oracle now reads a tie as nobody — `OnePlayerHasMostCardsInHand`; at N > 2 the first tied seat had taken it); Sneaky Snacker (any draw
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
 takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); ~~Tallowisp ("Aura with enchant creature"
@@ -917,10 +917,8 @@ Four read-only agents, 400 cards (~1 real bug per 22). Fixed:
 | Cut Propulsion | the spell dealt the damage, twice when flying | the creature, one event of 2x power |
 | Didgeridoo, Dr. Eggman | `MayDo` (AutoDecider declines) around an already-optional put | the put's own up-to pick |
 
-OPEN (filed, not built): Cultural Exchange and Daring Thief (`ExchangeControlChoosing` narrows `filter` with
-`ControlledByYou`, so an opponent-side filter matches nothing — the spells do nothing; N-for-N between two target
-players / a targeted shared-type swap need new shapes), Drop of Honey (upkeep check, not a state trigger; tied-least
-pick), Equipoise (`Take` picks), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
+OPEN (filed, not built): Cultural Exchange and Daring Thief (~~the spells do nothing~~ stale, checked sixty-fourth: Daring Thief is a two-target `ExchangeControl`, Cultural Exchange swaps one of yours for one target opponent's; N-for-N between two target
+players / a targeted shared-type swap need new shapes), Drop of Honey (~~upkeep check, not a state trigger~~ fixed sixty-fourth: `sacrifice_when`; tied-least pick), Equipoise (`Take` picks), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
 round-robin), False Peace (one combat phase, not all of their next turn's), Decree of Savagery / Decree of Silence /
 Deceiver of Form (cycle "may" as `MayDo`, declined headless).
 
@@ -976,7 +974,7 @@ OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy
 grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
 Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
 non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), ~~Verdant Mastery~~ (fixed fifty-ninth: `ChooseOpponentThen`),
-Uba Mask (permission outlives the Mask), Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), Cauldron Haze (8 targets), Consume Spirit (no "spend only black mana on X" restriction).
+Uba Mask (permission outlives the Mask), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), Cauldron Haze (8 targets), Consume Spirit (no "spend only black mana on X" restriction).
 Cube-frozen exact fix: Promise of Power (`dynamic_pt: (HandSizeOf(You), HandSizeOf(You))` instead of counters).
 
 ## Rulings pass over pod seat ranks 14251-15050 (2026-12-06, `modern_decks` forty-fourth, third band)
@@ -1119,8 +1117,8 @@ Eight read-only agents, 800 cards (~1 real bug per 25), plus one class census. T
 | Cao Cao, Lord of Wei | not at beginning of combat | any time before attackers |
 
 OPEN (filed, not built): Nissa, Worldwaker −7 (search caps at 5 and animates every land you control — needs "any
-number" + `LastMoved`), Calix −3 (exile until a *target* enchantment leaves — no primitive), Jump Scare (Horror
-enchantment until end of turn — no end-of-turn card-type add). Cube-frozen exact fixes: Damping Sphere (scale per
+number" + `LastMoved`), Calix −3 (exile until a *target* enchantment leaves — no primitive), ~~Jump Scare (Horror
+enchantment until end of turn — no end-of-turn card-type add)~~ (fixed sixty-fourth: `AddCardTypeIndefinitely { until_eot }` + `AddCreatureTypes`). Cube-frozen exact fixes: Damping Sphere (scale per
 spell), Part the Waterveil (awaken {6}{U}{U}{U}), Nervous Gardener (basic land *type*), Corrupt (life = damage dealt).
 ⚠ Karai's "sneak marks_kicked" report was wrong: `cmdr_01dj_b.rs` has its own `sneak()` that sets it.
 
@@ -1206,7 +1204,7 @@ OPEN (filed, not built):
   choice by the entering permanent's controller over computed types.
 - Autumn's Veil — blue/black-only uncounterability and creature-only blue/black targeting need new variants.
 - Fork — the copy isn't red (no colour-override on spell copies).
-- Fairgrounds Trumpeter — the tally counts counters placed by each creature's controller on creatures only.
+- ~~Fairgrounds Trumpeter — the tally counts counters placed by each creature's controller on creatures only.~~ (fixed sixty-fourth: `Value::PlusOneCounterOnYourPermanentThisTurn`, any placer, any permanent)
 - Devouring Greed — the Spirit sacrifice is at resolution, not an additional cost.
 - Auto-picks: Breath of Fury (new host), Harold and Bob (Forest), Assimilation Assessor, Aerith Rescue Mission mode
   2 (stun on slot 0), Desperate Gambit (highest-power source).
