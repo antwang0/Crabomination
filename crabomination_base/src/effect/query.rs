@@ -1221,7 +1221,7 @@ impl Effect {
                 sel_has_target(what) || player_has_target(splitter) || player_has_target(chooser)
             }
             Effect::SacrificeSelected { what } => sel_has_target(what),
-            Effect::GrantChosenTypeLandwalk { what } => sel_has_target(what),
+            Effect::GrantChosenTypeLandwalk { what, .. } => sel_has_target(what),
             Effect::BidLifeToCounterTargetSpell { what } => sel_has_target(what),
             Effect::RevealTopGreatestMayChangeTargets
             | Effect::RevealTopTakeNamedExileRest { .. }
@@ -6247,7 +6247,7 @@ impl Effect {
                     sel_find(a, slot).or_else(|| sel_find(b, slot))
                 }
                 Effect::DoubleLife { who } => sel_find(who, slot),
-                Effect::GrantChosenTypeLandwalk { what }
+                Effect::GrantChosenTypeLandwalk { what, .. }
                 | Effect::BidLifeToCounterTargetSpell { what } => sel_find(what, slot),
                 Effect::ChooseOneAmong { what, chooser, chosen, other }
                 | Effect::ChooseSomeAmong { what, chooser, chosen, other, .. } => sel_find(what, slot)

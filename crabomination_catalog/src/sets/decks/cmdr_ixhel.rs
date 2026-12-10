@@ -335,9 +335,9 @@ pub fn wurmquake() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Trample, Keyword::Toxic(1)],
+        dynamic_pt: Some((Value::CastSpellManaSpent, Value::CastSpellManaSpent)),
         ..Default::default()
     });
-    let x = || Value::CastSpellManaSpent;
     CardDefinition {
         name: "Wurmquake",
         cost: cost(&[generic(4), g(), g()]),
@@ -348,12 +348,6 @@ pub fn wurmquake() -> CardDefinition {
                 who: PlayerRef::You,
                 count: Value::Sum(vec![Value::ONE, corrupted_opponents()]),
                 definition: wurm,
-            },
-            Effect::PumpPT {
-                what: Selector::LastCreatedTokens,
-                power: x(),
-                toughness: x(),
-                duration: crate::effect::Duration::Permanent,
             },
         ]),
         ..Default::default()

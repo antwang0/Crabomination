@@ -118,7 +118,7 @@ pub fn giant_slug() -> CardDefinition {
             effect: Effect::AtYourNextUpkeep {
                 body: Box::new(Effect::Seq(vec![
                     Effect::ChooseBasicLandTypeForSource,
-                    Effect::GrantChosenTypeLandwalk { what: Selector::This },
+                    Effect::GrantChosenTypeLandwalk { what: Selector::This, duration: crate::effect::Duration::EndOfTurn },
                 ])),
             },
             ..Default::default()

@@ -417,6 +417,14 @@ fn travelers_cloak_grants_the_chosen_landwalk() {
         "the enchanted creature has landwalk"
     );
     assert_eq!(g.players[0].hand.len(), 1, "the Aura cantripped");
+    // CR 611.2b bug fix: "Enchanted creature has" — the grant was permanent
+    // and outlived the Aura.
+    let mut evs = Vec::new();
+    g.destroy_permanent(cloak, false, &mut evs);
+    assert!(
+        !g.computed_permanent(bear).unwrap().keywords().iter().any(|k| matches!(k, Keyword::Landwalk(_))),
+        "the landwalk leaves with the Aura"
+    );
 }
 
 /// Mages' Contest counters the spell when nobody tops the opening bid.

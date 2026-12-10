@@ -4568,6 +4568,11 @@ impl HeuristicBot {
                     let attacks = super::pod_attack::drop_self_decking_attackers(state, seat, attacks);
                     let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
                     let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
+                    let attacks = if self.weights.rating_fixes & RF_NO_DECKING == 0 && !state.players[seat].commanders.is_empty() {
+                        super::pod_attack::drop_decking_attacks(state, seat, attacks)
+                    } else {
+                        attacks
+                    };
                     Some(BotStep::plain(GameAction::DeclareAttackers(attacks)))
                 } else if self.weights.rating_fixes & RF_ABILITY != 0
                     && let Some(a) = pick_combat_ability_scored(state, seat, &self.weights)

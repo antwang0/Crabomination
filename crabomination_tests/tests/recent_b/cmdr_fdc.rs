@@ -801,6 +801,10 @@ fn wurmquake_makes_x_x_wurms_per_corrupted_opponent() {
     let wurms: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Phyrexian Wurm").map(|c| c.id).collect();
     assert_eq!(wurms.len(), 2);
     assert!(wurms.iter().all(|&w| pt(&g, w) == (6, 6)));
+    // Bug fix: the size is the token's printed X/X (minted), not a pump — a
+    // copy of the Wurm was a 0/0 (CR 707.2).
+    let def = &g.battlefield_find(wurms[0]).unwrap().definition;
+    assert_eq!((def.power, def.toughness), (6, 6), "printed X/X on the token");
 }
 
 /// CR 702.166 — at your end step each corrupted opponent exiles their top

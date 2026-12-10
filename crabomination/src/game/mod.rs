@@ -2595,6 +2595,11 @@ pub struct ResolutionScratch {
     /// Spawning). Cleared at each resolution root (`reset_effect_scratch`).
     #[serde(skip)]
     pub(crate) last_created_tokens: Vec<CardId>,
+    /// Transient: a one-token `CreateToken` that a doubler (CR 614.13) made
+    /// into several — `Selector::LastCreatedToken` ("it") is all of them
+    /// (Doubling Season rulings). Empty unless that happened this resolution.
+    #[serde(skip)]
+    pub(crate) last_token_twins: Vec<CardId>,
     /// Transient: every card moved in the current resolution, filled by
     /// `Effect::Move` and the mill/exile helpers and read by `Selector::LastMoved`
     /// so a follow-up `GrantMayPlay` targets exactly those cards (Practiced
@@ -12067,6 +12072,14 @@ impl GameState {
         events.push(crate::game::GameEvent::CardPutIntoHandFromGraveyard { player: p, card_id });
     }
 
+    /// A spell card taken off the stack straight into exile (a counter's
+    /// "exile it instead", a stack sweep, a theft). CR 712.6a — it shows its
+    /// front face there: a disturbed back face stayed transformed in exile.
+    pub(crate) fn exile_off_stack(&mut self, mut card: crate::card::CardInstance) {
+        card.revert_transform();
+        self.exile.push(card);
+    }
+
     /// A spell removed from the stack by a counter / ward effect goes to
     /// its owner's graveyard — unless it's a copy (`is_token`), which
     /// simply ceases to exist (CR 707.10a): it never transits the
@@ -12091,6 +12104,9 @@ impl GameState {
         {
             let mut card = card;
             let card_id = card.id;
+            // CR 712.6a — a disturbed back face shows its front in exile
+            // (Ghastly Mimicry under Guile, audit sweep seed 3119068).
+            card.revert_transform();
             card.may_play_until = Some(crate::card::MayPlayPermission {
                 cast_only: false,
                 locks_further_casts: false,
@@ -12126,7 +12142,7 @@ impl GameState {
         // CR 702.34a / 702.133a — flashback, jump-start and the "exile it
         // instead" grants exile the card whenever it leaves the stack.
         if card.cast_via_flashback {
-            self.exile.push(card);
+            self.exile_off_stack(card);
             return;
         }
         let Some(card) = self.bottom_instead_of_graveyard(card) else { return };
@@ -37305,6 +37321,7 @@ fn blocker_matches_block_filter(
         R::HasProtection => computed.keywords().iter().any(Keyword::is_protection),
         R::HasPartner => computed.keywords().iter().any(Keyword::is_partner),
         R::HasMutate => blocker.definition.mutate.is_some(),
+        R::AuraWithEnchantCreature => blocker.definition.is_aura_with_enchant_creature(),
         // Jasmine Boreal of the Seven's "creatures with abilities": a granted
         // keyword counts, and so does losing them all.
         R::HasNoAbilities => {

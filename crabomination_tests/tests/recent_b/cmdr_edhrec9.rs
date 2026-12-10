@@ -381,6 +381,31 @@ fn guile_turns_counters_into_theft() {
     assert!(!g.players[1].graveyard.iter().any(|c| c.id == bear));
 }
 
+/// CR 712.6a bug fix (audit sweep seed 3119068): a disturbed spell Guile's
+/// counter exiles shows its front face in exile — Ghastly Mimicry stayed
+/// transformed there.
+#[test]
+fn cr_712_6a_guile_exiles_a_disturbed_spell_front_face_up() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::guile());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let mimic = g.add_card_to_graveyard(1, catalog::mirrorhall_mimic());
+    g.active_player_idx = 1;
+    flood(&mut g, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastDisturb { card_id: mimic, target: Some(perm(bear)), additional_targets: vec![] })
+        .expect("disturb");
+    let retort = g.add_card_to_hand(0, catalog::wizards_retort());
+    flood(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell { card_id: retort, target: Some(perm(mimic)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("counter");
+    drain_stack(&mut g);
+    let exiled = g.exile.iter().find(|c| c.id == mimic).expect("exiled");
+    assert!(!exiled.transformed, "front face up in exile");
+    assert_eq!(exiled.definition.name, "Mirrorhall Mimic");
+}
+
 /// Ertai's Scorn costs {1}{U} once an opponent has cast two spells this turn.
 #[test]
 fn ertais_scorn_gets_cheaper_after_two_opposing_spells() {

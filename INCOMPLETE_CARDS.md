@@ -564,12 +564,12 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 | Time Reaper | face-down exiles too | face-up |
 | Thought-Knot Seer, Thief of Existence | any player / you draw | target opponent draws |
 
-OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); Traveler's Cloak
-(`GrantChosenTypeLandwalk` is permanent, not while attached); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
+OPEN (filed): Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles); ~~Traveler's Cloak
+(`GrantChosenTypeLandwalk` is permanent, not while attached)~~ (fixed sixty-third: a `duration`; Giant Slug's is end of turn); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
 Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
-"can't block" missing); Wurmquake (0/0 token pumped, copies die); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
+"can't block" missing); ~~Wurmquake (0/0 token pumped, copies die)~~ (fixed sixty-third: mint-time `dynamic_pt`); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
 Zero, Incorporeal Sensate (forced exile); ~~Voda Sea Scavenger /
 Nael (`domain_dig` can't keep zero on top)~~ (fixed, fiftieth: `LookTopKeepOneRestToGraveyard { up_to }`).
 
@@ -606,8 +606,8 @@ gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
 OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); ~~Sawblade
 Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); ~~Sokenzan Renegade~~ (fifty-fifth: Oracle now reads a tie as nobody — `OnePlayerHasMostCardsInHand`; at N > 2 the first tied seat had taken it); Sneaky Snacker (any draw
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
-takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); Tallowisp ("Aura with enchant creature"
-filter); Bladewheel Chariot (tap-two-artifacts animation missing); ~~Serpent Generator~~ (fixed sixty-first: `DealsDamageToPlayer`); Sen Triplets
+takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); ~~Tallowisp ("Aura with enchant creature"
+filter)~~ (fixed sixty-third: `R::AuraWithEnchantCreature`, Rootwater Shaman too); Bladewheel Chariot (tap-two-artifacts animation missing); ~~Serpent Generator~~ (fixed sixty-first: `DealsDamageToPlayer`); Sen Triplets
 (mana abilities too); Teferi's Realm (four options, non-Aura enchantment); Tephraderm (LKI damager, spells only); ~~Thelon
 of Havenwood (every player's Fungus)~~ (fixed, fiftieth: `any_controller`); The Lady of Otaria (controlled, not owned, lands); Tenth District Hero (Detective
 check on resolution, becomes legendary Mileva). Frozen: Shared Triumph (`all_players: false`).
@@ -3344,8 +3344,8 @@ For the full machine-generated list, run the auditor (`--comments-only`).
 Fixed: Farseek (any basic → Plains/Island/Swamp/Mountain, nonbasics too), Gift of
 Estates (basic Plains → any Plains), Gatecreeper Vine (+ Gate), Shefet Monitor
 (+ Desert), Invasion of Theros (+ Aura, Demigod), Brightglass Gearhulk and
-Micromancer ("mana value 1" was ≤ 1). Residual: Tallowisp fetches any Aura, not
-only one "with enchant creature".
+Micromancer ("mana value 1" was ≤ 1). ~~Residual: Tallowisp fetches any Aura~~ (fixed sixty-third:
+`R::AuraWithEnchantCreature`).
 
 Target adjective / type-list scan (same session): fixed Azorius Charm and Ballista
 Squad (had dropped "attacking or blocking"), Restless Ridgeline ("attacking"),

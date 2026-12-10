@@ -4044,3 +4044,26 @@ fn every_cast_or_copy_trigger_hears_copies_and_no_cast_trigger_does() {
         |_, body| !body.contains("or_copy: true"),
     );
 }
+
+/// CR 303.4a / 702.5 — "enchant creature" is an exact phrase: Tallowisp's
+/// "an Aura card with enchant creature" and Rootwater Shaman's flash grant
+/// (`R::AuraWithEnchantCreature`) read it as the Aura's enchant filter being
+/// exactly `Creature`. Every Aura printing "Enchant creature" carries that
+/// filter, and no Aura printing another enchant line does.
+#[test]
+fn every_enchant_creature_aura_carries_exactly_the_creature_filter() {
+    use crabomination::card::SelectionRequirement as R;
+    let first_line = |t: &str| t.lines().next().unwrap_or("").trim().to_string();
+    clause_ratchet(
+        "enchant creature",
+        100,
+        |t, _| first_line(t) == "enchant creature",
+        |def, _| def.aura_enchant_filter() == Some(&R::Creature),
+    );
+    clause_ratchet(
+        "enchant <not exactly creature>",
+        50,
+        |t, _| t.starts_with("enchant ") && first_line(t) != "enchant creature",
+        |def, _| def.aura_enchant_filter() != Some(&R::Creature),
+    );
+}

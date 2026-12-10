@@ -26400,7 +26400,7 @@ impl GameState {
             // value rides `Value::ExiledForCostManaValue` (Synthesis Pod's
             // "1 plus the exiled spell's mana value").
             self.exiled_for_cost_mana_value = Some(card.definition.cost.cmc() as i32);
-            self.exile.push(*card);
+            self.exile_off_stack(*card);
             self.players[p].cards_exiled_this_turn =
                 self.players[p].cards_exiled_this_turn.saturating_add(1);
         }
