@@ -3230,6 +3230,12 @@ pods             --pod-random x 2..8 x 1,000: 31128 — 7,000, 0 panics, 0 stall
                  every-deck sweep 31130 (4 + 6 seats, strict): 2,657, 0 panics / asserts, 1 real board cap. `--a dflt`
                  31132 x 3/4/6/8 x 150: 600, 2 Descent draws. pod_rejects 31130 x 300: 0. Next seed 31133.
 suite            full workspace (strict, less the precon pod sample) at c6d49daac: 30,504 / 0 / 15 (375 s run)
+clippy           --workspace --exclude crabomination_client --all-targets: 0 at ca983574a (81 min cold, -j 3);
+                 -p crabomination --all-targets: 0 at 28b38c828
+slow pod game    31133 / 6 / 572: 1,388 s -> 17 s (same 8,304 actions, same result) — loop_hazard::PRE_STACK_MAX;
+                 the 6-seat x 1,000 block 1,438 s -> 76 s. --bench byte-identical (194,086 / 606.5) after each
+                 bot change (Commander-gated).
+suite (tip)      at 38fe9c364 (merged with the sixty-third): 30,510 / 0 / 15 strict (455 s run)
 ```
 
 ### 2026-12-09 (Commander run, `modern_decks` sixty-first) — guardrail; resolution picks, combat-only damage requirement
