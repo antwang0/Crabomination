@@ -11385,3 +11385,17 @@ on EV9 4001 / 4103, SOS on the champion 4201 / 4309; KEEP iff pooled >=
 to games. FRA alone read +0.85; an FRA-only gate on fresh seeds (x37d,
 the user's request) tests that, since choosing FRA after this read is
 post hoc.
+
+**x37d result (2026-12-10): FRA PROPOSE.** P-wl-hm1 vs P, FRA on EV9,
+fresh seeds 4401 / 4503 (`.ladder/x37/run_fra.sh`, bar pooled >= 50.5 and
+min >= 49.5): 51.8 [50.0, 53.6] / 50.5 [48.5, 52.5], pooled 51.15. With
+x37c's two FRA seeds that is four cells at 51.1 / 50.6 / 51.8 / 50.5, all
+above 50. Adoption for the FRA client pilot only is the user's call; SOS
+stays on P.
+
+**x38 stage 1 (2026-12-10): neither flag alone is the SOS cost.** SOS on
+the champion, seed 4801, same decks: P-wl vs P 50.6 [49.0, 52.2], P-hm1
+vs P 49.8 [48.2, 51.4]. The pre-registered bar (a cell < 49.0 names the
+cost) is met by neither. x37c's 48.1 on seed 4309 was the two flags
+together on one seed; whether that is an interaction or the seed is not
+separated by this stage (the bundle was not rerun on 4801).
