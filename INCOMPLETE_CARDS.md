@@ -1206,7 +1206,7 @@ OPEN (filed, not built):
   choice by the entering permanent's controller over computed types.
 - Autumn's Veil — blue/black-only uncounterability and creature-only blue/black targeting need new variants.
 - Fork — the copy isn't red (no colour-override on spell copies).
-- Fairgrounds Trumpeter — the tally counts counters placed by each creature's controller on creatures only.
+- ~~Fairgrounds Trumpeter — the tally counts counters placed by each creature's controller on creatures only.~~ (fixed sixty-fourth: `Value::PlusOneCounterOnYourPermanentThisTurn`, any placer, any permanent)
 - Devouring Greed — the Spirit sacrifice is at resolution, not an additional cost.
 - Auto-picks: Breath of Fury (new host), Harold and Bob (Forest), Assimilation Assessor, Aerith Rescue Mission mode
   2 (stun on slot 0), Desperate Gambit (highest-power source).

@@ -2370,8 +2370,8 @@ pub fn arbor_armament() -> CardDefinition {
 }
 
 /// Fairgrounds Trumpeter — {2}{G} 2/2 Elephant. At the beginning of each end
-/// step, if you put a +1/+1 counter on a permanent you control this turn, a
-/// +1/+1 counter on it.
+/// step, if a +1/+1 counter was put on a permanent under your control this
+/// turn (by anyone), a +1/+1 counter on it.
 pub fn fairgrounds_trumpeter() -> CardDefinition {
     use crate::card::{CounterType, Predicate};
     use crate::game::TurnStep;
@@ -2384,7 +2384,7 @@ pub fn fairgrounds_trumpeter() -> CardDefinition {
         toughness: 2,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer).with_filter(
-                Predicate::ValueAtLeast(Value::PlusOneCountersPutOnYourCreaturesThisTurn(PlayerRef::You), Value::ONE),
+                Predicate::ValueAtLeast(Value::PlusOneCounterOnYourPermanentThisTurn(PlayerRef::You), Value::ONE),
             ),
             effect: Effect::AddCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
         }],
