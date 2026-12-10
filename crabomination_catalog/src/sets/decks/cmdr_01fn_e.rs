@@ -251,7 +251,7 @@ pub fn false_peace() -> CardDefinition {
     CardDefinition {
         effect: Effect::Seq(vec![
             Effect::LoseLife { who: target_filtered(R::Player), amount: Value::ZERO },
-            Effect::SkipNextCombatPhase { who: PlayerRef::Target(0) },
+            Effect::SkipCombatPhasesOfNextTurn { who: PlayerRef::Target(0) },
         ]),
         ..spell("False Peace", cost(&[w()]), CardType::Sorcery, Effect::Noop)
     }

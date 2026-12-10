@@ -899,6 +899,39 @@ mod recent35 {
         assert_eq!(g.players[0].skip_next_combat, 0, "skip charge consumed");
     }
 
+    /// CR 500.11 — False Peace: "skips all combat phases of their next turn".
+    /// Bug fix: it was one skip charge, so a banked extra combat still ran,
+    /// and a self-target on your own turn skipped this turn's combat.
+    #[test]
+    fn cr_500_11_false_peace_skips_every_combat_of_their_next_turn() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let fp = g.add_card_to_hand(0, catalog::false_peace());
+        g.players[0].mana_pool.add(Color::White, 1);
+        g.perform_action(GameAction::CastSpell {
+            card_id: fp, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: None,
+        }).expect("cast False Peace");
+        drain_stack(&mut g);
+        assert_eq!(g.players[1].skip_all_combats_next_turns, 1);
+        for seat in [0, 1] {
+            for _ in 0..3 {
+                g.add_card_to_library(seat, catalog::grizzly_bears());
+            }
+        }
+        // Seat 1's next turn: its scheduled combat and a banked extra one.
+        while g.active_player_idx != 1 || g.step != TurnStep::PreCombatMain {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        g.additional_post_main_combats = 1;
+        g.advance_step(Vec::new()).expect("leave precombat main");
+        assert_eq!(g.step, TurnStep::PostCombatMain, "the scheduled combat is skipped");
+        g.advance_step(Vec::new()).expect("leave postcombat main");
+        assert_eq!(g.step, TurnStep::End, "the extra combat is skipped too");
+        assert_eq!(g.players[1].skip_all_combats_next_turns, 0, "consumed");
+    }
+
     #[test]
     fn bile_blight_hits_all_same_name() {
         let mut g = two_player_game();

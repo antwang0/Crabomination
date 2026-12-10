@@ -667,12 +667,19 @@ impl GameState {
         // consume it and jump straight to the postcombat main — no
         // begin-combat triggers, declares, or damage. (The post-main extra
         // combat below is unaffected; only the scheduled combat is skipped.)
-        if next == TurnStep::BeginCombat
-            && self.step == TurnStep::PreCombatMain
-            && self.players[self.active_player_idx].skip_next_combat > 0
-        {
-            self.players[self.active_player_idx].skip_next_combat -= 1;
-            next = TurnStep::PostCombatMain;
+        let skip_turn = self.players[self.active_player_idx].skips_all_combats_turn;
+        let skips_all = skip_turn != 0 && skip_turn == self.turn_number;
+        if next == TurnStep::BeginCombat && self.step == TurnStep::PreCombatMain {
+            if skips_all {
+                next = TurnStep::PostCombatMain;
+            } else if self.players[self.active_player_idx].skip_next_combat > 0 {
+                self.players[self.active_player_idx].skip_next_combat -= 1;
+                next = TurnStep::PostCombatMain;
+            }
+        }
+        // CR 500.11 — "all combat phases": a banked extra one is skipped too.
+        if skips_all && self.additional_post_main_combats > 0 {
+            self.additional_post_main_combats = 0;
         }
 
         // CR 500.8 — additional combat phase. When the active player leaves
@@ -6132,6 +6139,13 @@ impl GameState {
         // Value credits it to `starting_player`).
         let begun = &mut self.players[self.active_player_idx].turns_begun;
         *begun = begun.saturating_add(1);
+        // False Peace — this is "their next turn": every combat of it is skipped.
+        let turn_now = self.turn_number;
+        let pl = &mut self.players[self.active_player_idx];
+        if pl.skip_all_combats_next_turns > 0 {
+            pl.skip_all_combats_next_turns -= 1;
+            pl.skips_all_combats_turn = turn_now;
+        }
         // Sweep expired `may_play_until` permissions across every zone. Runs
         // after the turn-number bump, so `EndOfThisTurn` reads `elapsed >= 1`.
         //
