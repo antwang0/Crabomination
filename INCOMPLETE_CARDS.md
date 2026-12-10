@@ -891,7 +891,7 @@ block). Fixed:
 
 OPEN (filed, not built): Mimeoplasm, Revered One (entering exile + copy pick auto); Monstrous Emergence (auto pick,
 power frozen at cast); Meticulous Excavation (unearth clause); ~~Mercadia's Downfall~~ (fixed fifty-fifth: `DefendingPlayerOf` per
-attacker); Johan (untapped check at declare); Immobilizer Eldrazi (needs a declare-time temporary rule); ~~Invocation of
+attacker); Johan (untapped check at declare); ~~Immobilizer Eldrazi (needs a declare-time temporary rule)~~ (fixed sixty-seventh: the live block lock); ~~Invocation of
 Saint Traft~~ (fixed fifty-fifth: the host's controller gets the Angel); ~~Frantic Scapegoat (any creature, not the batch)~~ (fixed sixty-fifth: `MatchingAmong { BoundTriggerBatch }` pick); ~~Mogis's Marauder (`max_targets: 5` cap)~~ (20, sixty-sixth); Green Sun's Twilight X ≥ 5 (no one-each, no hand option); Gruul Charm (fixed set at resolution —
 `GrantKeywordToMatchingThisTurn` reads printed keywords, so a granted flyer would be caught); Foreboding Steamboat,
 Ludevic, Grave Sifter (auto picks — sane heuristics, not the controller's choice). Cube-frozen: Kruin Outlaw
@@ -915,7 +915,7 @@ Four read-only agents, 400 cards (~1 real bug per 22). Fixed:
 | Didgeridoo, Dr. Eggman | `MayDo` (AutoDecider declines) around an already-optional put | the put's own up-to pick |
 
 OPEN (filed, not built): Cultural Exchange and Daring Thief (~~the spells do nothing~~ stale, checked sixty-fourth: Daring Thief is a two-target `ExchangeControl`, Cultural Exchange swaps one of yours for one target opponent's; N-for-N between two target
-players / a targeted shared-type swap need new shapes), Drop of Honey (~~upkeep check, not a state trigger~~ fixed sixty-fourth: `sacrifice_when`; tied-least pick), Equipoise (`Take` picks), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
+players / a targeted shared-type swap need new shapes), Drop of Honey (~~upkeep check, not a state trigger~~ fixed sixty-fourth: `sacrifice_when`; tied-least pick), ~~Equipoise (`Take` picks)~~ (fixed sixty-seventh: greatest mana value / power), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
 round-robin), ~~False Peace (one combat phase, not all of their next turn's)~~ (fixed sixty-fourth: `Effect::SkipCombatPhasesOfNextTurn`, also Empty City Ruse), Decree of Savagery / Decree of Silence /
 Deceiver of Form (cycle "may" as `MayDo`, declined headless).
 
@@ -999,7 +999,7 @@ Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::ruling
 OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
 a `CastAnyOrderWithoutPaying` MV-≤-X filter), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), ~~Tempting Wurm~~ (fixed fifty-ninth: `repeat: true`; the "may" is unprompted, as for every `EachPlayerMayPutPermanentFromHand`), ~~Territory Culler~~
 (fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), Spy Network (top-card look
-missing), ~~Knight of Valor~~ (fixed sixtieth), ~~Living Twister~~ (fixed sixtieth: chosen on resolution), ~~Manifold Mouse~~ (fixed fifty-ninth), Magmatic Chasm (a snapshot, not a turn rule), ~~Phytotitan~~ (fixed fifty-ninth: the owner's upkeep), Printlifter Ooze (counters added after entry, CR 614.1c), ~~Serpentine Ambush~~ (fixed sixtieth: `BecomeCreatureType`, + Startling Development), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), Overburden (the
+missing), ~~Knight of Valor~~ (fixed sixtieth), ~~Living Twister~~ (fixed sixtieth: chosen on resolution), ~~Manifold Mouse~~ (fixed fifty-ninth), ~~Magmatic Chasm (a snapshot, not a turn rule)~~ (fixed sixty-seventh: `MatchingCantBlockThisTurn { live: true }`), ~~Phytotitan~~ (fixed fifty-ninth: the owner's upkeep), Printlifter Ooze (counters added after entry, CR 614.1c), ~~Serpentine Ambush~~ (fixed sixtieth: `BecomeCreatureType`, + Startling Development), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), Overburden (the
 chooser). Unverified: WOE Role tokens carry a colour (`woe_roles::role_aura`) — check the token printings before
 changing. Cube-frozen exact fixes: Rootwater Hunter (any target), Repeal (`ManaValueExactlyXFromCost` on the target),
 Scorch Spitter (`AttackedBySource`).

@@ -107,10 +107,10 @@ pub fn immobilizer_eldrazi() -> CardDefinition {
         keywords: vec![Keyword::Devoid],
         activated_abilities: vec![crate::card::ActivatedAbility {
             mana_cost: cost(&[generic(2), crate::mana::colorless(1)]),
-            effect: Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature.and(R::ToughnessGreaterThanPower)),
-                keyword: Keyword::CantBlock,
-                duration: Duration::EndOfTurn,
+            // Checked as blockers are declared (CR 509.1b), not as it resolves.
+            effect: Effect::MatchingCantBlockThisTurn {
+                filter: R::Creature.and(R::ToughnessGreaterThanPower),
+                live: true,
             },
             ..Default::default()
         }],
