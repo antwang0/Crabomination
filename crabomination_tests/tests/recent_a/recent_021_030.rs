@@ -4203,6 +4203,20 @@ mod recent30 {
         assert_eq!(g.players[0].hand.len(), hand + 1, "took a creature from the milled cards");
     }
 
+    /// Bug fix: Dredger's Insight MILLS — the creature it takes leaves the
+    /// graveyard, so its own first ability gains 1 life.
+    #[test]
+    fn dredgers_insight_pick_leaves_the_graveyard() {
+        let mut g = two_player_game();
+        for _ in 0..4 {
+            g.add_card_to_library(0, catalog::grizzly_bears());
+        }
+        let life = g.players[0].life;
+        etb_bf(&mut g, 0, catalog::dredgers_insight());
+        assert_eq!(g.players[0].graveyard.len(), 3, "three of the four milled stay");
+        assert_eq!(g.players[0].life, life + 1);
+    }
+
     /// Aether Syphon taps for a card; at max speed each draw mills each
     /// opponent two (the trigger was absent — oracle-verb audit, `mill`).
     #[test]
