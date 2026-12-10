@@ -266,3 +266,41 @@ fn cr_700_4_samurai_of_the_pale_curtain_exiles_only_permanents() {
     g.discard_card(1, card, &mut events);
     assert!(g.players[1].graveyard.iter().any(|c| c.id == card), "a discard isn't a permanent");
 }
+
+/// CR 303.4a — Tallowisp finds only "an Aura card with enchant creature":
+/// Spirit Loop (enchant creature you control) and Wild Growth (enchant land)
+/// sit above Pacifism and are passed over. Rootwater Shaman's flash covers the
+/// same Auras: Pacifism at instant speed, Spirit Loop not.
+#[test]
+fn cr_303_4a_enchant_creature_is_the_exact_phrase() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::tallowisp());
+    g.players[0].library.clear();
+    let looped = g.add_card_to_library(0, catalog::spirit_loop());
+    let growth = g.add_card_to_library(0, catalog::wild_growth());
+    let pacifism = g.add_card_to_library(0, catalog::pacifism());
+    cast(&mut g, 0, catalog::kami_of_ancient_law(), None);
+    let hand: Vec<CardId> = g.players[0].hand.iter().map(|c| c.id).collect();
+    assert!(hand.contains(&pacifism), "the enchant-creature Aura is found");
+    assert!(!hand.contains(&looped) && !hand.contains(&growth));
+
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::rootwater_shaman());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add_colorless(10);
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 5);
+    let pac = g.add_card_to_hand(0, catalog::pacifism());
+    let lp = g.add_card_to_hand(0, catalog::spirit_loop());
+    let cast_at = |card_id, t| GameAction::CastSpell {
+        card_id,
+        target: Some(Target::Permanent(t)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    };
+    assert!(g.would_accept(cast_at(pac, theirs)), "Pacifism has flash");
+    assert!(!g.would_accept(cast_at(lp, mine)), "enchant creature you control does not");
+}
