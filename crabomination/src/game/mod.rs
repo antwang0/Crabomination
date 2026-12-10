@@ -24024,7 +24024,10 @@ impl GameState {
                 let candidates: Vec<crate::card::CardId> = self
                     .battlefield
                     .iter()
-                    .filter(|c| c.controller == p && c.id != equipment)
+                    // Never the creature being equipped: sacrificing it pays
+                    // for an ability that then does nothing (CR 608.2b) —
+                    // Demonmail Hauberk ate its own target.
+                    .filter(|c| c.controller == p && c.id != equipment && c.id != target)
                     .map(|c| c.id)
                     .filter(|id| {
                         self.evaluate_requirement_static(

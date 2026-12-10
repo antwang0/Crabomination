@@ -1109,6 +1109,22 @@ fn demonmail_hauberk_equips_for_a_creature() {
     assert_eq!((cp.power, cp.toughness), (6, 4));
 }
 
+/// Bug fix: the equip's sacrifice never takes the creature being equipped
+/// (the lowest-power pick sacrificed the Elf it was equipping, and the equip
+/// did nothing — CR 608.2b); with no other creature it can't be paid.
+#[test]
+fn demonmail_hauberk_never_sacrifices_its_target() {
+    let mut g = pod(2);
+    let h = ready(&mut g, 0, catalog::demonmail_hauberk());
+    let elf = ready(&mut g, 0, catalog::llanowar_elves());
+    assert!(g.perform_action(GameAction::Equip { equipment: h, target: elf }).is_err(), "nothing else to sacrifice");
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    g.perform_action(GameAction::Equip { equipment: h, target: elf }).expect("equip");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bears).is_none(), "the Bears paid");
+    assert_eq!(g.computed_permanent(elf).unwrap().power, 5);
+}
+
 /// Feed the Pack turns a nontoken creature into Wolves equal to its toughness.
 #[test]
 fn feed_the_pack_makes_wolves_per_toughness() {
