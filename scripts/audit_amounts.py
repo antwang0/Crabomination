@@ -49,7 +49,6 @@ REVIEWED = {
     ("Wing Storm", "damage"): "'twice the number of' — the multiplier",
     ("Crabomination", "mill"): "documented approximation of the exile-three ETB (its doc)",
     ("The Millennium Calendar", "lose"): "'1,000 life' — the comma splits the number",
-    ("Phyrexian Purge", "lose"): "the 3-life-per-target cast cost, paid per target as it resolves",
     ("Discover the Formula", "draw"): "documented approximation of seek three (its doc)",
 }
 

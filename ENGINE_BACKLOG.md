@@ -711,6 +711,19 @@ Uba Mask, Exotic Pets, Tenth District Hero, Sneaky Snacker, Spy Network, Decorat
   present-tense "players being attacked" cards (Pack Attack, Astral Confrontation, Liara Portyr, Apothecary White,
   Dimir Strandcatcher, Iron Mastiff, Nemesis Phoenix, Amber Gristle) keep the live `attacking` count — an attacker put
   onto the battlefield attacking *is* attacking that player. Lead closed.
+- ✅ Consume Spirit: `CardDefinition::x_mana_color` (CR 601.2g, the spell twin of the ability field; hand and
+  command-zone casts; the bot sizes X by that colour's producible amount). Target caps raised to 20: Scapegoat,
+  Cauldron Haze, Mogis's Marauder, Waxmane Baku (Touch of Darkness's row was stale — 16).
+- ✅ **Populate records its doubler twins (CR 614.13)**, from pod 31153 / 2 / 671 (board cap, 1,005 Mondraks by turn
+  12; again 31153 / 7 / 76): Cadric's non-legendary Mondrak copy, populated each combat by Determined Iteration,
+  kept one twin past the end step and compounded. The sixty-fourth's census covered `mint_tokens_scaled`; Populate
+  mints in its own loop. ⚠ Any other direct `mint_token_onto_battlefield` loop over `scaled_token_count(_, 1, _)` needs
+  the same `record_token_twins` (`fight_each.rs` reads `first` only — fine).
+- Pods (binary at 4f0a5c627, before the Populate fix): 31152 × 2..8 × 500, 31153 × 2..8 × 2,000, 31154 × 2..8 ×
+  1,000 `CRAB_POD_CONCEDE=20` — 24,500 games, 0 panics, 0 stalls; undecided: 2 Mondrak caps (fixed), 2 real token
+  combos (31153 / 8 / 141 Adrix and Nev + Exalted Sunborn; 31154 / 8 / 594 Ojer Taq ×996 — Extravagant Replication
+  copies an Ojer Taq token each upkeep, Sakashima lifts the legend rule), the rest CR 104.4a draws. 💡 Lead: Extravagant
+  Replication / Vesuvan Duplimancy target picks could skip a doubler past `TOKEN_DOUBLER_CEILING` as Populate does.
 - Read, left (cost > value): Thief of Existence (a cast trigger granting the *spell* an ability — 3 cards in all:
   Emrakul the Exigent Doom, Starfleet Communicator); Avacyn's Collar (dies-trigger `triggers_on_equipment`); Overburden
   (stale — the entrant's controller is the putter in every seated case); Halfdane (UntilYourNextUpkeep ends as it
