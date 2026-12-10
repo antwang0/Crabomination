@@ -558,6 +558,21 @@ fn tenth_district_hero_levels_into_mileva() {
     );
 }
 
+/// Tenth District Hero's second ability asks "if this creature is a
+/// Detective" as it resolves: activated before the first, it does nothing.
+/// Bug fix: the check was an activation condition, so a resolving ability
+/// whose Hero lost the type still made it 5/5.
+#[test]
+fn tenth_district_hero_checks_detective_on_resolution() {
+    let mut g = two_player_game();
+    let hero = g.add_card_to_battlefield(0, catalog::tenth_district_hero());
+    let def = catalog::tenth_district_hero();
+    assert!(def.activated_abilities[1].condition.is_none(), "activatable before it's a Detective");
+    let ctx = crabomination::game::effects::EffectContext::for_ability(hero, 0, None);
+    g.resolve_effect(&def.activated_abilities[1].effect, &ctx).expect("resolves");
+    assert_eq!(g.computed_permanent(hero).unwrap().power, 2, "not a Detective: nothing happens");
+}
+
 /// Urgent Necropsy collects evidence equal to the targets' total mana value,
 /// then destroys one of each type.
 #[test]

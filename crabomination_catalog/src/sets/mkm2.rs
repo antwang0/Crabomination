@@ -852,23 +852,28 @@ pub fn tenth_district_hero() -> CardDefinition {
             ActivatedAbility {
                 mana_cost: cost(&[generic(2), w()]),
                 collect_evidence_cost: Some(4),
-                condition: Some(Predicate::EntityMatches {
-                    what: Selector::This,
-                    filter: R::HasCreatureType(CreatureType::Detective),
-                }),
-                effect: Effect::Seq(vec![
-                    Effect::SetBasePT {
+                // "If this creature is a Detective" — asked as it resolves,
+                // not as it's activated (it can be activated anyway).
+                effect: Effect::If {
+                    cond: Predicate::EntityMatches {
                         what: Selector::This,
-                        power: Value::Const(5),
-                        toughness: Value::Const(5),
-                        duration: Duration::Permanent,
+                        filter: R::HasCreatureType(CreatureType::Detective),
                     },
-                    Effect::AddCounter {
-                        what: Selector::This,
-                        kind: CounterType::Level,
-                        amount: Value::ONE,
-                    },
-                ]),
+                    then: Box::new(Effect::Seq(vec![
+                        Effect::SetBasePT {
+                            what: Selector::This,
+                            power: Value::Const(5),
+                            toughness: Value::Const(5),
+                            duration: Duration::Permanent,
+                        },
+                        Effect::AddCounter {
+                            what: Selector::This,
+                            kind: CounterType::Level,
+                            amount: Value::ONE,
+                        },
+                    ])),
+                    else_: Box::new(Effect::Noop),
+                },
                 ..Default::default()
             },
         ],
