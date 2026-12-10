@@ -527,21 +527,25 @@ pub fn nyssa_of_traken() -> CardDefinition {
             Effect::SacrificeAnyNumber {
                 who: PlayerRef::You,
                 filter: yours(R::Artifact),
-                per_each: Box::new(draw(Value::ONE)),
+                per_each: Box::new(Effect::Noop),
             },
             Effect::If {
                 cond: Predicate::ValueAtLeast(Value::SacrificedCount, Value::ONE),
                 then: Box::new(Effect::WithX {
                     x: Value::SacrificedCount,
+                    // CR 603.12 — the reflexive trigger taps AND draws.
                     body: Box::new(Effect::ReflexiveTrigger {
-                        body: Box::new(Effect::CapTargetsAtX {
-                            body: Box::new(Effect::ApplyToTargets {
-                                max_targets: 8,
-                                min_targets: 0,
-                                filter: R::Creature,
-                                effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
-                            }),
-                        }),
+                        body: Box::new(Effect::Seq(vec![
+                            Effect::CapTargetsAtX {
+                                body: Box::new(Effect::ApplyToTargets {
+                                    max_targets: 8,
+                                    min_targets: 0,
+                                    filter: R::Creature,
+                                    effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
+                                }),
+                            },
+                            draw(Value::XFromCost),
+                        ])),
                     }),
                 }),
                 else_: Box::new(Effect::Noop),

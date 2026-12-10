@@ -1694,8 +1694,8 @@ Residue: ~~Comet Storm~~ (thirty-fifth: `CapTargetsAt` 1 + times kicked, as Stre
 **Fable of the Mirror-Breaker** II — "up to two" discards exactly two once accepted (`DiscardAnyNumber`'s bot default
 is zero, so the swap would idle bots). ~~Spell Swindle~~ (`CounterSpell` reads an uncounterable target's mana value). ~~**Roiling Canopy** — the
 recheck counts the triggering Forest.~~ (sixty-ninth: subtracted only while it is still here). ~~**Mimic Vat** — returns the old card before checking the new one can be exiled~~ (stale at the sixty-eighth: the `If` gates on the dying card still being in a graveyard).
-**The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). **Nyssa of Traken** — draws during the
-sacrifice, outside the reflexive trigger.
+**The Fifteenth Doctor** — the artifact pick is forced (`MillThenToHand` min 1). ~~**Nyssa of Traken** — draws during the
+sacrifice, outside the reflexive trigger.~~ (sixty-ninth: the draw is in the reflexive trigger).
 
 ## Rulings pass over pod seat ranks 1851-2050 (2026-12-04, `modern_decks` thirty-third)
 
