@@ -125,10 +125,10 @@ pub fn riddles_in_the_dark() -> CardDefinition {
         name: "Riddles in the Dark",
         cost: cost(&[generic(2), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::SeparateIntoPiles {
+        effect: Effect::ChooseOpponentLedBy { lead: crate::effect::PlayerRef::HostileOpponent, then: Box::new(Effect::SeparateIntoPiles {
             what: crate::effect::Selector::TopOfLibrary { who: crate::effect::PlayerRef::You, count: Value::Const(4) },
             splitter: crate::effect::PlayerRef::You,
-            chooser: crate::effect::PlayerRef::HostileOpponent,
+            chooser: crate::effect::PlayerRef::ChosenPlayerOfSource,
             chosen: Box::new(Effect::Move {
                 what: crate::effect::Selector::SeparatedPile { chosen: true },
                 to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::You),
@@ -137,7 +137,7 @@ pub fn riddles_in_the_dark() -> CardDefinition {
                 what: crate::effect::Selector::SeparatedPile { chosen: false },
                 to: crate::effect::ZoneDest::Graveyard,
             }),
-        },
+        }) },
         ..Default::default()
     }
 }

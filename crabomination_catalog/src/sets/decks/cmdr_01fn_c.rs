@@ -126,13 +126,13 @@ pub fn epiphany_at_the_drownyard() -> CardDefinition {
         name: "Epiphany at the Drownyard",
         cost: cost(&[x(), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::SeparateIntoPiles {
+        effect: Effect::ChooseOpponentLedBy { lead: PlayerRef::HostileOpponent, then: Box::new(Effect::SeparateIntoPiles {
             what: top(Value::Sum(vec![Value::XFromCost, Value::ONE])),
             splitter: PlayerRef::You,
-            chooser: PlayerRef::HostileOpponent,
+            chooser: PlayerRef::ChosenPlayerOfSource,
             chosen: Box::new(to(pile(true), ZoneDest::Hand(PlayerRef::You))),
             other: Box::new(to(pile(false), ZoneDest::Graveyard)),
-        },
+        }) },
         ..Default::default()
     }
 }
@@ -145,10 +145,10 @@ pub fn truth_or_tale() -> CardDefinition {
         name: "Truth or Tale",
         cost: cost(&[generic(1), u()]),
         card_types: vec![CardType::Instant],
-        effect: Effect::SeparateIntoPiles {
+        effect: Effect::ChooseOpponentLedBy { lead: PlayerRef::HostileOpponent, then: Box::new(Effect::SeparateIntoPiles {
             what: top(Value::Const(5)),
             splitter: PlayerRef::You,
-            chooser: PlayerRef::HostileOpponent,
+            chooser: PlayerRef::ChosenPlayerOfSource,
             chosen: Box::new(Effect::Seq(vec![
                 to(pile(false), bottom()),
                 Effect::ChooseOneAmong {
@@ -159,7 +159,7 @@ pub fn truth_or_tale() -> CardDefinition {
                 },
             ])),
             other: Box::new(Effect::Noop),
-        },
+        }) },
         ..Default::default()
     }
 }

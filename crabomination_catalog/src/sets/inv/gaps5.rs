@@ -62,22 +62,22 @@ pub fn death_or_glory() -> CardDefinition {
     sorcery(
         "Death or Glory",
         cost(&[generic(4), w()]),
-        Effect::SeparateIntoPiles {
+        // "An opponent's choice" is ONE opponent, the caster's pick (an
+        // `EachOpponent` chooser tripped `resolve_player`'s fan-out assert).
+        Effect::ChooseOpponentLedBy { lead: PlayerRef::HostileOpponent, then: Box::new(Effect::SeparateIntoPiles {
             what: Selector::CardsInZone {
                 who: PlayerRef::You,
                 zone: Zone::Graveyard,
                 filter: R::Creature,
             },
             splitter: PlayerRef::You,
-            // "An opponent's choice" is ONE opponent: `EachOpponent` here
-            // tripped `resolve_player`'s fan-out assert at three seats.
-            chooser: PlayerRef::HostileOpponent,
+            chooser: PlayerRef::ChosenPlayerOfSource,
             chosen: Box::new(Effect::Move { what: chosen_pile(), to: ZoneDest::Exile }),
             other: Box::new(Effect::Move {
                 what: other_pile(),
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             }),
-        },
+        }) },
     )
 }
 

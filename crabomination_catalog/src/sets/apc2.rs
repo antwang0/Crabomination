@@ -394,18 +394,22 @@ pub fn wild_research() -> CardDefinition {
 pub fn guided_passage() -> CardDefinition {
     let pick = |filter| Effect::SearchPickedBy {
         who: PlayerRef::You,
-        picker: PlayerRef::HostileOpponent,
+        picker: PlayerRef::ChosenPlayerOfSource,
         filter,
         to: ZoneDest::Hand(PlayerRef::You),
     };
     sorcery(
         "Guided Passage",
         cost(&[g(), u(), r()]),
-        Effect::Seq(vec![
-            pick(R::Creature),
-            pick(R::Land),
-            pick(R::Not(Box::new(R::Creature.or(R::Land)))),
-        ]),
+        // "An opponent chooses": one opponent, the caster's pick, for all three.
+        Effect::ChooseOpponentLedBy {
+            lead: PlayerRef::HostileOpponent,
+            then: Box::new(Effect::Seq(vec![
+                pick(R::Creature),
+                pick(R::Land),
+                pick(R::Not(Box::new(R::Creature.or(R::Land)))),
+            ])),
+        },
     )
 }
 
