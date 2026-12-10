@@ -1823,13 +1823,13 @@ pub fn bounty_hunter() -> CardDefinition {
     }
 }
 
-/// Rootwater Shaman — {2}{U} 2/2. Your creature Auras get flash.
+/// Rootwater Shaman — {2}{U} 2/2. Aura spells with enchant creature have flash.
 pub fn rootwater_shaman() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "You may cast Aura spells with enchant creature as though they had flash.",
             effect: StaticEffect::ControllerSpellsHaveFlash {
-                filter: R::HasEnchantmentSubtype(crate::card::EnchantmentSubtype::Aura),
+                filter: R::AuraWithEnchantCreature,
             },
         }],
         ..creature(

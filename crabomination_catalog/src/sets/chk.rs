@@ -428,7 +428,8 @@ pub fn harsh_deceiver() -> CardDefinition {
 }
 
 /// Tallowisp — {1}{W} Spirit 1/3. Whenever you cast a Spirit or Arcane spell,
-/// you may search your library for an Aura card and put it into your hand.
+/// you may search your library for an Aura card with enchant creature and put
+/// it into your hand.
 pub fn tallowisp() -> CardDefinition {
     use crate::effect::ZoneDest;
     CardDefinition {
@@ -440,9 +441,7 @@ pub fn tallowisp() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![crate::effect::shortcut::spiritcraft(Effect::Search {
             who: PlayerRef::You,
-            filter: SelectionRequirement::HasEnchantmentSubtype(
-                crate::card::EnchantmentSubtype::Aura,
-            ),
+            filter: SelectionRequirement::AuraWithEnchantCreature,
             to: ZoneDest::Hand(PlayerRef::You),
         })],
         ..Default::default()
