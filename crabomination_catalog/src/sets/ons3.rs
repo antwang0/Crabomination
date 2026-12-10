@@ -532,11 +532,20 @@ pub fn tephraderm() -> CardDefinition {
                     to: Selector::LastDamagerOf(Box::new(Selector::This)),
                     amount: Value::TriggerEventAmount,
                 }),
-                else_: Box::new(Effect::DealDamage {
-                    to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::LastDamagerOf(
-                        Box::new(Selector::This),
-                    )))),
-                    amount: Value::TriggerEventAmount,
+                // "Whenever a SPELL deals damage": an instant or sorcery, never
+                // a noncreature permanent's ability.
+                else_: Box::new(Effect::If {
+                    cond: crate::card::Predicate::EntityMatches {
+                        what: Selector::LastDamagerOf(Box::new(Selector::This)),
+                        filter: R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
+                    },
+                    then: Box::new(Effect::DealDamage {
+                        to: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::LastDamagerOf(
+                            Box::new(Selector::This),
+                        )))),
+                        amount: Value::TriggerEventAmount,
+                    }),
+                    else_: Box::new(Effect::Noop),
                 }),
             },
         }],
