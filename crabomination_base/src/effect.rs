@@ -786,6 +786,9 @@ pub enum Value {
     /// +1/+1 counters the player put on creatures they control this turn
     /// (Iridescent Hornbeetle). Read from `GameState::own_p1p1_counters`.
     PlusOneCountersPutOnYourCreaturesThisTurn(PlayerRef),
+    /// 1 if a +1/+1 counter was put on a permanent the player controls this
+    /// turn, by anyone (Fairgrounds Trumpeter), else 0.
+    PlusOneCounterOnYourPermanentThisTurn(PlayerRef),
     /// The {E} the players `who` resolves to have (summed) — Razorfield
     /// Ripper's "+X/+X, where X is the amount of {E} you have".
     EnergyOf(PlayerRef),

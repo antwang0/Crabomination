@@ -131,6 +131,21 @@ fn satya_copies_and_charges_energy() {
     assert_eq!(named(&g, 0, "Hill Giant"), vec![giant], "both twins exiled");
 }
 
+/// CR 614.13 + Doubling Season ruling — "sacrifice that token unless you pay"
+/// reaches every twin of a doubled copy. Bug fix: the end-step capture took
+/// only the first twin, so the other stayed for free.
+#[test]
+fn cr_614_13_satya_charges_each_doubled_copy() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::doubling_season());
+    let s = g.add_card_to_battlefield(0, catalog::satya_aetherflux_genius());
+    g.add_card_to_battlefield(0, catalog::hill_giant());
+    attack(&mut g, &[s]);
+    assert_eq!(named(&g, 0, "Hill Giant").len(), 3, "the original and two twins");
+    end_step(&mut g);
+    assert_eq!(named(&g, 0, "Hill Giant").len(), 1, "two {{E}} can't keep either twin");
+}
+
 /// Aether Refinery — energy doubles; its tap makes an X/X for the {E} paid.
 #[test]
 fn aether_refinery_doubles_and_mints() {

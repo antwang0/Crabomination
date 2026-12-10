@@ -40517,6 +40517,19 @@ mod tests {
         assert_eq!(t.games, 1);
     }
 
+    /// CR 614.13 — a doubled one-token mint marks the token list before it
+    /// mints; a resumed resolution inside the bot's loop probe left the list
+    /// shorter than the mark and `len() - mark` sliced out of range (a panic,
+    /// pod sweep 31138, 6 seats, game 886). A replay: it proves the game ends.
+    #[test]
+    fn a_resumed_token_mint_does_not_slice_past_its_mark() {
+        let d = target_decks();
+        let field = [d[5388], d[3669], d[5767], d[5514], d[2527], d[5284]];
+        let pilot = Pilot::Scored(crate::server::bot::EvalWeights::baseline());
+        let t = run_pod_games(&field, 886, 1, 31138, 4_000, pilot);
+        assert_eq!(t.games, 1);
+    }
+
     use super::*;
 
     /// CR 718.2 — a seat whose deck opens Attractions brings an Attraction

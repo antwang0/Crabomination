@@ -267,6 +267,31 @@ fn uphill_battle_taps_only_opponents_creatures() {
     assert!(g.battlefield_find(theirs).unwrap().tapped);
 }
 
+/// Uphill Battle — only creatures opponents *played* (cast) enter tapped.
+/// Bug fix: every opposing creature entering was tapped, tokens included.
+#[test]
+fn uphill_battle_leaves_uncast_creatures_untapped() {
+    use crabomination::card::{CardType, TokenDefinition};
+    use crabomination::effect::{Effect, PlayerRef, Value};
+    use crabomination::game::effects::EffectContext;
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::uphill_battle());
+    let mint = Effect::CreateToken {
+        who: PlayerRef::You,
+        count: Value::ONE,
+        definition: std::sync::Arc::new(TokenDefinition {
+            name: "Thopter".into(),
+            power: 1,
+            toughness: 1,
+            card_types: vec![CardType::Artifact, CardType::Creature],
+            ..Default::default()
+        }),
+    };
+    g.resolve_effect(&mint, &EffectContext::for_spell(1, None, 0, 0)).expect("mint");
+    let t = g.battlefield.iter().find(|c| c.definition.name == "Thopter").expect("token").id;
+    assert!(!g.battlefield_find(t).unwrap().tapped, "a token isn't played");
+}
+
 /// Vernal Equinox hands flash to both players' creature spells.
 #[test]
 fn vernal_equinox_gives_everyone_flash() {

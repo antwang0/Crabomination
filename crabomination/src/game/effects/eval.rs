@@ -925,6 +925,10 @@ impl GameState {
             Value::DilemmasFacedThisTurn(p) => {
                 self.resolve_player(p, ctx).map_or(0, |p| self.players[p].dilemmas_faced_this_turn as i32)
             }
+            Value::PlusOneCounterOnYourPermanentThisTurn(p) => self
+                .resolve_player(p, ctx)
+                .is_some_and(|p| self.turn.p1p1_on_permanent_seats >> p.min(63) & 1 == 1)
+                as i32,
             Value::PlusOneCountersPutOnYourCreaturesThisTurn(p) => self
                 .resolve_player(p, ctx)
                 .map(|p| self.own_p1p1_counters_this_turn(p) as i32)
