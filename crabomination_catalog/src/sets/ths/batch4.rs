@@ -552,11 +552,19 @@ pub fn bow_of_nylea() -> CardDefinition {
                     who: Selector::You,
                     amount: Value::Const(3),
                 },
-                Effect::ShuffleGraveyardCardsIntoLibrary {
-                    who: PlayerRef::You,
-                    filter: R::Any,
-                    max: Value::Const(4),
-                    to_top: false,
+                // "Up to four target cards from your graveyard on the bottom
+                // of your library" — targets, and the bottom (not a shuffle).
+                Effect::ApplyToTargets {
+                    max_targets: 4,
+                    min_targets: 0,
+                    filter: R::InYourGraveyard,
+                    effect: Box::new(Effect::Move {
+                        what: Selector::Target(0),
+                        to: ZoneDest::Library {
+                            who: PlayerRef::You,
+                            pos: crate::effect::LibraryPosition::Bottom,
+                        },
+                    }),
                 },
             ]),
             ..Default::default()

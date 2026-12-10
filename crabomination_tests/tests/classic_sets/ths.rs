@@ -1346,6 +1346,35 @@ fn bow_of_nylea_and_pollenbright_druid_choose_their_modes() {
     assert_eq!(g.battlefield_find(druid).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
 }
 
+/// Bow of Nylea's fourth mode puts up to four *target* graveyard cards on the
+/// bottom of your library — not shuffled in.
+#[test]
+fn bow_of_nylea_bottoms_four_targets() {
+    let mut g = main_phase();
+    let bow = g.add_card_to_battlefield(0, catalog::bow_of_nylea());
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    let a = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let b = g.add_card_to_graveyard(0, catalog::serra_angel());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: bow,
+        ability_index: 0,
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(b)],
+        x_value: None,
+        mode: Some(3),
+    })
+    .expect("mode 3");
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.is_empty());
+    let lib = &g.players[0].library;
+    let bottom: Vec<_> = lib.iter().rev().take(2).map(|c| c.id).collect();
+    assert!(bottom.contains(&a) && bottom.contains(&b), "both on the bottom, under the five Forests");
+}
+
 /// Steam Augury splits five cards; the pile the opponent picks goes to hand.
 #[test]
 fn steam_augury_splits_five() {
