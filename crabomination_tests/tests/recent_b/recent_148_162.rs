@@ -348,6 +348,19 @@ mod recent150 {
         let c = g.computed_permanent(bear).unwrap();
         assert_eq!((c.power, c.toughness), (4, 4), "+2/+2");
         assert!(c.keywords().contains(&Keyword::Flying), "gained flying");
+        // Bug fix: the type rider was dropped — it's a Horror enchantment
+        // creature until end of turn (CR 611.2), a Bear again afterwards.
+        let is = |g: &GameState| {
+            let c = g.computed_permanent(bear).unwrap();
+            (
+                c.card_types().contains(&crabomination::card::CardType::Enchantment),
+                c.subtypes().creature_types.contains(&crabomination::card::CreatureType::Horror),
+            )
+        };
+        assert_eq!(is(&g), (true, true));
+        let mut evs = vec![];
+        g.do_cleanup(&mut evs);
+        assert_eq!(is(&g), (false, false), "ends at cleanup");
     }
 
     /// Expel the Interlopers destroys creatures with power ≥ the chosen number.
