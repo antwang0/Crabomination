@@ -3439,6 +3439,7 @@ impl GameState {
             // to tokens created by *this* resolution.
             self.last_created_token = None;
             clear_scratch!(self.last_created_tokens);
+            clear_scratch!(self.last_token_twins);
             self.chosen_creature_type_scratch = self.departed_source_chosen_type(ctx.source);
             // Reset last-moved-cards scratch — `Selector::LastMoved` only
             // refers to cards moved by *this* resolution (Practiced
@@ -24362,6 +24363,8 @@ impl GameState {
                 if cursor > 0 {
                     self.clear_answer_log();
                 }
+                let mark = self.scratch.last_created_tokens.len();
+                let one_seat = players.len() == 1;
                 for p in players {
                     // CR 614.13 token-doubling replacement: each
                     // `StaticEffect::DoubleTokens` permanent that player has on
@@ -24426,6 +24429,15 @@ impl GameState {
                             events,
                         );
                     }
+                }
+                // CR 614.13 — "create a token … it gains haste": a doubled
+                // single token is every twin. Written only when it happened.
+                let made = self.scratch.last_created_tokens.len() - mark;
+                if base == 1 && one_seat && made > 1 {
+                    let twins = self.scratch.last_created_tokens[mark..].to_vec();
+                    self.scratch.last_token_twins = twins;
+                } else {
+                    clear_scratch!(self.last_token_twins);
                 }
                 Ok(())
             }
@@ -25021,6 +25033,7 @@ impl GameState {
                 let def: std::sync::Arc<crate::card::CardDefinition> = std::sync::Arc::from(def);
                 let n = self.scaled_token_count(p, base, def.is_creature());
                 let aura = def.is_aura();
+                let mark = self.scratch.last_created_tokens.len();
                 for _ in 0..n {
                     let counters = enters_with_counters.as_ref().map(|(kind, v)| (*kind, v, ctx));
                     let id = self.mint_token_with_counters(def.clone(), p, *enters_tapped, counters, events);
@@ -25028,6 +25041,14 @@ impl GameState {
                     if aura {
                         self.attach_entering_aura_token(id, p, events);
                     }
+                }
+                // CR 614.13 — a doubled Kiki-Jiki copy: "it" is both twins.
+                let made = self.scratch.last_created_tokens.len() - mark;
+                if base == 1 && made > 1 {
+                    let twins = self.scratch.last_created_tokens[mark..].to_vec();
+                    self.scratch.last_token_twins = twins;
+                } else {
+                    clear_scratch!(self.last_token_twins);
                 }
                 Ok(())
             }
@@ -47094,6 +47115,17 @@ impl GameState {
                 .last_revealed_from_hand
                 .map(|(id, _)| vec![EntityRef::Card(id)])
                 .unwrap_or_default(),
+            // A doubled one-token mint: "it" is every twin still here.
+            Selector::LastCreatedToken
+                if self.scratch.last_token_twins.last().is_some_and(|t| Some(*t) == self.last_created_token) =>
+            {
+                self.scratch
+                    .last_token_twins
+                    .iter()
+                    .filter(|id| self.battlefield.find_by_id(**id).is_some())
+                    .map(|id| EntityRef::Permanent(*id))
+                    .collect()
+            }
             Selector::LastCreatedToken => self
                 .last_created_token
                 // Delayed-trigger fire: the scheduling resolution's token
