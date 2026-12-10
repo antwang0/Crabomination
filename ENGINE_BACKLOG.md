@@ -742,6 +742,17 @@ itself, pod_sweep 31126); a `--bench` re-take after `8a2a2f9b9` / `4c4950fa2`; p
   (so ~35 Islands too: every land all types) and, by the life totals, decked itself on the draw clause the moment its
   victim died → CR 104.4a draw (inferred from the trace, library size not printed).
   `decking_misplay` covers casts / activations only; an attack trigger's `Draw` amount is a `Value`, not a `Const`.
+  → ✅ both this run and the sixty-third landed a guard; merged into the sixty-third's `drop_decking_attacks`, made
+  strict (`< lib`): 848 read 33 Islands over 33 cards at declaration and two Overlord of the Hauntwoods attack triggers
+  added Everywhere lands before Grizzlegom resolved. The replay ends decided.
+- ✅ **Slow pod game, 1,388 s → 17 s** (31133 / 6 / 572, same 8,304 actions and result): `loop_hazard::sets_up_loop`
+  re-resolved the whole stack per candidate while Displacer Kitten blinked Etali per free cast (115-206 items, ~1 s a
+  pass) → `PRE_STACK_MAX` (`PROBE_STACK_MAX / 4`): a chain already that deep is the chain's verdict, not the action's.
+  Found with gdb backtraces (`gdb -p <pid> -batch -ex "thread apply all bt 40"` ×5 — every sample in the probe).
+- Read, not bugs: 31133 / 4 / 735 (2,478 turns, action cap) — both survivors have empty libraries under Uba Mask (CR
+  614.11: a draw replacement applies to an empty library, so nobody decks) and Intruder Alarm keeps every creature
+  tapped; Food life gain moves the turn digest each turn. ⚠ Seed collision: this run also swept 31133 (the sixty-third
+  claimed 31133-31137) — same binary family, results above; next free seed 31138.
 
 ## CLAIMED 2026-12-09 (Commander run, `modern_decks` sixty-first) — the sixtieth's leftovers, pods from 31124
 
