@@ -1482,6 +1482,10 @@ pub struct TurnRegistries {
     /// Loki's "you've put one or more +1/+1 counters on". Cleared at cleanup.
     #[serde(default)]
     pub(crate) p1p1_put_this_turn: Vec<(CardId, u8)>,
+    /// Seats (bit per controller) a +1/+1 counter was put on a permanent of
+    /// this turn, by any placer — Fairgrounds Trumpeter. Cleared at cleanup.
+    #[serde(default)]
+    pub(crate) p1p1_on_permanent_seats: u64,
     /// (permanent, placer) for each counter of ANY kind put on a permanent
     /// this turn — La Forge's "each permanent you control that you've put a
     /// counter on this turn". Cleared at cleanup.
@@ -25330,6 +25334,12 @@ impl GameState {
         }
         let mut placed = 0u64;
         for e in events {
+            if let GameEvent::CounterAdded { card_id, counter_type: crate::card::CounterType::PlusOnePlusOne, count, .. } = e
+                && *count > 0
+                && let Some(c) = self.battlefield_find(*card_id)
+            {
+                self.turn.p1p1_on_permanent_seats |= 1u64.checked_shl(c.controller as u32).unwrap_or(0);
+            }
             if let GameEvent::CounterAdded { card_id, counter_type, count, .. } = e
                 && let Some(c) = self.battlefield_find(*card_id)
                 && self.computed_is_creature(c)
