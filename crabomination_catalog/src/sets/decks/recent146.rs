@@ -178,54 +178,39 @@ pub fn archon_of_the_wild_rose() -> CardDefinition {
 /// cards from your graveyard to your hand; if bargained, one of them with mana
 /// value 4 or less may hit the battlefield instead.
 pub fn back_for_seconds() -> CardDefinition {
-    let gy_creatures = |n: i32| {
-        Selector::take(
-            Selector::CardsInZone {
-                who: PlayerRef::You,
-                zone: Zone::Graveyard,
-                filter: R::Creature,
-            },
-            Value::Const(n),
-        )
+    let gy_creatures = |filter: R| Selector::CardsInZone { who: PlayerRef::You, zone: Zone::Graveyard, filter };
+    // "Up to two … of your choice" — a pick (`MoveChosen`), not the first two.
+    let to_hand = |n: i32| Effect::MoveChosen {
+        from: gy_creatures(R::Creature),
+        filter: None,
+        count: Value::Const(n),
+        up_to: true,
+        to: ZoneDest::Hand(PlayerRef::You),
     };
     CardDefinition {
         name: "Back for Seconds",
         cost: cost(&[generic(2), b()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Bargain],
-        // Approximation: the two graveyard targets are auto-picked. When
-        // bargained you may reanimate one MV≤4 creature (in lieu of the second
-        // return); declining reanimation still returns one.
+        // Bargained, one of the two may enter instead (MV 4 or less); the
+        // graveyard picks are made as it resolves, not targeted at cast.
         effect: Effect::If {
             cond: Predicate::SpellWasBargained,
-            then: Box::new(Effect::Seq(vec![
-                Effect::MayDo {
-                    description:
-                        "Put a creature card with mana value 4 or less onto the battlefield.".into(),
-                    body: Box::new(Effect::Move {
-                        what: Selector::take(
-                            Selector::CardsInZone {
-                                who: PlayerRef::You,
-                                zone: Zone::Graveyard,
-                                filter: R::Creature.and(R::ManaValueAtMost(4)),
-                            },
-                            Value::ONE,
-                        ),
-                        to: ZoneDest::Battlefield {
-                            controller: PlayerRef::You,
-                            tapped: false,
-                        },
-                    }),
-                },
-                Effect::Move {
-                    what: gy_creatures(1),
-                    to: ZoneDest::Hand(PlayerRef::You),
-                },
-            ])),
-            else_: Box::new(Effect::Move {
-                what: gy_creatures(2),
-                to: ZoneDest::Hand(PlayerRef::You),
+            then: Box::new(Effect::MayDoElse {
+                description: "Put a creature card with mana value 4 or less onto the battlefield.".into(),
+                body: Box::new(Effect::Seq(vec![
+                    Effect::MoveChosen {
+                        from: gy_creatures(R::Creature.and(R::ManaValueAtMost(4))),
+                        filter: None,
+                        count: Value::ONE,
+                        up_to: false,
+                        to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+                    },
+                    to_hand(1),
+                ])),
+                else_: Box::new(to_hand(2)),
             }),
+            else_: Box::new(to_hand(2)),
         },
         ..Default::default()
     }

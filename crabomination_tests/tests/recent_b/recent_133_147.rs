@@ -2422,6 +2422,32 @@ mod recent146 {
         assert_eq!(creatures_in_hand, 2, "both creatures returned to hand");
     }
 
+    /// "Up to two" is a pick, not the graveyard's first two: the Angel under
+    /// two Bears comes back (the take-as-choice class).
+    #[test]
+    fn back_for_seconds_picks_which_creatures_return() {
+        let mut g = two_player_game();
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        for _ in 0..2 {
+            g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        }
+        let angel = g.add_card_to_graveyard(0, catalog::serra_angel());
+        let spell = g.add_card_to_hand(0, catalog::back_for_seconds());
+        g.players[0].mana_pool.add(Color::Black, 1);
+        g.players[0].mana_pool.add_colorless(2);
+        g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+            crabomination::decision::DecisionAnswer::Cards(vec![angel]),
+        ]));
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+        .expect("cast Back for Seconds");
+        drain_stack(&mut g);
+        let names: Vec<_> = g.players[0].hand.iter().map(|c| c.definition.name.to_string()).collect();
+        assert_eq!(names, ["Serra Angel"], "the Angel alone, as picked");
+    }
+
     /// CR 111.10k: a Role token is colorless (the shared helper once minted a
     /// red Monster, a black Wicked, …).
     #[test]
