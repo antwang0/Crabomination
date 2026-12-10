@@ -18,6 +18,9 @@
 #   price  X+evid vs X       the same cells
 #   pop    X+pop  vs X       the same cells: this tip's price of the popularity
 #                            redeal, against the round of 2026-11-19's -0.25..-0.65
+#   fair_client  X+evid vs X+pop on SOS and FRA with CRAB_SEALED_BUILDER=client
+#          (decks from a builder the posterior's bank does not hold), seed
+#          4401; recorded beside `fair`, not in its mean
 #   pod    mcts-dflt-256+evid vs mcts-dflt-256, --commander --seats 4,
 #          240 deals x 4 seats
 #
@@ -58,6 +61,11 @@ for seed in 4401 4503; do for set in sos fra cube; do
   cell "price_${set}_${seed}" "$X+evid" "$X"     "$set" "$seed"
   cell "pop_${set}_${seed}"   "$X+pop"  "$X"     "$set" "$seed"
 done; done
+# Out-of-bank decks: the client opponent's builder, which the posterior's
+# heuristic + rated bank does not hold (a human's deck is built by none).
+for set in sos fra; do
+  CRAB_SEALED_BUILDER=client cell "fair_${set}_client_4401" "$X+evid" "$X+pop" "$set" 4401
+done
 f="$R/pod.txt"
 if ! [ -s "$f" ]; then
   $LADDER --commander --seats 4 --games 240 --a mcts-dflt-256+evid --b mcts-dflt-256 --seed 4401 --threads "$THREADS" > "$f" 2>&1
@@ -70,6 +78,7 @@ def read(n):
 for kind in ("fair", "price", "pop"):
     v = {f"{s}_{g}": read(f"{kind}_{s}_{g}") for g in (4401, 4503) for s in ("sos", "fra", "cube")}
     print(f"{kind}: " + "  ".join(f"{k} {x:.1f}" for k, x in v.items()) + f"  mean {st.mean(v.values()):.2f}  min {min(v.values()):.1f}")
+print("fair, client-built decks: " + "  ".join(f"{s} {read(f'fair_{s}_client_4401'):.1f}" for s in ("sos", "fra")))
 fair = [read(f"fair_{s}_{g}") for g in (4401, 4503) for s in ("sos", "fra", "cube")]
 m = st.mean(fair)
 print("verdict:", "PROPOSE +evid as the client's honest redeal" if m >= 50.75 and min(fair) >= 48.5

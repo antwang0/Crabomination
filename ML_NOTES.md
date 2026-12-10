@@ -11206,3 +11206,83 @@ the cost, and the gate script.**
   Bar: `fair` mean >= 50.75 with no cell < 48.5 proposes `+evid` as the
   client's honest redeal. 49.25–50.75 is equal, and popularity stays the
   cheaper choice.
+
+**Before the gate (2026-12-10): latency, a scored pre-read, and how well the
+census holds up off its own decks.**
+
+- **Search latency.** `CRAB_MCTS_TIMING`, `mcts-dflt-128` mirrors, SOS
+  sealed `--games 2 --threads 1 --seed 5`, `profiling-fast`, three
+  processes at once:
+
+  | redeal | redeal per rollout | rollout sim per rollout | mean searched call |
+  |---|---|---|---|
+  | default | 6 µs | 1334 µs | 0.174 s |
+  | `+pop` | 28 µs | 1590 µs | 0.210 s |
+  | `+evid` | 26 µs | 1316 µs | 0.175 s |
+
+  The posterior redeal costs +20 µs a rollout, about 1.5 % of search time on
+  the material leaf (less under a net leaf), and is not a latency concern.
+  `+pop`'s slower sims (+19 %) are one run of different games, unconfirmed.
+- **Scored pre-read** (`det1` pilots, `profiling-fast`, 10 seeds per cell
+  (4601 + 17i), 264 sealed or 512 cube games per seed; mean A win % ± SE
+  over the seeds):
+
+  | A vs B | SOS | FRA | cube |
+  |---|---|---|---|
+  | `+evid` vs `+pop` | 49.93 ± .31 | 49.30 ± .31 | 49.32 ± .19 |
+  | `+evid` vs plain | 50.14 ± .31 | 50.46 ± .26 | 49.22 ± .25 |
+  | `+pop` vs plain | 50.36 ± .24 | 50.60 ± .46 | 50.32 ± .22 |
+  | `+post` vs `+pop` | 49.96 ± .24 | | 48.95 ± .24 |
+  | `+evid` vs `+post` | 49.93 ± .27 | | 49.71 ± .31 |
+  | `+post` vs plain | | | 49.26 ± .20 |
+  | `+post` vs `+pop`, λ 0.9 | | | 49.46 ± .25 |
+  | `+known` vs plain | 49.94 ± .09 | | 49.84 ± .11 |
+
+  The scored pilot redeals only inside its sims (`sim_start_state`, about
+  19 redeals a game), so it is a weak instrument. Three readings anyway:
+  - honesty is free here, since `+pop` does not lose to the leaking
+    default;
+  - the posterior's 2x hand_hit buys nothing in SOS or FRA;
+  - **in cube the posterior LOSES about 1 point** to both popularity and the
+    truth (4 SE), and a flatter posterior (λ 0.9) loses less.
+
+  Play quality is not monotone in hand_hit here (truth > popularity > flat
+  posterior > sharp posterior). Not explained. The default redeal moves the
+  real cards with their ids, while the posterior deals new cards into kept
+  slot ids; nothing found there. The gate's cube cells will say whether it
+  carries into the search.
+- **Builder mismatch** (`--census-decks rated|client`; the bank stays
+  heuristic). hand_hit, posterior+evidence / honest-popularity, seed 43:
+
+  | decks | SOS | FRA |
+  |---|---|---|
+  | heuristic (the bank's own) | .182 / .092 | .170 / .102 |
+  | rated | .127 / .072 | .158 / .087 |
+  | client | .135 / .071 | .131 / .072 |
+
+  About a quarter of the gain was the bank recognising its own builder. It
+  stays about 1.8x popularity off-builder.
+- **A mixed bank** (`CRAB_POSTERIOR_BUILDERS`). Heuristic + rated, scored
+  on client decks, a builder the bank does not hold:
+  - SOS .154 / .095 (heuristic-only bank: .135 / .071);
+  - FRA .141 / .081 (.131 / .072).
+
+  On heuristic decks it costs a little: SOS .171 (vs .182), FRA .168 (vs
+  .170). **The default bank is now heuristic + rated.** Popularity gains
+  from the mixed counts too. A bank holding the client builder as well
+  (in-sample for client decks) does no better: SOS .147, FRA .147. Mixing
+  helps, matching does not, and the learned builder takes minutes to build
+  100 bank decks.
+- **Commander decks the universe never saw** (`--census-decks held-out`:
+  pods of the ~200 held-out precons, left out of the universe). The
+  results:
+  - hand_hit .079 vs .056 popularity (known decks: .120 vs .061), below
+    the leaking default's .110;
+  - deck_hit .49, since other lists for the same commander still describe
+    half the deck.
+
+  A player's own Commander deck sits nearer this row than the native one.
+  15,600 seen-card observations (about 3 %) had a printed name the index
+  lacks, in held-out decks only; not chased.
+- **The gate script** gained `fair_{sos,fra}_client_4401` (`+evid` vs
+  `+pop`, `CRAB_SEALED_BUILDER=client`), recorded beside `fair`.

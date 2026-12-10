@@ -405,7 +405,10 @@ The plan (snapshot ring, `SubmitAuto`, consent, view rewind) is in
 The suffixes `+known`, `+post` and `+evid` are built and census-measured
 (ML_NOTES "The hidden-information distribution model"), and all default off.
 Done 2026-12-10: the census against the honest redeal (posterior about
-2x), the `+pop` suffix, and PERF `(-373)` (+0.06–0.08 %). Owed: (1) run
+2x), the `+pop` suffix, PERF `(-373)` (+0.06–0.08 %), search latency
+(+20 µs a rollout), the builder-mismatch census (the default bank is now
+heuristic + rated), and a scored pre-read where cube's posterior LOSES
+about 1 point (unexplained; ML_NOTES). Owed: (1) run
 `.ladder/run_hidden_gate.sh` (pre-registered; too big for the container);
 (2) on a PROPOSE verdict, a client toggle.
 
