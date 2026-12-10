@@ -1452,6 +1452,8 @@ fn depose_deploy_halves() {
     g.resolve_effect(&deploy, &ctx2).unwrap();
     let thopters = g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.subtypes.creature_types.contains(&crabomination::card::CreatureType::Thopter)).count();
     assert_eq!(thopters, 2, "Deploy makes two Thopters");
+    // Oracle: "colorless Thopter artifact creature tokens" (they were creature-only).
+    assert!(g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.subtypes.creature_types.contains(&crabomination::card::CreatureType::Thopter)).all(|c| c.definition.card_types.contains(&crabomination::card::CardType::Artifact)), "Thopters are artifacts");
 }
 
 /// Warden's right half mints a 4/4 flying, vigilant Sphinx.

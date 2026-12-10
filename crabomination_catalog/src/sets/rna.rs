@@ -3241,14 +3241,11 @@ pub fn depose_deploy() -> CardDefinition {
                     Effect::CreateToken {
                         who: PlayerRef::You,
                         count: Value::Const(2),
-                        definition: std::sync::Arc::new(token(
-                            "Thopter",
-                            vec![],
-                            1,
-                            1,
-                            vec![CreatureType::Thopter],
-                            vec![Keyword::Flying],
-                        )),
+                        // Colorless Thopter artifact creature tokens.
+                        definition: std::sync::Arc::new(TokenDefinition {
+                            card_types: vec![CardType::Artifact, CardType::Creature],
+                            ..token("Thopter", vec![], 1, 1, vec![CreatureType::Thopter], vec![Keyword::Flying])
+                        }),
                     },
                     Effect::GainLife {
                         who: Selector::You,
