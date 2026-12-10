@@ -100,6 +100,25 @@ fn declare(g: &mut GameState, attacks: Vec<(CardId, usize)>) {
     .expect("attack");
     drain_stack(g);
 }
+/// CR 506.2 — the blocked creature's defender picks the sacrifice, not the
+/// Raptor's: seat 2 blocks a Boggart Brute with a Bear and an Angel and gives
+/// up the Bear (seat 1, the Raptor's defender, took the Angel).
+#[test]
+fn labyrinth_raptor_the_blocked_creatures_defender_picks() {
+    let mut g = pod(3);
+    let raptor = ready(&mut g, 0, catalog::labyrinth_raptor());
+    let brute = ready(&mut g, 0, catalog::boggart_brute());
+    let bear = ready(&mut g, 2, catalog::grizzly_bears());
+    let angel = ready(&mut g, 2, catalog::serra_angel());
+    declare(&mut g, vec![(raptor, 1), (brute, 2)]);
+    g.step = TurnStep::DeclareBlockers;
+    g.perform_action(GameAction::DeclareBlockers(vec![(bear, brute), (angel, brute)]))
+        .expect("double block");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "seat 2 sacrifices its Bear");
+    assert!(g.battlefield_find(angel).is_some());
+}
+
 /// CR 605.1a — Daily Bugle Building taps for {C} or filtered colour, and
 /// Smear Campaign gives a legend menace.
 #[test]
