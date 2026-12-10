@@ -4438,7 +4438,7 @@ pub fn galvanic_relay() -> CardDefinition {
         effect: Effect::ExileTopAndGrantMayPlay {
             who: PlayerRef::You,
             count: Value::Const(1),
-            duration: MayPlayDuration::EndOfControllersNextTurn,
+            duration: MayPlayDuration::DuringHoldersNextTurn { holder: 0 },
             pay_any_color: false,
             max_mana_value: None,
             pay_own_cost: true,

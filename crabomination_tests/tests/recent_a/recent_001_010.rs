@@ -776,6 +776,23 @@ mod recent {
         .expect("cast relay");
         drain_stack(&mut g);
         assert!(g.exile.len() > exile_before, "exiled the top card");
+        // "During your next turn, you may play that card": not this turn, not
+        // the opponent's, only the caster's next one.
+        let card = g.exile.last().unwrap().id;
+        let holder = |g: &GameState| g.exile.iter().find(|c| c.id == card).and_then(|c| c.may_play_until).map(|p| p.player);
+        assert_eq!(holder(&g), Some(crabomination::card::MAY_PLAY_DORMANT), "not playable this turn");
+        for seat in 0..2 { for _ in 0..5 { g.add_card_to_library(seat, catalog::mountain()); } }
+        let mut seen = vec![];
+        for _ in 0..3 {
+            let turn = g.turn_number;
+            while g.turn_number == turn {
+                let ev = g.advance_step(Vec::new()).expect("step");
+                g.dispatch_triggers_for_events(&ev);
+                drain_stack(&mut g);
+            }
+            seen.push((g.active_player_idx, holder(&g)));
+        }
+        assert_eq!(seen, vec![(1, Some(crabomination::card::MAY_PLAY_DORMANT)), (0, Some(0)), (1, None)]);
     }
 
     /// Tyvar's Stand pumps and protects your creature for its X.

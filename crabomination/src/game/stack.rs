@@ -6187,6 +6187,18 @@ impl GameState {
                         }
                         false
                     }
+                    // Galvanic Relay's: woken as the holder's next turn
+                    // begins, over as that turn ends.
+                    crate::card::MayPlayDuration::DuringHoldersNextTurn { holder } => {
+                        if perm.player == holder {
+                            ended_active == holder
+                        } else {
+                            if next_active == holder {
+                                c.may_play_until = Some(crate::card::MayPlayPermission { player: holder, ..perm });
+                            }
+                            false
+                        }
+                    }
                     // Azula's: woken for the holder's turn, parked otherwise.
                     crate::card::MayPlayDuration::HolderTurnsWhileSource { holder, .. } => {
                         let seat = if holder == next_active { holder } else { crate::card::MAY_PLAY_DORMANT };
