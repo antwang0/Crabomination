@@ -3869,6 +3869,10 @@ pub enum SelectionRequirement {
     /// entered the battlefield under your control this turn" (Shaile, Dean of
     /// Radiance). Combine with `ControlledByYou` for the controller clause.
     EnteredThisTurn,
+    /// CR 302.6 — its controller has controlled it continuously since their
+    /// most recent turn began (any permanent: `summoning_sick` is clear).
+    /// Rocket Launcher's activation window.
+    ControlledSinceYourTurnBegan,
     /// On the battlefield untapped as this turn began (not entered since):
     /// "if ~ started the turn untapped" (Rasputin Dreamweaver).
     StartedTurnUntapped,
