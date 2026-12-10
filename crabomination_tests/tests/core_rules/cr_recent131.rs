@@ -80,3 +80,19 @@ fn cr_302_6_a_manland_played_this_turn_cant_attack() {
     assert!(attack(&mut g, old), "controlled since the turn began");
 }
 
+/// Uba Mask: "cards they exiled with this artifact this turn" — the
+/// permission ends as the Mask leaves (CR 611.3a), and at end of turn.
+/// Bug fix: it outlived the Mask.
+#[test]
+fn uba_masks_permission_ends_with_the_mask() {
+    let mut g = two_player_game();
+    let mask = g.add_card_to_battlefield(0, catalog::uba_mask());
+    let top = g.add_card_to_library(0, catalog::forest());
+    let mut events = Vec::new();
+    assert!(g.draw_one(0, &mut events));
+    let playable = |g: &GameState| g.exile.iter().find(|c| c.id == top).is_some_and(|c| c.may_play_until.is_some());
+    assert!(playable(&g), "playable this turn");
+    let events = g.remove_to_graveyard_with_triggers(mask);
+    g.dispatch_triggers_for_events(&events);
+    assert!(!playable(&g), "the Mask left");
+}

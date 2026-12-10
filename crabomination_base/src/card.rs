@@ -1565,6 +1565,9 @@ pub enum MayPlayDuration {
     /// at [`MAY_PLAY_DORMANT`] when granted, woken as `holder`'s next turn
     /// begins, ended with that turn. Printed with holder 0.
     DuringHoldersNextTurn { holder: usize },
+    /// "May play … they exiled with this artifact this turn" (Uba Mask):
+    /// `EndOfThisTurn` that also ends as `source` leaves (CR 611.3a).
+    ThisTurnWhileSource { source: CardId },
 }
 
 impl MayPlayDuration {

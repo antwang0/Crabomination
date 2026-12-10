@@ -6206,7 +6206,8 @@ impl GameState {
             if let Some(perm) = c.may_play_until {
                 let elapsed = turn_number.saturating_sub(perm.granted_turn);
                 let expired = match perm.duration {
-                    crate::card::MayPlayDuration::EndOfThisTurn => elapsed >= 1,
+                    crate::card::MayPlayDuration::EndOfThisTurn
+                    | crate::card::MayPlayDuration::ThisTurnWhileSource { .. } => elapsed >= 1,
                     crate::card::MayPlayDuration::EndOfControllersNextTurn => {
                         ended_active == perm.player && ended_turn > perm.granted_turn
                     }
