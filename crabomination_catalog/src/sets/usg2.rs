@@ -2572,10 +2572,12 @@ pub fn catastrophe() -> CardDefinition {
 }
 
 /// Gilded Drake — {1}{U} 3/3 flier you trade away on arrival: "up to one"
-/// target, and sacrificed when no exchange is made.
+/// target, and sacrificed when no exchange is made — even when the target
+/// became illegal, since the ability still resolves.
 pub fn gilded_drake() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
+        trigger_resolves_if_target_illegal: true,
         triggered_abilities: vec![etb(Effect::OptionalTargets {
             min: 0,
             body: Box::new(Effect::Seq(vec![

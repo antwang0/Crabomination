@@ -509,6 +509,28 @@ fn gilded_drake_is_sacrificed_without_an_exchange() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == drake));
 }
 
+/// "This ability still resolves if its target becomes illegal": the target
+/// dies in response, no exchange is made, and the Drake is sacrificed (CR
+/// 608.2b would have fizzled it and kept a 3/3 flier for two).
+#[test]
+fn gilded_drake_still_resolves_when_its_target_dies() {
+    let mut g = two_player_game();
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let drake = g.add_card_to_hand(0, catalog::gilded_drake());
+    mana(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: drake, target: Some(Target::Permanent(theirs)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast");
+    g.resolve_top_of_stack().expect("the Drake resolves");
+    assert!(!g.stack.is_empty(), "the exchange trigger waits");
+    let mut evs = Vec::new();
+    g.destroy_permanent(theirs, false, &mut evs); // its target dies in response
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(drake).is_none(), "sacrificed");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == drake));
+}
+
 /// Endoskeleton's boost lasts exactly as long as it stays tapped (CR 611.2c).
 #[test]
 fn endoskeleton_boost_ends_when_it_untaps() {

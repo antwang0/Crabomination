@@ -1430,8 +1430,8 @@ Eight read-only agents, 800 cards (~1 real bug per 24). Fixed:
 | The Omenkeel | exiled, no land plays | may play lands from among them while exiled |
 | Dominus of Fealty, Shrieking Drake (thirty-ninth residue) | opponent's permanents only; targeted bounce | any permanent; a resolution choice |
 
-Residue (🟡): **Gilded Drake** — "still resolves if its target becomes illegal" (an illegal target fizzles it, so no
-sacrifice). **Mister Hyde, Monster Within** — the counter removed is auto-ranked, never asked. **Botanical Brawler** —
+Residue (🟡): ~~**Gilded Drake** — "still resolves if its target becomes illegal" (an illegal target fizzles it, so no
+sacrifice)~~ (sixty-eighth: `trigger_resolves_if_target_illegal`). **Mister Hyde, Monster Within** — the counter removed is auto-ranked, never asked. **Botanical Brawler** —
 "first time +1/+1 counters were put on that permanent this turn" counts only while Brawler watches (needs a
 per-permanent tally). **Fire Covenant** — at most 8 targets. **Skyknight Squire** — no Knight type at 3+ counters.
 ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). Cube-frozen (apply at the next retrain): **Grim Affliction** (proliferate is
