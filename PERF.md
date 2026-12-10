@@ -3210,8 +3210,11 @@ pods             --pod-random x 2..8: 31152 x 500, 31153 x 2,000, 31154 x 1,000 
                  4f0a5c627) — 24,500 games, 0 panics, 0 stalls; undecided: Mondrak board caps (31153 / 2 / 671 fixed by
                  Populate's twins; 31153 / 7 / 76 by the doubler guard), two real token combos, the rest CR 104.4a draws.
                  Turns/game 18.75 / 28.88 / 39.37 / 49.01 / 58.81 / 70.56 / 79.92 at 2..8 seats (31152)
-suite            full workspace (strict, less the precon pod sample): 30,529 / 1 / 15 — the one red was audit_amounts'
-                 stale Phyrexian Purge row, dropped in 2b8d3afd9
+final tip        ec09fb193 (+ the doubler guard): --bench and all four pools byte-identical again; 31153 / 7 / 76 decided
+                 (turn 59). Pods 31155 x 2..8 x 1,000 at the tip: 7,000 games, 0 panics, 0 stalls, 3 board caps (Scute
+                 Swarm x841; Citizens x952 under Doubling Season + Rabble Rousing — real) + 1 draw. Next seed 31156
+suite            full workspace (strict, less the precon pod sample): 30,529 / 1 / 15 (the one red: audit_amounts'
+                 stale Phyrexian Purge row, dropped in 2b8d3afd9); 30,531 / 0 / 15 at 5879921c4
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-fifth) — guardrail; 11 card rows, CR 303.4g attach legality
