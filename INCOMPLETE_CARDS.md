@@ -567,7 +567,7 @@ read. Tests in `modern::rulings_pass_b` (the 22651+ block). Fixed:
 OPEN (filed): ~~Thief of Existence (a cast trigger, modelled as ETB — a countered Thief still exiles)~~ (fixed sixty-seventh: `on_cast`; the grant to the spell rides `pending_spell_trigger_grants` onto the permanent, CR 400.7a); ~~Traveler's Cloak
 (`GrantChosenTypeLandwalk` is permanent, not while attached)~~ (fixed sixty-third: a `duration`; Giant Slug's is end of turn); ~~Traumatic Revelation~~ (fixed sixtieth: a may pick); ~~Tymaret Calls the Dead, Urza's Tome, Wormfang Newt / Turtle / Crab / Drake (engine picks the card)~~
 (fixed: `choose_one_then`; the Crab's chooser is an opponent; the Drake's "sacrifice instead" decline isn't offered);
-Whippoorwill (per-creature unpreventable damage; dies-then-exile is a replacement); ~~Vannifar (`Cloak { from_hand }` takes
+Whippoorwill (per-creature unpreventable damage; ~~dies-then-exile is a replacement~~ fixed seventieth: `WhenTargetDiesThisTurn`); ~~Vannifar (`Cloak { from_hand }` takes
 the first card)~~ (fixed, fiftieth: a pick); Urborg Panther's Spirit of the Night search ability; Ydwen Efreet (unblocked attacker stays blocked,
 "can't block" missing); ~~Wurmquake (0/0 token pumped, copies die)~~ (fixed sixty-third: mint-time `dynamic_pt`); ~~Zealot il-Vec~~ (fixed sixtieth: combat damage only);
 Zero, Incorporeal Sensate (forced exile); ~~Voda Sea Scavenger /
@@ -650,8 +650,8 @@ artifact's controller, not "as long as you control this creature")~~ (fixed sixt
 targets from one opponent's graveyard); ~~Phyrexian Purge (3 life per target is a cast-time cost)~~ (fixed sixty-sixth: `AdditionalCastCost::PayLifePerTarget`); ~~Pattern Matcher
 (`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Rebound (player-only redirect); Old-Growth Troll (auto
 Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); ~~Provoke the Trolls (+5/+0
-even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); Rohirrim Chargers (attaches to any host, no-host to hand); Rites of Initiation
-(discard at random). Frozen: Parallax Tide (returns tapped; oracle says untapped).
+even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); Rohirrim Chargers (attaches to any host, no-host to hand); ~~Rites of Initiation
+(discard at random)~~ (fixed seventieth: `PlayerChoosesNumber` + random `Discard`). Frozen: Parallax Tide (returns tapped; oracle says untapped).
 ## Rulings pass over pod seat ranks 20251-21050 (2026-12-08, `modern_decks` forty-eighth)
 
 Eight read-only agents, 800 cards (~40 findings, ~1 real bug per 20). Tests in `modern::rulings_pass_b` (the 20251+
@@ -845,7 +845,7 @@ Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~
 target", ~~Pack Attack (planeswalker attacks count its controller)~~ (fixed sixty-fourth: players only, also Melee / Custodi Soulcaller / Iron Mastiff …), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Serra's Hymn (divided target caps 4 / 4; ~~Scapegoat 6~~ 20, sixty-sixth), Start // Finish
 (sacrifice at resolution, not a cost), Stolen Uniform (unattach timing), Spectral Shift (spells), Signal the Clans (auto
-pick), Rocket Launcher (needs a "controlled since your most recent turn" predicate), Priest of the Blessed Graf
+pick), ~~Rocket Launcher (needs a "controlled since your most recent turn" predicate)~~ (fixed seventieth: `R::ControlledSinceYourTurnBegan`), Priest of the Blessed Graf
 (`PlayersWithGreaterTally` counts players — same as opponents without teams). Cube-frozen: Peer Through Depths
 (`optional`), Rabid Bite (`DealDamageFrom`), Nessian Wilds Ravager (monstrosity instead of tribute), Remand (bounces an
 uncounterable spell).
@@ -971,7 +971,7 @@ OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy
 grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
 Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
 non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), ~~Verdant Mastery~~ (fixed fifty-ninth: `ChooseOpponentThen`),
-Uba Mask (permission outlives the Mask), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), ~~Cauldron Haze (8 targets)~~ (20, sixty-sixth), ~~Consume Spirit (no "spend only black mana on X" restriction)~~ (fixed sixty-sixth: `CardDefinition::x_mana_color`).
+~~Uba Mask (permission outlives the Mask)~~ (fixed seventieth: `MayPlayDuration::ThisTurnWhileSource`), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), ~~Cauldron Haze (8 targets)~~ (20, sixty-sixth), ~~Consume Spirit (no "spend only black mana on X" restriction)~~ (fixed sixty-sixth: `CardDefinition::x_mana_color`).
 Cube-frozen exact fix: Promise of Power (`dynamic_pt: (HandSizeOf(You), HandSizeOf(You))` instead of counters).
 
 ## Rulings pass over pod seat ranks 14251-15050 (2026-12-06, `modern_decks` forty-fourth, third band)
