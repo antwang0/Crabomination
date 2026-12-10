@@ -46365,6 +46365,16 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::SkipCombatPhasesOfNextTurn { who } => {
+                for ent in self.resolve_selector(&Selector::Player(who.clone()), ctx) {
+                    if let EntityRef::Player(p) = ent {
+                        let pl = &mut self.players[p];
+                        pl.skip_all_combats_next_turns = pl.skip_all_combats_next_turns.saturating_add(1);
+                    }
+                }
+                Ok(())
+            }
+
             Effect::TakeExtraTurn { who, count } => {
                 let n = self.evaluate_value(count, ctx).max(0) as u32;
                 if n == 0 { return Ok(()); }

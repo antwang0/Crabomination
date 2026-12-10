@@ -11135,6 +11135,9 @@ pub enum Effect {
     /// CR 506 — `who` skips their next combat phase (`skip_next_combat`,
     /// consumed by `advance_step`). Stonehorn Dignitary.
     SkipNextCombatPhase { who: PlayerRef },
+    /// CR 506 / 500.11 — `who` skips every combat phase of their next turn
+    /// (False Peace, Empty City Ruse).
+    SkipCombatPhasesOfNextTurn { who: PlayerRef },
     /// CR 726 — `who` becomes the monarch. "You become the monarch."
     BecomeMonarch { who: PlayerRef },
     /// CR 726 — "`who` can't become the monarch this turn" (Jared Carthalion,

@@ -2604,7 +2604,7 @@ impl Effect {
             Effect::SkipTurns { who, count } => {
                 player_has_target(who) || value_has_target(count)
             }
-            Effect::SkipNextCombatPhase { who } => player_has_target(who),
+            Effect::SkipNextCombatPhase { who } | Effect::SkipCombatPhasesOfNextTurn { who } => player_has_target(who),
             // Vizkopa Confessor's "**target opponent** reveals that many
             // cards from their hand" — the seat is a target, not a fan-out.
             Effect::PayLifeRevealExileFromHand { opp } => player_has_target(opp),
@@ -3301,6 +3301,7 @@ impl Effect {
             | Effect::RevealTopOfLibrary { who }
             | Effect::ShuffleLibrary { who }
             | Effect::SkipNextCombatPhase { who }
+            | Effect::SkipCombatPhasesOfNextTurn { who }
             | Effect::PayLifeRevealExileFromHand { opp: who }
             | Effect::ExileFromGraveyard { who, .. }
             | Effect::Fateseal { who, .. }
@@ -5313,6 +5314,7 @@ impl Effect {
                 | Effect::RevealTopOfLibrary { who }
                 | Effect::ShuffleLibrary { who }
                 | Effect::SkipNextCombatPhase { who }
+                | Effect::SkipCombatPhasesOfNextTurn { who }
                 | Effect::PayLifeRevealExileFromHand { opp: who }
                 | Effect::ExileFromGraveyard { who, .. }
                 | Effect::Fateseal { who, .. }

@@ -1887,7 +1887,7 @@ pub fn empty_city_ruse() -> CardDefinition {
         CardType::Sorcery,
         Effect::TargetPlayerThen {
             filter: R::OpponentPlayer,
-            then: Box::new(Effect::SkipNextCombatPhase { who: PlayerRef::Target(0) }),
+            then: Box::new(Effect::SkipCombatPhasesOfNextTurn { who: PlayerRef::Target(0) }),
         },
     )
 }

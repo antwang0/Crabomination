@@ -18,7 +18,9 @@ impl GameState {
             TurnStep::Untap | TurnStep::Upkeep | TurnStep::Draw | TurnStep::PreCombatMain
         );
         let scheduled = (before_combat
-            && self.players.get(self.active_player_idx).is_none_or(|p| p.skip_next_combat == 0))
+            && self.players
+                .get(self.active_player_idx)
+                .is_none_or(|p| p.skip_next_combat == 0 && (p.skips_all_combats_turn == 0 || p.skips_all_combats_turn != self.turn_number)))
             as u32;
         self.combat_phases_this_turn
             .saturating_add(scheduled)

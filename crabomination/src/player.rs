@@ -1494,6 +1494,13 @@ pub struct PlayerData {
     /// back-compat.
     #[serde(default)]
     pub skip_next_combat: u32,
+    /// "Skips all combat phases of their next turn" (False Peace): pending
+    /// turns, consumed at the turn's start into `skips_all_combats_turn`.
+    #[serde(default)]
+    pub skip_all_combats_next_turns: u32,
+    /// The turn number whose combat phases this player skips (0: none).
+    #[serde(default)]
+    pub skips_all_combats_turn: u32,
     /// "Can't attack [defender] or permanents they control during their next
     /// turn" (The Second Doctor): `(defender, turn registered)`, live on this
     /// player's first turn after the registration, dropped at its cleanup.
@@ -2068,6 +2075,8 @@ impl Player {
             skip_next_untap_step: 0,
             skip_next_draw_step: 0,
             skip_next_combat: 0,
+            skip_all_combats_next_turns: 0,
+            skips_all_combats_turn: 0,
             next_turn_attack_bans: Vec::new(),
             lands_dont_untap_next_untap: 0,
             lands_produce_color_this_turn: None,
