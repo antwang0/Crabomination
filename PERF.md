@@ -22009,6 +22009,16 @@ is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
 
+### 2026-12-10 (`modern_decks` sixty-second) — a 7-seat game in `loop_hazard::primed`, 343 s (Commander only)
+
+`bot_ladder --commander --seats 7 --pod-decks 2728,1595,5353,191,2695,3998,5299 --first 15 --games 1 --seed 31138`:
+6,640 actions / 75 turns in **343 s** (`release`). 6 / 6 gdb samples: `sets_up_loop` → `primed` → `resolve_probe_inner`
+→ layers (`compute_permanent_pass`, `affected_includes_gated`). **REFUTED:** evaluating `primed(pre)` first, cached per
+decision, to skip the candidate's own `primed(post)` — **770 s**, the same game: about one candidate is probed per
+decision, so the cache never hits and the reorder adds a probe where the original computed `primed(pre)` only when
+`post` was primed. Next: a cache that survives across decisions (consecutive passes on an unchanged board), or the
+layer cost inside the probe (the fifty-fifth's candidate).
+
 ### 2026-12-09 (`modern_decks` fifty-sixth) — a 7-seat game at ~90 ms an action (Commander only, pre-existing)
 
 `bot_ladder --commander --pod-decks 3220,2028,5958,1122,2249,425,979 --first 232 --games 1 --seed 31110 --seats 7
