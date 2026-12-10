@@ -11399,3 +11399,67 @@ vs P 49.8 [48.2, 51.4]. The pre-registered bar (a cell < 49.0 names the
 cost) is met by neither. x37c's 48.1 on seed 4309 was the two flags
 together on one seed; whether that is an interaction or the seed is not
 separated by this stage (the bundle was not rerun on 4801).
+
+## x39: carry the hold; pump the face; aim at the evader (2026-12-10)
+
+Three off-by-default flags for the misses x37b left open.
+
+- **`-hk<N>` (`MctsConfig::hold_carry`).** `real_removal_23` traced
+  (`CRAB_MCTS_ROOT`): the hold arm wins the precombat main on 86 rollouts
+  (0.55-0.58 against 0.47 for the land drop), then the postcombat main is
+  searched afresh, the land is played, and Tragedy Feaster reads 0.57-0.61
+  against a hold at 0.49-0.55. Under the flag a hold that took a main
+  window is priced through every round of that turn's later main windows
+  (the anchor slot of `prior_search`) and a cast must clear it by N
+  hundredths; a land drop is still taken. First build: on the champion
+  leaf `attack_then_bolt_for_lethal` fell 20/20 -> 8/20, because near a
+  won game the means sit inside the margin (Bolt to the face 1.000, hold
+  0.980). A cast that wins every rollout (mean >= 0.995) is now taken.
+- **`RF_FACE_PUMP` (`facepump`, `-fp`).** `pick_combat_trick` read only
+  blocked fights. With the bit, a held pump goes on an unblocked attacker
+  when it makes the damage at that player lethal.
+- **`RF_EVADER_AIM` (`evader`, `-ea`).** Cast targets come from the
+  engine's auto-targeter (the biggest creature); `clock_eval` never sees
+  the alternatives. With the bit, in a duel, when the opponent's next
+  swing (`clock_through`, the `clock_points` read with one creature
+  removed) is still lethal with the chosen creature gone, a removal spell
+  is re-aimed at the creature whose loss makes it not lethal.
+  `rating_fix_mask` takes `adopted` as a name (`fixes+rf:adopted,facepump`).
+
+Blunder set (98 items, 20 reps; scored 3 reps), `.ladder/x39`:
+
+| pilot | leaf | items | real_removal_23 | attack_then_bolt |
+|---|---|---|---|---|
+| P | EV9 | 90.3 | 2/20 | 6/20 |
+| P-hk10 | EV9 | 90.8 | 14/20 | 2/20 |
+| P-hk100 (first build) | EV9 | 90.8 | 12/20 | 6/20 |
+| P-fp-ea | EV9 | 90.2 | 1/20 | 6/20 |
+| P-hk10-fp-ea | EV9 | 91.0 | 13/20 | 8/20 |
+| P | champion | 90.0 | 0/20 | 20/20 |
+| P-hk10 | champion | 90.3 | 11/20 | 20/20 |
+| P-fp-ea | champion | 89.8 | 0/20 | 20/20 |
+| fixes | - | 85.0 | | |
+| fixes+rf:adopted,facepump,evader | - | 87.0 | | |
+
+On EV9 `attack_then_bolt_for_lethal` fails in the first window (Bolt on
+the 2/2 at 0.960 over a pass at 0.98, on the prior), before any hold is
+carried: 15 of 15 traced failures under `-hk10`. Its 2/20 is that item's
+own noise. The counter items (`save_the_counter_for_the_wurm`,
+`hold_up_the_counter_over_the_two_drop`, `save_the_murder_for_the_wurm`)
+still fail at margins 5, 10 and 100, none of them by a main-window cast
+over a carried hold: on `hold_up_the_counter_over_the_two_drop` every arm
+reads 0.02-0.03 (a lost board, the x23 "shell artifact") and the hold
+never wins; `save_the_counter_for_the_wurm` is the fallback heuristic
+countering the 2-drop on the opponent's turn, no searched window; and
+the Murder is held through the seat's own turn (the hold wins both mains)
+and then spent on the 2/2 in the opponent's block window, 0.164 against
+0.150, before the Wurm is cast.
+The search pilot already passed the two scored-bot items, so `-fp-ea`
+moves nothing on its set.
+
+x39 gate (pre-registered, `.ladder/x39/run.sh`, queued behind x38). Scored:
+`fixes+rf:adopted,facepump,evader` vs `fixes+rf:adopted`, FRA 125 x 48,
+seeds 43 / 97; KEEP iff both cells >= 49.8 and pooled >= 50.0. Search:
+P-hk10 vs P and P-fp-ea vs P, 120 x 12 paired, FRA on EV9 5101 / 5303, SOS
+on the champion 5201; per arm KEEP iff FRA >= 49.5, SOS >= 49.0 and the
+three-cell mean >= 50.0, PROPOSE iff also the mean >= 50.5.
