@@ -3212,7 +3212,12 @@ pods             --pod-random x 2..8: 31156 x 500, 31157 x 2,000, 31158 x 1,000 
                  (31157 / 2 / 444, loyalty-ability gate), real token / life engines (Reaver Cleaver + Aettir, Rabble
                  Rousing, Greensleeves, Food engines; ~0.06 %), the saturated-life board, CR 104.4a draws.
                  Turns/game 19.00 / 28.65 / 39.10 / 49.42 / 60.50 / 69.50 / 80.83 at 2..8 seats (31159)
-suite            full workspace (strict, less the precon pod sample) at 661071335: 30,537 / 0 / 15
+suite            full workspace (strict, less the precon pod sample) at 661071335: 30,537 / 0 / 15; at 0b58f2cf5:
+                 30,539 / 0 / 15
+final tip        0b58f2cf5 (+ Equipoise picks, live block locks, Equipment triggers, Hauberk): --bench and all four
+                 pools byte-identical again; pods 31161 x 500 x 2..8 (3,500): 0 panics, 3 board caps (Rabbit/Tribble
+                 and Soldier engines; 31161 / 7 / 149: 10 Adrix and Nev copies + 904 Koma's Coils — a lead)
+clippy           -p crabomination_base -p crabomination -p crabomination_catalog -p crabomination_tests --all-targets: 0
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-sixth) — guardrail; 7 card rows, declared attackers, Populate twins
@@ -14481,6 +14486,91 @@ short to say so.
 ## Log
 
 Entries `(-249)` and older are in `PERF_ARCHIVE.md`, verbatim.
+
+### ML 2026-12-10 — `(-374)` the hidden-information model on the TRAINING actor: +0.027 %; the evidence deal −15 %
+
+**Why a second reading.** `(-373)` priced the bookkeeping on `gang` pools,
+which never redeal. Training actors play the default pilot (`determinize:
+1`, `selfplay_train` → `play_recorded_game_mcts`), whose sims redeal through
+`determinize_hidden` many times a game, so the shuffle clear and the
+hand-return stamps run there and not in `(-373)`'s pools.
+
+**Training actor.** `selfplay_train`, `profiling-fast -p crabomination_ml
+--no-default-features` (0 `mi_` symbols on both sides), `CRAB_NO_JITTER=1
+--actors 1 --games 60 --steps 1 --seed 7`. Base `8ea0cea`, after `8f55ac1`
+(which includes the shuffle fix below). Both sides: 60 games, 6,054 rows.
+
+| | before | after | delta |
+|---|---|---|---|
+| total Ir | 4,347,842,836 | 4,348,998,172 | **+0.027 %** (+1.16 M) |
+| `do_cleanup` (`note_hand_evidence` inlined) | 0.27 M | 1.22 M | +0.96 M |
+| `determinize_hidden` | 3.15 M | 3.82 M | +0.68 M |
+| `redeal_hidden` (the flag checks) | 0.15 M | 0.29 M | +0.13 M |
+
+The CoW-unshare rows moved between symbols (`make_mut_slow` +55.9 M
+against `ColdState` / `ResolutionScratch` / `TurnRegistries` /
+`PlayerCold` `clone_from_ref_in` −58.1 M), as did `cp_pool`'s and combat's.
+That is the same work under new inlining, and it nets out. Kept: 0.03 % is
+two orders below what this box's clock resolves. The cleanup stamp is the
+largest piece, and skipping it inside sims would need a process-wide switch
+for 0.02 %.
+
+**Fixed on the way (in `8f55ac1`): `CardPile::shuffle` scanned, then
+cleared.** `determinize_hidden` returns the hand to the END of the library
+through `admit`, which stamps those cards, so the "any bit set?" scan walked
+the whole pile and then a second loop cleared it, twice per redeal. Now one
+unconditional clear pass; same `rng` draws.
+
+**The `+evid` deal** (flags on: the gate and a client toggle, not
+training). `evidence_weight` cloned and dropped a definition `Arc` (`u.def`)
+for every hidden card times every evidenced hand slot, then read its cost.
+`Universe::held_cmc` (`u8::MAX` for lands and instant-speed cards) beside
+`land` makes a weight two table reads, and `deal_one` reuses one weights
+buffer. Workload: `--belief-census sos 3 16 --seed 43` (seeded, so
+deterministic; `CRAB_POSTERIOR_BUILDERS=heuristic` on the new side to match
+the old bank). The census output is identical but for the new header word.
+
+| | before | after | delta |
+|---|---|---|---|
+| total Ir | 1,773,771,644 | 1,755,369,876 | −1.04 % |
+| `posterior::redeal` (inclusive, all three samplers) | 294.9 M | 278.3 M | −16.6 M |
+| `posterior::deal_one` (inclusive) | 225.6 M | 210.4 M | −15.3 M |
+
+That is about 9,900 Ir saved per evidence deal (1,680 of them), roughly 15 %
+of one. The search-time cost of `+evid` was +20 µs a rollout, about 1.5 %
+(ML_NOTES 2026-12-10), so the rest is `observe` and the deal's own work.
+`observe` re-reads the same root for every rollout of a decision, and a
+per-decision hoist is the next lever if `+evid` ships.
+
+### ML 2026-12-10 — `(-373)` the hidden-information bookkeeping, priced: +0.06–0.08 %, kept as a correctness / feature cost
+
+**Change:** `e49971d` puts two bytes on the `CardInstance` handle and writes
+them as the game runs:
+- `known_to`: stamped by `Graveyard::push`, `Battlefield::push` and
+  `CardPile::admit`, and cleared by the new `CardPile::shuffle`;
+- `hand_evidence`: stamped at cleanup by `note_hand_evidence`, which writes
+  only when a byte changes.
+
+The handle stays 24 bytes, and no CoW group is touched. Every flag that
+*reads* the record is off by default, so this is the cost of the record
+alone.
+
+**Method:** callgrind, `profiling-fast --no-default-features` (0 `mi_`
+symbols in both binaries), `--a gang --b gang --games 6 --threads 1 --seed 1`.
+Base `8ea0cea`, after `e39848f`. Every pool's games replay identically (the
+ladder printouts differ only in wall time).
+
+| pool | before | after | delta |
+|---|---|---|---|
+| fixed | 1,160,828,147 | 1,161,510,045 | +0.059 % |
+| cube | 4,441,672,447 | 4,445,167,825 | +0.079 % |
+| sealed | 3,670,062,401 | 3,672,507,743 | +0.067 % |
+
+Under the ~2 % a wall clock can see here. Kept: the record is what the
+honest redeals read (`server::known`, `server::posterior`), and recording it
+only when a flag is on would make the engine's state depend on a bot's
+profile. Not attributed per site; if a later pass wants the 0.07 % back,
+start with `admit`'s unconditional `hand_evidence = 0`, the one store on every zone admit (on the moving card, which is already unshared).
 
 ### ML 2026-11-25 — `(-372)` the move list's legality trials: one probe each, and no doomed hand actions
 

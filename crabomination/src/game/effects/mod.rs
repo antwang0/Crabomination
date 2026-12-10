@@ -12493,9 +12493,8 @@ impl GameState {
                 {
                     // CR 701.19 — the knowledge sticks, so the server view
                     // keeps showing that hand to the looker.
-                    if p != ctx.controller && !self.hands_revealed_to.contains(&(ctx.controller, p))
-                    {
-                        self.hands_revealed_to.push((ctx.controller, p));
+                    if p != ctx.controller {
+                        self.note_hand_seen(ctx.controller, p);
                     }
                 }
                 Ok(())
@@ -12918,9 +12917,7 @@ impl GameState {
                 let color =
                     self.chosen_color_aimed(ctx.controller, Some(source), &Color::ALL, true);
                 // The reveal is public to the chooser for the rest of the game.
-                if !self.hands_revealed_to.contains(&(ctx.controller, victim)) {
-                    self.hands_revealed_to.push((ctx.controller, victim));
-                }
+                self.note_hand_seen(ctx.controller, victim);
                 let doomed: Vec<CardId> = self.players[victim]
                     .hand
                     .iter()
@@ -12939,9 +12936,7 @@ impl GameState {
                 let Some(victim) = self.resolve_player(who, ctx) else { return Ok(()) };
                 let source = ctx.source.unwrap_or(CardId(0));
                 let chosen = self.choose_a_card_type(source);
-                if !self.hands_revealed_to.contains(&(ctx.controller, victim)) {
-                    self.hands_revealed_to.push((ctx.controller, victim));
-                }
+                self.note_hand_seen(ctx.controller, victim);
                 let hits = self.players[victim]
                     .hand
                     .iter()
@@ -22550,8 +22545,8 @@ impl GameState {
                 }) else {
                     return Ok(());
                 };
-                if p != ctx.controller && !self.hands_revealed_to.contains(&(ctx.controller, p)) {
-                    self.hands_revealed_to.push((ctx.controller, p));
+                if p != ctx.controller {
+                    self.note_hand_seen(ctx.controller, p);
                 }
                 // "You may cast a nonland card in it" (or one matching
                 // `filter`) — the caster picks, or declines. The default (a
@@ -23677,9 +23672,7 @@ impl GameState {
                 if p == ctx.controller {
                     return Ok(());
                 }
-                if !self.hands_revealed_to.contains(&(ctx.controller, p)) {
-                    self.hands_revealed_to.push((ctx.controller, p));
-                }
+                self.note_hand_seen(ctx.controller, p);
                 let src = ctx.source.unwrap_or(CardId(0));
                 let mut keep: Vec<CardId> = Vec::new();
                 let mut bin: Vec<CardId> = Vec::new();
@@ -30168,9 +30161,7 @@ impl GameState {
                     .iter()
                     .any(|c| c.definition.name == named);
                 if guess_yes != truth {
-                    if !self.hands_revealed_to.contains(&(opp, ctx.controller)) {
-                        self.hands_revealed_to.push((opp, ctx.controller));
-                    }
+                    self.note_hand_seen(opp, ctx.controller);
                     self.draw_n(ctx.controller, 1, events);
                 }
                 Ok(())
@@ -30388,9 +30379,7 @@ impl GameState {
                 // Sirocco — the reveal is public, then each hit is a separate
                 // "pay or pitch" ask routed to the card's owner.
                 let Some(seat) = self.resolve_player(who, ctx) else { return Ok(()) };
-                if !self.hands_revealed_to.contains(&(ctx.controller, seat)) {
-                    self.hands_revealed_to.push((ctx.controller, seat));
-                }
+                self.note_hand_seen(ctx.controller, seat);
                 let hits: Vec<crate::card::CardId> = self.players[seat]
                     .hand
                     .iter()
@@ -30448,9 +30437,7 @@ impl GameState {
 
             Effect::RevealHand { who } => {
                 let Some(seat) = self.resolve_player(who, ctx) else { return Ok(()) };
-                if !self.hands_revealed_to.contains(&(ctx.controller, seat)) {
-                    self.hands_revealed_to.push((ctx.controller, seat));
-                }
+                self.note_hand_seen(ctx.controller, seat);
                 Ok(())
             }
 
@@ -30916,9 +30903,7 @@ impl GameState {
                 else {
                     return Ok(());
                 };
-                if !self.hands_revealed_to.contains(&(ctx.controller, victim)) {
-                    self.hands_revealed_to.push((ctx.controller, victim));
-                }
+                self.note_hand_seen(ctx.controller, victim);
                 let Some(src) = self.players[victim]
                     .hand
                     .iter()
@@ -35177,6 +35162,10 @@ impl GameState {
                     })
                     .collect();
                 for (i, target_player) in seats.iter().copied().enumerate() {
+                    // CR 701.20 — the hand is revealed to the picker.
+                    if picker != target_player {
+                        self.mark_hand_known(picker, target_player);
+                    }
                     let candidates: Vec<(crate::card::CardId, String)> = self
                         .players[target_player]
                         .hand
@@ -41763,9 +41752,7 @@ impl GameState {
                 if n == 0 {
                     return Ok(());
                 }
-                if !self.hands_revealed_to.contains(&(victim, ctx.controller)) {
-                    self.hands_revealed_to.push((victim, ctx.controller));
-                }
+                self.note_hand_seen(victim, ctx.controller);
                 let candidates: Vec<(CardId, String)> = self.players[victim]
                     .hand
                     .iter()
@@ -42493,9 +42480,7 @@ impl GameState {
                 let color = self.best_color_for_hand(ctx.controller);
                 self.clear_answer_log();
                 self.note_pile_or_guess();
-                if !self.hands_revealed_to.contains(&(victim, ctx.controller)) {
-                    self.hands_revealed_to.push((victim, ctx.controller));
-                }
+                self.note_hand_seen(victim, ctx.controller);
                 let actual = self.players[victim]
                     .hand
                     .iter()

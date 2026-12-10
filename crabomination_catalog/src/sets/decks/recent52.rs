@@ -83,11 +83,7 @@ pub fn hazardous_blast() -> CardDefinition {
                 to: Selector::EachPermanent(opp_creatures()),
                 amount: Value::ONE,
             },
-            Effect::GrantKeyword {
-                what: Selector::EachPermanent(opp_creatures()),
-                keyword: Keyword::CantBlock,
-                duration: Duration::EndOfTurn,
-            },
+            Effect::MatchingCantBlockThisTurn { filter: opp_creatures(), live: true },
         ]),
         ..Default::default()
     }

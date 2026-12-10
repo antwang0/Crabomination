@@ -2450,13 +2450,12 @@ fn oil_gorger_troll_conditional_draw() {
 /// Hazardous Blast pings the opposing team and locks their blocks.
 #[test]
 fn hazardous_blast_ping_and_lock() {
-    use crabomination::card::Keyword;
     let mut g = two_player_game();
     let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
     resolve_for(&mut g, 0, catalog::hazardous_blast().effect);
     assert_eq!(g.computed_permanent(mine).unwrap().toughness, 2, "yours untouched");
-    assert!(g.computed_permanent(theirs).unwrap().keywords().contains(&Keyword::CantBlock));
+    assert!(!g.blocker_can_block_attacker(theirs, mine), "a live block lock (CR 509.1b)");
 }
 
 /// Ruthless Predation pumps then bites.

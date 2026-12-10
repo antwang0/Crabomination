@@ -11613,7 +11613,52 @@ pub struct CardInstance {
     /// Tapped as the current turn began, before its untap step (Rasputin
     /// Dreamweaver's "started the turn untapped"). Rides the handle's padding.
     pub tapped_at_turn_start: bool,
+    /// The seats that know this card's identity *in its current hidden zone*
+    /// (hand or library), one bit a seat ([`seat_bit`]; [`KNOWN_ALL`] = every
+    /// seat). Bookkeeping for the bots' redeals, which keep a card a seat
+    /// knows where it is instead of re-dealing it (ML_NOTES "the hidden
+    /// distribution model", step 1). Read by nothing in the rules.
+    ///
+    /// Stamped `KNOWN_ALL` as a card enters a public zone (battlefield,
+    /// graveyard), carried through a draw or a move into hand, given the
+    /// owner's bit on any library placement (a scry, a put-on-top), the
+    /// looker's bit by a hand reveal, and cleared by a library shuffle. Every
+    /// route it misses errs toward *less* knowledge (a stale 0), except the
+    /// documented ones in `zone.rs`'s `CardPile::admit`. Rides the handle's
+    /// padding, with [`hand_evidence`](Self::hand_evidence).
+    pub known_to: u8,
+    /// What the table has seen this card's owner *not* do while it sat in
+    /// their hand — public evidence about a hidden card, tied to the card
+    /// (its id is public; its identity is not). [`HELD_NO_LAND`] and the
+    /// held-mana level in the low bits ([`HELD_MANA_MASK`]): the most
+    /// untapped lands its owner ended one of their own turns with, still
+    /// holding it. Written at the owner's cleanup, zeroed whenever the card
+    /// enters a hand or a library. Read only by the bots' posterior redeal
+    /// (`server::posterior`, step 4 of the hidden-distribution model).
+    pub hand_evidence: u8,
 }
+
+// The knowledge bytes ride the handle's padding: a card handle stays three
+// words (zones are vectors of handles, cloned on every probe).
+const _: () = assert!(std::mem::size_of::<CardInstance>() == 24);
+
+/// Every seat — [`CardInstance::known_to`] for a card that was public.
+pub const KNOWN_ALL: u8 = u8::MAX;
+
+/// One seat's bit in [`CardInstance::known_to`]. Seats past the eighth (the
+/// engine seats eight at most) share no bit (`0`): they know nothing, the
+/// safe direction.
+#[inline]
+pub const fn seat_bit(seat: usize) -> u8 {
+    if seat < 8 { 1 << seat } else { 0 }
+}
+
+/// [`CardInstance::hand_evidence`]: its owner ended one of their turns
+/// holding it without having played a land that turn, though they could
+/// have — so it is probably not a land.
+pub const HELD_NO_LAND: u8 = 0x80;
+/// [`CardInstance::hand_evidence`]: the held-mana level's bits.
+pub const HELD_MANA_MASK: u8 = 0x7F;
 
 impl std::ops::Deref for CardInstance {
     type Target = CardData;
@@ -11660,6 +11705,8 @@ impl From<CardData> for CardInstance {
             in_library: false,
             entered_from_library: false,
             tapped_at_turn_start: false,
+            known_to: 0,
+            hand_evidence: 0,
         }
     }
 }
@@ -13612,6 +13659,12 @@ struct CardInstanceWire {
     /// CR 123.6 name stickers, re-applied over `name` on load.
     #[serde(default)]
     name_stickers: Vec<(crate::sticker::NameStickerId, u8)>,
+    /// [`CardInstance::known_to`]; absent in older snapshots (knows nothing).
+    #[serde(default)]
+    known_to: u8,
+    /// [`CardInstance::hand_evidence`]; absent in older snapshots.
+    #[serde(default)]
+    hand_evidence: u8,
 }
 
 impl serde::Serialize for CardInstance {
@@ -13762,6 +13815,8 @@ impl serde::Serialize for CardInstance {
             protected_by: self.protected_by,
             resolve_riders: self.resolve_riders,
             name_stickers: self.name_stickers.clone(),
+            known_to: self.known_to,
+            hand_evidence: self.hand_evidence,
         };
         wire.serialize(ser)
     }
@@ -13963,6 +14018,8 @@ impl<'de> serde::Deserialize<'de> for CardInstance {
         for (sticker, pos) in wire.name_stickers {
             c.put_name_sticker(sticker, pos);
         }
+        c.known_to = wire.known_to;
+        c.hand_evidence = wire.hand_evidence;
         Ok(c)
     }
 }
