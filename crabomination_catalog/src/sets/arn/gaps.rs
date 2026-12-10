@@ -801,6 +801,7 @@ pub fn oubliette() -> CardDefinition {
         name: "Oubliette",
         cost: cost(&[generic(1), b(), b()]),
         card_types: vec![CardType::Enchantment],
+        held_creatures_phase_in_tapped: true,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
             effect: Effect::PhaseOut {

@@ -90,6 +90,20 @@ fn cr_702_26_a_linked_phase_out_adds_no_time_counters_to_a_non_vanishing_source(
     assert_eq!(time(&g, oubliette), 0);
 }
 
+/// Oubliette — "tap that creature as it phases in this way": destroying the
+/// Oubliette brings the Bears back tapped.
+#[test]
+fn oubliette_returns_the_creature_tapped() {
+    let mut g = main_phase(2);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let oubliette = g.add_card_to_hand(0, catalog::oubliette());
+    cast(&mut g, oubliette, Some(Target::Permanent(bear))).expect("Oubliette");
+    let mut evs = Vec::new();
+    g.destroy_permanent(oubliette, false, &mut evs);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some_and(|c| c.tapped), "back, tapped");
+}
+
 /// CR 702.62 — Amy Pond's damage takes that many time counters off a
 /// suspended card through the suspend funnel: the last one casts it.
 #[test]
