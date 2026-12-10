@@ -842,14 +842,9 @@ pub fn baru_fist_of_krosa() -> CardDefinition {
                         card_types: vec![CardType::Creature],
                         colors: vec![Color::Green],
                         subtypes: Subtypes { creature_types: vec![CreatureType::Wurm], ..Default::default() },
+                        dynamic_pt: Some((lands(), lands())),
                         ..Default::default()
                     }),
-                },
-                Effect::SetBasePT {
-                    what: Selector::LastCreatedToken,
-                    power: lands(),
-                    toughness: lands(),
-                    duration: Duration::Permanent,
                 },
             ]),
             ..Default::default()

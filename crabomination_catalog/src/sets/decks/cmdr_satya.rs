@@ -107,7 +107,11 @@ pub fn satya_aetherflux_genius() -> CardDefinition {
 /// Aether Refinery — your energy gains double; tap for {E}, then pay any
 /// {E} for an X/X Aetherborn.
 pub fn aether_refinery() -> CardDefinition {
-    let aetherborn = token("Aetherborn", 0, 0, vec![CreatureType::Aetherborn], vec![CardType::Creature], vec![]);
+    let aetherborn = Arc::new(TokenDefinition {
+        colors: vec![Color::Black],
+        dynamic_pt: Some((Value::EnergyPaidThisEffect, Value::EnergyPaidThisEffect)),
+        ..(*token("Aetherborn", 0, 0, vec![CreatureType::Aetherborn], vec![CardType::Creature], vec![])).clone()
+    });
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "If you would get one or more {E}, you get twice that many {E} instead.",
@@ -122,12 +126,6 @@ pub fn aether_refinery() -> CardDefinition {
                         cond: Predicate::ValueAtLeast(Value::EnergyPaidThisEffect, Value::ONE),
                         then: Box::new(Effect::Seq(vec![
                             Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: aetherborn },
-                            Effect::SetBasePT {
-                                what: Selector::LastCreatedToken,
-                                power: Value::EnergyPaidThisEffect,
-                                toughness: Value::EnergyPaidThisEffect,
-                                duration: Duration::Permanent,
-                            },
                         ])),
                         else_: Box::new(Effect::Noop),
                     }),
