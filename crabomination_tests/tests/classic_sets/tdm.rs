@@ -1175,6 +1175,29 @@ fn traveling_botanist_bin_is_optional_for_a_ui_seat() {
     assert_eq!(g.players[0].library.first().map(|c| c.id), Some(spell), "kept on top");
 }
 
+/// Bug fix: "If it's a land card, you MAY … put it into your hand" — a UI seat
+/// that declines the land is then offered the graveyard, and can bin it.
+#[test]
+fn traveling_botanist_land_to_hand_is_optional_for_a_ui_seat() {
+    use crabomination::decision::DecisionAnswer;
+    let mut g = two_player_game();
+    let bot = g.add_card_to_battlefield(0, catalog::traveling_botanist());
+    let land = g.add_card_to_library(0, catalog::forest());
+    g.players[0].wants_ui = true;
+    g.dispatch_triggers_for_events(&[GameEvent::PermanentTapped { card_id: bot, actor: Some(0), as_attacker: false }]);
+    let mut answers = [false, true].into_iter();
+    for _ in 0..8 {
+        if g.pending_decision.is_some() {
+            g.submit_decision(DecisionAnswer::Bool(answers.next().expect("two asks"))).expect("answer");
+        } else if !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        } else {
+            break;
+        }
+    }
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == land), "declined to hand, then binned");
+}
+
 // ── Siege cycle (CR 614 `enter_modes` persistent mode choice) ────────────────
 
 /// Cast `siege` from player 0's hand, choosing `enter_modes` index `mode_idx`.
