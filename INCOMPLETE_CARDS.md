@@ -1766,7 +1766,7 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 
 Residue (🟡): ~~Emergence Zone~~ (`GrantSpellsFlashThisTurn`). ~~Carpet of Flowers~~ (both main phases, `SourceMarkedThisTurn`;
 stale rows struck 2026-12-05). ~~Pain for All~~ (thirty-sixth: the host is excluded; thirty-seventh: the dead host's LKI power).
-**Divine Gambit**, **Another Chance** ("up to two"), ~~**Back for Seconds**~~ (sixty-eighth), **Michelangelo** — still `Selector::take` over a
+**Divine Gambit**, **Another Chance** ("up to two"), ~~**Back for Seconds**~~ (sixty-eighth), ~~**Michelangelo**~~ (stale at the sixty-eighth: no Michelangelo reads `take`) — still `Selector::take` over a
 hand/graveyard where a choice is printed (the take-as-choice class; ENGINE_BACKLOG thirty-second).
 
 ## Rulings pass over pod seat ranks 1251-1450 (2026-12-04, `modern_decks` thirty-second)
