@@ -701,6 +701,23 @@ Claimed: INCOMPLETE_CARDS OPEN rows whose cards are seated, starting from the ch
 Thopters, Afflicted Deserter, Sen Triplets, Mutated Cultist, Overburden, Deadly Cover-Up, Galvanic Relay, Equipoise,
 Spy Network, Tenth District Hero, Lady of Otaria, Provoke the Trolls, Nine Lives); pod seeds 31148-31152; the NEXT
 rewrite.
+- ✅ INCOMPLETE OPEN rows (all seated): Depose // Deploy's Thopters are artifacts; Werewolf Ransacker burns the
+  destroyed artifact's controller (`ControllerOf`, LKI — was its owner); Provoke the Trolls' +5/+0 needs damage dealt
+  (`DamageDealtThisResolution`); Galvanic Relay (`MayPlayDuration::DuringHoldersNextTurn` — dormant until the holder's
+  next turn, ends with it; the only card with the phrase); Deadly Cover-Up's per-hand-card draw
+  (`ExileSameNameAsTarget.draw_for_hand_exiles`); Frantic Scapegoat suspects one of the entering batch
+  (`MatchingAmong { BoundTriggerBatch }`, was any creature); Tephraderm's second trigger is spells only; Devouring
+  Greed's Spirits are an additional cost (`AdditionalCastCost::SacrificeAnyNumber`); Urban Burgeoning's "each other
+  player" is the land's controller's (CR 502.3). Stale: Chained Throatseeker (already per defender).
+- ✅ **CR 303.4g, from pod 31148 / 7 / 183 (action cap, 505 Foods):** Cass, Hand of Vengeance returned Animate Dead
+  onto a creature and looped. "Enchant creature card in a graveyard" Auras (Animate Dead, Dance of the Dead,
+  Necromancy) attach through their enters trigger, so `aura_enchant_filter` is `None` and `attach_hosts_for` read them
+  as enchant creature. `CardDefinition::enchants_a_graveyard_card` makes every permanent host illegal; Cass's return
+  asks `attach_hosts_for`. Covers Unfinished Business / every attach-from-zone path too.
+- Read, left: Lady of Otaria (needs a per-turn "land you controlled died" record — one card), Sen Triplets (mana
+  abilities lock touches auto-pay), Trickbind (needs an ability → source selector, shared with Interdict), Agency
+  Coroner (suspected LKI of the sacrificed creature), Rites of Initiation (number-then-random discard), Spy Network's
+  top-card look (information only), False Peace (extra combats on that turn), Quicksmith Rebel (CR 611.2b edge).
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-fourth) — the doubler-twin OPEN, pods from 31143
 
