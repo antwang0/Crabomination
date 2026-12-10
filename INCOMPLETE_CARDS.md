@@ -894,7 +894,7 @@ block). Fixed:
 OPEN (filed, not built): Mimeoplasm, Revered One (entering exile + copy pick auto); Monstrous Emergence (auto pick,
 power frozen at cast); Meticulous Excavation (unearth clause); ~~Mercadia's Downfall~~ (fixed fifty-fifth: `DefendingPlayerOf` per
 attacker); Johan (untapped check at declare); Immobilizer Eldrazi (needs a declare-time temporary rule); ~~Invocation of
-Saint Traft~~ (fixed fifty-fifth: the host's controller gets the Angel); Frantic Scapegoat (any creature, not the batch); Mogis's Marauder
+Saint Traft~~ (fixed fifty-fifth: the host's controller gets the Angel); ~~Frantic Scapegoat (any creature, not the batch)~~ (fixed sixty-fifth: `MatchingAmong { BoundTriggerBatch }` pick); Mogis's Marauder
 (`max_targets: 5` cap); Green Sun's Twilight X ≥ 5 (no one-each, no hand option); Gruul Charm (fixed set at resolution —
 `GrantKeywordToMatchingThisTurn` reads printed keywords, so a granted flyer would be caught); Foreboding Steamboat,
 Ludevic, Grave Sifter (auto picks — sane heuristics, not the controller's choice). Cube-frozen: Kruin Outlaw
