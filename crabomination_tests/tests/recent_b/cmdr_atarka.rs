@@ -150,6 +150,12 @@ fn fury_and_trolls_pump() {
     let pt = g.add_card_to_hand(0, catalog::provoke_the_trolls());
     cast(&mut g, pt, &[Target::Permanent(wurm)]);
     assert_eq!(g.computed_permanent(wurm).unwrap().power, 17);
+    // "If a creature is dealt damage this way": Gideon Blackblade prevents it on
+    // its controller's turn (CR 615), so no +5/+0.
+    let gid = g.add_card_to_battlefield(0, catalog::gideon_blackblade());
+    let pt2 = g.add_card_to_hand(0, catalog::provoke_the_trolls());
+    cast(&mut g, pt2, &[Target::Permanent(gid)]);
+    assert_eq!(g.computed_permanent(gid).unwrap().power, 4, "prevented damage pumps nothing");
 }
 
 /// Verix Bladewing kicked brings Karox.
