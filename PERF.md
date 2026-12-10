@@ -14280,6 +14280,61 @@ short to say so.
 
 Entries `(-249)` and older are in `PERF_ARCHIVE.md`, verbatim.
 
+### ML 2026-12-10 — `(-374)` the hidden-information model on the TRAINING actor: +0.027 %; the evidence deal −15 %
+
+**Why a second reading.** `(-373)` priced the bookkeeping on `gang` pools,
+which never redeal. Training actors play the default pilot (`determinize:
+1`, `selfplay_train` → `play_recorded_game_mcts`), whose sims redeal through
+`determinize_hidden` many times a game, so the shuffle clear and the
+hand-return stamps run there and not in `(-373)`'s pools.
+
+**Training actor.** `selfplay_train`, `profiling-fast -p crabomination_ml
+--no-default-features` (0 `mi_` symbols on both sides), `CRAB_NO_JITTER=1
+--actors 1 --games 60 --steps 1 --seed 7`. Base `8ea0cea`, after `8f55ac1`
+(which includes the shuffle fix below). Both sides: 60 games, 6,054 rows.
+
+| | before | after | delta |
+|---|---|---|---|
+| total Ir | 4,347,842,836 | 4,348,998,172 | **+0.027 %** (+1.16 M) |
+| `do_cleanup` (`note_hand_evidence` inlined) | 0.27 M | 1.22 M | +0.96 M |
+| `determinize_hidden` | 3.15 M | 3.82 M | +0.68 M |
+| `redeal_hidden` (the flag checks) | 0.15 M | 0.29 M | +0.13 M |
+
+The CoW-unshare rows moved between symbols (`make_mut_slow` +55.9 M
+against `ColdState` / `ResolutionScratch` / `TurnRegistries` /
+`PlayerCold` `clone_from_ref_in` −58.1 M), as did `cp_pool`'s and combat's.
+That is the same work under new inlining, and it nets out. Kept: 0.03 % is
+two orders below what this box's clock resolves. The cleanup stamp is the
+largest piece, and skipping it inside sims would need a process-wide switch
+for 0.02 %.
+
+**Fixed on the way (in `8f55ac1`): `CardPile::shuffle` scanned, then
+cleared.** `determinize_hidden` returns the hand to the END of the library
+through `admit`, which stamps those cards, so the "any bit set?" scan walked
+the whole pile and then a second loop cleared it, twice per redeal. Now one
+unconditional clear pass; same `rng` draws.
+
+**The `+evid` deal** (flags on: the gate and a client toggle, not
+training). `evidence_weight` cloned and dropped a definition `Arc` (`u.def`)
+for every hidden card times every evidenced hand slot, then read its cost.
+`Universe::held_cmc` (`u8::MAX` for lands and instant-speed cards) beside
+`land` makes a weight two table reads, and `deal_one` reuses one weights
+buffer. Workload: `--belief-census sos 3 16 --seed 43` (seeded, so
+deterministic; `CRAB_POSTERIOR_BUILDERS=heuristic` on the new side to match
+the old bank). The census output is identical but for the new header word.
+
+| | before | after | delta |
+|---|---|---|---|
+| total Ir | 1,773,771,644 | 1,755,369,876 | −1.04 % |
+| `posterior::redeal` (inclusive, all three samplers) | 294.9 M | 278.3 M | −16.6 M |
+| `posterior::deal_one` (inclusive) | 225.6 M | 210.4 M | −15.3 M |
+
+That is about 9,900 Ir saved per evidence deal (1,680 of them), roughly 15 %
+of one. The search-time cost of `+evid` was +20 µs a rollout, about 1.5 %
+(ML_NOTES 2026-12-10), so the rest is `observe` and the deal's own work.
+`observe` re-reads the same root for every rollout of a decision, and a
+per-decision hoist is the next lever if `+evid` ships.
+
 ### ML 2026-12-10 — `(-373)` the hidden-information bookkeeping, priced: +0.06–0.08 %, kept as a correctness / feature cost
 
 **Change:** `e49971d` puts two bytes on the `CardInstance` handle and writes
