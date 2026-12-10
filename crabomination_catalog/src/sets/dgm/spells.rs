@@ -127,11 +127,7 @@ pub fn awe_for_the_guilds() -> CardDefinition {
         name: "Awe for the Guilds",
         cost: cost(&[generic(2), r()]),
         card_types: vec![CardType::Sorcery],
-        effect: Effect::GrantKeyword {
-            what: Selector::EachPermanent(R::Creature.and(R::Monocolored)),
-            keyword: Keyword::CantBlock,
-            duration: Duration::EndOfTurn,
-        },
+        effect: Effect::MatchingCantBlockThisTurn { filter: R::Creature.and(R::Monocolored), live: true },
         ..Default::default()
     }
 }

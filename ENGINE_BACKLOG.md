@@ -752,7 +752,11 @@ rows (Agency Coroner, Avacyn's Collar, Interdict, Demonmail Hauberk); pod seeds 
   uses Trickbind's `CounterAbilityAndLockSource`; it could target any permanent and buy the lock alone. Demonmail
   Hauberk's equip sacrifice never takes the equip target. Equipoise's "you choose" phases out the most valuable excess
   (`TakeGreatestManaValue` artifacts, `TakeGreatestPower` creatures; was board order). Magmatic Chasm and Immobilizer Eldrazi
-  are the live block lock (`MatchingCantBlockThisTurn { live: true }`, CR 509.1b) — was an EOT `CantBlock` snapshot.
+  are the live block lock (`MatchingCantBlockThisTurn { live: true }`, CR 509.1b) — was an EOT `CantBlock` snapshot. Census of
+  the same snapshot shape (`GrantKeyword` CantBlock over `EachPermanent`): Demoralize, Stoneshock Giant, Hazardous
+  Blast, Destructive Tampering, Aragorn, King of Gondor, Awe for the Guilds converted. Left: The Motherlode, Excavator
+  (`ControlledByDefendingPlayer` needs combat context at block time); Hero of Oxid Ridge is cube-frozen (exact fix:
+  `MatchingCantBlockThisTurn { filter: Creature & PowerAtMost(1), live: true }` — the frozen-pool pile).
 - ✅ Pod gate: `token_blowup` reads loyalty abilities (pod 31157 / 2 / 444, Elspeth, Storm Slayer's +1 under eight
   Mondraks: 977 Soldiers).
 - Pods (binary at 15be5ed): 31156 × 2..8 × 500, 31157 × 2..8 × 2,000, 31158 × 2..8 × 1,000 `CRAB_POD_CONCEDE=20` —
