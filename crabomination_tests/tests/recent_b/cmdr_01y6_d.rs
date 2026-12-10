@@ -171,7 +171,16 @@ fn total_war_punishes_the_creatures_that_stay_home() {
     let home = ready(&mut g, 0, catalog::savannah_lions());
     let wall = ready(&mut g, 0, catalog::wall_of_stone());
     let fresh = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    g.battlefield_find_mut(fresh).unwrap().entered_turn = Some(g.turn_number);
+    // Bug fix: "hasn't controlled continuously since the beginning of the
+    // turn" spares a creature stolen this turn, not only one that entered.
+    let stolen = ready(&mut g, 1, catalog::grizzly_bears());
+    let steal = crabomination::effect::Effect::GainControl {
+        what: crabomination::effect::Selector::Target(0),
+        to: None,
+        duration: crabomination::effect::Duration::Permanent,
+    };
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Permanent(stolen)), 0, 0);
+    g.resolve_effect(&steal, &ctx).expect("steal");
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1) }]))
         .expect("attack");
@@ -180,6 +189,7 @@ fn total_war_punishes_the_creatures_that_stay_home() {
     assert!(g.battlefield_find(attacker).is_some());
     assert!(g.battlefield_find(wall).is_some(), "a Wall is spared");
     assert!(g.battlefield_find(fresh).is_some(), "came in this turn: spared");
+    assert!(g.battlefield_find(stolen).is_some(), "came under control this turn: spared");
 }
 
 /// Thunderblade Charge comes back from the graveyard for {2}{R}{R}{R} when
