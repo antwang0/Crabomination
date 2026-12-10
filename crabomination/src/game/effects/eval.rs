@@ -4521,6 +4521,13 @@ impl GameState {
                 };
                 self.battlefield_find(cid).is_some_and(|c| c.entered_by_cast)
             }
+            Predicate::TriggerSourceCastWithManaSpent => {
+                let cid = match ctx.trigger_source {
+                    Some(EntityRef::Card(c)) | Some(EntityRef::Permanent(c)) => c,
+                    _ => return false,
+                };
+                self.battlefield_find(cid).is_some_and(|c| c.entered_by_cast && c.cast_mana_spent > 0)
+            }
             // CR 903.3 — "a commander" is any player's: a stolen commander
             // counts for its new controller.
             Predicate::YouControlACommander => self
