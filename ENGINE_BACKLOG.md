@@ -746,6 +746,8 @@ Claimed: the sixty-third's OPEN `combat_copies.rs` mints (`last_created_token` s
   draws (31145 / 2 / 275: at 1 / 1 life the bot ventured into Tomb of Annihilation, whose first room drains each
   player 1 — rules-correct, a draw it chose over playing on). After False Peace: 31146 × 2..8 × 500 (3,500, 0 panics,
   2 all-lose draws). 31147 unused.
+- Claimed (late): Pack Attack's row — `Value::OpponentsAttackedThisCombat` counted a planeswalker's / battle's
+  controller as a player being attacked (CR 509.1a; Melee's ruling).
 - ✅ False Peace / Empty City Ruse ("skips all combat phases of their next turn" was one skip charge — a banked extra
   combat still ran): `Effect::SkipCombatPhasesOfNextTurn`, a pending count consumed at that player's next turn start
   into `Player::skips_all_combats_turn` (CR 500.11). `--bench` byte-identical after it.
