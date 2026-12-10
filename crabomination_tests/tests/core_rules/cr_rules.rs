@@ -11077,6 +11077,38 @@ fn cr_115_7_bolt_bend_repoints_a_spell() {
     assert_eq!(g.players[1].life, 17, "the bolt was redirected to its caster");
 }
 
+/// CR 115.7d — Willbender's "target spell OR ABILITY with a single target":
+/// turned face up in response to a ping, it repoints the activated ability.
+#[test]
+fn cr_115_7d_willbender_repoints_an_ability() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let wb = g.add_card_to_hand(0, catalog::willbender());
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastFaceDown { card_id: wb }).expect("cast face down");
+    drain_stack(&mut g);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let pyro = g.add_card_to_battlefield(1, catalog::prodigal_pyromancer());
+    g.clear_sickness(pyro);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: pyro, ability_index: 0, target: Some(Target::Permanent(bear)),
+        additional_targets: vec![], x_value: None, mode: None,
+    }).expect("ping the bear");
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add_colorless(1);
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Player(1))]));
+    g.perform_action(GameAction::TurnFaceUp { card_id: wb }).expect("turn Willbender face up");
+    drain_stack(&mut g);
+    let bear_damage = g.battlefield_find(bear).map(|c| c.damage);
+    assert_eq!(bear_damage, Some(0), "the ping was repointed");
+    assert_eq!(g.players[1].life, 19, "at the pinger's controller");
+}
+
 // ── CR 702.2 — Deathtouch: any nonzero combat damage is lethal ─────────────
 /// A 1/1 deathtoucher kills a 5/6 blocker with a single point of combat damage
 /// (CR 702.2e — SBA marks it destroyed).
