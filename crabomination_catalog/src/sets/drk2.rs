@@ -1015,7 +1015,7 @@ pub fn season_of_the_witch() -> CardDefinition {
                             .and(R::Not(Box::new(R::Tapped)))
                             .and(R::Not(Box::new(R::AttackedThisTurn)))
                             .and(R::Not(Box::new(R::HasKeyword(Keyword::Defender))))
-                            .and(R::Not(Box::new(R::EnteredThisTurn)).or(R::HasKeyword(Keyword::Haste))),
+                            .and(R::ControlledSinceYourTurnBegan.or(R::HasKeyword(Keyword::Haste))),
                     ),
                 },
             },

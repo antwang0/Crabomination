@@ -1111,12 +1111,11 @@ fn season_of_the_witch_reaps_the_creatures_that_stayed_home() {
     let mut g = main_phase();
     g.add_card_to_battlefield(0, catalog::season_of_the_witch());
     let idle = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    g.battlefield_find_mut(idle).unwrap().entered_turn = None;
+    g.clear_sickness(idle);
     let swung = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.battlefield_find_mut(swung).expect("swung").attacked_this_turn = true;
     let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let fresh = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    g.battlefield_find_mut(fresh).unwrap().entered_turn = Some(g.turn_number);
     g.step = TurnStep::End;
     g.fire_step_triggers(TurnStep::End);
     drain_stack(&mut g);
