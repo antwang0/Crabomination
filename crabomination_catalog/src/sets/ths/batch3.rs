@@ -1022,15 +1022,9 @@ pub fn wild_celebrants() -> CardDefinition {
 pub fn stoneshock_giant() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![monstrosity(cost(&[generic(6), r(), r()]), 3)],
-        triggered_abilities: vec![on_becomes_monstrous(Effect::GrantKeyword {
-            what: Selector::EachPermanent(
-                R::Creature
+        triggered_abilities: vec![on_becomes_monstrous(Effect::MatchingCantBlockThisTurn { filter: R::Creature
                     .and(R::ControlledByOpponent)
-                    .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))),
-            ),
-            keyword: Keyword::CantBlock,
-            duration: Duration::EndOfTurn,
-        })],
+                    .and(R::Not(Box::new(R::HasKeyword(Keyword::Flying)))), live: true })],
         ..creature(
             "Stoneshock Giant",
             cost(&[generic(3), r(), r()]),

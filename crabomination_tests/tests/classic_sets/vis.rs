@@ -1368,6 +1368,23 @@ fn equipoise_phases_out_the_excess() {
     assert_eq!(left, 1, "three lands against one leaves one");
 }
 
+/// Equipoise's controller chooses which excess phases out: the biggest
+/// creature goes, not the first on the board (was `Take`'s board order).
+#[test]
+fn equipoise_phases_out_the_biggest_excess_creature() {
+    let mut g = two_player_game();
+    let eq = g.add_card_to_battlefield(0, catalog::equipoise());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let wurm = g.add_card_to_battlefield(1, catalog::craw_wurm());
+    let upkeep = catalog::equipoise().triggered_abilities[0].effect.clone();
+    let mut ctx = crabomination::game::effects::EffectContext::for_ability(eq, 0, None);
+    ctx.targets = vec![Target::Player(1)];
+    g.resolve_effect(&upkeep, &ctx).expect("upkeep");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(wurm).is_none() && g.battlefield_find(bears).is_some());
+}
+
 /// Guiding Spirit puts a creature card back on top.
 #[test]
 fn guiding_spirit_recycles_a_creature() {

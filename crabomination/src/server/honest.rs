@@ -286,6 +286,25 @@ pub(crate) fn redeal(g: &mut GameState, seat: usize, salt: u64) -> bool {
     true
 }
 
+/// [`redeal`] from fixed popularity weights (`count` per name, the
+/// `CRAB_HONEST_POP` form) over `pool`, with no table net: the belief
+/// census's honest baseline. `false`, with `g` untouched, when no deal fits.
+pub(crate) fn redeal_popularity(
+    g: &mut GameState,
+    seat: usize,
+    salt: u64,
+    pool: &'static PoolIx,
+    pop: &HashMap<String, f32>,
+) -> bool {
+    let Some(b) = pop_belief(g, seat, pool, pop) else {
+        FALLBACKS.fetch_add(1, Relaxed);
+        return false;
+    };
+    REDEALS.fetch_add(1, Relaxed);
+    deal(g, seat, salt, pool, &b);
+    true
+}
+
 /// [`redeal`] by a belief already read.
 fn deal(g: &mut GameState, seat: usize, salt: u64, pool: &PoolIx, b: &Belief) {
     let mut rng = StdRng::seed_from_u64(

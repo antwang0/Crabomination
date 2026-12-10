@@ -1109,7 +1109,8 @@ fn demoralize_scales_with_threshold() {
     let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     let spell = g.add_card_to_hand(0, catalog::demoralize());
     cast(&mut g, 0, spell, None);
-    assert!(g.computed_permanent(blocker).unwrap().keywords().contains(&Keyword::CantBlock));
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    assert!(!g.blocker_can_block_attacker(blocker, attacker), "a live block lock (CR 509.1b)");
 }
 
 /// Testament of Faith stands up as an X/X Wall.

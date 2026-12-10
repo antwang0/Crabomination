@@ -740,10 +740,11 @@ pub fn magmatic_chasm() -> CardDefinition {
         "Magmatic Chasm",
         cost(&[generic(1), r()]),
         CardType::Sorcery,
-        Effect::GrantKeyword {
-            what: Selector::EachPermanent(R::Creature.and(R::HasKeyword(Keyword::Flying).negate())),
-            keyword: Keyword::CantBlock,
-            duration: Duration::EndOfTurn,
+        // A rules lock (CR 509.1b), not a grant: a creature that enters or loses
+        // flying later can't block either.
+        Effect::MatchingCantBlockThisTurn {
+            filter: R::Creature.and(R::HasKeyword(Keyword::Flying).negate()),
+            live: true,
         },
     )
 }

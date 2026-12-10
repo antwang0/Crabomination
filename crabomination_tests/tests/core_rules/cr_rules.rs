@@ -6721,8 +6721,9 @@ fn cr_604_3_nethergoyf_counts_only_your_graveyard_types() {
 
 // ── CR 509.1b — a creature that "can't block" is an illegal blocker ─────────
 
-/// Hazardous Blast grants every opposing creature "can't block this turn"; the
-/// engine then refuses to declare such a creature as a blocker (CR 509.1b).
+/// Hazardous Blast makes every opposing creature unable to block this turn (a
+/// live lock, so later arrivals too); the engine refuses to declare such a
+/// creature as a blocker (CR 509.1b).
 #[test]
 fn cr_509_1b_cant_block_grant_rejects_the_blocker() {
     let mut g = two_player_game();
@@ -6734,8 +6735,7 @@ fn cr_509_1b_cant_block_grant_rejects_the_blocker() {
         card_id: blast, target: None, additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast Hazardous Blast");
     drain_stack(&mut g);
-    assert!(g.computed_permanent(wall).unwrap().keywords().contains(&Keyword::CantBlock));
-    // Attack with a creature; the CantBlock wall can't be declared as a blocker.
+    // Attack with a creature; the locked wall can't be declared as a blocker.
     let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.clear_sickness(attacker);
     g.attacking = vec![Attack { attacker, target: AttackTarget::Player(1) }];
