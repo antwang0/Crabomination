@@ -11165,3 +11165,44 @@ Zero fallbacks, pads and off-universe names in every format. Readings:
   writes on the handle, not on a CoW group, but no callgrind was run (PERF
   `fixed` and `cube` owed).
 - a client toggle, as with `CRAB_HONEST`. The client was not built here.
+
+**Follow-up (2026-12-10): the census against the existing honest redeal,
+the cost, and the gate script.**
+
+- **The fair baseline.** The census gained `honest-popularity`:
+  `server::honest`'s deal under its popularity control. The weights are the
+  card counts of the universe's 300 decks, the pool is the universe's own
+  names, and known cards are pinned. It is the redeal that tied the table
+  net's belief in play (2026-11-19). Seed 43, hand_hit / deck_hit:
+
+  | | SOS | FRA | cube | pod4 |
+  |---|---|---|---|---|
+  | honest-popularity | .092 / .25 | .102 / .24 | .052 / .15 | .061 / .26 |
+  | posterior+evidence | .182 / .49 | .170 / .44 | .096 / .33 | .120 / .9998 |
+
+  The posterior is about 2x the existing honest redeal in every format,
+  which is roughly the 1.8x by which the table net's belief beat popularity
+  on recall. That 1.8x turned into no strength at all, so the gate below is
+  the real question, not a formality.
+- **A defect in `+honest` on FRA, found by the census.**
+  `mode_pool(SealedFra)` is built from the packs and holds no basic land, so
+  the honest deal could never give an FRA opponent a basic (44,416 off-pool
+  public cards across the FRA census). The popularity deal now uses the
+  universe's names. The net-backed `+honest` path still reads `mode_pool`,
+  which is part of the table net's encoding, so it is left alone. No
+  recorded result is affected: the 2026-11-19 gate ran cube and SOS only.
+- **`+pop`** (`EvalWeights::popularity_redeal`): the same deal as a
+  profile suffix, with no table net. It is the gate's fair opponent.
+- **Cost:** PERF `(-373)`. The record costs +0.06–0.08 % Ir with flags off,
+  and the games replay identically.
+- **The gate** (`.ladder/run_hidden_gate.sh`, pre-registered, NOT RUN: 18
+  cells of about 250 search games each need a large box):
+  - `fair`: `mcts-net67-256+evid` vs `+pop`;
+  - `price`: `+evid` vs plain;
+  - `pop`: `+pop` vs plain;
+  - each on SOS, FRA and cube, seeds 4401 / 4503;
+  - plus a 4-seat pod cell.
+
+  Bar: `fair` mean >= 50.75 with no cell < 48.5 proposes `+evid` as the
+  client's honest redeal. 49.25–50.75 is equal, and popularity stays the
+  cheaper choice.

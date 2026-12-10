@@ -14280,6 +14280,36 @@ short to say so.
 
 Entries `(-249)` and older are in `PERF_ARCHIVE.md`, verbatim.
 
+### ML 2026-12-10 — `(-373)` the hidden-information bookkeeping, priced: +0.06–0.08 %, kept as a correctness / feature cost
+
+**Change:** `e49971d` puts two bytes on the `CardInstance` handle and writes
+them as the game runs:
+- `known_to`: stamped by `Graveyard::push`, `Battlefield::push` and
+  `CardPile::admit`, and cleared by the new `CardPile::shuffle`;
+- `hand_evidence`: stamped at cleanup by `note_hand_evidence`, which writes
+  only when a byte changes.
+
+The handle stays 24 bytes, and no CoW group is touched. Every flag that
+*reads* the record is off by default, so this is the cost of the record
+alone.
+
+**Method:** callgrind, `profiling-fast --no-default-features` (0 `mi_`
+symbols in both binaries), `--a gang --b gang --games 6 --threads 1 --seed 1`.
+Base `8ea0cea`, after `e39848f`. Every pool's games replay identically (the
+ladder printouts differ only in wall time).
+
+| pool | before | after | delta |
+|---|---|---|---|
+| fixed | 1,160,828,147 | 1,161,510,045 | +0.059 % |
+| cube | 4,441,672,447 | 4,445,167,825 | +0.079 % |
+| sealed | 3,670,062,401 | 3,672,507,743 | +0.067 % |
+
+Under the ~2 % a wall clock can see here. Kept: the record is what the
+honest redeals read (`server::known`, `server::posterior`), and recording it
+only when a flag is on would make the engine's state depend on a bot's
+profile. Not attributed per site; if a later pass wants the 0.07 % back,
+start with `admit`'s unconditional `hand_evidence = 0`, the one store on every zone admit (on the moving card, which is already unshared).
+
 ### ML 2026-11-25 — `(-372)` the move list's legality trials: one probe each, and no doomed hand actions
 
 **Pool:** a net-played move (`policy-net` vs `policy-net`, `CRAB_NET=nets/policy-champion.safetensors`, SOS sealed `--games 2 --threads 1 --seed 5`, 24 games), the workload of a `-np` rollout. `--bench` doesn't reach `decision_menu`; `GameState::accept_on` is the same probe behind a new `probe_on`, so its pools are unmoved by construction.
