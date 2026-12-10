@@ -10132,6 +10132,7 @@ pub fn crumble_to_dust() -> CardDefinition {
             what: target_filtered(
                 SelectionRequirement::Land.and(SelectionRequirement::IsBasicLand.negate()),
             ),
+            draw_for_hand_exiles: false,
         },
         ..Default::default()
     }
@@ -47179,6 +47180,7 @@ pub fn surgical_extraction() -> CardDefinition {
                 SelectionRequirement::Not(Box::new(SelectionRequirement::IsBasicLand))
                     .from_any_graveyard(),
             ),
+            draw_for_hand_exiles: false,
         },
         ..Default::default()
     }

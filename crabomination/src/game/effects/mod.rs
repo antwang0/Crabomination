@@ -16808,7 +16808,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileSameNameAsTarget { what } => {
+            Effect::ExileSameNameAsTarget { what, draw_for_hand_exiles } => {
                 // Crumble to Dust / Surgical Extraction: exile the anchor
                 // (battlefield permanent or graveyard card), then exile every
                 // same-named card from its owner's graveyard, hand, and
@@ -16823,7 +16823,14 @@ impl GameState {
                     })
                     .collect();
                 for anchor_id in anchors {
-                    self.exile_all_copies_of(anchor_id, events);
+                    let (owner, from_hand) = self.exile_all_copies_of(anchor_id, events);
+                    if *draw_for_hand_exiles
+                        && from_hand > 0
+                        && let Some(owner) = owner
+                        && !self.draw_n(owner, from_hand, events)
+                    {
+                        return Ok(());
+                    }
                 }
                 Ok(())
             }

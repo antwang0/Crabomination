@@ -947,7 +947,7 @@ pub fn deadly_cover_up() -> CardDefinition {
                         filter: R::Any,
                     },
                     PlayerRef::You,
-                    Effect::ExileSameNameAsTarget { what: crate::effect::shortcut::chosen_one() },
+                    Effect::ExileSameNameAsTarget { what: crate::effect::shortcut::chosen_one(), draw_for_hand_exiles: true },
                 )),
                 else_: Box::new(Effect::Noop),
             },

@@ -587,6 +587,11 @@ fn deadly_cover_up_wraths_and_name_strips() {
     let theirs = g.add_card_to_battlefield(1, catalog::serra_angel());
     let marked = g.add_card_to_graveyard(1, catalog::lightning_bolt());
     g.add_card_to_library(1, catalog::lightning_bolt());
+    g.add_card_to_library(1, catalog::forest());
+    g.add_card_to_library(1, catalog::forest());
+    g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.add_card_to_hand(1, catalog::lightning_bolt());
+    let hand = g.players[1].hand.len();
     // The wrath puts Serra Angel beside the Bolt; the caster picks the Bolt.
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![marked])]));
     let mut ctx = crabomination::game::effects::EffectContext::for_ability(CardId(0), 0, None);
@@ -599,6 +604,9 @@ fn deadly_cover_up_wraths_and_name_strips() {
         0,
         "the library copy is gone too"
     );
+    // "…then draws a card for each card exiled from their hand this way."
+    assert!(!g.players[1].hand.iter().any(|c| c.definition.name == "Lightning Bolt"), "the hand copies are gone");
+    assert_eq!(g.players[1].hand.len(), hand, "two exiled from hand, two drawn");
 }
 
 /// CR 115.10a — "exile a card from an opponent's graveyard" is a choice, not a

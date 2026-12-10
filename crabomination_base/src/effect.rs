@@ -7060,8 +7060,14 @@ pub enum Effect {
     SpellGainsTrigger { what: Selector, trigger: Box<crate::card::TriggeredAbility> },
     /// "Exile target [permanent], then search its owner's graveyard, hand, and
     /// library for any number of cards with the same name and exile them"
-    /// (Crumble to Dust). `what` is the anchor (slot 0).
-    ExileSameNameAsTarget { what: Selector },
+    /// (Crumble to Dust). `what` is the anchor (slot 0). `draw_for_hand_exiles`:
+    /// "that player shuffles, then draws a card for each card exiled from their
+    /// hand this way" (Deadly Cover-Up).
+    ExileSameNameAsTarget {
+        what: Selector,
+        #[serde(default)]
+        draw_for_hand_exiles: bool,
+    },
     /// Exile the targets stamped `exiled_with = source`, for counts like
     /// `Value::DistinctCardTypesExiledWith` (Keen-Eyed Curator).
     ExileTaggedWithSource { what: Selector },

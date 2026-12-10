@@ -1544,6 +1544,7 @@ pub fn deicide() -> CardDefinition {
         Effect::Seq(vec![
             Effect::ExileSameNameAsTarget {
                 what: target_filtered(R::Enchantment),
+                draw_for_hand_exiles: false,
             },
             Effect::Exile {
                 what: Selector::Target(0),

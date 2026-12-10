@@ -302,6 +302,7 @@ pub fn reap_intellect() -> CardDefinition {
             },
             Effect::ExileSameNameAsTarget {
                 what: Selector::CardExiledWithSource,
+                draw_for_hand_exiles: false,
             },
         ])),
         ..Default::default()

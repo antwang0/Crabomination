@@ -886,6 +886,7 @@ pub fn kotose_the_silent_spider() -> CardDefinition {
             Effect::ClearLastMoved,
             Effect::ExileSameNameAsTarget {
                 what: target_filtered(R::InOpponentGraveyard.and(R::IsBasicLand.negate())),
+                draw_for_hand_exiles: false,
             },
             // Exactly one of them, ever, and only while you control Kotose
             // (rulings 2022-02-18; CR 611.2b).
@@ -1680,7 +1681,7 @@ pub fn shimian_specter() -> CardDefinition {
                 crate::effect::shortcut::choose_one_then(
                     Selector::CardsInZone { who: PlayerRef::TriggerEventPlayer, zone: crate::card::Zone::Hand, filter: R::Nonland },
                     PlayerRef::You,
-                    Effect::ExileSameNameAsTarget { what: crate::effect::shortcut::chosen_one() },
+                    Effect::ExileSameNameAsTarget { what: crate::effect::shortcut::chosen_one(), draw_for_hand_exiles: false },
                 ),
             ]),
         }],
