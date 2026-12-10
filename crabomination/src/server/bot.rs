@@ -4565,7 +4565,6 @@ impl HeuristicBot {
                     let attacks = add_free_attackers(state, seat, attacks, &self.weights);
                     let attacks = add_pressure_trades(state, seat, attacks, &self.weights);
                     let attacks = super::pod_attack::drop_shielded_face_attacks(state, seat, attacks);
-                    let attacks = super::pod_attack::drop_self_decking_attackers(state, seat, attacks);
                     let attacks = super::pod_attack::fit_attacker_caps(state, seat, attacks);
                     let attacks = super::pod_attack::settle_declaration(state, seat, attacks);
                     let attacks = if self.weights.rating_fixes & RF_NO_DECKING == 0 && !state.players[seat].commanders.is_empty() {
