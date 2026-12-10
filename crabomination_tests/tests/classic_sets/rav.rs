@@ -2263,10 +2263,20 @@ fn drake_familiar_sacrifices_without_an_enchantment() {
 
     let mut g = two_player_game();
     let aura = g.add_card_to_battlefield(0, catalog::glorious_anthem());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     let drake = cast_drake(&mut g);
     drain_stack(&mut g);
     assert!(g.battlefield_find(drake).is_some(), "kept — the enchantment bounced");
     assert!(g.players[0].hand.iter().any(|c| c.id == aura));
+
+    // "an enchantment" is anyone's: an opponent's goes to its owner's hand.
+    let mut g = two_player_game();
+    let theirs = g.add_card_to_battlefield(1, catalog::glorious_anthem());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
+    let drake = cast_drake(&mut g);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(drake).is_some(), "kept — their enchantment bounced");
+    assert!(g.players[1].hand.iter().any(|c| c.id == theirs));
 }
 
 /// Leashling pays a card off the top of its own library to bounce itself.

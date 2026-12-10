@@ -60233,8 +60233,7 @@ pub fn thieving_sprite() -> CardDefinition {
 }
 
 /// Quickling — {1}{U} Faerie Rogue 2/2. Flash, flying; ETB: sacrifice it
-/// unless you return another creature you control to hand (you pick which; the
-/// bounce is always taken when one exists).
+/// unless you return another creature you control to its owner's hand.
 pub fn quickling() -> CardDefinition {
     CardDefinition {
         name: "Quickling",
@@ -60247,29 +60246,11 @@ pub fn quickling() -> CardDefinition {
         power: 2,
         toughness: 2,
         keywords: vec![Keyword::Flash, Keyword::Flying],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::If {
-                cond: Predicate::SelectorExists(Selector::EachPermanent(
-                    SelectionRequirement::Creature
-                        .and(SelectionRequirement::ControlledByYou)
-                        .and(SelectionRequirement::OtherThanSource),
-                )),
-                // You pick which creature (the Glint Hawk shape).
-                then: Box::new(Effect::MoveChosen {
-                    from: Selector::EachPermanent(
-                        SelectionRequirement::Creature
-                            .and(SelectionRequirement::ControlledByYou)
-                            .and(SelectionRequirement::OtherThanSource),
-                    ),
-                    filter: None,
-                    count: Value::ONE,
-                    up_to: false,
-                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                }),
-                else_: Box::new(Effect::SacrificeSource),
-            },
-        }],
+        triggered_abilities: vec![crate::effect::shortcut::etb(crate::effect::shortcut::sacrifice_unless_return(
+            SelectionRequirement::Creature
+                .and(SelectionRequirement::ControlledByYou)
+                .and(SelectionRequirement::OtherThanSource),
+        ))],
         ..Default::default()
     }
 }

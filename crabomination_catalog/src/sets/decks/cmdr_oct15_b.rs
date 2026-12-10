@@ -309,20 +309,9 @@ pub fn muraganda_petroglyphs() -> CardDefinition {
 /// Glint Hawk — {W} 2/2 flying Bird. Enters: sacrifice it unless you return an
 /// artifact you control to its owner's hand.
 pub fn glint_hawk() -> CardDefinition {
-    let mine = || Selector::EachPermanent(R::Artifact.and(R::ControlledByYou));
     CardDefinition {
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::SelectorExists(mine()),
-            then: Box::new(Effect::MoveChosen {
-                from: mine(),
-                filter: None,
-                count: Value::ONE,
-                up_to: false,
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            }),
-            else_: Box::new(Effect::SacrificeSource),
-        })],
+        triggered_abilities: vec![etb(crate::effect::shortcut::sacrifice_unless_return(R::Artifact.and(R::ControlledByYou)))],
         ..creature("Glint Hawk", cost(&[w()]), vec![CreatureType::Bird], 2, 2)
     }
 }

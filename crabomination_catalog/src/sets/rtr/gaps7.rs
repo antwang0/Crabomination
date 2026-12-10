@@ -260,17 +260,9 @@ pub fn faerie_impostor() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Flying],
-        // "Sacrifice it unless you return another creature" — mandatory bounce
-        // when you control one, else sacrifice (the Quickling pattern).
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::SelectorExists(Selector::EachPermanent(
-                R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
-            )),
-            then: Box::new(Effect::MoveChosen { from: Selector::EachPermanent(
-                        R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
-                    ), filter: None, count: Value::ONE, up_to: false, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
-            else_: Box::new(Effect::SacrificeSource),
-        })],
+        triggered_abilities: vec![etb(crate::effect::shortcut::sacrifice_unless_return(
+            R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
+        ))],
         ..Default::default()
     }
 }

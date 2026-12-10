@@ -1902,6 +1902,7 @@ fn faerie_impostor_bounces_or_sacrifices() {
     let mut g = two_player_game();
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let imp = g.add_card_to_battlefield(0, catalog::faerie_impostor());
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
     g.fire_self_etb_triggers(imp, 0);
     drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_none(), "the bear was bounced");

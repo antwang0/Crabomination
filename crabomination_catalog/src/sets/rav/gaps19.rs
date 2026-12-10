@@ -278,19 +278,8 @@ pub fn drake_familiar() -> CardDefinition {
         power: 2,
         toughness: 1,
         keywords: vec![Keyword::Flying],
-        triggered_abilities: vec![etb(Effect::If {
-            cond: Predicate::SelectorExists(Selector::EachPermanent(
-                R::Enchantment.and(R::ControlledByYou),
-            )),
-            then: Box::new(Effect::MoveChosen {
-                from: Selector::EachPermanent(R::Enchantment.and(R::ControlledByYou)),
-                filter: None,
-                count: Value::ONE,
-                up_to: false,
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-            }),
-            else_: Box::new(Effect::SacrificeSource),
-        })],
+        // "an enchantment" — anyone's (Oracle), not only yours.
+        triggered_abilities: vec![etb(crate::effect::shortcut::sacrifice_unless_return(R::Enchantment))],
         ..Default::default()
     }
 }
