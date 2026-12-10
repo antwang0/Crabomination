@@ -2604,6 +2604,9 @@ pub enum Predicate {
     /// scratch stamped by the activated `sac_other_filter` path (Boneyard
     /// Desecrator).
     SacrificedWasOutlaw,
+    /// CR 701.60 / 608.2h — "if the sacrificed creature was suspected"
+    /// (Agency Coroner), stamped like [`Self::SacrificedWasOutlaw`].
+    SacrificedWasSuspected,
     /// "If the sacrificed permanent was a Vehicle" — reads the sacrifice
     /// scratch (Hellish Sideswipe's draw rider).
     SacrificedWasVehicle,
@@ -13159,4 +13162,6 @@ pub struct SacrificedTraits {
     pub outlaw: Option<bool>,
     pub vehicle: Option<bool>,
     pub colors: Option<Vec<crate::mana::Color>>,
+    #[serde(default)]
+    pub suspected: Option<bool>,
 }

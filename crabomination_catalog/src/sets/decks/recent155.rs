@@ -7,7 +7,7 @@ use crate::card::{
     Selector, Subtypes, Value,
 };
 use crate::effect::shortcut::{etb, investigate, on_you_attack, target_filtered};
-use crate::effect::{Duration, Effect, PlayerRef, ZoneDest};
+use crate::effect::{Duration, Effect, PlayerRef, Predicate, ZoneDest};
 use crate::mana::{b, cost, generic, u, w};
 
 /// Auspicious Arrival — {1}{W} Instant. Target creature gets +2/+2 until end of
@@ -59,8 +59,8 @@ pub fn benthic_criminologists() -> CardDefinition {
 }
 
 /// Agency Coroner — {4}{B} 3/6 Ogre Cleric. {2}{B}, sacrifice another creature:
-/// draw a card. (The extra card for a suspected sacrifice is omitted: the
-/// cost's `SacrificedTraits` don't carry the suspected flag to resolution.)
+/// draw a card, or two if the sacrificed creature was suspected
+/// (`Predicate::SacrificedWasSuspected`).
 pub fn agency_coroner() -> CardDefinition {
     CardDefinition {
         name: "Agency Coroner",
@@ -75,9 +75,11 @@ pub fn agency_coroner() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), b()]),
             sac_other_filter: Some((R::Creature, 1)),
-            effect: Effect::Draw {
-                who: Selector::You,
-                amount: Value::ONE,
+            // "If the sacrificed creature was suspected, draw two cards instead."
+            effect: Effect::If {
+                cond: Predicate::SacrificedWasSuspected,
+                then: Box::new(Effect::Draw { who: Selector::You, amount: Value::Const(2) }),
+                else_: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
             },
             ..Default::default()
         }],

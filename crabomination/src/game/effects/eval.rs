@@ -4473,6 +4473,7 @@ impl GameState {
             Predicate::SacrificedWasOutlaw => {
                 self.sacrificed_was_outlaw.unwrap_or(false)
             }
+            Predicate::SacrificedWasSuspected => self.scratch.sacrificed_was_suspected.unwrap_or(false),
             Predicate::SacrificedWasVehicle => {
                 self.sacrificed_was_vehicle.unwrap_or(false)
             }
