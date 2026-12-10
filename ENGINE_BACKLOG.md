@@ -724,6 +724,7 @@ Claimed: the sixty-second's OPEN (31128 / 6 / 848, a bot decking itself off an a
 
 Claimed: the sixty-first's OPEN "mandatory-loop watchdog draws a loop a choice could break" (Boros Reckoner aimed at
 itself, pod_sweep 31126); a `--bench` re-take after `8a2a2f9b9` / `4c4950fa2`; pod seeds 31128-31130; the NEXT rewrite.
+Claimed later the same run: pod seeds **31138-31142**.
 - ✅ The OPEN loop row: `server/damage_pick.rs::trim_self_feed` — a pending damage trigger drops our own permanents it
   can't hurt that carry a self dealt-damage trigger while anything else is legal (CR 104.4b: the loop had a way out).
   The replay (`--seats 6 --pod-decks 5657,3631,4515,1587,1365,5704 --games 1 --seed 3115402`) now ends decided at turn
