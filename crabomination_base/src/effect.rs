@@ -2627,6 +2627,10 @@ pub enum Predicate {
     /// spell was cast (reads `CardInstance.entered_by_cast`). Gates "whenever a
     /// creature you control enters, if you cast it, …" (The Sibsig Ceremony).
     TriggerSourceEnteredByCast,
+    /// `TriggerSourceEnteredByCast` with mana spent on that cast
+    /// (`CardInstance.cast_mana_spent`): its negation is "none of them were
+    /// cast or no mana was spent to cast them" (Satoru, the Infiltrator).
+    TriggerSourceCastWithManaSpent,
     /// CR 702.85 Heroic — the just-cast spell targets the trigger's source
     /// (read off the stack spell's `target` / `additional_targets`).
     CastSpellTargetsSource,
