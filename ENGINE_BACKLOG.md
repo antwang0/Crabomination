@@ -764,6 +764,9 @@ rows (Agency Coroner, Avacyn's Collar, Interdict, Demonmail Hauberk); pod seeds 
   life board; 31157 / 8 / 1215 a rules-correct combo (Aettir and Priwen's life-sized power + lifelink + The Reaver
   Cleaver's "create that many Treasures": 958 Treasures); 31157 / 8 / 1729 Food + Treasure engines under Parallel
   Lives (480 each); the rest CR 104.4a draws (31157 / 6 / 582: Descent into Avernus kills both survivors).
+- Tip pods 31159 × 1,000, 31160 × 500 `CONCEDE`, 31161 × 500 (35,000 games this run): 0 panics, 0 stalls. Open lead:
+  31161 / 7 / 149 — 10 Adrix and Nev (deck 1081, The Sixth Doctor's nonlegendary spell copies + Romana II) and 904
+  Koma's Coils: a spell *copy* of a doubler may bypass the token-copy ceiling.
 - Read, left: Uba Mask (the grant needs "this turn AND while the Mask is here" — `WhileSourceOnBattlefield` has no
   turn bound); Rocket Launcher (`summoning_sick` is set for creatures only on some entry paths, so "controlled since
   your most recent turn" has no reliable carrier for an artifact); Sen Triplets (mana abilities — moot while the target can't cast).

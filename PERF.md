@@ -3212,7 +3212,12 @@ pods             --pod-random x 2..8: 31156 x 500, 31157 x 2,000, 31158 x 1,000 
                  (31157 / 2 / 444, loyalty-ability gate), real token / life engines (Reaver Cleaver + Aettir, Rabble
                  Rousing, Greensleeves, Food engines; ~0.06 %), the saturated-life board, CR 104.4a draws.
                  Turns/game 19.00 / 28.65 / 39.10 / 49.42 / 60.50 / 69.50 / 80.83 at 2..8 seats (31159)
-suite            full workspace (strict, less the precon pod sample) at 661071335: 30,537 / 0 / 15
+suite            full workspace (strict, less the precon pod sample) at 661071335: 30,537 / 0 / 15; at 0b58f2cf5:
+                 30,539 / 0 / 15
+final tip        0b58f2cf5 (+ Equipoise picks, live block locks, Equipment triggers, Hauberk): --bench and all four
+                 pools byte-identical again; pods 31161 x 500 x 2..8 (3,500): 0 panics, 3 board caps (Rabbit/Tribble
+                 and Soldier engines; 31161 / 7 / 149: 10 Adrix and Nev copies + 904 Koma's Coils — a lead)
+clippy           -p crabomination_base -p crabomination -p crabomination_catalog -p crabomination_tests --all-targets: 0
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-sixth) — guardrail; 7 card rows, declared attackers, Populate twins
