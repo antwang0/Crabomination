@@ -603,7 +603,7 @@ gates `structural_audit::no_card_carries_the_unread_regenerate_keyword` and
 | Soul Rend | white as a target restriction | checked on resolution |
 | The Filigree Sylex | every counter kind | oil counters |
 
-OPEN (filed): Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing); ~~Sawblade
+OPEN (filed): ~~Sabertooth Cobra (the next-upkeep "another poison counter unless they pay {2}" missing)~~ (fixed sixty-fourth: `DelayUntilWithCapture` on the damaged player + `UnlessPlayerPays`, offered as it resolves rather than "before that step"); ~~Sawblade
 Slinger ("up to one" — a mode is still forced)~~ (fixed, fiftieth: a `Noop` mode); ~~Sokenzan Renegade~~ (fifty-fifth: Oracle now reads a tie as nobody — `OnePlayerHasMostCardsInHand`; at N > 2 the first tied seat had taken it); Sneaky Snacker (any draw
 after the third returns it — `NthCardDrawnThisTurn(3)` with a graveyard scope unverified); ~~Shimian Specter (engine
 takes the highest MV)~~ (fixed, fiftieth: `choose_one_then`); ~~Shape Stealer~~ (fixed fifty-third: the controller picks the blocker, as ordering N triggers would); ~~Tallowisp ("Aura with enchant creature"
