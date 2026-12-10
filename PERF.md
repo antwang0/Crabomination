@@ -3214,6 +3214,15 @@ pods             --pod-random x 2..8: 31161 x 2,000, 31162 x 1,000 CRAB_POD_CONC
                  Debug-assertions every-deck sweep (overflow, pod_sweep.py 31163, 4 + 6 seats): 2,657 games, 0 panics,
                  0 assertions, 1 board cap (The Ooze's Mutagens under Branching Evolution — real) + 2 draws
 golden traces    golden_trace (14 tests incl. seeded_commander_pods_match_their_digests): unchanged
+merged tip       0c669156a (+ the sixty-seventh's closing commits): --bench and the four pools byte-identical again;
+                 paired --bench vs 898b541d0, 8 alternations: median decisions/s ratio 1.003 (noise). Pods 31164 x
+                 2..8 x 500 CRAB_POD_CONCEDE=20 + 31165 x 2..8 x 1,000 — 10,500 games, 0 panics, 0 stalls; 1 board cap
+                 (Food/Treasure under Parallel Lives — real), 1 draw. Next seed 31166
+suite            full workspace (strict, less the precon pod sample) at 0c669156a: 30,558 / 0 / 15 (336 s run)
+clippy           workspace --all-targets (client excluded) -j 3 at c75d65e46: 0 (73 min); the merge after it is
+                 another session's clippy-clean tree with no .rs conflict
+```
+
 ### 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — guardrail; runaway-doubler picks, CR 400.7a, Equipment triggers
 
 Engine: `token_copy_is_runaway_doubler` in the token-copy target ranks (copy effects only) and the pod gate (pods
