@@ -543,6 +543,24 @@ fn neglected_heirloom_flips_with_its_werewolf() {
     assert_eq!((cp.power, cp.toughness), (8, 7));
 }
 
+/// Werewolf Ransacker: "3 damage to that artifact's controller" — the
+/// destroyed artifact's controller by LKI (CR 608.2h), not its owner.
+#[test]
+fn werewolf_ransacker_burns_the_stolen_artifacts_controller() {
+    let mut g = pod(3);
+    let wolf = g.add_card_to_battlefield(0, catalog::afflicted_deserter());
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    g.battlefield_find_mut(ring).unwrap().controller = 2;
+    let life = g.players[1].life;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(wolf).unwrap().definition.name, "Werewolf Ransacker");
+    assert!(g.battlefield_find(ring).is_none(), "the artifact is destroyed");
+    assert_eq!((g.players[1].life, g.players[2].life), (life, life - 3), "its controller takes the 3, not its owner");
+}
+
 // ── `decks::cmdr_01gw_d` ────────────────────────────────────────────────────
 
 /// Taster of Wares: the opponent reveals one card per Goblin, the controller
