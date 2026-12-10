@@ -610,6 +610,27 @@ mod gaps1 {
         assert_eq!(g.computed_permanent(target).unwrap().power, 2 + 3 + 6);
     }
 
+    /// CR 601.2b — Devouring Greed's Spirits are sacrificed as an additional
+    /// cost (they were sacrificed on resolution): gone before it resolves, and
+    /// each one adds 2 to the drain.
+    #[test]
+    fn devouring_greed_sacrifices_spirits_as_a_cost() {
+        let mut g = main_phase();
+        for _ in 0..2 {
+            g.add_card_to_battlefield(0, catalog::ore_gorger());
+        }
+        let spell = g.add_card_to_hand(0, catalog::devouring_greed());
+        g.players[0].mana_pool.add(Color::Black, 2);
+        g.players[0].mana_pool.add_colorless(2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: Some(2),
+        })
+        .expect("cast");
+        assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Ore Gorger").count(), 0, "paid on cast");
+        drain_stack(&mut g);
+        assert_eq!((g.players[0].life, g.players[1].life), (26, 14), "2 + 2 x 2 drained");
+    }
+
     /// Thoughtbind only answers cheap spells.
     #[test]
     fn thoughtbind_caps_at_mana_value_four() {

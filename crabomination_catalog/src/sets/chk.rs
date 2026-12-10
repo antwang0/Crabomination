@@ -4306,16 +4306,12 @@ pub fn cunning_bandit() -> CardDefinition {
 /// any number of Spirits — is taken at resolution here.) Target player loses 2
 /// life plus 2 for each Spirit sacrificed; you gain that much.
 pub fn devouring_greed() -> CardDefinition {
-    let drain2 = || {
-        Effect::Seq(vec![
-            Effect::LoseLife {
-                who: Selector::Target(0),
-                amount: Value::Const(2),
-            },
-            Effect::GainLife {
-                who: Selector::You,
-                amount: Value::Const(2),
-            },
+    // "Sacrifice any number of Spirits" is an additional cost (CR 601.2b),
+    // paid before the spell resolves; the drain scales with the count.
+    let amount = || {
+        Value::Sum(vec![
+            Value::Const(2),
+            Value::Times(Box::new(Value::Const(2)), Box::new(Value::SacrificedCount)),
         ])
     };
     CardDefinition {
@@ -4323,14 +4319,13 @@ pub fn devouring_greed() -> CardDefinition {
         cost: cost(&[generic(2), b(), b()]),
         card_types: vec![CardType::Sorcery],
         subtypes: arcane(),
+        additional_cast_cost: vec![crate::card::AdditionalCastCost::SacrificeAnyNumber {
+            filter: SelectionRequirement::HasCreatureType(CreatureType::Spirit)
+                .and(SelectionRequirement::ControlledByYou),
+        }],
         effect: Effect::Seq(vec![
-            drain2(),
-            Effect::SacrificeAnyNumber {
-                who: PlayerRef::You,
-                filter: SelectionRequirement::HasCreatureType(CreatureType::Spirit)
-                    .and(SelectionRequirement::ControlledByYou),
-                per_each: Box::new(drain2()),
-            },
+            Effect::LoseLife { who: target_filtered(SelectionRequirement::Player), amount: amount() },
+            Effect::GainLife { who: Selector::You, amount: amount() },
         ]),
         ..Default::default()
     }
