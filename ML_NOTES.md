@@ -11158,3 +11158,10 @@ Three agents diagnosed every remaining failure on the 98-item set.
 x37c gate (pre-registered, `.ladder/x37/run_gate.sh`): P-wl-hm1 vs P, FRA
 on EV9 4001 / 4103, SOS on the champion 4201 / 4309; KEEP iff pooled >=
 50.0 and each format >= 49.0.
+
+**x37c result (2026-12-10): NOT kept.** P-wl-hm1 vs P: FRA on EV9 51.1 /
+50.6 (4001 / 4103), SOS on the champion 50.0 / 48.1 (4201 / 4309), pooled
+49.95 (bar 50.0), SOS 49.05. The puzzle gain (89.8 -> 92.7) did not carry
+to games. FRA alone read +0.85; an FRA-only gate on fresh seeds (x37d,
+the user's request) tests that, since choosing FRA after this read is
+post hoc.
