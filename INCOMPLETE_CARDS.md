@@ -1667,7 +1667,7 @@ Four read-only agents, 200 cards (~1 real bug per 10). Fixed (tests in `modern::
 | Robe of the Archmagi | host's trigger (a thief drew) | the Equipment's own (CR 603.3a) |
 | Clan Crafter (granted) | an artifact commander couldn't sacrifice itself | "Sacrifice an artifact" |
 
-Residue (🟡): **Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts the best land, else the best card).
+Residue (🟡): ~~**Planar Genesis** — no choice (`LookTopDeployLandOrHand` puts the best land, else the best card).~~ (sixty-ninth: a UI seat picks the land or declines, then the card; headless unchanged).
 **Bonny Pall, Clearcutter** — Beau's P/T frozen at creation (`dynamic_pt` is mint-time); the attack trigger misses
 the graveyard and takes the first land. ~~Heartstone~~ (thirty-sixth:
 `CreatureActivatedAbilitiesCostLess`). ~~All Will Be One~~ (thirty-sixth: `PoisonAdded.placer`, energy heard; rad

@@ -117,6 +117,35 @@ fn planar_genesis_takes_a_card_when_no_land() {
     assert_eq!(g.players[0].hand.len(), before, "a card was put into hand");
 }
 
+/// Bug fix: "you MAY put a land … If you don't, put a card into your hand" —
+/// a UI seat declines the land and takes a nonland instead.
+#[test]
+fn planar_genesis_land_is_optional_for_a_ui_seat() {
+    use crabomination::decision::DecisionAnswer;
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    let land = g.add_card_to_library(0, catalog::forest());
+    let bear = g.add_card_to_library(0, catalog::grizzly_bears());
+    let spell = g.add_card_to_hand(0, catalog::planar_genesis());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].wants_ui = true;
+    g.perform_action(GameAction::CastSpell { card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast Planar Genesis");
+    let mut answers = [vec![], vec![bear]].into_iter();
+    for _ in 0..8 {
+        if g.pending_decision.is_some() {
+            g.submit_decision(DecisionAnswer::Cards(answers.next().expect("two asks"))).expect("answer");
+        } else if !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        } else {
+            break;
+        }
+    }
+    assert!(g.players[0].hand.iter().any(|c| c.id == bear), "the Bears to hand");
+    assert!(g.battlefield.iter().all(|c| c.id != land), "the land declined");
+}
+
 /// Vega draws when you cast a spell from your graveyard (not from hand).
 #[test]
 fn vega_draws_on_graveyard_cast() {

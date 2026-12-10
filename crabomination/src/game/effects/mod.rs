@@ -31838,21 +31838,81 @@ impl GameState {
                         self.players[p].library.iter().find(|c| c.id == *id)
                             .map(|c| c.definition.cost.cmc()).unwrap_or(0)
                     });
-                let chosen = if let Some(land_id) = land {
-                    let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: true };
-                    self.move_card_to(land_id, &dest, ctx, events);
-                    land_id
+                let best = *looked.iter().max_by_key(|id| {
+                    self.players[p].library.iter().find(|c| c.id == **id)
+                        .map(|c| c.definition.cost.cmc()).unwrap_or(0)
+                }).unwrap();
+                let deploy = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: true };
+                let chosen = if self.seat_prompts(p) {
+                    // "You MAY put a land … If you don't, put a card … into your
+                    // hand": a UI seat picks both (Planar Genesis).
+                    let named = |g: &Self, ids: &[CardId]| -> Vec<(CardId, String)> {
+                        ids.iter()
+                            .filter_map(|id| g.players[p].library.iter().find(|c| c.id == *id))
+                            .map(|c| (c.id, c.definition.name.to_string()))
+                            .collect()
+                    };
+                    let src = ctx.source.unwrap_or(CardId(0));
+                    let mut cursor = 0;
+                    let lands: Vec<CardId> = looked
+                        .iter()
+                        .copied()
+                        .filter(|id| self.players[p].library.iter().any(|c| c.id == *id && c.definition.is_land()))
+                        .collect();
+                    let mut put = None;
+                    if !lands.is_empty() {
+                        let cands = named(self, &lands);
+                        let Some(v) = self.ask_seat_cards_logged(
+                            &mut cursor,
+                            p,
+                            "Put a land onto the battlefield tapped?".into(),
+                            src,
+                            cands,
+                            0,
+                            1,
+                            PickValue::Gain,
+                            effect,
+                            land.into_iter().collect(),
+                        ) else {
+                            return Ok(());
+                        };
+                        if let Some(&id) = v.first() {
+                            self.move_card_to(id, &deploy, ctx, events);
+                            put = Some(id);
+                        }
+                    }
+                    if put.is_none() {
+                        let cands = named(self, &looked);
+                        let Some(v) = self.ask_seat_cards_logged(
+                            &mut cursor,
+                            p,
+                            "Put a card into your hand".into(),
+                            src,
+                            cands,
+                            1,
+                            1,
+                            PickValue::Gain,
+                            effect,
+                            vec![best],
+                        ) else {
+                            return Ok(());
+                        };
+                        let id = v.first().copied().unwrap_or(best);
+                        self.move_card_to(id, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
+                        put = Some(id);
+                    }
+                    self.clear_answer_log();
+                    put
+                } else if let Some(land_id) = land {
+                    self.move_card_to(land_id, &deploy, ctx, events);
+                    Some(land_id)
                 } else {
-                    let hand_id = *looked.iter().max_by_key(|id| {
-                        self.players[p].library.iter().find(|c| c.id == **id)
-                            .map(|c| c.definition.cost.cmc()).unwrap_or(0)
-                    }).unwrap();
-                    self.move_card_to(hand_id, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
-                    hand_id
+                    self.move_card_to(best, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
+                    Some(best)
                 };
                 use rand::seq::SliceRandom;
                 let mut rest: Vec<crate::card::CardId> =
-                    looked.into_iter().filter(|id| *id != chosen).collect();
+                    looked.into_iter().filter(|id| Some(*id) != chosen).collect();
                 rest.shuffle(&mut self.rng.draw());
                 for id in rest {
                     if let Some(card) = Self::take_card(&mut self.players[p].library, id) {
