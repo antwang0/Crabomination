@@ -392,8 +392,12 @@ pub fn provoke_the_trolls() -> CardDefinition {
         CardType::Instant,
         Effect::Seq(vec![
             Effect::DealDamage { to: target_any(), amount: Value::Const(3) },
+            // "If a creature is dealt damage this way": prevented damage pumps nothing.
             Effect::If {
-                cond: Predicate::EntityMatches { what: Selector::Target(0), filter: R::Creature },
+                cond: Predicate::All(vec![
+                    Predicate::EntityMatches { what: Selector::Target(0), filter: R::Creature },
+                    Predicate::ValueAtLeast(Value::DamageDealtThisResolution, Value::ONE),
+                ]),
                 then: Box::new(Effect::PumpPT {
                     what: Selector::Target(0),
                     power: Value::Const(5),
