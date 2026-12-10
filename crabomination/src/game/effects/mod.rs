@@ -42327,10 +42327,12 @@ impl GameState {
                     if self.battlefield_find(host_id).is_none() {
                         break;
                     }
+                    // CR 303.4g — only an Aura that can legally enchant the
+                    // host returns; Animate Dead stays in the graveyard.
                     let aura_in_yard = self.players[me].graveyard.iter().any(|c| {
                         c.id == id
                             && c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
-                    });
+                    }) && !self.attach_hosts_for(id, Some(host_id), false, me).is_empty();
                     if aura_in_yard {
                         self.move_card_to(
                             id,

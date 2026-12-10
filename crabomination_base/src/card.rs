@@ -8882,6 +8882,29 @@ impl CardDefinition {
         from_effect(&self.effect)
     }
 
+    /// CR 303.4g — "enchant creature card in a graveyard" (Animate Dead, Dance
+    /// of the Dead, Necromancy): nothing attaches on resolution; the enters
+    /// trigger attaches it to the creature it returns. No permanent is ever a
+    /// legal host for one being put onto the battlefield.
+    pub fn enchants_a_graveyard_card(&self) -> bool {
+        fn attaches_to_returned(e: &crate::effect::Effect) -> bool {
+            use crate::effect::{Effect, Selector};
+            match e {
+                Effect::Attach { what: Selector::This, to: Selector::LastMoved } => true,
+                Effect::Seq(inner) => inner.iter().any(attaches_to_returned),
+                Effect::If { then, else_, .. } => attaches_to_returned(then) || attaches_to_returned(else_),
+                _ => false,
+            }
+        }
+        self.is_aura()
+            && self.aura_enchant_filter().is_none()
+            && self.triggered_abilities.iter().any(|t| {
+                t.event.kind == EventKind::EntersBattlefield
+                    && t.event.scope == EventScope::SelfSource
+                    && attaches_to_returned(&t.effect)
+            })
+    }
+
     /// CR 303.4a — an Aura whose enchant filter is exactly `Creature`
     /// ([`SelectionRequirement::AuraWithEnchantCreature`]).
     pub fn is_aura_with_enchant_creature(&self) -> bool {
