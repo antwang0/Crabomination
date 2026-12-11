@@ -311,12 +311,18 @@ pub fn wakestone_gargoyle() -> CardDefinition {
         keywords: vec![Keyword::Defender, Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(1), w()]),
-            effect: Effect::AttackDespiteDefenderThisTurn {
-                what: Selector::EachPermanent(
-                    R::Creature
-                        .and(R::ControlledByYou)
-                        .and(R::HasKeyword(Keyword::Defender)),
-                ),
+            // CR 611.2c (ruling): a rules effect, so a defender that comes
+            // under your control later this turn may attack too.
+            effect: Effect::StaticsThisTurn {
+                statics: vec![crate::card::StaticAbility {
+                    description: "creatures you control with defender attack as though they didn't have it",
+                    effect: crate::effect::StaticEffect::GrantKeyword {
+                        // The waiver is inert on a creature without defender, so
+                        // no keyword-reading filter (a layer-6 dependency).
+                        applies_to: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                        keyword: Keyword::AttacksAsThoughNoDefender,
+                    },
+                }],
             },
             ..Default::default()
         }],
