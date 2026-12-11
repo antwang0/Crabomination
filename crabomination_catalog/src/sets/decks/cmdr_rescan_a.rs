@@ -213,13 +213,9 @@ pub fn dragonscale_general() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: your_step(TurnStep::End),
-            effect: Effect::AddCounter {
-                what: Selector::LeastToughnessYouControl,
-                kind: CounterType::PlusOnePlusOne,
-                amount: Value::count(Selector::EachPermanent(
-                    R::Creature.and(R::ControlledByYou).and(R::Tapped),
-                )),
-            },
+            effect: crate::effect::shortcut::bolster_value(Value::count(Selector::EachPermanent(
+                R::Creature.and(R::ControlledByYou).and(R::Tapped),
+            ))),
         }],
         ..creature(
             "Dragonscale General",

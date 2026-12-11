@@ -180,3 +180,22 @@ fn attraction_zones_are_surfaced_to_the_client() {
     assert_eq!(me.attraction_deck_size, 2);
     assert_eq!(me.attraction_junkyard, vec!["Clown Extruder".to_string()]);
 }
+
+/// Bounce Chamber: "the lowest toughness among creatures you don't control".
+/// It took the least toughness among ALL creatures and then filtered to an
+/// opponent's, so your own 1/1 made the visit do nothing.
+#[test]
+fn bounce_chamber_ranks_only_creatures_you_dont_control() {
+    let mut g = two_player_game();
+    let chamber = g.add_card_to_battlefield(0, catalog::bounce_chamber());
+    g.add_card_to_battlefield(0, catalog::memnite()); // yours, 1/1
+    let small = g.add_card_to_battlefield(1, catalog::grizzly_bears()); // 2/2
+    let big = g.add_card_to_battlefield(1, catalog::serra_angel()); // 4/4
+    let visit = catalog::bounce_chamber().triggered_abilities[0].effect.clone();
+    let mut ctx = EffectContext::for_spell(0, None, 0, 0);
+    ctx.source = Some(chamber);
+    g.resolve_effect(&visit, &ctx).unwrap();
+    assert!(g.battlefield_find(small).is_none(), "their least-toughness creature is bounced");
+    assert!(g.players[1].hand.iter().any(|c| c.id == small));
+    assert!(g.battlefield_find(big).is_some());
+}

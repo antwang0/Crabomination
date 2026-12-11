@@ -27126,14 +27126,43 @@ impl GameState {
                     .into_iter()
                     .flat_map(|p| std::iter::repeat_n(p, 1 + self.villainous_choice_repeats(p)))
                     .collect();
+                // CR 701.55a — the chooser chooses. A UI or scripted seat is
+                // asked first, before any option runs (the replay-log contract);
+                // a headless seat takes the option that harms it least, read
+                // as its turn comes (CR 701.55b lets an impossible option be
+                // chosen, which the harm estimate scores at 0).
+                let source = ctx.source.unwrap_or(CardId(0));
+                let scripted = !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
+                let mut answers: Vec<Option<bool>> = Vec::with_capacity(choosers.len());
+                let mut cursor = 0;
+                for &p in &choosers {
+                    if !(scripted || self.seat_prompts(p)) {
+                        answers.push(None);
+                        continue;
+                    }
+                    let Some(i) = self.ask_seat_option(
+                        &mut cursor,
+                        p,
+                        "Villainous choice — the first or the second option?".into(),
+                        source,
+                        vec!["First option".into(), "Second option".into()],
+                        effect,
+                    ) else {
+                        return Ok(());
+                    };
+                    answers.push(Some(i == 1));
+                }
+                self.clear_answer_log();
                 for (i, p) in choosers.iter().copied().enumerate() {
                     let opt_ctx = EffectContext { controller: p, ..ctx.clone() };
-                    // The chooser picks the option that harms them least
-                    // (CR 701.55b lets an impossible option be chosen, which
-                    // the harm estimate scores at 0).
-                    let harm_a = self.villainous_self_harm(option_a, &opt_ctx);
-                    let harm_b = self.villainous_self_harm(option_b, &opt_ctx);
-                    let pick = if harm_b < harm_a { option_b } else { option_a };
+                    let pick = match answers[i] {
+                        Some(b) => if b { option_b } else { option_a },
+                        None => {
+                            let harm_a = self.villainous_self_harm(option_a, &opt_ctx);
+                            let harm_b = self.villainous_self_harm(option_b, &opt_ctx);
+                            if harm_b < harm_a { option_b } else { option_a }
+                        }
+                    };
                     self.run_effect(pick, &opt_ctx, events)?;
                     // The seat's own parked remainder resumes as the caster unless it is
                     // re-seated, like `EachPlayerDoes` does.
@@ -27145,22 +27174,28 @@ impl GameState {
                     // sacrifice choice) and the choosers after this one were
                     // dropped. Re-enter this arm per remaining seat so each
                     // still makes their own CR 701.55 choice.
-                    let rest: Vec<usize> = choosers[i + 1..].iter().copied().filter(|&q| q != p).collect();
+                    // An answered seat's option is carried as made; a headless
+                    // seat re-enters the choice once.
+                    let mut tail: Vec<Effect> = Vec::new();
                     let mut rest_seats: Vec<usize> = Vec::new();
-                    for q in rest {
-                        if !rest_seats.contains(&q) {
-                            rest_seats.push(q);
+                    for (j, q) in choosers.iter().copied().enumerate().skip(i + 1) {
+                        match answers[j] {
+                            Some(b) => tail.push(Effect::EachPlayerDoes {
+                                who: PlayerRef::Seat(q),
+                                body: Box::new(if b { option_b } else { option_a }.as_ref().clone()),
+                            }),
+                            None if q != p && !rest_seats.contains(&q) => {
+                                rest_seats.push(q);
+                                tail.push(Effect::VillainousChoice {
+                                    who: Selector::Player(PlayerRef::Seat(q)),
+                                    option_a: option_a.clone(),
+                                    option_b: option_b.clone(),
+                                });
+                            }
+                            None => {}
                         }
                     }
-                    if splice_after_suspend(&mut self.suspend_signal, || {
-                        per_seat_continuation(&rest_seats, |q| {
-                            Effect::VillainousChoice {
-                                who: Selector::Player(PlayerRef::Seat(q)),
-                                option_a: option_a.clone(),
-                                option_b: option_b.clone(),
-                            }
-                        })
-                    }) {
+                    if splice_after_suspend(&mut self.suspend_signal, || Effect::seq(tail)) {
                         return Ok(());
                     }
                 }
@@ -41958,15 +41993,46 @@ impl GameState {
                     if self.players[seat].eliminated {
                         continue;
                     }
-                    let Some((id, cost)) = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == seat && self.computed_is_creature(c))
-                        .max_by_key(|c| c.definition.cost.cmc())
-                        .map(|c| (c.id, c.definition.cost.clone()))
-                    else {
-                        continue;
+                    // "If two or more creatures a player controls are tied for
+                    // greatest, that player chooses one" — asked only on a tie.
+                    let mine = || {
+                        self.battlefield
+                            .iter()
+                            .filter(|c| c.controller == seat && self.computed_is_creature(c))
                     };
+                    let Some(top) = mine().map(|c| c.definition.cost.cmc()).max() else { continue };
+                    let tied: Vec<(CardId, String)> = mine()
+                        .filter(|c| c.definition.cost.cmc() == top)
+                        .map(|c| (c.id, c.definition.name.to_string()))
+                        .collect();
+                    let id = if tied.len() == 1 {
+                        tied[0].0
+                    } else {
+                        // Headless: give up the smallest body.
+                        let smallest = tied
+                            .iter()
+                            .map(|(id, _)| *id)
+                            .min_by_key(|id| {
+                                self.computed_permanent(*id).map_or(0, |cp| cp.power.saturating_add(cp.toughness))
+                            })
+                            .unwrap_or(tied[0].0);
+                        let Some(pick) = self.ask_seat_cards_logged(
+                            &mut cursor,
+                            seat,
+                            "Choose the creature Tariff bills".into(),
+                            source,
+                            tied.clone(),
+                            1,
+                            1,
+                            PickValue::Cost,
+                            effect,
+                            vec![smallest],
+                        ) else {
+                            return Ok(());
+                        };
+                        pick.first().copied().unwrap_or(smallest)
+                    };
+                    let Some(cost) = self.battlefield_find(id).map(|c| c.definition.cost.clone()) else { continue };
                     // CR 118.3 — a seat that cannot cover it is not asked.
                     let willing = self.could_pay_cost(seat, &cost)
                         && match self.ask_seat_bool(
@@ -47751,19 +47817,6 @@ impl GameState {
                     .collect()
             }
 
-            // CR 701.21 — the controller's least-toughness creature.
-            // CR 613 — ranked by the COMPUTED toughness: an anthem, an Aura's
-            // bonus or a layer-7b set makes the smallest printed body not the
-            // smallest body.
-            Selector::LeastToughnessYouControl => self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == ctx.controller && self.computed_is_creature(c))
-                .min_by_key(|c| self.effective_toughness_on(c))
-                .map(|c| EntityRef::Permanent(c.id))
-                .into_iter()
-                .collect(),
-
             Selector::GreatestPowerYouControl => self
                 .battlefield
                 .iter()
@@ -47821,24 +47874,6 @@ impl GameState {
                 .into_iter()
                 .collect(),
 
-            // The least-power creature among ALL players' (Porphyry Nodes).
-            // Battlefield-order tie-break stands in for "you choose one".
-            Selector::LeastPowerAmongAll => self
-                .battlefield
-                .iter()
-                .filter(|c| self.computed_is_creature(c))
-                .min_by_key(|c| self.effective_power_on(c))
-                .map(|c| EntityRef::Permanent(c.id))
-                .into_iter()
-                .collect(),
-            Selector::LeastToughnessAmongAll => self
-                .battlefield
-                .iter()
-                .filter(|c| self.computed_is_creature(c))
-                .min_by_key(|c| self.effective_toughness_on(c))
-                .map(|c| EntityRef::Permanent(c.id))
-                .into_iter()
-                .collect(),
 
             Selector::AttachedTo(inner) => self
                 .resolve_selector(inner, ctx)

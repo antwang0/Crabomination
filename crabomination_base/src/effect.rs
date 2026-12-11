@@ -449,9 +449,6 @@ pub enum Selector {
     /// `subject` itself ("other creatures that player controls" — Mark for
     /// Death). Empty if `subject` resolves to nothing.
     OtherCreaturesControlledByControllerOf(Box<Selector>),
-    /// The controller's creature with the least toughness (first in battlefield
-    /// order on a tie); empty with none. Bolster (CR 701.39).
-    LeastToughnessYouControl,
     /// The controller's creature with the greatest power (first on a tie); empty
     /// with none. Triumph of Gerrard (modeled non-targeted).
     GreatestPowerYouControl,
@@ -466,14 +463,6 @@ pub enum Selector {
     /// The controller's *other* creature (excluding the source) with the greatest
     /// toughness, first on a tie; empty with none. Flourishing Hunter.
     GreatestToughnessYouControl,
-    /// The single creature with the least power among ALL creatures on the
-    /// battlefield, any controller (first in battlefield order on a tie —
-    /// stands in for "you choose one"). Porphyry Nodes' upkeep destroy.
-    LeastPowerAmongAll,
-    /// The creature with the least toughness on the battlefield, any
-    /// controller (first in battlefield order on a tie — stands in for "you
-    /// choose one"). Purging Scythe's upkeep ping.
-    LeastToughnessAmongAll,
     /// The permanent this one is attached to (for Auras/Equipment).
     AttachedTo(Box<Selector>),
     /// All permanents attached to `anchor`.

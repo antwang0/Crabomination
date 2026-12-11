@@ -143,13 +143,15 @@ pub fn bounce_chamber() -> CardDefinition {
     attraction(
         "Bounce Chamber",
         &[2, 6],
-        Effect::Move {
-            what: Selector::MatchingAmong {
-                inner: Box::new(Selector::LeastToughnessAmongAll),
-                filter: R::Creature.and(R::ControlledByOpponent),
-            },
-            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-        },
+        // The least toughness among creatures you don't control (not among
+        // all creatures); a tie is your choice.
+        crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(R::HasLeastToughnessAmong(Box::new(
+                R::Creature.and(R::ControlledByOpponent),
+            ))),
+            PlayerRef::You,
+            Effect::Move { what: crate::effect::shortcut::chosen_one(), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) },
+        ),
     )
 }
 

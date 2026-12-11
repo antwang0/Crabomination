@@ -495,7 +495,7 @@ pub fn mirkwood_trapper() -> CardDefinition {
             },
         }, TriggeredAbility {
             // "Whenever a player attacks, if they aren't attacking you, that
-            // player chooses an attacking creature" — their biggest.
+            // player chooses an attacking creature" (any of theirs).
             event: EventSpec::new(EventKind::Attacks, EventScope::AnyPlayerAttacks).with_filter(Predicate::Not(
                 Box::new(Predicate::AttackedDefenderWithCountAtLeast {
                     who: PlayerRef::Target(0),
@@ -506,12 +506,16 @@ pub fn mirkwood_trapper() -> CardDefinition {
             )),
             effect: Effect::AsPlayer {
                 who: PlayerRef::Target(0),
-                body: Box::new(Effect::PumpPT {
-                    what: Selector::GreatestPowerControlledMatching(R::IsAttacking),
-                    power: Value::Const(2),
-                    toughness: Value::ZERO,
-                    duration: Duration::EndOfTurn,
-                }),
+                body: Box::new(crate::effect::shortcut::choose_one_then(
+                    Selector::EachPermanent(R::IsAttacking.and(R::ControlledByYou)),
+                    PlayerRef::You,
+                    Effect::PumpPT {
+                        what: crate::effect::shortcut::chosen_one(),
+                        power: Value::Const(2),
+                        toughness: Value::ZERO,
+                        duration: Duration::EndOfTurn,
+                    },
+                )),
             },
         }],
         ..creature(
