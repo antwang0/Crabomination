@@ -9667,8 +9667,7 @@ pub fn ultima_origin_of_oblivion() -> CardDefinition {
 /// Gilgamesh, Master-at-Arms — {4}{R}{R} 6/6 Human Samurai. Whenever he enters
 /// or attacks, look at the top six cards; put any number of Equipment from
 /// among them onto the battlefield, bottom the rest at random, then attach
-/// one to a Samurai you control.
-/// (Take-all Equipment; "attach one" attaches each moved Equipment.)
+/// one to a Samurai you control (one of them, the pick the controller's).
 pub fn gilgamesh_master_at_arms() -> CardDefinition {
     let dig = || Effect::LookTopPutMatchingOntoBattlefield {
         count: Value::Const(6),
@@ -9678,12 +9677,16 @@ pub fn gilgamesh_master_at_arms() -> CardDefinition {
         filter: SelectionRequirement::HasCardType(CardType::Artifact).and(
             SelectionRequirement::HasArtifactSubtype(ArtifactSubtype::Equipment),
         ),
-        then: Some(Box::new(Effect::Attach {
-            what: Selector::LastMoved,
-            to: Selector::GreatestPowerControlledMatching(SelectionRequirement::HasCreatureType(
-                CreatureType::Samurai,
-            )),
-        })),
+        then: Some(Box::new(crate::effect::shortcut::choose_one_then(
+            Selector::LastMoved,
+            PlayerRef::You,
+            Effect::Attach {
+                what: crate::effect::shortcut::chosen_one(),
+                to: Selector::GreatestPowerControlledMatching(SelectionRequirement::HasCreatureType(
+                    CreatureType::Samurai,
+                )),
+            },
+        ))),
     };
     CardDefinition {
         name: "Gilgamesh, Master-at-Arms",

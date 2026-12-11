@@ -5601,6 +5601,26 @@ fn gilgamesh_digs_equipment_and_attaches() {
     assert_eq!(eq.attached_to, Some(gil), "attached to the Samurai");
 }
 
+/// Gilgamesh deploys every Equipment he finds but attaches only *one* of them
+/// ("you may attach one of them to a Samurai you control").
+#[test]
+fn gilgamesh_attaches_only_one_of_the_equipment() {
+    let mut g = two_player_game();
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let a = g.add_card_to_library(0, catalog::bone_saw());
+    let b = g.add_card_to_library(0, catalog::bone_saw());
+    let gil = g.move_card_to_battlefield_for_test(0, catalog::gilgamesh_master_at_arms());
+    drain_stack(&mut g);
+    let on_gil = [a, b]
+        .iter()
+        .map(|&e| g.battlefield_find(e).expect("both deployed"))
+        .filter(|e| e.attached_to == Some(gil))
+        .count();
+    assert_eq!(on_gil, 1, "one attached, the other left unattached");
+}
+
 /// Random Encounter deploys milled creatures with haste and returns them to
 /// hand at the next end step.
 #[test]
