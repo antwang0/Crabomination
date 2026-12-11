@@ -860,6 +860,13 @@ pub struct PlayerData {
     /// Gavi's first-cycle-free). Cleared each turn.
     #[serde(default)]
     pub cards_cycled_this_turn: u32,
+    /// CR 702.29 — "if **you've** cycled a card named X four or more times
+    /// this game" (Yidaro): this seat's lifetime cycle tally by name, recorded
+    /// only for names that ask (a non-empty map costs an allocation per
+    /// unshare, PERF `(-149)`); never reset.
+    #[serde(with = "crate::static_str_serde::map_u32", default)]
+    pub cycled_by_name_this_game:
+        crate::fxhash::HashMap<crate::static_str_serde::StaticStr, u32>,
     /// The card being cycled right now, while its discard is placed — so
     /// Abandoned Sarcophagus's "if it wasn't cycled" redirect can tell.
     #[serde(default)]
@@ -1923,6 +1930,7 @@ impl Player {
             tokens_created_this_turn: 0,
             treasures_created_this_turn: 0,
             cards_cycled_this_turn: 0,
+            cycled_by_name_this_game: Default::default(),
             cycling_card: None,
             token_doublings_this_turn: 0,
             attacked_with_commander_this_turn: false,

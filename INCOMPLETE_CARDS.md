@@ -1371,8 +1371,8 @@ Twenty read-only agents, 2,000 cards (~1 real bug per 20). Tests in `modern::rul
 | Sunken Citadel | colour chosen by ETB trigger | as it enters |
 
 Residue (🟡): ~~**Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen.~~ (sixty-ninth: `choose_some_then`, ranked as a cost; still exiled on resolution, not as the cost). **Battlefield
-Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
-per player; no shuffle when it already left the graveyard. **Unable to Scream** — no "can't be turned face up".
+Improvisation** — attaches every Equipment, no choice. ~~**Yidaro, Wandering Monster** — cycle count is game-wide, not
+per player; no shuffle when it already left the graveyard.~~ (seventy-sixth: `PlayerData::cycled_by_name_this_game`; the library still shuffles, ruling 2020-04-17). **Unable to Scream** — no "can't be turned face up".
 ~~**Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode).~~ (seventy-sixth: a Spree mode owns every slot it declares.)
 **Spellweaver Helix** — `ImprintFromGraveyard` takes the fullest graveyard's first two sorceries, no targets, no may.
 **Dollmaker's Shop** — once per declaration, not once per attacked player. **Flayer of the Hatebound** — hears

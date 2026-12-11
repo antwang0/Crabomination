@@ -1876,13 +1876,6 @@ pub struct ColdState {
     /// `opponents_of`) read as one singleton team per seat.
     #[serde(default)]
     pub teams: Vec<crate::team::Team>,
-    /// CR 702.29 — per-game tally of how many times a card with each name has
-    /// been cycled (Yidaro, Wandering Monster's "four or more times this game"
-    /// recursion). Keyed by the printed `&'static str` name (an owned key
-    /// would allocate per entry on every state clone); never reset.
-    #[serde(with = "crate::static_str_serde::map_u32", default)]
-    pub cycled_count_by_name:
-        crate::fxhash::HashMap<crate::static_str_serde::StaticStr, u32>,
     /// Cards that entered the battlefield from a graveyard — or were cast
     /// from one — this turn. Stamped at the gy→battlefield move funnel and
     /// at every cast-from-graveyard site; read by
@@ -22127,7 +22120,10 @@ impl GameState {
         // graveyard move, CardDiscarded, discard-matters counters, and the
         // Madness replacement, CR 702.35).
         let mut events = paid;
-        let cycled_name = self.find_card_anywhere(card_id).map(|c| c.definition.name);
+        // Only a card that reads its own cycle tally (Yidaro) records one.
+        let cycled_name = self.find_card_anywhere(card_id).filter(|c| {
+            c.definition.triggered_abilities.iter().any(|t| matches!(t.effect, crate::effect::Effect::CycleRecurFromGraveyard { .. }))
+        }).map(|c| c.definition.name);
         self.players[seat].cycling_card = Some(card_id);
         let discarded = self.discard_card_not_effect(seat, card_id, &mut events);
         self.players[seat].cycling_card = None;
@@ -22137,7 +22133,7 @@ impl GameState {
             // the discard event, so "When you cycle this card" triggers
             // distinguish cycle from a regular hand discard.
             if let Some(name) = cycled_name {
-                *self.cycled_count_by_name.entry(name).or_insert(0) += 1;
+                *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
             }
             events.push(GameEvent::CardCycled {
                 player: seat,
