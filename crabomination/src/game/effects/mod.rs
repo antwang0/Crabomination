@@ -13579,8 +13579,8 @@ impl GameState {
                 let goader = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         let hold = (goader, crate::card::GoadHold::ForTheGame);
                         if !c.goad_holds.contains(&hold) {
@@ -13641,8 +13641,8 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         let hold = match hold {
                             crate::card::GoadHold::WhileControlledBy(_) => {
@@ -13682,8 +13682,8 @@ impl GameState {
                 let goader = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                         && !c.goaded_by.contains(&goader)
                     {
                         c.goaded_by.push(goader);
@@ -13951,8 +13951,8 @@ impl GameState {
                     {
                         continue;
                     }
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.suspected = true;
                     }
@@ -14475,8 +14475,8 @@ impl GameState {
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let stuck = self.cant_become_untapped(cid);
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.tapped &= stuck;
                         c.must_block = source;
@@ -14524,8 +14524,8 @@ impl GameState {
                     picks = vec![picked];
                 }
                 for cid in picks {
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.must_block = source;
                     }
@@ -14558,8 +14558,8 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(blocker, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.must_block = Some(att);
                     }
