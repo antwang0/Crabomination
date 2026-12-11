@@ -514,7 +514,8 @@ struct Post {
 impl Post {
     fn sample(&self, rng: &mut StdRng) -> Option<u32> {
         let total = *self.cum.last()?;
-        if !(total > 0.0) {
+        // A NaN or non-positive mass has nothing to sample.
+        if total.is_nan() || total <= 0.0 {
             return None;
         }
         let u = rng.random_range(0.0..total);
