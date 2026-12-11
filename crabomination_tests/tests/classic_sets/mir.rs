@@ -2215,8 +2215,9 @@ fn emberwilde_djinn_sells_itself_each_upkeep() {
     let mut g = two_player_game();
     let djinn = g.add_card_to_battlefield(0, catalog::emberwilde_djinn());
     g.active_player_idx = 1;
+    // Seat 1 has no mana, so the {R}{R} half isn't asked (CR 118.3): the
+    // first answer takes the 2-life half.
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Bool(false),
         crabomination::decision::DecisionAnswer::Bool(true),
     ]));
     g.step = TurnStep::Untap;
