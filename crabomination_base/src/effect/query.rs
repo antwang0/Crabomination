@@ -6564,6 +6564,10 @@ impl Effect {
             // "Destroy X target …" (By Force, Heliod's Intervention, Indomitable
             // Creativity): every slot carries the filter, so X is the cap.
             Effect::DestroyTargets { .. } | Effect::DestroyTargetsPolymorph { .. } => u32::from(slot) >= x,
+            // CR 601.2d — an X split "among any number of targets" gives each
+            // at least 1, so X is the cap (Rolling Thunder, Fire Covenant).
+            Effect::DealDamageDivided { total: crate::effect::Value::XFromCost, .. }
+            | Effect::DistributeCounters { total: crate::effect::Value::XFromCost, .. } => u32::from(slot) >= x,
             // "Destroy up to X target …" written as a cap on the paid X
             // (Klauth's Will): no slot prompt past the X-th.
             Effect::CapTargetsAt { amount: crate::effect::Value::XFromCost, .. } => u32::from(slot) >= x,
