@@ -95,6 +95,12 @@ pub(crate) mod prevent_static {
     pub const COMBAT_FROM_CREATURES: u32 = 1 << 17;
 }
 
+/// `statics` without the combat-only "can't be prevented" family (Questing
+/// Beast, Frenzied Baloth) when the damage isn't combat damage.
+pub(crate) fn combat_masked(statics: u32, combat: bool) -> u32 {
+    if combat { statics } else { statics & !prevent_static::COMBAT_UNPREVENTABLE }
+}
+
 /// See [`prevent_static`]. One battlefield walk; `u32::MAX` is the ungated
 /// reading every gated site is equivalent to.
 pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
@@ -672,6 +678,13 @@ impl GameState {
         self.damage_is_unpreventable(source, prevent_static_scan(self))
     }
 
+    /// [`damage_is_unpreventable_now`](Self::damage_is_unpreventable_now) for
+    /// a damage event that is (`combat`) or isn't combat damage: Questing
+    /// Beast's and Frenzied Baloth's statics name combat damage only.
+    pub(crate) fn damage_is_unpreventable_now_for(&self, source: Option<crate::card::CardId>, combat: bool) -> bool {
+        self.damage_is_unpreventable(source, combat_masked(prevent_static_scan(self), combat))
+    }
+
     /// [`apply_prevention_shields`](Self::apply_prevention_shields) with
     /// [`prevent_static_scan`]'s mask: each battlefield-static leg of the
     /// funnel is skipped when no permanent carries its family. See
@@ -692,7 +705,7 @@ impl GameState {
         );
         // CR 615.12 — unpreventable damage leaves every shield untouched,
         // Dark Sphere's half-shield included.
-        if self.damage_is_unpreventable(source, statics) {
+        if self.damage_is_unpreventable(source, combat_masked(statics, combat)) {
             return amount;
         }
         // Dark Sphere — "prevent half that damage, rounded down" from the next
@@ -1627,6 +1640,30 @@ impl GameState {
         source: Option<crate::card::CardId>,
         events: &mut Vec<GameEvent>,
     ) {
+        // CR 615.12 — a source whose damage can't be prevented (Malignus,
+        // Excruciator; Questing Beast's creatures in combat) switches every
+        // prevention site below off for this one event. Written only when
+        // it applies (the scratch group is copy-on-write).
+        let scoped = source.is_some()
+            && self.battlefield.has_prevent_static()
+            && !self.prevention_off()
+            && self.damage_is_unpreventable_now_for(source, self.scratch.in_combat_redirect);
+        if scoped {
+            self.scratch.damage_unpreventable_in_effect = true;
+        }
+        self.deal_damage_to_from_inner(ent, amount, source, events);
+        if scoped {
+            self.scratch.damage_unpreventable_in_effect = false;
+        }
+    }
+
+    fn deal_damage_to_from_inner(
+        &mut self,
+        ent: EntityRef,
+        amount: u32,
+        source: Option<crate::card::CardId>,
+        events: &mut Vec<GameEvent>,
+    ) {
         // CR 120.8 — a source dealing 0 damage deals no damage at all:
         // nothing triggers and replacements have no event to modify. So
         // bail out entirely: no `DamageDealt`, `LifeLost`, `PoisonAdded`
@@ -1950,7 +1987,7 @@ impl GameState {
             && let Some((kind, how, placer)) = self.creature_replaces_damage_with_counters(tgt)
         {
             let unpreventable = how != crate::effect::DamageToCounters::Instead
-                && self.damage_is_unpreventable_now(source);
+                && self.damage_is_unpreventable_now_for(source, combat);
             let (grow, left) = crate::game::combat::damage_to_counters_split(how, unpreventable, amount);
             let grow = self.place_counters(tgt, kind, grow);
             if grow > 0 {
@@ -1996,7 +2033,7 @@ impl GameState {
                         crate::effect::StaticEffect::PreventNoncombatDamageToSelfAddCounters
                     )
                 }))
-            && !self.damage_is_unpreventable_now(source)
+            && !self.damage_is_unpreventable_now_for(source, combat)
         {
             let n = self.place_counters(tgt, crate::card::CounterType::PlusOnePlusOne, amount);
             if n > 0 {
