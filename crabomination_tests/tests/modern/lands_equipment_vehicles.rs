@@ -3244,6 +3244,31 @@ fn cut_a_deal_draws_one_card_per_opponent() {
     }
 }
 
+/// CR 121.4 — an opponent with an empty library draws nothing, so Cut a Deal
+/// doesn't count them among those "who drew a card this way".
+#[test]
+fn cut_a_deal_skips_an_opponent_who_could_not_draw() {
+    let mut g = crabomination::game::multi_player_game(4);
+    for seat in 0..3 {
+        for _ in 0..5 {
+            g.add_card_to_library(seat, catalog::plains());
+        }
+    }
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.active_player_idx = 0;
+    let id = g.add_card_to_hand(0, catalog::cut_a_deal());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    let before = g.players[0].hand.len();
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast Cut a Deal");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), before - 1 + 2, "seat 3's library was empty: two cards");
+}
+
 /// Padeem draws only while **you** hold the greatest-mana-value artifact, and
 /// the printed "or tied for" is what the comparison has to allow.
 #[test]
