@@ -425,3 +425,22 @@ fn cr_611_2c_mark_for_death_locks_the_targets_teammates_not_the_target() {
     let theirs_attacking = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     assert!(g.blocker_can_block_attacker(mine, theirs_attacking), "the caster's creatures still block");
 }
+
+/// CR 113.10 / 613.1f — a creature that loses all abilities loses a printed
+/// "can't attack" too; bug fix: `legal_attackers` pre-filtered on the printed
+/// keyword list, so the highlight hid an attacker the declaration accepts.
+#[test]
+fn cr_613_1f_a_frogged_cant_attack_creature_is_a_legal_attacker() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let mut def = catalog::grizzly_bears();
+    def.keywords = vec![Keyword::CantAttack];
+    let bear = g.add_card_to_battlefield(0, def);
+    g.clear_sickness(bear);
+    let frog = catalog::turn_to_frog();
+    let fx = frog.effect.clone();
+    let src = g.add_card_to_battlefield(0, frog);
+    g.resolve_effect(&fx, &EffectContext::for_ability(src, 0, Some(Target::Permanent(bear)))).expect("frog");
+    g.step = TurnStep::DeclareAttackers;
+    assert!(g.legal_attackers(0).contains(&bear), "the ability is gone, so it may attack");
+}
