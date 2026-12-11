@@ -2548,17 +2548,27 @@ pub fn connive(n: i32) -> Effect {
     ])
 }
 
-/// Bolster N (CR 701.21) — "put N +1/+1 counters on the creature you
-/// control with the least toughness." Built from `AddCounter` over the
-/// `Selector::LeastToughnessYouControl` selector; pair it with whatever
-/// trigger/ability carries the bolster (ETB, attack, etc.).
+/// Bolster N (CR 701.39a) — N +1/+1 counters on a creature you control with the
+/// least toughness (computed, CR 613); a tie is your choice ([`bolster_then`]).
 pub fn bolster(n: i32) -> Effect {
+    bolster_value(Value::Const(n))
+}
+
+/// [`bolster`] with a computed N (Dragonscale General's "bolster X").
+pub fn bolster_value(n: Value) -> Effect {
     use crate::card::CounterType;
-    Effect::AddCounter {
-        what: Selector::LeastToughnessYouControl,
-        kind: CounterType::PlusOnePlusOne,
-        amount: Value::Const(n),
-    }
+    bolster_then(Effect::AddCounter { what: chosen_one(), kind: CounterType::PlusOnePlusOne, amount: n })
+}
+
+/// CR 701.39a — "choose a creature with the least toughness among creatures you
+/// control": a tie is the controller's choice; `body` reads it as [`chosen_one`].
+pub fn bolster_then(body: Effect) -> Effect {
+    use crate::card::SelectionRequirement as R;
+    choose_one_then(
+        Selector::EachPermanent(R::HasLeastToughnessAmong(Box::new(R::Creature.and(R::ControlledByYou)))),
+        PlayerRef::You,
+        body,
+    )
 }
 
 /// Fabricate N (CR 702.122) — ETB: "put N +1/+1 counters on this creature, or

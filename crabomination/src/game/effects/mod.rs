@@ -47782,19 +47782,6 @@ impl GameState {
                     .collect()
             }
 
-            // CR 701.21 — the controller's least-toughness creature.
-            // CR 613 — ranked by the COMPUTED toughness: an anthem, an Aura's
-            // bonus or a layer-7b set makes the smallest printed body not the
-            // smallest body.
-            Selector::LeastToughnessYouControl => self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == ctx.controller && self.computed_is_creature(c))
-                .min_by_key(|c| self.effective_toughness_on(c))
-                .map(|c| EntityRef::Permanent(c.id))
-                .into_iter()
-                .collect(),
-
             Selector::GreatestPowerYouControl => self
                 .battlefield
                 .iter()
