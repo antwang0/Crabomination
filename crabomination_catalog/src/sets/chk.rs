@@ -453,9 +453,6 @@ pub fn tallowisp() -> CardDefinition {
 pub fn kodama_of_the_center_tree() -> CardDefinition {
     use crate::card::DynamicPt;
     use crate::effect::{PlayerRef as PR, ZoneDest};
-    let spirits_you_control = SelectionRequirement::Creature
-        .and(SelectionRequirement::HasCreatureType(CreatureType::Spirit))
-        .and(SelectionRequirement::ControlledByYou);
     CardDefinition {
         name: "Kodama of the Center Tree",
         cost: cost(&[generic(4), g()]),
@@ -465,17 +462,16 @@ pub fn kodama_of_the_center_tree() -> CardDefinition {
         dynamic_pt: Some(DynamicPt::CreaturesOfTypeControlled {
             creature_type: CreatureType::Spirit,
         }),
-        // Soulshift X — return a Spirit from your graveyard whose mana value is
-        // at most the number of Spirits you control (X, read at resolution).
+        // Soulshift X (2005 rulings): X is the Spirits you controlled just
+        // before it died, itself included, so it may return itself. Read as its
+        // last-known power (its CDA) — exact unless it was pumped.
         triggered_abilities: vec![crate::effect::shortcut::on_dies(Effect::MayDo {
             description: "Soulshift X — return a Spirit from your graveyard".to_string(),
             body: Box::new(Effect::Move {
                 what: target_filtered(
                     SelectionRequirement::InYourGraveyard
                         .and(SelectionRequirement::HasCreatureType(CreatureType::Spirit))
-                        .and(SelectionRequirement::ManaValueAtMostYourCount(Box::new(
-                            spirits_you_control,
-                        ))),
+                        .and(SelectionRequirement::ManaValueAtMostSourcePower),
                 ),
                 to: ZoneDest::Hand(PR::You),
             }),

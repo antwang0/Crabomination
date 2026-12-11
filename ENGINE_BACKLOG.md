@@ -701,6 +701,21 @@ Claimed: pod seeds 31261-31270 and whatever they find; the seventy-fifth's CR 61
 (non-characteristic group effects locked per permanent); the INCOMPLETE OPEN leftovers Kodama of the Center Tree and
 Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
 
+- ✅ **CR 611.2c — three group effects were per-permanent snapshots.** Census: oracle sentences of seated cards for
+  group rules effects ("can attack as though", "blocks this turn if able", "can block any number", "must be blocked",
+  "can't be the target", "damage … by/to creatures") minus "those / that / target". Real: **Wakestone Gargoyle**
+  (ruling: later defenders attack too) and **You've Been Caught Stealing** ("each creature blocks this turn if able")
+  → `StaticsThisTurn`; **Mark for Death** → live `MatchingCantBlockThisTurn` — `block_locks` now carry an exemption
+  list like `attack_locks`, and `SelectionRequirement::bind_target_slots` concretizes a lock's slot reads at
+  resolution (`SameControllerAsTargetSlot` → `ControlledBySeat`, top-level `OtherThanTargetSlot` → exempt). Clean:
+  Chant of Vitu-Ghazi / Ethereal Haze (`PreventAllDamageByMatchingThisTurn` is live), Crystal Fragments' back face
+  (fog scope). Left as ambiguous: Joraga Invocation's "must be blocked" rider (rides a locked pump in one sentence).
+- ✅ **Parallel walker: a layer-granted `AttacksAsThoughNoDefender` was honoured only by the declaration.**
+  `legal_attackers` (client highlight), `view.rs`'s `can_attack_despite_defender` and the bot's grant-target screen ask
+  `ignores_defender_for_attack`, which read only statics and the Krotiq list; it now reads the computed keyword. Test:
+  `cr_611_2c_wakestone_gargoyle_frees_a_later_defender`. ⚠ Bot *heuristics* (`keyword_value`, the clock walk) still
+  score Defender as inert without the waiver — scoring, not legality; left (trace-moving).
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — funnel census continued, pods from 31251
 
 Claimed: pod seeds 31251-31260; the seventy-seventh's open funnel leftovers (Opposition Agent's hijack across the
