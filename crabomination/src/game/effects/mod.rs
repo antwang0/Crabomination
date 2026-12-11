@@ -44655,18 +44655,26 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::SacrificeAtNextUpkeep { what } | Effect::ExileAtYourNextUpkeep { what } => {
+            Effect::SacrificeAtNextUpkeep { what, .. } | Effect::ExileAtYourNextUpkeep { what } => {
                 let then = if matches!(effect, Effect::SacrificeAtNextUpkeep { .. }) {
                     Effect::SacrificeSource
                 } else {
                     Effect::Exile { what: crate::effect::Selector::This }
+                };
+                // "The next upkeep" (Firion) is whoever's comes next, not the
+                // controller's (CR 603.7).
+                let kind = match effect {
+                    Effect::SacrificeAtNextUpkeep { yours: false, .. } => {
+                        crate::game::types::DelayedKind::NextUpkeep { after_turn: self.turn_number }
+                    }
+                    _ => crate::game::types::DelayedKind::YourNextUpkeep,
                 };
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(id) = ent.as_permanent_id() else { continue };
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: ctx.controller,
                         source: id,
-                        kind: crate::game::types::DelayedKind::YourNextUpkeep,
+                        kind: kind.clone(),
                         effect: then.clone(),
                         target: None,
                         bound_token: None,

@@ -9901,6 +9901,7 @@ pub fn firion_wild_rose_warrior() -> CardDefinition {
                 },
                 Effect::SacrificeAtNextUpkeep {
                     what: Selector::LastCreatedToken,
+                    yours: false,
                 },
             ]),
         }],

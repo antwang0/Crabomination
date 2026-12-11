@@ -6280,8 +6280,9 @@ pub enum Effect {
     /// printed Equip cost by `amount` (stamped onto the minted token copy).
     ReduceEquipCost { what: Selector, amount: u32 },
     /// Register a delayed trigger sacrificing each resolved permanent at the
-    /// beginning of the controller's next upkeep (Firion's copy token).
-    SacrificeAtNextUpkeep { what: Selector },
+    /// beginning of the next upkeep — the controller's when `yours` (Force of
+    /// Rage), else whoever's comes next (Firion's copy token).
+    SacrificeAtNextUpkeep { what: Selector, yours: bool },
     /// "Exile those creatures at the beginning of your next upkeep" (Rally the
     /// Ancestors) — the exile twin of `SacrificeAtNextUpkeep`.
     ExileAtYourNextUpkeep { what: Selector },
