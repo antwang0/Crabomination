@@ -700,6 +700,26 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: `CRAB_POD_FUZZ` + `--a dflt` every-deck sweeps (`pod_sweep.py`, release; the last fuzzed sweeps predate
 ~4,000 of the seats) and whatever they find; pod seeds 31216-31230; the Commander NEXT rewrite.
 
+- ✅ **CR 701.20e — a look is no scry.** `Effect::LookAtTop` shared the scry arm: "look at the top card of target
+  player's library" (Rootwater Mystic, Orcish Spy, Mishra's Bauble, Saheeli's Silverwing, Moonring Island, Visions,
+  Case the Joint, the Deceivers, Puresight Merrow, Birthing Ritual) posed a scry to the library's *owner* — an
+  opponent could bottom the looked-at card — and fired "whenever you scry" payoffs. A look now stamps `known_to`
+  for the looker (the view shows it) and moves nothing (`cr_recent132::cr_701_20e_a_look_at_the_top_is_no_scry`).
+  Inkfathom Divers printed "put them back in any order" → `RearrangeTop`. Closes TODO's 2026-12-03 entry.
+- ✅ **"An opponent with the most life" ties are the controller's pick** (`Effect::ChooseOpponentWithMostLifeThen`,
+  ballot in `opponents_of` order so headless picks are unchanged): Galactus (CR 508.1d; picked at beginning of
+  combat), The Black Gate, The Master, Gallifrey's End. `PlayerRef::HighestLifeOpponent` stays for life reads.
+- Read, closed clean: the NEXT's "asks before a cost check" lead — every remaining `ask_seat_bool` before a payment
+  is `seat_suspends`-gated (UI only) or already `may_pay_mana_unpayable`-gated; `RearrangeTop` / `ArrangePeeked`
+  emit no scry event; a scry-family census of non-`You` players (Tahngarth's Glare's `AsPlayer`, Sealed Fate,
+  Precognition — right). Stale docs fixed: Clique, Garth One-Eye, Precognition, Blot Out; stale INCOMPLETE rows
+  Hope Tender / Steward of Solidarity (`exert_cost` landed). `audit_dropped_may`'s top seated rows are false
+  positives (`EntersOnlyIfPaid { optional }`, `MayExileSelfThen`, `LookPick`) — the script, not the cards.
+- Sweeps (`bl_tip` = the session-start tip): `pod_sweep.py 31216 4,6 1 --env CRAB_POD_FUZZ=2500` 2,657 games, 0
+  panics, 2 undecided (CR 104.4b mandatory-loop draws: Scute Swarm; Zellix + Altar of the Brood + Vigor);
+  `31217 4 1 --a dflt --env CRAB_POD_FUZZ=2500` 1,594 games, 0 panics, 1 board cap (973 nonlegendary Brudiclad
+  copies off The Sixth Doctor — each Brudiclad turns every other token into another; real, the sixty-seventh's class).
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-third) — the unpayable "you may pay" ask, pods from 31204
 
 Claimed: the seventy-second's 31202 action-cap lead (`Effect::MayPay` / `MayPayBy` / `MayPayRepeatedly` asking a seat
