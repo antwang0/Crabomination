@@ -303,7 +303,11 @@ impl GameState {
                     })
             })
         {
+            // Platinum Angel: a player who can't lose stays in; the damage is still replaced.
             if (self.players[p].graveyard_card_count() as u32) < amount {
+                if self.player_cant_lose_game(p) {
+                    return true;
+                }
                 self.players[p].eliminated = true;
                 // CR 800.4a — they leave now, not at the next sweep.
                 self.settle_then_sweep_mid_resolution(events);

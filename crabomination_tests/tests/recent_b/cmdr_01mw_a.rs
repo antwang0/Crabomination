@@ -723,6 +723,30 @@ fn tamiyo_shields_from_an_opponents_fraying_omnipotence() {
     assert_eq!(bears, 2, "no sacrifice");
 }
 
+/// Nefarious Lich ("exile that many cards from your graveyard instead. If you
+/// can't, you lose the game") under Platinum Angel: the Shock is still replaced
+/// and the empty-graveyard seat stays in.
+#[test]
+fn platinum_angel_keeps_a_nefarious_lich_seat_in() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::nefarious_lich());
+    ready(&mut g, 1, catalog::platinum_angel());
+    let shock = g.add_card_to_hand(0, catalog::shock());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    let life = g.players[1].life;
+    g.perform_action(GameAction::CastSpell {
+        card_id: shock,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert!(!g.players[1].eliminated, "can't lose the game");
+    assert_eq!(g.players[1].life, life, "the damage was replaced");
+}
+
 /// Dáin of the Ancient Halls hits each opponent for the Dwarves you control
 /// (Dáin and Nori: 2 apiece at three seats); Nori's attack hands an attacking
 /// creature first strike.
