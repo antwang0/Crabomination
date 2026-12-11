@@ -4676,6 +4676,30 @@ impl SelectionRequirement {
         }
     }
 
+    /// CR 611.2c — bind a live lock's slot reads to the resolved targets:
+    /// `SameControllerAsTargetSlot(n)` becomes `ControlledBySeat` (or nothing
+    /// when the slot is gone); a top-level `OtherThanTargetSlot(n)` conjunct
+    /// moves that card into `except` (Mark for Death's "other creatures").
+    pub fn bind_target_slots(
+        &self,
+        seat_of: &dyn Fn(u8) -> Option<u8>,
+        card_of: &dyn Fn(u8) -> Option<CardId>,
+        except: &mut Vec<CardId>,
+    ) -> Self {
+        match self {
+            Self::SameControllerAsTargetSlot(n) => match seat_of(*n) {
+                Some(seat) => Self::ControlledBySeat(seat),
+                None => Self::Any.negate(),
+            },
+            Self::OtherThanTargetSlot(n) => {
+                except.extend(card_of(*n));
+                Self::Any
+            }
+            Self::And(a, b) => a.bind_target_slots(seat_of, card_of, except).and(b.bind_target_slots(seat_of, card_of, except)),
+            other => other.clone(),
+        }
+    }
+
     /// Concretize `NamedBySource` against the source's chosen card name
     /// (`HasName`, or "matches nothing" when nothing was named), recursing
     /// through And/Or/Not. CR 702.106 hidden agenda.

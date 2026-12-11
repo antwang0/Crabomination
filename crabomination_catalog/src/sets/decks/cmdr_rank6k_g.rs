@@ -6,7 +6,7 @@ use crate::card::{
     SelectionRequirement as R, StaticAbility, StaticEffect, Subtypes, Supertype, Value,
 };
 use crate::effect::shortcut::target_filtered;
-use crate::effect::{Duration, Effect, PlayerRef, Selector, ZoneDest, ZoneRef};
+use crate::effect::{Effect, PlayerRef, Selector, ZoneDest, ZoneRef};
 use crate::mana::{cost, generic, r, w};
 use std::sync::Arc;
 
@@ -38,10 +38,16 @@ pub fn youve_been_caught_stealing() -> CardDefinition {
         cost: cost(&[generic(1), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ChooseMode(vec![
-            Effect::GrantKeyword {
-                what: Selector::EachPermanent(R::Creature),
-                keyword: Keyword::MustBlock,
-                duration: Duration::EndOfTurn,
+            // CR 611.2c — a blocking requirement is no characteristic, so it
+            // binds creatures that enter later this turn too.
+            Effect::StaticsThisTurn {
+                statics: vec![crate::card::StaticAbility {
+                    description: "each creature blocks this turn if able",
+                    effect: crate::effect::StaticEffect::GrantKeyword {
+                        applies_to: Selector::EachPermanent(R::Creature),
+                        keyword: Keyword::MustBlock,
+                    },
+                }],
             },
             Effect::CreateToken {
                 who: PlayerRef::You,

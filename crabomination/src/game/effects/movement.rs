@@ -2393,8 +2393,11 @@ impl GameState {
                     } else {
                         0
                     };
+                    // CR 120.3 / 702.2b — a creature *now* (a crewed Vehicle, an
+                    // animated land), not by its printed type line.
+                    let is_creature = self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c));
                     if let Some(c) = self.battlefield_find_mut(cid) {
-                    if c.definition.is_creature() {
+                    if is_creature {
                         c.dealt_damage_this_turn = true;
                         c.damage_dealt_to_this_turn += amount;
                         if let Some(src) = source {
@@ -2410,7 +2413,7 @@ impl GameState {
                             c.record_damage_from_named(name, amount);
                         }
                     }
-                    if (source_has_wither || victim_converts) && c.definition.is_creature() {
+                    if (source_has_wither || victim_converts) && is_creature {
                         if wither_n > 0 {
                             c.add_counters(CounterType::MinusOneMinusOne, wither_n);
                             events.push(GameEvent::CounterAdded {
@@ -2421,7 +2424,7 @@ impl GameState {
                         }
                     } else {
                         c.damage = c.damage.saturating_add(amount);
-                        if source_has_deathtouch && c.definition.is_creature() {
+                        if source_has_deathtouch && is_creature {
                             c.dealt_deathtouch_damage = true;
                         }
                     }
@@ -2433,7 +2436,6 @@ impl GameState {
                         from_controller,
                         from_card: source,
                     });
-                    let is_creature = c.definition.is_creature();
                     if source_exiles_damaged && is_creature {
                         self.turn.dies_to_exile_eot.insert(cid);
                     }

@@ -502,6 +502,15 @@ impl GameState {
         if self.attack_despite_defender_this_turn.contains(&card.id) {
             return true;
         }
+        // A layer-granted waiver (Wakestone Gargoyle, Assault Formation's {G}):
+        // asked here so every walker — the highlight, the view, the bot — agrees
+        // with the declaration's computed-keyword read.
+        if self
+            .computed_permanent(card.id)
+            .is_some_and(|cp| cp.keywords().contains(&Keyword::AttacksAsThoughNoDefender))
+        {
+            return true;
+        }
         // CR 508.1a — a team-wide static (High Alert, Assault Formation): any
         // permanent the attacker's controller has granting "creatures you
         // control can attack as though they didn't have defender".
@@ -6777,7 +6786,12 @@ impl GameState {
             return no(line!());
         }
         // The live form (Droning Bureaucrats): matched as it would block.
-        if self.turn.block_locks.iter().any(|(f, ctrl)| self.evaluate_requirement_static_on(f, blocker, *ctrl, None)) {
+        if self
+            .turn
+            .block_locks
+            .iter()
+            .any(|(f, ctrl, except)| !except.contains(&blocker.id) && self.evaluate_requirement_static_on(f, blocker, *ctrl, None))
+        {
             return no(line!());
         }
         let owner = blocker.controller;
