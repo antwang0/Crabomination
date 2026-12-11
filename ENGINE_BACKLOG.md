@@ -723,6 +723,14 @@ Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
   read): Torpor Orb's entering-creature check and the noncreature-artifact cost reducer read the printed type.
   `legal_attackers`' instance-level `CantAttack` pre-filter hid a creature that had lost all abilities (CR 113.10)
   — removed; test `cr_613_1f_a_frogged_cant_attack_creature_is_a_legal_attacker`.
+- ✅ **Class: printed type line where the rule reads "creature" now.** Census of `definition.is_creature()` over
+  battlefield instances in `game/` (37 sites; the rest read hand / library / graveyard cards, or sit behind a
+  type-change gate). Real: the **effect-damage path** (`movement.rs`) set deathtouch / wither / the damage tallies only
+  for printed creatures — a deathtouch ping didn't destroy a crewed Vehicle (CR 702.2b) and wither marked damage
+  instead of counters — and **goad (both kinds), suspect, provoke and the two "blocks if able" resolvers** skipped a
+  crewed Vehicle or animated land (CR 701.38 is Commander's mechanic). Tests
+  `cr_702_2b_a_deathtouch_ping_destroys_a_crewed_vehicle`, `cr_701_38_a_crewed_vehicle_can_be_goaded` (both fail on
+  the old engine). The combat path was right (blockers / attackers are creatures by construction).
 - ✅ **Kodama of the Center Tree** (2005 rulings) — soulshift X counts itself: `ManaValueAtMostSourcePower` (LKI power,
   its CDA; exact unless pumped). Test `kodama_of_the_center_tree_soulshifts_itself`.
 - Sweeps (release, `--pod-random`, 2..8 seats × 1,000): 31261 plain, 31262 `CRAB_POD_CONCEDE=20`, 31263
