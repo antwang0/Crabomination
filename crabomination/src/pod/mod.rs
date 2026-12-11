@@ -40042,16 +40042,18 @@ pub(crate) fn play_pod_game_observed(
             // CR 800.4a — a departed player's spells and abilities on the
             // stack cease to exist with them.
             let orphan = g.stack.iter().find_map(|si| match si {
-                crate::game::types::StackItem::Spell { card, caster, .. } => Some((card.definition.name, *caster)),
+                crate::game::types::StackItem::Spell { card, caster, .. } => Some((card.definition.name, *caster, si)),
                 crate::game::types::StackItem::Trigger { source, controller, .. } => {
-                    Some((g.find_card_anywhere(*source).map_or("?", |c| c.definition.name), *controller))
+                    Some((g.find_card_anywhere(*source).map_or("?", |c| c.definition.name), *controller, si))
                 }
-            }.filter(|&(_, p)| !g.players.get(p).is_some_and(|q| q.is_alive())));
-            if let Some((name, p)) = orphan {
+            }.filter(|&(_, p, _)| !g.players.get(p).is_some_and(|q| q.is_alive())));
+            if let Some((name, p, si)) = orphan {
+                let dbg = format!("{si:?}");
                 panic!(
-                    "seed {seed}: {name} on the stack is controlled by departed p{p} ({:?}) (turn {}, {:?}, after {actions} actions)",
+                    "seed {seed}: {name} on the stack is controlled by departed p{p} ({:?}) (turn {}, {:?}, after {actions} actions)\n  {}",
                     g.players.get(p).and_then(|q| q.loss_cause),
                     g.turn_number, g.step,
+                    &dbg[..dbg.floor_char_boundary(600)],
                 );
             }
             // CR 400.7 — a spell is a new object too: it carries no
