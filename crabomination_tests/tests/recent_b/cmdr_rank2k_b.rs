@@ -201,9 +201,10 @@ fn headliner_scarlett_names_one_player() {
     let scarlett = g.add_card_to_hand(0, catalog::headliner_scarlett());
     let mine = ready(&mut g, 0, catalog::grizzly_bears());
     cast(&mut g, scarlett, None);
-    let blocks = |g: &GameState, id| g.computed_permanent(id).unwrap().keywords().contains(&Keyword::CantBlock);
-    assert!(blocks(&g, theirs) != blocks(&g, other), "exactly one opponent's creatures");
-    assert!(!blocks(&g, mine));
+    // CR 611.2c — a rules lock over that player's creatures, not a keyword.
+    let locked = |g: &GameState, id| !g.blocker_can_block_attacker(id, mine);
+    assert!(locked(&g, theirs) != locked(&g, other), "exactly one opponent's creatures");
+    assert!(g.blocker_can_block_attacker(mine, other), "the caster's creatures still block");
 }
 
 /// Irencrag Pyromancer fires on the second draw of the turn only.
