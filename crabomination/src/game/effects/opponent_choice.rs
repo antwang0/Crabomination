@@ -160,7 +160,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for id in picks {
-            self.sacrifice_one(id, p, events);
+            self.sacrifice_by(ctx, id, p, events);
         }
         Ok(())
     }
@@ -171,7 +171,7 @@ impl GameState {
     /// not "exiled this way" and stays there.
     pub(super) fn each_player_recycles_artifacts(
         &mut self,
-        _ctx: &EffectContext,
+        ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let seats = self.apnap_sort(self.living_seats().collect());
@@ -199,7 +199,7 @@ impl GameState {
                 .map(|c| c.id)
                 .collect();
             for id in mine {
-                self.sacrifice_one(id, s, events);
+                self.sacrifice_by(ctx, id, s, events);
             }
         }
         for (s, ids) in exiled {

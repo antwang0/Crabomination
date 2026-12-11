@@ -108,7 +108,7 @@ impl GameState {
         }
         for (q, keep, all) in plans {
             for id in all.into_iter().filter(|id| !keep.contains(id)) {
-                self.sacrifice_one(id, q, events);
+                self.sacrifice_by(ctx, id, q, events);
             }
         }
         Ok(())

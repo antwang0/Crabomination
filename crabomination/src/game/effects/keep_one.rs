@@ -82,7 +82,7 @@ impl GameState {
             } else if destroy {
                 self.destroy_permanent(id, false, events);
             } else {
-                self.sacrifice_one(id, p, events);
+                self.sacrifice_by(ctx, id, p, events);
             }
         }
         Ok(())
@@ -148,7 +148,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for (p, id) in doomed {
-            self.sacrifice_one(id, p, events);
+            self.sacrifice_by(ctx, id, p, events);
         }
         Ok(())
     }
@@ -366,7 +366,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for (p, id) in doomed {
-            self.sacrifice_one(id, p, events);
+            self.sacrifice_by(ctx, id, p, events);
         }
         Ok(())
     }
