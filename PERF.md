@@ -3236,7 +3236,9 @@ pods             --pod-random x 2..8 x 1,000, seed 31233: 7,000 games, 0 panics,
 fuzzed sweeps    (session-start audit build) pod_sweep.py 31231 4,6 1 CRAB_POD_FUZZ=2500: 2,657 games, 1 panic
                  (the CR 800.4b/d Kroxa, fixed), 5 real draws; 31232 5 1 CRAB_POD_CONCEDE=20: 1,275 games, 0 bad; (tip) 31234 4 1 --a dflt CRAB_POD_FUZZ=2500: 1,594 games, 0 panics,
                  5 real draws (Descent into Avernus x4, Polyraptor + Aether Flash)
-suite            30,621 / 0 / 15 strict at the Mister Hyde commit (before the CR 800.4d guard)
+suite            30,621 / 0 / 15 strict at the Mister Hyde commit; 30,634 / 0 / 15 at the final rebased tip
+clippy           cargo clippy --workspace --exclude crabomination_client --all-targets -j 3: 1 warning (this run's,
+                 fixed; `-p crabomination --lib` re-run 0) — 109 min + 47 min on this host
 ```
 
 ### 2026-12-11 (Commander run, `modern_decks` seventy-fifth) — guardrail; CR 611.2c live group locks, CR 601.2d divided splits
