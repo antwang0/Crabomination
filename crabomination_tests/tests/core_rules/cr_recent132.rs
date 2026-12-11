@@ -306,3 +306,23 @@ fn cr_611_2c_a_creature_fog_shields_later_creatures() {
         assert_eq!(g.battlefield_find(theirs).is_some(), other_seat_too, "\"creatures\" shields every seat; \"you control\" only yours");
     }
 }
+
+/// CR 611.2c — "attacking creatures … gain first strike until end of turn"
+/// changes abilities, so it binds the attackers as it resolves (Rally the
+/// Forces; the live form couldn't even express "attacking" and granted nothing).
+#[test]
+fn cr_611_2c_rally_the_forces_arms_the_attackers_it_saw() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.attacking.push(Attack { attacker: bear, target: AttackTarget::Player(1) });
+    let def = catalog::rally_the_forces();
+    let effect = def.effect.clone();
+    let src = g.add_card_to_battlefield(0, def);
+    g.resolve_effect(&effect, &EffectContext::for_ability(src, 0, None)).expect("resolves");
+    let late = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.attacking.push(Attack { attacker: late, target: AttackTarget::Player(1) });
+    let fs = |g: &GameState, id| g.computed_permanent(id).unwrap().keywords().contains(&Keyword::FirstStrike);
+    assert!(fs(&g, bear), "the attacker gains first strike");
+    assert!(!fs(&g, late), "a later attacker doesn't");
+}

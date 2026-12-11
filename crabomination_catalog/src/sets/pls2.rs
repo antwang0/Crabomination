@@ -893,7 +893,8 @@ pub fn skyshroud_blessing() -> CardDefinition {
         "Skyshroud Blessing",
         cost(&[generic(1), g()]),
         Effect::Seq(vec![
-            Effect::GrantKeywordToMatchingThisTurn { filter: R::Land, keyword: Keyword::Shroud },
+            // CR 611.2c — "gain shroud" binds the lands there as it resolves.
+            Effect::GrantKeyword { what: Selector::EachPermanent(R::Land), keyword: Keyword::Shroud, duration: Duration::EndOfTurn },
             draw(1),
         ]),
     )

@@ -1064,9 +1064,10 @@ pub fn rally_the_forces() -> CardDefinition {
                 toughness: Value::ZERO,
                 duration: Duration::EndOfTurn,
             },
-            Effect::GrantKeywordToMatchingThisTurn {
-                filter: R::Creature.and(R::IsAttacking),
+            Effect::GrantKeyword {
+                what: Selector::EachPermanent(R::Creature.and(R::IsAttacking)),
                 keyword: Keyword::FirstStrike,
+                duration: Duration::EndOfTurn,
             },
         ]),
     )
