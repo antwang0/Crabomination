@@ -11473,3 +11473,20 @@ three-cell mean >= 50.0, PROPOSE iff also the mean >= 50.5.
 **x39 stage 0 (2026-12-10): the scored bits KEEP.** 50.1 [50.0, 50.2] on
 both seeds (43 / 97), pooled 50.1. The bits change few games: of 5,947
 pairs, 14 swept to the bits and 5 against, the rest split.
+
+**x39 result (2026-12-11).** Search pilot, 120 x 12 paired:
+
+| arm | FRA 5101 | SOS 5201 | FRA 5303 | FRA mean | 3-cell mean | verdict |
+|---|---|---|---|---|---|---|
+| P-hk10 | 48.1 [46.3, 49.8] | 49.9 | 49.4 | 48.75 | 49.13 | **not kept** |
+| P-fp-ea | 51.2 [49.4, 53.1] | 50.5 | 49.2 | 50.2 | 50.3 | **KEEP**, not proposed |
+
+The hold carry costs games: its FRA 5101 cell is the one interval in the
+gate wholly under 50, and FRA fails the 49.5 bar. Holding through the
+second main wins the save-the-answer puzzle (2 -> 14 of 20) but not
+games; where it loses them is not traced. A puzzle where holding is right
+is not a sample of the positions where the search holds. `-hk` stays off; the class
+stays open. `-fp-ea` (the scored-bot bits on the search pilot's weights)
+is no loss; with stage 0's 50.1 the two bits are an adoption candidate
+everywhere (the user's call), but they buy almost nothing in games.
+
