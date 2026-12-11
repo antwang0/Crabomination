@@ -642,6 +642,23 @@ fn cr_101_2_void_winnower_binds_a_resolution_cast() {
     assert!(g.battlefield.iter().all(|c| c.definition.name != "Hill Giant"));
 }
 
+/// CR 101.2 / 702.29e — landcycling's search meets the library locks like any
+/// other search: under an opponent's Stranglehold ("your opponents can't search
+/// libraries") Jhessian Zombies is still cycled, and the Swamp stays put.
+#[test]
+fn cr_101_2_stranglehold_stops_a_landcycling_search() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::stranglehold());
+    g.players[0].library.clear();
+    let swamp = g.add_card_to_library(0, catalog::swamp());
+    let jz = g.add_card_to_hand(0, catalog::jhessian_zombies());
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::Landcycle { card_id: jz }).expect("swampcycle");
+    drain_stack(&mut g);
+    assert!(g.players[0].library.iter().any(|c| c.id == swamp), "no search happened");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == jz), "still cycled");
+}
+
 /// Dáin of the Ancient Halls hits each opponent for the Dwarves you control
 /// (Dáin and Nori: 2 apiece at three seats); Nori's attack hands an attacking
 /// creature first strike.

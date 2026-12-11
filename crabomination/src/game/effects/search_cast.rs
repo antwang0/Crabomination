@@ -12,6 +12,24 @@ use crate::game::GameState;
 use crate::game::types::{GameEvent, Target};
 
 impl GameState {
+    /// CR 101.2 / 701.23 — `p` may search their own library: no turn lock
+    /// (`PreventSearchesThisTurn`) and no opponent's Stranglehold / Ashiok,
+    /// Dream Render. Every library-search resolver asks before it looks.
+    pub(crate) fn library_search_allowed(&self, p: usize) -> bool {
+        !self.no_search_this_turn && !self.player_search_locked_by_opponent(p)
+    }
+
+    /// The whole start of a search of `p`'s own library: the locks, Leonin
+    /// Arbiter's tax (`false`: no search happens) and
+    /// [`note_library_searched`](Self::note_library_searched).
+    pub(crate) fn begin_library_search(&mut self, p: usize, ctx: &EffectContext, events: &mut Vec<GameEvent>) -> bool {
+        if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
+            return false;
+        }
+        self.note_library_searched(p, ctx, events);
+        true
+    }
+
     /// CR 701.23 — `p` is searching their library: the turn flag (Archive
     /// Trap), the search event (Ob Nixilis) and Panglacial Wurm's offer, the
     /// same at every search resolver.

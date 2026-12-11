@@ -3958,7 +3958,7 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let p = ctx.controller;
-        if self.no_search_this_turn {
+        if !self.begin_library_search(p, ctx, events) {
             return Ok(());
         }
         let picks: Vec<CardId> = self.players[p]
@@ -4232,7 +4232,7 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let p = ctx.controller;
-        if self.no_search_this_turn {
+        if !self.begin_library_search(p, ctx, events) {
             return Ok(());
         }
         // Reveal the name most likely to matter: one an opponent already cast.
@@ -5788,10 +5788,7 @@ impl GameState {
 
             Effect::TransmuteArtifact => {
                 let seat = ctx.controller;
-                if self.no_search_this_turn
-                    || self.player_search_locked_by_opponent(seat)
-                    || !self.pay_search_tax(seat)
-                {
+                if !self.library_search_allowed(seat) || !self.pay_search_tax(seat) {
                     return Ok(());
                 }
                 let source = ctx.source.unwrap_or(CardId(0));
@@ -11102,6 +11099,9 @@ impl GameState {
                     return Ok(());
                 };
                 for p in self.resolve_players(who, ctx) {
+                    if !self.begin_library_search(p, ctx, events) {
+                        continue;
+                    }
                     if let Some(hit) = self.players[p]
                         .library
                         .iter()
@@ -18068,6 +18068,9 @@ impl GameState {
                 use crate::effect::ZoneDest;
                 
                 let p = ctx.controller;
+                if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
+                    return Ok(());
+                }
                 let cap = self.evaluate_value(max_total, ctx).max(0);
                 let candidates: Vec<(CardId, String)> = self.players[p]
                     .library
@@ -18113,6 +18116,7 @@ impl GameState {
                         );
                     }
                 }
+                self.note_library_searched(p, ctx, events);
                 self.shuffle_library(p, events);
                 Ok(())
             }
@@ -23088,10 +23092,9 @@ impl GameState {
                 let mut hijacked_by = None;
                 let mut pick = from_hand;
                 if from_hand.is_none() {
-                    if self.no_search_this_turn || self.player_search_locked_by_opponent(p) {
+                    if !self.begin_library_search(p, ctx, events) {
                         return Ok(());
                     }
-                    self.note_library_searched(p, ctx, events);
                     hijacked_by = self.search_hijacker(p);
                     let limit = self.search_top_limit_for(p).unwrap_or(usize::MAX);
                     pick = self.players[p]
@@ -28507,8 +28510,7 @@ impl GameState {
                 if library_optional
                     && include_library
                     && (include_graveyard || include_hand)
-                    && !self.no_search_this_turn
-                    && !self.player_search_locked_by_opponent(p)
+                    && self.library_search_allowed(p)
                     && let Some(src) = ctx.source
                 {
                     let elsewhere = |cards: &[crate::card::CardInstance]| {
@@ -28555,9 +28557,7 @@ impl GameState {
                     // static stops `p` from searching their own library.
                     // Leonin Arbiter — an unpayable search tax means the search
                     // happens but finds nothing (CR 701.19d).
-                    let ok = !self.no_search_this_turn
-                        && !self.player_search_locked_by_opponent(p)
-                        && self.pay_search_tax(p);
+                    let ok = self.library_search_allowed(p) && self.pay_search_tax(p);
                     self.search_batch = self.search_batch.settle(ok);
                     // "Search your library and/or graveyard" — a library that
                     // can't be searched leaves the other zones searchable.
@@ -28681,10 +28681,9 @@ impl GameState {
             Effect::SearchEachBasicLandType { who, tapped } => {
                 use crate::card::LandType;
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
-                if self.no_search_this_turn || self.player_search_locked_by_opponent(p) {
+                if !self.begin_library_search(p, ctx, events) {
                     return Ok(());
                 }
-                self.note_library_searched(p, ctx, events);
                 let dest = ZoneDest::Battlefield {
                     controller: crate::effect::PlayerRef::Seat(p),
                     tapped: *tapped,
@@ -28725,10 +28724,7 @@ impl GameState {
             // use (exile-and-may-cast, hand, battlefield) are pure upside.
             Effect::SearchAnyNumber { who, filter, to } => {
                 let Some(p) = self.resolve_player(who, ctx) else { return Ok(()) };
-                if self.no_search_this_turn
-                    || self.player_search_locked_by_opponent(p)
-                    || !self.pay_search_tax(p)
-                {
+                if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
                     return Ok(());
                 }
                 let limit = self.search_top_limit_for(p).unwrap_or(usize::MAX);
@@ -29193,7 +29189,7 @@ impl GameState {
                 // CR 701.19 — the searcher picks up to `count` cards with
                 // different names; the search locks, Aven Mindcensor's window
                 // and Opposition Agent's hijack apply.
-                if self.no_search_this_turn || self.player_search_locked_by_opponent(p) {
+                if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
                     return Ok(());
                 }
                 let hijacked_by = self.search_hijacker(p);
@@ -37399,12 +37395,16 @@ impl GameState {
             Effect::SearchSplitWithOpponent { count, filter, mv_at_most_x, graveyard, denied, rest, denied_smallest } => {
                 let p = ctx.controller;
                 let cap = if *mv_at_most_x { ctx.x_value } else { u32::MAX };
-                self.note_library_searched(p, ctx, events);
+                // A locked library leaves the graveyard half (CR 101.2).
+                let searched = self.begin_library_search(p, ctx, events);
+                if !searched && !*graveyard {
+                    return Ok(());
+                }
                 // Candidates: `filter` cards in the controller's library (+
                 // graveyard), MV ≤ cap, distinct names; take the biggest `count`.
                 let gy: &[CardInstance] = if *graveyard { &self.players[p].graveyard } else { &[] };
-                let mut candidates: Vec<(CardId, &'static str, u32)> = self.players[p]
-                    .library
+                let lib: &[CardInstance] = if searched { &self.players[p].library } else { &[] };
+                let mut candidates: Vec<(CardId, &'static str, u32)> = lib
                     .iter()
                     .chain(gy.iter())
                     .filter(|c| c.definition.cost.cmc() <= cap && self.evaluate_requirement_on_card(filter, c, p))
@@ -43757,15 +43757,15 @@ impl GameState {
                 let is_aura = |c: &crate::card::CardInstance| {
                     c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
                 };
-                let searched_library =
-                    self.players[p].library.iter().any(is_aura);
-                let pick = self.players[p]
-                    .graveyard
-                    .iter()
-                    .chain(self.players[p].hand.iter())
-                    .chain(self.players[p].library.iter())
-                    .find(|c| is_aura(c))
-                    .map(|c| c.id);
+                let mut pick =
+                    self.players[p].graveyard.iter().chain(self.players[p].hand.iter()).find(|c| is_aura(c)).map(|c| c.id);
+                // "and/or": the library is searched (locks, tax) only when it's needed.
+                let searched_library = pick.is_none()
+                    && self.players[p].library.iter().any(is_aura)
+                    && self.begin_library_search(p, ctx, events);
+                if searched_library {
+                    pick = self.players[p].library.iter().find(|c| is_aura(c)).map(|c| c.id);
+                }
                 if let Some(aura) = pick {
                     self.move_card_to(
                         aura,
@@ -43781,7 +43781,6 @@ impl GameState {
                     }
                 }
                 if searched_library {
-                    
                     self.shuffle_library(p, events);
                 }
                 Ok(())

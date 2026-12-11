@@ -41,6 +41,9 @@ impl GameState {
             .filter(|c| c.controller == p && is_aura(c))
             .map(|c| c.definition.name)
             .collect();
+        if !self.library_search_allowed(p) || !self.pay_search_tax(p) {
+            return Ok(());
+        }
         let mut candidates: Vec<(CardId, String, u32)> = self.players[p]
             .library
             .iter()
@@ -79,6 +82,7 @@ impl GameState {
                 c.attached_to = Some(host);
             }
         }
+        self.note_library_searched(p, ctx, events);
         self.shuffle_library(p, events);
         Ok(())
     }

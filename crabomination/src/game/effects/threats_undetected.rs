@@ -24,10 +24,9 @@ impl GameState {
         let me = ctx.controller;
         let source = ctx.source.unwrap_or(CardId(0));
         // CR 701.23 — a search: the locks and Aven Mindcensor's window apply.
-        if self.no_search_this_turn || self.player_search_locked_by_opponent(me) {
+        if !self.begin_library_search(me, ctx, events) {
             return Ok(());
         }
-        self.note_library_searched(me, ctx, events);
         let limit = self.search_top_limit_for(me).unwrap_or(usize::MAX);
         let mut cands: Vec<(CardId, String, i32, u32)> = self.players[me]
             .library

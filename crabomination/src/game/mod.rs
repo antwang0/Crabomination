@@ -22359,9 +22359,18 @@ impl GameState {
             events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
             events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
         }
+        // CR 101.2 — the search meets the library locks and Leonin Arbiter's
+        // tax like every other search; a locked one finds nothing.
+        let searched = self.library_search_allowed(seat) && self.pay_search_tax(seat);
+        if searched {
+            let mut ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
+            ctx.source = Some(card_id);
+            self.note_library_searched(seat, &ctx, &mut events);
+        }
         // Fetch the stashed pick (validated against the match set), else the
         // first match; reveal + to hand.
         let chosen = match stashed_pick {
+            _ if !searched => None,
             Some(pick) => pick.filter(|id| matches.iter().any(|(m, _)| m == id)),
             None => matches.first().map(|(id, _)| *id),
         };

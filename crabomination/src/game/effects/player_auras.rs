@@ -80,7 +80,7 @@ impl GameState {
     ) -> Result<(), GameError> {
         let me = ctx.controller;
         let Some(seat) = self.resolve_player(host, ctx) else { return Ok(()) };
-        if !self.players[seat].is_alive() {
+        if !self.players[seat].is_alive() || !self.begin_library_search(me, ctx, events) {
             return Ok(());
         }
         let taken: Vec<&'static str> = if distinct_names {
