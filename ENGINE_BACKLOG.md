@@ -735,6 +735,48 @@ Claimed: the singular `OpponentOf(You)` picks (Brilliant Ultimatum, Boneyard Par
 Endless Whispers) and a gate for the shape; the sixty-eighth NEXT line 8 rows (Dragonhawk, Sarinth Steelseeker,
 Roiling Canopy, Nyssa, Mechtitan Core / Reckless Crew, Planar Genesis, Protector of the Wastes); pod seeds
 31171-31180; the NEXT rewrite.
+- ✅ **Singular "an opponent" picks are the controller's choice** (`ChooseOpponentThen` + `ChosenPlayerOfSource`):
+  Brilliant Ultimatum, Boneyard Parley (splitter), Coin of Fate (chooser), Zuko, Conflicted (controller), Endless
+  Whispers ("choose target opponent", end-step return). **CR 603.7c:** a `DelayUntilWithCapture` made under a bound
+  chosen opponent keeps it (wraps the delayed body in `BindScratch`). Gate: `scripts/audit_singular_opponent.py`
+  (source scan: `OpponentOf` outside `Selector::Player(..)` / `EachPlayerDoes { who }`; reviewed: Bend or Break,
+  Bounty Board).
+- ✅ Dragonhawk, Fate's Tempest: an `UntilYourNextEndStep` grant's `uncast_penalty` is `PlayersNextEndStep` (was any
+  player's end step; 36 seats). Sarinth Steelseeker + Traveling Botanist: the land to hand is asked of a UI seat, a
+  declined land offered the graveyard. Roiling Canopy: the recheck subtracts the entering Forest only while it is
+  here. Nyssa of Traken: the draw is in the reflexive trigger (CR 603.12). Protector of the Wastes:
+  `ForEachPlayerTarget` ("different players", you included). Planar Genesis: a UI seat may decline the land, then
+  picks the card. Mechtitan Core: the four are chosen (`choose_some_then`); `pick_cuts_as_gain` ranks `ExileLinked`
+  over the chooser's own battlefield permanents as a cost. Dredger's Insight mills (`MillThenToHand`; its pick now
+  leaves the graveyard — census of `LookPickToHand` + `rest_to_graveyard` on a "mill" oracle: Six only, cube-frozen).
+  Reach the Horizon: different names (two searches, `NameDiffersFromLastMoved`). Bonny Pall: Beau's P/T is a live CDA
+  (`SelfBasePtFromValue`; census of mint-time token `dynamic_pt` on a printed CDA: Beau only) and the land comes from
+  hand or graveyard (`Selector::Both`). Dauntless Dourbark: `Value::Sum` of Forests and Treefolk.
+- ✅ **The engine-pick sibling (`HostileOpponent` where the oracle says "an opponent"):** as-enters / as-transforms
+  "choose an opponent" via `RememberPlayerOnSource { HostileOpponent }` → `ChoosePlayerForSource { opponent: true }`
+  (Black Vise, Nyxathid, The Rack, Pallimud, Shinryu); "an opponent chooses" piles / picks →
+  `ChooseOpponentLedBy { lead: HostileOpponent }` + `ChosenPlayerOfSource` (Curator of Destinies, Riddles in the Dark,
+  Truth or Tale, Epiphany at the Drownyard, Death or Glory, Guided Passage); Vislor Turlough's gift →
+  `ChooseOpponentThen`. Headless picks unchanged (both ballots lead with the hostile seat; Vislor's is the gift
+  ballot). The gate flags both shapes. Left: Callous Oppressor (an as-enters `NameCreatureTypeBy` — a
+  `ChoosePlayerForSource` before it would park with a `Noop` continuation), The Toymaker's Trap, Wormfang Crab,
+  Rohgahh, Fickle Efreet, Echo Chamber (≤ 4 seats each).
+- ✅ Willbender: Bolt Bend's `ChooseNewTargetsForSpell` (spell or ability, CR 115.7d). Census of "change the target
+  of target spell or ability": the rest are copy effects or reach abilities already; Silver Wyvern (unseated) left.
+- Stale rows struck: The Fifteenth Doctor (`MillThenToHand.optional`), Reckless Crew (`choose_one_then`).
+- Read, left: Chaos Wand (the uncast find goes under the misses; `BottomRandom` is revealed order anyway — unobservable
+  before a shuffle); Reason // Believe and Hoofprints of the Stag (a UI-only "may"); Magma Opus (two target groups).
+  ⚠ Hoofprints as a `MayDo` was tried and reverted: AutoDecider declines a `MayDo`, and the bot answers it by outcome
+  probe, so an always-upside counter would stop being placed.
+- Pods: 31171 × 2..8 × 500 (binary at the Mechtitan Core commit), 31172 × 2..8 × 2,000 and 31173 × 2..8 × 1,000
+  `CRAB_POD_CONCEDE=20` (binary at the Dredger's Insight commit), 31175 × 2..8 × 500 (merged tip) — 28,000 games, 0 panics, 0 stalls. Undecided: 31171 / 7 / 194 a CR
+  104.4b mandatory loop (The Mindskinner turns Syr Konrad's damage into mill; Serra Avatar shuffles itself back in);
+  board caps all real exponentials (Ooze Mutagens under Branching Evolution + Doubling Season; Syr Ginger / Trail of
+  Crumbs Foods + Treasures; Beastmaster Ascension / Krenko); one action cap, 31172 / 8 / 1204 (13 Junk Winder copies
+  on a 905-permanent Adrix / Academy Manufactor board: a targeted trigger per nontoken entry per Winder); the rest
+  CR 104.4a draws.
+- Debug-assertions every-deck sweep (`target-audit/overflow`, `pod_sweep.py` 31174, 4 + 6 seats, binary at
+  the Bonny Pall commit): 2,657 games, 0 bad — no panic, assertion, overflow or undecided.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-eighth) — the defending-player census, X-can't-be-0, pods from 31159
 

@@ -3195,6 +3195,27 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` sixty-ninth) — guardrail; singular "an opponent" picks, card residuals
+
+Engine: `DelayUntilWithCapture` wraps its body in `BindScratch` only under a bound chosen opponent; an
+`UntilYourNextEndStep` uncast penalty registers `PlayersNextEndStep`; `LookTopLandToHandElseBin` /
+`LookTopDeployLandOrHand` ask only prompting seats; `pick_cuts_as_gain` reads one more `matches!` per pick. The rest
+is catalog (choice swaps whose headless pick is unchanged). `release-fast`, 4-core Xeon:
+
+```
+--bench          194,086 / 27.74 / 606.5 — byte-identical, 0 stalls, determinism ok (merged tip)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,016 / 463,898 / 1,066,484.
+                 cube 748,016 is upstream's: the origin tip without this run's commits reads 748,016 (moved from the
+                 seventieth's 747,676 by concurrent commits); before the rebase this run read 747,536 = its base
+pods             --pod-random x 2..8: 31171 x 500, 31172 x 2,000, 31173 x 1,000 CONCEDE, 31175 x 500 (merged tip) —
+                 28,000 games, 0 panics, 0 stalls; undecided: CR 104.4a/b draws (31171 / 7 / 194 a real mandatory
+                 loop), board caps all real exponentials, 1 action cap (31172 / 8 / 1204, 13 Junk Winders on a
+                 905-permanent board). Turns/game 18.83 / 28.83 / 38.66 / 49.38 / 59.56 / 70.62 / 80.72 at 2..8 (31172).
+                 Debug-assertions every-deck sweep (overflow, pod_sweep.py 31174, 4 + 6 seats): 2,657 games, 0 bad
+suite / clippy   30,582 run, 1 failure fixed concurrently (printed_type_line ratchet, Oubliette); workspace clippy
+                 (client excluded) 1 warning (posterior.rs), fixed concurrently; golden traces unchanged
+```
+
 ### 2026-12-10 (Commander run, `modern_decks` seventieth) — guardrail; CR 302.6 for every permanent, the "controlled since" class
 
 Engine: one guarded store in the `PermanentEntered` stamp (`summoning_sick = true` for every entrant),
