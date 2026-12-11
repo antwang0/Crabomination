@@ -778,8 +778,8 @@ the Commander NEXT rewrite.
   reads its chooser; counter-vs-move spell zones; steal-while-tapped); life gain (one `adjust_life` funnel); turn-flag
   vs static twins (enters-tapped, search, prevention — the last fixed above); `search_top_limit_for` callers.
 - Open, filed: Yasharn / Angel of Jubilation leave sacrifice-cost mana sources (Treasure, Lotus Petal) in the auto-tap
-  table — activation refuses them and they rank last, so only castability probes are wrong. Kodama of the Center Tree's
-  soulshift X wants a trigger-time X counting itself. Unverified lead: `GainControlWhileSourceTapped` skips its
+  table — activation refuses them and they rank last, so only castability probes are wrong. (Kodama of the Center Tree: closed by
+  the seventy-ninth.) Unverified lead: `GainControlWhileSourceTapped` skips its
   `TempControl` when another temp control already holds the card — the first steal's unwind (Act of Treason at end of
   turn) then likely hands the card back while the later, still-live steal (Old Man of the Sea) should keep it.
 
