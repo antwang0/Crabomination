@@ -4839,7 +4839,17 @@ impl GameState {
             }
 
             Effect::MatchingCantBlockThisTurn { filter, live: true } => {
-                self.turn.block_locks.push((filter.resolve_x(ctx.x_value), ctx.controller));
+                let seat_of = |n: u8| match ctx.targets.get(n as usize)? {
+                    Target::Player(p) => Some(*p as u8),
+                    Target::Permanent(id) => self.battlefield_find(*id).map(|c| c.controller as u8),
+                };
+                let card_of = |n: u8| match ctx.targets.get(n as usize)? {
+                    Target::Permanent(id) => Some(*id),
+                    Target::Player(_) => None,
+                };
+                let mut except = Vec::new();
+                let f = filter.resolve_x(ctx.x_value).bind_target_slots(&seat_of, &card_of, &mut except);
+                self.turn.block_locks.push((f, ctx.controller, except));
                 Ok(())
             }
             Effect::MatchingCantBlockThisTurn { filter, live: false } => {
@@ -13569,8 +13579,8 @@ impl GameState {
                 let goader = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         let hold = (goader, crate::card::GoadHold::ForTheGame);
                         if !c.goad_holds.contains(&hold) {
@@ -13631,8 +13641,8 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         let hold = match hold {
                             crate::card::GoadHold::WhileControlledBy(_) => {
@@ -13672,8 +13682,8 @@ impl GameState {
                 let goader = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                         && !c.goaded_by.contains(&goader)
                     {
                         c.goaded_by.push(goader);
@@ -13941,8 +13951,8 @@ impl GameState {
                     {
                         continue;
                     }
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.suspected = true;
                     }
@@ -14465,8 +14475,8 @@ impl GameState {
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let stuck = self.cant_become_untapped(cid);
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.tapped &= stuck;
                         c.must_block = source;
@@ -14514,8 +14524,8 @@ impl GameState {
                     picks = vec![picked];
                 }
                 for cid in picks {
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.must_block = source;
                     }
@@ -14548,8 +14558,8 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(blocker, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(c) = self.battlefield_find_mut(cid)
-                        && c.definition.is_creature()
+                    if self.battlefield_find(cid).is_some_and(|c| self.computed_is_creature(c))
+                        && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         c.must_block = Some(att);
                     }

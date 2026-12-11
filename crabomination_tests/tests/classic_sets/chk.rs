@@ -111,6 +111,24 @@ fn soulshift_returns_spirit_on_death() {
     }
 }
 
+/// Kodama of the Center Tree rulings (2005-02-01) — soulshift X counts the
+/// Spirits you controlled just before it died, itself included, so with five
+/// it returns itself.
+#[test]
+fn kodama_of_the_center_tree_soulshifts_itself() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let k = g.add_card_to_battlefield(0, catalog::kodama_of_the_center_tree());
+    for _ in 0..4 {
+        g.add_card_to_battlefield(0, catalog::kami_of_ancient_law());
+    }
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    let events = g.remove_to_graveyard_with_triggers(k);
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == k), "Kodama (MV 5) returned itself with X = 5");
+}
+
 // ── Targeted removal spells table ────────────────────────────────────────────
 
 /// One-shot removal spells: cast at a permanent and it leaves the battlefield.

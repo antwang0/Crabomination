@@ -695,6 +695,52 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-ninth) — CR 611.2c census continued, pods from 31261
+
+Claimed: pod seeds 31261-31270 and whatever they find; the seventy-fifth's CR 611.2c rules-vs-characteristic census
+(non-characteristic group effects locked per permanent); the INCOMPLETE OPEN leftovers Kodama of the Center Tree and
+Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
+
+- ✅ **CR 611.2c — three group effects were per-permanent snapshots.** Census: oracle sentences of seated cards for
+  group rules effects ("can attack as though", "blocks this turn if able", "can block any number", "must be blocked",
+  "can't be the target", "damage … by/to creatures") minus "those / that / target". Real: **Wakestone Gargoyle**
+  (ruling: later defenders attack too) and **You've Been Caught Stealing** ("each creature blocks this turn if able")
+  → `StaticsThisTurn`; **Mark for Death** → live `MatchingCantBlockThisTurn` — `block_locks` now carry an exemption
+  list like `attack_locks`, and `SelectionRequirement::bind_target_slots` concretizes a lock's slot reads at
+  resolution (`SameControllerAsTargetSlot` → `ControlledBySeat`, top-level `OtherThanTargetSlot` → exempt). Clean:
+  Chant of Vitu-Ghazi / Ethereal Haze (`PreventAllDamageByMatchingThisTurn` is live), Crystal Fragments' back face
+  (fog scope). Left as ambiguous: Joraga Invocation's "must be blocked" rider (rides a locked pump in one sentence).
+- ✅ **Parallel walker: a layer-granted `AttacksAsThoughNoDefender` was honoured only by the declaration.**
+  `legal_attackers` (client highlight), `view.rs`'s `can_attack_despite_defender` and the bot's grant-target screen ask
+  `ignores_defender_for_attack`, which read only statics and the Krotiq list; it now reads the computed keyword. Test:
+  `cr_611_2c_wakestone_gargoyle_frees_a_later_defender`. ⚠ Bot *heuristics* (`keyword_value`, the clock walk) still
+  score Defender as inert without the waiver — scoring, not legality; left (trace-moving).
+  `legal_attackers`' hand copies of the defender / can't-attack / haste gates are gone (the shared
+  `attacker_self_block` decides them). **Same shape on the block side:** `affordances::legal_blockers` pre-filtered on
+  `CardInstance::can_block()` — the *printed* type line — so a crewed Vehicle or animated land was never a legal
+  blocker in the client / view; it now leaves creature-ness to `can_block_any_computed_attacker`. Test:
+  `cr_509_1a_a_crewed_vehicle_is_a_legal_blocker`. The bot's own `legal_blockers` was right (computed). Left (edge,
+  read): Torpor Orb's entering-creature check and the noncreature-artifact cost reducer read the printed type.
+  `legal_attackers`' instance-level `CantAttack` pre-filter hid a creature that had lost all abilities (CR 113.10)
+  — removed; test `cr_613_1f_a_frogged_cant_attack_creature_is_a_legal_attacker`.
+- ✅ **Class: printed type line where the rule reads "creature" now.** Census of `definition.is_creature()` over
+  battlefield instances in `game/` (37 sites; the rest read hand / library / graveyard cards, or sit behind a
+  type-change gate). Real: the **effect-damage path** (`movement.rs`) set deathtouch / wither / the damage tallies only
+  for printed creatures — a deathtouch ping didn't destroy a crewed Vehicle (CR 702.2b) and wither marked damage
+  instead of counters — and **goad (both kinds), suspect, provoke and the two "blocks if able" resolvers** skipped a
+  crewed Vehicle or animated land (CR 701.38 is Commander's mechanic). Tests
+  `cr_702_2b_a_deathtouch_ping_destroys_a_crewed_vehicle`, `cr_701_38_a_crewed_vehicle_can_be_goaded` (both fail on
+  the old engine). The combat path was right (blockers / attackers are creatures by construction).
+- ✅ **Kodama of the Center Tree** (2005 rulings) — soulshift X counts itself: `ManaValueAtMostSourcePower` (LKI power,
+  its CDA; exact unless pumped). Test `kodama_of_the_center_tree_soulshifts_itself`.
+- Sweeps (release, `--pod-random`, 2..8 seats × 1,000): 31261 plain, 31262 `CRAB_POD_CONCEDE=20`, 31263
+  `CRAB_POD_FUZZ=1` — 21,000 games, 0 panics, 0 stalls; 11 undecided: 9 CR 104.4a draws, 2 board caps (31261/6/481
+  Myrel + Mondrak Soldiers, a real exponential engine; 31261/6/586 a ~950-power Goldvein Hydra dying into tapped
+  Treasures — legitimate). Audit build (debug assertions, every deck): 31264 4,6 / 31265 3,5,8 / 31266 4,7
+  `CRAB_POD_CONCEDE=20` — 9,359 games, 0 panics, 0 assertions, 3 draws. 31267: the audit build under the production
+  pilot (`--a dflt`), 5 seats, every deck. Seeds 31268-31270 released.
+- Gates: suite **30,647 / 0 / 15** strict (precon-seat test excluded); `release-fast` typecheck clean.
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — funnel census continued, pods from 31251
 
 Claimed: pod seeds 31251-31260; the seventy-seventh's open funnel leftovers (Opposition Agent's hijack across the

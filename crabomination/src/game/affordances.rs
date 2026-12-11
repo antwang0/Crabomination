@@ -661,7 +661,6 @@ impl GameState {
                             cp.card_types().contains(&crate::card::CardType::Creature)
                         }))
                     && !c.tapped
-                    && !c.has_keyword(&Keyword::CantAttack)
             })
             .filter(|c| {
                 // Honor layer-granted Defender / can't-attack and the
@@ -671,20 +670,13 @@ impl GameState {
                 if self.attacker_self_block(seat, c, cp.as_deref(), &caps).is_some() {
                     return false;
                 }
+                // Defender (and its waivers), can't-attack and haste are the
+                // shared gate's above; a hand copy here once missed a granted
+                // defender waiver. Only the defender-dependent gates follow.
                 let kws: &[Keyword] = match &cp {
                     Some(cp) => cp.keywords(),
                     None => &c.definition.keywords,
                 };
-                if (kws.contains(&Keyword::Defender) && !self.ignores_defender_for_attack(c))
-                    || kws.contains(&Keyword::CantAttack)
-                {
-                    return false;
-                }
-                // CR 302.6 / 702.10 — haste by the computed keywords, as
-                // `declare_attackers` reads it (Samut's layer-granted haste).
-                if c.summoning_sick && !kws.contains(&Keyword::Haste) && !self.attack_as_though_haste(seat, None) {
-                    return false;
-                }
                 kws.iter().all(|kw| match kw {
                     Keyword::CantAttackUnlessDefenderPoisoned => (0..self.players.len()).any(|d| {
                         d != seat && self.players[d].is_alive() && self.players[d].poison_counters > 0
@@ -821,7 +813,10 @@ impl GameState {
             let attackers = g.computed_attackers();
             g.battlefield
                 .iter()
-                .filter(|c| c.controller != active && c.can_block())
+                // Not `can_block()`: that reads the printed type line, and a
+                // crewed Vehicle or animated land blocks (CR 509.1a) — the
+                // computed check below decides creature-ness.
+                .filter(|c| c.controller != active && !c.tapped)
                 .filter(|c| g.can_block_any_computed_attacker(c.id, &attackers))
                 .map(|c| c.id)
                 .collect()

@@ -1560,9 +1560,9 @@ pub struct TurnRegistries {
     #[serde(default)]
     pub(crate) attack_locks: Vec<(crate::card::SelectionRequirement, usize, Vec<CardId>)>,
     /// "[Creatures matching] can't block this turn" as a rules lock:
-    /// `(filter, controller)`, read by `blocker_self_block`. Cleared at cleanup.
+    /// `(filter, controller, excepted)`, read by `blocker_self_block`. Cleared at cleanup.
     #[serde(default)]
-    pub(crate) block_locks: Vec<(crate::card::SelectionRequirement, usize)>,
+    pub(crate) block_locks: Vec<(crate::card::SelectionRequirement, usize, Vec<CardId>)>,
     /// `(sorcery card id, caster, damage dealt)` for every sorcery spell that
     /// has dealt damage this turn — Backdraft's "half the damage dealt by one
     /// of those sorcery spells". Cleared at cleanup.

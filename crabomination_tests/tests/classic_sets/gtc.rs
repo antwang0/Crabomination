@@ -2220,8 +2220,9 @@ fn gtc15_mark_for_death_forces_and_locks() {
     assert!(!g.battlefield_find(marked).unwrap().tapped, "the marked creature was untapped");
     assert!(g.computed_permanent(marked).unwrap().keywords().contains(&Keyword::MustBlock),
         "marked creature must block");
-    assert!(g.computed_permanent(other).unwrap().keywords().contains(&Keyword::CantBlock),
-        "other creatures that player controls can't block");
+    // A rules lock now (CR 611.2c), not a granted keyword.
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    assert!(!g.blocker_can_block_attacker(other, attacker), "other creatures that player controls can't block");
 }
 
 /// Enter the Infinite draws the library, then tops a hand card and lifts the cap.

@@ -6368,6 +6368,69 @@ fn cr_702_122_crew_animates_vehicle() {
         "crewed Vehicle becomes an artifact creature");
 }
 
+/// CR 509.1a — a crewed Vehicle is a creature and may block; bug fix: the
+/// client's `legal_blockers` pre-filtered on the printed type line.
+#[test]
+fn cr_509_1a_a_crewed_vehicle_is_a_legal_blocker() {
+    let mut g = two_player_game();
+    let veh = g.add_card_to_battlefield(1, catalog::broadcast_rambler()); // Crew 1
+    let crewer = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(crewer);
+    g.clear_sickness(attacker);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::Crew { vehicle: veh, crew_creatures: vec![crewer] }).expect("crew");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    g.advance_step(vec![]).expect("to blockers");
+    assert_eq!(g.step, TurnStep::DeclareBlockers);
+    assert!(g.legal_blockers(1).contains(&veh), "the crewed Vehicle may block");
+}
+
+/// Crews `veh` (seat 0) with a Bear so it is an artifact creature.
+fn crewed_vehicle(g: &mut GameState) -> CardId {
+    let veh = g.add_card_to_battlefield(0, catalog::broadcast_rambler()); // Crew 1
+    let crewer = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(crewer);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::Crew { vehicle: veh, crew_creatures: vec![crewer] }).expect("crew");
+    drain_stack(g);
+    veh
+}
+
+/// CR 702.2b / 704.5h — deathtouch damage from a non-combat source destroys a
+/// crewed Vehicle; bug fix: the effect-damage path read the printed type line.
+#[test]
+fn cr_702_2b_a_deathtouch_ping_destroys_a_crewed_vehicle() {
+    let mut g = two_player_game();
+    let veh = crewed_vehicle(&mut g);
+    let rats = g.add_card_to_battlefield(1, catalog::typhoid_rats());
+    let fx = Effect::DealDamage { to: crabomination::effect::Selector::Target(0), amount: crabomination::effect::Value::ONE };
+    g.resolve_effect(&fx, &EffectContext::for_ability(rats, 1, Some(Target::Permanent(veh)))).expect("ping");
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(veh).is_none(), "the deathtouched Vehicle is destroyed");
+}
+
+/// CR 701.38 — goad reaches any creature, a crewed Vehicle included; bug fix:
+/// the goad resolvers skipped permanents not printed as creatures.
+#[test]
+fn cr_701_38_a_crewed_vehicle_can_be_goaded() {
+    let mut g = two_player_game();
+    let veh = crewed_vehicle(&mut g);
+    let fx = Effect::Goad { what: crabomination::effect::Selector::Target(0) };
+    let src = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.resolve_effect(&fx, &EffectContext::for_ability(src, 1, Some(Target::Permanent(veh)))).expect("goad");
+    assert!(g.battlefield_find(veh).unwrap().goaded_by.contains(&1), "the Vehicle is goaded");
+}
+
 // ── CR 702.171 — Saddle ─────────────────────────────────────────────────────
 
 /// CR 702.171 — tapping creatures with total power ≥ the saddle cost saddles a
