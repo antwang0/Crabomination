@@ -23793,7 +23793,7 @@ impl GameState {
                 for cid in bin {
                     if let Some(i) = self.exile.iter().position(|c| c.id == cid) {
                         let card = self.exile_remove_at(i);
-                        self.players[p].graveyard.push(card);
+                        self.route_to_graveyard(card, events);
                     }
                 }
                 Ok(())
@@ -33922,8 +33922,9 @@ impl GameState {
                 let ids: Vec<CardId> = gy.iter().map(|c| c.id).collect();
                 let lib = std::mem::take(&mut *self.players[p].library);
                 self.players[p].library.extend(gy);
+                // CR 614.6 — Rest in Peace exiles what would reach the graveyard.
                 for c in lib {
-                    self.players[p].graveyard.push(c);
+                    self.route_to_graveyard(c, events);
                 }
                 for id in ids {
                     self.note_left_graveyard(p, id, events);
