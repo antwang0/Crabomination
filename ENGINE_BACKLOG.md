@@ -695,11 +695,39 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-first) — "tied for least/greatest, you choose", pods from 31191
+
+Claimed: the tie-choice class (Drop of Honey, Porphyry Nodes, Purging Scythe, Bounce Chamber, Tariff, Juxtapose,
+Loxodon Peacekeeper — a tie read as battlefield order / seat order instead of the printed chooser); Porphyry Nodes'
+state-trigger sacrifice; pod seeds 31191-31200; the Commander NEXT rewrite.
+
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` seventieth) — the 31161 Sixth Doctor lead, the older lead-8 rows, pods from 31181
 
 Claimed: the sixty-seventh's board-cap lead 31161 / 7 / 149 (The Sixth Doctor's nonlegendary copies of doubler spells);
 the older NEXT line-8 rows (Uba Mask, Rocket Launcher, Sen Triplets, Rites of Initiation, Juxtapose's tie, Backdraft,
 Whippoorwill, Mogg Assassin, Eivor, Mikey & Don); pod seeds 31181-31190. Not the sixty-ninth's rows.
+
+- ✅ **CR 302.6 for every permanent** (`e4c5ef912`): entry sites marked only printed creatures sick, so a Vehicle cast this
+  turn attacked once crewed and a manland played this turn attacked (and paid {T}) once animated. The `PermanentEntered`
+  stamp now marks every entrant; encode.rs f[7] stays the creature-only flag. Cube pool moved 747,536 → 747,676
+  (Mishra's Factory); fixed / sos / sealed byte-identical. Bot: neither crew picker crews a fresh Vehicle.
+- ✅ **The "controlled continuously since …" class** (`R::ControlledSinceYourTurnBegan`, = `!summoning_sick`): Rocket
+  Launcher; Mad Dog and Erg Raiders ("came under your control this turn", at your end step); Total War, Arcum's
+  Whistle, Norritt, Season of the Witch (the active player's status). All read `EnteredThisTurn`, so a creature stolen
+  this turn was treated as old. Census closed: the other ~50 `EnteredThisTurn` readers print "entered" (Let the Galaxy
+  Burn, Force of Despair, Hixus, Gathering Place, …); engine `entered_turn` reads are literal too.
+- ✅ Uba Mask (`MayPlayDuration::ThisTurnWhileSource`), Rites of Initiation (`PlayerChoosesNumber` + random discard),
+  Eivor (two up-to-one picks; `Move` appends to `LastMoved`), Whippoorwill (dies, then exiled — delayed trigger).
+- ✅ Oubliette's phase-in tap reads the computed type (`structural_audit::printed_type_line_reads_only_shrink` was red
+  at the sixty-ninth's `ee239ff19`, 70 / cap 69).
+- Read, not bugs: 31161 / 7 / 149 — Romana II copies the Sixth Doctor's token Adrix and Nev once a turn and the bot's
+  gate stops exactly at the 10-doubling ceiling; Koma then makes 1,024 Coils an upkeep (real exponential). 31183 / 2 /
+  895 — Kate Stewart + Soultether Golem is a mandatory infinite (CR 104.4b draw, shown as a board cap). 31183 / 3 /
+  1584 — Determined Iteration populating a token Mondrak past the ceiling (mandatory trigger).
+- Left open: Sen Triplets (an all-abilities lock needs the auto-tapper to honour it; only taxes / ward matter), Mogg
+  Assassin (the opponent's target slot at activation), Mikey & Don, Juxtapose's tie, Backdraft (unseated).
+- Pods (tip binary): 31181 × 500, 31182 × 300 `CONCEDE`, 31183 × 2,000, 31184 × 1,000 `CONCEDE` — 26,600 games, 0
+  panics, 0 stalls; 21 undecided (14 draws, 6 board caps, 1 action cap). Next seed 31185.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-ninth) — singular "an opponent" picks, seated lead-8 rows, pods from 31171
 
@@ -760,7 +788,7 @@ sixty-seventh's); the NEXT rewrite.
   0 panics, 0 assertions; 1 board cap (The Ooze: 965 Mutagens under Branching Evolution + Hardened Scales + Ozolith —
   real), 2 CR 104.4a draws (Descent into Avernus).
 - ⚠ Seed collision: the sixty-seventh's closing pods ran 31159-31161 concurrently with this run's 31161-31163; both
-  clean. 31164-31165 confirmed the merged tip. Next seed 31166.
+  clean. 31164-31165 confirmed the merged tip, 31166 the closing tip. Next seed 31167.
 
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — runaway-doubler copy picks, cast-trigger grants, pods from 31156
 

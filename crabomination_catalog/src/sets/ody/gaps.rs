@@ -719,10 +719,11 @@ pub fn mad_dog() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(crate::game::TurnStep::End), EventScope::YourControl)
-                // "didn't attack or come under your control this turn".
+                // "didn't attack or come under your control this turn" — at your
+                // own end step, CR 302.6's status (a steal counts, not only entry).
                 .with_filter(Predicate::All(vec![
                     Predicate::Not(Box::new(Predicate::SourceAttackedThisTurn)),
-                    Predicate::Not(Box::new(Predicate::EntityMatches { what: Selector::This, filter: R::EnteredThisTurn })),
+                    Predicate::EntityMatches { what: Selector::This, filter: R::ControlledSinceYourTurnBegan },
                 ])),
             effect: Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::IsSource },
         }],

@@ -514,9 +514,8 @@ struct Post {
 impl Post {
     fn sample(&self, rng: &mut StdRng) -> Option<u32> {
         let total = *self.cum.last()?;
-        // A NaN or non-positive total samples nothing (`random_range` needs a
-        // non-empty range).
-        if total.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+        // A NaN or non-positive mass has nothing to sample.
+        if total.is_nan() || total <= 0.0 {
             return None;
         }
         let u = rng.random_range(0.0..total);

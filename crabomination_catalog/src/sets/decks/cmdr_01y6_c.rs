@@ -216,7 +216,7 @@ pub fn arcums_whistle() -> CardDefinition {
                             R::Creature
                                 .and(non_wall())
                                 .and(R::ControlledByActivePlayer)
-                                .and(R::Not(Box::new(R::EnteredThisTurn))),
+                                .and(R::ControlledSinceYourTurnBegan),
                         ),
                         keyword: Keyword::MustAttack,
                         duration: Duration::EndOfTurn,

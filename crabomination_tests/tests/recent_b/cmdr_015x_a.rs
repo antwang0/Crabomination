@@ -555,7 +555,8 @@ fn cr_613_8_rootpath_purifier_shields_your_lands_from_blood_moon() {
 }
 
 /// Boiling Rock Rioter taps itself (an Ally) to exile an Ally card from your
-/// graveyard, then casts it from exile as it attacks, paying its cost.
+/// graveyard, then casts it from exile as it attacks, paying its cost. Bug
+/// fix: with two exiled Allies it cast the first, not the one picked.
 #[test]
 fn boiling_rock_rioter_recasts_an_exiled_ally() {
     let mut g = pod(2);
@@ -573,10 +574,27 @@ fn boiling_rock_rioter_recasts_an_exiled_ally() {
     .expect("tap an Ally: exile");
     drain_stack(&mut g);
     assert!(g.exile.iter().any(|c| c.id == ally && c.exiled_with == Some(rioter)));
+    let other = g.add_card_to_graveyard(0, catalog::boiling_rock_rioter());
+    g.battlefield_find_mut(rioter).unwrap().tapped = false;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: rioter,
+        ability_index: 0,
+        target: Some(Target::Permanent(other)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("exile the second");
+    drain_stack(&mut g);
     g.battlefield_find_mut(rioter).unwrap().tapped = false;
     flood(&mut g);
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Cards(vec![other]),
+        crabomination::decision::DecisionAnswer::Bool(true),
+    ]));
     attack(&mut g, &[rioter]);
-    assert!(g.battlefield_find(ally).is_some(), "cast from exile as it attacked");
+    assert!(g.battlefield_find(other).is_some(), "the picked Ally was cast from exile as it attacked");
+    assert!(g.battlefield_find(ally).is_none(), "the other stays exiled");
 }
 
 /// Nahiri's Wrath: discard X = 2 (Hill Giant and Grizzly Bears, total mana
