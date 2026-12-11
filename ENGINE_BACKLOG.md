@@ -711,8 +711,8 @@ with no way to pay); pod seeds 31204-31215; the Commander NEXT rewrite.
   (95 turns, 32,024 actions). Tests: `cr_recent132.rs` (each proves the skip by which "may" the script's `false`
   reaches). Left alone (UI-only or already gated): echo / cumulative upkeep (`seat_suspends`), the ward ask
   (`ward_cost_is_payable`), `could_pay_cost` sites, the 5871 surcharge (one card).
-- Pods (tip binary, before the Archaic commit): 31204 × 1,000, 31205 × 1,000 `CRAB_POD_CONCEDE=20` — 14,000 games, 0
-  panics, 0 stalls; undecided 5 CR 104.4a draws + 1 board cap (31204 / 6 / 992: 940 Rabbits off Cadira, Caller of
+- Pods (tip binary, before the Archaic commit): 31204 × 1,000, 31205 × 1,000 `CRAB_POD_CONCEDE=20`, 31206 × 500,
+  31207 × 2,000 `CONCEDE` — 31,500 games, 0 panics, 0 stalls; undecided 9 CR 104.4a draws + 1 board cap (31204 / 6 / 992: 940 Rabbits off Cadira, Caller of
   the Small — "for each token you control" doubles per connect; real).
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-second) — residue rows by seat count, pods from 31201
