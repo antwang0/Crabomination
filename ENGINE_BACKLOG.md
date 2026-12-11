@@ -729,7 +729,9 @@ Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
   `CRAB_POD_FUZZ=1` — 21,000 games, 0 panics, 0 stalls; 11 undecided: 9 CR 104.4a draws, 2 board caps (31261/6/481
   Myrel + Mondrak Soldiers, a real exponential engine; 31261/6/586 a ~950-power Goldvein Hydra dying into tapped
   Treasures — legitimate). Audit build (debug assertions, every deck): 31264 4,6 / 31265 3,5,8 / 31266 4,7
-  `CRAB_POD_CONCEDE=20` — 9,359 games, 0 panics, 0 assertions, 3 draws. Seeds 31267-31270 released.
+  `CRAB_POD_CONCEDE=20` — 9,359 games, 0 panics, 0 assertions, 3 draws. 31267: the audit build under the production
+  pilot (`--a dflt`), 5 seats, every deck. Seeds 31268-31270 released.
+- Gates: suite **30,647 / 0 / 15** strict (precon-seat test excluded); `release-fast` typecheck clean.
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — funnel census continued, pods from 31251
 
