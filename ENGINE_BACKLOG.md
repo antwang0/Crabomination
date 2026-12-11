@@ -695,6 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-second) — residue rows by seat count, pods from 31201
+
+Claimed: Phelia (88 seats, "up to one" exile), Mindbreak Trap (90, "any number of target spells"), Gilgamesh (the attach
+"may"), Dennick (creature *cards* to graveyards from anywhere), Kasmina −8 (shares a color), Mister Hyde (the counter
+asked), Historian's Boon (Angel at the chapter trigger); pod seeds 31201-31210; the Commander NEXT rewrite.
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-first) — "tied for least/greatest, you choose", pods from 31191
 
 Claimed: the tie-choice class (Drop of Honey, Porphyry Nodes, Purging Scythe, Bounce Chamber, Tariff, Juxtapose,
