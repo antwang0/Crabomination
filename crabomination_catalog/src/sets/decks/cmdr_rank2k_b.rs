@@ -151,10 +151,14 @@ pub fn headliner_scarlett() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::TargetPlayerThen {
                 filter: R::Player,
-                then: Box::new(grant_eot(
-                    Selector::ControlledBy { who: PlayerRef::Target(0), filter: R::Creature },
-                    Keyword::CantBlock,
-                )),
+                // A rules lock over that player's creatures, later arrivals too.
+                then: Box::new(Effect::AsPlayer {
+                    who: PlayerRef::Target(0),
+                    body: Box::new(Effect::MatchingCantBlockThisTurn {
+                        filter: R::Creature.and(R::ControlledByYou),
+                        live: true,
+                    }),
+                }),
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),

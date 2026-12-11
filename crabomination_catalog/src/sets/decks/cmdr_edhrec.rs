@@ -2753,11 +2753,7 @@ pub fn venser_the_sojourner() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -1,
-                effect: Effect::GrantKeyword {
-                    what: Selector::EachPermanent(R::Creature),
-                    keyword: Keyword::Unblockable,
-                    duration: Duration::EndOfTurn,
-                },
+                effect: Effect::GrantKeywordToMatchingThisTurn { filter: R::Creature, keyword: Keyword::Unblockable },
                 ..Default::default()
             },
             LoyaltyAbility {

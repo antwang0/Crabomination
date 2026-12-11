@@ -393,13 +393,12 @@ pub fn oriss_samite_guardian() -> CardDefinition {
                         Effect::SilencePlayersThisTurn {
                             who: PlayerRef::Target(0),
                         },
-                        Effect::GrantKeyword {
-                            what: Selector::ControlledBy {
-                                who: PlayerRef::Target(0),
-                                filter: R::Creature,
-                            },
-                            keyword: Keyword::CantAttack,
-                            duration: Duration::EndOfTurn,
+                        // A rules lock: creatures that player gains later can't attack either.
+                        Effect::AsPlayer {
+                            who: PlayerRef::Target(0),
+                            body: Box::new(Effect::CantAttackThisTurn {
+                                what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                            }),
                         },
                     ])),
                 },

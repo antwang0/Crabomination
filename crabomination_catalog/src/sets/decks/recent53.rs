@@ -283,10 +283,9 @@ pub fn keeper_of_keys() -> CardDefinition {
                     cond: Predicate::IsMonarch {
                         who: PlayerRef::You,
                     },
-                    then: Box::new(Effect::GrantKeyword {
-                        what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                    then: Box::new(Effect::GrantKeywordToMatchingThisTurn {
+                        filter: R::Creature.and(R::ControlledByYou),
                         keyword: Keyword::Unblockable,
-                        duration: Duration::EndOfTurn,
                     }),
                     else_: Box::new(Effect::Noop),
                 },
