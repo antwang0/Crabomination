@@ -731,7 +731,7 @@ pub fn inkfathom_divers() -> CardDefinition {
         keywords: vec![Keyword::Landwalk(LandType::Island)],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
-            effect: Effect::LookAtTop {
+            effect: Effect::RearrangeTop {
                 who: PlayerRef::You,
                 amount: Value::Const(4),
             },
