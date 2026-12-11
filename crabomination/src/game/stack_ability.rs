@@ -13,7 +13,15 @@ use crate::card::{CardId, SelectionRequirement};
 impl GameState {
     /// Push onto the stack, stamping a trigger/ability with a fresh id. A copy
     /// is a new object (CR 707.10), so a cloned item is restamped too.
+    /// CR 800.4d — an ability a departed player would control isn't put on
+    /// the stack: every direct push (delayed triggers, `TriggerPush` sites)
+    /// meets the guard `push_pending_trigger_full` applies to queued ones.
     pub fn push_stack(&mut self, mut item: StackItem) {
+        if let StackItem::Trigger { controller, .. } = &item
+            && !self.players.get(*controller).is_some_and(|p| p.is_alive())
+        {
+            return;
+        }
         self.choose_unchosen_mode_on_push(&mut item);
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);
