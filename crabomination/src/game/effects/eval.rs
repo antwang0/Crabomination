@@ -858,6 +858,11 @@ impl GameState {
                 .into_iter()
                 .filter(|&p| self.players[p].is_alive() && self.players[p].hand.len() >= *n as usize)
                 .count() as i32,
+            Value::OpponentsWithCardsInLibrary => self
+                .opponents_of(ctx.controller)
+                .into_iter()
+                .filter(|&p| self.players[p].is_alive() && !self.players[p].library.is_empty())
+                .count() as i32,
             Value::PlayersWithGreaterTally(tally) => {
                 let mine = self.player_tally(ctx.controller, *tally);
                 self.living_seats().filter(|&p| self.player_tally(p, *tally) > mine).count() as i32
