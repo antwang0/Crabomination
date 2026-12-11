@@ -583,7 +583,9 @@ const POD_DIGESTS: &[PodDigest] = &[
     // 2026-12-04: seat 2 at 3845 / 455 / 77 -> seat 1 at 3658 / 420 / 83 — the
     // rulings pass 1251-1450 fixes, not bisected further (Chandra alone left
     // this row unmoved).
-    (4, 0x903_0002, Some(1), 3658, 420, 83),
+    // 2026-12-11: 3658 -> 3657 actions, 420 -> 419 plays — a "you may pay" a
+    // seat has no way to pay is no longer asked (CR 118.3, `may_cost.rs`).
+    (4, 0x903_0002, Some(1), 3657, 419, 83),
 ];
 
 #[test]
