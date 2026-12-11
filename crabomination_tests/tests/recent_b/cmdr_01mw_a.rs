@@ -681,6 +681,41 @@ fn aven_mindcensor_narrows_a_landcycling_search() {
     assert!(!run(4), "fifth from the top is not");
 }
 
+/// Opposition Agent — "while an opponent is searching their library, they
+/// exile each card they find": a landcycler's Swamp is exiled for the Agent's
+/// controller, who may play it (the hijack sat in about half the search
+/// resolvers; `audit_search_hijack.py` gates the rest).
+#[test]
+fn opposition_agent_hijacks_a_landcycling_search() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::opposition_agent());
+    let swamp = g.add_card_to_library(0, catalog::swamp());
+    let jz = g.add_card_to_hand(0, catalog::jhessian_zombies());
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::Landcycle { card_id: jz }).expect("swampcycle");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().all(|c| c.id != swamp), "nothing reached the cycler's hand");
+    let found = g.exile.iter().find(|c| c.id == swamp).expect("the Swamp is exiled");
+    assert_eq!(found.may_play_until.map(|p| p.player), Some(1), "the Agent's controller may play it");
+}
+
+/// Opposition Agent vs Protean Hulk's death trigger: the Agent's controller
+/// makes the pick, and the creatures found are exiled for it, not put onto
+/// the Hulk controller's battlefield.
+#[test]
+fn opposition_agent_hijacks_protean_hulks_search() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::opposition_agent());
+    let hulk = ready(&mut g, 0, catalog::protean_hulk());
+    let bears = g.add_card_to_library(0, catalog::grizzly_bears());
+    let evs = g.remove_to_graveyard_with_triggers(hulk);
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bears).is_none(), "the Bears never entered");
+    let found = g.exile.iter().find(|c| c.id == bears).expect("the Bears are exiled");
+    assert_eq!(found.may_play_until.map(|p| p.player), Some(1));
+}
+
 /// Sigarda, Host of Herons rulings — an opponent's "each player keeps one and
 /// sacrifices the rest" (Promise of Loyalty) skips Sigarda's controller; the
 /// guard sat only in `Effect::Sacrifice` and Winnow.

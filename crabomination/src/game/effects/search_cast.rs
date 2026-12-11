@@ -7,7 +7,7 @@
 
 use super::EffectContext;
 use crate::card::{CardId, Zone};
-use crate::effect::{Effect, Selector, StaticEffect};
+use crate::effect::{Effect, Selector, StaticEffect, ZoneDest};
 use crate::game::GameState;
 use crate::game::types::{GameEvent, Target};
 
@@ -34,6 +34,28 @@ impl GameState {
         }
         self.note_library_searched(p, ctx, events);
         true
+    }
+
+    /// Opposition Agent — `id`, found in `p`'s library, goes to `dest`; while
+    /// `hijacked_by` controls the search it is exiled for that seat instead.
+    /// `true` when the card went to `dest`.
+    pub(crate) fn move_found_card(
+        &mut self,
+        id: CardId,
+        p: usize,
+        hijacked_by: Option<usize>,
+        dest: &ZoneDest,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> bool {
+        let Some(h) = hijacked_by else {
+            self.move_card_to(id, dest, ctx, events);
+            return true;
+        };
+        if let Some(card) = Self::take_card(&mut self.players[p].library, id) {
+            self.exile_found_for_hijacker(card, h, events);
+        }
+        false
     }
 
     /// CR 701.23 — `p` is searching their library: the turn flag (Archive

@@ -22352,7 +22352,10 @@ impl GameState {
         // card to fetch. Suspend before any cost is paid; the resume replays
         // this action with the pick stashed.
         let stashed_pick = self.pending_landcycle_pick.take();
-        if stashed_pick.is_none() && self.seat_prompts(seat) && matches.len() > 1 {
+        // Opposition Agent — a hijacked search is the hijacker's pick
+        // (headless: the first match), and its find is exiled for it.
+        let hijacked_by = self.search_hijacker(seat);
+        if stashed_pick.is_none() && hijacked_by.is_none() && self.seat_prompts(seat) && matches.len() > 1 {
             let eligible: Vec<crate::card::CardId> = matches.iter().map(|(id, _)| *id).collect();
             self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
                 decision: crate::decision::Decision::SearchLibrary {
@@ -22384,12 +22387,17 @@ impl GameState {
         // first match; reveal + to hand.
         let chosen = match stashed_pick {
             _ if !searched => None,
-            Some(pick) => pick.filter(|id| matches.iter().any(|(m, _)| m == id)),
-            None => matches.first().map(|(id, _)| *id),
+            Some(pick) if hijacked_by.is_none() => pick.filter(|id| matches.iter().any(|(m, _)| m == id)),
+            _ => matches.first().map(|(id, _)| *id),
         };
         if let Some(fetched) =
             chosen.and_then(|id| Self::take_card(&mut self.players[seat].library, id))
         {
+            if let Some(h) = hijacked_by {
+                self.exile_found_for_hijacker(fetched, h, &mut events);
+                self.shuffle_library(seat, &mut events);
+                return Ok(events);
+            }
             self.place_card_in_dest(
                 fetched,
                 seat,

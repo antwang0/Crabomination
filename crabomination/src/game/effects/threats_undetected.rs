@@ -50,6 +50,9 @@ impl GameState {
             }
             out
         };
+        // Opposition Agent — the hijacker picks and exiles every find, so
+        // nothing is left to split.
+        let hijacked_by = self.search_hijacker(me);
         let mut cursor = 0;
         let found: Vec<CardId> = if cands.is_empty() {
             Vec::new()
@@ -58,7 +61,7 @@ impl GameState {
             let auto = distinct(&all, &cands);
             let Some(pick) = self.ask_seat_cards_logged(
                 &mut cursor,
-                me,
+                hijacked_by.unwrap_or(me),
                 format!("Search for up to {max} creature cards with different powers"),
                 source,
                 cands.iter().map(|c| (c.0, c.1.clone())).collect(),
@@ -72,6 +75,16 @@ impl GameState {
             };
             distinct(&pick, &cands)
         };
+        if let Some(h) = hijacked_by {
+            self.clear_answer_log();
+            for id in found {
+                if let Some(card) = Self::take_card(&mut self.players[me].library, id) {
+                    self.exile_found_for_hijacker(card, h, events);
+                }
+            }
+            self.shuffle_library(me, events);
+            return Ok(());
+        }
         // An opponent chooses which `back` go home: the strongest by default.
         let back_ids: Vec<CardId> = match self.opponents_of(me).into_iter().find(|_| !found.is_empty()) {
             Some(opp) if found.len() > back as usize => {
