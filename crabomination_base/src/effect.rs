@@ -8283,9 +8283,9 @@ pub enum Effect {
     /// Glimpse of Tomorrow: shuffle your permanents in, reveal that many;
     /// non-Auras enter, then Auras (auto-attached), the rest bottom at random.
     GlimpseOfTomorrow,
-    /// Garth One-Eye: pick an unchosen name from `names` and get a copy you may
-    /// cast — approximated as a real card in hand
-    /// (`CardInstance.name_choices_used`).
+    /// Garth One-Eye: pick an unchosen name from `names`
+    /// (`CardInstance.name_choices_used`) and create a copy you may cast as
+    /// this resolves (CR 707.12); uncast, it ceases to exist.
     GarthOneEye { names: Vec<String> },
     /// Chef's Kiss — gain control of target single-target spell, copy it,
     /// and reselect each target at random among legal targets that aren't
@@ -10582,13 +10582,9 @@ pub enum Effect {
         #[serde(default = "crate::effect::one_value")]
         pick: Value,
     },
-    /// Vendilion Clique: look at `from`'s hand, choose `count` `filter` cards;
-    /// they bottom them and draw that many.
-    ///
-    /// Approximations: the "may" is forced-if-able (first match, like
-    /// `DiscardChosen`); `from` follows the ETB `EachOpponent` convention
-    /// (trigger player-targeting is an engine-wide gap, see Archon of Cruelty),
-    /// so the "target player" self-cast mode isn't available.
+    /// Vendilion Clique: look at `from`'s hand, choose up to `count` `filter`
+    /// cards (an empty pick declines the "may"); they bottom them and draw
+    /// that many.
     BottomChosenFromHandAndDraw {
         from: Selector,
         count: Value,
