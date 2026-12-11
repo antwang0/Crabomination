@@ -11,7 +11,7 @@ use crate::card::{
     EventKind, EventScope, EventSpec, Keyword, SelectionRequirement as R, Selector, StaticAbility,
     StaticEffect, Subtypes, Supertype, TokenDefinition, TriggeredAbility, Value,
 };
-use crate::effect::shortcut::{bolster, etb, investigate, mint_treasures, target_filtered, will_of_the_planeswalkers};
+use crate::effect::shortcut::{etb, investigate, mint_treasures, target_filtered, will_of_the_planeswalkers};
 use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, Predicate, ZoneDest};
 use crate::game::types::TurnStep;
 use crate::mana::{cost, g, generic, r, u, Color, ManaCost};
@@ -380,12 +380,11 @@ pub fn rashmi_and_ragavan() -> CardDefinition {
 /// Sandsteppe War Riders — trample; bolster X each combat on your turn, X the
 /// differently named artifact tokens you control.
 pub fn sandsteppe_war_riders() -> CardDefinition {
-    let Effect::AddCounter { what, kind, .. } = bolster(1) else { unreachable!() };
     CardDefinition {
         keywords: vec![Keyword::Trample],
         triggered_abilities: vec![TriggeredAbility {
             event: your_step(TurnStep::BeginCombat),
-            effect: Effect::AddCounter { what, kind, amount: distinct_artifact_tokens() },
+            effect: crate::effect::shortcut::bolster_value(distinct_artifact_tokens()),
         }],
         ..creature(
             "Sandsteppe War Riders",

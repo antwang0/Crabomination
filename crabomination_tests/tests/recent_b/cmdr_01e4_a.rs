@@ -4192,3 +4192,19 @@ fn turtle_tracks_ramps_each_targeted_player_only() {
     drain_stack(&mut g);
     assert_eq!((lands(&g, 0), lands(&g, 1), lands(&g, 2)), (1, 0, 1));
 }
+
+/// CR 701.39a — "a creature you control with the least toughness or tied for
+/// least toughness": a tie is the controller's choice (it went to the first in
+/// battlefield order). Scripted: the second Bear.
+#[test]
+fn cr_701_39a_bolster_tie_is_the_controllers_choice() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = pod(2);
+    let first = g.add_token_to_battlefield(0, &body("Bear", 2, CreatureType::Bear));
+    let second = g.add_token_to_battlefield(0, &body("Bear", 2, CreatureType::Bear));
+    let mastodon = g.add_card_to_hand(0, catalog::sandsteppe_mastodon());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![second])]));
+    cast(&mut g, mastodon, None);
+    assert_eq!(g.battlefield_find(first).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+    assert_eq!(g.battlefield_find(second).unwrap().counter_count(CounterType::PlusOnePlusOne), 5);
+}

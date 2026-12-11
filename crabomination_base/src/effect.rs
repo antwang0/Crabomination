@@ -449,9 +449,6 @@ pub enum Selector {
     /// `subject` itself ("other creatures that player controls" — Mark for
     /// Death). Empty if `subject` resolves to nothing.
     OtherCreaturesControlledByControllerOf(Box<Selector>),
-    /// The controller's creature with the least toughness (first in battlefield
-    /// order on a tie); empty with none. Bolster (CR 701.39).
-    LeastToughnessYouControl,
     /// The controller's creature with the greatest power (first on a tie); empty
     /// with none. Triumph of Gerrard (modeled non-targeted).
     GreatestPowerYouControl,
