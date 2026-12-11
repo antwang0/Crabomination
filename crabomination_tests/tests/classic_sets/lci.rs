@@ -1043,7 +1043,9 @@ fn the_ancient_one_descend_gate() {
 }
 
 /// The Ancient One's {2}{U}{B} loot mills the target player by the discarded
-/// card's mana value.
+/// card's mana value. CR 603.7 — "when you discard a card this way" is a
+/// reflexive trigger: the ability has no target, and the player is targeted
+/// after the discard, on its own stack object.
 #[test]
 fn the_ancient_one_mills_by_discarded_mv() {
     let mut g = two_player_game();
@@ -1065,8 +1067,10 @@ fn the_ancient_one_mills_by_discarded_mv() {
     g.players[0].mana_pool.add(Color::Black, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::ActivateAbility {
-        card_id: one, ability_index: 0, target: Some(Target::Player(1)), additional_targets: vec![], x_value: None, mode: None,
+        card_id: one, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
     }).expect("activate");
+    g.resolve_top_of_stack().expect("loot resolves");
+    assert_eq!(g.stack.len(), 1, "the mill waits on the stack as a reflexive trigger");
     drain_stack(&mut g);
     assert_eq!(g.players[1].graveyard.len(), 2, "milled by discarded mana value (Grizzly Bears = 2)");
 }

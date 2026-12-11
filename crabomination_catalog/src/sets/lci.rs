@@ -359,11 +359,13 @@ pub fn the_ancient_one() -> CardDefinition {
                     amount: Value::Const(1),
                     random: false,
                 },
-                Effect::Mill {
-                    who: Selector::Target(0),
-                    amount: Value::ManaValueOf(Box::new(Selector::DiscardedThisResolution {
-                        filter: SelectionRequirement::Any,
-                    })),
+                // CR 603.7 — "when you discard a card this way": a reflexive
+                // trigger whose player target is chosen after the discard.
+                Effect::ReflexiveTrigger {
+                    body: Box::new(Effect::Mill {
+                        who: target_filtered(SelectionRequirement::Player),
+                        amount: Value::LastDiscardedManaValue,
+                    }),
                 },
             ]),
             ..Default::default()

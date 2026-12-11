@@ -1418,8 +1418,8 @@ Residue (🟡): ~~**Kaervek, the Punisher** — the copy is cast free and the 2 
 pay the copy's costs; life only if you cast it — needs an "if you cast it" guard)~~ (stale at the sixty-eighth: `pay_own_cost` + `CastImmediatelyThisResolution`). ~~**Pattern of Rebirth** — the Aura's
 controller searches (printed: the creature's controller)~~ (stale at the sixty-eighth: `ControllerOf(TriggerSource)`). ~~**Sigil of Sleep** — the trigger is granted to the host (it
 is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). ~~**Protector of the Wastes** — "controlled by different players" is opponents-only.~~ (sixty-ninth: `ForEachPlayerTarget`). **Armory
-Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). **Kasmina** −8 — hardcoded
-green/blue (printed: shares a color with this planeswalker). ~~**Lost Jitte** — two triggers (trample double-counts,
+Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). ~~**Kasmina** −8 — hardcoded
+green/blue (printed: shares a color with this planeswalker).~~ (seventy-fifth: `SharesColorWithSource`) ~~**Lost Jitte** — two triggers (trample double-counts,
 planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). **Magma Opus** — the tap is untargeted. ~~**Dennick, Pious Apparition** — hears creature
 deaths (printed: creature *cards* put into graveyards from anywhere)~~ (seventy-second: `PutIntoGraveyard` + creature filter). **Lobelia** — grants the priciest exiled card.
 Cube-frozen: **Baloth Prime** (enters tapped with six stun counters is an ETB trigger), **Goblin Lackey** (a Goblin
@@ -1573,8 +1573,8 @@ Four read-only agents, 200 cards (~1 real bug per 25). Fixed (tests in `modern::
 | Extract from Darkness | took the first creature card in zone order | your pick from any graveyard |
 
 Residue (🟡): **Yorion** — "any number" exiles all of them (no pick). ~~**Quartzwood Crasher** — the X/X token is a
-0/0 with X +1/+1 counters~~ (stale at the sixty-eighth: `dynamic_pt`). **The Ancient One** — the mill's player target is declared at activation (the ruling
-picks it in a reflexive trigger after the discard) and isn't filtered to players. **Chaos Wand** — the uncast card
+0/0 with X +1/+1 counters~~ (stale at the sixty-eighth: `dynamic_pt`). ~~**The Ancient One** — the mill's player target is declared at activation (the ruling
+picks it in a reflexive trigger after the discard) and isn't filtered to players.~~ (seventy-fifth: `ReflexiveTrigger` + `LastDiscardedManaValue`) **Chaos Wand** — the uncast card
 is bottomed after the random misses, not shuffled in with them. **Demonic Junker** — a destroyed stolen creature may
 not count as "you controlled" (unconfirmed).
 
