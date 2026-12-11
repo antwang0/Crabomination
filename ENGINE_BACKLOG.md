@@ -793,7 +793,12 @@ Spree mode), Historian's Boon (the Angel on the chapter's trigger); the Commande
   games, 1 panic (the Kroxa above), 5 undecided — all real CR 104.4 draws: Scute Swarm; Ganax + Draconic Visitor
   (every artifact token becomes a 5/5 Dragon, every Dragon entering makes a Treasure: a mandatory loop, 402
   Dragons); The Great Henge, Descent into Avernus x2 (all seats ≤ 0 at once). `31232 5 1 CRAB_POD_CONCEDE=20`
-  1,275 games, 0 bad.
+  1,275 games, 0 bad. Tip release (`bl_fin`): `--pod-random` 31233 × 2..8 × 1,000 — 7,000 games, 0 panics, 5 real
+  undecided (PERF seventy-sixth); `pod_sweep.py 31234 4 1 --a dflt CRAB_POD_FUZZ=2500` 1,594 games, 0 panics, 5 draws
+  (Descent into Avernus ×4 — it damages every seat at once, the commonest simultaneous loss; Polyraptor + Aether Flash).
+  Read, closed clean (the "guard above the lowest funnel" census): life writes (`adjust_life` is the one funnel),
+  token / copy mints (all under the resolving controller), raw `battlefield.push` sites (owner or acting seat), ETB
+  suppression (`etb_trigger_multiplier` on every ETB path). Seeds 31235-31240 unused.
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-fifth) — shared-arm census, pods from 31220
 
