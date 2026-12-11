@@ -172,6 +172,22 @@ fn peace_in_our_time_trades_attacks_for_cards_and_wins_at_twelve() {
     assert!(g.players[0].eliminated && g.players[2].eliminated, "twelve counters win");
 }
 
+/// CR 611.2c — Peace in Our Time's "they can't attack this turn" binds the
+/// player: a creature that player gets after it resolves can't attack either.
+#[test]
+fn peace_in_our_time_binds_later_creatures_too() {
+    let mut g = pod(3);
+    g.add_card_to_battlefield(1, catalog::peace_in_our_time());
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
+    g.fire_step_triggers(TurnStep::BeginCombat);
+    drain_stack(&mut g);
+    let late = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(late);
+    g.step = TurnStep::DeclareAttackers;
+    let atk = GameAction::DeclareAttackers(vec![Attack { attacker: late, target: AttackTarget::Player(2) }]);
+    assert!(g.perform_action(atk).is_err(), "the later creature can't attack");
+}
+
 /// Creeping Dread: everyone discards; only an opponent whose discard shares a
 /// card type with yours loses 3.
 #[test]
