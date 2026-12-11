@@ -1208,7 +1208,7 @@ pub fn force_of_rage() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::Seq(vec![
             Effect::CreateToken { who: PlayerRef::You, count: Value::Const(2), definition: Arc::new(elemental) },
-            Effect::SacrificeAtNextUpkeep { what: Selector::LastCreatedTokens },
+            Effect::SacrificeAtNextUpkeep { what: Selector::LastCreatedTokens, yours: true },
         ]),
         alternative_cost: Some(AlternativeCost {
             mana_cost: crate::mana::ManaCost::default(),

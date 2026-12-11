@@ -5734,7 +5734,9 @@ fn choco_digs_on_bird_attack() {
 }
 
 /// Firion copies an entering nontoken Equipment (equip {2} cheaper) and
-/// sacrifices the copy at your next upkeep.
+/// sacrifices the copy "at the beginning of the next upkeep" — the next
+/// player's, not yours (it lasted a whole round of the table until the
+/// seventy-eighth pass).
 #[test]
 fn firion_copies_equipment_then_sacrifices() {
     let mut g = two_player_game();
@@ -5760,9 +5762,9 @@ fn firion_copies_equipment_then_sacrifices() {
     let equip = copy.definition.has_equip().expect("copy still has equip");
     assert_eq!(equip.cmc(), 0, "equip 1 reduced by 2 floors at 0");
     let copy_id = copy.id;
-    // Advance into our next upkeep — the copy goes away.
+    // Advance into the opponent's upkeep — the copy goes away.
     advance_to(&mut g, TurnStep::End);
-    while g.active_player_idx != 0 || g.step != TurnStep::Upkeep {
+    while g.active_player_idx != 1 || g.step != TurnStep::Upkeep {
         g.perform_action(GameAction::PassPriority).expect("pass");
     }
     drain_stack(&mut g);

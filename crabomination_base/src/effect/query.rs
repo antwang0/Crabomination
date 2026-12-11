@@ -1270,7 +1270,7 @@ impl Effect {
                 player_has_target(library) || player_has_target(grantee)
             }
             Effect::ExileTopFaceDownPlayIfYouControl { .. } => false,
-            Effect::SacrificeAtNextUpkeep { what }
+            Effect::SacrificeAtNextUpkeep { what, .. }
             | Effect::ExileAtYourNextUpkeep { what }
             | Effect::SacrificeAtNextEndStep { what }
             | Effect::DestroyAtNextEndStep { what }
