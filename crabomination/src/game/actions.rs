@@ -8709,28 +8709,14 @@ impl GameState {
         // it. A short list left a later mode aimed at nothing (Maestros
         // Confluence's goad resolved for nobody).
         let need = self.players[p].hand.iter().find(|c| c.id == card_id).map_or(0, |c| {
-            // A Spree / Tiered mode owns one slot; a `ChooseModesCast` mode as
-            // many as it declares (a fight mode's two creatures).
-            let multi = matches!(
-                &c.definition.effect,
-                crate::effect::Effect::ChooseModesCast { .. } | crate::effect::Effect::ChooseModesByPoints { .. }
-            );
-            let mode_effect = |i: u8| -> Option<&crate::effect::Effect> {
-                match &c.definition.effect {
-                    crate::effect::Effect::Spree { modes } | crate::effect::Effect::Tiered { modes } => {
-                        modes.get(i as usize).map(|m| &m.effect)
-                    }
-                    crate::effect::Effect::ChooseModesCast { modes, .. }
-                    | crate::effect::Effect::ChooseModesByPoints { modes, .. } => modes.get(i as usize),
-                    _ => None,
-                }
-            };
+            // A mode owns as many slots as it declares (a fight mode's two
+            // creatures; Shifting Grift's two exchanged permanents).
             let mut slot = 0usize;
             let mut need = 0usize;
             for &i in &chosen {
-                let Some(e) = mode_effect(i) else { continue };
+                let Some(e) = crate::game::spree_targets::cast_mode(&c.definition.effect, i) else { continue };
                 if e.requires_target() {
-                    let k = if multi { crate::game::effects::mode_slot_count(e) } else { 1 };
+                    let k = crate::game::effects::mode_slot_count(e);
                     for j in 0..k {
                         slot += 1;
                         if !e.target_slot_optional(j as u8, None) {
@@ -11256,9 +11242,15 @@ impl GameState {
         // step stricter, on the target's *controller* rather than the target.
         // Tempted by the Oriq is the family's only spell; the rest are ETB
         // triggers, whose targets the picker chooses.
-        if card.definition.effect.per_opponent_targets(mode) {
+        // A multi-mode cast checks each chosen mode's own slots.
+        let groups = crate::game::spree_targets::per_controller_slot_ranges(&card.definition.effect, &card.spree_modes)
+            .unwrap_or_else(|| {
+                if card.definition.effect.per_opponent_targets(mode) { vec![0..usize::MAX] } else { Vec::new() }
+            });
+        for range in groups {
             let mut seen: Vec<usize> = Vec::new();
-            for t in target.iter().chain(additional_targets.iter()) {
+            let len = range.end.saturating_sub(range.start);
+            for t in target.iter().chain(additional_targets.iter()).skip(range.start).take(len) {
                 let Some(k) = self.target_controller_key(t) else { continue };
                 if seen.contains(&k) {
                     cast_census::rollback(line!());

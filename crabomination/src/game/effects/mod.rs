@@ -8137,7 +8137,8 @@ impl GameState {
                 // picked (and paid for) at cast time and stamped onto
                 // `ctx.spree_modes` (Tiered stamps exactly one). Run them in
                 // printed order; each target-bearing mode consumes the next
-                // target slot (slot 0 = `target`, then `additional_targets`).
+                // slots it declares (slot 0 = `target`, then
+                // `additional_targets`; Shifting Grift's modes own two).
                 // A cast that arrives with no chosen modes runs mode 0 (Spree
                 // requires at least one — this is a defensive floor).
                 let chosen: Vec<u8> = if ctx.spree_modes.is_empty() {
@@ -8150,16 +8151,18 @@ impl GameState {
                     let Some(m) = modes.get(i as usize) else { continue };
                     let before = events.len();
                     if m.effect.requires_target() {
+                        let n = mode_slot_count(&m.effect);
+                        let from = next_slot.min(ctx.targets.len());
+                        let to = (next_slot + n).min(ctx.targets.len());
                         let mut sub_ctx = ctx.clone();
-                        sub_ctx.targets =
-                            ctx.targets.get(next_slot).cloned().into_iter().collect();
+                        sub_ctx.targets = ctx.targets[from..to].to_vec();
                         self.run_effect(&m.effect, &sub_ctx, events)?;
                         rewrap_parked(&mut self.suspend_signal, |carried| Effect::BindTargetSlot {
-                            slot: next_slot as u8,
-                            count: 1,
+                            slot: from as u8,
+                            count: n as u8,
                             body: Box::new(carried),
                         });
-                        next_slot += 1;
+                        next_slot += n;
                     } else {
                         self.run_effect(&m.effect, ctx, events)?;
                     }
@@ -8168,7 +8171,7 @@ impl GameState {
                     }
                     // CR 700.2 — the modes after a suspending one were dropped.
                     if splice_after_suspend(&mut self.suspend_signal, || {
-                        modal_continuation_in_order(
+                        modal_continuation_by_mode_slots(
                             chosen[k + 1..]
                                 .iter()
                                 .filter_map(|&j| modes.get(j as usize))

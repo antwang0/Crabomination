@@ -11763,10 +11763,8 @@ fn cast_candidates_all<'a>(
             }
             _ => continue,
         };
-        // Each target-bearing mode consumes its target slots at resolution, in
-        // printed order: one for a Spree / Tiered mode, as many as it declares
-        // for a `ChooseModesCast` one (a fight mode's two creatures).
-        let multi = matches!(&c.definition.effect, Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. });
+        // Each target-bearing mode consumes the target slots it declares at
+        // resolution, in printed order (a fight mode's two creatures).
         let pick = |picks: Vec<u8>| -> Option<GameAction> {
             let mut slots: Vec<crate::game::types::Target> = Vec::new();
             let last_targeted = picks.iter().rposition(|&i| modes[i as usize].requires_target());
@@ -11775,25 +11773,23 @@ fn cast_candidates_all<'a>(
                 if eff.requires_target() {
                     let (t, extra) = state.auto_targets_for_effect_all_slots(eff, seat, None);
                     slots.push(t?);
-                    if multi {
-                        let k = crate::game::effects::mode_slot_count(eff);
-                        // Optional trailing slots ("up to three target cards")
-                        // may stay empty only in the last target-bearing mode:
-                        // an earlier one would shift the next mode's slots.
-                        let short_ok = Some(n) == last_targeted
-                            && eff.min_targets_in_mode(None).is_some_and(|m| usize::from(m) <= extra.len() + 1);
-                        // An earlier mode's unfilled optional slots hold their
-                        // places as holes (Will of the Abzan's seven "any
-                        // number of target opponents" ahead of its reanimate).
-                        let filled = extra.len() + 1;
-                        let holes_ok = filled < k && (filled..k).all(|j| eff.target_slot_optional(j as u8, None));
-                        if filled < k && !short_ok && !holes_ok {
-                            return None;
-                        }
-                        slots.extend(extra.into_iter().take(k - 1));
-                        if !short_ok && holes_ok {
-                            slots.extend(std::iter::repeat_n(crate::game::target_hole::TARGET_HOLE, k - filled));
-                        }
+                    let k = crate::game::effects::mode_slot_count(eff);
+                    // Optional trailing slots ("up to three target cards")
+                    // may stay empty only in the last target-bearing mode:
+                    // an earlier one would shift the next mode's slots.
+                    let short_ok = Some(n) == last_targeted
+                        && eff.min_targets_in_mode(None).is_some_and(|m| usize::from(m) <= extra.len() + 1);
+                    // An earlier mode's unfilled optional slots hold their
+                    // places as holes (Will of the Abzan's seven "any
+                    // number of target opponents" ahead of its reanimate).
+                    let filled = extra.len() + 1;
+                    let holes_ok = filled < k && (filled..k).all(|j| eff.target_slot_optional(j as u8, None));
+                    if filled < k && !short_ok && !holes_ok {
+                        return None;
+                    }
+                    slots.extend(extra.into_iter().take(k - 1));
+                    if !short_ok && holes_ok {
+                        slots.extend(std::iter::repeat_n(crate::game::target_hole::TARGET_HOLE, k - filled));
                     }
                 }
             }

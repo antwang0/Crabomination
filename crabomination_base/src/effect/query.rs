@@ -5437,11 +5437,10 @@ impl Effect {
                     Some(m) if m < modes.len() => eff_find(&modes[m], slot, None, kicked),
                     _ => modes.iter().find_map(|m| eff_find(m, slot, None, kicked)),
                 },
-                // Spree targets are supplied and validated per chosen mode at
-                // resolution (the chosen modes aren't encoded in the single
-                // `mode` field, so a mode-agnostic slot filter would reject a
-                // single-mode cast of any non-first mode). No cast-time slot
-                // filter is surfaced; see `Effect::Spree`'s resolution arm.
+                // Spree slots belong to the chosen modes, which the single
+                // `mode` field doesn't carry (a mode-agnostic filter would
+                // reject a cast of any non-first mode): the cast validates
+                // them through `spree_targets::chosen_mode_slot_filter`.
                 Effect::Spree { .. } | Effect::Tiered { .. } => None,
                 // ChooseModesCast: the plain single-mode cast path
                 // (`CastSpell { mode }`) validates like ChooseMode; a
