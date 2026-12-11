@@ -496,3 +496,27 @@ fn windswift_slice_cuts_through() {
     assert!(g.battlefield_find(bear).is_none());
     assert_eq!(tokens(&g, 0, "Elf Warrior"), 3, "5 damage into a 2-toughness Bear");
 }
+
+/// Mirkwood Trapper: "that player chooses an attacking creature" — any of their
+/// attackers, not their biggest (the engine picked the greatest power).
+#[test]
+fn mirkwood_trapper_the_attacker_chooses_which_creature() {
+    let mut g = main_phase(3);
+    g.add_card_to_battlefield(0, catalog::mirkwood_trapper());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.active_player_idx = 1;
+    g.clear_sickness(bear);
+    g.clear_sickness(giant);
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 1;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![bear])]));
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: bear, target: AttackTarget::Player(2) },
+        Attack { attacker: giant, target: AttackTarget::Player(2) },
+    ]))
+    .expect("attack seat 2");
+    drain_stack(&mut g);
+    assert_eq!(pt(&g, bear), (4, 2), "the chosen Bear is pumped");
+    assert_eq!(pt(&g, giant), (3, 3));
+}

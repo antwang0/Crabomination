@@ -57069,16 +57069,19 @@ pub fn porphyry_nodes() -> CardDefinition {
                 EventKind::StepBegins(TurnStep::Upkeep),
                 EventScope::YourControl,
             ),
-            effect: Effect::If {
-                cond: Predicate::SelectorExists(Selector::EachPermanent(
+            // "If two or more creatures are tied for least power, you choose one."
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(SelectionRequirement::HasLeastPowerAmong(Box::new(
                     SelectionRequirement::Creature,
-                )),
-                then: Box::new(Effect::DestroyNoRegen {
-                    what: Selector::LeastPowerAmongAll,
-                }),
-                else_: Box::new(Effect::SacrificeSource),
-            },
+                ))),
+                PlayerRef::You,
+                Effect::DestroyNoRegen { what: crate::effect::shortcut::chosen_one() },
+            ),
         }],
+        // A state trigger (CR 603.8), not an upkeep check.
+        sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(
+            Selector::EachPermanent(SelectionRequirement::Creature),
+        )))),
         ..Default::default()
     }
 }

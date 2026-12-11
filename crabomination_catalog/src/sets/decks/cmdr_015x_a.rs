@@ -644,8 +644,8 @@ pub fn optimus_prime_hero() -> CardDefinition {
     leader.keywords.push(Keyword::Trample);
     leader.triggered_abilities.push(TriggeredAbility {
         event: EventSpec::new(EventKind::YouAttack, EventScope::YourControl),
-        effect: Effect::ForEach {
-            selector: Selector::LeastToughnessYouControl,
+        effect: crate::effect::shortcut::bolster_then(Effect::ForEach {
+            selector: crate::effect::shortcut::chosen_one(),
             body: Box::new(Effect::Seq(vec![
                 Effect::AddCounter {
                     what: Selector::TriggerSource,
@@ -662,7 +662,7 @@ pub fn optimus_prime_hero() -> CardDefinition {
                     body: Box::new(Effect::Transform { what: Selector::This }),
                 },
             ])),
-        },
+        }),
     });
     let mut hero = robot_front(
         "Optimus Prime, Hero",
@@ -674,11 +674,7 @@ pub fn optimus_prime_hero() -> CardDefinition {
     hero.triggered_abilities = vec![
         TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
-            effect: Effect::AddCounter {
-                what: Selector::LeastToughnessYouControl,
-                kind: crate::card::CounterType::PlusOnePlusOne,
-                amount: Value::ONE,
-            },
+            effect: crate::effect::shortcut::bolster(1),
         },
         TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),

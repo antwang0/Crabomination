@@ -652,3 +652,29 @@ fn marvo_wins_clash_and_casts_free() {
     let cast_free = g.battlefield_find(bears).is_some() || !named(&g, 0, "Hill Giant").is_empty();
     assert!(cast_free, "won the clash (4 vs Sol Ring's 1), drew, cast a spell free");
 }
+
+/// Dispersal: "a nonland permanent they control with the greatest mana value" —
+/// on a tie the returning opponent chooses (the engine took the last in
+/// battlefield order). Scripted: the first of two three-drops.
+#[test]
+fn dispersal_tie_is_the_opponents_choice() {
+    let mut g = pod(2);
+    let first = g.add_card_to_battlefield(1, catalog::hill_giant());
+    let second = g.add_card_to_battlefield(1, catalog::hill_giant());
+    g.add_card_to_hand(1, catalog::island());
+    flood(&mut g, 0);
+    let dd = g.add_card_to_hand(0, catalog::discovery_dispersal());
+    g.priority.player_with_priority = 0;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![first])]));
+    g.perform_action(GameAction::CastSplitRight {
+        card_id: dd,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Dispersal");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(first).is_none(), "the picked Giant went home");
+    assert!(g.battlefield_find(second).is_some());
+}

@@ -1072,9 +1072,12 @@ pub fn drop_of_honey() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Enchantment],
         triggered_abilities: vec![
-            upkeep(Effect::DestroyNoRegen {
-                what: Selector::LeastPowerAmongAll,
-            }),
+            // "If two or more creatures are tied for least power, you choose one."
+            upkeep(crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(R::HasLeastPowerAmong(Box::new(R::Creature))),
+                PlayerRef::You,
+                Effect::DestroyNoRegen { what: crate::effect::shortcut::chosen_one() },
+            )),
         ],
         // A state trigger (CR 603.8), not an upkeep check.
         sacrifice_when: Some(Predicate::Not(Box::new(Predicate::SelectorExists(

@@ -1079,3 +1079,18 @@ fn viashino_sandswimmer_wins_the_flip_back_to_hand() {
     assert!(g.battlefield_find(swimmer).is_none(), "left the battlefield");
     assert!(g.players[0].hand.iter().any(|c| c.id == swimmer), "back in hand");
 }
+
+/// Oracle: "If two or more creatures are tied for least toughness, you choose
+/// one of them." Scripted: the second 2/1 (was the first in battlefield order).
+#[test]
+fn purging_scythe_tie_is_the_controllers_choice() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::purging_scythe());
+    let a = g.add_card_to_battlefield(1, catalog::wild_dogs()); // 2/1
+    let b = g.add_card_to_battlefield(1, catalog::wild_dogs()); // 2/1
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![b])]));
+    upkeep(&mut g, 0);
+    assert!(g.battlefield_find(a).is_some());
+    assert!(g.battlefield_find(b).is_none());
+}

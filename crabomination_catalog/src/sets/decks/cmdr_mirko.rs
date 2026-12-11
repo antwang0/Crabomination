@@ -675,13 +675,17 @@ pub fn discovery_dispersal() -> CardDefinition {
                 effect: Effect::EachPlayerDoes {
                     who: PlayerRef::EachOpponent,
                     body: Box::new(Effect::Seq(vec![
-                        Effect::Move {
-                            what: Selector::GreatestManaValueControlledMatching {
-                                who: PlayerRef::You,
-                                filter: R::Nonland,
+                        // A tie is that opponent's choice.
+                        crate::effect::shortcut::choose_one_then(
+                            Selector::EachPermanent(
+                                R::ControlledByYou.and(R::HasGreatestManaValueAmongControlled(Box::new(R::Nonland))),
+                            ),
+                            PlayerRef::You,
+                            Effect::Move {
+                                what: crate::effect::shortcut::chosen_one(),
+                                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                             },
-                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                        },
+                        ),
                         Effect::Discard { who: Selector::You, amount: Value::ONE, random: false },
                     ])),
                 },
