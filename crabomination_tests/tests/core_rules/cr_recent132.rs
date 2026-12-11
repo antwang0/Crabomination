@@ -2,7 +2,8 @@
 //! seat has no way to pay isn't asked. The seventy-fourth: CR 701.20e — a look
 //! is no scry; CR 701.6a — a counter to another zone is still a counter.
 //! The seventy-fifth: CR 611.2c — "can't block / be blocked / attack this
-//! turn" over a group is a rules effect, so later arrivals are bound too.
+//! turn" over a group is a rules effect, so later arrivals are bound too; the
+//! seventy-ninth: Wakestone Gargoyle, You've Been Caught Stealing, Mark for Death.
 
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer as A, ScriptedDecider};
@@ -369,4 +370,58 @@ fn cr_601_2d_a_known_divided_amount_caps_the_target_count() {
     let src = g.add_card_to_battlefield(0, def);
     let (first, rest) = g.auto_targets_for_effect_all_slots_x(&effect, 0, None, false, Some(src), None);
     assert_eq!(first.iter().count() + rest.len(), 3, "three lands, three targets");
+}
+
+/// CR 611.2c (Wakestone Gargoyle ruling, 2006-05-01) — "creatures you control
+/// with defender can attack this turn" affects defenders that come under your
+/// control after it resolves. Bug fix: `legal_attackers` ignored a granted
+/// `AttacksAsThoughNoDefender` the declaration honoured.
+#[test]
+fn cr_611_2c_wakestone_gargoyle_frees_a_later_defender() {
+    let mut g = two_player_game();
+    resolve_ability(&mut g, catalog::wakestone_gargoyle(), 0, None);
+    let late = g.add_card_to_battlefield(0, catalog::wall_of_wood());
+    g.clear_sickness(late);
+    let theirs = g.add_card_to_battlefield(1, catalog::wall_of_wood());
+    g.clear_sickness(theirs);
+    g.step = TurnStep::DeclareAttackers;
+    assert!(g.legal_attackers(0).contains(&late), "the later Wall may attack");
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    assert!(!g.legal_attackers(1).contains(&theirs), "an opponent's Wall still can't");
+}
+
+/// CR 611.2c — You've Been Caught Stealing's "each creature blocks this turn if
+/// able" is a requirement, not a characteristic: a later creature is bound too.
+#[test]
+fn cr_611_2c_caught_stealing_binds_a_later_blocker() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let def = catalog::youve_been_caught_stealing();
+    let Effect::ChooseMode(modes) = def.effect.clone() else { panic!("modal") };
+    let src = g.add_card_to_battlefield(0, def);
+    g.resolve_effect(&modes[0], &EffectContext::for_ability(src, 0, None)).expect("resolves");
+    let late = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let kw = g.computed_permanent(late).unwrap().keywords().contains(&Keyword::MustBlock);
+    assert!(kw, "a creature arriving after the spell must block too");
+}
+
+/// CR 611.2c — Mark for Death's "other creatures that player controls can't
+/// block this turn" binds that player's later creatures; the target itself and
+/// other players' creatures still block.
+#[test]
+fn cr_611_2c_mark_for_death_locks_the_targets_teammates_not_the_target() {
+    let mut g = two_player_game();
+    let marked = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let def = catalog::mark_for_death();
+    let effect = def.effect.clone();
+    let src = g.add_card_to_battlefield(0, def);
+    g.resolve_effect(&effect, &EffectContext::for_ability(src, 0, Some(Target::Permanent(marked)))).expect("resolves");
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let late = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(g.blocker_can_block_attacker(marked, attacker), "the marked creature blocks");
+    assert!(!g.blocker_can_block_attacker(late, attacker), "that player's later creature can't");
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs_attacking = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(g.blocker_can_block_attacker(mine, theirs_attacking), "the caster's creatures still block");
 }

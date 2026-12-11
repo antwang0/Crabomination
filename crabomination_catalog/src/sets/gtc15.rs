@@ -300,12 +300,11 @@ pub fn mark_for_death() -> CardDefinition {
                 keyword: Keyword::MustBlock,
                 duration: Duration::EndOfTurn,
             },
-            Effect::GrantKeyword {
-                what: Selector::OtherCreaturesControlledByControllerOf(Box::new(Selector::Target(
-                    0,
-                ))),
-                keyword: Keyword::CantBlock,
-                duration: Duration::EndOfTurn,
+            // CR 611.2c — a rules lock, so that player's later creatures
+            // can't block either; the target itself is excepted.
+            Effect::MatchingCantBlockThisTurn {
+                filter: R::Creature.and(R::SameControllerAsTargetSlot(0)).and(R::OtherThanTargetSlot(0)),
+                live: true,
             },
         ]),
         ..Default::default()

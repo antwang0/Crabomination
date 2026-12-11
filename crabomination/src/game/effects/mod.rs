@@ -4839,7 +4839,17 @@ impl GameState {
             }
 
             Effect::MatchingCantBlockThisTurn { filter, live: true } => {
-                self.turn.block_locks.push((filter.resolve_x(ctx.x_value), ctx.controller));
+                let seat_of = |n: u8| match ctx.targets.get(n as usize)? {
+                    Target::Player(p) => Some(*p as u8),
+                    Target::Permanent(id) => self.battlefield_find(*id).map(|c| c.controller as u8),
+                };
+                let card_of = |n: u8| match ctx.targets.get(n as usize)? {
+                    Target::Permanent(id) => Some(*id),
+                    Target::Player(_) => None,
+                };
+                let mut except = Vec::new();
+                let f = filter.resolve_x(ctx.x_value).bind_target_slots(&seat_of, &card_of, &mut except);
+                self.turn.block_locks.push((f, ctx.controller, except));
                 Ok(())
             }
             Effect::MatchingCantBlockThisTurn { filter, live: false } => {
