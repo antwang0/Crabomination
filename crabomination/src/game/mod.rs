@@ -10179,11 +10179,16 @@ impl GameState {
     }
 
     /// CR 615.12 — is damage prevention switched off right now: the turn's
-    /// "damage can't be prevented" (Leyline of Punishment's kin) or a resolving
-    /// `Effect::DamageCantBePrevented` body (Volcano Hellion). Every
-    /// prevention site reads this one gate.
+    /// "damage can't be prevented" (Flaring Pain), a resolving
+    /// `Effect::DamageCantBePrevented` body (Volcano Hellion), a combat-damage
+    /// batch under Frenzied Baloth, or a `DamageCantBePrevented` static on the
+    /// battlefield (Leyline of Punishment, Sunspine Lynx, Spider-Punk). Every
+    /// prevention site reads this one gate; source-scoped statics (Questing
+    /// Beast, Malignus) are read by the shield funnel only.
     pub(crate) fn prevention_off(&self) -> bool {
-        self.damage_cant_be_prevented_this_turn || self.scratch.damage_unpreventable_in_effect
+        self.damage_cant_be_prevented_this_turn
+            || self.scratch.damage_unpreventable_in_effect
+            || (self.battlefield.has_prevent_static() && self.damage_cant_be_prevented_now())
     }
 
     /// True when `tgt` prevents all damage to itself (combat or noncombat) via
