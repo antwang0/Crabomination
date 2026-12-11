@@ -1194,6 +1194,10 @@ pub enum StaticEffect {
     /// library find nothing (CR 701.19 "can't search"). Checked in the
     /// `Effect::Search` resolver alongside Shadow of Doubt's turn-wide lock.
     OpponentsCantSearchLibraries,
+    /// Stranglehold — "Your opponents can't search libraries": every library,
+    /// not only their own (Bribery, Praetor's Grasp). Also binds what
+    /// [`Self::OpponentsCantSearchLibraries`] binds.
+    OpponentsCantSearchAnyLibrary,
     /// Opposition Agent — "You control your opponents while they're searching
     /// their libraries… they exile each card they find. You may play those
     /// cards for as long as they remain exiled, and you may spend mana as

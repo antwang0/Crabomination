@@ -346,7 +346,7 @@ pub fn stranglehold() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Your opponents can't search libraries.",
-                effect: StaticEffect::OpponentsCantSearchLibraries,
+                effect: StaticEffect::OpponentsCantSearchAnyLibrary,
             },
             StaticAbility {
                 description: "If an opponent would begin an extra turn, that player skips that turn instead.",

@@ -35333,6 +35333,7 @@ fn static_effect_to_effects(
             | StaticEffect::IgnoreOpponentsHexproof
             | StaticEffect::LandsUntargetableByOpponents
             | StaticEffect::OpponentsCantSearchLibraries
+            | StaticEffect::OpponentsCantSearchAnyLibrary
             // Opposition Agent — read by the search resolvers.
             | StaticEffect::ControlOpponentsSearches
             // FlagbearersMustBeTargeted — consulted at cast/activation time

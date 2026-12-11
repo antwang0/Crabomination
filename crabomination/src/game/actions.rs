@@ -17799,17 +17799,23 @@ impl GameState {
             })
     }
 
-    /// True if an *opponent* of `player` controls an
-    /// `OpponentsCantSearchLibraries` static (Ashiok, Dream Render) — `player`
-    /// can't search their own library (CR 701.19).
+    /// True if an *opponent* of `player` controls a search lock — Ashiok,
+    /// Dream Render (`OpponentsCantSearchLibraries`) or Stranglehold — so
+    /// `player` can't search their own library (CR 701.19). `any_library`:
+    /// the search is of another player's library, which only Stranglehold
+    /// (`OpponentsCantSearchAnyLibrary`) forbids.
     pub(crate) fn player_search_locked_by_opponent(&self, player: usize) -> bool {
+        self.search_lock_against(player, false)
+    }
+
+    pub(crate) fn search_lock_against(&self, player: usize, any_library: bool) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
-                .iter()
-                .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantSearchLibraries))
-                && !self.same_team(c.controller, player)
+            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                StaticEffect::OpponentsCantSearchAnyLibrary => true,
+                StaticEffect::OpponentsCantSearchLibraries => !any_library,
+                _ => false,
+            }) && !self.same_team(c.controller, player)
         })
     }
 
