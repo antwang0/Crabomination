@@ -701,6 +701,28 @@ Claimed: Phelia (88 seats, "up to one" exile), Mindbreak Trap (90, "any number o
 "may"), Dennick (creature *cards* to graveyards from anywhere), Kasmina −8 (shares a color), Mister Hyde (the counter
 asked), Historian's Boon (Angel at the chapter trigger); pod seeds 31201-31210; the Commander NEXT rewrite.
 
+- ✅ **"Any number of target" / unbounded "X target" slot caps** (gate `scripts/audit_any_number_slots.py`): ~140
+  definitions declared 4-16 slots, and the slot count caps the bot's fill (`auto_targets_for_effect_all_slots`) —
+  Eerie Interlude (147 seats) blinked at most eight, Clever Concealment phased out eight, Curse of the Swine took eight
+  at X = 9. Now 20 (the catalog's convention); X stays bounded by `TargetsExactlyX` / `CapTargetsAt`. Midnight Ritual
+  had no X bound at all (`TargetsExactlyX`). ⚠ Explicit targets were never capped — a test that casts with N targets
+  passes on the old def; the proving tests assert the bot's pick. Reviewed: Will of the Abzan (7 = every opponent in an
+  8-seat pod, and the slot count places mode 2's target — `bot::will_of_the_abzan_both_modes_is_a_castable_candidate`),
+  Winter Blast / Serene Sunset (no X wrapper, 0 seats). Frozen: Court of Cunning, Kozilek's Command, Paradoxical
+  Outcome, Rabid Attack, Candelabra of Tawnos.
+- ✅ Cut a Deal (179 seats): an empty-library opponent didn't draw (`Value::OpponentsWithCardsInLibrary`, read before
+  the draws under `WithX`). Gilgamesh: attaches *one* Equipment (`choose_one_then` over `LastMoved`; the "may" is still
+  dropped). Dennick, Pious Apparition: creature *cards* to graveyards from anywhere (`PutIntoGraveyard` + filter).
+- Frozen, fix at the retrain: **Phelia** (88 seats) — `OptionalTargets { min: 0 }` around the whole attack body.
+- Read, not fixed: Kasmina −8 (needs a source-colour search filter; only differs when granted to another walker),
+  Historian's Boon (`EventKind` full), Mister Hyde (UI-only ask), The Fire Crystal (`CreateTokenCopiesHasteSac`'s own
+  haste — harmless while the Crystal stays). A "up to N target" census (N ≥ 2) ran near-dry: counts live in
+  `Const(n)` fields the slot regex misses; Magma Opus / Shifting Grift as known.
+- Pods (tip binary): 31201 × 500, 31202 × 2,000, 31203 × 1,000 `CONCEDE` — 24,500 games, 0 panics, 0 stalls; 14
+  undecided (8 CR 104.4a draws, 5 board caps — 811 Inklings under Anointed Procession, 961 Wolves off Hollowhenge
+  Overlord — 1 action cap: 31202 / 8 / 708, Animation Module × Cathars' Crusade × Anointed Procession, one Module
+  trigger per countered creature per Servo, 7,414 asks). Next seed 31204.
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-first) — "tied for least/greatest, you choose", pods from 31191
 
 Claimed: the tie-choice class (Drop of Honey, Porphyry Nodes, Purging Scythe, Bounce Chamber, Tariff, Juxtapose,
