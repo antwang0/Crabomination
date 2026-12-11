@@ -154,6 +154,36 @@ impl GameState {
             let p = opps.remove(at);
             opps.insert(0, p);
         }
+        self.run_opponent_ballot(opps, then, effect, ctx, events)
+    }
+
+    /// `Effect::ChooseOpponentWithMostLifeThen` — the ballot is the opponents
+    /// tied for the most life among them, in `opponents_of` order, so the
+    /// headless pick is `PlayerRef::HighestLifeOpponent`'s.
+    pub(super) fn choose_opponent_with_most_life_then(
+        &mut self,
+        then: &Effect,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let opps = self.opponents_of(ctx.controller);
+        let Some(most) = opps.iter().map(|&p| self.effective_life(p)).max() else { return Ok(()) };
+        let tied = opps.into_iter().filter(|&p| self.effective_life(p) == most).collect();
+        self.run_opponent_ballot(tied, then, effect, ctx, events)
+    }
+
+    /// Ask the controller to pick one of `opps` (headless: the first), then
+    /// run `then` with the pick bound as `ChosenPlayerOfSource`.
+    fn run_opponent_ballot(
+        &mut self,
+        opps: Vec<usize>,
+        then: &Effect,
+        effect: &Effect,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) -> Result<(), GameError> {
+        let me = ctx.controller;
         let i = match take_opt_scratch!(self.stashed_resolution_answer) {
             Some(DecisionAnswer::Amount(n)) => n as usize,
             _ if opps.len() <= 1 => 0,
