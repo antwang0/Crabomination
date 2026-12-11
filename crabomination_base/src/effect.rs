@@ -110,7 +110,8 @@ pub enum PlayerRef {
     /// seat. Wild Dogs' "the player with the most life gains control".
     HighestLife,
     /// An opponent of the controller with the most life among them, ties
-    /// toward the earliest seat — Galactus, Devourer of Worlds.
+    /// toward the earliest seat — a life read (Reverse the Sands); a printed
+    /// choice is `Effect::ChooseOpponentWithMostLifeThen`.
     HighestLifeOpponent,
     /// The player with the most cards in hand, ties broken toward the earliest
     /// seat. Sokenzan Renegade's "the player who has the most cards in hand

@@ -1460,7 +1460,7 @@ pub fn displace() -> CardDefinition {
 
 /// Blot Out — {2}{B} Instant. "Target opponent exiles a creature or
 /// planeswalker they control with the greatest mana value among creatures and
-/// planeswalkers they control." (Ties break by board order.)
+/// planeswalkers they control." (The opponent picks among ties.)
 pub fn blot_out() -> CardDefinition {
     spell(
         "Blot Out",
