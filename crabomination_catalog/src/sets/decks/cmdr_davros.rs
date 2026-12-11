@@ -668,24 +668,26 @@ pub fn laser_screwdriver() -> CardDefinition {
 }
 
 /// Midnight Crusader Shuttle — attacking, the defending player chooses: they
-/// sacrifice a creature, or you take their best creature until end of turn,
+/// sacrifice a creature, or you take a creature of your choice until end of turn,
 /// tapped and attacking them. Crew 2.
 pub fn midnight_crusader_shuttle() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_attack(villainous(
             Selector::Player(PlayerRef::DefendingPlayer),
             Effect::Sacrifice { who: Selector::You, count: Value::ONE, filter: R::Creature },
-            as_me(Effect::ForEach {
-                selector: Selector::TakeGreatestPower {
-                    inner: Box::new(Selector::ControlledBy { who: PlayerRef::DefendingPlayer, filter: R::Creature }),
-                    count: Box::new(Value::ONE),
+            // "a creature of your choice that player controls".
+            as_me(crate::effect::shortcut::choose_one_then(
+                Selector::ControlledBy { who: PlayerRef::DefendingPlayer, filter: R::Creature },
+                PlayerRef::You,
+                Effect::ForEach {
+                    selector: crate::effect::shortcut::chosen_one(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::GainControl { what: Selector::TriggerSource, to: None, duration: Duration::EndOfTurn },
+                        Effect::Tap { what: Selector::TriggerSource },
+                        Effect::JoinCombatAttacking { what: Selector::TriggerSource },
+                    ])),
                 },
-                body: Box::new(Effect::Seq(vec![
-                    Effect::GainControl { what: Selector::TriggerSource, to: None, duration: Duration::EndOfTurn },
-                    Effect::Tap { what: Selector::TriggerSource },
-                    Effect::JoinCombatAttacking { what: Selector::TriggerSource },
-                ])),
-            }),
+            )),
         ))],
         ..vehicle("Midnight Crusader Shuttle", cost(&[generic(4)]), 3, 4, 2)
     }
