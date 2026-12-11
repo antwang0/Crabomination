@@ -178,6 +178,32 @@ impl GameState {
         None
     }
 
+    /// CR 101.2 / 608.2 — every lock on a cast made while an effect resolves
+    /// (cascade, discover, "cast it without paying"): the card and name locks
+    /// plus the turn and board locks a priority cast meets in
+    /// `perform_action_dispatch` (Silence, epic, Memory Vessel, Rule of Law,
+    /// Iona, Void Winnower, split second, Grand Abolisher). `true` refuses the cast.
+    pub(crate) fn resolution_cast_locked(&self, p: usize, card: &CardInstance) -> bool {
+        let pl = &self.players[p];
+        if pl.silenced_this_turn
+            || !pl.epic_spells.is_empty()
+            || (pl.hand_locked_until_turn_of.is_some() && pl.hand.iter().any(|c| c.id == card.id))
+        {
+            return true;
+        }
+        if self.spell_name_locked(p, card.definition.name) || self.cast_lock_for(p, card, u32::MAX).is_some() {
+            return true;
+        }
+        let probe = crate::game::GameAction::CastSpell {
+            card_id: card.id,
+            target: None,
+            additional_targets: Vec::new(),
+            mode: None,
+            x_value: None,
+        };
+        self.action_lock_rejection(p, &probe, self.cast_lock_scan()).is_some()
+    }
+
     /// Both checks for a cast that doesn't route through the hand path —
     /// flashback, escape, foretell, retrace, harmonize, an alternative cost, a
     /// may-play grant.

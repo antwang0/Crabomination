@@ -600,6 +600,48 @@ fn cr_101_2_a_locked_free_cast_is_skipped() {
     assert_eq!(g.players[1].life, life - 2, "the Shock was cast");
 }
 
+/// CR 101.2 / 608.2 — the turn and board locks a priority cast meets bind a
+/// free cast made while an effect resolves. Rule of Law: Improvisation
+/// Capstone is the turn's one spell, so neither card it exiles is cast.
+#[test]
+fn cr_101_2_rule_of_law_binds_a_resolution_cast() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::rule_of_law());
+    for def in [catalog::hill_giant(), catalog::shock()] {
+        let id = g.next_id();
+        g.players[0].add_to_library_top(id, def);
+    }
+    let cap = g.add_card_to_hand(0, catalog::improvisation_capstone());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 2);
+    g.players[0].mana_pool.add_colorless(5);
+    let life = g.players[1].life;
+    cast(&mut g, cap);
+    assert_eq!(g.players[1].life, life, "the Shock was not cast");
+    for name in ["Shock", "Hill Giant"] {
+        assert!(g.exile.iter().any(|c| c.definition.name == name), "{name} stays exiled");
+    }
+}
+
+/// CR 101.2 — an opponent's Void Winnower ("can't cast spells with even mana
+/// values") refuses Capstone's free Hill Giant (4) and lets the Shock (1) through.
+#[test]
+fn cr_101_2_void_winnower_binds_a_resolution_cast() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::void_winnower());
+    for def in [catalog::hill_giant(), catalog::shock()] {
+        let id = g.next_id();
+        g.players[0].add_to_library_top(id, def);
+    }
+    let cap = g.add_card_to_hand(0, catalog::improvisation_capstone());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 2);
+    g.players[0].mana_pool.add_colorless(5);
+    let life = g.players[1].life;
+    cast(&mut g, cap);
+    assert_eq!(g.players[1].life, life - 2, "the Shock was cast");
+    assert!(g.exile.iter().any(|c| c.definition.name == "Hill Giant"), "the even spell stays exiled");
+    assert!(g.battlefield.iter().all(|c| c.definition.name != "Hill Giant"));
+}
+
 /// Dáin of the Ancient Halls hits each opponent for the Dwarves you control
 /// (Dáin and Nori: 2 apiece at three seats); Nori's attack hands an attacking
 /// creature first strike.

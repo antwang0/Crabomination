@@ -15412,9 +15412,10 @@ impl GameState {
         }
         // The same reading for the CR 101.2 locks that bind every zone — Codie's
         // "you can't cast permanent spells" refused Improvisation Capstone's
-        // free permanent (fresh-seed pod sweep 9209, seed 922934).
+        // free permanent (fresh-seed pod sweep 9209, seed 922934) — and for the
+        // turn and board locks a priority cast meets (Rule of Law, split second).
         if let Some(card) = self.find_card_anywhere(card_id)
-            && (self.cast_lock_for(p, card, u32::MAX).is_some() || self.spell_name_locked(p, card.definition.name))
+            && self.resolution_cast_locked(p, card)
         {
             return Ok(Vec::new());
         }
