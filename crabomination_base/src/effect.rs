@@ -6127,8 +6127,9 @@ pub enum Effect {
         then: Box<Effect>,
     },
     /// "Remove a counter from a [filter] you control. If you do, [then]" (Mister
-    /// Hyde) — any kind. Headless removes what a seat least wants: stun, -1/-1,
-    /// other kinds, then +1/+1 and loyalty; ties to the weakest permanent.
+    /// Hyde) — any kind, the controller's pick. Headless removes what a seat
+    /// least wants: stun, -1/-1, other kinds, then +1/+1 and loyalty; ties to
+    /// the weakest permanent.
     RemoveAnyCounterFromAmongThen { filter: SelectionRequirement, then: Box<Effect> },
     /// "Deals `amount` damage to each creature for each Aura attached to that
     /// creature" (Baki's Curse). Creatures with no Aura take nothing.
