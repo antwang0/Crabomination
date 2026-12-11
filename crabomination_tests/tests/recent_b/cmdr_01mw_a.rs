@@ -747,6 +747,23 @@ fn platinum_angel_keeps_a_nefarious_lich_seat_in() {
     assert_eq!(g.players[1].life, life, "the damage was replaced");
 }
 
+/// CR 614.6 — Morality Shift under Rest in Peace: the old library would reach
+/// the graveyard, so it's exiled; the graveyard still becomes the library.
+#[test]
+fn rest_in_peace_exiles_a_morality_shift_library() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::rest_in_peace());
+    let lib = g.players[0].library.len();
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let ms = g.add_card_to_hand(0, catalog::morality_shift());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 2);
+    g.players[0].mana_pool.add_colorless(5);
+    cast(&mut g, ms);
+    assert_eq!(g.players[0].library.len(), 1, "the graveyard became the library");
+    assert!(g.players[0].graveyard.iter().all(|c| c.id == ms || c.definition.name != "Forest"), "no Forest reached the graveyard");
+    assert_eq!(g.exile.iter().filter(|c| c.definition.name == "Forest").count(), lib);
+}
+
 /// Dáin of the Ancient Halls hits each opponent for the Dwarves you control
 /// (Dáin and Nori: 2 apiece at three seats); Nori's attack hands an attacking
 /// creature first strike.
