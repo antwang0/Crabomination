@@ -811,8 +811,7 @@ pub fn tahngarths_rage() -> CardDefinition {
 }
 
 /// Precognition — {4}{U}. Peek at an opponent's top card each upkeep and may
-/// bury it. (Modelled as a scry on their library, so the bury decision is
-/// theirs rather than yours.)
+/// bury it — your decision (`LookTopArrangeTopOrBottom`'s chooser).
 pub fn precognition() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
