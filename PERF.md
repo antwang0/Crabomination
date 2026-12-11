@@ -3195,6 +3195,29 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — guardrail; search hijack, CR 615.12 gate
+
+Engine: `prevention_off()` gains one lane-bit test (`has_prevent_static`) and, on a board with the lane set, a
+`DamageCantBePrevented` walk; `deal_damage_to_from` and the two combat prevention chains ask
+`damage_is_unpreventable_now(_for)` (lane-gated); the combat-damage batch scans for Frenzied Baloth only on a set lane;
+`resolve_effect` saves / restores three stamps; search resolvers ask `search_hijacker` once each. `release`, 4-core
+Xeon @ 2.30 GHz, `host_calib_ms` 44-48, session binary (search fixes only) vs final tip, interleaved:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-third..seventh, 0 stalls,
+                 determinism ok; tip 161,689 / 165,146 dec/s vs base 136,506 / 163,902 (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical (both binaries)
+pods             --pod-random x 2..8 x 1,000: 31251 (search tip) 2 undecided — a Descent into Avernus draw, 979
+                 Citizens off Rabble Rousing + Anointed Procession; 31252 (final tip) 6 undecided — 4 draws, 1 board
+                 cap, 1 action cap (Preston + Karmic Guide + Elesh Norn, the known engine). 0 panics, 0 stalls.
+                 Turns/game 19.23 / 29.17 / 39.04 / 49.21 / 59.40 / 70.10 / 81.16 (31252)
+fuzzed sweeps    31253 CRAB_POD_CONCEDE=20 x 2..8 x 1,000: 0 panics, 1 draw; 31254 CRAB_POD_FUZZ=2500: 0 panics, 15 undecided (11 draws, 4 caps)
+suite            30,641 / 0 / 15 strict at the final tip (precon-seat test excluded)
+clippy           cargo clippy --workspace --exclude crabomination_client --all-targets -j 3: 2 warnings (this run's
+                 collapsible_if, fixed; -p crabomination --lib re-run 0)
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-seventh) — guardrail; funnel-bypass fixes
 
 Engine: `action_lock_rejection` takes the caster and gains one command-zone scan per cast action (empty outside

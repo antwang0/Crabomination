@@ -43872,10 +43872,9 @@ impl GameState {
                         ctx,
                         events,
                     )
+                    && let Some(c) = self.battlefield_find_mut(aura)
                 {
-                    if let Some(c) = self.battlefield_find_mut(aura) {
-                        c.attached_to = Some(host);
-                    }
+                    c.attached_to = Some(host);
                 }
                 if searched_library {
                     self.shuffle_library(p, events);

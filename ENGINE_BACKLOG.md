@@ -701,6 +701,42 @@ Claimed: pod seeds 31251-31260; the seventy-seventh's open funnel leftovers (Opp
 search resolvers, searches of an opponent's library under Stranglehold), the "sibling sharing a stronger arm" census;
 the Commander NEXT rewrite.
 
+- ✅ **Opposition Agent — every own-library search is hijacked.** The hijack sat in ~half the resolvers; Protean Hulk
+  (26 seats), landcycling, Elemental Teachings / Turtles Forever (library finds exiled after the last ask, graveyard
+  finds still split), Doubling Chant, Boonweaver Giant, Light-Paws, Myr Incubator, Grim Reminder, Threats Undetected
+  and the player-Aura search skipped it. `move_found_card` (dest, or exile for the hijacker); the hijacker picks where
+  the resolver asks. Gate `scripts/audit_search_hijack.py` (0 rows). Tests `opposition_agent_hijacks_a_landcycling_search`,
+  `…_protean_hulks_search`.
+- ✅ **CR 701.23 — the searcher, not the library's owner.** `SearchPickedBy` with a distinct picker (Praetor's Grasp 31
+  seats, Bribery 19) was locked / taxed / windowed as the owner: Ashiok stopped its own controller's Grasp; Stranglehold
+  never stopped a search of another library. Stranglehold → `OpponentsCantSearchAnyLibrary`;
+  `library_search_allowed_by(searcher, owner)`; Arbiter's tax and Mindcensor's window read the searcher; Opposition
+  Agent hijacks only a search of one's own library (ruling). Dichotomancy / Mimeofacture / Sphinx Ambassador now ask the
+  locks. Test `cr_701_23_search_locks_bind_the_searcher_not_the_library`.
+- ✅ **Firion's copy — "the next upkeep", not yours** (24 seats; shared Force of Rage's encoding). `SacrificeAtNextUpkeep
+  { yours }`. Census YourNextUpkeep / NextUpkeep / end-step kinds vs oracle: no other mismatch.
+- ✅ **Nested resolutions restore the outer stamps.** `resolution_causer` (Tamiyo / Spiritual Focus / counter placers /
+  shuffle cause), `source_name_scratch` and `token_minting_source` were overwritten by a nested `resolve_effect` (an
+  opponent's creature's as-enters choice inside your spell) and never restored. Test
+  `a_nested_resolution_restores_the_outer_causer` (closes the caveat filed under the seventy-seventh's Tamiyo row).
+- ✅ **CR 615.12 — the prevention gate.** `prevention_off()` (read by ~30 prevention sites) saw only Flaring Pain's turn
+  flag and a resolving Volcano Hellion body: a `DamageCantBePrevented` static (Sunspine Lynx 21, Spider-Punk 23,
+  Leyline of Punishment) and Frenzied Baloth (36) reached the shield funnel only, and the Fog itself
+  (`combat_damage_prevented_for_dealer`) never asked the gate. Now: the static in `prevention_off` (lane-gated), Baloth
+  sets the scoped flag for its combat batch, the Fog asks the gate. Source-scoped (Questing Beast 36, Malignus 14,
+  Excruciator): the attacker ↔ blocker prevention chains and the noncombat funnel (scoped flag per event) ask
+  `damage_is_unpreventable_now(_for)`; and the combat-only statics no longer make a creature's *noncombat* damage
+  unpreventable (`combat_masked`). Tests `cr_615_12_unpreventable_statics_switch_a_fog_off`,
+  `…_questing_beast_beats_protection_from_green`, `…_questing_beast_leaves_noncombat_damage_preventable`.
+- Read, closed clean: shared-arm census (`Effect::A | Effect::B` — Scry/LookAtTop already split; NameCreatureTypeBy
+  reads its chooser; counter-vs-move spell zones; steal-while-tapped); life gain (one `adjust_life` funnel); turn-flag
+  vs static twins (enters-tapped, search, prevention — the last fixed above); `search_top_limit_for` callers.
+- Open, filed: Yasharn / Angel of Jubilation leave sacrifice-cost mana sources (Treasure, Lotus Petal) in the auto-tap
+  table — activation refuses them and they rank last, so only castability probes are wrong. Kodama of the Center Tree's
+  soulshift X wants a trigger-time X counting itself. Unverified lead: `GainControlWhileSourceTapped` skips its
+  `TempControl` when another temp control already holds the card — the first steal's unwind (Act of Treason at end of
+  turn) then likely hands the card back while the later, still-live steal (Old Man of the Sea) should keep it.
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-seventh) — funnel-bypass census, pods from 31241
 
 Claimed: pod seeds 31241-31250 (plain, `CRAB_POD_FUZZ`, `CRAB_POD_CONCEDE`) and whatever they find; the seventy-sixth's
