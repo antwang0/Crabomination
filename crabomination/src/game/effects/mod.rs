@@ -25546,6 +25546,11 @@ impl GameState {
                         // tally reads it. A plain move (`MoveSpellToZone`) is
                         // no counter.
                         if is_counter {
+                            // Guile replaces the counter whatever zone it names.
+                            if self.guile_replaces_counter(&card, ctx.controller) {
+                                self.countered_spell_off_stack(*card, ctx.controller, events);
+                                continue;
+                            }
                             self.note_spell_countered(&card, caster, ctx.controller, events);
                         }
                         // CR 702.34a — a flashbacked spell goes to exile
