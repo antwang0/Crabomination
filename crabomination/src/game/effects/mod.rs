@@ -25538,8 +25538,19 @@ impl GameState {
                 }
                 to_remove.sort_unstable_by(|a, b| b.cmp(a));
                 for pos in to_remove {
-                    if let StackItem::Spell { card, .. } = self.stack.remove(pos) {
+                    if let StackItem::Spell { card, caster, .. } = self.stack.remove(pos) {
                         let owner = card.owner;
+                        // CR 701.6a — a counter that sends the spell elsewhere
+                        // (Force of Negation, Memory Lapse) still counters it:
+                        // Baral / Lullmage Mentor hear it, Summoning Trap's
+                        // tally reads it. A plain move (`MoveSpellToZone`) is
+                        // no counter.
+                        if is_counter {
+                            events.push(GameEvent::SpellCountered { card_id: card.id, player: ctx.controller });
+                            if card.definition.is_creature() && !self.same_team(caster, ctx.controller) {
+                                self.players[caster].creature_spell_countered_by_opponent_this_turn = true;
+                            }
+                        }
                         // CR 702.34a — a flashbacked spell goes to exile
                         // wherever else it would go (an exile is left alone).
                         let exiling = matches!(
