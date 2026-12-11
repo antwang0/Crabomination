@@ -3974,6 +3974,7 @@ impl GameState {
         let picks: Vec<CardId> = self.players[p]
             .library
             .iter()
+            .take(self.library_search_window(p))
             .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
             .map(|c| c.id)
             .collect();
@@ -4253,6 +4254,7 @@ impl GameState {
         let picked = self.players[p]
             .library
             .iter()
+            .take(self.library_search_window(p))
             .filter(|c| !c.definition.is_land())
             .max_by_key(|c| cast_names.iter().filter(|n| **n == c.definition.name).count())
             .map(|c| c.definition.name);
@@ -11112,9 +11114,11 @@ impl GameState {
                     if !self.begin_library_search(p, ctx, events) {
                         continue;
                     }
+                    let window = self.library_search_window(p);
                     if let Some(hit) = self.players[p]
                         .library
                         .iter()
+                        .take(window)
                         .find(|c| c.definition.name == name && (!*creature || c.definition.is_creature()))
                         .map(|c| c.id)
                     {
@@ -18085,6 +18089,7 @@ impl GameState {
                 let candidates: Vec<(CardId, String)> = self.players[p]
                     .library
                     .iter()
+                    .take(self.library_search_window(p))
                     .filter(|c| self.computed_is_creature(c))
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
@@ -28699,6 +28704,9 @@ impl GameState {
                     tapped: *tapped,
                 };
                 let hijacked_by = self.search_hijacker(p);
+                // Aven Mindcensor's window is fixed as the search begins.
+                let window: Vec<CardId> =
+                    self.players[p].library.iter().take(self.library_search_window(p)).map(|c| c.id).collect();
                 for lt in [
                     LandType::Plains,
                     LandType::Island,
@@ -28709,7 +28717,7 @@ impl GameState {
                     let pick = self.players[p]
                         .library
                         .iter()
-                        .find(|c| c.definition.subtypes.land_types.contains(&lt))
+                        .find(|c| window.contains(&c.id) && c.definition.subtypes.land_types.contains(&lt))
                         .map(|c| c.id);
                     if let Some(id) = pick
                         && let Some(card) = Self::take_card(&mut self.players[p].library, id)
@@ -37416,6 +37424,7 @@ impl GameState {
                 let lib: &[CardInstance] = if searched { &self.players[p].library } else { &[] };
                 let mut candidates: Vec<(CardId, &'static str, u32)> = lib
                     .iter()
+                    .take(self.library_search_window(p))
                     .chain(gy.iter())
                     .filter(|c| c.definition.cost.cmc() <= cap && self.evaluate_requirement_on_card(filter, c, p))
                     .map(|c| (c.id, c.definition.name, c.definition.cost.cmc()))
@@ -43774,7 +43783,8 @@ impl GameState {
                     && self.players[p].library.iter().any(is_aura)
                     && self.begin_library_search(p, ctx, events);
                 if searched_library {
-                    pick = self.players[p].library.iter().find(|c| is_aura(c)).map(|c| c.id);
+                    let window = self.library_search_window(p);
+                    pick = self.players[p].library.iter().take(window).find(|c| is_aura(c)).map(|c| c.id);
                 }
                 if let Some(aura) = pick {
                     self.move_card_to(

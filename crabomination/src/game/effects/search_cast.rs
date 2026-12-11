@@ -19,6 +19,12 @@ impl GameState {
         !self.no_search_this_turn && !self.player_search_locked_by_opponent(p)
     }
 
+    /// How deep `p`'s search reaches: Aven Mindcensor's "the top four cards
+    /// instead" (`usize::MAX`: the whole library).
+    pub(crate) fn library_search_window(&self, p: usize) -> usize {
+        self.search_top_limit_for(p).unwrap_or(usize::MAX)
+    }
+
     /// The whole start of a search of `p`'s own library: the locks, Leonin
     /// Arbiter's tax (`false`: no search happens) and
     /// [`note_library_searched`](Self::note_library_searched).

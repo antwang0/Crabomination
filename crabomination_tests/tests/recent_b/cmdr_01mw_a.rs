@@ -659,6 +659,28 @@ fn cr_101_2_stranglehold_stops_a_landcycling_search() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == jz), "still cycled");
 }
 
+/// Aven Mindcensor — an opponent's landcycling search sees only the top four
+/// cards: a Swamp fifth from the top stays; one in the top four is found.
+#[test]
+fn aven_mindcensor_narrows_a_landcycling_search() {
+    let run = |forests_above: usize| {
+        let mut g = pod(2);
+        ready(&mut g, 1, catalog::aven_mindcensor());
+        g.players[0].library.clear();
+        for _ in 0..forests_above {
+            g.add_card_to_library(0, catalog::forest());
+        }
+        let swamp = g.add_card_to_library(0, catalog::swamp());
+        let jz = g.add_card_to_hand(0, catalog::jhessian_zombies());
+        g.players[0].mana_pool.add_colorless(2);
+        g.perform_action(GameAction::Landcycle { card_id: jz }).expect("swampcycle");
+        drain_stack(&mut g);
+        g.players[0].hand.iter().any(|c| c.id == swamp)
+    };
+    assert!(run(3), "fourth from the top is in the window");
+    assert!(!run(4), "fifth from the top is not");
+}
+
 /// Sigarda, Host of Herons rulings — an opponent's "each player keeps one and
 /// sacrifices the rest" (Promise of Loyalty) skips Sigarda's controller; the
 /// guard sat only in `Effect::Sacrifice` and Winnow.

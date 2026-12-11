@@ -96,6 +96,7 @@ impl GameState {
         let pick = self.players[me]
             .library
             .iter()
+            .take(self.library_search_window(me))
             .filter(|c| self.off_battlefield_card_matches(filter, c, me))
             .filter(|c| !taken.contains(&c.definition.name))
             .max_by_key(|c| c.definition.cost.cmc())
