@@ -186,9 +186,9 @@ fn rhystic_tutor_finds_a_card_when_unpaid() {
     let mut g = main_phase();
     let prize = g.add_card_to_library(0, catalog::shivan_dragon());
     let tutor = g.add_card_to_hand(0, catalog::rhystic_tutor());
-    // The tax's yes/no comes first (declined), then the tutor's pick.
+    // The tapped-out opponent isn't asked about the tax (CR 118.3), so the
+    // tutor's pick is the first answer.
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
-        crabomination::decision::DecisionAnswer::Bool(false),
         crabomination::decision::DecisionAnswer::Search(Some(prize)),
     ]));
     cast(&mut g, 0, tutor, None);
