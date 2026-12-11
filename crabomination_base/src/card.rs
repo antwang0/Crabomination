@@ -3661,6 +3661,10 @@ pub enum SelectionRequirement {
     /// [`resolve_source_creature_types`](Self::resolve_source_creature_types);
     /// the source-less card walker reads it as false.
     SharesCreatureTypeWithSource,
+    /// Shares a colour with the ability's source — its live colours, else its
+    /// last-known ones (Kasmina's −8 on whichever planeswalker activates it).
+    /// Concretized by [`resolve_source_colors`](Self::resolve_source_colors).
+    SharesColorWithSource,
     /// Is of a creature type chosen by an `EachPlayerChoosesCreatureTypeThen`
     /// resolution (Harsh Mercy, Patriarch's Bidding). Changelings match.
     IsTypeChosenThisWay,
@@ -4874,6 +4878,32 @@ impl SelectionRequirement {
         }
     }
 
+    /// Concretize `SharesColorWithSource` against the source's colours: an `Or`
+    /// of `HasColor`, "matches nothing" for a colourless source.
+    pub fn resolve_source_colors(&self, colors: &[Color]) -> Self {
+        match self {
+            Self::SharesColorWithSource => colors
+                .iter()
+                .map(|c| Self::HasColor(*c))
+                .reduce(|a, b| Self::Or(Box::new(a), Box::new(b)))
+                .unwrap_or_else(|| Self::Not(Box::new(Self::Any))),
+            Self::And(a, b) => Self::And(Box::new(a.resolve_source_colors(colors)), Box::new(b.resolve_source_colors(colors))),
+            Self::Or(a, b) => Self::Or(Box::new(a.resolve_source_colors(colors)), Box::new(b.resolve_source_colors(colors))),
+            Self::Not(inner) => Self::Not(Box::new(inner.resolve_source_colors(colors))),
+            other => other.clone(),
+        }
+    }
+
+    /// Does this tree name [`SharesColorWithSource`](Self::SharesColorWithSource)?
+    pub fn mentions_source_colors(&self) -> bool {
+        match self {
+            Self::SharesColorWithSource => true,
+            Self::And(a, b) | Self::Or(a, b) => a.mentions_source_colors() || b.mentions_source_colors(),
+            Self::Not(inner) => inner.mentions_source_colors(),
+            _ => false,
+        }
+    }
+
     /// Concretize `SharesCreatureTypeWithSource` against the source's types:
     /// an `Or` of `HasCreatureType` over them, `Any` for a changeling source,
     /// and "matches nothing" for a source with no creature type. Recurses
@@ -5207,7 +5237,8 @@ impl SelectionRequirement {
             | Self::NameChosenForSource
             | Self::SharesColorWithAttachedHost
             | Self::SharesCreatureTypeWithAttachedHost
-            | Self::SharesCreatureTypeWithSource => true,
+            | Self::SharesCreatureTypeWithSource
+            | Self::SharesColorWithSource => true,
             Self::And(a, b) | Self::Or(a, b) => a.mentions_source_context() || b.mentions_source_context(),
             Self::Not(a) => a.mentions_source_context(),
             _ => false,

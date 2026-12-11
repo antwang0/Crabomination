@@ -965,3 +965,30 @@ fn rootha_bounces_itself_to_copy_a_spell() {
     assert!(g.players[0].hand.iter().any(|c| c.id == id), "Rootha returned to hand");
     assert_eq!(g.players[1].life, life - 6, "original + copy each deal 3");
 }
+
+#[test]
+fn kasmina_minus_eight_granted_to_a_red_walker_finds_red() {
+    // Oracle: "an instant or sorcery card that shares a color with this
+    // planeswalker" — granted to Chandra, the search is for red, not G/U.
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let _k = g.add_card_to_battlefield(0, catalog::kasmina_enigma_sage());
+    let chandra = g.add_card_to_battlefield(0, catalog::chandra_torch_of_defiance());
+    g.battlefield_find_mut(chandra).unwrap()
+        .counters.insert(crabomination::card::CounterType::Loyalty, 9);
+    let growth = g.next_id();
+    g.players[0].add_to_library_top(growth, catalog::giant_growth());
+    let bolt = g.next_id();
+    g.players[0].add_to_library_top(bolt, catalog::lightning_bolt());
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Search(Some(bolt)),
+        DecisionAnswer::Bool(false), // decline the free cast
+    ]));
+    let printed = g.battlefield_find(chandra).unwrap().definition.loyalty_abilities.len();
+    g.perform_action(GameAction::ActivateLoyaltyAbility {
+        card_id: chandra, ability_index: printed + 2, target: None, x_value: None,
+    }).expect("granted -8 activates off Chandra");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == bolt), "the red Bolt shares Chandra's color");
+    assert!(g.players[0].library.iter().any(|c| c.id == growth), "the green spell isn't searched for");
+}
