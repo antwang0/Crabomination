@@ -42300,7 +42300,7 @@ impl GameState {
                     CounterType::Loyalty => 4,
                     _ => 2,
                 };
-                let pick = self
+                let mut options: Vec<(u8, i32, CardId, CounterType)> = self
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == p && c.total_counters() > 0)
@@ -42308,7 +42308,29 @@ impl GameState {
                     .flat_map(|c| {
                         c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(move |(k, _)| (rank(*k), c.power(), c.id, *k))
                     })
-                    .min_by_key(|(r, pw, _, _)| (*r, *pw));
+                    .collect();
+                // Stable: the headless pick (option 0) is the least-wanted
+                // counter, as before; the controller chooses (CR 608.2d).
+                options.sort_by_key(|(r, pw, _, _)| (*r, *pw));
+                let pick = if options.len() > 1 {
+                    let labels = options
+                        .iter()
+                        .map(|(_, _, id, k)| {
+                            let name = self.battlefield_find(*id).map_or("?", |c| c.definition.name);
+                            format!("{k:?} counter from {name}")
+                        })
+                        .collect();
+                    let mut cursor = 0;
+                    let source = ctx.source.unwrap_or(CardId(0));
+                    let Some(i) = self.ask_seat_option(&mut cursor, p, "Remove a counter".into(), source, labels, effect)
+                    else {
+                        return Ok(());
+                    };
+                    self.clear_answer_log();
+                    options.get(i).copied()
+                } else {
+                    options.first().copied()
+                };
                 let Some((_, _, cid, kind)) = pick else { return Ok(()) };
                 let Some(c) = self.battlefield.find_by_id_mut(cid) else { return Ok(()) };
                 if c.remove_counters(kind, 1) == 0 {
