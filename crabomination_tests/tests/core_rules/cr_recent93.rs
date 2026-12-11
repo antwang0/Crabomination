@@ -51,6 +51,27 @@ fn cr_800_4b_no_token_is_created_for_a_departed_player() {
     assert_eq!(g.battlefield.len(), before + 1, "a live seat still gets its token");
 }
 
+/// CR 800.4b — "If an object would be put onto the battlefield … under the
+/// control of a player who has left the game, that object remains in its
+/// current zone." Pod sweep 3124786: a delayed "return it under the chosen
+/// opponent's control" put Kroxa onto the battlefield for a seat that had
+/// left, and its ETB trigger went on the stack under that seat.
+#[test]
+fn cr_800_4b_a_card_does_not_enter_under_a_departed_player() {
+    let mut g = multi_player_game(3);
+    let dead = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    g.players[1].life = 0;
+    g.check_state_based_actions();
+    assert!(!g.players[1].is_alive());
+    let ctx = EffectContext::for_ability(CardId(0), 0, Some(crabomination::game::types::Target::Permanent(dead)));
+    let to = |seat| crabomination::effect::ZoneDest::Battlefield { controller: PlayerRef::Seat(seat), tapped: false };
+    g.resolve_effect(&Effect::Move { what: Selector::Target(0), to: to(1) }, &ctx).expect("resolve");
+    assert!(g.battlefield_find(dead).is_none(), "it stays in the graveyard");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == dead));
+    g.resolve_effect(&Effect::Move { what: Selector::Target(0), to: to(2) }, &ctx).expect("resolve");
+    assert_eq!(g.battlefield_find(dead).map(|c| c.controller), Some(2), "a live seat still takes it");
+}
+
 /// CR 800.4b — "If an object would change to the control of a player who has
 /// left the game, it doesn't."
 #[test]
