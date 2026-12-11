@@ -1771,13 +1771,32 @@ fn yidaro_recurs_on_fourth_cycle() {
     assert!(g.players[0].library.iter().any(|c| c.id == y1), "Yidaro shuffled into library");
 
     // Pre-load the game count to 3 so the next cycle is the 4th.
-    g.cycled_count_by_name.insert("Yidaro, Wandering Monster", 3);
+    g.players[0].cycled_by_name_this_game.insert("Yidaro, Wandering Monster", 3);
     let y2 = g.add_card_to_hand(0, catalog::yidaro_wandering_monster());
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Cycle { card_id: y2, x_value: None }).expect("cycle 4");
     drain_stack(&mut g);
     assert!(g.battlefield_find(y2).is_some(), "4th cycle puts Yidaro onto the battlefield");
+}
+
+/// CR 702.29 — "if **you've** cycled a card named Yidaro four or more times":
+/// another player's Yidaro cycles don't count toward yours.
+#[test]
+fn yidaro_counts_only_its_controllers_cycles() {
+    let mut g = crabomination::game::multi_player_game(3);
+    g.players[1].cycled_by_name_this_game.insert("Yidaro, Wandering Monster", 5);
+    let y = g.add_card_to_hand(0, catalog::yidaro_wandering_monster());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::Cycle { card_id: y, x_value: None }).expect("cycle");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(y).is_none(), "seat 1's cycles aren't seat 0's");
+    assert!(g.players[0].library.iter().any(|c| c.id == y), "shuffled back");
+    assert_eq!(g.players[0].cycled_by_name_this_game.get("Yidaro, Wandering Monster"), Some(&1));
 }
 
 /// Zilortha makes your creatures' lethal threshold their power, not toughness:

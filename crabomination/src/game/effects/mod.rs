@@ -17801,20 +17801,23 @@ impl GameState {
             Effect::CycleRecurFromGraveyard { threshold } => {
                 use crate::effect::{LibraryPosition, ZoneDest};
                 let Some(src) = ctx.source else { return Ok(()) };
-                // The cycled card must still be in its owner's graveyard.
-                let Some(card) = self.players[ctx.controller].graveyard.iter().find(|c| c.id == src)
-                else { return Ok(()) };
-                let name = card.definition.name;
-                let count = self.cycled_count_by_name.get(name).copied().unwrap_or(0);
-                let dest = if count >= *threshold {
-                    ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }
-                } else {
-                    ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top }
-                };
-                self.move_card_to(src, &dest, ctx, events);
+                let p = ctx.controller;
+                // "If **you've** cycled a card named …" — this seat's tally.
+                let Some(name) = self.find_card_anywhere(src).map(|c| c.definition.name) else { return Ok(()) };
+                let count = self.players[p].cycled_by_name_this_game.get(name).copied().unwrap_or(0);
+                // The cycled card moves only from its owner's graveyard; gone,
+                // the library is still shuffled below the threshold (ruling
+                // 2020-04-17).
+                if self.players[p].graveyard.iter().any(|c| c.id == src) {
+                    let dest = if count >= *threshold {
+                        ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }
+                    } else {
+                        ZoneDest::Library { who: PlayerRef::You, pos: LibraryPosition::Top }
+                    };
+                    self.move_card_to(src, &dest, ctx, events);
+                }
                 if count < *threshold {
-                    
-                    self.shuffle_library(ctx.controller, events);
+                    self.shuffle_library(p, events);
                 }
                 Ok(())
             }

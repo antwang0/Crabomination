@@ -786,6 +786,11 @@ Spree mode), Historian's Boon (the Angel on the chapter's trigger); the Commande
   Spree / Tiered card sits in a frozen pool.
 - ✅ **CR 608.2d — Mister Hyde asks which counter** (`RemoveAnyCounterFromAmongThen` → `ask_seat_option`, ordered
   so the headless pick is the old one).
+- ✅ **Yidaro, Wandering Monster — "if **you've** cycled a card named Yidaro four or more times"** read a game-wide
+  `GameState::cycled_count_by_name` (an opponent's Yidaro cycles counted toward yours); now per seat
+  (`PlayerData::cycled_by_name_this_game`), recorded only for a card carrying `CycleRecurFromGraveyard` (the old map
+  recorded every cycled name — a per-clone allocation once non-empty). Ruling 2020-04-17: gone from the graveyard,
+  the library still shuffles below four. Test `yidaro_counts_only_its_controllers_cycles`.
 - Released: **Historian's Boon** ("whenever the final chapter ability … *triggers*") — the only gap is the Angel
   resolving before vs after the chapter (and a Stifled chapter); needs a trigger-time Saga event and
   `EventKind`'s u128 mask is full. Not worth a kind.
