@@ -4990,6 +4990,27 @@ fn cr_701_55_villainous_choice_takes_impossible_option_to_dodge() {
     assert_eq!(g.players[1].life, 20, "dodged via the impossible sacrifice option");
 }
 
+/// CR 701.55a — "that player chooses": a seat that answers (UI or scripted) is
+/// asked, not overridden by the harm estimate. The engine picked the 2-life
+/// option for every seat until the seventy-first Commander run; here the
+/// chooser takes the 6.
+#[test]
+fn cr_701_55a_the_chooser_is_asked() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = two_player_game();
+    g.players[1].life = 20;
+    let choice = Effect::VillainousChoice {
+        who: Selector::Player(PlayerRef::EachOpponent),
+        option_a: Box::new(Effect::LoseLife { who: Selector::Player(PlayerRef::You), amount: Value::Const(6) }),
+        option_b: Box::new(Effect::LoseLife { who: Selector::Player(PlayerRef::You), amount: Value::Const(2) }),
+    };
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(0)]));
+    let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+    g.resolve_effect(&choice, &ctx).unwrap();
+    assert_eq!(g.players[1].life, 14, "the chooser took the first option");
+}
+
 // ── CR 614.16 — counter-placement replacement ordering ───────────────────────
 
 /// CR 614.16 / 616.1 — Hardened Scales (additive +1) and a Doubling-Counters
