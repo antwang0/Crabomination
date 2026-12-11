@@ -30467,17 +30467,20 @@ impl GameState {
                         .find(|c| c.id == id)
                         .map(|c| c.definition.name.to_string())
                         .unwrap_or_default();
-                    let Some(pay) = self.ask_seat_bool(
-                        &mut cursor,
-                        seat,
-                        format!("Pay {life} life to keep {name}?"),
-                        source,
-                        effect,
-                        OptionalKind::PayLife { life: *life, purpose: PayFor::DenyEffect },
-                    ) else {
-                        return Ok(());
-                    };
-                    let kept = pay && budget >= *life as i32;
+                    // CR 119.4 — life the seat no longer has isn't offered.
+                    let pay = budget >= *life as i32
+                        && match self.ask_seat_bool(
+                            &mut cursor,
+                            seat,
+                            format!("Pay {life} life to keep {name}?"),
+                            source,
+                            effect,
+                            OptionalKind::PayLife { life: *life, purpose: PayFor::DenyEffect },
+                        ) {
+                            Some(p) => p,
+                            None => return Ok(()),
+                        };
+                    let kept = pay;
                     if kept {
                         budget -= *life as i32;
                     }

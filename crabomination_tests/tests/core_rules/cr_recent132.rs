@@ -94,3 +94,34 @@ fn cr_119_4_a_may_pay_life_the_seat_lacks_is_not_asked() {
     assert_eq!(run(3), 0, "3 life: the MayDo took the decline");
     assert_eq!(run(20), 1, "20 life: the MayPayLife took it");
 }
+
+/// CR 119.4 — Sirocco's "pay 4 life to keep it" per card: at 5 life the
+/// second card isn't offered once the first is paid for, so the script's
+/// `false` reaches the trailing "may".
+#[test]
+fn cr_119_4_sirocco_stops_asking_once_the_life_is_spent() {
+    use crabomination::card::{CardType, SelectionRequirement as R};
+    use crabomination::effect::PlayerRef;
+    use crabomination::mana::Color;
+    let mut g = two_player_game();
+    g.players[0].hand.clear();
+    g.players[0].life = 5;
+    g.add_card_to_hand(0, catalog::counterspell());
+    g.add_card_to_hand(0, catalog::counterspell());
+    g.add_card_to_library(0, catalog::island());
+    let effect = Effect::Seq(vec![
+        Effect::RevealHandDiscardMatchingUnlessPayLife {
+            who: PlayerRef::You,
+            filter: R::HasColor(Color::Blue).and(R::HasCardType(CardType::Instant)),
+            life: 4,
+        },
+        Effect::MayDo {
+            description: "Draw?".into(),
+            body: Box::new(Effect::Draw { who: Selector::You, amount: Value::ONE }),
+        },
+    ]);
+    g.decider = Box::new(ScriptedDecider::new([A::Bool(true), A::Bool(false), A::Bool(true)]));
+    g.resolve_effect(&effect, &EffectContext::for_ability(crabomination::card::CardId(0), 0, None)).expect("resolves");
+    assert_eq!(g.players[0].life, 1, "one card kept for 4 life");
+    assert_eq!(g.players[0].hand.len(), 1, "the other discarded unasked, and the MayDo took the `false`");
+}
