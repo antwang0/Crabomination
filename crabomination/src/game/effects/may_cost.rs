@@ -148,4 +148,31 @@ impl GameState {
             _ => false,
         }
     }
+
+    /// CR 118.3 — `seat` has no way to pay `cost` for a "you may pay": an
+    /// empty pool and no untapped mana source (all `pay_mana_cost_with_picks`'s
+    /// auto-tap reaches), with no pip that life could pay instead.
+    pub(super) fn may_pay_mana_unpayable(&self, seat: usize, cost: &crate::mana::ManaCost) -> bool {
+        use crate::mana::ManaSymbol as S;
+        let Some(pl) = self.players.get(seat) else { return false };
+        let needs_mana = cost.symbols.iter().any(|s| !matches!(s, S::X | S::Generic(0) | S::Colorless(0)));
+        if !needs_mana
+            || !pl.mana_pool.is_empty()
+            || cost.symbols.iter().any(|s| matches!(s, S::Phyrexian(_) | S::PhyrexianHybrid(..)))
+        {
+            return false;
+        }
+        let scan = self.grant_scan();
+        if self
+            .battlefield
+            .iter()
+            .any(|c| c.controller == seat && !c.tapped && !self.effective_mana_abilities_of(c, &scan).is_empty())
+        {
+            return false;
+        }
+        // K'rrik turns black pips Phyrexian for its controller.
+        let mut relaxed = cost.clone();
+        self.phyrexianize_for_payer(seat, &mut relaxed);
+        !relaxed.symbols.iter().any(|s| matches!(s, S::Phyrexian(_) | S::PhyrexianHybrid(..)))
+    }
 }

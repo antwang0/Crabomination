@@ -8479,6 +8479,10 @@ impl GameState {
                 // ask is gated, skipping can't shift slots.
                 for _ in 0..32 {
                     let replayed = self.answer_already_acted_on(cursor);
+                    // CR 118.3 — no ask once the seat can't pay again.
+                    if !replayed && self.may_pay_mana_unpayable(seat, mana_cost) {
+                        break;
+                    }
                     let Some(yes) =
                         self.ask_seat_bool(
                             &mut cursor,
@@ -8515,6 +8519,14 @@ impl GameState {
                 let Some(seat) = self.resolve_players(who, ctx).first().copied() else {
                     return Ok(());
                 };
+                let sub = EffectContext { controller: seat, ..ctx.clone() };
+                // CR 118.3 — no way to pay is no choice to pay.
+                if self.may_pay_mana_unpayable(seat, mana_cost) {
+                    return match else_ {
+                        Some(e) => self.run_effect(e, &sub, events),
+                        None => Ok(()),
+                    };
+                }
                 let source = ctx.source.unwrap_or(CardId(0));
                 let mut cursor = 0;
                 let Some(yes) =
@@ -8530,7 +8542,6 @@ impl GameState {
                     return Ok(());
                 };
                 self.clear_answer_log();
-                let sub = EffectContext { controller: seat, ..ctx.clone() };
                 let pay = yes && self.pay_mana_cost_with_picks(seat, mana_cost, None, events);
                 if pay {
                     self.run_effect(body, &sub, events)?;
@@ -8558,8 +8569,9 @@ impl GameState {
                 }
                 // "Pay {2}{R} and sacrifice a nonland permanent" — the rest of
                 // the cost opens the body; unpayable, it isn't offered
-                // (`may_cost.rs`).
-                if self.may_do_cost_unpayable(body, ctx) {
+                // (`may_cost.rs`). Neither is a mana cost the seat has no way
+                // to pay — an exhausted seat was asked once per trigger.
+                if self.may_do_cost_unpayable(body, ctx) || self.may_pay_mana_unpayable(ctx.controller, mana_cost) {
                     if let Some(e) = else_ {
                         return self.run_effect(e, ctx, events);
                     }
@@ -8676,6 +8688,14 @@ impl GameState {
                 // while life ≥ amount (paying life is a life loss). Declined or
                 // unpayable runs `else_`.
                 let amt = self.evaluate_value(amount, ctx).max(0) as u32;
+                // Not enough life is no choice to pay: not asked.
+                if amt > 0 && self.players[ctx.controller].life < amt as i32 {
+                    if let Some(e) = else_ {
+                        self.run_effect(e, ctx, events)?;
+                    }
+                    self.check_state_based_actions_mid_resolution(events);
+                    return Ok(());
+                }
                 let source = ctx.source.unwrap_or(CardId(0));
                 let mut cursor = 0;
                 let Some(yes) = self.ask_seat_bool(
@@ -25972,6 +25992,12 @@ impl GameState {
                 let mut paid_by = None;
                 let mut cleared = false;
                 for payer in payers {
+                    // CR 118.3 — a seat with no way to pay a mana tax isn't asked.
+                    if let crate::card::WardCost::Mana(mc) = cost
+                        && self.may_pay_mana_unpayable(payer, mc)
+                    {
+                        continue;
+                    }
                     let Some(wants_to_pay) = self.ask_seat_bool(
                         &mut cursor,
                         payer,
