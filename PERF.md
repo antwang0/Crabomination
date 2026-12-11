@@ -3234,7 +3234,8 @@ pods             --pod-random x 2..8 x 1,000, seed 31233: 7,000 games, 0 panics,
                  Compleated, Academy Manufactor + Doubling Season + Nuka-Cola: 310 each of Clue/Food/Treasure — real).
                  Turns/game 18.89 / 28.83 / 39.19 / 49.72 / 60.10 / 70.78 / 80.07
 fuzzed sweeps    (session-start audit build) pod_sweep.py 31231 4,6 1 CRAB_POD_FUZZ=2500: 2,657 games, 1 panic
-                 (the CR 800.4b/d Kroxa, fixed), 5 real draws; 31232 5 1 CRAB_POD_CONCEDE=20: 1,275 games, 0 bad
+                 (the CR 800.4b/d Kroxa, fixed), 5 real draws; 31232 5 1 CRAB_POD_CONCEDE=20: 1,275 games, 0 bad; (tip) 31234 4 1 --a dflt CRAB_POD_FUZZ=2500: 1,594 games, 0 panics,
+                 5 real draws (Descent into Avernus x4, Polyraptor + Aether Flash)
 suite            30,621 / 0 / 15 strict at the Mister Hyde commit (before the CR 800.4d guard)
 ```
 
