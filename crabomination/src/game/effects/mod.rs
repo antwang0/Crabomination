@@ -3511,10 +3511,10 @@ impl GameState {
         // (Pure Intentions' discard, Sacred Ground's land destruction), and
         // "tokens created with this permanent" (Saproling Burst) stamps the
         // resolving source on every token it mints. A nested resolution
-        // restores the outer causer when it returns.
+        // restores the outer stamps when it returns.
         let outer_causer = self.resolution_causer.replace(ctx.controller);
-        self.source_name_scratch = ctx.source_name;
-        self.token_minting_source = ctx.source;
+        let outer_name = std::mem::replace(&mut self.source_name_scratch, ctx.source_name);
+        let outer_minter = std::mem::replace(&mut self.token_minting_source, ctx.source);
         self.resolution_depth += 1;
         // Most resolutions target nothing, and an empty `collect()` is still
         // a `Vec::from_iter` call with its size-hint dance — see PERF's (-45).
@@ -3551,6 +3551,10 @@ impl GameState {
         // Events outside a resolution (CR 514.3 cleanup discards, cost
         // payments) have no causing spell or ability.
         self.resolution_causer = if self.resolution_depth == 0 { None } else { outer_causer };
+        if self.resolution_depth > 0 {
+            self.source_name_scratch = outer_name;
+            self.token_minting_source = outer_minter;
+        }
         // Both resume channels are per-resolution, so an outermost resolution that
         // did NOT suspend must leave them empty. Anything left leaked from an arm
         // that skipped `clear_answer_log()` or never re-ran to take its stash
