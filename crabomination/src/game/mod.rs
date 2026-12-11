@@ -22322,6 +22322,7 @@ impl GameState {
             let ids: Vec<(crate::card::CardId, String)> = self.players[seat]
                 .library
                 .iter()
+                .take(self.library_search_window(seat))
                 .map(|c| (c.id, c.definition.name.to_string()))
                 .collect();
             ids.into_iter()

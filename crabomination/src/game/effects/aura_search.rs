@@ -47,6 +47,7 @@ impl GameState {
         let mut candidates: Vec<(CardId, String, u32)> = self.players[p]
             .library
             .iter()
+            .take(self.library_search_window(p))
             .filter(|c| is_aura(c) && c.definition.cost.cmc() <= max && !names.contains(&c.definition.name))
             .filter(|c| {
                 c.definition.effect.target_filter_for_slot(0).is_none_or(|f| {
