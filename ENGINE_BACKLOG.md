@@ -701,6 +701,68 @@ Claimed: pod seeds 31241-31250 (plain, `CRAB_POD_FUZZ`, `CRAB_POD_CONCEDE`) and 
 "a guard in one funnel, bypassed by sibling paths" census (rule guards sitting above the lowest funnel); the
 Commander NEXT rewrite.
 
+- ✅ **CR 101.2 / 608.2 — a resolution cast meets every cast lock.** `action_lock_rejection` (Rule of Law family,
+  Iona, Void Winnower, Lavinia, Damping Engine, Ward of Bones, Angelic Arbiter, Voice of Victory / Dosan, Basandra,
+  Grand Abolisher, Mana Maze, Cornered Market, Single Combat, Experimental Frenzy, split second) plus Silence and
+  epic were read only by `perform_action_dispatch`; cascade / discover / "cast it without paying" went through
+  `cast_card_for_free` / `CastWithoutPayingImmediate`, which asked only `cast_lock_for` + the name locks. Now both
+  ask `cast_locks::resolution_cast_locked` (the dispatch gate takes the caster as a parameter; Memory Vessel's hand
+  lock rides along). Tests:
+  `cmdr_01mw_a::cr_101_2_rule_of_law_binds_a_resolution_cast`, `…_void_winnower_…` (fail on the old engine).
+- ✅ **CR 101.2 / 701.23 — every own-library search asks the locks and Leonin Arbiter's tax.** Census of the
+  `Search*` resolvers (scratch `search_census.py`: arm → note / lock / delegates): the lock sat in 7 of ~20, the tax
+  in 4, the search event (`note_library_searched`: Archive Trap flag, Ob Nixilis, Panglacial Wurm) in 9. New
+  `search_cast::begin_library_search` (locks + tax + note) / `library_search_allowed`; wired into
+  `SearchSameNameToBattlefield`, `SearchLibraryCreaturesUpToTotalManaValue`, `SearchSplitWithOpponent` (graveyard half
+  survives a lock), `SearchSplitOpponentChooses` (tax), `SearchEachBasicLandType` / `SearchAndCastFree` / Threats
+  Undetected (tax), `search_exile_then_tokens`, `search_reveal_punish_same_name` (Ashiok was missing), player-Aura and
+  capped Aura searches, Boonweaver Giant ("and/or": the library only when needed), **and landcycling**
+  (`landcycle_card` searched under Stranglehold). Test: `cr_101_2_stranglehold_stops_a_landcycling_search`. Gate:
+  `scripts/audit_search_lock.py` (0 rows, allowlist names each exemption). **Aven Mindcensor's window** had the same
+  shape (4 of ~15) → `library_search_window`, same resolvers; test `aven_mindcensor_narrows_a_landcycling_search`.
+  Left: searches of an *opponent's* library (Stranglehold forbids them, Ashiok doesn't — one static models both);
+  Opposition Agent's hijack (`search_hijacker`) still sits in 5 resolvers only — each one needs its own "exile what
+  you find" branch, so it is a per-arm job, not a funnel.
+- ✅ **Sigarda, Host of Herons rulings — "can't cause you to sacrifice" in the funnel.** The guard sat in
+  `Effect::Sacrifice` and Winnow only; ~20 forced-sacrifice resolvers (keep-N sweeps, `SacrificeAllMatching`,
+  `SacrificeGreatestMV`, `SacrificeHalf`, Promise of Loyalty, …) skipped it. Every effect-side `sacrifice_one`
+  (45 sites under `effects/`) is now `sacrifice_by(ctx, …)`, which refuses a sacrifice an opponent's effect forces
+  *or offers* (2018-12-07 ruling). Devour (own replacement) stays on `sacrifice_one`. Test:
+  `sigarda_shields_from_an_opponents_keep_one_sweep`. Gate: `scripts/audit_sacrifice_funnel.py`.
+- ✅ **Tamiyo, Collector of Tales rulings — the discard funnel.** The discard shield sat in five resolvers;
+  `discard_card` now refuses while an opponent's spell or ability resolves (`resolution_causer`, already stamped for
+  Spiritual Focus). Three resolvers sacrificed *by hand* (`SacrificeHalf`, Living End, `SacrificeAndRemember`) and so
+  skipped `sacrifice_by`; they ask `sacrifice_shielded`, and the sacrifice gate flags a hand-rolled
+  `PermanentSacrificed`. Test: `tamiyo_shields_from_an_opponents_fraying_omnipotence`.
+- ✅ **Platinum Angel — the loss census.** Every `eliminated = true` site reads `player_cant_lose_game` except
+  Nefarious Lich's "if you can't, you lose" damage replacement (fixed; the damage is still replaced). Emperor team
+  losses (CR 809.5b) and concession are rules-driven, left. Test: `platinum_angel_keeps_a_nefarious_lich_seat_in`.
+- ✅ **CR 614.6 — the graveyard-write census.** Two resolvers pushed straight into a graveyard past
+  `route_to_graveyard` (Rest in Peace / Leyline of the Void): Morality Shift's old library, Struggle for Sanity's
+  binned cards. Test: `rest_in_peace_exiles_a_morality_shift_library`.
+- Read, closed clean: draws (one funnel, `draw_one_outcome`); "can't be countered" (every `Counter*` resolver reads
+  the item's flag or `abilities_uncounterable`); "can't win" (every win path); Torpor Orb vs another permanent's
+  enters trigger (probed — right); commander tax (five cast paths, all count; put-onto-battlefield isn't a cast);
+  counter locks (the unguarded `add_counters` sites are exile-zone counters — Solemnity names permanents only; Saga
+  lore and `MoveAllCounters` remain, minor).
+- ✅ **CR 101.2 / 903.8 — Drannith Magistrate locks the command zone.** `cast_from_zone_blocked` (Magistrate,
+  Avatar's Wrath) was asked by 20 graveyard / exile / library cast sites and by none of the three command-zone ones
+  (plain, helper hop, alternative cost), so an opponent's Magistrate never stopped a commander. One block in
+  `action_lock_rejection` (every priority cast, and every resolution cast since the cast-lock fix) refuses a cast of
+  a card still in the caster's command zone. Test: `cr_903_8_drannith_magistrate_locks_the_command_zone` (fails on the
+  old engine).
+- Closed: the dispatch-only activation locks (Pithing Needle, Null Rod, Cursed Totem) — no effect activates an
+  ability mid-resolution, so nothing bypasses them. Commander damage is credited at both combat-damage-to-player
+  paths (main and redirect).
+- Audit sweep (debug assertions, `overflow` build at the Magistrate tip): `pod_sweep.py 31244 4,6 1
+  CRAB_POD_FUZZ=2500` 2,657 games, 0 panics, 5 undecided — all real: two Descent into Avernus mutual losses, Preston
+  + Distinguished Conjurer (board cap), Ganax + Draconic Visitor, Soultether Golem × Kate Stewart (a mandatory loop,
+  CR 104.4b draw).
+- Sweeps (release, tip `1048f42e7`-ish): `--pod-random` 31241 × 2..8 × 1,000: 0 panics, 0 stalls, 6 undecided (4
+  draws; 2 board caps — 996 Insects off Iridescent Hornbeetle + Pests, Brudiclad × The Sixth Doctor: real). Turns/game
+  18.67 / 29.14 / 38.51 / 49.27 / 59.45 / 69.59 / 79.87. `CRAB_POD_FUZZ=2500` 31242 × 2..8 × 1,000: 0 panics, 16
+  undecided (12 draws, 4 caps). `CRAB_POD_CONCEDE=20` 31243 × 2..8 × 1,000: 0 panics, 1 draw.
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-sixth) — fresh plain + fuzzed pod sweeps, three OPEN rows, pods from 31231
 
 Claimed: pod seeds 31231-31240 (plain `--pod-random` 2..8 seats and `CRAB_POD_FUZZ` / `CRAB_POD_CONCEDE` sweeps) and
