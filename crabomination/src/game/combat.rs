@@ -5091,11 +5091,15 @@ impl GameState {
                     // input.
                     let (scaled, redirect_to, self_prevented) = self.with_frozen_layers(|g| {
                         let redirect_to = g.creature_redirects_damage_to_controller(blocker_id);
-                        let self_prevented = g.combat_damage_prevented_to_self(blocker_id)
-                            || g.damage_from_source_prevented_by_keyword(blocker_id, atk.id);
+                        // CR 615.12 — Questing Beast / Malignus: this source's
+                        // damage can't be prevented (protection included).
+                        let preventable = !g.damage_is_unpreventable_now(Some(atk.id));
+                        let self_prevented = preventable
+                            && (g.combat_damage_prevented_to_self(blocker_id)
+                                || g.damage_from_source_prevented_by_keyword(blocker_id, atk.id));
                         // CR 614.9 — a Maze-of-Ith'd blocker takes no combat
                         // damage. CR 615 — Emmara shields your creature tokens.
-                        let scaled = if g.combat_damage_prevented_creatures.contains(&blocker_id)
+                        let scaled = if preventable && (g.combat_damage_prevented_creatures.contains(&blocker_id)
                             || g.all_damage_to_creature_token_prevented(blocker_id)
                             || g.all_damage_to_your_creature_prevented(blocker_id)
                             // CR 702.16e — protection from the attacker's color
@@ -5114,7 +5118,7 @@ impl GameState {
                             // own damage to creatures of a chosen color.
                             || g.source_damage_to_color_prevented(atk.id, blocker_id)
                             // CR 615 — Well-Laid Plans: creatures sharing a color.
-                            || g.shared_color_creature_damage_prevented(atk.id, blocker_id)
+                            || g.shared_color_creature_damage_prevented(atk.id, blocker_id))
                         {
                             None
                         } else {
@@ -5261,8 +5265,11 @@ impl GameState {
                         for &bid in blocker_ids.iter() {
                             if !computed_of(bid)
                                 .is_some_and(|bc| blocker_filter(bc.keywords()))
+                                // CR 615.12 — the rest is prevention, which an
+                                // unpreventable source ignores.
+                                || (!g.damage_is_unpreventable_now(Some(bid))
                                 // CR 614.9 — a Maze-of-Ith'd blocker deals no combat damage.
-                                || g.combat_damage_prevented_creatures.contains(&bid)
+                                && (g.combat_damage_prevented_creatures.contains(&bid)
                                 // CR 615.1 — "prevent all combat damage it would deal"
                                 // (Azorius Ploy).
                                 || g.combat_damage_prevented_from(bid)
@@ -5281,7 +5288,7 @@ impl GameState {
                                 // CR 615 — Indentured Oaf: a blocker's own damage to a
                                 // chosen color is prevented.
                                 || g.source_damage_to_color_prevented(bid, atk.id)
-                                || g.shared_color_creature_damage_prevented(bid, atk.id)
+                                || g.shared_color_creature_damage_prevented(bid, atk.id)))
                             {
                                 continue;
                             }

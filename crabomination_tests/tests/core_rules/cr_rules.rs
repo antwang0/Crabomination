@@ -4905,6 +4905,26 @@ fn cr_615_1_fog_prevents_ordinary_attacker() {
     assert_eq!(g.players[1].life, opp, "ordinary combat damage is fogged");
 }
 
+/// CR 615.12 / 702.16e — Questing Beast's combat damage can't be prevented,
+/// protection's included: a pro-green Cerulean Wyvern blocking it dies.
+#[test]
+fn cr_615_12_questing_beast_beats_protection_from_green() {
+    let mut g = two_player_game();
+    let qb = g.add_card_to_battlefield(0, catalog::questing_beast());
+    g.clear_sickness(qb);
+    let crusader = g.add_card_to_battlefield(1, catalog::cerulean_wyvern()); // 3/3 flying, pro green
+    cr_advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+        attacker: qb, target: AttackTarget::Player(1),
+    }])).expect("attack");
+    drain_stack(&mut g);
+    cr_advance_to(&mut g, TurnStep::DeclareBlockers);
+    g.perform_action(GameAction::DeclareBlockers(vec![(crusader, qb)])).expect("block");
+    drain_stack(&mut g);
+    cr_advance_to(&mut g, TurnStep::PostCombatMain);
+    assert!(g.battlefield_find(crusader).is_none(), "4 unpreventable damage killed the Wyvern");
+}
+
 /// CR 615.12 — "Damage can't be prevented" (Leyline of Punishment, Sunspine
 /// Lynx, Spider-Punk) and "combat damage can't be prevented" (Frenzied Baloth)
 /// switch a Fog off, whoever controls them. The Fog read only the turn flag.
