@@ -3195,6 +3195,27 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-seventh) — guardrail; funnel-bypass fixes
+
+Engine: `action_lock_rejection` takes the caster and gains one command-zone scan per cast action (empty outside
+Commander); resolution casts, own-library searches, effect-side sacrifices and discards each ask one more shield
+(`resolution_cast_locked`, `begin_library_search` / `library_search_window`, `sacrifice_by`, `discard_card`'s causer
+check). `release`, 4-core Xeon, session-start binary vs the Drannith Magistrate tip, interleaved on one box:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-third..sixth, 0 stalls,
+                 determinism ok; 6 interleaved pairs: base 216,454 dec/s, tip 221,694 (noise both ways)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical (no frozen-pool card reached a changed shield)
+pods             --pod-random x 2..8 x 1,000: 31241 (mid-run tip) 6 undecided — 4 draws, 2 real caps; 31245 (final
+                 tip) 2 undecided — a draw, 960 Rabbits off 23 Hare Apparent + Delney. 0 panics, 0 stalls.
+                 Turns/game 19.11 / 29.35 / 39.10 / 49.83 / 60.04 / 69.55 / 80.34 (31245)
+fuzzed sweeps    31242 CRAB_POD_FUZZ=2500 x 2..8 x 1,000: 0 panics, 16 undecided (12 draws, 4 caps); 31243
+                 CRAB_POD_CONCEDE=20: 0 panics, 1 draw; audit build pod_sweep.py 31244 4,6 1 CRAB_POD_FUZZ=2500:
+                 2,657 games, 0 panics, 5 real undecided
+suite            30,632 / 0 / 15 strict at `d1cb92634` (precon-seat test excluded)
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-sixth) — guardrail; Spree slots, CR 800.4b/d
 
 Engine: `push_stack` gains one `match` on the item (CR 800.4d); `move_card_to` one battlefield-controller check
