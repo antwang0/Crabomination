@@ -3195,6 +3195,27 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-third) — guardrail; CR 118.3 unpayable "you may pay" asks skipped
+
+Engine: `may_pay_mana_unpayable` (pool `is_empty` + one grant scan over the payer's untapped permanents, read only
+when the pool is empty) ahead of six "pay or else" asks; `MayPayLife` reads life first. `release`, 4-core Xeon, tip =
+the CR 118.3 commit:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical, 0 stalls, determinism ok; 141,438 dec/s (no base
+                 A/B built: workload identical, base row 142,900 — noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 / 1,066,484 —
+                 cube -16 (the skipped asks), the rest identical
+pods             --pod-random x 2..8: 31204 x 1,000, 31205 x 1,000 CRAB_POD_CONCEDE=20, 31206 x 500 — 17,500 games,
+                 0 panics, 0 stalls; undecided 5 CR 104.4a draws + 1 board cap (Cadira's Rabbits, real). The
+                 31202 / 8 / 708 action cap now decides (95 turns). Turns/game 18.57 / 28.47 / 38.60 / 49.09 / 59.75 /
+                 69.67 / 81.49 at 2..8 seats (31204). Next seed 31207
+golden traces    2-player unchanged; pod digest 0x9030002 3658 -> 3657 actions (one skipped ask)
+suite            full workspace (strict, less the precon pod sample): 30,600 run, 5 failed (scripted declines for the
+                 skipped asks — fixed in the next commit and re-run green), 15 skipped
+clippy           -p crabomination_base -p crabomination_catalog -p crabomination --lib: 0 (cold, 54 min); release-fast check clean
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-second) — guardrail; "any number" slot caps, card residuals
 
 Engine: one `Value` arm (`OpponentsWithCardsInLibrary`, read by Cut a Deal only); the rest is catalog slot counts and
