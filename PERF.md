@@ -3224,6 +3224,11 @@ clippy           workspace --all-targets (client excluded) -j 3 at c75d65e46: 0 
 closing tip      ff0fbe53b (+ Oubliette's lazy phase-in tap, Pip-Boy, the CR 510.2 combat-damage census): --bench and
                  the four pools byte-identical again; suite 30,562 / 0 / 15; pods 31166 x 2..8 x 1,000
                  CRAB_POD_CONCEDE=20 — 7,000 games, 0 panics, 0 stalls, 1 draw. Next seed 31167
+clippy           workspace --all-targets -j 4 at the closing tip: 1 warning, in the merged
+                 hidden-information model (`posterior.rs` neg_cmp_op_on_partial_ord) — fixed; `-p crabomination
+                 --lib` clean after the fix (39 min)
+final merge      the sixty-ninth / seventieth's commits merged on top: suite 30,582 / 0 / 15 (strict, less the precon
+                 pod sample)
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — guardrail; runaway-doubler picks, CR 400.7a, Equipment triggers
