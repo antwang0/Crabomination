@@ -9224,15 +9224,17 @@ pub fn clouds_limit_break() -> CardDefinition {
                     cost: cost(&[]),
                     effect: Effect::Destroy { what: target_filtered(tapped()) },
                 },
-                // "Any number of target tapped creatures with different
-                // controllers" is capped at two — the two-player ceiling.
+                // CR 601.2c — "any number of target tapped creatures with
+                // different controllers": one slot per player.
                 SpreeMode {
                     cost: cost(&[generic(1)]),
-                    effect: Effect::ApplyToTargets {
-                        max_targets: 2,
-                        min_targets: 0,
-                        filter: tapped(),
-                        effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                    effect: Effect::ForEachPlayerTarget {
+                        body: Box::new(Effect::ApplyToTargets {
+                            max_targets: 8,
+                            min_targets: 0,
+                            filter: tapped(),
+                            effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                        }),
                     },
                 },
                 SpreeMode {

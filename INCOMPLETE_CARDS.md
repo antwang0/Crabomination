@@ -1373,7 +1373,7 @@ Twenty read-only agents, 2,000 cards (~1 real bug per 20). Tests in `modern::rul
 Residue (🟡): ~~**Mechtitan Core** — the four exiled artifact creatures are the first four, not chosen.~~ (sixty-ninth: `choose_some_then`, ranked as a cost; still exiled on resolution, not as the cost). **Battlefield
 Improvisation** — attaches every Equipment, no choice. **Yidaro, Wandering Monster** — cycle count is game-wide, not
 per player; no shuffle when it already left the graveyard. **Unable to Scream** — no "can't be turned face up".
-**Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode).
+~~**Shifting Grift** — one side of each exchange is always yours (needs two targets per Spree mode).~~ (seventy-sixth: a Spree mode owns every slot it declares.)
 **Spellweaver Helix** — `ImprintFromGraveyard` takes the fullest graveyard's first two sorceries, no targets, no may.
 **Dollmaker's Shop** — once per declaration, not once per attacked player. **Flayer of the Hatebound** — hears
 graveyard *casts* and any graveyard; misses yours entering under another's control. **Reason // Believe** — a creature
@@ -1454,7 +1454,7 @@ Eight read-only agents, 800 cards (~1 real bug per 24). Fixed:
 | Dominus of Fealty, Shrieking Drake (thirty-ninth residue) | opponent's permanents only; targeted bounce | any permanent; a resolution choice |
 
 Residue (🟡): ~~**Gilded Drake** — "still resolves if its target becomes illegal" (an illegal target fizzles it, so no
-sacrifice)~~ (sixty-eighth: `trigger_resolves_if_target_illegal`). **Mister Hyde, Monster Within** — the counter removed is auto-ranked, never asked. **Botanical Brawler** —
+sacrifice)~~ (sixty-eighth: `trigger_resolves_if_target_illegal`). ~~**Mister Hyde, Monster Within** — the counter removed is auto-ranked, never asked.~~ (seventy-sixth: asked.) **Botanical Brawler** —
 "first time +1/+1 counters were put on that permanent this turn" counts only while Brawler watches (needs a
 per-permanent tally). **Fire Covenant** — at most 8 targets. ~~**Skyknight Squire** — no Knight type at 3+ counters~~ (stale at the sixty-eighth: `AddCreatureTypeToMatching`).
 ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). Cube-frozen (apply at the next retrain): **Grim Affliction** (proliferate is

@@ -1,12 +1,29 @@
 //! CR 601.2c / 700.2 — the target slots of a multi-mode cast
-//! (`GameAction::CastSpellSpree` on a `ChooseModesCast` /
+//! (`GameAction::CastSpellSpree` on a Spree / Tiered / `ChooseModesCast` /
 //! `ChooseModesByPoints` spell). Each chosen target-bearing mode takes the
-//! next slot in printed order, as resolution binds them. A mode-agnostic
+//! next slots in printed order, as resolution binds them. A mode-agnostic
 //! lookup collapsed every mode's slot 0 onto mode 0's filter (Dromoka's
 //! Command's player target was checked as "instant or sorcery spell").
 
 use crate::card::SelectionRequirement;
 use crate::effect::Effect;
+
+/// Mode `i`'s effect of a cast-time multi-mode spell; `None` for any other
+/// effect (or an out-of-range index).
+pub(crate) fn cast_mode(effect: &Effect, i: u8) -> Option<&Effect> {
+    match effect {
+        Effect::Spree { modes } | Effect::Tiered { modes } => modes.get(i as usize).map(|m| &m.effect),
+        Effect::ChooseModesCast { modes, .. } | Effect::ChooseModesByPoints { modes, .. } => modes.get(i as usize),
+        _ => None,
+    }
+}
+
+fn is_cast_modal(effect: &Effect) -> bool {
+    matches!(
+        effect,
+        Effect::Spree { .. } | Effect::Tiered { .. } | Effect::ChooseModesCast { .. } | Effect::ChooseModesByPoints { .. }
+    )
+}
 
 /// The cast-time filter for `slot` of a multi-mode cast choosing `chosen`
 /// (sorted, repeats kept), or `None` when `effect` isn't a cast-time modal
@@ -18,16 +35,16 @@ pub(crate) fn chosen_mode_slot_filter<'a>(
     slot: u8,
     kicked: bool,
 ) -> Option<Option<&'a SelectionRequirement>> {
-    let (Effect::ChooseModesCast { modes, .. } | Effect::ChooseModesByPoints { modes, .. }) = effect else {
+    if !is_cast_modal(effect) {
         return None;
-    };
+    }
     if chosen.is_empty() {
         return None;
     }
     // A mode owns as many consecutive slots as it declares (a fight mode's
     // two creatures); find the one covering `slot` and its own slot index.
     let mut first = 0usize;
-    for m in chosen.iter().filter_map(|&i| modes.get(i as usize)).filter(|m| m.requires_target()) {
+    for m in chosen.iter().filter_map(|&i| cast_mode(effect, i)).filter(|m| m.requires_target()) {
         let k = crate::game::effects::mode_slot_count(m);
         if (slot as usize) < first + k {
             return Some(m.target_filter_for_slot_in_mode_kicked((slot as usize - first) as u8, None, kicked));
@@ -41,11 +58,11 @@ pub(crate) fn chosen_mode_slot_filter<'a>(
 /// isn't a cast-time modal or no mode owns it): a mode's cross-slot atoms
 /// ("cards from **target player's** graveyard") count from its own slot 0.
 pub(crate) fn chosen_mode_first_slot(effect: &Effect, chosen: &[u8], slot: u8) -> usize {
-    let (Effect::ChooseModesCast { modes, .. } | Effect::ChooseModesByPoints { modes, .. }) = effect else {
+    if !is_cast_modal(effect) {
         return 0;
-    };
+    }
     let mut first = 0usize;
-    for m in chosen.iter().filter_map(|&i| modes.get(i as usize)).filter(|m| m.requires_target()) {
+    for m in chosen.iter().filter_map(|&i| cast_mode(effect, i)).filter(|m| m.requires_target()) {
         let k = crate::game::effects::mode_slot_count(m);
         if (slot as usize) < first + k {
             return first;
@@ -59,11 +76,11 @@ pub(crate) fn chosen_mode_first_slot(effect: &Effect, chosen: &[u8], slot: u8) -
 /// number of target opponents")? `None` when `effect` isn't a cast-time modal
 /// spell or no chosen mode owns the slot.
 pub(crate) fn chosen_mode_slot_optional(effect: &Effect, chosen: &[u8], slot: u8) -> Option<bool> {
-    let (Effect::ChooseModesCast { modes, .. } | Effect::ChooseModesByPoints { modes, .. }) = effect else {
+    if !is_cast_modal(effect) {
         return None;
-    };
+    }
     let mut first = 0usize;
-    for m in chosen.iter().filter_map(|&i| modes.get(i as usize)).filter(|m| m.requires_target()) {
+    for m in chosen.iter().filter_map(|&i| cast_mode(effect, i)).filter(|m| m.requires_target()) {
         let k = crate::game::effects::mode_slot_count(m);
         if (slot as usize) < first + k {
             return Some(m.target_slot_optional((slot as usize - first) as u8, None));
@@ -71,4 +88,24 @@ pub(crate) fn chosen_mode_slot_optional(effect: &Effect, chosen: &[u8], slot: u8
         first += k;
     }
     None
+}
+
+/// CR 601.2c — the absolute slot ranges of the chosen modes that take one
+/// target per opponent / player (`ForEachOpponentTarget` — Cloud's Limit
+/// Break's Blade Beam); `None` when `effect` isn't a cast-time modal spell or
+/// no modes were chosen.
+pub(crate) fn per_controller_slot_ranges(effect: &Effect, chosen: &[u8]) -> Option<Vec<std::ops::Range<usize>>> {
+    if !is_cast_modal(effect) || chosen.is_empty() {
+        return None;
+    }
+    let mut first = 0usize;
+    let mut out = Vec::new();
+    for m in chosen.iter().filter_map(|&i| cast_mode(effect, i)).filter(|m| m.requires_target()) {
+        let k = crate::game::effects::mode_slot_count(m);
+        if m.per_opponent_targets(None) {
+            out.push(first..first + k);
+        }
+        first += k;
+    }
+    Some(out)
 }
