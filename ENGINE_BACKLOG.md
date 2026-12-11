@@ -701,6 +701,28 @@ Claimed: the sixty-seventh's board-cap lead 31161 / 7 / 149 (The Sixth Doctor's 
 the older NEXT line-8 rows (Uba Mask, Rocket Launcher, Sen Triplets, Rites of Initiation, Juxtapose's tie, Backdraft,
 Whippoorwill, Mogg Assassin, Eivor, Mikey & Don); pod seeds 31181-31190. Not the sixty-ninth's rows.
 
+- ✅ **CR 302.6 for every permanent** (`e4c5ef912`): entry sites marked only printed creatures sick, so a Vehicle cast this
+  turn attacked once crewed and a manland played this turn attacked (and paid {T}) once animated. The `PermanentEntered`
+  stamp now marks every entrant; encode.rs f[7] stays the creature-only flag. Cube pool moved 747,536 → 747,676
+  (Mishra's Factory); fixed / sos / sealed byte-identical. Bot: neither crew picker crews a fresh Vehicle.
+- ✅ **The "controlled continuously since …" class** (`R::ControlledSinceYourTurnBegan`, = `!summoning_sick`): Rocket
+  Launcher; Mad Dog and Erg Raiders ("came under your control this turn", at your end step); Total War, Arcum's
+  Whistle, Norritt, Season of the Witch (the active player's status). All read `EnteredThisTurn`, so a creature stolen
+  this turn was treated as old. Census closed: the other ~50 `EnteredThisTurn` readers print "entered" (Let the Galaxy
+  Burn, Force of Despair, Hixus, Gathering Place, …); engine `entered_turn` reads are literal too.
+- ✅ Uba Mask (`MayPlayDuration::ThisTurnWhileSource`), Rites of Initiation (`PlayerChoosesNumber` + random discard),
+  Eivor (two up-to-one picks; `Move` appends to `LastMoved`), Whippoorwill (dies, then exiled — delayed trigger).
+- ✅ Oubliette's phase-in tap reads the computed type (`structural_audit::printed_type_line_reads_only_shrink` was red
+  at the sixty-ninth's `ee239ff19`, 70 / cap 69).
+- Read, not bugs: 31161 / 7 / 149 — Romana II copies the Sixth Doctor's token Adrix and Nev once a turn and the bot's
+  gate stops exactly at the 10-doubling ceiling; Koma then makes 1,024 Coils an upkeep (real exponential). 31183 / 2 /
+  895 — Kate Stewart + Soultether Golem is a mandatory infinite (CR 104.4b draw, shown as a board cap). 31183 / 3 /
+  1584 — Determined Iteration populating a token Mondrak past the ceiling (mandatory trigger).
+- Left open: Sen Triplets (an all-abilities lock needs the auto-tapper to honour it; only taxes / ward matter), Mogg
+  Assassin (the opponent's target slot at activation), Mikey & Don, Juxtapose's tie, Backdraft (unseated).
+- Pods (tip binary): 31181 × 500, 31182 × 300 `CONCEDE`, 31183 × 2,000, 31184 × 1,000 `CONCEDE` — 26,600 games, 0
+  panics, 0 stalls; 21 undecided (14 draws, 6 board caps, 1 action cap). Next seed 31185.
+
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` sixty-ninth) — singular "an opponent" picks, seated lead-8 rows, pods from 31171
 
 Claimed: the singular `OpponentOf(You)` picks (Brilliant Ultimatum, Boneyard Parley, Coin of Fate, Zuko, Conflicted,
