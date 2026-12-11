@@ -8699,7 +8699,7 @@ pub fn tezzerets_gatebreaker() -> CardDefinition {
             mana_cost: cost(&[generic(5), u()]),
             tap_cost: true,
             sac_cost: true,
-            effect: Effect::GrantKeyword { what: mine(R::Creature), keyword: Keyword::Unblockable, duration: Duration::EndOfTurn },
+            effect: Effect::GrantKeywordToMatchingThisTurn { filter: R::Creature.and(R::ControlledByYou), keyword: Keyword::Unblockable },
             ..Default::default()
         }],
         ..spell("Tezzeret's Gatebreaker", cost(&[generic(4)]), CardType::Artifact, Effect::Noop)

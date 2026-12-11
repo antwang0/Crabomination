@@ -240,11 +240,19 @@ pub fn glaring_spotlight() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(3)]),
             sac_cost: true,
-            effect: Effect::GrantKeywords {
-                what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
-                keywords: vec![Keyword::Hexproof, Keyword::Unblockable],
-                duration: Duration::EndOfTurn,
-            },
+            // CR 611.2c — "gain hexproof" binds the creatures here now; "can't
+            // be blocked" changes no characteristic, so later arrivals get it too.
+            effect: Effect::Seq(vec![
+                Effect::GrantKeyword {
+                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                    keyword: Keyword::Hexproof,
+                    duration: Duration::EndOfTurn,
+                },
+                Effect::GrantKeywordToMatchingThisTurn {
+                    filter: R::Creature.and(R::ControlledByYou),
+                    keyword: Keyword::Unblockable,
+                },
+            ]),
             ..Default::default()
         }],
         ..Default::default()

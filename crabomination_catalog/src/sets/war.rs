@@ -4597,10 +4597,9 @@ pub fn jace_arcane_strategist() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -7,
-                effect: Effect::GrantKeyword {
-                    what: Selector::EachPermanent(R::Creature.and(R::ControlledByYou)),
+                effect: Effect::GrantKeywordToMatchingThisTurn {
+                    filter: R::Creature.and(R::ControlledByYou),
                     keyword: Keyword::Unblockable,
-                    duration: Duration::EndOfTurn,
                 },
                 ..Default::default()
             },

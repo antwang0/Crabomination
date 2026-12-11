@@ -1,6 +1,8 @@
 //! The seventy-third Commander run: CR 118.3 — a "you may pay" mana cost the
 //! seat has no way to pay isn't asked. The seventy-fourth: CR 701.20e — a look
 //! is no scry; CR 701.6a — a counter to another zone is still a counter.
+//! The seventy-fifth: CR 611.2c — "can't block / be blocked / attack this
+//! turn" over a group is a rules effect, so later arrivals are bound too.
 
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer as A, ScriptedDecider};
@@ -204,4 +206,78 @@ fn cr_701_6a_a_counter_to_another_zone_is_still_a_counter() {
     drain_stack(&mut g);
     assert!(g.exile.iter().any(|c| c.id == spell), "exiled instead");
     assert_eq!(g.players[0].hand.len(), hand + 1, "Multani's Presence drew off Spelljack");
+}
+
+/// Resolves `def`'s activated ability `i` for seat 0 off a fresh copy of it.
+fn resolve_ability(g: &mut GameState, def: crabomination::card::CardDefinition, i: usize, target: Option<Target>) {
+    let effect = def.activated_abilities[i].effect.clone();
+    let src = g.add_card_to_battlefield(0, def);
+    g.resolve_effect(&effect, &EffectContext::for_ability(src, 0, target)).expect("resolves");
+}
+
+/// CR 611.2c (Tezzeret's Gatebreaker ruling) — "creatures you control can't be
+/// blocked this turn" changes no characteristic: a creature that arrives after
+/// it resolves can't be blocked either.
+#[test]
+fn cr_611_2c_a_team_cant_be_blocked_covers_later_creatures() {
+    let mut g = two_player_game();
+    resolve_ability(&mut g, catalog::tezzerets_gatebreaker(), 0, None);
+    let late = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(!g.blocker_can_block_attacker(blocker, late), "the later Bear can't be blocked");
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    assert!(g.blocker_can_block_attacker(mine, theirs), "an opponent's creature still can be");
+}
+
+/// CR 611.2c (Glaring Spotlight ruling) — "gain hexproof" binds the creatures
+/// there as it resolves; "can't be blocked this turn" reaches later ones too.
+#[test]
+fn cr_611_2c_glaring_spotlight_splits_hexproof_from_unblockable() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let early = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    resolve_ability(&mut g, catalog::glaring_spotlight(), 0, None);
+    let late = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let blocker = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let kw = |g: &GameState, id| g.computed_permanent(id).unwrap().keywords().contains(&Keyword::Hexproof);
+    assert!(kw(&g, early), "the creature there at resolution gains hexproof");
+    assert!(!kw(&g, late), "the later one doesn't");
+    assert!(!g.blocker_can_block_attacker(blocker, late), "but it can't be blocked");
+}
+
+/// CR 611.2c — Headliner Scarlett: "creatures target player controls can't
+/// block this turn" binds that player's later creatures too, no one else's.
+#[test]
+fn cr_611_2c_target_players_creatures_cant_block_includes_later_ones() {
+    let mut g = two_player_game();
+    let def = catalog::headliner_scarlett();
+    let effect = def.triggered_abilities[0].effect.clone();
+    let src = g.add_card_to_battlefield(0, def);
+    g.resolve_effect(&effect, &EffectContext::for_ability(src, 0, Some(Target::Player(1)))).expect("resolves");
+    let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let late = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(!g.blocker_can_block_attacker(late, attacker), "the target's later creature can't block");
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    assert!(g.blocker_can_block_attacker(mine, theirs), "the caster's creatures still block");
+}
+
+/// CR 611.2c — Oriss's "creatures that player controls can't attack this turn"
+/// is a lock over that player's creatures, ones that arrive later included.
+#[test]
+fn cr_611_2c_target_players_creatures_cant_attack_includes_later_ones() {
+    let mut g = two_player_game();
+    resolve_ability(&mut g, catalog::oriss_samite_guardian(), 1, Some(Target::Player(1)));
+    let late = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.clear_sickness(late);
+    g.step = TurnStep::DeclareAttackers;
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    assert!(!g.legal_attackers(1).contains(&late), "the later Bear can't attack");
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(mine);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    assert!(g.legal_attackers(0).contains(&mine), "the caster's creatures still can");
 }
