@@ -185,4 +185,23 @@ fn cr_701_6a_a_counter_to_another_zone_is_still_a_counter() {
     // Lapsed to the top, then the Presence's draw takes it straight back.
     assert_eq!(g.players[0].hand.len(), hand + 1, "Multani's Presence drew off the counter");
     assert!(g.players[0].hand.iter().any(|c| c.id == spell), "the drawn card is the lapsed spell");
+
+    // Spelljack's "exile it instead" (its own arm) counters too.
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Think Twice again");
+    let jack = g.add_card_to_hand(1, catalog::spelljack());
+    g.players[1].mana_pool.add(Color::Blue, 6);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: jack, target: Some(Target::Permanent(spell)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Spelljack");
+    let hand = g.players[0].hand.len();
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == spell), "exiled instead");
+    assert_eq!(g.players[0].hand.len(), hand + 1, "Multani's Presence drew off Spelljack");
 }

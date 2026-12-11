@@ -12115,6 +12115,22 @@ impl GameState {
         self.exile.push(card);
     }
 
+    /// CR 701.6a — `counterer` countered `card` (cast by `caster`) into a zone
+    /// of the counter's own choosing: the `SpellCountered` event and Summoning
+    /// Trap's tally, as `countered_spell_off_stack` records them.
+    pub(crate) fn note_spell_countered(
+        &mut self,
+        card: &crate::card::CardInstance,
+        caster: usize,
+        counterer: usize,
+        events: &mut Vec<crate::game::GameEvent>,
+    ) {
+        events.push(crate::game::GameEvent::SpellCountered { card_id: card.id, player: counterer });
+        if card.definition.is_creature() && !self.same_team(caster, counterer) {
+            self.players[caster].creature_spell_countered_by_opponent_this_turn = true;
+        }
+    }
+
     /// A spell removed from the stack by a counter / ward effect goes to
     /// its owner's graveyard — unless it's a copy (`is_token`), which
     /// simply ceases to exist (CR 707.10a): it never transits the
