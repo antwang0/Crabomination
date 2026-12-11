@@ -55,6 +55,12 @@ OPTIONAL = (
     "SacrificeOrPayLife", "min_targets: 0",
 )
 
+# Any `May…` effect spelling (`MayExileSelfThen`, `MayCopy…`), and Mox
+# Diamond's optional replacement (`EntersOnlyIfPaid { optional: true }`).
+# ⚠ Not a bare `optional: true`: a `LookPick`'s flag covers the pick only, and
+# Break Out's second "you may put it onto the battlefield" stays a finding.
+OPTIONAL_RE = re.compile(r"\bMay[A-Z]\w*|EntersOnlyIfPaid\s*\{[^}]*optional: true")
+
 # Optionality the ENGINE spells in the RESOLVER rather than in the definition.
 #
 # The list above reads the definition's `{:?}` shape, so an effect whose
@@ -421,7 +427,7 @@ def main():
                 ]
                 if not spans:
                     continue
-                if any(tok in body for tok in OPTIONAL):
+                if any(tok in body for tok in OPTIONAL) or OPTIONAL_RE.search(body):
                     continue
                 # …and the optionality the resolver owns rather than the
                 # definition. Matched on the phrase as well as the variant so
