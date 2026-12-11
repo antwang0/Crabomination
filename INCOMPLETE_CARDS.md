@@ -1420,7 +1420,7 @@ controller searches (printed: the creature's controller)~~ (stale at the sixty-e
 is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). ~~**Protector of the Wastes** — "controlled by different players" is opponents-only.~~ (sixty-ninth: `ForEachPlayerTarget`). ~~**Armory
 Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment).~~ (seventy-fifth: Thorin's `ApplyToTargets` + `TargetsFrom` shape) ~~**Kasmina** −8 — hardcoded
 green/blue (printed: shares a color with this planeswalker).~~ (seventy-fifth: `SharesColorWithSource`) ~~**Lost Jitte** — two triggers (trample double-counts,
-planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). **Magma Opus** — the tap is untargeted. ~~**Dennick, Pious Apparition** — hears creature
+planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). ~~**Magma Opus** — the tap is untargeted.~~ (seventy-fifth: `SlotGroups`) ~~**Dennick, Pious Apparition** — hears creature
 deaths (printed: creature *cards* put into graveyards from anywhere)~~ (seventy-second: `PutIntoGraveyard` + creature filter). **Lobelia** — grants the priciest exiled card.
 Cube-frozen: **Baloth Prime** (enters tapped with six stun counters is an ETB trigger), **Goblin Lackey** (a Goblin
 *permanent* card).
