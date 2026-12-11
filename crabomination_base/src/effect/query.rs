@@ -6558,6 +6558,17 @@ impl Effect {
     /// True when slot `slot` lies past an "X targets" / "up to X targets"
     /// wrapper's paid X, so the slot does not exist for this cast (Immoral
     /// Bargain's X, Pest Infestation's up to X) and no extra target is asked.
+    /// The amount a divided split / distribution shares out, at the root or
+    /// in a `Seq` (whose members share the slots). Each target takes at least
+    /// 1 (CR 601.2d), so a known amount caps the target count.
+    pub fn divided_total(&self) -> Option<&crate::effect::Value> {
+        match self {
+            Effect::DealDamageDivided { total, .. } | Effect::DistributeCounters { total, .. } => Some(total),
+            Effect::Seq(steps) => steps.iter().find_map(Effect::divided_total),
+            _ => None,
+        }
+    }
+
     pub fn slot_past_x_cap(&self, slot: u8, x: u32) -> bool {
         match self {
             Effect::TargetsExactlyX { .. } | Effect::CapTargetsAtX { .. } => u32::from(slot) >= x,

@@ -351,3 +351,22 @@ fn cr_601_2d_an_x_divided_split_names_more_than_the_old_slot_cap() {
     drain_stack(&mut g);
     assert!(ids.iter().all(|&c| g.battlefield_find(c).is_none()), "all ten die");
 }
+
+/// CR 601.2d — a divided amount known as targets are chosen caps their count:
+/// Ureni's "X damage divided … where X is the number of lands you control"
+/// with three lands names three of five creatures, not all five.
+#[test]
+fn cr_601_2d_a_known_divided_amount_caps_the_target_count() {
+    let mut g = two_player_game();
+    for _ in 0..3 {
+        g.add_card_to_battlefield(0, catalog::forest());
+    }
+    for _ in 0..5 {
+        g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    }
+    let def = catalog::ureni_the_song_unending();
+    let effect = def.triggered_abilities[0].effect.clone();
+    let src = g.add_card_to_battlefield(0, def);
+    let (first, rest) = g.auto_targets_for_effect_all_slots_x(&effect, 0, None, false, Some(src), None);
+    assert_eq!(first.iter().count() + rest.len(), 3, "three lands, three targets");
+}
