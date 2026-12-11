@@ -21677,6 +21677,11 @@ impl GameState {
         card_id: crate::card::CardId,
         events: &mut Vec<GameEvent>,
     ) -> bool {
+        // Tamiyo, Collector of Tales rulings: a discard a spell or ability an
+        // opponent controls forces (or offers) doesn't happen.
+        if self.resolution_causer.is_some_and(|c| !self.same_team(c, p)) && self.player_cant_be_made_to_discard(p) {
+            return false;
+        }
         let Some(card) = self.players[p].remove_from_hand(card_id) else {
             return false;
         };
