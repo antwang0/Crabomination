@@ -5901,9 +5901,8 @@ impl GameState {
     /// only when its bit is set. `u32::MAX` runs every block ungated, which the
     /// caller's debug audit compares against, so the suite checks the mask on
     /// every action.
-    fn action_lock_rejection(&self, action: &GameAction, locks: u32) -> Option<GameError> {
+    pub(crate) fn action_lock_rejection(&self, caster: usize, action: &GameAction, locks: u32) -> Option<GameError> {
         use crate::effect::StaticEffect;
-        let caster = self.priority.player_with_priority;
         let active = self.active_player_idx;
         // One discriminant match for the eight blocks below, not eight. Every
         // action reaches this, and most are priority passes that answer `false`.
@@ -21057,13 +21056,13 @@ impl GameState {
         } else {
             0
         };
-        let rejected = self.action_lock_rejection(&action, locks);
+        let rejected = self.action_lock_rejection(self.priority.player_with_priority, &action, locks);
         // The mask's audit: with every bit forced on the gate is the ungated
         // original, so the functional suite checks the mask on every action
         // it exercises.
         debug_assert_eq!(
             rejected.as_ref().map(std::mem::discriminant),
-            self.action_lock_rejection(&action, u32::MAX).as_ref().map(std::mem::discriminant),
+            self.action_lock_rejection(self.priority.player_with_priority, &action, u32::MAX).as_ref().map(std::mem::discriminant),
             "cast_lock_scan skipped a lock that rejects this action",
         );
         if let Some(e) = rejected {
