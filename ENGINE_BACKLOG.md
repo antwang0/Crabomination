@@ -739,7 +739,10 @@ Commander NEXT rewrite.
   `discard_card` now refuses while an opponent's spell or ability resolves (`resolution_causer`, already stamped for
   Spiritual Focus). Three resolvers sacrificed *by hand* (`SacrificeHalf`, Living End, `SacrificeAndRemember`) and so
   skipped `sacrifice_by`; they ask `sacrifice_shielded`, and the sacrifice gate flags a hand-rolled
-  `PermanentSacrificed`. Test: `tamiyo_shields_from_an_opponents_fraying_omnipotence`.
+  `PermanentSacrificed`. Test: `tamiyo_shields_from_an_opponents_fraying_omnipotence`. ⚠ `resolution_causer` is
+  stamped per `resolve_effect` and reset only at depth 0, not restored after a nested resolution — a nested
+  opponent-controlled resolution inside your own could mis-attribute your own discard (none seen; Spiritual Focus
+  shares the read).
 - ✅ **Platinum Angel — the loss census.** Every `eliminated = true` site reads `player_cant_lose_game` except
   Nefarious Lich's "if you can't, you lose" damage replacement (fixed; the damage is still replaced). Emperor team
   losses (CR 809.5b) and concession are rules-driven, left. Test: `platinum_angel_keeps_a_nefarious_lich_seat_in`.
