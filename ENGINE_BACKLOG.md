@@ -703,7 +703,14 @@ weaker variant inherits the stronger one's decision, chooser or event); pod seed
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-fourth) — fuzzed every-deck sweeps, pods from 31216
 
 Claimed: `CRAB_POD_FUZZ` + `--a dflt` every-deck sweeps (`pod_sweep.py`, release; the last fuzzed sweeps predate
-~4,000 of the seats) and whatever they find; pod seeds 31216-31230; the Commander NEXT rewrite.
+~4,000 of the seats) and whatever they find; pod seeds 31216-31219 and 31230 (31220-31229 released to the
+seventy-fifth); the Commander NEXT rewrite.
+
+- ⚠ **For the seventy-fifth's shared-arm census — already read here:** `Scry | Surveil | LookAtTop | RearrangeTop |
+  LookTopArrangeTopOrBottom` (LookAtTop fixed; the rest right), `CounterSpellToZone | MoveSpellToZone` (counter
+  event fixed; the 23 `MoveSpellToZone` users are all moves), and every `Effect::Counter*` arm. The 38 multi-variant
+  arms of `effects/mod.rs` were listed (a 12-space `Effect::A … | Effect::B` regex, both one-line and stacked forms);
+  the others are unread.
 
 - ✅ **CR 701.20e — a look is no scry.** `Effect::LookAtTop` shared the scry arm: "look at the top card of target
   player's library" (Rootwater Mystic, Orcish Spy, Mishra's Bauble, Saheeli's Silverwing, Moonring Island, Visions,
