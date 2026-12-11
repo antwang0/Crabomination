@@ -531,7 +531,7 @@ pub fn infernal_harvest() -> CardDefinition {
             Effect::DealDamageDivided {
                 total: Value::XFromCost,
                 filter: R::Creature,
-                max_targets: 6,
+                max_targets: 20,
                 retaliate_to_source: false,
             },
         )

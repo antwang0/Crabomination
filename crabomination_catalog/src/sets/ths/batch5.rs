@@ -298,7 +298,7 @@ pub fn polukranos_world_eater() -> CardDefinition {
         triggered_abilities: vec![on_becomes_monstrous(Effect::DealDamageDivided {
             total: Value::TriggerEventAmount,
             filter: R::Creature.and(R::ControlledByOpponent),
-            max_targets: 8,
+            max_targets: 20,
             retaliate_to_source: true,
         })],
         ..legend(

@@ -6863,7 +6863,7 @@ pub fn ureni_the_song_unending() -> CardDefinition {
             filter: (SelectionRequirement::Creature
                 .or(SelectionRequirement::HasCardType(CT::Planeswalker)))
             .and(SelectionRequirement::ControlledByOpponent),
-            max_targets: 10,
+            max_targets: 20,
         })],
         ..Default::default()
     }

@@ -261,7 +261,7 @@ pub fn full_flowering() -> CardDefinition {
 /// Ghired's Belligerence — X damage divided among creatures; each one that
 /// dies this turn populates.
 pub fn ghireds_belligerence() -> CardDefinition {
-    const SLOTS: usize = 5;
+    const SLOTS: usize = 20;
     let mut body: Vec<Effect> = (0..SLOTS)
         .map(|slot| Effect::WhenTargetDiesThisTurn { body: Box::new(populate()), slot, filter: None })
         .collect();

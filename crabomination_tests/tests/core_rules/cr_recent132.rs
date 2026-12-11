@@ -326,3 +326,28 @@ fn cr_611_2c_rally_the_forces_arms_the_attackers_it_saw() {
     assert!(fs(&g, bear), "the attacker gains first strike");
     assert!(!fs(&g, late), "a later attacker doesn't");
 }
+
+/// CR 601.2d — an X split "among any number of targets" has no ceiling but X:
+/// the bot's Rolling Thunder for X = 10 names ten creatures (the definition's
+/// six slots capped it), and each takes its 1.
+#[test]
+fn cr_601_2d_an_x_divided_split_names_more_than_the_old_slot_cap() {
+    let mut g = two_player_game();
+    let ids: Vec<_> = (0..10).map(|_| g.add_card_to_battlefield(1, catalog::llanowar_elves())).collect();
+    let (first, rest) =
+        g.auto_targets_for_effect_all_slots_x(&catalog::rolling_thunder().effect, 0, None, false, None, Some(10));
+    assert_eq!(first.iter().count() + rest.len(), 10, "the bot's X = 10 pick names ten");
+    let thunder = g.add_card_to_hand(0, catalog::rolling_thunder());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 2);
+    g.players[0].mana_pool.add_colorless(11);
+    g.perform_action(GameAction::CastSpell {
+        card_id: thunder,
+        target: Some(Target::Permanent(ids[0])),
+        additional_targets: ids[1..].iter().map(|&c| Target::Permanent(c)).collect(),
+        mode: None,
+        x_value: Some(10),
+    })
+    .expect("X = 10, ten targets");
+    drain_stack(&mut g);
+    assert!(ids.iter().all(|&c| g.battlefield_find(c).is_none()), "all ten die");
+}

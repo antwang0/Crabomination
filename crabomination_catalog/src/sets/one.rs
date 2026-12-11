@@ -6119,7 +6119,7 @@ pub fn nahiris_sacrifice() -> CardDefinition {
             retaliate_to_source: false,
             total: Value::SacrificedManaValue,
             filter: SelectionRequirement::Creature,
-            max_targets: 5,
+            max_targets: 20,
         },
         ..Default::default()
     }
@@ -6417,7 +6417,7 @@ pub fn lukka_bound_to_ruin() -> CardDefinition {
                     retaliate_to_source: false,
                     total: Value::PowerOf(Box::new(Selector::GreatestPowerYouControl)),
                     filter: SelectionRequirement::Creature.or(SelectionRequirement::Planeswalker),
-                    max_targets: 5,
+                    max_targets: 20,
                 },
                 ..Default::default()
             },

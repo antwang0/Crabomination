@@ -581,7 +581,7 @@ pub fn yannik_scavenging_sentinel() -> CardDefinition {
                             total: Value::XFromCost,
                             counter: CounterType::PlusOnePlusOne,
                             filter: R::Creature,
-                            max_targets: 5,
+                            max_targets: 20,
                         }),
                     },
                 ])),

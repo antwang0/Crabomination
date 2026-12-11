@@ -2478,7 +2478,7 @@ pub fn huatli_warrior_poet() -> CardDefinition {
     let mut minus_x = vec![Effect::DealDamageDivided {
         total: Value::XFromCost,
         filter: R::Creature,
-        max_targets: 5,
+        max_targets: 20,
         retaliate_to_source: false,
     }];
     minus_x.extend((0..5).map(|n| Effect::GrantKeyword {
