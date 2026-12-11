@@ -3214,7 +3214,8 @@ pods             --pod-random x 2..8: 31204 x 1,000, 31205 x 1,000 CRAB_POD_CONC
                  69.67 / 81.49 at 2..8 seats (31204). Next seed 31208
 golden traces    2-player unchanged; pod digest 0x9030002 3658 -> 3657 actions (one skipped ask)
 suite            full workspace (strict, less the precon pod sample): 30,600 run, 5 failed (scripted declines for the
-                 skipped asks — fixed in the next commit and re-run green), 15 skipped
+                 skipped asks — fixed in the next commit and re-run green), 15 skipped; final merged tip 771eb7237:
+                 30,602 / 0 / 15 (466 s)
 clippy           -p crabomination_base -p crabomination_catalog -p crabomination --lib: 0 (cold, 54 min); release-fast check clean
 ```
 
