@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-ninth) — guardrail; CR 611.2c locks, attack/block walkers
+
+Engine: `block_locks` carry an exemption list (empty but for Mark for Death); `ignores_defender_against_anyone` asks the
+computed keywords once, only for a creature with Defender; `legal_attackers` / `legal_blockers` (client / view only)
+lost their printed pre-filters. `release`, 4-core Xeon (`host_calib_ms` 55), binary at the first CR 611.2c commit:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-third..seventh, 0 stalls,
+                 determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8 x 1,000: 31261 4 undecided (2 draws, 2 real caps: Myrel + Mondrak Soldiers,
+                 a ~950-power Goldvein Hydra's tapped Treasures); turns/game 18.95 / 28.87 / 39.02 / 49.40 / 59.70 /
+                 69.89 / 79.92. 0 panics, 0 stalls
+fuzzed sweeps    31262 CRAB_POD_CONCEDE=20: 3 draws; 31263 CRAB_POD_FUZZ=1: 4 draws; audit build (debug assertions)
+                 pod_sweep.py 31264 4,6 1: 2,657 games, 2 draws; 31265 3,5,8 1: 4,197 games, 1 draw; 31266 4,7 1
+                 CRAB_POD_CONCEDE=20: 2,505 games, 0 undecided. 0 panics, 0 assertions anywhere
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-seventh) — guardrail; funnel-bypass fixes
 
 Engine: `action_lock_rejection` takes the caster and gains one command-zone scan per cast action (empty outside

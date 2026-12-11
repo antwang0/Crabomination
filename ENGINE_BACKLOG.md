@@ -721,12 +721,15 @@ Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
   blocker in the client / view; it now leaves creature-ness to `can_block_any_computed_attacker`. Test:
   `cr_509_1a_a_crewed_vehicle_is_a_legal_blocker`. The bot's own `legal_blockers` was right (computed). Left (edge,
   read): Torpor Orb's entering-creature check and the noncreature-artifact cost reducer read the printed type.
+  `legal_attackers`' instance-level `CantAttack` pre-filter hid a creature that had lost all abilities (CR 113.10)
+  — removed; test `cr_613_1f_a_frogged_cant_attack_creature_is_a_legal_attacker`.
 - ✅ **Kodama of the Center Tree** (2005 rulings) — soulshift X counts itself: `ManaValueAtMostSourcePower` (LKI power,
   its CDA; exact unless pumped). Test `kodama_of_the_center_tree_soulshifts_itself`.
 - Sweeps (release, `--pod-random`, 2..8 seats × 1,000): 31261 plain, 31262 `CRAB_POD_CONCEDE=20`, 31263
   `CRAB_POD_FUZZ=1` — 21,000 games, 0 panics, 0 stalls; 11 undecided: 9 CR 104.4a draws, 2 board caps (31261/6/481
   Myrel + Mondrak Soldiers, a real exponential engine; 31261/6/586 a ~950-power Goldvein Hydra dying into tapped
-  Treasures — legitimate).
+  Treasures — legitimate). Audit build (debug assertions, every deck): 31264 4,6 / 31265 3,5,8 / 31266 4,7
+  `CRAB_POD_CONCEDE=20` — 9,359 games, 0 panics, 0 assertions, 3 draws. Seeds 31267-31270 released.
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — funnel census continued, pods from 31251
 
