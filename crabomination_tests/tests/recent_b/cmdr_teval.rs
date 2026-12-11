@@ -1405,6 +1405,21 @@ fn cmdr_teval_utility_land_activations() {
     let wall2 = g.add_card_to_battlefield(2, catalog::grizzly_bears());
     assert!(g.blocker_can_block_attacker(wall1, bears), "seat 1 still blocks");
     assert!(!g.blocker_can_block_attacker(wall2, bears), "seat 2's creatures can't");
+
+    // "Choose a player with the most life or tied for most life": with seats
+    // 1 and 2 tied, the activator picks seat 2 — not the earliest seat.
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([
+        crabomination::decision::DecisionAnswer::Amount(1),
+    ]));
+    let gate = g.add_card_to_battlefield(0, catalog::the_black_gate());
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    activate(&mut g, gate, 1, Some(Target::Permanent(bears)));
+    let seat = |n| Keyword::CantBeBlockedBy(Box::new(SelectionRequirement::ControlledBySeat(n)));
+    assert!(has_keyword(&g, bears, seat(2)) && !has_keyword(&g, bears, seat(1)));
 }
 
 /// The Dimir mana lands' conditional abilities.
