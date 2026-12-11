@@ -3211,6 +3211,35 @@ pods             --pod-random x 2..8: 31220 x 2,000, 31221 x 2,000 CRAB_POD_CONC
                  draws + 8 board caps, every one a real token engine: Myrel under Isshin, Scute Swarm, Doubling Season,
                  Exalted Sunborn, nonlegendary Ojer Taq copies). Fuzzed every-deck pod_sweep.py 31222 x 4,6
                  CRAB_POD_FUZZ=2500: 2,657 games, 0 panics, 4 draws. Next seed 31225
+
+### 2026-12-11 (Commander run, `modern_decks` seventy-fourth) — guardrail; CR 701.20e looks, CR 701.6a counters
+
+Engine: `Effect::LookAtTop` returns after stamping `known_to` (one `matches!` in the scry arm); `Effect::
+ChooseOpponentWithMostLifeThen` (3 cards); `note_spell_countered` / `guile_replaces_counter` on the zone-routing
+counters (no fixed-pool listener). `release`, 4-core Xeon, tip = the Guile commit (`bl_fin`); A/B base = the
+session-start tip `d06d4242f` (`bl_tip`); `bl_new` = the mid-run tip (the look + most-life commits):
+
+```
+--bench          194,086 / 320 games — decisions byte-identical (bl_new and bl_fin), 0 stalls, determinism ok,
+                 thread_determinism ok (3 vs 1). Ir (callgrind --bench --games 6 --threads 1): 1,108,175,614 base ->
+                 1,108,202,050 bl_new (+0.002 %) -> 1,108,238,390 bl_fin (+0.006 %). Paired bench_ab.py x16
+                 bl_new/base median -2.01 % (sd 3.95): layout noise — the Ir is flat
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 / 1,066,484 —
+                 identical to the seventy-third (bl_new and bl_fin)
+pods             --pod-random x 2..8: 31218 x 1,000 (bl_new) — 7,000 games, 0 panics, 0 stalls; 8 undecided (5 CR
+                 104.4a draws, 3 board caps: Preston, the Vanisher + Exalted Sunborn token copies x2, Reflection of
+                 Kiki-Jiki + Parallel Lives on Exalted Sunborn — real). Turns/game 18.71 / 29.09 / 38.96 / 49.08 /
+                 59.85 / 70.74 / 81.90 at 2..8 seats. 31219 x 1,000 CRAB_POD_CONCEDE=20 (bl_new): 7,000 games, all
+                 decided. 31230 x 1,000 (bl_fin): 7,000 games, 0 panics, 0 stalls; 6 undecided (3 draws; 2 board caps — 4
+                 Avenger of Zendikar + Adrix and Nev + Scute Swarm, 755 Plants; 1 action cap 31230 / 7 / 21 — two
+                 Abyssal Persecutors on different seats, nobody can lose: `pod::no_win`, by design). Turns/game
+                 18.63 / 28.78 / 39.25 / 49.23 / 59.33 / 69.64 / 80.71
+fuzzed sweeps    (bl_tip) pod_sweep.py 31216 4,6 1 CRAB_POD_FUZZ=2500: 2,657 games, 0 panics, 2 CR 104.4b loop
+                 draws; 31217 4 1 --a dflt CRAB_POD_FUZZ=2500: 1,594 games, 0 panics, 1 board cap (Brudiclad x973,
+                 real). Next seed 31231 (31220-31229: the seventy-fifth)
+golden traces    unchanged (suite green; pod digest test included)
+suite            full workspace (strict, less the precon pod sample): 30,606 run, 0 failed, 15 skipped (final tip)
+clippy           --workspace --exclude crabomination_client --all-targets: 0 (cold, 72m55s); release-fast check clean
 ```
 
 ### 2026-12-11 (Commander run, `modern_decks` seventy-third) — guardrail; CR 118.3 unpayable "you may pay" asks skipped
