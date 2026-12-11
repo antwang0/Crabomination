@@ -3208,7 +3208,8 @@ pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324
                  cube -16 (the skipped asks), the rest identical
 pods             --pod-random x 2..8: 31204 x 1,000, 31205 x 1,000 CRAB_POD_CONCEDE=20, 31206 x 500, 31207 x 2,000
                  CRAB_POD_CONCEDE=20 — 31,500 games, 0 panics, 0 stalls; undecided 9 CR 104.4a draws + 1 board cap
-                 (Cadira's Rabbits, real). The
+                 (Cadira's Rabbits, real). Audit build (overflow checks) pod_sweep.py 31208 x 4,6: 2,657 games,
+                 0 bad. The
                  31202 / 8 / 708 action cap now decides (95 turns). Turns/game 18.57 / 28.47 / 38.60 / 49.09 / 59.75 /
                  69.67 / 81.49 at 2..8 seats (31204). Next seed 31208
 golden traces    2-player unchanged; pod digest 0x9030002 3658 -> 3657 actions (one skipped ask)
