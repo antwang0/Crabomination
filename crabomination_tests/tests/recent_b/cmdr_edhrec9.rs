@@ -409,6 +409,30 @@ fn guile_turns_counters_into_theft() {
     assert!(!g.players[1].graveyard.iter().any(|c| c.id == bear));
 }
 
+/// CR 614.1a — Guile replaces a counter that names its own zone too: Memory
+/// Lapse's "on top of its owner's library instead" became Guile's exile (the
+/// zone-routing counters skipped Guile's check).
+#[test]
+fn guile_replaces_a_counter_to_another_zone() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::guile());
+    let bear = g.add_card_to_hand(1, catalog::grizzly_bears());
+    g.active_player_idx = 1;
+    flood(&mut g, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("their Bears");
+    let lapse = g.add_card_to_hand(0, catalog::memory_lapse());
+    flood(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell { card_id: lapse, target: Some(perm(bear)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("Memory Lapse");
+    drain_stack(&mut g);
+    let exiled = g.exile.iter().find(|c| c.id == bear).expect("exiled, not on top");
+    assert_eq!(exiled.may_play_until.map(|m| m.player), Some(0));
+    assert!(!g.players[1].library.iter().any(|c| c.id == bear));
+}
+
 /// CR 712.6a bug fix (audit sweep seed 3119068): a disturbed spell Guile's
 /// counter exiles shows its front face in exile — Ghastly Mimicry stayed
 /// transformed there.

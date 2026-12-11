@@ -12115,6 +12115,18 @@ impl GameState {
         self.exile.push(card);
     }
 
+    /// Guile (CR 614.1a): `counterer` controls a "would counter a spell,
+    /// instead exile it" replacement that applies to `card` (not a copy).
+    pub(crate) fn guile_replaces_counter(&self, card: &crate::card::CardInstance, counterer: usize) -> bool {
+        !card.is_token
+            && self.battlefield.iter().any(|c| {
+                c.controller == counterer
+                    && c.definition.static_abilities.iter().any(|sa| {
+                        self.static_active_is(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::CounterBecomesExileFreePlay))
+                    })
+            })
+    }
+
     /// CR 701.6a — `counterer` countered `card` (cast by `caster`) into a zone
     /// of the counter's own choosing: the `SpellCountered` event and Summoning
     /// Trap's tally, as `countered_spell_off_stack` records them.
@@ -12145,14 +12157,7 @@ impl GameState {
         // Guile — CR 614.1a: the counter becomes "exile that spell, and its
         // counterer may play it free while it stays exiled"; it is never
         // countered (no `SpellCountered`).
-        if !card.is_token
-            && self.battlefield.iter().any(|c| {
-                c.controller == counterer
-                    && c.definition.static_abilities.iter().any(|sa| {
-                        self.static_active_is(&sa.effect, c, |e| matches!(e, crate::effect::StaticEffect::CounterBecomesExileFreePlay))
-                    })
-            })
-        {
+        if self.guile_replaces_counter(&card, counterer) {
             let mut card = card;
             let card_id = card.id;
             // CR 712.6a — a disturbed back face shows its front in exile
@@ -12180,12 +12185,9 @@ impl GameState {
         // CR 701.6 — "a spell or ability you control counters a spell"
         // (Lullmage Mentor) plus the Summoning Trap per-turn tally, both keyed
         // on the counterer rather than the countered spell's caster.
-        events.push(crate::game::GameEvent::SpellCountered { card_id: card.id, player: counterer });
-        if let Some(caster) = self.countered_spell_controller
-            && card.definition.is_creature()
-            && !self.same_team(caster, counterer)
-        {
-            self.players[caster].creature_spell_countered_by_opponent_this_turn = true;
+        match self.countered_spell_controller {
+            Some(caster) => self.note_spell_countered(&card, caster, counterer, events),
+            None => events.push(crate::game::GameEvent::SpellCountered { card_id: card.id, player: counterer }),
         }
         if card.is_token {
             return;
