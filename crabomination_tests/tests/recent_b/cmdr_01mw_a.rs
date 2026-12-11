@@ -789,6 +789,29 @@ fn tamiyo_shields_from_an_opponents_fraying_omnipotence() {
     assert_eq!(bears, 2, "no sacrifice");
 }
 
+/// Tamiyo's shield reads the resolution's causer, which a nested resolution
+/// (an opponent's creature's as-enters choice, run inside your spell) left
+/// stamped as that opponent: your own later discard was refused as
+/// "opponent-caused". The causer is restored when the nested one returns.
+#[test]
+fn a_nested_resolution_restores_the_outer_causer() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::tamiyo_collector_of_tales());
+    let automaton = g.add_card_to_graveyard(1, catalog::adaptive_automaton());
+    g.add_card_to_hand(0, catalog::shock());
+    let body = Effect::Seq(vec![
+        Effect::Move {
+            what: Selector::ExactObjects(vec![automaton]),
+            to: ZoneDest::Battlefield { controller: PlayerRef::Seat(1), tapped: false },
+        },
+        Effect::Discard { who: Selector::Player(PlayerRef::You), amount: crabomination::card::Value::ONE, random: false },
+    ]);
+    g.resolve_effect(&body, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    assert!(g.battlefield_find(automaton).is_some(), "the Automaton entered under seat 1");
+    assert!(g.players[0].hand.is_empty(), "seat 0's own spell makes it discard");
+}
+
 /// Nefarious Lich ("exile that many cards from your graveyard instead. If you
 /// can't, you lose the game") under Platinum Angel: the Shock is still replaced
 /// and the empty-graveyard seat stays in.

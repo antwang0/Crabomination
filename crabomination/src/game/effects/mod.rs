@@ -3510,8 +3510,9 @@ impl GameState {
         // everything this resolution causes is caused by this spell or ability
         // (Pure Intentions' discard, Sacred Ground's land destruction), and
         // "tokens created with this permanent" (Saproling Burst) stamps the
-        // resolving source on every token it mints.
-        self.resolution_causer = Some(ctx.controller);
+        // resolving source on every token it mints. A nested resolution
+        // restores the outer causer when it returns.
+        let outer_causer = self.resolution_causer.replace(ctx.controller);
         self.source_name_scratch = ctx.source_name;
         self.token_minting_source = ctx.source;
         self.resolution_depth += 1;
@@ -3549,9 +3550,7 @@ impl GameState {
         self.resolution_depth = self.resolution_depth.saturating_sub(1);
         // Events outside a resolution (CR 514.3 cleanup discards, cost
         // payments) have no causing spell or ability.
-        if self.resolution_depth == 0 {
-            self.resolution_causer = None;
-        }
+        self.resolution_causer = if self.resolution_depth == 0 { None } else { outer_causer };
         // Both resume channels are per-resolution, so an outermost resolution that
         // did NOT suspend must leave them empty. Anything left leaked from an arm
         // that skipped `clear_answer_log()` or never re-ran to take its stash
