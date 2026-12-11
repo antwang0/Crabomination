@@ -7829,6 +7829,10 @@ impl GameState {
                             let (mine, wild_c) = types(card);
                             wild_s || wild_c || theirs.iter().any(|t| mine.contains(t))
                         }),
+                    R::SharesColorWithSource => {
+                        let theirs = source.map(|sid| self.source_colors_lki(sid)).unwrap_or_default();
+                        card.definition.printed_colors().iter().any(|c| theirs.contains(c))
+                    }
                     R::IsSourceChosenCreatureType => source
                         .and_then(|sid| self.find_card_anywhere(sid))
                         .and_then(|s| s.chosen_creature_type)
@@ -8262,7 +8266,8 @@ impl GameState {
             | R::HasChosenPlaneswalkerTypeOfSource
             | R::SharesColorWithAttachedHost
             | R::SharesCreatureTypeWithAttachedHost
-            | R::SharesCreatureTypeWithSource => false,
+            | R::SharesCreatureTypeWithSource
+            | R::SharesColorWithSource => false,
             // Empty-Shrine Kannushi — printed colours on both sides, since
             // this is consulted from inside the layer gather.
             R::SharesColorWithSacrificed => {
@@ -8859,6 +8864,19 @@ impl GameState {
 }
 
 impl GameState {
+    /// The source's colours for "shares a color with this": computed on the
+    /// battlefield, else its last-known printed colours (a planeswalker that
+    /// died paying its −8 still has Kasmina's colour).
+    pub(crate) fn source_colors_lki(&self, sid: CardId) -> Vec<crate::mana::Color> {
+        if self.battlefield_find(sid).is_some() {
+            return self.computed_permanent(sid).map(|cp| cp.colors.to_vec()).unwrap_or_default();
+        }
+        self.lki_snapshot(sid)
+            .or_else(|| self.find_card_anywhere(sid))
+            .map(|c| c.definition.printed_colors())
+            .unwrap_or_default()
+    }
+
     /// CR 604.3 — a card's power (`power`) or toughness off the battlefield:
     /// printed, unless a CDA defines it — `dynamic_pt` (Tarmogoyf in a
     /// graveyard) or `SelfBasePtFromValue` (Dodgy Jalopy's scavenge from exile).

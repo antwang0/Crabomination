@@ -1189,7 +1189,7 @@ pub fn harness_infinity() -> CardDefinition {
 /// Kasmina, Enigma Sage — {1}{G}{U} 2-loyalty Planeswalker. Each other
 /// planeswalker you control has Kasmina's loyalty abilities. +2: Scry 1.
 /// -X: 0/0 G/U Fractal with X +1/+1 counters. -8: Search for an instant or
-/// sorcery sharing a color with Kasmina, exile it, cast it free.
+/// sorcery sharing a color with the activating planeswalker, exile it, cast it free.
 pub fn kasmina_enigma_sage() -> CardDefinition {
     use crate::card::{LoyaltyAbility, PlaneswalkerSubtype};
     CardDefinition {
@@ -1234,10 +1234,7 @@ pub fn kasmina_enigma_sage() -> CardDefinition {
                         who: PlayerRef::You,
                         filter: SelectionRequirement::HasCardType(CardType::Instant)
                             .or(SelectionRequirement::HasCardType(CardType::Sorcery))
-                            .and(
-                                SelectionRequirement::HasColor(Color::Green)
-                                    .or(SelectionRequirement::HasColor(Color::Blue)),
-                            ),
+                            .and(SelectionRequirement::SharesColorWithSource),
                         to: ZoneDest::Exile,
                     },
                     Effect::CastWithoutPayingImmediate {

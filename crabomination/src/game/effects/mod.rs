@@ -28451,6 +28451,15 @@ impl GameState {
                 } else {
                     filter
                 };
+                // "Shares a color with this planeswalker" (Kasmina's −8, granted).
+                let colored_filter;
+                let filter = match ctx.source {
+                    Some(sid) if filter.mentions_source_colors() => {
+                        colored_filter = filter.resolve_source_colors(&self.source_colors_lki(sid));
+                        &colored_filter
+                    }
+                    _ => filter,
+                };
                 // Collect candidates from the library using definition-level evaluation
                 // (cards are not on the battlefield so battlefield_find would fail).
                 // X-dependent filters concretize against the paid X (Chord of Calling).
