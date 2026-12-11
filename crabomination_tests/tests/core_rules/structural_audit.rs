@@ -2660,3 +2660,41 @@ fn every_audit_gate_holds() {
         String::from_utf8_lossy(&run.stderr)
     );
 }
+
+/// `GrantKeywordToMatchingThisTurn` holds its filter as a live layer effect; a
+/// filter with no layer form grants nothing at all (Rally the Forces'
+/// "attacking creatures" was silently dead). Bind such a set at resolution with
+/// `GrantKeyword` over `EachPermanent` instead (CR 611.2c — "gain" locks anyway).
+#[test]
+fn every_live_keyword_grant_filter_has_a_layer_form() {
+    use crabomination::effect::Effect;
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut bad: Vec<String> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut roots: Vec<&Effect> = vec![&def.effect];
+        roots.extend(def.triggered_abilities.iter().map(|t| &t.effect));
+        roots.extend(def.activated_abilities.iter().map(|a| &a.effect));
+        roots.extend(def.loyalty_abilities.iter().map(|a| &a.effect));
+        roots.extend(def.saga_chapters.iter().map(|(_, e)| e));
+        fn walk<'a>(e: &'a Effect, out: &mut Vec<&'a Effect>) {
+            out.push(e);
+            e.for_each_inner(&mut |x| walk(x, out));
+        }
+        let mut all = Vec::new();
+        for r in roots {
+            walk(r, &mut all);
+        }
+        for e in all {
+            if let Effect::GrantKeywordToMatchingThisTurn { filter, .. } = e
+                && !layer_filter_is_expressible(filter)
+            {
+                bad.push(format!("{}: {filter:?}", def.name));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "live keyword grants with no layer form:\n{}", bad.join("\n"));
+}

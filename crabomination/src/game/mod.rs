@@ -36739,6 +36739,12 @@ fn card_match_fallback(
     })
 }
 
+/// Can a "this turn" grant over `req` be held as a live layer effect? A `false`
+/// filter makes `GrantKeywordToMatchingThisTurn` grant nothing (the audit gate).
+pub fn layer_filter_is_expressible(req: &SelectionRequirement) -> bool {
+    affected_from_requirement(req, 0).is_some()
+}
+
 pub(crate) fn affected_from_requirement(
     req: &SelectionRequirement,
     source_controller: usize,
