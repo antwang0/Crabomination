@@ -5902,6 +5902,41 @@ fn clouds_limit_break_cross_slash_kills_one_tapped_creature() {
     assert!(g.battlefield_find(victim).is_none(), "the tapped creature died");
 }
 
+/// CR 601.2c — Blade Beam destroys "any number of target tapped creatures
+/// with different controllers": three seats' creatures in one cast (a Tiered
+/// mode owns every slot it declares), but never two of one controller's.
+#[test]
+fn clouds_limit_break_blade_beam_one_per_controller() {
+    use crabomination::game::Target;
+    let mut g = crabomination::game::multi_player_game(4);
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let ids: Vec<_> = (1..4)
+        .map(|seat| {
+            let id = g.add_card_to_battlefield(seat, catalog::grizzly_bears());
+            g.battlefield_find_mut(id).unwrap().tapped = true;
+            id
+        })
+        .collect();
+    let twin = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(twin).unwrap().tapped = true;
+    let id = g.add_card_to_hand(0, catalog::clouds_limit_break());
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    let cast = |g: &mut GameState, rest: Vec<Target>| {
+        g.perform_action(GameAction::CastSpellSpree {
+            card_id: id, spree_modes: vec![1], target: Some(Target::Permanent(ids[0])),
+            additional_targets: rest, x_value: None,
+        })
+    };
+    assert!(cast(&mut g, vec![Target::Permanent(twin)]).is_err(), "one controller, two targets");
+    cast(&mut g, vec![Target::Permanent(ids[1]), Target::Permanent(ids[2])]).expect("cast Blade Beam");
+    drain_stack(&mut g);
+    assert!(ids.iter().all(|c| g.battlefield_find(*c).is_none()), "all three died");
+    assert!(g.battlefield_find(twin).is_some());
+}
+
 /// Starting Town enters untapped on your first three turns, tapped after.
 #[test]
 fn starting_town_untapped_only_early() {

@@ -575,23 +575,77 @@ fn arid_archway_bounces_a_land_and_surveils_on_a_desert() {
     assert!(g.battlefield_find(archway).is_none_or(|c| c.tapped), "enters tapped");
 }
 
-/// Shifting Grift's creature mode swaps control of two creatures.
+/// CR 601.2c — Shifting Grift's creature mode exchanges control of two
+/// *target* creatures: neither side need be the caster's.
 #[test]
-fn shifting_grift_swaps_two_creatures() {
-    let mut g = main_phase();
+fn shifting_grift_swaps_two_target_creatures() {
+    let mut g = crabomination::game::multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
     let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
-    let theirs = g.add_card_to_battlefield(1, catalog::elder_gargaroth());
+    let a = g.add_card_to_battlefield(1, catalog::elder_gargaroth());
+    let b = g.add_card_to_battlefield(2, catalog::grizzly_bears());
     let grift = g.add_card_to_hand(0, catalog::shifting_grift());
     g.players[0].mana_pool.add(Color::Blue, 2);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::CastSpellSpree {
-        card_id: grift, spree_modes: vec![0], target: Some(Target::Permanent(theirs)),
-        additional_targets: vec![], x_value: None,
+        card_id: grift, spree_modes: vec![0], target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(b)], x_value: None,
     })
     .expect("cast with the creature mode");
     drain_stack(&mut g);
-    assert_eq!(g.battlefield_find(theirs).unwrap().controller, 0);
-    assert_eq!(g.battlefield_find(mine).unwrap().controller, 1);
+    assert_eq!(g.battlefield_find(a).unwrap().controller, 2);
+    assert_eq!(g.battlefield_find(b).unwrap().controller, 1);
+    assert_eq!(g.battlefield_find(mine).unwrap().controller, 0, "the caster's creature is untouched");
+}
+
+/// CR 601.2c / 700.2 — each Spree mode owns its own two slots: the creature
+/// mode's pair, then the artifact mode's; a creature in the artifact mode's
+/// slot rejects the cast.
+#[test]
+fn shifting_grift_two_modes_take_two_slots_each() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let garg = g.add_card_to_battlefield(1, catalog::elder_gargaroth());
+    let ring = g.add_card_to_battlefield(0, catalog::sol_ring());
+    let signet = g.add_card_to_battlefield(1, catalog::arcane_signet());
+    let grift = g.add_card_to_hand(0, catalog::shifting_grift());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    let cast = |g: &mut GameState, rest: Vec<Target>| {
+        g.perform_action(GameAction::CastSpellSpree {
+            card_id: grift, spree_modes: vec![0, 1], target: Some(Target::Permanent(bear)),
+            additional_targets: rest, x_value: None,
+        })
+    };
+    assert!(
+        cast(&mut g, vec![Target::Permanent(garg), Target::Permanent(garg), Target::Permanent(signet)]).is_err(),
+        "a creature can't fill the artifact mode's slot"
+    );
+    cast(&mut g, vec![Target::Permanent(garg), Target::Permanent(ring), Target::Permanent(signet)]).expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().controller, 1);
+    assert_eq!(g.battlefield_find(garg).unwrap().controller, 0);
+    assert_eq!(g.battlefield_find(ring).unwrap().controller, 1);
+    assert_eq!(g.battlefield_find(signet).unwrap().controller, 0);
+}
+
+/// The bot's slot fill for a Shifting Grift mode names two different
+/// creatures — the pair a `CastSpellSpree` needs.
+#[test]
+fn shifting_grift_bot_fills_both_slots() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::elder_gargaroth());
+    let crabomination::effect::Effect::Spree { modes } = catalog::shifting_grift().effect else { panic!() };
+    let (t, extra) = g.auto_targets_for_effect_all_slots(&modes[0].effect, 0, None);
+    let (Some(Target::Permanent(x)), [Target::Permanent(y)]) = (t, extra.as_slice()) else {
+        panic!("two permanent targets");
+    };
+    assert_ne!(x, *y);
+    let owners = [g.battlefield_find(x).unwrap().controller, g.battlefield_find(*y).unwrap().controller];
+    assert!(owners.contains(&0) && owners.contains(&1), "one of each side: {owners:?}");
 }
 
 /// One Last Job's first mode reanimates a creature.

@@ -832,11 +832,12 @@ pub fn one_last_job() -> CardDefinition {
 }
 
 /// Shifting Grift — {U}{U} Sorcery with Spree: exchange control of two
-/// creatures, two artifacts, and/or two enchantments.
+/// target creatures, two target artifacts, and/or two target enchantments
+/// (each mode owns two slots).
 pub fn shifting_grift() -> CardDefinition {
-    let swap = |filter: R| Effect::ExchangeControlChoosing {
-        filter,
-        with: Selector::Target(0),
+    let swap = |filter: R| Effect::ExchangeControl {
+        a: Selector::TargetFiltered { slot: 0, filter: filter.clone() },
+        b: Selector::TargetFiltered { slot: 1, filter: filter.and(R::OtherThanTargetSlot(0)) },
     };
     CardDefinition {
         name: "Shifting Grift",
