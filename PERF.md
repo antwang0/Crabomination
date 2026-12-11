@@ -3195,6 +3195,28 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-sixth) — guardrail; Spree slots, CR 800.4b/d
+
+Engine: `push_stack` gains one `match` on the item (CR 800.4d); `move_card_to` one battlefield-controller check
+(CR 800.4b); Spree / Tiered resolution slices `ctx.targets` per mode (no fixed-pool card). `release`, 4-core Xeon
+@ 2.10 GHz, **host_calib_ms 77** (earlier rows' boxes ~50: absolute rates here aren't comparable), tip = the CR
+800.4d commit:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-third..fifth, 0 stalls,
+                 determinism ok; 129,695 dec/s on this slower host (no A/B base built: Ir not taken)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8 x 1,000, seed 31233: 7,000 games, 0 panics, 0 stalls; 5 undecided (0.07 %):
+                 Divine Intervention's printed draw, three CR 104.4a simultaneous losses (Descent into Avernus x2;
+                 a Tannuk draw decking the last seat as its damage kills the other), 2 board caps (Weatherlight
+                 Compleated, Academy Manufactor + Doubling Season + Nuka-Cola: 310 each of Clue/Food/Treasure — real).
+                 Turns/game 18.89 / 28.83 / 39.19 / 49.72 / 60.10 / 70.78 / 80.07
+fuzzed sweeps    (session-start audit build) pod_sweep.py 31231 4,6 1 CRAB_POD_FUZZ=2500: 2,657 games, 1 panic
+                 (the CR 800.4b/d Kroxa, fixed), 5 real draws; 31232 5 1 CRAB_POD_CONCEDE=20: 1,275 games, 0 bad
+suite            30,621 / 0 / 15 strict at the Mister Hyde commit (before the CR 800.4d guard)
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-fifth) — guardrail; CR 611.2c live group locks, CR 601.2d divided splits
 
 Engine: `legal_attackers` asks `attacker_self_block` (client view only); the auto-target loop evaluates a divided

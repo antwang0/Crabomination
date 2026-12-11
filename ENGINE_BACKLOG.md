@@ -701,6 +701,32 @@ Claimed: pod seeds 31231-31240 (plain `--pod-random` 2..8 seats and `CRAB_POD_FU
 whatever they find; the INCOMPLETE OPEN rows Mister Hyde (counter removal never asked), Shifting Grift (two targets per
 Spree mode), Historian's Boon (the Angel on the chapter's trigger); the Commander NEXT rewrite.
 
+- ✅ **CR 800.4b — a card doesn't enter the battlefield under a departed player** (`move_card_to`: the resolved
+  battlefield controller has left → the card stays in its zone). Fuzzed sweep 31231 (seed 3124786, 6 seats): a
+  delayed "at the next end step, return it under the chosen opponent's control" put Kroxa onto the battlefield for
+  a seat that had left in combat. ✅ **CR 800.4d — `push_stack` refuses a trigger a departed player would
+  control**: the guard sat only in `push_pending_trigger_full`; the self-ETB, delayed and `TriggerPush` sites push
+  directly, so that Kroxa's ETB trigger reached the stack under the departed seat (the pod's CR 800.4a invariant;
+  its panic now prints the orphaned item). Tests: `cr_recent93::cr_800_4b_a_card_does_not_enter_under_a_departed_
+  player`, `cr_800_4d_no_trigger_goes_on_the_stack_for_a_departed_player` (fails without the guard).
+- ✅ **CR 601.2c / 700.2 — a Spree / Tiered mode owns every slot it declares.** Spree / Tiered modes took one
+  slot each (cast check, resolution, bot fill); they now share `ChooseModesCast`'s model (`spree_targets::
+  cast_mode`, `mode_slot_count`, `modal_continuation_by_mode_slots`) and get the cast-time per-slot filter. The
+  one-per-controller check reads each chosen mode's own slots (`per_controller_slot_ranges`). Census: only
+  **Shifting Grift** (now two *target* permanents per exchange) and **Cloud's Limit Break**'s Blade Beam (bound
+  one of its two slots; now `ForEachPlayerTarget`, any number with different controllers) declare ≠ 1 slot. No
+  Spree / Tiered card sits in a frozen pool.
+- ✅ **CR 608.2d — Mister Hyde asks which counter** (`RemoveAnyCounterFromAmongThen` → `ask_seat_option`, ordered
+  so the headless pick is the old one).
+- Released: **Historian's Boon** ("whenever the final chapter ability … *triggers*") — the only gap is the Angel
+  resolving before vs after the chapter (and a Stifled chapter); needs a trigger-time Saga event and
+  `EventKind`'s u128 mask is full. Not worth a kind.
+- Sweeps (`bl_audit` = session-start tip, debug assertions): `pod_sweep.py 31231 4,6 1 CRAB_POD_FUZZ=2500` 2,657
+  games, 1 panic (the Kroxa above), 5 undecided — all real CR 104.4 draws: Scute Swarm; Ganax + Draconic Visitor
+  (every artifact token becomes a 5/5 Dragon, every Dragon entering makes a Treasure: a mandatory loop, 402
+  Dragons); The Great Henge, Descent into Avernus x2 (all seats ≤ 0 at once). `31232 5 1 CRAB_POD_CONCEDE=20`
+  1,275 games, 0 bad.
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-fifth) — shared-arm census, pods from 31220
 
 Claimed: the seventy-fourth's "sibling sharing a stronger arm" census (`Effect::A | Effect::B =>` arms where the
