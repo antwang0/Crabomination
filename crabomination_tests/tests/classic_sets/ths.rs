@@ -1536,6 +1536,31 @@ fn curse_of_the_swine_swaps_creatures_for_boars() {
     );
 }
 
+/// Curse of the Swine with X = 9 exiles nine (the def's eight slots capped
+/// the bot's pick).
+#[test]
+fn curse_of_the_swine_takes_a_ninth_target() {
+    let mut g = main_phase();
+    let ids: Vec<CardId> = (0..9).map(|_| g.add_card_to_battlefield(1, catalog::grizzly_bears())).collect();
+    let curse = g.add_card_to_hand(0, catalog::curse_of_the_swine());
+    let (first, rest) =
+        g.auto_targets_for_effect_all_slots_x(&catalog::curse_of_the_swine().effect, 0, None, false, None, Some(9));
+    assert_eq!(first.iter().count() + rest.len(), 9, "the bot's X = 9 pick names nine");
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(9);
+    g.perform_action(GameAction::CastSpell {
+        card_id: curse,
+        target: Some(Target::Permanent(ids[0])),
+        additional_targets: ids[1..].iter().map(|&c| Target::Permanent(c)).collect(),
+        mode: None,
+        x_value: Some(9),
+    })
+    .expect("X = 9, nine targets");
+    drain_stack(&mut g);
+    assert!(ids.iter().all(|&c| g.battlefield_find(c).is_none()), "all nine exiled");
+    assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Boar").count(), 9);
+}
+
 /// CR 601.2c — Curse of the Swine takes exactly X targets: X = 2 with one
 /// creature on the battlefield is rejected, and X = 0 casts with none.
 #[test]

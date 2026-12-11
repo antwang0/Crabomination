@@ -155,6 +155,44 @@ fn mindbreak_trap_exiles_the_spell() {
     assert_eq!(g.players[0].life, 20);
 }
 
+/// Mindbreak Trap exiles "any number of target spells" — four here, past the
+/// three slots the definition used to declare.
+#[test]
+fn mindbreak_trap_exiles_any_number_of_spells() {
+    let mut g = two_player_game();
+    let bolts: Vec<CardId> = (0..4)
+        .map(|_| {
+            let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+            g.players[1].mana_pool.add(Color::Red, 1);
+            g.priority.player_with_priority = 1;
+            g.perform_action(GameAction::CastSpell {
+                card_id: bolt,
+                target: Some(Target::Player(0)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("bolt");
+            bolt
+        })
+        .collect();
+    let trap = g.add_card_to_hand(0, catalog::mindbreak_trap());
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell {
+        card_id: trap,
+        target: Some(Target::Permanent(bolts[0])),
+        additional_targets: bolts[1..].iter().map(|&b| Target::Permanent(b)).collect(),
+        mode: None,
+        x_value: None,
+    })
+    .expect("four targets");
+    drain_stack(&mut g);
+    assert!(bolts.iter().all(|b| g.exile.iter().any(|c| c.id == *b)), "all four exiled");
+    assert_eq!(g.players[0].life, 20);
+}
+
 /// Baloth Cage Trap and Needlebite Trap read their opponent-side gates.
 #[test]
 fn zen_opponent_gated_traps() {
