@@ -6195,6 +6195,17 @@ impl GameState {
                 return Some(GameError::SilencedThisTurn);
             }
         }
+        // CR 101.2 / 903.8 — the not-from-the-hand locks (Drannith Magistrate,
+        // Avatar's Wrath) bind a commander cast from the command zone; every
+        // command-zone cast path (plain, helper hop, alternative cost) is a cast
+        // action of a card still in that zone.
+        if is_cast
+            && let Some(id) = action.cast_card_id()
+            && let Some(c) = self.players[caster].command.iter().find(|c| c.id == id)
+            && self.cast_from_zone_blocked(caster, &c.definition, crate::card::Zone::Command)
+        {
+            return Some(GameError::SpellNameLocked);
+        }
         // CR 101.2 — Experimental Frenzy: no land or spell from the hand.
         if locks & cast_lock::FROM_HAND != 0 {
             let card = match action {

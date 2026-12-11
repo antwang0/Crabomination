@@ -764,6 +764,34 @@ fn rest_in_peace_exiles_a_morality_shift_library() {
     assert_eq!(g.exile.iter().filter(|c| c.definition.name == "Forest").count(), lib);
 }
 
+/// CR 101.2 / 903.8 — an opponent's Drannith Magistrate ("your opponents
+/// can't cast spells from anywhere other than their hands") stops a commander
+/// cast from the command zone; with it gone the same cast resolves.
+#[test]
+fn cr_903_8_drannith_magistrate_locks_the_command_zone() {
+    let mut g = pod(2);
+    let mag = ready(&mut g, 1, catalog::drannith_magistrate());
+    let cmd = g.seat_commanders(0, vec![catalog::grizzly_bears()])[0];
+    let cast_cmd = |g: &mut GameState| {
+        g.players[0].mana_pool.add(crabomination::mana::Color::Green, 2);
+        g.perform_action(GameAction::CastFromCommandZone {
+            card_id: cmd,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+            alternative: false,
+            pitch_card: None,
+        })
+    };
+    assert!(cast_cmd(&mut g).is_err(), "the Magistrate forbids it");
+    assert!(g.players[0].command.iter().any(|c| c.id == cmd));
+    g.remove_from_battlefield_to_graveyard_raw(mag);
+    cast_cmd(&mut g).expect("castable once the lock is gone");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(cmd).is_some());
+}
+
 /// Dáin of the Ancient Halls hits each opponent for the Dwarves you control
 /// (Dáin and Nori: 2 apiece at three seats); Nori's attack hands an attacking
 /// creature first strike.
