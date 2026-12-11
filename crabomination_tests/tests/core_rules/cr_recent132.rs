@@ -1,6 +1,6 @@
 //! The seventy-third Commander run: CR 118.3 — a "you may pay" mana cost the
 //! seat has no way to pay isn't asked. The seventy-fourth: CR 701.20e — a look
-//! is no scry.
+//! is no scry; CR 701.6a — a counter to another zone is still a counter.
 
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer as A, ScriptedDecider};
@@ -149,4 +149,40 @@ fn cr_701_20e_a_look_at_the_top_is_no_scry() {
     assert!(lib[0].known_to & seat_bit(0) != 0, "the looker knows it");
     assert!(lib[1].known_to & seat_bit(0) == 0, "only the top one");
     assert!(!events.iter().any(|e| matches!(e, GameEvent::ScriedOrSurveiled { .. })), "no scry event");
+}
+
+/// CR 701.6a — Memory Lapse counters the spell (it goes on top "instead", a
+/// replacement of the graveyard), so "whenever a spell you've cast is
+/// countered" hears it: Multani's Presence draws. A counter to another zone
+/// (Force of Negation, Memory Lapse — 20 cards) emitted no `SpellCountered`,
+/// so Baral and Lullmage Mentor never looted off them either.
+#[test]
+fn cr_701_6a_a_counter_to_another_zone_is_still_a_counter() {
+    use crabomination::mana::Color;
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::multanis_presence());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let spell = g.add_card_to_hand(0, catalog::think_twice());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.step = TurnStep::PreCombatMain;
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Think Twice");
+    let lapse = g.add_card_to_hand(1, catalog::memory_lapse());
+    g.players[1].mana_pool.add(Color::Blue, 2);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: lapse, target: Some(Target::Permanent(spell)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Memory Lapse");
+    let hand = g.players[0].hand.len();
+    drain_stack(&mut g);
+    // Lapsed to the top, then the Presence's draw takes it straight back.
+    assert_eq!(g.players[0].hand.len(), hand + 1, "Multani's Presence drew off the counter");
+    assert!(g.players[0].hand.iter().any(|c| c.id == spell), "the drawn card is the lapsed spell");
 }
