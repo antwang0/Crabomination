@@ -643,6 +643,10 @@ impl GameState {
 
     fn legal_attackers_inner(&self, seat: usize) -> Vec<CardId> {
         use crate::card::Keyword;
+        // The engine's own per-creature gate (detain, one-turn bans, the
+        // "can't attack this turn" rules locks, power caps), so the highlight
+        // can't drift from `declare_attackers`.
+        let caps = self.attack_power_caps(crate::game::combat::attack_static_scan(self));
         self.battlefield
             .iter()
             // Like `can_attack()` but defers the Defender check to the
@@ -664,6 +668,9 @@ impl GameState {
                 // per-defender attack restriction (Dandân) so the client's
                 // highlight matches what `declare_attackers` will accept.
                 let cp = self.computed_permanent(c.id);
+                if self.attacker_self_block(seat, c, cp.as_deref(), &caps).is_some() {
+                    return false;
+                }
                 let kws: &[Keyword] = match &cp {
                     Some(cp) => cp.keywords(),
                     None => &c.definition.keywords,
