@@ -3212,7 +3212,8 @@ pods             --pod-random x 2..8 (tip binary): 31191 x 500 (pre-bolster bina
                  permanents — both real). Turns/game 18.97 / 29.33 / 39.08 / 49.23 / 59.05 / 69.62 / 80.34 at 2..8 seats
                  (31192). Next seed 31194
 golden traces    unchanged (suite)
-suite            crabomination_tests (strict, less the precon pod sample): 28,979 / 0 / 1
+suite            full workspace (strict, less the precon pod sample) at the merged tip: 30,591 / 0 / 15 (423 s)
+clippy           -p crabomination_base -p crabomination_catalog -p crabomination --lib: 0; release-fast check clean
 ```
 
 ### 2026-12-11 (Commander run, `modern_decks` sixty-ninth) — guardrail; singular "an opponent" picks, card residuals
