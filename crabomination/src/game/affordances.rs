@@ -661,7 +661,6 @@ impl GameState {
                             cp.card_types().contains(&crate::card::CardType::Creature)
                         }))
                     && !c.tapped
-                    && !c.has_keyword(&Keyword::CantAttack)
             })
             .filter(|c| {
                 // Honor layer-granted Defender / can't-attack and the
