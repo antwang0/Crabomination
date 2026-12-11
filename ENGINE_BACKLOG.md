@@ -700,6 +700,36 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: the seventy-fourth's "sibling sharing a stronger arm" census (`Effect::A | Effect::B =>` arms where the
 weaker variant inherits the stronger one's decision, chooser or event); pod seeds 31220-31229; the Commander NEXT rewrite.
 
+- Read, closed clean: the shared-arm census — every multi-variant `Effect` arm of `effects/mod.rs` (beyond the
+  seventy-fourth's), and the `StaticEffect` arms of `game/mod.rs`, `actions.rs`, `stack.rs` (cast locks, token
+  doublers, crew bonuses, damage bonuses). No weaker sibling inherits a stronger one's chooser or event.
+- ✅ **CR 611.2c — a group "can't block / be blocked / attack this turn" binds later creatures** (Tezzeret's
+  Gatebreaker / Glaring Spotlight rulings): Glaring Spotlight (hexproof stays locked), Jace Arcane Strategist −7,
+  Tezzeret's Gatebreaker, Venser −1, Keeper of Keys → `GrantKeywordToMatchingThisTurn`; Headliner Scarlett →
+  `AsPlayer` + live `MatchingCantBlockThisTurn`; Oriss → `AsPlayer` + `CantAttackThisTurn` lock. **A creature-group
+  fog** (`PreventAllDamageThisTurn` over creatures / your creatures) → per-seat `PreventionTarget::CreaturesOf`
+  (`effects/fog_scope.rs`): Divine Light, Sivvi's Ruse, Blinding Fog, Safe Passage, Summon: Alexander. The other
+  direction ("gain" locks): Rally the Forces (its `IsAttacking` filter had no layer form — granted nothing) and
+  Skyshroud Blessing; gate `structural_audit::every_live_keyword_grant_filter_has_a_layer_form`.
+- ✅ **`legal_attackers` (the client highlight) runs `attacker_self_block`** — it was a parallel walker missing the
+  "can't attack this turn" locks, detain and one-turn bans. Bots were already right (`may_declare_attacker`).
+- ✅ **CR 601.2d — divided splits:** `audit_any_number_slots.py` skipped every divided / distributed sentence; only
+  a printed-number amount is its own ceiling. 21 X / power / count splits raised to 20 slots (Fire Covenant 12 seats,
+  Elusive Otter 11, Ureni, Polukranos, …). The bot's fill now stops at a known amount (`Effect::divided_total`,
+  `slot_past_x_cap` for X): it named 12 targets for Rolling Thunder X = 10 once the caps rose.
+- ✅ Cards: Kasmina −8 (`SharesColorWithSource` — a granted −8 searches the activating walker's colours), The Ancient
+  One (CR 603.7 reflexive mill, player target), Armory Automaton (targeted, Thorin's `TargetsFrom` shape), Magma Opus
+  (`SlotGroups`: two tap targets + the split).
+- Frozen (retrain pile): Hero of Oxid Ridge (live `MatchingCantBlockThisTurn`), Conflagrate and Fireball (20 slots).
+- Open: Shifting Grift (Spree allocates one slot per mode — two per mode needs the cast and resolve paths), Kodama of
+  the Center Tree (soulshift X misses itself; LKI power is exact except under pumps), Mark for Death ("other
+  creatures that player controls" — a live lock can't name the target slot), a divided amount only known at
+  resolution (a trigger's `TriggerEventAmount`, Polukranos) still fills past it.
+- Sweeps: 31220 × 2..8 × 2,000 and 31221 × 2,000 `CRAB_POD_CONCEDE=20` (28,000 games, 0 panics, 0 stalls; 15
+  undecided: draws + 3 real token-engine board caps — Myrel under Isshin + Windcrag Siege, ten nonlegendary Ojer Taq
+  copies, Doubling Season + Chatterfang); fuzzed every-deck `pod_sweep.py 31222 4,6 --env CRAB_POD_FUZZ=2500`: 2,657
+  games, 0 panics, 4 draws.
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-fourth) — fuzzed every-deck sweeps, pods from 31216
 
 Claimed: `CRAB_POD_FUZZ` + `--a dflt` every-deck sweeps (`pod_sweep.py`, release; the last fuzzed sweeps predate

@@ -1380,7 +1380,7 @@ graveyard *casts* and any graveyard; misses yours entering under another's contr
 is always put onto the battlefield (the hand option is never offered). **Vraska the Unseen** +1 — destroys the last
 damager, and nothing once Vraska died (needs each damage event's source bound to its trigger). **Jailbreak** — the
 second return is the priciest and mandatory (sixty-eighth: ~~runs if the first never entered~~ — gated on `LastMoved` being on the battlefield). ~~**Dauntless Dourbark** — a Forest Treefolk counts once.~~ (sixty-ninth: `Value::Sum`).
-**Glaring Spotlight** — later creatures can be blocked. ~~**Glen Elendra Guardian** — the owner draws (printed: the
+~~**Glaring Spotlight** — later creatures can be blocked.~~ (seventy-fifth: CR 611.2c, `GrantKeywordToMatchingThisTurn`) ~~**Glen Elendra Guardian** — the owner draws (printed: the
 countered spell's controller)~~ (stale at the sixty-eighth: `ControllerOf(Target(0))`). ~~**Willbender** — can't target abilities.~~ (sixty-ninth: Bolt Bend's `ChooseNewTargetsForSpell`). **Venser, the Sojourner** −1 — a snapshot
 keyword grant, not a turn rule. **Nissa, Sage Animist** −7 — untargeted, first six lands (two different sets).
 **Kodama of the Center Tree** — soulshift X misses itself. ~~**Oubliette** — phases in untapped~~ (sixty-eighth: `held_creatures_phase_in_tapped`). ~~**Labyrinth Raptor** —

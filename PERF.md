@@ -3195,6 +3195,24 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-fifth) — guardrail; CR 611.2c live group locks, CR 601.2d divided splits
+
+Engine: `legal_attackers` asks `attacker_self_block` (client view only); the auto-target loop evaluates a divided
+amount once per call (`Effect::divided_total`) and stops at it; `fog_scope.rs` turns a creature-group fog into
+per-seat shields. `release`, 4-core Xeon, tip = the CR 601.2d target-cap commit:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-third, 0 stalls, determinism ok;
+                 216,378 dec/s (session-start-ish binary 206,386 — noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 / 1,066,484 —
+                 identical (the changed cards sit in no frozen pool but Conflagrate, whose X cap no game reached)
+pods             --pod-random x 2..8: 31220 x 2,000, 31221 x 2,000 CRAB_POD_CONCEDE=20 (mid-run binary); 31223 x 2,000,
+                 31224 x 2,000 CRAB_POD_CONCEDE=20 (tip) — 56,000 games, 0 panics, 0 stalls; undecided 29 (CR 104.4
+                 draws + 8 board caps, every one a real token engine: Myrel under Isshin, Scute Swarm, Doubling Season,
+                 Exalted Sunborn, nonlegendary Ojer Taq copies). Fuzzed every-deck pod_sweep.py 31222 x 4,6
+                 CRAB_POD_FUZZ=2500: 2,657 games, 0 panics, 4 draws. Next seed 31225
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-third) — guardrail; CR 118.3 unpayable "you may pay" asks skipped
 
 Engine: `may_pay_mana_unpayable` (pool `is_empty` + one grant scan over the payer's untapped permanents, read only
