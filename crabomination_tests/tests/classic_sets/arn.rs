@@ -589,7 +589,7 @@ fn drop_of_honey_culls_the_smallest_then_expires() {
 
 /// CR 613 — "the creature with the least power" is ranked by the **computed**
 /// power, so an Aura's bonus can move which creature Drop of Honey culls.
-/// `Selector::LeastPowerAmongAll` read the raw instance until 2026-09-17, one
+/// `Selector::LeastPowerAmongAll` (now `R::HasLeastPowerAmong`) read the raw instance until 2026-09-17, one
 /// of six P/T selector arms that did; the control assertion below is the
 /// no-Aura board, where the smallest printed body really is the smallest.
 #[test]
@@ -614,7 +614,7 @@ fn drop_of_honey_ranks_the_computed_power_not_the_printed_one() {
 
 /// CR 613.2 (layer 4) — "each creature" on the battlefield means the
 /// **computed** card types, so an animated Mutavault is a creature Drop of
-/// Honey can cull. `Selector::LeastPowerAmongAll` filtered on the printed
+/// Honey can cull. `Selector::LeastPowerAmongAll` (now `R::HasLeastPowerAmong`) filtered on the printed
 /// `is_creature()` until 2026-09-17; the control is the un-animated board,
 /// where the land is not a creature and the 4/4 angel is culled instead.
 #[test]
@@ -942,4 +942,20 @@ fn magnetic_mountain_charges_once_per_yes_when_the_ask_suspends() {
         4,
         "four paid once, not once per resume"
     );
+}
+
+/// Oracle: "If two or more creatures are tied for least power, you choose one
+/// of them." The tie went to battlefield order (the first 1/1) until the
+/// seventy-first Commander run; now Drop of Honey's controller picks.
+#[test]
+fn drop_of_honey_tie_is_the_controllers_choice() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::drop_of_honey());
+    let first = g.add_card_to_battlefield(1, catalog::flying_men()); // 1/1
+    let second = g.add_card_to_battlefield(1, catalog::flying_men()); // 1/1
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![second])]));
+    upkeep(&mut g);
+    assert!(g.battlefield_find(first).is_some(), "the unpicked 1/1 stays");
+    assert!(g.battlefield_find(second).is_none(), "the picked 1/1 is destroyed");
 }

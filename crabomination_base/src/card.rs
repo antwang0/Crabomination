@@ -4519,6 +4519,12 @@ pub enum SelectionRequirement {
     /// "the greatest power among creatures your opponents control"
     /// (Padishah Emperor Shaddam IV). Ties pass; battlefield-only.
     HasGreatestPowerAmong(Box<SelectionRequirement>),
+    /// [`Self::HasGreatestPowerAmong`]'s least-power mirror (ties pass): with
+    /// `choose_one_then`, "the creature with the least power … if two or more
+    /// are tied, you choose one" (Drop of Honey, Porphyry Nodes).
+    HasLeastPowerAmong(Box<SelectionRequirement>),
+    /// The least-toughness mirror (ties pass): Purging Scythe, Bounce Chamber.
+    HasLeastToughnessAmong(Box<SelectionRequirement>),
     /// The candidate's printed `definition.name` matches exactly
     /// (Grandeur-style "discard another card with this name": Page, Loose
     /// Leaf). A `String` so it round-trips through serde without a

@@ -2544,3 +2544,19 @@ fn destiny_spinner_uncounterable_and_animate() {
     assert!(cp.card_types().contains(&CardType::Creature));
 }
 
+
+/// Porphyry Nodes' "When there are no creatures on the battlefield, sacrifice
+/// this enchantment" is a state trigger (CR 603.8): it goes as soon as the
+/// last creature leaves, not at the next upkeep (was an upkeep `else`).
+#[test]
+fn porphyry_nodes_sacrifice_is_a_state_trigger() {
+    let mut g = two_player_game();
+    let nodes = g.add_card_to_battlefield(0, catalog::porphyry_nodes());
+    g.add_card_to_battlefield(1, catalog::memnite());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(&Effect::Destroy { what: crabomination::card::Selector::EachPermanent(
+        crabomination::card::SelectionRequirement::Creature) }, &ctx).unwrap();
+    g.check_state_based_actions();
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(nodes).is_none(), "sacrificed without waiting for an upkeep");
+}
