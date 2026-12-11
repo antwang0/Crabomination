@@ -3782,10 +3782,15 @@ impl GameState {
     /// Host of Herons rulings): a sacrifice a spell or ability an opponent
     /// controls would force — or offer — `who` doesn't happen.
     pub(crate) fn sacrifice_by(&mut self, ctx: &EffectContext, id: CardId, who: usize, events: &mut Vec<GameEvent>) {
-        if !self.same_team(who, ctx.controller) && self.player_cant_be_made_to_sacrifice(who) {
-            return;
+        if !self.sacrifice_shielded(ctx, who) {
+            self.sacrifice_one(id, who, events);
         }
-        self.sacrifice_one(id, who, events);
+    }
+
+    /// `who` can't be made to sacrifice by the effect `ctx` resolves (an
+    /// opponent's, under Sigarda / Tamiyo). For resolvers that sacrifice by hand.
+    pub(crate) fn sacrifice_shielded(&self, ctx: &EffectContext, who: usize) -> bool {
+        !self.same_team(who, ctx.controller) && self.player_cant_be_made_to_sacrifice(who)
     }
 
     /// Record a sacrifice while `id` is still on the battlefield: the first
@@ -10129,6 +10134,9 @@ impl GameState {
                 let mut cursor = 0;
                 let mut picks: Vec<(usize, Vec<CardId>)> = Vec::with_capacity(seats.len());
                 for p in seats {
+                    if self.sacrifice_shielded(ctx, p) {
+                        continue;
+                    }
                     let mut candidates: Vec<&CardInstance> = self
                         .battlefield
                         .iter()
@@ -16479,7 +16487,7 @@ impl GameState {
                 let dying: Vec<(CardId, usize)> = self
                     .battlefield
                     .iter()
-                    .filter(|c| self.computed_is_creature(c))
+                    .filter(|c| self.computed_is_creature(c) && !self.sacrifice_shielded(ctx, c.controller))
                     .map(|c| (c.id, c.controller))
                     .collect();
                 for (id, who) in dying {
@@ -35789,7 +35797,9 @@ impl GameState {
                 // / `state.sacrificed_toughness` so a subsequent
                 // `Value::SacrificedPower` / `Value::SacrificedToughness`
                 // can reference it (Thud, Tribute to Hunger).
-                let Some(p) = self.resolve_player(who, ctx) else { return Ok(()); };
+                let Some(p) = self.resolve_player(who, ctx).filter(|&p| !self.sacrifice_shielded(ctx, p)) else {
+                    return Ok(());
+                };
                 let matching: Vec<CardId> = self
                     .battlefield
                     .iter()

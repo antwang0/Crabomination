@@ -700,6 +700,29 @@ fn sigarda_shields_from_an_opponents_keep_one_sweep() {
     assert_eq!(creatures(&g, 1), 3, "Sigarda's controller sacrifices nothing");
 }
 
+/// Tamiyo, Collector of Tales rulings — under an opponent's Fraying
+/// Omnipotence her controller loses half their life but discards and
+/// sacrifices nothing (`discard_card` reads `resolution_causer`; the discard
+/// guard sat in five resolvers only).
+#[test]
+fn tamiyo_shields_from_an_opponents_fraying_omnipotence() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::tamiyo_collector_of_tales());
+    for _ in 0..2 {
+        ready(&mut g, 1, catalog::grizzly_bears());
+        g.add_card_to_hand(1, catalog::shock());
+    }
+    let fo = g.add_card_to_hand(0, catalog::fraying_omnipotence());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 2);
+    g.players[0].mana_pool.add_colorless(3);
+    let life = g.players[1].life;
+    cast(&mut g, fo);
+    assert_eq!(g.players[1].life, life / 2, "half the life, rounded up, is lost");
+    assert_eq!(g.players[1].hand.len(), 2, "no discard");
+    let bears = g.battlefield.iter().filter(|c| c.controller == 1 && c.definition.is_creature()).count();
+    assert_eq!(bears, 2, "no sacrifice");
+}
+
 /// Dáin of the Ancient Halls hits each opponent for the Dwarves you control
 /// (Dáin and Nori: 2 apiece at three seats); Nori's attack hands an attacking
 /// creature first strike.
