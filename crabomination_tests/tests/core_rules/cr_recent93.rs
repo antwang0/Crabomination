@@ -72,6 +72,23 @@ fn cr_800_4b_a_card_does_not_enter_under_a_departed_player() {
     assert_eq!(g.battlefield_find(dead).map(|c| c.controller), Some(2), "a live seat still takes it");
 }
 
+/// CR 800.4d — "If a triggered ability that would be controlled by a player
+/// who has left the game would be put onto the stack, it isn't" — on every
+/// push path, the direct ETB one included (pod sweep 3124786's Kroxa).
+#[test]
+fn cr_800_4d_no_trigger_goes_on_the_stack_for_a_departed_player() {
+    let mut g = multi_player_game(3);
+    let kroxa = g.add_card_to_battlefield(0, catalog::kroxa());
+    g.players[1].life = 0;
+    g.check_state_based_actions();
+    assert!(!g.players[1].is_alive());
+    // Under the departed seat's control however it got there.
+    g.battlefield_find_mut(kroxa).unwrap().controller = 1;
+    g.stack.clear();
+    g.fire_self_etb_triggers(kroxa, 1);
+    assert!(g.stack.is_empty(), "nothing is pushed under the departed seat: {:?}", g.stack.len());
+}
+
 /// CR 800.4b — "If an object would change to the control of a player who has
 /// left the game, it doesn't."
 #[test]
