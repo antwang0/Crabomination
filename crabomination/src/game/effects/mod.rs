@@ -23058,9 +23058,16 @@ impl GameState {
                 else {
                     return Ok(());
                 };
+                // CR 701.23 — the caster searches: Stranglehold, the turn
+                // lock, Leonin Arbiter and Aven Mindcensor bind it.
+                let me = ctx.controller;
+                if !self.library_search_allowed_by(me, owner) || !self.pay_search_tax(me) {
+                    return Ok(());
+                }
                 if let Some(hit) = self.players[owner]
                     .library
                     .iter()
+                    .take(self.library_search_window(me))
                     .find(|c| c.definition.name == name)
                     .map(|c| c.id)
                 {
@@ -28609,7 +28616,10 @@ impl GameState {
                     // static stops `p` from searching their own library.
                     // Leonin Arbiter — an unpayable search tax means the search
                     // happens but finds nothing (CR 701.19d).
-                    let ok = self.library_search_allowed(p) && self.pay_search_tax(p);
+                    // A picker searching another seat's library (Bribery,
+                    // Praetor's Grasp) is the searcher: its locks, its tax.
+                    let searcher = picker_ref.and_then(|pr| self.resolve_player(pr, ctx)).unwrap_or(p);
+                    let ok = self.library_search_allowed_by(searcher, p) && self.pay_search_tax(searcher);
                     self.search_batch = self.search_batch.settle(ok);
                     // "Search your library and/or graveyard" — a library that
                     // can't be searched leaves the other zones searchable.
@@ -28634,15 +28644,17 @@ impl GameState {
                     .and_then(|pr| self.resolve_player(pr, ctx))
                     .unwrap_or(p);
                 // Opposition Agent — an opponent of the searching player who
-                // controls the static controls them while they search: that
-                // seat makes the pick, and a card found in the library is
-                // exiled for it (`SearchPending::hijacked_by`).
+                // controls the static controls them while they search their
+                // own library: that seat makes the pick, and a card found in
+                // the library is exiled for it (`SearchPending::hijacked_by`).
                 let hijacked_by =
-                    if include_library { self.search_hijacker(picker) } else { None };
+                    if include_library && picker == p { self.search_hijacker(picker) } else { None };
+                let searcher = picker;
                 let picker = hijacked_by.unwrap_or(picker);
-                // Aven Mindcensor — an opponent's search only sees the top N.
+                // Aven Mindcensor — an opponent's search (of any library)
+                // only sees the top N.
                 let limit = if include_library {
-                    self.search_top_limit_for(p).unwrap_or(usize::MAX)
+                    self.search_top_limit_for(searcher).unwrap_or(usize::MAX)
                 } else {
                     0
                 };

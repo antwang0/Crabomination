@@ -7,7 +7,9 @@ of a player's own library. The seventy-seventh pass found the lock in 7 of ~20
 `Search*` resolvers (landcycling had none); each now asks
 `begin_library_search` (locks + tax + the search event) or
 `library_search_allowed`, or delegates to `Effect::Search` / `SearchUpToN` /
-`SearchPickedBy`, which ask it themselves.
+`SearchPickedBy`, which ask it themselves. A search of another player's
+library asks `library_search_allowed_by(searcher, owner)` (Stranglehold binds
+it, Ashiok doesn't — seventy-eighth).
 
 Scope: every `Effect::<..Search..>` arm and `fn search_*` helper under
 `crabomination/src/game/effects/`, plus `landcycle_card` (`eval.rs` only reads values). A resolver that
@@ -23,12 +25,10 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GUARD = re.compile(r"begin_library_search|library_search_allowed|Effect::Search(UpToN|PickedBy)? *\{")
+GUARD = re.compile(r"begin_library_search|library_search_allowed(_by)?|Effect::Search(UpToN|PickedBy)? *\{")
 ALLOW = {
     "SearchTheCityReturn": "searches an exile pile, not a library",
-    "SearchOpponentLibraryForSameName": "an opponent's library (Ashiok doesn't bind it)",
-    "SearchTheirLibraryAgainstNamedCard": "another player's library",
-    "search_against_named_card": "another player's library",
+    "SearchTheirLibraryAgainstNamedCard": "delegates to search_against_named_card",
     "PreventSearchesThisTurn": "the lock itself",
     "SearchAuraAttachToSourceCappedBy": "delegates to search_aura_attach_to_source_capped_by",
     "SearchExileThenTokensPerCard": "delegates to search_exile_then_tokens",

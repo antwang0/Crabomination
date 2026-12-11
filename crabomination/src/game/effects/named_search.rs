@@ -28,10 +28,17 @@ impl GameState {
             self.clear_answer_log();
             return Ok(());
         };
+        // CR 701.23 — the caster searches: Stranglehold, the turn lock,
+        // Leonin Arbiter and Aven Mindcensor bind it.
+        if !self.library_search_allowed_by(me, them) || !self.pay_search_tax(me) {
+            self.clear_answer_log();
+            return Ok(());
+        }
         let source = ctx.source.unwrap_or(CardId(0));
         let library: Vec<(CardId, String, bool, u32)> = self.players[them]
             .library
             .iter()
+            .take(self.library_search_window(me))
             .map(|c| (c.id, c.definition.name.to_string(), self.computed_is_creature(c), c.definition.cost.cmc()))
             .collect();
         if library.is_empty() {

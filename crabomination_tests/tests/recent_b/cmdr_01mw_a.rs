@@ -716,6 +716,37 @@ fn opposition_agent_hijacks_protean_hulks_search() {
     assert_eq!(found.may_play_until.map(|p| p.player), Some(1));
 }
 
+/// CR 701.23 — the searcher is the seat that searches, not the library's
+/// owner. Ashiok, Dream Render ("can't cause their controller to search their
+/// library") doesn't stop its own controller's Praetor's Grasp; Stranglehold
+/// ("your opponents can't search libraries") stops it on any library. Both
+/// read the library owner before the seventy-eighth pass.
+#[test]
+fn cr_701_23_search_locks_bind_the_searcher_not_the_library() {
+    let run = |lock: crabomination::card::CardDefinition, lock_seat: usize| {
+        let mut g = pod(2);
+        ready(&mut g, lock_seat, lock);
+        let pick = g.add_card_to_library(1, catalog::grizzly_bears());
+        let spell = g.add_card_to_hand(0, catalog::praetors_grasp());
+        g.players[0].mana_pool.add(crabomination::mana::Color::Black, 2);
+        g.players[0].mana_pool.add_colorless(1);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(pick))]));
+        g.perform_action(GameAction::CastSpell {
+            card_id: spell,
+            target: Some(Target::Player(1)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        drain_stack(&mut g);
+        g.exile.iter().any(|c| c.id == pick)
+    };
+    assert!(run(catalog::ashiok_dream_render(), 0), "Ashiok doesn't bind its controller");
+    assert!(run(catalog::ashiok_dream_render(), 1), "nor an opponent searching another's library");
+    assert!(!run(catalog::stranglehold(), 1), "Stranglehold binds every library");
+}
+
 /// Sigarda, Host of Herons rulings — an opponent's "each player keeps one and
 /// sacrifices the rest" (Promise of Loyalty) skips Sigarda's controller; the
 /// guard sat only in `Effect::Sacrifice` and Winnow.

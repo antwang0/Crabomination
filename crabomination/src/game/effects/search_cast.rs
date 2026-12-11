@@ -19,6 +19,16 @@ impl GameState {
         !self.no_search_this_turn && !self.player_search_locked_by_opponent(p)
     }
 
+    /// CR 701.23 — `searcher` may search `owner`'s library (Bribery, Praetor's
+    /// Grasp when they differ): the turn lock, and Stranglehold — Ashiok only
+    /// binds a search of the searcher's own library.
+    pub(crate) fn library_search_allowed_by(&self, searcher: usize, owner: usize) -> bool {
+        if searcher == owner {
+            return self.library_search_allowed(owner);
+        }
+        !self.no_search_this_turn && !self.search_lock_against(searcher, true)
+    }
+
     /// How deep `p`'s search reaches: Aven Mindcensor's "the top four cards
     /// instead" (`usize::MAX`: the whole library).
     pub(crate) fn library_search_window(&self, p: usize) -> usize {
