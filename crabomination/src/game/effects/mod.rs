@@ -25546,10 +25546,7 @@ impl GameState {
                         // tally reads it. A plain move (`MoveSpellToZone`) is
                         // no counter.
                         if is_counter {
-                            events.push(GameEvent::SpellCountered { card_id: card.id, player: ctx.controller });
-                            if card.definition.is_creature() && !self.same_team(caster, ctx.controller) {
-                                self.players[caster].creature_spell_countered_by_opponent_this_turn = true;
-                            }
+                            self.note_spell_countered(&card, caster, ctx.controller, events);
                         }
                         // CR 702.34a — a flashbacked spell goes to exile
                         // wherever else it would go (an exile is left alone).
@@ -34051,8 +34048,10 @@ impl GameState {
                 }
                 to_remove.sort_unstable_by(|a, b| b.cmp(a));
                 for pos in to_remove {
-                    if let StackItem::Spell { mut card, .. } = self.stack.remove(pos) {
+                    if let StackItem::Spell { mut card, caster, .. } = self.stack.remove(pos) {
                         let card_id = card.id;
+                        // CR 701.6a — countered, as `CounterSpellToZone`.
+                        self.note_spell_countered(&card, caster, ctx.controller, events);
                         card.may_play_until = Some(MayPlayPermission { cast_only: false, locks_further_casts: false, one_cast_group: None,
                             player: ctx.controller,
                             granted_turn: self.turn_number,
