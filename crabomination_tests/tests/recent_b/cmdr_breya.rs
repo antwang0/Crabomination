@@ -164,14 +164,13 @@ fn ancient_excavation_cycles_the_hand() {
     assert_eq!(g.players[0].graveyard.len(), 3, "the two discards and the spell");
 }
 
-/// Entering, it takes on Equipment — an opponent's too, whose control doesn't
-/// change (the card's reminder text).
+/// Entering, it targets and takes on Equipment — an opponent's too, whose
+/// control doesn't change (the card's reminder text).
 #[test]
 fn armory_automaton_suits_up() {
     let mut g = pod(2);
     let boots = g.add_card_to_battlefield(0, catalog::swiftfoot_boots());
     let bracers = g.add_card_to_battlefield(1, catalog::battlemages_bracers());
-    yes(&mut g);
     let a = g.add_card_to_hand(0, catalog::armory_automaton());
     cast(&mut g, 0, a, None).expect("cast");
     let a = named(&g, 0, "Armory Automaton")[0];

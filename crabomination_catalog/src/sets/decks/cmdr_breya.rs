@@ -116,12 +116,18 @@ pub fn ancient_excavation() -> CardDefinition {
 /// the battlefield, anyone's (control doesn't change). The "target" is read
 /// as each Equipment: a hexproof one is taken too.
 pub fn armory_automaton() -> CardDefinition {
-    let suit_up = || Effect::MayDo {
-        description: "Attach every Equipment to Armory Automaton?".into(),
-        body: Box::new(Effect::Attach {
-            what: Selector::EachPermanent(R::HasArtifactSubtype(ArtifactSubtype::Equipment)),
-            to: Selector::This,
-        }),
+    // CR 601.2c — "any number of target Equipment" (any controller's), all
+    // attached at resolution: choosing the targets is the choice (2016 ruling).
+    let suit_up = || {
+        Effect::Seq(vec![
+            Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment),
+                effect: Box::new(Effect::Noop),
+            },
+            Effect::AttachAnyNumberTo { what: Selector::TargetsFrom(0), to: Selector::This },
+        ])
     };
     CardDefinition {
         triggered_abilities: vec![etb(suit_up()), attacks(suit_up())],
