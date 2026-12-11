@@ -529,8 +529,9 @@ Each a small targeted feature; sweep batch by batch.
     ✅ Time Travel (CR 701.56 — `Effect::TimeTravel`: removes time counters from
     the player's suspended cards / adds to vanishing permanents; bot heuristic,
     per-object UI choice is a follow-up),
-    ✅ Villainous Choice (CR 701.55 — `Effect::VillainousChoice`: each chooser
-    in APNAP order takes the lesser-self-harm option; impossible options dodge),
+    ✅ Villainous Choice (CR 701.55 — `Effect::VillainousChoice`: a UI / scripted
+    chooser is asked (701.55a, since 2026-12-11); a headless one takes the
+    lesser-self-harm option, in APNAP order; impossible options dodge),
     ✅ **The Ring tempts you / Ring-bearer** (CR 701.54 — `Effect::RingTempts`
     + `Player.{ring_temptations,ring_bearer}`; the four cumulative emblem
     abilities applied off the level: can't-be-blocked-by-greater-power (1+),

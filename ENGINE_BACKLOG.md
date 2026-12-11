@@ -707,6 +707,28 @@ Claimed: the tie-choice class (Drop of Honey, Porphyry Nodes, Purging Scythe, Bo
 Loxodon Peacekeeper — a tie read as battlefield order / seat order instead of the printed chooser); Porphyry Nodes'
 state-trigger sacrifice; pod seeds 31191-31200; the Commander NEXT rewrite.
 
+- ✅ **"Tied for least / greatest — X chooses"** (`R::HasLeastPowerAmong` / `HasLeastToughnessAmong`, ties pass, under
+  `choose_one_then`): Drop of Honey, Porphyry Nodes (+ its sacrifice is a state trigger, CR 603.8), Purging Scythe;
+  Bounce Chamber ranked every creature then filtered to an opponent's (your own 1/1 blanked the visit); Tariff asks the
+  billed player on a tie (`max_by_key` took the last). `Selector::LeastPowerAmongAll` / `LeastToughnessAmongAll` /
+  `LeastToughnessYouControl` are gone.
+- ✅ **CR 701.39a — bolster ties** (`shortcut::bolster` / `bolster_value` / `bolster_then`): all 9 `bolster(n)` cards +
+  the hand-rolled Dragonscale General, Optimus Prime (both faces), Sandsteppe War Riders.
+- ✅ Dispersal (each opponent's greatest-MV tie), Mirkwood Trapper ("that player chooses an attacking creature" was
+  their biggest), Midnight Crusader Shuttle ("a creature of your choice" was their biggest).
+- ✅ **CR 701.55a — a villainous choice asks its chooser.** The arm always ran the harm estimate's option, so no UI
+  seat ever chose. UI / scripted choosers are asked first (`ask_seat_option`); headless seats keep the estimate, read
+  lazily, so bot games are byte-identical.
+- Read, left: a forced pick of every candidate still prompts (`choose_some_among`): skipping it broke seven sacred
+  tests that script a one-candidate answer (Yuffie's CR 608.2 leak test among them) — reverted. Juxtapose and Loxodon
+  Peacekeeper ties (unseated); Galactus's "an opponent with the most life" is pinned at beginning of combat to the
+  earliest tied seat (a real fix is an attack-requirement keyword — encoding risk; 18 seats). Frozen (cube): Triumph of
+  Gerrard I–III are "target creature you control with the greatest power" (untargeted on `GreatestPowerYouControl`);
+  Elite Spellbinder / Zero's "you may exile" is forced (shared `ExileFromHandTaxed` arm); Blood Seeker's may, Gatekeeper
+  of Malakir's intervening if, Balefire Dragon's "that much damage" (all cube).
+- ⚠ PERF's seventieth row reads cube 747,676; the seventieth's own tip `9b9ef09d7` reads **748,016** (built clean, this
+  run) — a later seventieth commit moved it. Use 748,016 as the cube base.
+
 ## CLAIMED 2026-12-10 (Commander run, `modern_decks` seventieth) — the 31161 Sixth Doctor lead, the older lead-8 rows, pods from 31181
 
 Claimed: the sixty-seventh's board-cap lead 31161 / 7 / 149 (The Sixth Doctor's nonlegendary copies of doubler spells);

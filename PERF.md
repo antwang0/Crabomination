@@ -3195,6 +3195,26 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-first) — guardrail; the tie-choice class, CR 701.39a, CR 701.55a
+
+Engine: two requirement arms (`HasLeastPowerAmong` / `HasLeastToughnessAmong`, walked only by the cards that name them),
+three selector arms removed, Tariff's tie ask (only on a tie), the villainous arm's ask pass (skipped for headless seats:
+one `decider.kind()` read + one `seat_prompts` per chooser). `release`, 4-core Xeon, tip `ef4b63dc7`-equivalent:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical, 0 stalls, determinism ok
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,016 / 463,898 / 1,066,484 —
+                 identical to the seventieth's tip 9b9ef09d7 built clean this run (cube 748,016 there too: the
+                 seventieth row's 747,676 was read at an earlier tip)
+pods             --pod-random x 2..8 (tip binary): 31191 x 500 (pre-bolster binary), 31192 x 1,000, 31193 x 500
+                 CRAB_POD_CONCEDE=20 — 14,000 games, 0 panics, 0 stalls; undecided 5 CR 104.4a draws + 2 board caps
+                 (Jadzi + Thousand-Year Storm magecraft off a 3-card library; Academy Manufactor + Adrix and Nev at 920
+                 permanents — both real). Turns/game 18.97 / 29.33 / 39.08 / 49.23 / 59.05 / 69.62 / 80.34 at 2..8 seats
+                 (31192). Next seed 31194
+golden traces    unchanged (suite)
+suite            crabomination_tests (strict, less the precon pod sample): 28,979 / 0 / 1
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` sixty-ninth) — guardrail; singular "an opponent" picks, card residuals
 
 Engine: `DelayUntilWithCapture` wraps its body in `BindScratch` only under a bound chosen opponent; an
