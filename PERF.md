@@ -3212,7 +3212,8 @@ pods             --pod-random x 2..8 x 1,000: 31241 (mid-run tip) 6 undecided â€
                  Turns/game 19.11 / 29.35 / 39.10 / 49.83 / 60.04 / 69.55 / 80.34 (31245)
 fuzzed sweeps    31242 CRAB_POD_FUZZ=2500 x 2..8 x 1,000: 0 panics, 16 undecided (12 draws, 4 caps); 31243
                  CRAB_POD_CONCEDE=20: 0 panics, 1 draw; audit build pod_sweep.py 31244 4,6 1 CRAB_POD_FUZZ=2500:
-                 2,657 games, 0 panics, 5 real undecided
+                 2,657 games, 0 panics, 5 real undecided; pod_sweep.py 31246 5 1 --a dflt CRAB_POD_FUZZ=2500:
+                 1,275 games, 0 panics, 2 Descent into Avernus draws
 suite            30,632 / 0 / 15 strict at `d1cb92634` (precon-seat test excluded)
 ```
 

@@ -767,6 +767,8 @@ Commander NEXT rewrite.
   CRAB_POD_FUZZ=2500` 2,657 games, 0 panics, 5 undecided — all real: two Descent into Avernus mutual losses, Preston
   + Distinguished Conjurer (board cap), Ganax + Draconic Visitor, Soultether Golem × Kate Stewart (a mandatory loop,
   CR 104.4b draw).
+- Audit sweep, production pilot: `pod_sweep.py 31246 5 1 --a dflt CRAB_POD_FUZZ=2500` (same `overflow` build): 1,275
+  games, 0 panics, 2 undecided — both Descent into Avernus mutual losses. 31247-31250 unused (released).
 - Sweeps (release, tip `1048f42e7`-ish): `--pod-random` 31241 × 2..8 × 1,000: 0 panics, 0 stalls, 6 undecided (4
   draws; 2 board caps — 996 Insects off Iridescent Hornbeetle + Pests, Brudiclad × The Sixth Doctor: real). Turns/game
   18.67 / 29.14 / 38.51 / 49.27 / 59.45 / 69.59 / 79.87. `CRAB_POD_FUZZ=2500` 31242 × 2..8 × 1,000: 0 panics, 16
