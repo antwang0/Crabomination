@@ -28799,6 +28799,10 @@ impl GameState {
                 let seats: Vec<usize> = self.living_seats().filter(|p| *p != caster).collect();
                 let mut cursor = 0;
                 for payer in seats {
+                    // CR 118.3 — a seat with no way to pay isn't asked.
+                    if self.may_pay_mana_unpayable(payer, &cost) {
+                        continue;
+                    }
                     let Some(willing) = self.ask_seat_bool(
                         &mut cursor,
                         payer,
@@ -40100,7 +40104,12 @@ impl GameState {
                     };
                     // Ask the *caster* of the spell whether they want to
                     // pay the tax. Bot's AutoDecider defaults to false
-                    // (let the copy happen — saves the {2}).
+                    // (let the copy happen — saves the {2}). A caster with no
+                    // way to pay isn't asked (CR 118.3).
+                    if self.may_pay_mana_unpayable(caster_for_pay, mana_cost) {
+                        answers.push((cid, caster_for_pay, false));
+                        continue;
+                    }
                     let Some(yes) = self.ask_seat_bool(
                         &mut cursor,
                         caster_for_pay,
