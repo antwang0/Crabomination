@@ -814,7 +814,10 @@ impl GameState {
             let attackers = g.computed_attackers();
             g.battlefield
                 .iter()
-                .filter(|c| c.controller != active && c.can_block())
+                // Not `can_block()`: that reads the printed type line, and a
+                // crewed Vehicle or animated land blocks (CR 509.1a) — the
+                // computed check below decides creature-ness.
+                .filter(|c| c.controller != active && !c.tapped)
                 .filter(|c| g.can_block_any_computed_attacker(c.id, &attackers))
                 .map(|c| c.id)
                 .collect()
