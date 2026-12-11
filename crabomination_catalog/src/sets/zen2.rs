@@ -160,9 +160,10 @@ pub fn mindbreak_trap() -> CardDefinition {
                 at_least: Value::Const(3),
             }),
         },
+        // "Any number": 20 slots, as every other "any number of targets".
         Effect::ApplyToTargets {
-            max_targets: 3,
-            min_targets: 1,
+            max_targets: 20,
+            min_targets: 0,
             filter: R::IsSpellOnStack,
             effect: Box::new(Effect::MoveSpellToZone {
                 what: Selector::Target(0),

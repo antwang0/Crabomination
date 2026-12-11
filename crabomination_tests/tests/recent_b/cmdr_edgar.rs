@@ -766,6 +766,28 @@ fn clever_concealment_phases_out_targets() {
     assert!(g.battlefield_find(heart).is_none());
 }
 
+/// Clever Concealment's "any number" reaches a ninth permanent (the def's
+/// eight slots capped the bot's pick).
+#[test]
+fn clever_concealment_phases_out_nine() {
+    let mut g = main_phase();
+    let ids: Vec<CardId> = (0..9).map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears())).collect();
+    let spell = g.add_card_to_hand(0, catalog::clever_concealment());
+    let (first, rest) = g.auto_targets_for_effect_all_slots(&catalog::clever_concealment().effect, 0, None);
+    assert_eq!(first.iter().count() + rest.len(), 9, "the bot's pick names all nine");
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Permanent(ids[0])),
+        additional_targets: ids[1..].iter().map(|&c| Target::Permanent(c)).collect(),
+        mode: None,
+        x_value: None,
+    })
+    .expect("nine targets");
+    drain_stack(&mut g);
+    assert!(ids.iter().all(|&c| g.battlefield_find(c).is_none()), "all nine phased out");
+}
+
 /// The choose-a-type spells: And They Shall Know No Fear, Kindred Dominance,
 /// Bloodline Bidding and Pact of the Serpent, all naming Vampire.
 #[test]

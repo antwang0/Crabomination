@@ -1091,7 +1091,7 @@ pub fn farewell() -> CardDefinition {
 }
 
 /// Clever Concealment — {2}{W}{W} Instant, convoke. "Any number of target
-/// nonland permanents you control phase out." (Up to eight target slots.)
+/// nonland permanents you control phase out." ("Any number": 20 slots.)
 pub fn clever_concealment() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Convoke],
@@ -1100,7 +1100,7 @@ pub fn clever_concealment() -> CardDefinition {
             cost(&[generic(2), w(), w()]),
             false,
             Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Nonland.and(R::ControlledByYou),
                 effect: Box::new(Effect::PhaseOut {
