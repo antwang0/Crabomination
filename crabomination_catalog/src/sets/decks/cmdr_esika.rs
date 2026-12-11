@@ -425,7 +425,10 @@ pub fn dennick_pious_apprentice() -> CardDefinition {
     let apparition = CardDefinition {
         keywords: vec![Keyword::Flying],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CreatureDied, EventScope::AnyPlayer).once_per_turn(),
+            // Creature *cards* to graveyards from anywhere (mills and discards too).
+            event: EventSpec::new(EventKind::PutIntoGraveyard, EventScope::AnyPlayer)
+                .with_filter(Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature })
+                .once_per_turn(),
             effect: crate::effect::shortcut::investigate(1),
         }],
         ..legendary(creature(
