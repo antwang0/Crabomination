@@ -703,7 +703,14 @@ weaker variant inherits the stronger one's decision, chooser or event); pod seed
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-fourth) — fuzzed every-deck sweeps, pods from 31216
 
 Claimed: `CRAB_POD_FUZZ` + `--a dflt` every-deck sweeps (`pod_sweep.py`, release; the last fuzzed sweeps predate
-~4,000 of the seats) and whatever they find; pod seeds 31216-31230; the Commander NEXT rewrite.
+~4,000 of the seats) and whatever they find; pod seeds 31216-31219 and 31230 (31220-31229 released to the
+seventy-fifth); the Commander NEXT rewrite.
+
+- ⚠ **For the seventy-fifth's shared-arm census — already read here:** `Scry | Surveil | LookAtTop | RearrangeTop |
+  LookTopArrangeTopOrBottom` (LookAtTop fixed; the rest right), `CounterSpellToZone | MoveSpellToZone` (counter
+  event fixed; the 23 `MoveSpellToZone` users are all moves), and every `Effect::Counter*` arm. The 38 multi-variant
+  arms of `effects/mod.rs` were listed (a 12-space `Effect::A … | Effect::B` regex, both one-line and stacked forms);
+  the others are unread.
 
 - ✅ **CR 701.20e — a look is no scry.** `Effect::LookAtTop` shared the scry arm: "look at the top card of target
   player's library" (Rootwater Mystic, Orcish Spy, Mishra's Bauble, Saheeli's Silverwing, Moonring Island, Visions,
@@ -714,6 +721,15 @@ Claimed: `CRAB_POD_FUZZ` + `--a dflt` every-deck sweeps (`pod_sweep.py`, release
 - ✅ **"An opponent with the most life" ties are the controller's pick** (`Effect::ChooseOpponentWithMostLifeThen`,
   ballot in `opponents_of` order so headless picks are unchanged): Galactus (CR 508.1d; picked at beginning of
   combat), The Black Gate, The Master, Gallifrey's End. `PlayerRef::HighestLifeOpponent` stays for life reads.
+- ✅ **CR 701.6a — a counter that names another zone still counters.** `Effect::CounterSpellToZone` (20 cards: Force
+  of Negation 115 seats, Delay, Memory Lapse, Lapse of Certainty, Transcendent Dragon, Spell Crumple, Dissipate, …)
+  and Spelljack's `CounterSpellExileMayPlayFree` emitted no `GameEvent::SpellCountered` and no Summoning Trap tally —
+  Baral, Chief of Compliance (85 seats), Lullmage Mentor and Multani's Presence never heard them. Both now go through
+  `note_spell_countered` (`game/mod.rs`, shared with `countered_spell_off_stack`); `MoveSpellToZone` (a move) still
+  doesn't. **CR 614.1a — Guile** replaced only the graveyard-bound counters: a zone-routing counter under Guile now
+  takes Guile's exile (`guile_replaces_counter`). Tests: `cr_recent132::cr_701_6a_a_counter_to_another_zone_is_still_a_
+  counter`, `cmdr_edhrec9::guile_replaces_a_counter_to_another_zone`. Census: every `Effect::Counter*` arm read —
+  Ashiok's Erasure exiles (not a counter, right); the ability counters hear nothing by design ("counters a spell").
 - Read, closed clean: the NEXT's "asks before a cost check" lead — every remaining `ask_seat_bool` before a payment
   is `seat_suspends`-gated (UI only) or already `may_pay_mana_unpayable`-gated; `RearrangeTop` / `ArrangePeeked`
   emit no scry event; a scry-family census of non-`You` players (Tahngarth's Glare's `AsPlayer`, Sealed Fate,
