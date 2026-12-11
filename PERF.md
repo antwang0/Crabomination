@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-11 (Commander run, `modern_decks` seventy-second) — guardrail; "any number" slot caps, card residuals
+
+Engine: one `Value` arm (`OpponentsWithCardsInLibrary`, read by Cut a Deal only); the rest is catalog slot counts and
+three card bodies. `release`, 4-core Xeon, tip = the Will of the Abzan commit:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical, 0 stalls, determinism ok; 142,900 dec/s (no base
+                 A/B built: the workload is identical and no hot path changed)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,016 / 463,898 / 1,066,484 —
+                 identical to the seventy-first
+pods             --pod-random x 2..8: 31201 x 500, 31202 x 2,000, 31203 x 1,000 CRAB_POD_CONCEDE=20 — 24,500 games,
+                 0 panics, 0 stalls; undecided 8 CR 104.4a draws, 5 board caps, 1 action cap (all real engines).
+                 Turns/game 18.91 / 29.02 / 39.16 / 49.11 / 59.60 / 69.79 / 80.46 at 2..8 seats (31202). Next seed 31204
+golden traces    unchanged (suite)
+suite            full workspace (strict, less the precon pod sample): 30,597 run, 2 failed (Will of the Abzan's slot
+                 layout, fixed in the next commit and re-run green with the audit gates), 15 skipped
+clippy           -p crabomination_base -p crabomination_catalog -p crabomination --lib: 0; release-fast check clean
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-first) — guardrail; the tie-choice class, CR 701.39a, CR 701.55a
 
 Engine: two requirement arms (`HasLeastPowerAmong` / `HasLeastToughnessAmong`, walked only by the cards that name them),
