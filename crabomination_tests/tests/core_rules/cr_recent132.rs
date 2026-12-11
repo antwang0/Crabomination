@@ -125,6 +125,7 @@ fn cr_119_4_sirocco_stops_asking_once_the_life_is_spent() {
     g.resolve_effect(&effect, &EffectContext::for_ability(crabomination::card::CardId(0), 0, None)).expect("resolves");
     assert_eq!(g.players[0].life, 1, "one card kept for 4 life");
     assert_eq!(g.players[0].hand.len(), 1, "the other discarded unasked, and the MayDo took the `false`");
+}
 
 /// CR 701.20e / 701.20b — "look at the top card of target player's library"
 /// shows it to the looker and moves nothing. The look used to pose a scry to
