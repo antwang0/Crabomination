@@ -41958,15 +41958,46 @@ impl GameState {
                     if self.players[seat].eliminated {
                         continue;
                     }
-                    let Some((id, cost)) = self
-                        .battlefield
-                        .iter()
-                        .filter(|c| c.controller == seat && self.computed_is_creature(c))
-                        .max_by_key(|c| c.definition.cost.cmc())
-                        .map(|c| (c.id, c.definition.cost.clone()))
-                    else {
-                        continue;
+                    // "If two or more creatures a player controls are tied for
+                    // greatest, that player chooses one" — asked only on a tie.
+                    let mine = || {
+                        self.battlefield
+                            .iter()
+                            .filter(|c| c.controller == seat && self.computed_is_creature(c))
                     };
+                    let Some(top) = mine().map(|c| c.definition.cost.cmc()).max() else { continue };
+                    let tied: Vec<(CardId, String)> = mine()
+                        .filter(|c| c.definition.cost.cmc() == top)
+                        .map(|c| (c.id, c.definition.name.to_string()))
+                        .collect();
+                    let id = if tied.len() == 1 {
+                        tied[0].0
+                    } else {
+                        // Headless: give up the smallest body.
+                        let smallest = tied
+                            .iter()
+                            .map(|(id, _)| *id)
+                            .min_by_key(|id| {
+                                self.computed_permanent(*id).map_or(0, |cp| cp.power.saturating_add(cp.toughness))
+                            })
+                            .unwrap_or(tied[0].0);
+                        let Some(pick) = self.ask_seat_cards_logged(
+                            &mut cursor,
+                            seat,
+                            "Choose the creature Tariff bills".into(),
+                            source,
+                            tied.clone(),
+                            1,
+                            1,
+                            PickValue::Cost,
+                            effect,
+                            vec![smallest],
+                        ) else {
+                            return Ok(());
+                        };
+                        pick.first().copied().unwrap_or(smallest)
+                    };
+                    let Some(cost) = self.battlefield_find(id).map(|c| c.definition.cost.clone()) else { continue };
                     // CR 118.3 — a seat that cannot cover it is not asked.
                     let willing = self.could_pay_cost(seat, &cost)
                         && match self.ask_seat_bool(
@@ -47821,24 +47852,6 @@ impl GameState {
                 .into_iter()
                 .collect(),
 
-            // The least-power creature among ALL players' (Porphyry Nodes).
-            // Battlefield-order tie-break stands in for "you choose one".
-            Selector::LeastPowerAmongAll => self
-                .battlefield
-                .iter()
-                .filter(|c| self.computed_is_creature(c))
-                .min_by_key(|c| self.effective_power_on(c))
-                .map(|c| EntityRef::Permanent(c.id))
-                .into_iter()
-                .collect(),
-            Selector::LeastToughnessAmongAll => self
-                .battlefield
-                .iter()
-                .filter(|c| self.computed_is_creature(c))
-                .min_by_key(|c| self.effective_toughness_on(c))
-                .map(|c| EntityRef::Permanent(c.id))
-                .into_iter()
-                .collect(),
 
             Selector::AttachedTo(inner) => self
                 .resolve_selector(inner, ctx)

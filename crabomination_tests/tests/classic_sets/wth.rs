@@ -1192,3 +1192,22 @@ fn tolarian_entrancer_steals_its_blocker() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(blocker).expect("giant lives").controller, 0);
 }
+
+/// Tariff: "If two or more creatures a player controls are tied for greatest,
+/// that player chooses one." The tie went to battlefield order; now the
+/// billed player names the creature (scripted: the first Serpent — the old
+/// `max_by_key` took the last).
+#[test]
+fn tariff_tie_is_the_billed_players_choice() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let a = ready(&mut g, 1, catalog::tolarian_serpent());
+    let b = ready(&mut g, 1, catalog::tolarian_serpent());
+    let tariff = g.add_card_to_hand(0, catalog::tariff());
+    g.players[0].mana_pool.add(Color::White, 2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![a])]));
+    cast(&mut g, tariff, None).expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(b).is_some(), "the unpicked Serpent stays");
+    assert!(g.battlefield_find(a).is_none(), "the picked one can't be paid for");
+}

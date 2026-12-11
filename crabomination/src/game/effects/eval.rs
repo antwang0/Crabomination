@@ -7668,6 +7668,20 @@ impl GameState {
                                 && self.effective_power(other) > cand_pow
                         })
                     }
+                    R::HasLeastPowerAmong(inner) | R::HasLeastToughnessAmong(inner) => {
+                        let Some(cand) = self.bf_hint_or_find(*cid, hint) else { return false };
+                        if !self.evaluate_requirement_static_hinted(inner, target, controller, source, hint) {
+                            return false;
+                        }
+                        let tough = matches!(req, R::HasLeastToughnessAmong(_));
+                        let stat = |g: &Self, c| if tough { g.effective_toughness(c) } else { g.effective_power(c) };
+                        let mine = stat(self, cand);
+                        !self.battlefield.iter().any(|other| {
+                            other.id != *cid
+                                && self.evaluate_requirement_static_on(inner, other, controller, source)
+                                && stat(self, other) < mine
+                        })
+                    }
                     R::HasName(name) => {
                         card.definition.has_name(name)
                             || self.has_all_creature_names(card.id, name)
@@ -8622,7 +8636,7 @@ impl GameState {
             R::HasGreatestPowerAmongControlled(_) => false,
             R::HasLeastPowerAmongControlled(_) => false,
             R::HasGreatestPowerAmongAllCreatures | R::HasGreaterPowerThanEachOtherCreature => false,
-            R::HasGreatestPowerAmong(_) => false,
+            R::HasGreatestPowerAmong(_) | R::HasLeastPowerAmong(_) | R::HasLeastToughnessAmong(_) => false,
             // Name match works in any zone — used by Grandeur
             // activations that walk a hand for a same-named card.
             R::HasName(name) => card.definition.has_name(name),

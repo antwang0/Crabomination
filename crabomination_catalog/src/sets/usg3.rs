@@ -354,10 +354,12 @@ pub fn noetic_scales() -> CardDefinition {
 /// Purging Scythe — {5}. Two damage an upkeep to the flimsiest creature out.
 pub fn purging_scythe() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![your_upkeep(Effect::DealDamage {
-            to: Selector::LeastToughnessAmongAll,
-            amount: Value::Const(2),
-        })],
+        // "If two or more creatures are tied for least toughness, you choose one."
+        triggered_abilities: vec![your_upkeep(crate::effect::shortcut::choose_one_then(
+            Selector::EachPermanent(R::HasLeastToughnessAmong(Box::new(R::Creature))),
+            PlayerRef::You,
+            Effect::DealDamage { to: crate::effect::shortcut::chosen_one(), amount: Value::Const(2) },
+        ))],
         ..artifact("Purging Scythe", cost(&[generic(5)]))
     }
 }
