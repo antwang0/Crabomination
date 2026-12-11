@@ -11242,10 +11242,12 @@ impl GameState {
         // step stricter, on the target's *controller* rather than the target.
         // Tempted by the Oriq is the family's only spell; the rest are ETB
         // triggers, whose targets the picker chooses.
-        // A multi-mode cast checks each chosen mode's own slots.
+        // A multi-mode cast checks each chosen mode's own slots; any other
+        // spell, every slot.
         let groups = crate::game::spree_targets::per_controller_slot_ranges(&card.definition.effect, &card.spree_modes)
             .unwrap_or_else(|| {
-                if card.definition.effect.per_opponent_targets(mode) { vec![0..usize::MAX] } else { Vec::new() }
+                let all: std::ops::Range<usize> = 0..usize::MAX;
+                if card.definition.effect.per_opponent_targets(mode) { Vec::from([all]) } else { Vec::new() }
             });
         for range in groups {
             let mut seen: Vec<usize> = Vec::new();
