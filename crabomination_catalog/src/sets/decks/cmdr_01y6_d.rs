@@ -173,7 +173,7 @@ pub fn total_war() -> CardDefinition {
                         .and(R::Not(Box::new(R::HasCreatureType(CreatureType::Wall))))
                         .and(R::ControlledByActivePlayer)
                         .and(R::Not(Box::new(R::IsAttacking)))
-                        .and(R::Not(Box::new(R::EnteredThisTurn))),
+                        .and(R::ControlledSinceYourTurnBegan),
                 ),
             },
         }],

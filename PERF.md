@@ -3195,6 +3195,27 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-10 (Commander run, `modern_decks` seventieth) — guardrail; CR 302.6 for every permanent, the "controlled since" class
+
+Engine: one guarded store in the `PermanentEntered` stamp (`summoning_sick = true` for every entrant),
+`MayPlayDuration::ThisTurnWhileSource` (one more sweep / source-bound arm), `R::ControlledSinceYourTurnBegan` (a field
+read in three walkers), the crew pickers' sickness check. `release` (not `release-fast`), 4-core Xeon, base = the
+sixty-eighth tip + claim (`ae8e2526f`, binary built before this run's edits):
+
+```
+--bench          194,086 / 320 games — decisions byte-identical, 0 stalls, determinism ok; alternating base/tip x2:
+                 179,828 / 213,671 / 202,376 / 213,699 dec/s (tip >= base each pair; host noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,676 / 463,898 / 1,066,484 —
+                 cube moved from 747,536 by e4c5ef912 (CR 302.6: Mishra's Factory played this turn no longer attacks;
+                 the origin tip c6bfc288a without this run's commits still reads 747,536); the rest identical
+pods             --pod-random x 2..8 (tip binary): 31181 x 500, 31182 x 300 CONCEDE, 31183 x 2,000, 31184 x 1,000
+                 CONCEDE — 26,600 games, 0 panics, 0 stalls; 21 undecided (14 CR 104.4a draws, 6 board caps — Kate
+                 Stewart + Soultether Golem's mandatory infinite, token Mondraks past the ceiling — 1 action cap).
+                 Turns/game 19.15 / 28.56 / 39.23 / 49.91 / 59.08 / 69.51 / 80.38 at 2..8 seats (31181). Next seed 31185
+golden traces    unchanged (suite)
+suite            full workspace (strict, less the precon pod sample) at 9b9ef09d7: 30,582 / 0 / 15 (379 s run)
+```
+
 ### 2026-12-10 (Commander run, `modern_decks` sixty-eighth) — guardrail; the defending-player class, X-can't-be-0, still-resolves
 
 Engine: `PlayerRef::DefendingPlayer` reorders two `attack_for` reads (trigger subject first; no new work),
@@ -3221,6 +3242,14 @@ merged tip       0c669156a (+ the sixty-seventh's closing commits): --bench and 
 suite            full workspace (strict, less the precon pod sample) at 0c669156a: 30,558 / 0 / 15 (336 s run)
 clippy           workspace --all-targets (client excluded) -j 3 at c75d65e46: 0 (73 min); the merge after it is
                  another session's clippy-clean tree with no .rs conflict
+closing tip      ff0fbe53b (+ Oubliette's lazy phase-in tap, Pip-Boy, the CR 510.2 combat-damage census): --bench and
+                 the four pools byte-identical again; suite 30,562 / 0 / 15; pods 31166 x 2..8 x 1,000
+                 CRAB_POD_CONCEDE=20 — 7,000 games, 0 panics, 0 stalls, 1 draw. Next seed 31167
+clippy           workspace --all-targets -j 4 at the closing tip: 1 warning, in the merged
+                 hidden-information model (`posterior.rs` neg_cmp_op_on_partial_ord) — fixed; `-p crabomination
+                 --lib` clean after the fix (39 min)
+final merge      the sixty-ninth / seventieth's commits merged on top: suite 30,582 / 0 / 15 (strict, less the precon
+                 pod sample)
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-seventh) — guardrail; runaway-doubler picks, CR 400.7a, Equipment triggers

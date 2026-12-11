@@ -95,10 +95,9 @@ impl GameState {
                 let id = c.id;
                 phased_in.push(id);
                 self.phase_in_card(c);
-                // Oubliette taps the creature, not the Auras that came along
-                // (its current creature-ness, CR 613.1d).
-                let creature = self.battlefield_find(id).is_some_and(|c| self.computed_is_creature(c));
-                if creature
+                // Oubliette taps the creature (as it is now, layers applied),
+                // not the Auras that came along.
+                if self.battlefield_find(id).is_some_and(|c| self.computed_is_creature(c))
                     && *tapped.get_or_insert_with(|| {
                         self.find_card_anywhere(source).is_some_and(|s| s.definition.held_creatures_phase_in_tapped)
                     })

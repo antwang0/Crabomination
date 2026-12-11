@@ -780,17 +780,22 @@ pub fn boiling_rock_rioter() -> CardDefinition {
         }],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
-            effect: Effect::CastWithoutPayingImmediate {
-                what: Selector::MatchingAmong {
+            // "An Ally spell from among them": the seat picks which.
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::MatchingAmong {
                     inner: Box::new(Selector::CardExiledWithSource),
                     filter: R::HasCreatureType(CreatureType::Ally).and(R::OwnedByYou),
                 },
-                source_zone: crate::card::Zone::Exile,
-                exile_after: false,
-                copy: false,
-                reduce_generic: 0,
-                pay_own_cost: true,
-            },
+                PlayerRef::You,
+                Effect::CastWithoutPayingImmediate {
+                    what: crate::effect::shortcut::chosen_one(),
+                    source_zone: crate::card::Zone::Exile,
+                    exile_after: false,
+                    copy: false,
+                    reduce_generic: 0,
+                    pay_own_cost: true,
+                },
+            ),
         }],
         ..Default::default()
     }
