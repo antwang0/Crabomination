@@ -421,7 +421,7 @@ pub fn extraordinary_journey() -> CardDefinition {
             etb(Effect::CapTargetsAt {
                 amount: Value::XFromCost,
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 10,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature,
                     effect: Box::new(Effect::Seq(vec![

@@ -1227,7 +1227,7 @@ pub fn soulfire_eruption() -> CardDefinition {
         cost: cost(&[generic(6), r(), r(), r()]),
         card_types: vec![CardType::Sorcery],
         effect: Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature.or(R::Planeswalker).or(R::Player),
             effect: Box::new(Effect::Seq(vec![
@@ -1655,7 +1655,7 @@ pub fn elrond_master_of_healing() -> CardDefinition {
                 effect: Effect::CapTargetsAt {
                     amount: Value::TriggerEventAmount,
                     body: Box::new(Effect::ApplyToTargets {
-                        max_targets: 8,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::Creature,
                         effect: Box::new(Effect::AddCounter {
@@ -3193,7 +3193,7 @@ pub fn super_soldier_serum() -> CardDefinition {
     let attach = || TriggeredAbility {
         event: EventSpec::new(EventKind::Attacks, EventScope::SelfSource),
         effect: Effect::ApplyToTargets {
-            max_targets: 16,
+            max_targets: 20,
             min_targets: 0,
             filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ControlledByYou),
             effect: Box::new(Effect::Attach { what: Selector::Target(0), to: Selector::This }),

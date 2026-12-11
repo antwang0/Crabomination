@@ -784,7 +784,7 @@ pub fn aether_tide() -> CardDefinition {
             cost(&[x(), u()]),
             Effect::CapTargetsAtX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature,
                     effect: Box::new(Effect::Move {

@@ -333,7 +333,7 @@ pub fn aether_burst() -> CardDefinition {
         Effect::CapTargetsAt {
             amount: Value::Sum(vec![Value::ONE, Value::CardsNamedLikeSourceInAllGraveyards]),
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 4,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::Move {

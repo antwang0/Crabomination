@@ -287,7 +287,7 @@ pub fn outmaneuver() -> CardDefinition {
         Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
                 min_targets: 1,
-                max_targets: 8,
+                max_targets: 20,
                 filter: R::IsBlocked,
                 effect: Box::new(Effect::GrantKeyword {
                     what: Selector::Target(0),

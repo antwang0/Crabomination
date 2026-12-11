@@ -81,7 +81,7 @@ fn strive(
             mana,
             kind,
             Effect::ApplyToTargets {
-                max_targets: 10,
+                max_targets: 20,
                 min_targets: 0,
                 filter,
                 effect: Box::new(body),

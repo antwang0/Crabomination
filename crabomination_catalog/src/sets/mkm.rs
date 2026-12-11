@@ -685,7 +685,7 @@ pub fn lost_in_the_maze() -> CardDefinition {
         // stay stun-free.
         triggered_abilities: vec![etb(Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: SelectionRequirement::Creature,
                 effect: Box::new(Effect::Seq(vec![
@@ -992,7 +992,7 @@ pub fn officious_interrogation() -> CardDefinition {
         // "Choose any number of target players" — {W}{U} more for each target
         // beyond the first (CR 601.2f); a Clue per creature each controls.
         effect: Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 1,
             filter: SelectionRequirement::Player,
             effect: Box::new(crate::effect::shortcut::investigate_by(PlayerRef::You, Value::CountMatching {

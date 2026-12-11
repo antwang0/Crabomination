@@ -1128,7 +1128,7 @@ pub fn part_water() -> CardDefinition {
         cost(&[crate::mana::x(), crate::mana::x(), u()]),
         Effect::TargetsExactlyX { body: Box::new(Effect::ApplyToTargets {
             min_targets: 0,
-            max_targets: 8,
+            max_targets: 20,
             filter: R::Creature,
             effect: Box::new(Effect::GrantKeyword {
                 what: target(),

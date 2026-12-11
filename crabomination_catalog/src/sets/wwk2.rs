@@ -392,7 +392,7 @@ pub fn marshals_anthem() -> crate::card::CardDefinition {
         triggered_abilities: vec![etb(Effect::CapTargetsAt {
             amount: Value::TimesKicked,
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 4,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature.and(R::InYourGraveyard),
                 effect: Box::new(Effect::Move {
@@ -460,7 +460,7 @@ pub fn voyager_drake() -> crate::card::CardDefinition {
         triggered_abilities: vec![etb(Effect::CapTargetsAt {
             amount: Value::TimesKicked,
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 4,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::GrantKeyword {

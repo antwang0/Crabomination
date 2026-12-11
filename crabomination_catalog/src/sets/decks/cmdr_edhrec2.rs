@@ -1372,7 +1372,7 @@ pub fn quintorius_kand() -> CardDefinition {
                 loyalty_cost: -6,
                 effect: Effect::Seq(vec![
                     Effect::ApplyToTargets {
-                        max_targets: 16,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::InYourGraveyard,
                         effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),

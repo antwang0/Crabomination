@@ -159,7 +159,7 @@ pub fn dregs_of_sorrow() -> CardDefinition {
         Effect::Seq(vec![
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
@@ -543,7 +543,7 @@ pub fn scorched_earth() -> CardDefinition {
             cost(&[x(), r()]),
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Land,
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),

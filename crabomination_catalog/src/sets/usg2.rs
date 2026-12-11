@@ -1250,7 +1250,7 @@ pub fn mishras_helix() -> CardDefinition {
             // CR 601.2c — "X target lands": X real slots (hexproof applies).
             effect: Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 10,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Land,
                     effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
@@ -1595,7 +1595,7 @@ pub fn rumbling_crescendo() -> CardDefinition {
             effect: Effect::CapTargetsAt {
                 amount: verses(),
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Land,
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
@@ -1617,7 +1617,7 @@ pub fn serras_liturgy() -> CardDefinition {
             effect: Effect::CapTargetsAt {
                 amount: verses(),
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Artifact.or(R::Enchantment),
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
@@ -1639,7 +1639,7 @@ pub fn vile_requiem() -> CardDefinition {
             effect: Effect::CapTargetsAt {
                 amount: verses(),
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature.and(R::Not(Box::new(R::HasColor(Color::Black)))),
                     effect: Box::new(Effect::DestroyNoRegen { what: Selector::Target(0) }),
@@ -1661,7 +1661,7 @@ pub fn recantation() -> CardDefinition {
             effect: Effect::CapTargetsAt {
                 amount: verses(),
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Permanent,
                     effect: Box::new(Effect::Move {

@@ -220,7 +220,7 @@ pub fn mass_manipulation() -> CardDefinition {
         card_types: vec![CardType::Sorcery],
         effect: Effect::CapTargetsAtX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature.or(R::Planeswalker),
                 effect: Box::new(Effect::GainControl {

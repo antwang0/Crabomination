@@ -1516,7 +1516,7 @@ pub fn hide_on_the_ceiling() -> CardDefinition {
         false,
         Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: artifact_or_creature(),
                 effect: Box::new(Effect::ExileReturnToOwnerNextEndStep {

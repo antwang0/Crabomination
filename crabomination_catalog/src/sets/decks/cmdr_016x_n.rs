@@ -126,7 +126,7 @@ pub fn curse_of_surveillance() -> CardDefinition {
         vec![at_enchanted_players(
             TurnStep::Upkeep,
             Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Player.and(R::Not(Box::new(R::SourceEnchantedPlayer))),
                 effect: Box::new(Effect::Draw {

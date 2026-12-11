@@ -228,7 +228,7 @@ pub fn synod_artificer() -> CardDefinition {
         tap_cost: true,
         effect: Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Artifact.and(R::Not(Box::new(R::Creature))),
                 effect: Box::new(effect),

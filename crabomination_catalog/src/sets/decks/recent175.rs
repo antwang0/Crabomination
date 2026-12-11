@@ -603,7 +603,7 @@ pub fn riverchurn_monument() -> CardDefinition {
                 tap_cost: true,
                 mana_cost: cost(&[generic(1)]),
                 effect: Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Player,
                     effect: Box::new(Effect::Mill {
@@ -619,7 +619,7 @@ pub fn riverchurn_monument() -> CardDefinition {
                 mana_cost: cost(&[generic(2), u(), u()]),
                 // "…each mill cards equal to the number of cards in their graveyard."
                 effect: Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Player,
                     effect: Box::new(Effect::Mill {

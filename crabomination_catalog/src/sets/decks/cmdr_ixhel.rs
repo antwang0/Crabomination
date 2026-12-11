@@ -299,7 +299,7 @@ pub fn glissas_retriever() -> CardDefinition {
                     body: Box::new(Effect::ReflexiveTrigger {
                         body: Box::new(Effect::CapTargetsAtX {
                             body: Box::new(Effect::ApplyToTargets {
-                                max_targets: 8,
+                                max_targets: 20,
                                 min_targets: 0,
                                 filter: R::InYourGraveyard,
                                 effect: Box::new(Effect::Move {

@@ -311,7 +311,7 @@ pub fn divine_resilience() -> CardDefinition {
                 Value::Times(Box::new(Value::OneIf(Box::new(Predicate::SpellWasKicked))), Box::new(Value::Const(7))),
             ]),
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 1,
                 filter: R::Creature.and(R::ControlledByYou),
                 effect: Box::new(Effect::GrantKeyword {

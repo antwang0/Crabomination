@@ -243,7 +243,7 @@ pub fn midnight_arsonist() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::CapTargetsAt {
             amount: Value::CountOf(Box::new(Selector::EachPermanent(vampire().and(R::ControlledByYou)))),
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 6,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Artifact.and(R::HasManaAbility.negate()),
                 effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),

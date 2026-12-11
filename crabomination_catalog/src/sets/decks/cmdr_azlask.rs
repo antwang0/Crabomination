@@ -236,7 +236,7 @@ pub fn inversion_behemoth() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
             effect: Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::SwitchPT { what: Selector::Target(0), duration: Duration::EndOfTurn }),

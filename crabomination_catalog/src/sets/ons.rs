@@ -692,7 +692,7 @@ pub fn wave_of_indifference() -> CardDefinition {
         cost(&[x(), r()]),
         Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::GrantKeyword {

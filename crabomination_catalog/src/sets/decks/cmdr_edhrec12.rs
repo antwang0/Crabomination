@@ -267,7 +267,7 @@ pub fn zethi_arcane_blademaster() -> CardDefinition {
             etb(Effect::CapTargetsAt {
                 amount: Value::TimesKicked,
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::HasCardType(CardType::Instant).and(R::InYourGraveyard),
                     effect: Box::new(Effect::Seq(vec![

@@ -1553,7 +1553,7 @@ pub fn distorting_wake() -> CardDefinition {
         // "Return X target nonland permanents" — exactly X.
         Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Permanent.and(R::Nonland),
                 effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),

@@ -157,7 +157,7 @@ pub fn prismabasher() -> CardDefinition {
             amount: vivid(),
             body: Box::new(Effect::ApplyToTargets {
                 min_targets: 0,
-                max_targets: 5,
+                max_targets: 20,
                 filter: R::Creature.and(R::ControlledByYou),
                 effect: Box::new(Effect::PumpPT {
                     what: Selector::Target(0),

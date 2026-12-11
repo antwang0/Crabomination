@@ -143,7 +143,7 @@ pub fn silver_surfer_cosmic_voyager() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Permanent.and(R::ControlledByYou).and(R::OtherThanSource),
             effect: Box::new(Effect::If {

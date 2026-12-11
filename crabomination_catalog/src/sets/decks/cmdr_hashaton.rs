@@ -410,7 +410,7 @@ pub fn rot_hulk() -> CardDefinition {
             effect: Effect::CapTargetsAt {
                 amount: Value::OpponentCount,
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 16,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: zombie().and(R::InYourGraveyard),
                     effect: Box::new(Effect::Move {

@@ -100,7 +100,7 @@ pub fn release_the_gremlins() -> CardDefinition {
         Effect::Seq(vec![
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Artifact,
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),

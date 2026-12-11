@@ -568,7 +568,7 @@ pub fn dyfed_the_guiding_hand() -> CardDefinition {
                 x_cost: true,
                 effect: Effect::CapTargetsAtX {
                     body: Box::new(Effect::ApplyToTargets {
-                        max_targets: 8,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::Artifact,
                         effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),

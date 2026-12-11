@@ -73,7 +73,7 @@ pub fn gridlock() -> CardDefinition {
         // CR 115.1 — X real target slots (was an untargeted pick through hexproof).
         effect: Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Permanent.and(R::Not(Box::new(R::Land))),
                 effect: Box::new(Effect::Tap { what: Selector::Target(0) }),

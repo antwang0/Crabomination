@@ -62,7 +62,7 @@ pub fn cauldron_of_souls() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             effect: Effect::ApplyToTargets {
-                max_targets: 16,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::GrantKeyword {
@@ -122,7 +122,7 @@ pub fn citadel_siege() -> CardDefinition {
 pub fn deepglow_skate() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
-            max_targets: 16,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Permanent,
             effect: Box::new(Effect::DoubleAllCountersOn { what: Selector::Target(0) }),

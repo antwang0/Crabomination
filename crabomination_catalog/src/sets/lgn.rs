@@ -2150,7 +2150,7 @@ pub fn weaver_of_lies() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Morph(cost(&[generic(4), u()]))],
         triggered_abilities: vec![on_turn_up(Effect::ApplyToTargets {
-            max_targets: 16,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature.and(R::HasMorphAbility).and(R::IsSource.negate()),
             effect: Box::new(Effect::TurnFaceDown { what: Selector::Target(0) }),

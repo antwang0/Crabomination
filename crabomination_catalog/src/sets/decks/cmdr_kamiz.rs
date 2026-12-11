@@ -131,7 +131,7 @@ pub fn change_of_plans() -> CardDefinition {
         true,
         Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature.and(R::ControlledByYou),
                 effect: Box::new(Effect::Seq(vec![

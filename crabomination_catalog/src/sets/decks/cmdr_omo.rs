@@ -350,7 +350,7 @@ pub fn magus_of_the_candelabra() -> CardDefinition {
             tap_cost: true,
             effect: Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 10,
+                    max_targets: 20,
                     min_targets: 1,
                     filter: R::Land,
                     effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),

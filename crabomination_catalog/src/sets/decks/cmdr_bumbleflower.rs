@@ -180,7 +180,7 @@ pub fn communal_brewing() -> CardDefinition {
         triggered_abilities: vec![
             etb(Effect::Seq(vec![
                 Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::OpponentPlayer,
                     effect: Box::new(Effect::Draw { who: Selector::Target(0), amount: Value::ONE }),

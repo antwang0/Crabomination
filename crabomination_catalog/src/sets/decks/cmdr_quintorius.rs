@@ -482,7 +482,7 @@ pub fn guardian_of_faith() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Vigilance],
         triggered_abilities: vec![etb(Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature.and(R::ControlledByYou).and(R::OtherThanSource),
             effect: Box::new(Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: false }),

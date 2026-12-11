@@ -510,7 +510,7 @@ pub fn glimpse_the_sun_god() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CapTargetsAtX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 1,
                     filter: R::Creature,
                     effect: Box::new(Effect::Tap {

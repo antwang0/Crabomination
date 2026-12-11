@@ -1330,7 +1330,7 @@ pub fn gallifrey_falls_no_more() -> CardDefinition {
                 cost: cost(&[generic(2), w()]),
                 card_types: vec![CardType::Instant],
                 effect: Effect::ApplyToTargets {
-                    max_targets: 16,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: yours(R::Creature),
                     effect: Box::new(Effect::PhaseOut { what: Selector::Target(0), until_source_leaves: false }),

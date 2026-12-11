@@ -469,7 +469,7 @@ fn run_the_play() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CapTargetsAtX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature,
                     effect: Box::new(Effect::Seq(vec![

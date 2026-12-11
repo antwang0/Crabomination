@@ -528,7 +528,7 @@ pub fn priest_of_forgotten_gods() -> CardDefinition {
             effect: Effect::Seq(vec![
                 // "Any number of target players" (CR 115.1).
                 Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: SelectionRequirement::Player,
                     effect: Box::new(Effect::Seq(vec![

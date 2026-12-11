@@ -601,7 +601,7 @@ pub fn the_thing() -> CardDefinition {
                     mana_cost: rgwu(),
                     body: Box::new(Effect::ReflexiveTrigger {
                         body: Box::new(Effect::ApplyToTargets {
-                            max_targets: 8,
+                            max_targets: 20,
                             min_targets: 0,
                             filter: yours(R::Permanent).and(R::WithAnyCounter),
                             effect: Box::new(Effect::DoubleAllCountersOn { what: Selector::Target(0) }),

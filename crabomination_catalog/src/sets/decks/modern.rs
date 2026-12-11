@@ -61640,7 +61640,7 @@ pub fn archipelagore() -> CardDefinition {
         triggered_abilities: vec![on_mutate(Effect::CapTargetsAt {
             amount: Value::MutateCount,
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: SelectionRequirement::Creature,
                 effect: Box::new(Effect::Seq(vec![

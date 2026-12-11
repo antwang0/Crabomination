@@ -858,7 +858,7 @@ pub fn deepwood_elder() -> CardDefinition {
             discard_cost: Some((R::Any, 1)),
             effect: Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 1,
                     filter: R::Land,
                     effect: Box::new(Effect::BecomeBasicLand {
