@@ -104,7 +104,11 @@ impl GameState {
         if let Some(id) = pick
             && let Some(card) = Self::take_card(&mut self.players[me].library, id)
         {
-            self.enter_attached_to_player(card, me, seat, events);
+            // Opposition Agent — a hijacked find is exiled for the hijacker.
+            match self.search_hijacker(me) {
+                Some(h) => self.exile_found_for_hijacker(card, h, events),
+                None => self.enter_attached_to_player(card, me, seat, events),
+            }
         }
         self.shuffle_library(me, events);
         Ok(())

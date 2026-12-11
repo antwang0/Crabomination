@@ -23,26 +23,16 @@
 //! - "Put there from their library this turn" (The Weaver King, Captain
 //!   N'ghathrod) counts mills; a surveil isn't recorded.
 //! - Arvinox exiles face up (the look/face-down part is informational only).
-//! - Opposition Agent: the hijack reaches every search resolver a pod deck
-//!   uses, but not these bespoke ones (no pod card): `SearchSameNameAs`,
-//!   `SearchAuraAttachToSource`, `SearchSameNameToBattlefield`,
-//!   `SearchSplitWithOpponent`, `SearchExileLinked`, `SearchTheCityReturn`,
-//!   `SearchExileThenTokensPerCard`, `SearchForOtherChosenName`,
-//!   `SearchLibraryCreaturesUpToTotalManaValue`,
-//!   `SearchOpponentLibraryForSameName`, `SearchRevealPunishSameNameCasters`.
 //! - Toxrill's -1/-1 per slime counter is stacked per counter up to 15.
 //! - Opponent-chosen picks the engine auto-resolves (Yarok's Fenlurker exiles
 //!   by hand order, Blot Out / Szat's Will break ties by board order, Braids'
 //!   "shares a card type" is the type you picked).
 //! - Stone of Erech exiles opponents' dying *nontoken* creatures (the engine's
 //!   Valentin replacement); a dying token still dies.
-//! - Opposition Agent hijacks the general search resolvers (`Search` and
-//!   everything built on it — tutors, fetch lands, `SearchUpToN`,
-//!   `SearchZones`, `SearchPickedBy` — plus `SearchAnyNumber` and
-//!   `SearchEachBasicLandType`); ~15 bespoke search effects (Signal the Clans,
-//!   Transmute Artifact, the opponent-splits-the-pile searches, ...) still
-//!   resolve un-hijacked. Only cards found in the *library* are exiled — a
-//!   multi-zone search's graveyard/hand find goes where it was headed.
+//! - Opposition Agent hijacks every search of the searcher's own library
+//!   (`scripts/audit_search_hijack.py` gates it); only cards found in the
+//!   *library* are exiled — a multi-zone search's graveyard/hand find goes
+//!   where it was headed.
 //! - Mind Flayer's control lasts while it remains on the battlefield (not
 //!   "while you control it"); Elder Brain's trigger also fires attacking a
 //!   planeswalker (reading its controller).
@@ -1895,10 +1885,9 @@ pub fn startled_awake() -> CardDefinition {
 /// pick to this permanent's controller and exile each library find with a
 /// `WhileExiled` may-play grant for them, cast cost = mana value as generic.
 /// The rest of the searching effect (shuffle, a fetch land's life and
-/// sacrifice) still happens. Every library search a pod deck can make is
-/// hijacked (Sunforger, Gifts Ungiven and Intuition since 2026-10-09); the
-/// module notes list the bespoke one-card searches outside the pods that
-/// aren't yet.
+/// sacrifice) still happens. Every own-library search resolver is hijacked
+/// (`scripts/audit_search_hijack.py`; Protean Hulk and landcycling since the
+/// seventy-eighth pass).
 pub fn opposition_agent() -> CardDefinition {
     CardDefinition {
         static_abilities: vec![StaticAbility {

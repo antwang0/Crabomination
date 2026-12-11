@@ -60,11 +60,13 @@ impl GameState {
         candidates.sort_by_key(|&(_, _, mv)| std::cmp::Reverse(mv));
         let auto: Vec<CardId> = candidates.first().map(|&(id, _, _)| id).into_iter().collect();
         let offer: Vec<(CardId, String)> = candidates.into_iter().map(|(id, name, _)| (id, name)).collect();
+        // Opposition Agent — the hijacker picks, and exiles the find.
+        let hijacked_by = self.search_hijacker(p);
         let pick = if offer.is_empty() {
             Vec::new()
         } else {
             let Some(pick) = self.choose_up_to_cards(
-                p,
+                hijacked_by.unwrap_or(p),
                 "Put an Aura onto the battlefield attached to this?".into(),
                 host,
                 offer,
@@ -77,8 +79,10 @@ impl GameState {
             };
             pick
         };
-        if let Some(&aura) = pick.first() {
-            self.move_card_to(aura, &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false }, ctx, events);
+        let dest = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+        if let Some(&aura) = pick.first()
+            && self.move_found_card(aura, p, hijacked_by, &dest, ctx, events)
+        {
             if let Some(c) = self.battlefield_find_mut(aura) {
                 c.attached_to = Some(host);
             }

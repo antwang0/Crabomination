@@ -3983,10 +3983,15 @@ impl GameState {
             .filter(|c| self.evaluate_requirement_on_card(filter, c, p))
             .map(|c| c.id)
             .collect();
+        // Opposition Agent — the finds are exiled either way; a hijacker may play them.
+        let hijacked_by = self.search_hijacker(p);
         for cid in &picks {
             if let Some(pos) = self.players[p].library.iter().position(|c| c.id == *cid) {
                 let card = self.players[p].library.remove(pos);
-                self.place_card_in_dest(card, p, &ZoneDest::Exile, events);
+                match hijacked_by {
+                    Some(h) => self.exile_found_for_hijacker(card, h, events),
+                    None => self.place_card_in_dest(card, p, &ZoneDest::Exile, events),
+                }
             }
         }
         self.shuffle_library(p, events);
@@ -4256,15 +4261,29 @@ impl GameState {
             .filter(|o| !self.same_team(*o, p))
             .flat_map(|o| self.players[o].spell_names_cast_this_turn.clone())
             .collect();
+        // Opposition Agent — the hijacker picks (a name it didn't cast) and
+        // exiles the find.
+        let hijacked_by = self.search_hijacker(p);
+        let hits = |c: &crate::card::CardInstance| -> i64 {
+            match hijacked_by {
+                Some(h) => -(self.players[h].spell_names_cast_this_turn.iter().filter(|n| **n == c.definition.name).count() as i64),
+                None => cast_names.iter().filter(|n| **n == c.definition.name).count() as i64,
+            }
+        };
         let picked = self.players[p]
             .library
             .iter()
             .take(self.library_search_window(p))
             .filter(|c| !c.definition.is_land())
-            .max_by_key(|c| cast_names.iter().filter(|n| **n == c.definition.name).count())
-            .map(|c| c.definition.name);
+            .max_by_key(|c| hits(c))
+            .map(|c| (c.id, c.definition.name));
+        if let (Some(h), Some((id, _))) = (hijacked_by, picked)
+            && let Some(card) = Self::take_card(&mut self.players[p].library, id)
+        {
+            self.exile_found_for_hijacker(card, h, events);
+        }
         self.shuffle_library(p, events);
-        let Some(name) = picked else { return Ok(()) };
+        let Some((_, name)) = picked else { return Ok(()) };
         let n = self.evaluate_value(amount, ctx).max(0);
         for o in 0..self.players.len() {
             if self.same_team(o, p) {
@@ -11130,8 +11149,11 @@ impl GameState {
                         .find(|c| c.definition.name == name && (!*creature || c.definition.is_creature()))
                         .map(|c| c.id)
                     {
-                        self.move_card_to(
+                        let hijacked_by = self.search_hijacker(p);
+                        self.move_found_card(
                             hit,
+                            p,
+                            hijacked_by,
                             &crate::effect::ZoneDest::Battlefield {
                                 controller: crate::effect::PlayerRef::Seat(p),
                                 tapped: false,
@@ -18097,6 +18119,8 @@ impl GameState {
                     return Ok(());
                 }
                 let cap = self.evaluate_value(max_total, ctx).max(0);
+                // Opposition Agent — the hijacker picks, and exiles every find.
+                let hijacked_by = self.search_hijacker(p);
                 let candidates: Vec<(CardId, String)> = self.players[p]
                     .library
                     .iter()
@@ -18111,7 +18135,7 @@ impl GameState {
                         candidates.iter().map(|(id, _)| *id).collect();
                     let n_cands = candidates.len() as u32;
                     let Some(chosen) = self.choose_up_to_cards(
-                        p,
+                        hijacked_by.unwrap_or(p),
                         format!(
                             "Search library for creatures with total mana value {cap} or less"
                         ),
@@ -18134,8 +18158,10 @@ impl GameState {
                             continue;
                         }
                         total += mv;
-                        self.move_card_to(
+                        self.move_found_card(
                             cid,
+                            p,
+                            hijacked_by,
                             &ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                             ctx,
                             events,
@@ -37462,9 +37488,12 @@ impl GameState {
                 // biggest denied, or the two smallest handed over).
                 let mut cursor = 0;
                 let all: Vec<CardId> = candidates.iter().map(|c| c.0).collect();
+                // Opposition Agent — the hijacker picks; library finds are
+                // exiled for it (after the last ask), graveyard finds split.
+                let hijacked_by = if searched { self.search_hijacker(p) } else { None };
                 let Some(mut picked) = self.ask_seat_cards_logged(
                     &mut cursor,
-                    p,
+                    hijacked_by.unwrap_or(p),
                     format!("Search for up to {count} cards with different names"),
                     source,
                     named(&all),
@@ -37476,6 +37505,17 @@ impl GameState {
                 ) else {
                     return Ok(());
                 };
+                let mut exiled_finds: Vec<CardId> = Vec::new();
+                if hijacked_by.is_some() {
+                    let lib = &self.players[p].library;
+                    picked.retain(|id| {
+                        let found = lib.iter().any(|c| c.id == *id);
+                        if found {
+                            exiled_finds.push(*id);
+                        }
+                        !found
+                    });
+                }
                 // MV-sorted as `candidates` is, so the headless split reads it.
                 picked.sort_by_key(|id| candidates.iter().position(|c| c.0 == *id));
                 if *denied_smallest {
@@ -37507,6 +37547,9 @@ impl GameState {
                     }
                 }
                 self.clear_answer_log();
+                for cid in exiled_finds {
+                    self.move_found_card(cid, p, hijacked_by, rest, ctx, events);
+                }
                 for cid in picked.iter().filter(|id| !two.contains(id)) {
                     self.move_card_to(*cid, rest, ctx, events);
                 }
@@ -43800,16 +43843,21 @@ impl GameState {
                     let window = self.library_search_window(p);
                     pick = self.players[p].library.iter().take(window).find(|c| is_aura(c)).map(|c| c.id);
                 }
-                if let Some(aura) = pick {
-                    self.move_card_to(
+                // Opposition Agent — a library find is exiled for the hijacker.
+                let hijacked_by = if searched_library { self.search_hijacker(p) } else { None };
+                if let Some(aura) = pick
+                    && self.move_found_card(
                         aura,
+                        p,
+                        hijacked_by,
                         &crate::effect::ZoneDest::Battlefield {
                             controller: PlayerRef::You,
                             tapped: false,
                         },
                         ctx,
                         events,
-                    );
+                    )
+                {
                     if let Some(c) = self.battlefield_find_mut(aura) {
                         c.attached_to = Some(host);
                     }
