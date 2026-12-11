@@ -36561,6 +36561,9 @@ impl GameState {
             Effect::ChooseOpponentLedBy { lead, then } => {
                 self.choose_opponent_then(then, Some(lead), effect, ctx, events)
             }
+            Effect::ChooseOpponentWithMostLifeThen { then } => {
+                self.choose_opponent_with_most_life_then(then, effect, ctx, events)
+            }
 
             Effect::DealDamageToPlayerOrPlaneswalker { who, amount } => {
                 self.deal_damage_to_player_or_planeswalker(who, amount, effect, ctx, events)
