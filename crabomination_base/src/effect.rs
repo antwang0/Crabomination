@@ -735,6 +735,9 @@ pub enum Value {
     /// Opponents of the controller holding at least N cards (Wolfcaller's
     /// Howl).
     OpponentsWithHandSizeAtLeast(u32),
+    /// Living opponents with a card in their library — those who can draw
+    /// (CR 121.4; Cut a Deal's "each opponent who drew a card this way").
+    OpponentsWithCardsInLibrary,
     /// Living players whose `tally` is strictly greater than the source
     /// controller's (Oreskos Explorer: "the number of players who control
     /// more lands than you").
