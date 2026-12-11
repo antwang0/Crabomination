@@ -715,6 +715,18 @@ Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
   `ignores_defender_for_attack`, which read only statics and the Krotiq list; it now reads the computed keyword. Test:
   `cr_611_2c_wakestone_gargoyle_frees_a_later_defender`. ⚠ Bot *heuristics* (`keyword_value`, the clock walk) still
   score Defender as inert without the waiver — scoring, not legality; left (trace-moving).
+  `legal_attackers`' hand copies of the defender / can't-attack / haste gates are gone (the shared
+  `attacker_self_block` decides them). **Same shape on the block side:** `affordances::legal_blockers` pre-filtered on
+  `CardInstance::can_block()` — the *printed* type line — so a crewed Vehicle or animated land was never a legal
+  blocker in the client / view; it now leaves creature-ness to `can_block_any_computed_attacker`. Test:
+  `cr_509_1a_a_crewed_vehicle_is_a_legal_blocker`. The bot's own `legal_blockers` was right (computed). Left (edge,
+  read): Torpor Orb's entering-creature check and the noncreature-artifact cost reducer read the printed type.
+- ✅ **Kodama of the Center Tree** (2005 rulings) — soulshift X counts itself: `ManaValueAtMostSourcePower` (LKI power,
+  its CDA; exact unless pumped). Test `kodama_of_the_center_tree_soulshifts_itself`.
+- Sweeps (release, `--pod-random`, 2..8 seats × 1,000): 31261 plain, 31262 `CRAB_POD_CONCEDE=20`, 31263
+  `CRAB_POD_FUZZ=1` — 21,000 games, 0 panics, 0 stalls; 11 undecided: 9 CR 104.4a draws, 2 board caps (31261/6/481
+  Myrel + Mondrak Soldiers, a real exponential engine; 31261/6/586 a ~950-power Goldvein Hydra dying into tapped
+  Treasures — legitimate).
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — funnel census continued, pods from 31251
 
