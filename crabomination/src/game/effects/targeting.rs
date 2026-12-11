@@ -1131,10 +1131,17 @@ impl GameState {
         // Asked lazily: most effects meet no player or counter question.
         let strips = std::cell::OnceCell::new();
         let aim = || *strips.get_or_init(|| counter_aim(eff));
+        // CR 601.2d — a divided amount known now (a power, a land count) caps
+        // the targets; 0 is "not known yet" (a trigger's amount) and caps nothing.
+        let divided_cap = eff
+            .divided_total()
+            .map(|v| self.evaluate_value(v, &crate::game::EffectContext::for_ability(source.unwrap_or(CardId(0)), controller, None)))
+            .filter(|&n| n > 0)
+            .map(|n| n as u32);
         // Cap at 16 slots — no real card uses more than 4, but cap defensively.
         while slot < 16 {
             // "Destroy X target …": no slot past a known X.
-            if x.is_some_and(|x| eff.slot_past_x_cap(slot, x)) {
+            if x.is_some_and(|x| eff.slot_past_x_cap(slot, x)) || divided_cap.is_some_and(|n| u32::from(slot) >= n) {
                 break;
             }
             // Borrowed, not cloned: the filter lives in `eff`, which outlives
