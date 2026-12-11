@@ -198,7 +198,7 @@ pub fn homer_the_hermit() -> CardDefinition {
         .or(R::HasCreatureType(CreatureType::Trilobite));
     CardDefinition {
         triggered_abilities: vec![landfall(Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Player,
             effect: Box::new(Effect::Mill {

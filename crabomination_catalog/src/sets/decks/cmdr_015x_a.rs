@@ -1483,7 +1483,7 @@ pub fn energy_arc() -> CardDefinition {
         cost: cost(&[w(), u()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Creature,
             effect: Box::new(Effect::Seq(vec![

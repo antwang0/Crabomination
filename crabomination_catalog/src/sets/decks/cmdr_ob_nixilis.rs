@@ -336,7 +336,7 @@ pub fn profane_command() -> CardDefinition {
                 },
                 Effect::CapTargetsAtX {
                     body: Box::new(Effect::ApplyToTargets {
-                        max_targets: 8,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::Creature,
                         effect: Box::new(Effect::GrantKeyword {
@@ -445,7 +445,7 @@ pub fn wake_the_dead() -> CardDefinition {
             CardType::Instant,
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature.from_your_graveyard(),
                     effect: Box::new(Effect::Seq(vec![

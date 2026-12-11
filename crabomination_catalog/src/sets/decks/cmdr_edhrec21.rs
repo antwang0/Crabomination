@@ -139,7 +139,7 @@ pub fn jace_memory_adept() -> CardDefinition {
             LoyaltyAbility {
                 loyalty_cost: -7,
                 effect: Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Player,
                     effect: Box::new(Effect::Draw {

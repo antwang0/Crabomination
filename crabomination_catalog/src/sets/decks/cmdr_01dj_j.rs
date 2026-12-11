@@ -460,7 +460,7 @@ pub fn chong_and_lily_nomads() -> CardDefinition {
                 .once_per_batch(),
             effect: Effect::ChooseMode(vec![
                 Effect::ApplyToTargets {
-                    max_targets: 16,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::HasEnchantmentSubtype(EnchantmentSubtype::Saga).and(R::ControlledByYou),
                     effect: Box::new(Effect::AddCounter {

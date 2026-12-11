@@ -157,7 +157,7 @@ pub fn disorder_in_the_court() -> CardDefinition {
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
                     min_targets: 0,
-                    max_targets: 8,
+                    max_targets: 20,
                     filter: R::Creature,
                     effect: Box::new(Effect::ExileReturnToOwnerNextEndStep {
                         what: target_n(0),

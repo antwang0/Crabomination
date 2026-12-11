@@ -412,7 +412,7 @@ pub fn suffer_the_past() -> CardDefinition {
                 Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
                 Effect::TargetsExactlyX {
                     body: Box::new(Effect::ApplyToTargets {
-                        max_targets: 8,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::InGraveyard.and(R::SameGraveyardAsTargetSlot(0)),
                         effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),

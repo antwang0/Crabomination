@@ -305,7 +305,7 @@ pub fn winters_chill() -> CardDefinition {
         ])),
         effect: Effect::CapTargetsAtX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 1,
                 filter: R::Creature.and(R::IsAttacking),
                 effect: Box::new(Effect::UnlessPlayerPays {

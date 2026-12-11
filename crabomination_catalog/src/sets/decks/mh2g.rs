@@ -254,7 +254,7 @@ pub fn ghost_lit_drifter() -> CardDefinition {
                 effect: Effect::TargetsExactlyX {
                     body: Box::new(Effect::ApplyToTargets {
                         min_targets: 0,
-                        max_targets: 8,
+                        max_targets: 20,
                         filter: R::Creature,
                         effect: Box::new(Effect::GrantKeyword {
                             what: Selector::Target(0),

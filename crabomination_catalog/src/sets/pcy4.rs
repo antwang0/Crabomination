@@ -470,7 +470,7 @@ pub fn thrive() -> CardDefinition {
         cost(&[x(), g()]),
         Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 1,
                 filter: R::Creature,
                 effect: Box::new(Effect::AddCounter {
@@ -493,7 +493,7 @@ pub fn alexi_zephyr_mage() -> CardDefinition {
             discard_cost: Some((R::Any, 2)),
             effect: Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 1,
                     filter: R::Creature,
                     effect: Box::new(Effect::Move {

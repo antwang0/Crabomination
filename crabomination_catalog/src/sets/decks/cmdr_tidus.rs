@@ -696,7 +696,7 @@ pub fn blitzball_stadium() -> CardDefinition {
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![etb(Effect::CapTargetsAt {
             amount: Value::XFromCost,
-            body: Box::new(counters_on_up_to(10, R::Creature)),
+            body: Box::new(counters_on_up_to(20, R::Creature)),
         })],
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,

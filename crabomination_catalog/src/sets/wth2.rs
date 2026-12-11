@@ -600,7 +600,7 @@ pub fn shattered_crypt() -> CardDefinition {
         Effect::Seq(vec![
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature.and(R::InYourGraveyard),
                     effect: Box::new(Effect::Move {
@@ -1702,7 +1702,7 @@ pub fn choking_vines() -> CardDefinition {
             cost(&[crate::mana::x(), g()]),
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature.and(R::IsAttacking),
                     effect: Box::new(Effect::Seq(vec![
@@ -1770,7 +1770,7 @@ pub fn firestorm() -> CardDefinition {
             cost(&[r()]),
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::any_target(),
                     effect: Box::new(Effect::DealDamage {
@@ -1907,7 +1907,7 @@ pub fn orcish_settlers() -> CardDefinition {
             sac_cost: true,
             effect: Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Land,
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),

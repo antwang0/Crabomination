@@ -6588,7 +6588,7 @@ pub fn turtle_tracks() -> CardDefinition {
         cost(&[generic(2), g()]),
         CardType::Sorcery,
         Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Player,
             effect: Box::new(Effect::Search {
@@ -6623,7 +6623,7 @@ pub fn the_crowd_goes_wild() -> CardDefinition {
             CardType::Sorcery,
             Effect::CapTargetsAtX {
                 body: Box::new(Effect::Seq(vec![
-                    Effect::SupportCounters { max_targets: 8, filter: R::Creature },
+                    Effect::SupportCounters { max_targets: 20, filter: R::Creature },
                     Effect::GrantKeyword {
                         what: Selector::EachPermanent(R::Creature.and(R::WithCounter(CounterType::PlusOnePlusOne))),
                         keyword: Keyword::Trample,

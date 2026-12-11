@@ -226,7 +226,7 @@ pub fn thorin_mountain_king() -> CardDefinition {
                         effect: Box::new(Effect::Noop),
                     },
                     Effect::ApplyToTargets {
-                        max_targets: 15,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::HasArtifactSubtype(ArtifactSubtype::Equipment).and(R::ControlledByYou),
                         effect: Box::new(Effect::Noop),

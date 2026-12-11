@@ -422,7 +422,7 @@ pub fn silkguard() -> CardDefinition {
         Effect::Seq(vec![
             Effect::CapTargetsAtX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Creature.and(R::ControlledByYou),
                     effect: Box::new(Effect::AddCounter {
@@ -483,7 +483,7 @@ pub fn smoke_spirits_aid() -> CardDefinition {
         CardType::Sorcery,
         Effect::CapTargetsAtX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::CreateTokenAttachedTo {

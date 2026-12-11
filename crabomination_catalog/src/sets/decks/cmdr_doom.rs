@@ -235,7 +235,7 @@ pub fn batroc_the_leaper() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::CapTargetsAt {
             amount: Value::TimesKicked,
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::any_target(),
                 effect: Box::new(Effect::DealDamage {

@@ -556,7 +556,7 @@ pub fn the_eagles_are_coming() -> CardDefinition {
         effect: Effect::CapTargetsAt {
             amount: cap,
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 1,
                 filter: R::Creature.and(R::OwnedByYou),
                 effect: Box::new(Effect::Seq(vec![

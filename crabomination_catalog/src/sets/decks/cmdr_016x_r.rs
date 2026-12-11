@@ -276,7 +276,7 @@ pub fn slight_malfunction() -> CardDefinition {
                         body: Box::new(Effect::CapTargetsAt {
                             amount: Value::LastDieRoll,
                             body: Box::new(Effect::ApplyToTargets {
-                                max_targets: 6,
+                                max_targets: 20,
                                 min_targets: 0,
                                 filter: R::Creature,
                                 effect: Box::new(Effect::DealDamage { to: Selector::Target(0), amount: Value::ONE }),

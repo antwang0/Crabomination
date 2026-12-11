@@ -896,7 +896,7 @@ pub fn singularity_rupture() -> CardDefinition {
             Effect::Destroy { what: Selector::EachPermanent(SelectionRequirement::Creature) },
             // "Any number of target players": eight slots, a pod's most seats.
             Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: SelectionRequirement::Player,
                 effect: Box::new(Effect::MillHalf {

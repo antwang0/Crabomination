@@ -1037,7 +1037,7 @@ pub fn doppelgang() -> CardDefinition {
         effect: Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
                 min_targets: 0,
-                max_targets: 6,
+                max_targets: 20,
                 filter: R::Permanent,
                 effect: Box::new(crate::effect::shortcut::token_copy_of(
                     PlayerRef::You,

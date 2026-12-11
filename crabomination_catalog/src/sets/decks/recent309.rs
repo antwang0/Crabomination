@@ -291,7 +291,7 @@ pub fn rakdos_joins_up() -> CardDefinition {
 /// (CR 601.2c — `ApplyToTargets` over players, no minimum).
 pub fn tinybones_joins_up() -> CardDefinition {
     let any_players = |effect: Effect| Effect::ApplyToTargets {
-        max_targets: 8,
+        max_targets: 20,
         min_targets: 0,
         filter: R::Player,
         effect: Box::new(effect),

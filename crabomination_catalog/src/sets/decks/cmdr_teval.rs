@@ -583,7 +583,7 @@ pub fn shigeki_jukai_visionary() -> CardDefinition {
                 discard_self_cost: true,
                 effect: Effect::TargetsExactlyX {
                     body: Box::new(Effect::ApplyToTargets {
-                        max_targets: 8,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::InYourGraveyard.and(R::HasSupertype(Supertype::Legendary).negate()),
                         effect: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Hand(PlayerRef::You) }),
@@ -1506,7 +1506,7 @@ pub fn stonespeaker_crystal() -> CardDefinition {
                 sac_cost: true,
                 effect: Effect::Seq(vec![
                     Effect::ApplyToTargets {
-                        max_targets: 8,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::Player,
                         effect: Box::new(Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None }),

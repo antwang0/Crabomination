@@ -633,7 +633,7 @@ pub fn word_of_binding() -> CardDefinition {
         cost(&[x(), b(), b()]),
         Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::Tap { what: Selector::Target(0) }),

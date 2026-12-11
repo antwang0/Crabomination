@@ -127,7 +127,7 @@ pub fn elvish_mariner() -> CardDefinition {
                 effect: Effect::CapTargetsAt {
                     amount: Value::TriggerEventAmount,
                     body: Box::new(Effect::ApplyToTargets {
-                        max_targets: 8,
+                        max_targets: 20,
                         min_targets: 0,
                         filter: R::Permanent.and(R::Nonland),
                         effect: Box::new(tap(Selector::Target(0))),

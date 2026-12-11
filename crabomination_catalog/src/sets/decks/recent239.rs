@@ -796,7 +796,7 @@ pub fn hollow_marauder() -> CardDefinition {
             // "Any number of target opponents" (CR 115.1): each picked seat
             // discards; a draw for each who didn't discard a 4+.
             effect: Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::OpponentPlayer,
                 effect: Box::new(Effect::Seq(vec![

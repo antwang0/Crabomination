@@ -876,7 +876,7 @@ pub fn malicious_advice() -> CardDefinition {
             // "Tap X target artifacts, creatures, and/or lands" (CR 115.1).
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Artifact.or(R::Creature).or(R::Land),
                     effect: Box::new(Effect::Tap { what: Selector::Target(0) }),

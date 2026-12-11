@@ -289,7 +289,7 @@ pub fn excise_the_imperfect() -> CardDefinition {
 /// sacrifice another artifact: proliferate.
 pub fn filigree_vector() -> CardDefinition {
     let group = |filter: R, kind: CounterType| Effect::ApplyToTargets {
-        max_targets: 15,
+        max_targets: 20,
         min_targets: 0,
         filter,
         effect: Box::new(Effect::AddCounter { what: Selector::Target(0), kind, amount: Value::ONE }),

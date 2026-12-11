@@ -132,7 +132,7 @@ pub fn selective_snare() -> CardDefinition {
         effect: Effect::TargetsExactlyX {
             body: Box::new(Effect::ApplyToTargets {
                 min_targets: 0,
-                max_targets: 10,
+                max_targets: 20,
                 filter: R::Creature.and(R::SharesCreatureTypeWithTargetSlot(0)),
                 effect: Box::new(Effect::Move {
                     what: Selector::Target(0),

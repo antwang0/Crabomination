@@ -1284,7 +1284,7 @@ pub fn crackle_with_power() -> CardDefinition {
         // inner max_targets 5 is only the static slot ceiling.
         effect: Effect::CapTargetsAtX {
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 5,
+                max_targets: 20,
                 min_targets: 0,
                 filter: SelectionRequirement::any_target(),
                 effect: Box::new(Effect::DealDamage {

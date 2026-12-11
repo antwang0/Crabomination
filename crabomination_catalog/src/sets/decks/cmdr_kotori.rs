@@ -220,7 +220,7 @@ pub fn dance_of_the_manse() -> CardDefinition {
         effect: Effect::CapTargetsAt {
             amount: Value::XFromCost,
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 10,
+                max_targets: 20,
                 min_targets: 0,
                 filter,
                 effect: Box::new(Effect::Seq(vec![

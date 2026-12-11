@@ -214,7 +214,7 @@ pub fn martok_hero_of_the_empire() -> CardDefinition {
         triggered_abilities: vec![on_you_attack(Effect::CapTargetsAt {
             amount: battlefront(),
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 7,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature.and(R::ControlledByYou),
                 effect: Box::new(Effect::AddCounter {
@@ -448,7 +448,7 @@ pub fn galvanizing_tenor() -> CardDefinition {
         triggered_abilities: vec![on_attack(Effect::CapTargetsAt {
             amount: battlefront(),
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 7,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Creature,
                 effect: Box::new(Effect::Goad { what: Selector::Target(0) }),

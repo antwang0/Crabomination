@@ -6035,7 +6035,7 @@ pub fn appa_steadfast_guardian() -> CardDefinition {
         keywords: vec![Keyword::Flash, Keyword::Flying],
         triggered_abilities: vec![
             etb(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: SelectionRequirement::Nonland
                     .and(SelectionRequirement::ControlledByYou)

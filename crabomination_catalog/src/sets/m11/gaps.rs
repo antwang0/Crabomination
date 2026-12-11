@@ -942,7 +942,7 @@ pub fn hunters_feast() -> CardDefinition {
         "Hunters' Feast",
         cost(&[generic(3), g()]),
         Effect::ApplyToTargets {
-            max_targets: 8,
+            max_targets: 20,
             min_targets: 0,
             filter: R::Player,
             effect: Box::new(Effect::GainLife {

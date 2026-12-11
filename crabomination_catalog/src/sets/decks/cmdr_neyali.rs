@@ -127,7 +127,7 @@ pub fn call_the_coppercoats() -> CardDefinition {
         card_types: vec![CardType::Instant],
         cost_per_extra_target: Some(cost(&[generic(1), w()])),
         effect: Effect::ApplyToTargets {
-            max_targets: 10,
+            max_targets: 20,
             min_targets: 0,
             filter: R::OpponentPlayer,
             effect: Box::new(make(

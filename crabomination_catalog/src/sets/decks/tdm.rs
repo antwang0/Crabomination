@@ -2249,7 +2249,7 @@ pub fn rot_curse_rakshasa() -> CardDefinition {
             sorcery_speed: true,
             effect: Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 1,
                     filter: R::Creature,
                     effect: Box::new(Effect::AddKeywordCounter {

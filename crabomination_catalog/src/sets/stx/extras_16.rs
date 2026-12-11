@@ -498,7 +498,7 @@ pub fn semesters_end() -> CardDefinition {
         cost: cost(&[generic(3), w()]),
         card_types: vec![CardType::Instant],
         effect: Effect::ApplyToTargets {
-            max_targets: 16,
+            max_targets: 20,
             min_targets: 0,
             filter: SelectionRequirement::Creature
                 .or(SelectionRequirement::Planeswalker)

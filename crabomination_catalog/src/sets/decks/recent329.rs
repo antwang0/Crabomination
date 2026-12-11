@@ -403,7 +403,7 @@ pub fn the_tale_of_tamiyo() -> CardDefinition {
             (
                 4,
                 Effect::ApplyToTargets {
-                    max_targets: 4,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::InYourGraveyard.and(
                         R::HasCardType(CardType::Instant)

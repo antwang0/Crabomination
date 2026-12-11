@@ -288,7 +288,7 @@ pub fn thraben_charm() -> CardDefinition {
             },
             // "Exile any number of target players' graveyards" (CR 115.1).
             Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Player,
                 effect: Box::new(Effect::ExilePlayerGraveyard { who: PlayerRef::Target(0), filter: None }),

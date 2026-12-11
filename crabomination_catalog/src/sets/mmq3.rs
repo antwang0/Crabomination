@@ -561,11 +561,14 @@ pub fn bifurcate() -> CardDefinition {
 pub fn midnight_ritual() -> CardDefinition {
     CardDefinition {
         effect: Effect::Seq(vec![
-            Effect::ApplyToTargets {
-                max_targets: 8,
-                min_targets: 1,
-                filter: R::InYourGraveyard.and(R::Creature),
-                effect: Box::new(Effect::Exile { what: Selector::AllTargets }),
+            // CR 601.2c — exactly X targets.
+            Effect::TargetsExactlyX {
+                body: Box::new(Effect::ApplyToTargets {
+                    max_targets: 20,
+                    min_targets: 0,
+                    filter: R::InYourGraveyard.and(R::Creature),
+                    effect: Box::new(Effect::Exile { what: Selector::AllTargets }),
+                }),
             },
             Effect::CreateToken {
                 who: PlayerRef::You,

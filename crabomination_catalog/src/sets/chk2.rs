@@ -422,7 +422,7 @@ pub fn iname_life_aspect() -> CardDefinition {
                     then: Box::new(Effect::Seq(vec![
                         Effect::Move { what: Selector::This, to: ZoneDest::Exile },
                         Effect::ApplyToTargets {
-                            max_targets: 16,
+                            max_targets: 20,
                             min_targets: 0,
                             filter: R::HasCreatureType(CreatureType::Spirit).and(R::InYourGraveyard),
                             effect: Box::new(Effect::Move {

@@ -485,7 +485,7 @@ pub fn rampaging_war_mammoth() -> CardDefinition {
         triggered_abilities: vec![on_cycle(Effect::CapTargetsAt {
             amount: Value::TriggerEventAmount,
             body: Box::new(Effect::ApplyToTargets {
-                max_targets: 8,
+                max_targets: 20,
                 min_targets: 0,
                 filter: R::Artifact,
                 effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),

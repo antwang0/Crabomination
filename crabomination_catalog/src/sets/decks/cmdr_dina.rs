@@ -254,7 +254,7 @@ pub fn immoral_bargain() -> CardDefinition {
             cost(&[generic(1), b(), g()]),
             Effect::TargetsExactlyX {
                 body: Box::new(Effect::ApplyToTargets {
-                    max_targets: 8,
+                    max_targets: 20,
                     min_targets: 0,
                     filter: R::Nonland,
                     effect: Box::new(Effect::Destroy { what: Selector::Target(0) }),
