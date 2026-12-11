@@ -559,7 +559,8 @@ Selectors that broke a printed tie by battlefield order (`LeastPowerAmongAll`, `
 | Every villainous choice (CR 701.55a) | the harm estimate, never asked | a UI / scripted chooser is asked; headless seats keep the estimate |
 
 Open: 🟡 Juxtapose (each player's tie — two picks in one exchange; unseated), 🟡 Loxodon Peacekeeper (`PlayerRef::
-LowestLife` tie, unseated), Galactus (an opponent tied for most life — earliest seat). Frozen (cube): Triumph of
+LowestLife` tie, unseated). ~~Galactus (an opponent tied for most life — earliest seat)~~ (seventy-fourth:
+`Effect::ChooseOpponentWithMostLifeThen`, + The Black Gate, The Master, Gallifrey's End; picked at beginning of combat). Frozen (cube): Triumph of
 Gerrard (I–III are "target creature you control with the greatest power", shipped untargeted on
 `GreatestPowerYouControl`), Elite Spellbinder / Zero, Incorporeal Sensate ("you may exile" is forced — shared arm).
 
@@ -3478,8 +3479,8 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Ziatora's Envoy~~ ✅ | fixed 2026-10-27: `CastTopFreeIfElseDraw { land_or_hand }` plays a top land with a land play left and puts a miss into hand | — |
 | ~~Reed Richards, Smartest Man~~ ✅ | fixed 2026-11-28: the excepted draw is read off `Player.drew_in_own_draw_step`, so a skipped draw step excepts nothing — `reed_richards_counts_a_skipped_draw_step` | — |
 | ~~Leatherhead, Swamp Stalker~~ ✅ | fixed 2026-10-24: `StaticEffect::SelfEntersWithKeywordCounter` puts the hexproof counter on as she enters (CR 614.1c) — `leatherhead_enters_already_hexproof` | — |
-| 🟡 Hope Tender | the exert lands as the ability resolves; there is no exert activation cost | `SkipNextUntap` in the effect |
-| 🟡 Steward of Solidarity | the exert lands as the ability resolves; there is no exert activation cost | `SkipNextUntap` in the effect |
+| ~~Hope Tender~~ ✅ | fixed: `ActivatedAbility::exert_cost` (CR 701.43a) | stale row, closed seventy-fourth |
+| ~~Steward of Solidarity~~ ✅ | fixed: `ActivatedAbility::exert_cost` (CR 701.43a) | stale row, closed seventy-fourth |
 | ~~Mishra's Research Desk~~ ✅ | stale row: `impulse_choose_one` grants only the chosen card (`mishras_research_desk_impulses_and_unearths`) | — |
 | ~~Ajani, Sleeper Agent~~ ✅ | fixed 2026-10-28: a missed +1 reveal may stay on top | — |
 | ~~Rona, Disciple of Gix~~ ✅ | stale row: both grants already ride `RestrictMayPlayToCasting` (`rona_cant_play_an_exiled_land`) | — |
