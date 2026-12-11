@@ -4925,6 +4925,32 @@ fn cr_615_12_questing_beast_beats_protection_from_green() {
     assert!(g.battlefield_find(crusader).is_none(), "4 unpreventable damage killed the Wyvern");
 }
 
+/// CR 615.12 — Questing Beast names *combat* damage: its controller's Prodigal
+/// Sorcerer ping is still stopped by a prevention shield (the shield funnel
+/// read the combat-only static for every creature source).
+#[test]
+fn cr_615_12_questing_beast_leaves_noncombat_damage_preventable() {
+    use crabomination::game::types::{PreventionShield, PreventionTarget};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::questing_beast());
+    let pinger = g.add_card_to_battlefield(0, catalog::prodigal_sorcerer());
+    g.clear_sickness(pinger);
+    g.turn.prevention_shields.push(PreventionShield { target: PreventionTarget::Player(1), ..Default::default() });
+    cr_advance_to(&mut g, TurnStep::PreCombatMain);
+    let life = g.players[1].life;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: pinger,
+        ability_index: 0,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("ping");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life, "the shield prevented the ping");
+}
+
 /// CR 615.12 — "Damage can't be prevented" (Leyline of Punishment, Sunspine
 /// Lynx, Spider-Punk) and "combat damage can't be prevented" (Frenzied Baloth)
 /// switch a Fog off, whoever controls them. The Fog read only the turn flag.
