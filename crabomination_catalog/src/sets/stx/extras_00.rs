@@ -1510,19 +1510,24 @@ pub fn magma_opus() -> CardDefinition {
         name: "Magma Opus",
         cost: cost(&[generic(6), u(), r()]),
         card_types: vec![CardType::Instant],
+        // CR 601.2c — two target groups (`SlotGroups`): slots 0-1 the tapped
+        // permanents, slots 2.. the divided damage (the variable group goes
+        // last). The tap resolves first; nothing between the two reads it.
         effect: Effect::Seq(vec![
-            Effect::DealDamageDivided {
-                retaliate_to_source: false,
-                total: Value::Const(4),
-                filter: SelectionRequirement::any_target(),
-                max_targets: 4,
-            },
-            Effect::TapUpToValue {
-                count: Value::Const(2),
-                filter: SelectionRequirement::Permanent,
-                skip_untap: false,
-                exact: true,
-            },
+            Effect::SlotGroups(vec![
+                Effect::ApplyToTargets {
+                    max_targets: 2,
+                    min_targets: 2,
+                    filter: SelectionRequirement::Permanent,
+                    effect: Box::new(Effect::Tap { what: Selector::Target(0) }),
+                },
+                Effect::DealDamageDivided {
+                    retaliate_to_source: false,
+                    total: Value::Const(4),
+                    filter: SelectionRequirement::any_target(),
+                    max_targets: 4,
+                },
+            ]),
             Effect::CreateToken {
                 who: PlayerRef::You,
                 count: Value::Const(1),

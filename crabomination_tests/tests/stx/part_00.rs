@@ -3605,19 +3605,20 @@ fn magma_opus_deals_four_taps_two_creates_elemental_draws_two() {
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add_colorless(7);
 
+    let land = g.add_card_to_battlefield(1, catalog::plains());
+    // CR 601.2c — slots 0-1 are "tap two target permanents", slot 2 the damage.
     g.perform_action(GameAction::CastSpell {
-        card_id: id, target: Some(Target::Permanent(victim)),
-        additional_targets: vec![],
+        card_id: id, target: Some(Target::Permanent(bystander)),
+        additional_targets: vec![Target::Permanent(land), Target::Permanent(victim)],
         mode: None, x_value: None,
     }).expect("Magma Opus castable for {6}{U}{R}");
     drain_stack(&mut g);
 
     // 4 damage destroyed the 2/2 bear via SBA.
     assert!(!g.battlefield.iter().any(|c| c.id == victim), "bear died to 4 dmg");
-    // "Tap two target permanents" — resolution-chosen; the surviving
-    // Angel is among the tapped picks (auto-fill takes what's there).
-    assert!(g.battlefield_find(bystander).unwrap().tapped,
-        "Serra Angel tapped by the tap-two clause");
+    // "Tap two target permanents" — the two chosen as targets, not the bear.
+    assert!(g.battlefield_find(bystander).unwrap().tapped, "Serra Angel tapped");
+    assert!(g.battlefield_find(land).unwrap().tapped, "the Plains tapped");
     // 4/4 blue-and-red Elemental token minted (per printed token stats).
     let elem = g.battlefield.iter().find(|c|
         c.is_token && c.definition.name == "Elemental"
