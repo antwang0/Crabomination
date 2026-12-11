@@ -541,6 +541,28 @@ Pools stays required (cube pool, frozen). Kept required on purpose: Dreamdew Ent
 their own-side target is the payoff (draw two; the drain), and the optional slot's generic picker would spare it. Rerun: the oracle "up to one (other )?target" vs a body with no
 `OptionalTargets` / `min_targets: 0`, seated idents, vocab cards excluded.
 
+## "Tied for least / greatest — X chooses" (2026-12-11, `modern_decks` seventy-first)
+
+Selectors that broke a printed tie by battlefield order (`LeastPowerAmongAll`, `LeastToughnessAmongAll`,
+`LeastToughnessYouControl` — all removed) are `R::HasLeastPowerAmong` / `HasLeastToughnessAmong` (ties pass) under
+`choose_one_then`. Fixed:
+
+| Card | Was | Printed |
+|---|---|---|
+| Drop of Honey, Porphyry Nodes, Purging Scythe | first tied creature | you choose; Nodes' sacrifice is a state trigger |
+| Bounce Chamber | least toughness among all, then filtered (your 1/1 blanked it) | among creatures you don't control |
+| Every bolster (`bolster` / `bolster_value` / `bolster_then`; Dragonscale General, Optimus Prime, Sandsteppe War Riders) | first tied creature | CR 701.39a: you choose |
+| Tariff | last tied creature | the billed player chooses |
+| Discovery // Dispersal | last tied permanent | that opponent chooses |
+| Mirkwood Trapper | their greatest-power attacker | that player chooses any attacker |
+| Midnight Crusader Shuttle | their greatest-power creature | a creature of your choice |
+| Every villainous choice (CR 701.55a) | the harm estimate, never asked | a UI / scripted chooser is asked; headless seats keep the estimate |
+
+Open: 🟡 Juxtapose (each player's tie — two picks in one exchange; unseated), 🟡 Loxodon Peacekeeper (`PlayerRef::
+LowestLife` tie, unseated), Galactus (an opponent tied for most life — earliest seat). Frozen (cube): Triumph of
+Gerrard (I–III are "target creature you control with the greatest power", shipped untargeted on
+`GreatestPowerYouControl`), Elite Spellbinder / Zero, Incorporeal Sensate ("you may exile" is forced — shared arm).
+
 ## Rulings pass over pod seat ranks 22651-23265 (2026-12-08, `modern_decks` forty-ninth, last band)
 
 Six read-only agents, 615 cards (~33 findings, ~1 per 19) — with this band every seated card has had one rulings
@@ -649,7 +671,7 @@ Dreamweaver ("started the turn untapped")~~ (fixed, fifty-first: `R::StartedTurn
 artifact's controller, not "as long as you control this creature")~~ (fixed sixty-sixth: gated on the Rebel, + Quicksmith Spy); Pulsemage/Forcemage/Nullmage Advocate (three
 targets from one opponent's graveyard); ~~Phyrexian Purge (3 life per target is a cast-time cost)~~ (fixed sixty-sixth: `AdditionalCastCost::PayLifePerTarget`); ~~Pattern Matcher
 (`SameNameAsACreatureYouControl` doesn't exclude the source)~~ (fixed sixty-sixth: the search concretizes the filter without its source); Rebound (player-only redirect); Old-Growth Troll (auto
-Forest pick, returns under owner); Preacher (opponent's choice); Porphyry Nodes (tie choice); ~~Provoke the Trolls (+5/+0
+Forest pick, returns under owner); Preacher (opponent's choice); ~~Porphyry Nodes (tie choice)~~ (fixed seventy-first: `R::HasLeastPowerAmong` + `choose_one_then`; the sacrifice is a state trigger); ~~Provoke the Trolls (+5/+0
 even when the damage is prevented)~~ (fixed sixty-fifth: `DamageDealtThisResolution`); Rohirrim Chargers (attaches to any host, no-host to hand); ~~Rites of Initiation
 (discard at random)~~ (fixed seventieth: `PlayerChoosesNumber` + random `Discard`). Frozen: Parallax Tide (returns tapped; oracle says untapped).
 ## Rulings pass over pod seat ranks 20251-21050 (2026-12-08, `modern_decks` forty-eighth)
@@ -915,7 +937,7 @@ Four read-only agents, 400 cards (~1 real bug per 22). Fixed:
 | Didgeridoo, Dr. Eggman | `MayDo` (AutoDecider declines) around an already-optional put | the put's own up-to pick |
 
 OPEN (filed, not built): Cultural Exchange and Daring Thief (~~the spells do nothing~~ stale, checked sixty-fourth: Daring Thief is a two-target `ExchangeControl`, Cultural Exchange swaps one of yours for one target opponent's; N-for-N between two target
-players / a targeted shared-type swap need new shapes), Drop of Honey (~~upkeep check, not a state trigger~~ fixed sixty-fourth: `sacrifice_when`; tied-least pick), ~~Equipoise (`Take` picks)~~ (fixed sixty-seventh: greatest mana value / power), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
+players / a targeted shared-type swap need new shapes), Drop of Honey (~~upkeep check, not a state trigger~~ fixed sixty-fourth: `sacrifice_when`; ~~tied-least pick~~ fixed seventy-first), ~~Equipoise (`Take` picks)~~ (fixed sixty-seventh: greatest mana value / power), Enchantment Alteration (Aura's current host type), Exotic Pets (counter recipients
 round-robin), ~~False Peace (one combat phase, not all of their next turn's)~~ (fixed sixty-fourth: `Effect::SkipCombatPhasesOfNextTurn`, also Empty City Ruse), Decree of Savagery / Decree of Silence /
 Deceiver of Form (cycle "may" as `MayDo`, declined headless).
 
