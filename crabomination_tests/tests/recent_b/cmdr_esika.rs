@@ -489,6 +489,28 @@ fn dennick_locks_graveyards_out_of_targeting() {
     assert!(cast(&mut g, raise, Some(Target::Permanent(dead))).is_err());
 }
 
+/// Dennick, Pious Apparition investigates when creature *cards* reach a
+/// graveyard from anywhere — a mill counts (the def heard only deaths) — once
+/// a turn however many.
+#[test]
+fn dennick_apparition_investigates_on_milled_creature_cards() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    let mut g = main_phase();
+    let dennick = g.add_card_to_battlefield(0, catalog::dennick_pious_apprentice());
+    g.transform_permanent(dennick, &mut vec![]);
+    for _ in 0..2 {
+        g.add_card_to_library(1, catalog::grizzly_bears());
+    }
+    let mut ctx = EffectContext::for_ability(dennick, 0, None);
+    ctx.source = Some(dennick);
+    let mill = Effect::Mill { who: Selector::Player(PlayerRef::Seat(1)), amount: Value::Const(2) };
+    let ev = g.resolve_effect(&mill, &ctx).expect("mill");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    let clues = g.battlefield.iter().filter(|c| c.definition.name == "Clue").count();
+    assert_eq!(clues, 1, "two creature cards milled: one Clue (once each turn)");
+}
+
 /// Archangel Avacyn transforms at the beginning of the *next* upkeep — the
 /// opponent's, when her creature dies on your turn.
 #[test]
