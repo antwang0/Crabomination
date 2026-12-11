@@ -3235,6 +3235,7 @@ pods             --pod-random x 2..8 (tip binary): 31181 x 500, 31182 x 300 CONC
                  Turns/game 19.15 / 28.56 / 39.23 / 49.91 / 59.08 / 69.51 / 80.38 at 2..8 seats (31181). Next seed 31185
 golden traces    unchanged (suite)
 suite            full workspace (strict, less the precon pod sample) at 9b9ef09d7: 30,582 / 0 / 15 (379 s run)
+clippy           workspace --all-targets (client excluded) -j 3 at 8e979ef9f: 0; release-fast check clean
 ```
 
 ### 2026-12-10 (Commander run, `modern_decks` sixty-eighth) — guardrail; the defending-player class, X-can't-be-0, still-resolves
