@@ -1,5 +1,6 @@
 //! The seventy-third Commander run: CR 118.3 — a "you may pay" mana cost the
-//! seat has no way to pay isn't asked.
+//! seat has no way to pay isn't asked. The seventy-fourth: CR 701.20e — a look
+//! is no scry.
 
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer as A, ScriptedDecider};
@@ -124,4 +125,27 @@ fn cr_119_4_sirocco_stops_asking_once_the_life_is_spent() {
     g.resolve_effect(&effect, &EffectContext::for_ability(crabomination::card::CardId(0), 0, None)).expect("resolves");
     assert_eq!(g.players[0].life, 1, "one card kept for 4 life");
     assert_eq!(g.players[0].hand.len(), 1, "the other discarded unasked, and the MayDo took the `false`");
+
+/// CR 701.20e / 701.20b — "look at the top card of target player's library"
+/// shows it to the looker and moves nothing. The look used to pose a scry to
+/// the library's owner: Rootwater Mystic let the opponent bottom the card, and
+/// the look fired scry triggers.
+#[test]
+fn cr_701_20e_a_look_at_the_top_is_no_scry() {
+    use crabomination::card::seat_bit;
+    let mut g = two_player_game();
+    let top = g.add_card_to_library(1, catalog::forest());
+    g.add_card_to_library(1, catalog::island());
+    let mystic = g.add_card_to_battlefield(0, catalog::rootwater_mystic());
+    // A scry answer that would bottom the top card, were one asked.
+    g.decider = Box::new(ScriptedDecider::new([A::ScryOrder { kept_top: vec![], bottom: vec![top] }]));
+    let look = catalog::rootwater_mystic().activated_abilities[0].effect.clone();
+    let events = g
+        .resolve_effect(&look, &EffectContext::for_ability(mystic, 0, Some(Target::Player(1))))
+        .expect("resolves");
+    let lib = &g.players[1].library;
+    assert_eq!(lib[0].id, top, "the looked-at card stays on top");
+    assert!(lib[0].known_to & seat_bit(0) != 0, "the looker knows it");
+    assert!(lib[1].known_to & seat_bit(0) == 0, "only the top one");
+    assert!(!events.iter().any(|e| matches!(e, GameEvent::ScriedOrSurveiled { .. })), "no scry event");
 }

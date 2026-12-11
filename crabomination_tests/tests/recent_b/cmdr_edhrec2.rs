@@ -172,7 +172,7 @@ fn birthing_ritual_upgrades_by_one_mana_value() {
     for _ in 0..7 {
         g.add_card_to_library(0, catalog::lightning_bolt());
     }
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![] }, DecisionAnswer::Bool(true)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     to_end_step(&mut g);
     assert!(g.battlefield_find(bear).is_none(), "sacrificed");
     assert_eq!(named(&g, "Llanowar Elves"), 1);
@@ -191,7 +191,7 @@ fn birthing_ritual_declined_still_bottoms_the_seven() {
         g.add_card_to_library(0, catalog::island());
     }
     g.add_card_to_library(0, catalog::forest());
-    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::ScryOrder { kept_top: vec![], bottom: vec![] }, DecisionAnswer::Bool(false)]));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(false)]));
     to_end_step(&mut g);
     assert_eq!(named(&g, "Grizzly Bears"), 1);
     assert_eq!(g.players[0].library.len(), 8);
