@@ -13422,6 +13422,18 @@ impl GameState {
                 if actual == 0 {
                     return Ok(());
                 }
+                // CR 701.20e / 701.20b — a look shows the cards to the looker
+                // only and moves nothing; it is no scry. The looker learns them
+                // (`known_to`, which the view shows).
+                // It used to pose a scry to the library's owner — an opponent
+                // could bottom the card Rootwater Mystic looked at.
+                if matches!(effect, Effect::LookAtTop { .. }) {
+                    let bit = crate::card::seat_bit(ctx.controller);
+                    for c in self.players[p].library.iter_mut().take(actual) {
+                        c.known_to |= bit;
+                    }
+                    return Ok(());
+                }
 
                 let scry_mode = match effect {
                     Effect::Surveil { .. } => crate::decision::ScryMode::Surveil,
