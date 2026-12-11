@@ -727,6 +727,10 @@ weaker variant inherits the stronger one's decision, chooser or event); pod seed
   One (CR 603.7 reflexive mill, player target), Armory Automaton (targeted, Thorin's `TargetsFrom` shape), Magma Opus
   (`SlotGroups`: two tap targets + the split).
 - Frozen (retrain pile): Hero of Oxid Ridge (live `MatchingCantBlockThisTurn`), Conflagrate and Fireball (20 slots).
+- Census closed: oracle "creatures … can't … this turn" (not "those / target / that") over the catalog — the rest are
+  live already (`StaticsThisTurn` — Barrage of Boulders; player-level grants — Autumn's Veil, Veilstone Amulet; Jace,
+  Multiverse Architect / Web of Inertia are per-player). "… attack / block this turn if able" over a group: Suicidal
+  Charge binds "those", Maddening Imp is a per-activation set — nothing to change.
 - Open: Shifting Grift (Spree allocates one slot per mode — two per mode needs the cast and resolve paths), Kodama of
   the Center Tree (soulshift X misses itself; LKI power is exact except under pumps), Mark for Death ("other
   creatures that player controls" — a live lock can't name the target slot), a divided amount only known at

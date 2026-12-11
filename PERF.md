@@ -3210,7 +3210,7 @@ pods             --pod-random x 2..8: 31220 x 2,000, 31221 x 2,000 CRAB_POD_CONC
                  31224 x 2,000 CRAB_POD_CONCEDE=20 (tip) — 56,000 games, 0 panics, 0 stalls; undecided 29 (CR 104.4
                  draws + 8 board caps, every one a real token engine: Myrel under Isshin, Scute Swarm, Doubling Season,
                  Exalted Sunborn, nonlegendary Ojer Taq copies). Fuzzed every-deck pod_sweep.py 31222 x 4,6
-                 CRAB_POD_FUZZ=2500: 2,657 games, 0 panics, 4 draws. Next seed 31225
+                 CRAB_POD_FUZZ=2500: 2,657 games, 0 panics, 4 draws. Seeds 31225-31229 unused
 
 ### 2026-12-11 (Commander run, `modern_decks` seventy-fourth) — guardrail; CR 701.20e looks, CR 701.6a counters
 
