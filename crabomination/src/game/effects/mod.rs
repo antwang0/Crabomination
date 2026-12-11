@@ -8,6 +8,7 @@
 
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
 mod distinct_mv_return;
+mod fog_scope;
 mod waterbend_ward;
 mod mill_until;
 mod all_but_one;
@@ -43281,7 +43282,11 @@ impl GameState {
                         }
                     }
                 }
-                for s in self.prevention_targets(target, ctx) {
+                let shields = match self.fog_creature_group(target, ctx) {
+                    Some(group) if dst.is_none() && dst_player.is_none() => group,
+                    _ => self.prevention_targets(target, ctx),
+                };
+                for s in shields {
                     self.turn.prevention_shields.push(crate::game::types::PreventionShield {
                         target: s,
                         redirect_to: dst,

@@ -281,3 +281,28 @@ fn cr_611_2c_target_players_creatures_cant_attack_includes_later_ones() {
     g.priority.player_with_priority = 0;
     assert!(g.legal_attackers(0).contains(&mine), "the caster's creatures still can");
 }
+
+/// CR 611.2c — "prevent all damage that would be dealt to creatures [you
+/// control] this turn" changes no characteristic: a creature that arrives after
+/// the fog resolves is shielded too (Divine Light; Blinding Fog's every seat).
+#[test]
+fn cr_611_2c_a_creature_fog_shields_later_creatures() {
+    for (def, other_seat_too) in [(catalog::divine_light(), false), (catalog::blinding_fog(), true)] {
+        let mut g = two_player_game();
+        let effect = def.effect.clone();
+        let src = g.add_card_to_battlefield(0, def);
+        g.resolve_effect(&effect, &EffectContext::for_ability(src, 0, None)).expect("fog resolves");
+        let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let bolt = |g: &mut GameState, id| {
+            let fx = Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(3) };
+            let shock = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            g.resolve_effect(&fx, &EffectContext::for_ability(shock, 1, Some(Target::Permanent(id)))).expect("damage");
+        };
+        bolt(&mut g, mine);
+        bolt(&mut g, theirs);
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(mine).is_some_and(|c| c.damage == 0), "the later creature is shielded");
+        assert_eq!(g.battlefield_find(theirs).is_some(), other_seat_too, "\"creatures\" shields every seat; \"you control\" only yours");
+    }
+}
