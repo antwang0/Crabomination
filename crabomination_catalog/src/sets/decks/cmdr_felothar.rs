@@ -581,7 +581,7 @@ pub fn will_of_the_abzan() -> CardDefinition {
     let modes = || {
         vec![
             Effect::ApplyToTargets {
-                max_targets: 20,
+                max_targets: 7,
                 min_targets: 0,
                 filter: R::OpponentPlayer,
                 effect: Box::new(Effect::Seq(vec![

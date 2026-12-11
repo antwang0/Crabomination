@@ -1419,8 +1419,8 @@ controller searches (printed: the creature's controller)~~ (stale at the sixty-e
 is the Aura's)~~ (stale at the sixty-eighth: `triggers_on_equipment`). ~~**Protector of the Wastes** — "controlled by different players" is opponents-only.~~ (sixty-ninth: `ForEachPlayerTarget`). **Armory
 Automaton** — all-or-nothing untargeted attach (printed: any number of target Equipment). **Kasmina** −8 — hardcoded
 green/blue (printed: shares a color with this planeswalker). ~~**Lost Jitte** — two triggers (trample double-counts,
-planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). **Magma Opus** — the tap is untargeted. **Dennick, Pious Apparition** — hears creature
-deaths (printed: creature *cards* put into graveyards from anywhere). **Lobelia** — grants the priciest exiled card.
+planeswalker damage none)~~ (sixty-eighth: one `DealsCombatDamage` trigger). **Magma Opus** — the tap is untargeted. ~~**Dennick, Pious Apparition** — hears creature
+deaths (printed: creature *cards* put into graveyards from anywhere)~~ (seventy-second: `PutIntoGraveyard` + creature filter). **Lobelia** — grants the priciest exiled card.
 Cube-frozen: **Baloth Prime** (enters tapped with six stun counters is an ETB trigger), **Goblin Lackey** (a Goblin
 *permanent* card).
 
@@ -1527,7 +1527,7 @@ Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). ~~**Lair of the Hydra** — 
 Squire** — no Knight type at 3+ counters. ~~**Dominus of Fealty**~~ (fortieth). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
 destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). ~~**Reach the Horizon** —
 no distinct-names check.~~ (sixty-ninth: two searches, `NameDiffersFromLastMoved`). **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
-chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may. Cube-frozen: **Stubborn Denial** (the
+chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may (seventy-second: one Equipment attached, was every one). Cube-frozen: **Stubborn Denial** (the
 ferocious branch is a pay-{3} soft counter, printed a hard counter), **Get Lost** (Maps to the owner, printed the
 controller), **Vorinclex, Voice of Hunger** (`Tapped`, printed "for mana"), **Den of the Bugbear** (the AFR land row).
 
@@ -1835,7 +1835,7 @@ Four read-only agents, 200 cards (~1 real bug per 14). Fixed (tests in `modern::
 Residue (🟡, not fixed): **Pyroblast / Hydroblast** — color is a targeting restriction (the 2016-06-08 ruling: any
 spell/permanent is a legal target, the color is checked on resolution); kept, because an unfiltered target lets the bot
 waste the spell and the only gain is storm count. 12 seated cards (after the thirty-third's sweep — Sakashima's Will, Sting, …) print "target
-opponent" over an implicit any-player slot (`PlayerRef::Target(0)` → `IMPLICIT_PLAYER_TARGET`); the rest are fixed (`on_target_opponent`), the rest are listed by `scripts/audit_implicit_target_opponent.py --pod`. **Cut a Deal** (empty-library opponents count),
+opponent" over an implicit any-player slot (`PlayerRef::Target(0)` → `IMPLICIT_PLAYER_TARGET`); the rest are fixed (`on_target_opponent`), the rest are listed by `scripts/audit_implicit_target_opponent.py --pod`. ~~**Cut a Deal** (empty-library opponents count)~~ (seventy-second: `OpponentsWithCardsInLibrary`),
 **Akiri** (Equipment you control vs creature you control), **Shifting Woodland** / **Jeska, Thrice Reborn** (battles).
 
 ## Rulings pass over pod seat ranks 451-1050 (2026-12-03, `modern_decks` thirty-first)
@@ -1886,8 +1886,8 @@ concurrently in `029aad319`). Fixed (tests in `modern::rulings_pass`, Liliana in
 Residue (🟡, not fixed; Birgi, Chandra, Cut a Deal, Gitaxian Probe, Expressive Iteration, Helm of the Host, The Eternal
 Wanderer and Freed from the Real were closed by the thirty-first..thirty-fifth runs): **The Fire Crystal** — the token
 copy gets haste of its own (harmless while the Crystal stays). **Phelia** (exile target
-mandatory, "up to one"), **Mindbreak Trap** (≥ 1 target, "any number"), **Curse of the Swine** / **Clever Concealment**
-(8-target cap).
+mandatory, "up to one"; cube-frozen — `OptionalTargets { min: 0 }` around the whole attack body, at the retrain), ~~**Mindbreak Trap** (≥ 1 target, "any number"), **Curse of the Swine** / **Clever Concealment**
+(8-target cap)~~ (seventy-second: 20 slots catalog-wide, `audit_any_number_slots.py`).
 
 ## "Returns … with a counter on it" placed after entry (CR 122.6 / 614.1c)
 

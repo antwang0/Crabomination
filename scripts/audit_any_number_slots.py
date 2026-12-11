@@ -26,6 +26,8 @@ SHARED = re.compile(r"divided|distribute|total mana value|total power|different|
 
 # Reviewed: the slot count is right or the card waits, with the reason.
 REVIEWED = {
+    "Will of the Abzan": "\"any number of target opponents\": 7 is every opponent in an 8-seat pod, and the "
+    "slot count places the second mode's target (bot::will_of_the_abzan_both_modes_is_a_castable_candidate)",
     "Winter Blast": "no X wrapper: the slots are the only bound until the body reads X (0 seats)",
     "Serene Sunset": "no X wrapper: the slots are the only bound until the body reads X (0 seats)",
 }
