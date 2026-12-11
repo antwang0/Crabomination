@@ -4114,7 +4114,7 @@ pub fn hail_of_arrows() -> CardDefinition {
             retaliate_to_source: false,
             total: Value::XFromCost,
             filter: SelectionRequirement::Creature.and(SelectionRequirement::IsAttacking),
-            max_targets: 8,
+            max_targets: 20,
         },
         ..Default::default()
     }

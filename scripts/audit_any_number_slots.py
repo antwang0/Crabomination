@@ -22,7 +22,10 @@ import sys
 
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".scryfall_cache.json")
 PRINTED = re.compile(r"[^.\n]*(?:[Aa]ny number of (?:other )?target|\bX target)[^.\n]*")
-SHARED = re.compile(r"divided|distribute|total mana value|total power|different|equal toughness|prevent the next", re.I)
+# A divided / distributed amount that is a printed number is its own target
+# ceiling; an X or "equal to" amount is not (Fire Covenant's X life).
+FIXED_SPLIT = re.compile(r"\b\d+ (?:damage|\+1/\+1 counters?|counters?) (?:divided|distributed)|distribute (?!X\b)\w+ ", re.I)
+SHARED = re.compile(r"total mana value|total power|different|equal toughness|prevent the next", re.I)
 
 # Reviewed: the slot count is right or the card waits, with the reason.
 REVIEWED = {
@@ -32,7 +35,7 @@ REVIEWED = {
     "Serene Sunset": "no X wrapper: the slots are the only bound until the body reads X (0 seats)",
 }
 # Frozen pools (cube / sos / fra / draft): land at the next net retrain.
-FROZEN = {"Court of Cunning", "Kozilek's Command", "Paradoxical Outcome", "Rabid Attack", "Candelabra of Tawnos"}
+FROZEN = {"Conflagrate", "Fireball", "Court of Cunning", "Kozilek's Command", "Paradoxical Outcome", "Rabid Attack", "Candelabra of Tawnos"}
 
 
 def main():
@@ -44,7 +47,10 @@ def main():
         if not isinstance(card, dict) or name in REVIEWED or name in FROZEN:
             continue
         text = card.get("oracle_text") or "\n".join(f.get("oracle_text", "") for f in card.get("card_faces", []))
-        hits = [s for s in PRINTED.findall(text) if not SHARED.search(s)]
+        hits = [
+            s for s in PRINTED.findall(text)
+            if not SHARED.search(s) and not (re.search(r"divided|distribute", s, re.I) and FIXED_SPLIT.search(s))
+        ]
         caps = [int(n) for n in re.findall(r"max_targets: (\d+)", dbg)]
         if hits and caps and max(caps) < 20:
             rows.append(f"{name} | {caps} | {hits[0].strip()[:100]}")

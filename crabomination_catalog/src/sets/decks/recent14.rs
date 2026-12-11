@@ -46,7 +46,7 @@ pub fn quirion_beastcaller() -> CardDefinition {
                     counter: CounterType::PlusOnePlusOne,
                     filter: SelectionRequirement::Creature
                         .and(SelectionRequirement::ControlledByYou),
-                    max_targets: 4,
+                    max_targets: 20,
                 },
             },
         ],

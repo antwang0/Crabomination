@@ -556,7 +556,7 @@ pub fn orca_siege_demon() -> CardDefinition {
             on_dies(Effect::DealDamageDivided {
                 total: Value::PowerOf(Box::new(Selector::This)),
                 filter: R::Any,
-                max_targets: 4,
+                max_targets: 20,
                 retaliate_to_source: false,
             }),
         ],

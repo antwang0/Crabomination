@@ -374,7 +374,7 @@ pub fn ravenous_gigantotherium() -> CardDefinition {
         triggered_abilities: vec![etb(Effect::DealDamageDivided {
             total: Value::PowerOf(Box::new(Selector::This)),
             filter: R::Creature,
-            max_targets: 8,
+            max_targets: 20,
             retaliate_to_source: true,
         })],
         ..creature("Ravenous Gigantotherium", cost(&[generic(5), g(), g()]), vec![CreatureType::Beast], 3, 3)

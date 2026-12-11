@@ -885,7 +885,7 @@ pub fn rock_slide() -> CardDefinition {
             filter: R::Creature
                 .and(R::IsAttacking.or(R::IsBlocking))
                 .and(R::HasKeyword(Keyword::Flying).negate()),
-            max_targets: 8,
+            max_targets: 20,
             retaliate_to_source: false,
         },
     )

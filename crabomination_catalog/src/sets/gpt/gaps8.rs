@@ -219,7 +219,7 @@ pub fn living_inferno() -> CardDefinition {
             effect: Effect::DealDamageDivided {
                 total: Value::PowerOf(Box::new(Selector::This)),
                 filter: R::Creature,
-                max_targets: 8,
+                max_targets: 20,
                 retaliate_to_source: true,
             },
             ..Default::default()

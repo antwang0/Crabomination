@@ -237,7 +237,7 @@ pub fn broodlord() -> CardDefinition {
             total: Value::XFromCost,
             counter: CounterType::PlusOnePlusOne,
             filter: yours(R::Creature).and(R::OtherThanSource),
-            max_targets: 8,
+            max_targets: 20,
         })],
         ..tyranid("Broodlord", cost(&[x(), generic(3), g()]), 3, 3)
     })

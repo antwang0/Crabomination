@@ -16532,7 +16532,7 @@ pub fn rolling_thunder() -> CardDefinition {
             retaliate_to_source: false,
             total: Value::XFromCost,
             filter: SelectionRequirement::any_target(),
-            max_targets: 6,
+            max_targets: 20,
         },
         ..Default::default()
     }

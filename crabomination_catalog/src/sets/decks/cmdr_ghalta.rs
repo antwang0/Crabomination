@@ -161,7 +161,7 @@ pub fn monstrous_onslaught() -> CardDefinition {
         effect: Effect::DealDamageDivided {
             total: Value::XFromCost,
             filter: R::Creature,
-            max_targets: 8,
+            max_targets: 20,
             retaliate_to_source: false,
         },
         ..Default::default()

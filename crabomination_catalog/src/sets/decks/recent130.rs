@@ -172,7 +172,7 @@ pub fn elusive_otter() -> CardDefinition {
                 total: Value::XFromCost,
                 counter: CounterType::PlusOnePlusOne,
                 filter: R::Creature.and(R::ControlledByYou),
-                max_targets: 8,
+                max_targets: 20,
             },
         })),
         ..Default::default()
