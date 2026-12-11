@@ -710,14 +710,16 @@ with no way to pay); pod seeds 31204-31215; the Commander NEXT rewrite.
   ability, no Phyrexian pip after K'rrik; that is the whole reach of `pay_mana_cost_with_picks`' auto-tap, which
   walks only untapped battlefield sources). Read by `MayPay`, `MayPayBy`, `MayPayRepeatedly` (per iteration, never on a
   replayed slot), `UnlessPlayerPays` (a pure `WardCost::Mana` tax — Rhystic Study), `CopySpellUnlessPaid` (Wandering
-  Archaic), `OtherPlayerMayPayToCounter`; `MayPayLife` skips below the payment (its SBA check kept). Outcomes are
+  Archaic), `OtherPlayerMayPayToCounter`; `MayPayLife` skips below the payment (its SBA check kept); Sirocco
+  (`RevealHandDiscardMatchingUnlessPayLife`) stops asking once its running life budget is short. Outcomes are
   unchanged — the payment failed after the ask — so only decision counts move: `--bench` and fixed / sos / sealed
   byte-identical, cube 748,016 → 748,000, pod digest `0x9030002` −1 action. The 31202 / 8 / 708 replay is now decided
   (95 turns, 32,024 actions). Tests: `cr_recent132.rs` (each proves the skip by which "may" the script's `false`
   reaches). Left alone (UI-only or already gated): echo / cumulative upkeep (`seat_suspends`), the ward ask
   (`ward_cost_is_payable`), `could_pay_cost` sites, the 5871 surcharge (one card).
 - Pods (tip binary, before the Archaic commit): 31204 × 1,000, 31205 × 1,000 `CRAB_POD_CONCEDE=20`, 31206 × 500,
-  31207 × 2,000 `CONCEDE` — 31,500 games, 0 panics, 0 stalls; undecided 9 CR 104.4a draws + 1 board cap (31204 / 6 / 992: 940 Rabbits off Cadira, Caller of
+  31207 × 2,000 `CONCEDE` — 31,500 games, 0 panics, 0 stalls; debug-assertions every-deck sweep (`target-audit/
+  overflow`, `pod_sweep.py` 31208, 4 + 6 seats): 2,657 games, 0 bad. Undecided 9 CR 104.4a draws + 1 board cap (31204 / 6 / 992: 940 Rabbits off Cadira, Caller of
   the Small — "for each token you control" doubles per connect; real).
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-second) — residue rows by seat count, pods from 31201
