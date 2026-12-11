@@ -874,10 +874,10 @@ impl GameState {
             picks.iter().filter_map(|id| self.computed_permanent(*id)).map(|c| c.power).fold(0, i32::saturating_add);
         if paid >= need && !picks.is_empty() {
             for id in picks {
-                self.sacrifice_one(id, p, events);
+                self.sacrifice_by(ctx, id, p, events);
             }
         } else {
-            self.sacrifice_one(src, p, events);
+            self.sacrifice_by(ctx, src, p, events);
         }
         Ok(())
     }
@@ -3776,6 +3776,16 @@ impl GameState {
         self.scratch.cards_sacrificed_this_resolution.push(id);
         let mut die_evs = self.remove_to_graveyard_with_triggers(id);
         events.append(&mut die_evs);
+    }
+
+    /// [`sacrifice_one`](Self::sacrifice_one) as an effect makes it (Sigarda,
+    /// Host of Herons rulings): a sacrifice a spell or ability an opponent
+    /// controls would force — or offer — `who` doesn't happen.
+    pub(crate) fn sacrifice_by(&mut self, ctx: &EffectContext, id: CardId, who: usize, events: &mut Vec<GameEvent>) {
+        if !self.same_team(who, ctx.controller) && self.player_cant_be_made_to_sacrifice(who) {
+            return;
+        }
+        self.sacrifice_one(id, who, events);
     }
 
     /// Record a sacrifice while `id` is still on the battlefield: the first
@@ -8886,7 +8896,7 @@ impl GameState {
                 self.clear_answer_log();
                 if yes {
                     for id in ids {
-                        self.sacrifice_one(id, ctx.controller, events);
+                        self.sacrifice_by(ctx, id, ctx.controller, events);
                     }
                     self.run_effect(then, ctx, events)?;
                 } else if let Some(e) = else_ {
@@ -8920,7 +8930,7 @@ impl GameState {
                 };
                 self.clear_answer_log();
                 if yes {
-                    self.sacrifice_one(source, ctx.controller, events);
+                    self.sacrifice_by(ctx, source, ctx.controller, events);
                     self.run_effect(then, ctx, events)?;
                 } else if let Some(e) = else_ {
                     self.run_effect(e, ctx, events)?;
@@ -10657,7 +10667,7 @@ impl GameState {
                     }
                     events.push(GameEvent::EchoPaid { card_id: id, controller: p });
                 } else {
-                    self.sacrifice_one(id, p, events);
+                    self.sacrifice_by(ctx, id, p, events);
                 }
                 Ok(())
             }
@@ -10799,7 +10809,7 @@ impl GameState {
                         _ => false,
                     };
                 if !paid {
-                    self.sacrifice_one(id, p, events);
+                    self.sacrifice_by(ctx, id, p, events);
                 }
                 Ok(())
             }
@@ -10869,7 +10879,7 @@ impl GameState {
                         });
                         let excess = mine.len().saturating_sub(min);
                         for &id in mine.iter().take(excess) {
-                            self.sacrifice_one(id, seat, events);
+                            self.sacrifice_by(ctx, id, seat, events);
                         }
                     }
                 }
@@ -12362,7 +12372,7 @@ impl GameState {
                         .collect();
                     mine.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.0.cmp(&b.0.0)));
                     for (cid, _) in mine.into_iter().skip(keep) {
-                        self.sacrifice_one(cid, seat, events);
+                        self.sacrifice_by(ctx, cid, seat, events);
                     }
                 }
                 Ok(())
@@ -12800,7 +12810,7 @@ impl GameState {
                     if *destroy {
                         self.destroy_permanent(cid, false, events);
                     } else if let Some(who) = who {
-                        self.sacrifice_one(cid, who, events);
+                        self.sacrifice_by(ctx, cid, who, events);
                     }
                 }
                 Ok(())
@@ -23338,7 +23348,7 @@ impl GameState {
                     return Ok(());
                 };
                 let seat = ctx.controller;
-                self.sacrifice_one(host, seat, events);
+                self.sacrifice_by(ctx, host, seat, events);
                 let Some(new_host) = self
                     .battlefield
                     .iter()
@@ -23671,7 +23681,7 @@ impl GameState {
                             .map(|c| c.definition.card_types.clone())
                             .unwrap_or_default()
                     });
-                self.sacrifice_one(cid, seat, events);
+                self.sacrifice_by(ctx, cid, seat, events);
                 let Some(find) = types
                     .into_iter()
                     .map(SelectionRequirement::HasCardType)
@@ -23841,7 +23851,7 @@ impl GameState {
                 if !self.players[seat].graveyard.iter().any(|c| c.id == gy_id) {
                     return Ok(());
                 }
-                self.sacrifice_one(cid, seat, events);
+                self.sacrifice_by(ctx, cid, seat, events);
                 self.move_card_to(
                     gy_id,
                     &crate::effect::ZoneDest::Battlefield {
@@ -23917,7 +23927,7 @@ impl GameState {
                     let doomed = rng.random_range(0..n);
                     for id in ids.iter().skip(doomed).step_by(n) {
                         if self.battlefield_find(*id).is_some() {
-                            self.sacrifice_one(*id, p, events);
+                            self.sacrifice_by(ctx, *id, p, events);
                         }
                     }
                 }
@@ -23994,7 +24004,7 @@ impl GameState {
                         .map(|c| c.id)
                         .collect();
                     for cid in doomed {
-                        self.sacrifice_one(cid, p, events);
+                        self.sacrifice_by(ctx, cid, p, events);
                     }
                 }
                 Ok(())
@@ -24082,7 +24092,7 @@ impl GameState {
                     .collect::<Vec<_>>()
                 {
                     if let Some(owner) = self.battlefield_find(cid).map(|c| c.controller) {
-                        self.sacrifice_one(cid, owner, events);
+                        self.sacrifice_by(ctx, cid, owner, events);
                     }
                 }
                 Ok(())
@@ -26302,7 +26312,7 @@ impl GameState {
                         .collect();
                     for id in ids {
                         if self.battlefield_find(id).is_some() {
-                            self.sacrifice_one(id, p, events);
+                            self.sacrifice_by(ctx, id, p, events);
                         }
                     }
                 }
@@ -26337,7 +26347,7 @@ impl GameState {
                     .collect();
                 for (id, who) in sac {
                     if self.battlefield_find(id).is_some() {
-                        self.sacrifice_one(id, who, events);
+                        self.sacrifice_by(ctx, id, who, events);
                     }
                 }
                 // 3. Each exiled card returns to the battlefield under its
@@ -26390,7 +26400,7 @@ impl GameState {
                     .collect();
                 for (id, who) in sac {
                     if self.battlefield_find(id).is_some() {
-                        self.sacrifice_one(id, who, events);
+                        self.sacrifice_by(ctx, id, who, events);
                     }
                 }
                 // 3. Return the pre-sac graveyard creatures under their owners'
@@ -26545,7 +26555,7 @@ impl GameState {
                     }
                     let ids = self.auto_pick_sacrifices(&candidates, n, source_id, false, false);
                     for id in ids {
-                        self.sacrifice_one(id, p, events);
+                        self.sacrifice_by(ctx, id, p, events);
                     }
                 }
                 Ok(())
@@ -26799,7 +26809,7 @@ impl GameState {
                 if let Some(id) = ctx.source
                     && let Some(p) = self.battlefield_find(id).map(|c| c.controller)
                 {
-                    self.sacrifice_one(id, p, events);
+                    self.sacrifice_by(ctx, id, p, events);
                 }
                 Ok(())
             }
@@ -26830,7 +26840,7 @@ impl GameState {
                     .collect();
                 for id in ids {
                     if let Some(p) = self.battlefield_find(id).map(|c| c.controller) {
-                        self.sacrifice_one(id, p, events);
+                        self.sacrifice_by(ctx, id, p, events);
                     }
                 }
                 Ok(())
@@ -26872,7 +26882,7 @@ impl GameState {
                 if spare {
                     let pick = self.auto_pick_sacrifices(&candidates, count, Some(src), false, false);
                     for id in pick {
-                        self.sacrifice_one(id, p, events);
+                        self.sacrifice_by(ctx, id, p, events);
                     }
                 } else {
                     self.run_effect(&Effect::SacrificeSource, ctx, events)?;
@@ -27054,7 +27064,7 @@ impl GameState {
                     }
                     let ids = self.auto_pick_sacrifices(&candidates, n, source_id, true, by_power);
                     for id in ids {
-                        self.sacrifice_one(id, p, events);
+                        self.sacrifice_by(ctx, id, p, events);
                     }
                 }
                 if let Some((p, tied)) = deferred_ui {
@@ -35975,7 +35985,7 @@ impl GameState {
                     // (`SacrificedCount` — Last-Ditch Effort; `SacrificedThisResolutionBy`
                     // — Genesis Device's "up to that many").
                     let before = self.sacrificed_count;
-                    self.sacrifice_one(cid, p, events);
+                    self.sacrifice_by(ctx, cid, p, events);
                     if self.sacrificed_count == before {
                         continue;
                     }
@@ -37695,7 +37705,7 @@ impl GameState {
                 }
                 self.clear_answer_log();
                 for (id, p) in doomed {
-                    self.sacrifice_one(id, p, events);
+                    self.sacrifice_by(ctx, id, p, events);
                 }
                 Ok(())
             }
@@ -40705,7 +40715,7 @@ impl GameState {
                 }
                 let controller = ctx.controller;
                 for id in picks {
-                    self.sacrifice_one(id, controller, events);
+                    self.sacrifice_by(ctx, id, controller, events);
                 }
                 if let Some(c) = self.battlefield_find_mut(source) {
                     c.chosen_number = Some(power.max(0) as u32);
@@ -41332,7 +41342,7 @@ impl GameState {
                         self.run_effect(then, ctx, events)
                     }
                     Err(_) => {
-                        self.sacrifice_one(id, p, events);
+                        self.sacrifice_by(ctx, id, p, events);
                         Ok(())
                     }
                 }
@@ -41415,7 +41425,7 @@ impl GameState {
                     Err(_) => false,
                 };
                 if !paid {
-                    self.sacrifice_one(id, p, events);
+                    self.sacrifice_by(ctx, id, p, events);
                 }
                 Ok(())
             }
@@ -42436,7 +42446,7 @@ impl GameState {
                             as_attacker: false,
                         });
                     }
-                    None => self.sacrifice_one(src, p, events),
+                    None => self.sacrifice_by(ctx, src, p, events),
                 }
                 Ok(())
             }
@@ -49430,7 +49440,7 @@ impl GameState {
                     });
                 }
             }
-            None => self.sacrifice_one(source, p, events),
+            None => self.sacrifice_by(ctx, source, p, events),
         }
         Ok(())
     }
@@ -49809,7 +49819,7 @@ impl GameState {
         source: CardId,
         payer: usize,
         cost: &crate::mana::ManaCost,
-        _ctx: &EffectContext,
+        ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
         effect: &Effect,
     ) -> Result<(), GameError> {
@@ -49841,7 +49851,7 @@ impl GameState {
         let paid =
             willing && self.pay_mana_cost_with_picks(payer, cost, picks.as_deref(), events);
         if !paid {
-            self.sacrifice_one(source, payer, events);
+            self.sacrifice_by(ctx, source, payer, events);
         }
         Ok(())
     }
@@ -50129,7 +50139,7 @@ impl GameState {
                             .filter(|h| self.battlefield_find(*h).is_some());
                         match host {
                             Some(h) => {
-                                self.sacrifice_one(h, payer, events);
+                                self.sacrifice_by(ctx, h, payer, events);
                                 true
                             }
                             None => false,
@@ -50481,7 +50491,7 @@ impl GameState {
                         if let Some(sac_id) = pick {
                             // Real sacrifice (CR 701.16): dies/sac events
                             // and the die snapshot, not a bare removal.
-                            self.sacrifice_one(sac_id, payer, events);
+                            self.sacrifice_by(ctx, sac_id, payer, events);
                             true
                         } else {
                             false
@@ -50509,7 +50519,7 @@ impl GameState {
                             return false;
                         }
                         for id in picks {
-                            self.sacrifice_one(id, payer, events);
+                            self.sacrifice_by(ctx, id, payer, events);
                         }
                         true
                     }
@@ -50556,7 +50566,7 @@ impl GameState {
                             .collect();
                         if picks.len() == *n as usize {
                             for sac_id in picks {
-                                self.sacrifice_one(sac_id, payer, events);
+                                self.sacrifice_by(ctx, sac_id, payer, events);
                             }
                             true
                         } else {

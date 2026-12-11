@@ -127,7 +127,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for (cid, who) in doomed {
-            self.sacrifice_one(cid, who, events);
+            self.sacrifice_by(ctx, cid, who, events);
         }
         Ok(())
     }

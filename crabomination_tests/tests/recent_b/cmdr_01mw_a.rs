@@ -659,6 +659,25 @@ fn cr_101_2_stranglehold_stops_a_landcycling_search() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == jz), "still cycled");
 }
 
+/// Sigarda, Host of Herons rulings — an opponent's "each player keeps one and
+/// sacrifices the rest" (Promise of Loyalty) skips Sigarda's controller; the
+/// guard sat only in `Effect::Sacrifice` and Winnow.
+#[test]
+fn sigarda_shields_from_an_opponents_keep_one_sweep() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::sigarda_host_of_herons());
+    for seat in [0, 1, 0, 1] {
+        ready(&mut g, seat, catalog::grizzly_bears());
+    }
+    let pol = g.add_card_to_hand(0, catalog::promise_of_loyalty());
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.players[0].mana_pool.add_colorless(4);
+    cast(&mut g, pol);
+    let creatures = |g: &GameState, s| g.battlefield.iter().filter(|c| c.controller == s && c.definition.is_creature()).count();
+    assert_eq!(creatures(&g, 0), 1, "the caster keeps one");
+    assert_eq!(creatures(&g, 1), 3, "Sigarda's controller sacrifices nothing");
+}
+
 /// Dáin of the Ancient Halls hits each opponent for the Dwarves you control
 /// (Dáin and Nori: 2 apiece at three seats); Nori's attack hands an attacking
 /// creature first strike.

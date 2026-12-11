@@ -72,7 +72,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for (id, seat) in doomed {
-            self.sacrifice_one(id, seat, events);
+            self.sacrifice_by(ctx, id, seat, events);
         }
         Ok(())
     }
