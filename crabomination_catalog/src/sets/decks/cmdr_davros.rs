@@ -1003,8 +1003,8 @@ pub fn the_master_formed_anew() -> CardDefinition {
 }
 
 /// The Master, Gallifrey's End — a nontoken artifact creature of yours dying
-/// may be exiled; the opponent with the most life chooses: lose 4, or you
-/// create a token copy of it.
+/// may be exiled; an opponent with the most life (your pick among ties)
+/// chooses: lose 4, or you create a token copy of it.
 pub fn the_master_gallifreys_end() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
@@ -1014,8 +1014,8 @@ pub fn the_master_gallifreys_end() -> CardDefinition {
                 description: "Exile it to make them pay?".into(),
                 body: Box::new(Effect::Seq(vec![
                     Effect::Move { what: Selector::TriggerSource, to: ZoneDest::Exile },
-                    villainous(
-                        Selector::Player(PlayerRef::HighestLifeOpponent),
+                    Effect::ChooseOpponentWithMostLifeThen { then: Box::new(villainous(
+                        Selector::Player(PlayerRef::ChosenPlayerOfSource),
                         Effect::LoseLife { who: Selector::You, amount: Value::Const(4) },
                         Effect::CreateTokenCopyOf {
                             who: me(),
@@ -1033,7 +1033,7 @@ pub fn the_master_gallifreys_end() -> CardDefinition {
                             enters_with_counters: None,
                             remove_keywords: vec![],
                         },
-                    ),
+                    )) },
                 ])),
             },
         }],

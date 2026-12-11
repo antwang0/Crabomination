@@ -168,6 +168,24 @@ fn galactus_hunts_the_richest_opponent() {
     declare(&mut g3, &[(gal3, 1)]).expect("the Herald frees him");
 }
 
+/// CR 508.1d — "an opponent with the most life": with opponents tied, any of
+/// them satisfies the requirement, so the controller picks — not the earliest
+/// seat.
+#[test]
+fn galactus_attacks_the_tied_opponent_its_controller_chose() {
+    let mut g = pod(3);
+    let gal = g.add_card_to_battlefield(0, catalog::galactus_devourer_of_worlds());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    step(&mut g, TurnStep::BeginCombat);
+    assert_eq!(g.battlefield_find(gal).unwrap().chosen_player, Some(2), "the second tied seat");
+    assert!(declare(&mut g, &[(gal, 1)]).is_err(), "seat 1 wasn't chosen");
+    let mut g2 = pod(3);
+    let gal2 = g2.add_card_to_battlefield(0, catalog::galactus_devourer_of_worlds());
+    g2.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    step(&mut g2, TurnStep::BeginCombat);
+    declare(&mut g2, &[(gal2, 2)]).expect("the chosen tied opponent");
+}
+
 /// CR 508.1d — Silver Surfer's connecting hit makes a creature attack that
 /// player each combat until the end of your next turn.
 #[test]

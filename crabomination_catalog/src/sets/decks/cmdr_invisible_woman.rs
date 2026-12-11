@@ -304,7 +304,9 @@ pub fn galactus_devourer_of_worlds() -> CardDefinition {
             etb(Effect::Move { what: target_filtered(R::Permanent), to: ZoneDest::Exile }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::BeginCombat), EventScope::YourControl),
-                effect: Effect::RememberPlayerOnSource { who: PlayerRef::HighestLifeOpponent },
+                effect: Effect::ChooseOpponentWithMostLifeThen {
+                    then: Box::new(Effect::RememberPlayerOnSource { who: PlayerRef::ChosenPlayerOfSource }),
+                },
             },
         ],
         ..creature(

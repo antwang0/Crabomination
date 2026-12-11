@@ -1743,9 +1743,8 @@ pub fn witchs_clinic() -> CardDefinition {
 /// player with the most life or tied for most life. Target creature can't be
 /// blocked by creatures that player controls this turn.
 ///
-/// The player is the opponent with the most life (earliest seat among ties)
-/// whenever an opponent has or shares the table's most life; naming yourself
-/// would do nothing, so that case is a no-op.
+/// The player is an opponent tied for the table's most life, your pick;
+/// naming yourself would do nothing, so that case is a no-op.
 pub fn the_black_gate() -> CardDefinition {
     CardDefinition {
         supertypes: vec![Supertype::Legendary],
@@ -1763,10 +1762,12 @@ pub fn the_black_gate() -> CardDefinition {
                             Value::LifeOf(PlayerRef::HighestLifeOpponent),
                             Value::LifeOf(PlayerRef::HighestLife),
                         ),
-                        then: Box::new(Effect::CantBeBlockedByPlayer {
-                            what: target_filtered(R::Creature),
-                            by: PlayerRef::HighestLifeOpponent,
-                            duration: Duration::EndOfTurn,
+                        then: Box::new(Effect::ChooseOpponentWithMostLifeThen {
+                            then: Box::new(Effect::CantBeBlockedByPlayer {
+                                what: target_filtered(R::Creature),
+                                by: PlayerRef::ChosenPlayerOfSource,
+                                duration: Duration::EndOfTurn,
+                            }),
                         }),
                         else_: Box::new(Effect::Noop),
                     },
