@@ -4905,6 +4905,37 @@ fn cr_615_1_fog_prevents_ordinary_attacker() {
     assert_eq!(g.players[1].life, opp, "ordinary combat damage is fogged");
 }
 
+/// CR 615.12 — "Damage can't be prevented" (Leyline of Punishment, Sunspine
+/// Lynx, Spider-Punk) and "combat damage can't be prevented" (Frenzied Baloth)
+/// switch a Fog off, whoever controls them. The Fog read only the turn flag.
+#[test]
+fn cr_615_12_unpreventable_statics_switch_a_fog_off() {
+    for def in [
+        catalog::leyline_of_punishment(),
+        catalog::sunspine_lynx(),
+        catalog::spider_punk(),
+        catalog::frenzied_baloth(),
+    ] {
+        let name = def.name;
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, def);
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.clear_sickness(bear);
+        g.prevent_combat_damage_this_turn = true;
+        let opp = g.players[1].life;
+        cr_advance_to(&mut g, TurnStep::DeclareAttackers);
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack {
+            attacker: bear, target: AttackTarget::Player(1),
+        }])).expect("attack");
+        drain_stack(&mut g);
+        cr_advance_to(&mut g, TurnStep::DeclareBlockers);
+        g.perform_action(GameAction::DeclareBlockers(vec![])).expect("no block");
+        drain_stack(&mut g);
+        cr_advance_to(&mut g, TurnStep::PostCombatMain);
+        assert_eq!(g.players[1].life, opp - 2, "{name}: the Fog prevents nothing");
+    }
+}
+
 // ── CR 122.1c / 701.46a — a stun counter replaces an untap ───────────────────
 
 /// CR 122.1c — a tapped permanent with stun counters stays tapped through the

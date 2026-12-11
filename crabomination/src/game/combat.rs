@@ -4919,6 +4919,21 @@ impl GameState {
         // triggers (CR 510.2) go on the stack simultaneously (CR 603.3b).
         let mut creature_damage: SmallVec<[(CardId, CardId, u32); 8]> = SmallVec::new();
 
+        // CR 615.12 — Frenzied Baloth: no combat damage in this batch can be
+        // prevented, so every prevention site reads `prevention_off`. Written
+        // only when set (the scratch group is copy-on-write).
+        let combat_unpreventable = !self.scratch.damage_unpreventable_in_effect
+            && self.battlefield.has_prevent_static()
+            && self.battlefield.iter().any(|c| {
+                c.definition
+                    .static_abilities
+                    .iter()
+                    .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CombatDamageCantBePrevented))
+            });
+        if combat_unpreventable {
+            self.scratch.damage_unpreventable_in_effect = true;
+        }
+
         for atk in &attacker_infos {
             // Fog (per-dealer) or "prevent all combat damage it would deal"
             // (Azorius Ploy) zero this attacker's outgoing damage while its
@@ -5488,6 +5503,9 @@ impl GameState {
             self.fire_combat_damage_watchers(source, amount, false);
             self.fire_combat_damage_to_creature_triggers(source, damaged, amount, &granted);
         }
+        if combat_unpreventable {
+            self.scratch.damage_unpreventable_in_effect = false;
+        }
 
         Ok(())
     }
@@ -5526,7 +5544,9 @@ impl GameState {
     /// is in play and `dealer` matches it (enchanted / enchantment creatures
     /// still deal damage).
     pub(crate) fn combat_damage_prevented_for_dealer(&self, dealer: CardId) -> bool {
-        if !self.prevent_combat_damage_this_turn {
+        // CR 615.12 — a Fog is a prevention effect: Flaring Pain, Leyline of
+        // Punishment and Frenzied Baloth switch it off.
+        if !self.prevent_combat_damage_this_turn || self.prevention_off() {
             return false;
         }
         // CR 615.12 (scoped) — Questing Beast: combat damage dealt by creatures
