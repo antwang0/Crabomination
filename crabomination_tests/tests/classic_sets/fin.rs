@@ -5937,6 +5937,36 @@ fn clouds_limit_break_blade_beam_one_per_controller() {
     assert!(g.battlefield_find(twin).is_some());
 }
 
+/// The bot's slot fill for Blade Beam names one tapped creature per opponent
+/// and spares its own.
+#[test]
+fn clouds_limit_break_blade_beam_bot_fill_is_one_per_opponent() {
+    use crabomination::game::Target;
+    let mut g = crabomination::game::multi_player_game(4);
+    let mine = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(mine).unwrap().tapped = true;
+    for seat in [1, 1, 2, 3] {
+        let id = g.add_card_to_battlefield(seat, catalog::grizzly_bears());
+        g.battlefield_find_mut(id).unwrap().tapped = true;
+    }
+    let crabomination::effect::Effect::Tiered { modes } = catalog::clouds_limit_break().effect else { panic!() };
+    let (t, extra) = g.auto_targets_for_effect_all_slots(&modes[1].effect, 0, None);
+    let picks: Vec<usize> = t
+        .into_iter()
+        .chain(extra)
+        .filter_map(|t| match t {
+            Target::Permanent(id) => g.battlefield_find(id).map(|c| c.controller),
+            _ => None,
+        })
+        .collect();
+    let mut seats = picks.clone();
+    seats.sort_unstable();
+    seats.dedup();
+    assert_eq!(seats.len(), picks.len(), "one per controller: {picks:?}");
+    assert!(!picks.contains(&0), "spares its own: {picks:?}");
+    assert_eq!(picks.len(), 3, "every opponent's: {picks:?}");
+}
+
 /// Starting Town enters untapped on your first three turns, tapped after.
 #[test]
 fn starting_town_untapped_only_early() {
