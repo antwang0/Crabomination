@@ -2896,6 +2896,17 @@ impl GameState {
         // `PlayerRef::OwnerOf(Target(0))` can't see the card after we remove
         // it. The resolved dest uses concrete `PlayerRef::You`-anchored refs.
         let resolved_dest = self.resolve_zonedest_player(dest, ctx);
+        // CR 800.4b — an object that would be put onto the battlefield under
+        // the control of a player who has left the game remains in its zone
+        // (a delayed "return it under the chosen opponent's control" whose
+        // opponent left first — pod sweep 3124786).
+        if let ZoneDest::Battlefield { controller, .. } = &resolved_dest
+            && !matches!(controller, PlayerRef::OwnerOfMoved)
+            && let Some(p) = self.resolve_player(controller, ctx)
+            && !self.players.get(p).is_some_and(|q| q.is_alive())
+        {
+            return;
+        }
 
         // CR 700.4 — a permanent put into a graveyard from the battlefield
         // DIES, whatever put it there ("put this into its owner's
