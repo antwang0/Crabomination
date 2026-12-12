@@ -5786,7 +5786,7 @@ impl GameState {
     }
 
     /// CR 614 — a permanent printed `enters_under_opponent_control` enters
-    /// under the first alive opponent in seat order, a bot-policy default.
+    /// under the control of an opponent its owner chooses.
     pub(crate) fn apply_enters_under_opponent_control(&mut self, card_id: CardId) {
         let Some(c) = self.battlefield_find(card_id) else { return };
         // The guard keeps the replacement one-shot: every entry path funnels
@@ -5795,9 +5795,9 @@ impl GameState {
             return;
         }
         let owner = c.controller;
-        let Some(victim) = (0..self.players.len())
-            .find(|&p| p != owner && self.players[p].is_alive() && !self.same_team(p, owner))
-        else {
+        // "An opponent of your choice": the owner's ballot, turn order breaking ties (it took
+        // the lowest seat index, unasked, in every pod).
+        let Some(victim) = self.choose_opponent_at_once(owner, card_id, "Choose the opponent it enters under") else {
             return;
         };
         if let Some(c) = self.battlefield_find_mut(card_id) {
