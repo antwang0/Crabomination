@@ -1096,9 +1096,7 @@ fn vile_darkness_zombie_trigger() -> TriggeredAbility {
 /// 2/2 black Zombie. {T}, exile it and artifacts you control named Eye of
 /// Vecna and Hand of Vecna: create Vecna, a legendary 8/8 black Zombie God
 /// token with indestructible and all triggered abilities of the exiled cards
-/// (their printed ones; Hand of Vecna's pump reads Vecna itself). The Eye and
-/// the Hand are exiled as the ability resolves, gated on both being there —
-/// a battlefield exile cost exists only for graveyard cards.
+/// (their printed ones; Hand of Vecna's pump reads Vecna itself).
 pub fn the_book_of_vile_darkness() -> CardDefinition {
     let mut triggers = vec![vile_darkness_zombie_trigger()];
     triggers.extend(super::eye_of_vecna().triggered_abilities);
@@ -1138,10 +1136,10 @@ pub fn the_book_of_vile_darkness() -> CardDefinition {
                 Predicate::SelectorExists(Selector::EachPermanent(piece("Eye of Vecna"))),
                 Predicate::SelectorExists(Selector::EachPermanent(piece("Hand of Vecna"))),
             ])),
-            effect: Effect::Seq(vec![
-                Effect::Exile { what: Selector::EachPermanent(piece("Eye of Vecna").or(piece("Hand of Vecna"))) },
-                Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(vecna) },
-            ]),
+            // CR 602.2b — the Eye and the Hand are exiled as the cost; the
+            // condition makes the two picks one of each (both are legendary).
+            exile_permanent_cost: Some((piece("Eye of Vecna").or(piece("Hand of Vecna")), 2)),
+            effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(vecna) },
             ..Default::default()
         }],
         ..Default::default()

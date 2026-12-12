@@ -290,6 +290,22 @@ fn bird_of_prey_cloaks_and_charges_and_mission_loots_then_draws() {
     assert!(!cp.keywords().contains(&Keyword::Hexproof), "a creature: decloaked");
 }
 
+/// Romulan Bird-of-Prey's charge trigger asks "if this Spacecraft isn't a
+/// creature" by computed types (CR 603.4): animated by March of the Machines
+/// below its band, it gains nothing.
+#[test]
+fn bird_of_prey_animated_by_another_effect_stops_charging() {
+    let mut g = pod(2);
+    let bird = g.add_card_to_battlefield(0, catalog::romulan_bird_of_prey());
+    g.add_card_to_battlefield(1, catalog::march_of_the_machines());
+    assert!(g.computed_permanent(bird).unwrap().card_types().contains(&crabomination::card::CardType::Creature));
+    g.add_card_to_hand(0, catalog::island());
+    let opt = g.add_card_to_hand(0, catalog::opt());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    cast(&mut g, opt);
+    assert_eq!(g.battlefield_find(bird).unwrap().counter_count(CounterType::Charge), 0);
+}
+
 /// Planetary Bombardment deals 4 once a creature died this turn, else 2;
 /// Boarding Action makes a hasty 2/1 Klingon Warrior.
 #[test]
