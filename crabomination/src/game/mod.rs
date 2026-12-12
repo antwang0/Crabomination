@@ -25721,6 +25721,16 @@ impl GameState {
                     let mut acted = None;
                     let mut land_ctrl = None;
                     let mut creature_ctrl = None;
+                    // CR 613.1d — the entering object's types are its computed ones (an
+                    // enchantment under Opalescence enters as a creature).
+                    let (is_creature, is_pw, is_land) = self.battlefield_find(*card_id).map_or((false, false, false), |c| {
+                        use crate::card::CardType as T;
+                        let of = |t: &[T]| (t.contains(&T::Creature), t.contains(&T::Planeswalker), t.contains(&T::Land));
+                        if self.layer_reads_are_printed() || (!c.bestowed && !self.card_type_change_in_scope()) {
+                            return of(&c.definition.card_types);
+                        }
+                        self.computed_permanent_on(c).map_or_else(|| of(&c.definition.card_types), |cp| of(cp.card_types()))
+                    });
                     if let Some(c) = self.battlefield_find_mut(*card_id) {
                         c.entered_turn = Some(turn);
                         // CR 302.6 — every new permanent starts "sick": a
@@ -25734,20 +25744,20 @@ impl GameState {
                         if c.pre_effect_controller.is_some() {
                             c.pre_effect_controller = None;
                         }
-                        if c.definition.is_creature() {
+                        if is_creature {
                             creature_ctrl = Some(c.controller);
                         }
                         c.battlefield_timestamp = ts;
                         if c.face_down {
                             face_down_ctrl = Some(c.controller);
                         }
-                        if c.definition.is_planeswalker() {
+                        if is_pw {
                             pw_ctrl = Some(c.controller);
                         }
                         if !c.is_token {
                             acted = Some(c.controller);
                         }
-                        if c.definition.is_land() {
+                        if is_land {
                             land_ctrl = Some(c.controller);
                         }
                     }

@@ -496,3 +496,21 @@ fn cr_603_6_an_animated_land_leaves_without_dying_as_a_creature() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand + 2, "the Mutavault plus Dour Port-Mage's draw");
 }
+
+/// CR 613.1d — bug fix (eighty-second): the entry tallies read the printed type line, so an
+/// enchantment entering under Opalescence (a creature as it enters) was no creature to "if a
+/// creature entered under your control this turn".
+#[test]
+fn cr_613_1d_an_enchantment_entering_under_opalescence_entered_as_a_creature() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::opalescence());
+    let anthem = g.add_card_to_hand(0, catalog::glorious_anthem());
+    g.players[0].creatures_entered_this_turn.clear();
+    let dest = crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::You, tapped: false };
+    let mut evs = Vec::new();
+    g.move_card_to(anthem, &dest, &EffectContext::for_ability(anthem, 0, None), &mut evs);
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert!(g.computed_permanent(anthem).unwrap().card_types().contains(&crabomination::card::CardType::Creature));
+    assert!(g.players[0].creatures_entered_this_turn.contains(&anthem), "it entered as a creature");
+}
