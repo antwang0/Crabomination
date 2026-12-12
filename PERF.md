@@ -3195,6 +3195,26 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-seventh) — guardrail; player counters, proliferate by side, hop suspension
+
+Engine: proliferate's player half reads `same_team` per seat (was one compare per seat); the rest is off the hot path
+(player-counter strips, a UI-only hop check behind `pending_decision.is_some()`). `release`, 4-core Xeon @ 2.30 GHz
+(`host_calib_ms` 43), at 778130265:
+
+```
+--bench          194,086 / 320 games / 27.74 turns / 606.5 dec/game — identical, 0 stalls, determinism ok,
+                 thread_determinism ok (3 vs 1); 214,653 dec/s (range 155k-215k — noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8: 31341 x 300 plain, 31342 x 300 CONCEDE=20, 31343 x 300 FUZZ=1000, 31344 x 300
+                 FUZZ=3000 + CONCEDE, 31345 x 1,000 FUZZ=5000, 31346 x 60 --a dflt + FUZZ=1500 (at 1ff1a525b); 31348 x
+                 1,000 plain, 31349 x 1,000 FUZZ=2500 + CONCEDE (at 778130265): 29,820 games, 0 panics, 0 stalls,
+                 15 CR 104.4a draws, 4 board caps (real engines, ENGINE_BACKLOG eighty-seventh). Turns/game (31348)
+                 19.04 / 28.95 / 39.03 / 49.46 / 59.41 / 70.11 / 80.29
+audit build      RUSTFLAGS=-C debug-assertions=yes overflow, scripts/pod_sweep.py 31347 4,6 x 1 (every deck):
+                 2,657 games, no assertion, no overflow, 1 draw
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-sixth) — guardrail; copiable-value token copies, LKI, asked costs
 
 Engine: the token-copy arms read `copiable_definition()` (an `Arc` clone unless stickered) and the haste-sac arm gains
