@@ -912,6 +912,8 @@ mod recent17 {
         }).expect("activate Greenseeker");
         drain_stack(&mut g);
         assert_eq!(g.players[0].hand.len(), hand + 1, "top land went to hand");
+        // Bug fix: "put it into your hand" is not a draw.
+        assert_eq!(g.players[0].cards_drawn_this_turn, 0, "not drawn");
     }
 
     /// Aggressive Mammoth grants trample to your other creatures.

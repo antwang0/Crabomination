@@ -6843,12 +6843,13 @@ pub fn one_with_the_stars() -> CardDefinition {
     }
 }
 
-/// Heliod's Punishment — {1}{W} Aura. Enchant creature. Enchanted creature
-/// can't attack or block and loses all abilities. (The four task-counter
-/// self-removal timer is dropped — the lock is modeled as permanent, the
-/// printed play pattern of neutralizing the creature.)
+/// Heliod's Punishment — {1}{W} Aura. Enters with four task counters.
+/// Enchanted creature can't attack or block and loses all abilities. At the
+/// beginning of your upkeep, remove a task counter; then if none remain,
+/// destroy it.
 pub fn heliods_punishment() -> CardDefinition {
     use crate::card::EquipBonus;
+    let tasks = Value::CountersOn { what: Box::new(Selector::This), kind: CounterType::Task };
     CardDefinition {
         name: "Heliod's Punishment",
         cost: cost(&[generic(1), w()]),
@@ -6861,6 +6862,18 @@ pub fn heliods_punishment() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(SelectionRequirement::Creature),
         },
+        enters_with_counters: Some((CounterType::Task, Value::Const(4))),
+        triggered_abilities: vec![TriggeredAbility {
+            event: EventSpec::new(EventKind::StepBegins(crate::game::TurnStep::Upkeep), EventScope::YourControl),
+            effect: Effect::Seq(vec![
+                Effect::RemoveCounter { what: Selector::This, kind: CounterType::Task, amount: Value::ONE },
+                Effect::If {
+                    cond: Predicate::ValueAtMost(tasks, Value::Const(0)),
+                    then: Box::new(Effect::Destroy { what: Selector::This }),
+                    else_: Box::new(Effect::Noop),
+                },
+            ]),
+        }],
         equipped_bonus: Some(EquipBonus {
             remove_abilities: true,
             keywords: vec![Keyword::CantAttack, Keyword::CantBlock],

@@ -402,8 +402,8 @@ pub fn seasoned_hallowblade() -> CardDefinition {
 }
 
 /// Dryad Greenseeker — {1}{G} Dryad 1/3. {T}: Look at the top card of your
-/// library. If it's a land card, you may reveal it and put it into your hand.
-/// (Modeled via reveal-and-draw — the put-into-hand half is approximated.)
+/// library. If it's a land card, you may reveal it and put it into your hand
+/// (taken whenever it's a land; the top card is revealed either way).
 pub fn dryad_greenseeker() -> CardDefinition {
     CardDefinition {
         name: "Dryad Greenseeker",
@@ -417,10 +417,15 @@ pub fn dryad_greenseeker() -> CardDefinition {
         toughness: 3,
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
-            effect: Effect::RevealTopAndDrawIf {
+            // Put into hand, not drawn (no draw triggers); a nonland stays on top.
+            effect: Effect::RevealTopThenIf {
                 who: PlayerRef::You,
-                reveal_filter: SelectionRequirement::Land,
-                may_graveyard_miss: false,
+                filter: SelectionRequirement::Land,
+                then: Box::new(Effect::Move {
+                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::ONE },
+                    to: ZoneDest::Hand(PlayerRef::You),
+                }),
+                else_: None,
             },
             ..Default::default()
         }],

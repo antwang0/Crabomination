@@ -3705,6 +3705,32 @@ fn heliods_punishment_neutralizes() {
     assert!(!cp.keywords().contains(&crabomination::card::Keyword::Flying), "lost flying");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::CantAttack), "can't attack");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::CantBlock), "can't block");
+    // Four task counters; one comes off each of its controller's upkeeps, and
+    // the fourth upkeep destroys it.
+    assert_eq!(g.battlefield_find(aura).unwrap().counter_count(crabomination::card::CounterType::Task), 4);
+    for seat in 0..2 {
+        for _ in 0..20 {
+            g.add_card_to_library(seat, catalog::plains());
+        }
+    }
+    let mut upkeeps = 0;
+    for _ in 0..400 {
+        let evs = g.advance_step(Vec::new()).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+        if g.active_player_idx == 0 && g.step == TurnStep::Upkeep {
+            upkeeps += 1;
+            if upkeeps == 3 {
+                assert_eq!(g.battlefield_find(aura).unwrap().counter_count(crabomination::card::CounterType::Task), 1);
+            }
+            if upkeeps == 4 {
+                break;
+            }
+        }
+    }
+    assert_eq!(upkeeps, 4);
+    assert!(g.battlefield_find(aura).is_none(), "destroyed at the fourth upkeep");
+    assert!(g.computed_permanent(angel).unwrap().keywords().contains(&crabomination::card::Keyword::Flying));
 }
 
 /// Deathbellow War Cry tutors up to four Minotaurs straight onto the

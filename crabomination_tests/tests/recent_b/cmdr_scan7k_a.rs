@@ -2650,14 +2650,18 @@ fn katerina_headless_pick_is_the_commonest_initial() {
     assert_eq!(named_count(&g, 0, "Cat"), 1, "L for Lightning");
 }
 
-/// Safe Passage prevents a Bolt to you and to your creature.
+/// Safe Passage prevents a Bolt to you and to your creatures, even one that
+/// enters after it resolves.
 #[test]
 fn safe_passage_shields_you_and_your_creatures() {
     let mut g = pod(2);
     let bear = ready(&mut g, 0, catalog::grizzly_bears());
     let sp = g.add_card_to_hand(0, catalog::safe_passage());
     cast(&mut g, sp);
-    for t in [Target::Permanent(bear), Target::Player(0)] {
+    // CR 611.2c — a prevention effect isn't a characteristic change, so the
+    // shield reads "creatures you control" as damage is dealt: a later arrival is covered.
+    let late = ready(&mut g, 0, catalog::grizzly_bears());
+    for t in [Target::Permanent(bear), Target::Player(0), Target::Permanent(late)] {
         let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
         flood(&mut g);
         g.perform_action(GameAction::CastSpell { card_id: bolt, target: Some(t), additional_targets: vec![], mode: None, x_value: None })
@@ -2665,6 +2669,7 @@ fn safe_passage_shields_you_and_your_creatures() {
         drain_stack(&mut g);
     }
     assert!(g.battlefield_find(bear).is_some());
+    assert!(g.battlefield_find(late).is_some(), "the later bear is shielded too");
     assert_eq!(g.players[0].life, 20);
 }
 

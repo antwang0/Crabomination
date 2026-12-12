@@ -1219,6 +1219,8 @@ pub enum CounterType {
     Promotion,
     /// Peace in Our Time's tally of skipped attacks.
     Peace,
+    /// Heliod's Punishment's task counters (its four-upkeep timer).
+    Task,
 }
 
 /// Every zone a card can occupy.
