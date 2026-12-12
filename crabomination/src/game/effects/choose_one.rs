@@ -33,6 +33,8 @@ fn pick_is_gain(e: &Effect) -> bool {
         | Effect::CopyCardsAndCastFreeTotalMv { .. }
         | Effect::CastImmediateForLife { .. }
         | Effect::CastImmediateAnyManaType { .. }
+        // The pick's next hit doubles on a won flip (Desperate Gambit).
+        | Effect::CoinFlipDoubleOrPreventNextDamage { .. }
         // "Exile any number of creatures you control, then return them" (Another Round).
         | Effect::ExileAndReturnToOwner { what: Selector::SeparatedPile { chosen: true } } => true,
         // The pick is the model the rest copy (Sakashima's Will): the best one.

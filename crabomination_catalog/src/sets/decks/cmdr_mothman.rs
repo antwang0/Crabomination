@@ -318,9 +318,12 @@ pub fn harold_and_bob_first_numens() -> CardDefinition {
         back_face: Some(Box::new(aura)),
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
-            effect: Effect::ReturnSelfTransformedAttachedTo {
-                host: Selector::take(Selector::EachPermanent(forest()), Value::ONE),
-            },
+            // You choose the Forest as it returns (2024-03-08 ruling); none, it stays.
+            effect: crate::effect::shortcut::choose_one_then(
+                Selector::EachPermanent(forest()),
+                PlayerRef::You,
+                Effect::ReturnSelfTransformedAttachedTo { host: crate::effect::shortcut::chosen_one() },
+            ),
         }],
         ..legend(
             "Harold and Bob, First Numens",

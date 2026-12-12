@@ -701,6 +701,22 @@ Claimed: pod seeds 31301-31310 and whatever they find; the INCOMPLETE_CARDS OPEN
 (10 seats), Nine Lives, Harold and Bob, Desperate Gambit, Confusion in the Ranks, Breath of Fury, Autumn's Veil,
 Assimilation Assessor (5 each), Nissa Worldwaker −7, Avacyn's Judgment (4).
 
+- ✅ **CR 610.3 — an exile anchored to another permanent** (`Effect::ExileUntilAnchorLeaves`, the link keyed to the
+  anchor, nothing exiled without it): Calix, Destiny's Hand −3 (4 seats) waited on Calix. The body is shared with
+  `ExileUntilSourceLeaves` (`exile_linked_until_leaves`). 💡 Other "until target X leaves" cards can use it.
+- ✅ **Autumn's Veil** (5 seats) granted full uncounterability + hexproof from blue/black (abilities too, players too):
+  `ShieldFromColoredSpellsThisTurn` — `counter_color_shielded` is asked in every arm that reads `uncounterable:
+  false` (13 sites) and `spell_color_hexproof_blocks` refuses a shielded colour's spell at a creature, anyone's.
+- ✅ **Engine picks made for the player** → asked: Desperate Gambit's source (`choose_one_then`; was the biggest),
+  Harold and Bob's Forest, Breath of Fury's new host (`attach_hosts_for`, `attach_moved_aura`), Djinn of Wishes'
+  revealed land (a may; now a land play with `LandPlayed`), Confusion in the Ranks' partner (the entering
+  permanent's controller, computed types, untargetables out — 🟡 chosen on resolution, not as a target).
+- ✅ Nissa, Worldwaker −7 ("any number", only the searched lands animate — `LastMoved`), Avacyn's Judgment (20 slots,
+  `slot_past_x_cap` caps at 2 or the madness X), Nine Lives (unpreventable damage is dealt and still counted),
+  Cryoshatter (the Frozen Solid shape: the Aura's own `EnchantedBySource` triggers, not ones granted to the host).
+- Stale rows closed: Assimilation Assessor, Overburden, Huatli (all already asked / 20 slots); Demonmail Hauberk's
+  equip target is excluded (the auto-picked victim stays).
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-second) — departed-seat funnels, pods from 31291
 
 Claimed: pod seeds 31291-31300 and whatever they find; the eighty-first's "funnel with no departed-seat guard" census

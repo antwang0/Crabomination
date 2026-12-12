@@ -65,7 +65,7 @@ impl GameState {
             .enumerate()
             .filter(|(_, si)| {
                 matches!(si, StackItem::Spell { card, caster, uncounterable: false, .. }
-                    if opponent(*caster) && Some(card.id) != ctx.source)
+                    if opponent(*caster) && Some(card.id) != ctx.source && !self.counter_color_shielded(*caster, ctx))
             })
             .map(|(i, _)| i)
             .collect();
