@@ -764,7 +764,11 @@ whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano
   still on the battlefield (`MatchingAmong { OnBattlefield }`; `windscouter_that_died_in_combat_stays_dead`). A
   block-scanning census of every delayed body (`DelayUntil*` / `AtNextEndStep` / `AtEndOfCombat`) then added Kaijin of
   the Vanishing Touch, Quicksilver Behemoth, Postmortem Lunge, Moira and Teshar, Coalstoke Gearhulk, Thawing
-  Glaciers; **Goryo's Vengeance is in the `fixed` bench pool → the frozen pile with Corpse Dance**. Open: a
+  Glaciers; **Goryo's Vengeance is in the `fixed` bench pool → the frozen pile with Corpse Dance**. **The mirror —
+  a graveyard card returned at end step from wherever it went**: Brood of Cockroaches, Pure Intentions, Sand Golem,
+  Mangara's Blessing, the Scorpion / Locust / Scarab Gods, Marchesa, Rienne, Tiana, Resurrection Orb now take it
+  only from a graveyard (`MatchingAmong { InGraveyard }`; `scorpion_god_exiled_from_the_graveyard_stays_exiled`).
+  Left: exile-then-return flickers (a card that left exile first is rare). Open: a
   permanent that dies and returns (persist, undying) under the same id is still exiled — an entry-stamp check needs
   the stamp drawn after the registering resolution (see `DelayUntilWithCapture`'s note).
 - ✅ **CR 509.3c — one "becomes blocked" trigger covers every blocker, but the punisher remembered one.**

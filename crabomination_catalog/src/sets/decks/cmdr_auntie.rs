@@ -435,7 +435,14 @@ pub fn the_scorpion_god() -> CardDefinition {
             TriggeredAbility {
                 event: EventSpec::new(EventKind::CreatureDied, EventScope::SelfSource),
                 effect: Effect::AtNextEndStep {
-                    body: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }),
+                    // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
+                    body: Box::new(Effect::Move {
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::This),
+                            filter: crate::card::SelectionRequirement::InGraveyard,
+                        },
+                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                    }),
                 },
             },
         ],

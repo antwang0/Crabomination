@@ -1747,7 +1747,11 @@ pub fn brood_of_cockroaches() -> CardDefinition {
                 body: Box::new(Effect::Seq(vec![
                     Effect::LoseLife { who: Selector::You, amount: Value::ONE },
                     Effect::Move {
-                        what: Selector::This,
+                        // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::This),
+                            filter: crate::card::SelectionRequirement::InGraveyard,
+                        },
                         to: ZoneDest::Hand(PlayerRef::You),
                     },
                 ])),

@@ -324,7 +324,11 @@ pub fn sand_golem() -> CardDefinition {
             body: Box::new(Effect::Seq(vec![
                 Effect::SpellEntersWithCounters { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::ONE },
                 Effect::Move {
-                    what: Selector::This,
+                    // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::This),
+                        filter: crate::card::SelectionRequirement::InGraveyard,
+                    },
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
             ])),
@@ -343,7 +347,11 @@ pub fn mangaras_blessing() -> CardDefinition {
             crate::effect::shortcut::gain_life(2),
             Effect::AtNextEndStep {
                 body: Box::new(Effect::Move {
-                    what: Selector::This,
+                    // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::This),
+                        filter: crate::card::SelectionRequirement::InGraveyard,
+                    },
                     to: ZoneDest::Hand(PlayerRef::You),
                 }),
             },

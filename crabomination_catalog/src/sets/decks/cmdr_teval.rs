@@ -503,7 +503,11 @@ pub fn the_scarab_god() -> CardDefinition {
             on_dies(Effect::DelayUntil {
                 kind: DelayedTriggerKind::NextEndStep,
                 body: Box::new(Effect::Move {
-                    what: Selector::This,
+                    // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::This),
+                        filter: crate::card::SelectionRequirement::InGraveyard,
+                    },
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
                 }),
             }),

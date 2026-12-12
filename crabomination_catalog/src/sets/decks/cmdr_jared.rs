@@ -374,7 +374,11 @@ pub fn rienne_angel_of_rebirth() -> CardDefinition {
             ),
             effect: Effect::AtNextEndStep {
                 body: Box::new(Effect::Move {
-                    what: Selector::TriggerSource,
+                    // CR 400.7 — only from the graveyard it went to: a card that left it is a new object.
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::TriggerSource),
+                        filter: crate::card::SelectionRequirement::InGraveyard,
+                    },
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::TriggerSource))),
                 }),
             },

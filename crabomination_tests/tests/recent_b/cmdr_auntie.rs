@@ -409,6 +409,19 @@ fn scorpion_god_draws_and_returns() {
     assert!(g.players[0].hand.iter().any(|c| c.id == god), "back to hand");
 }
 
+/// CR 400.7 — the God exiled out of the graveyard before the end step is a new
+/// object: the delayed return leaves it in exile. Bug fix: it came back to hand.
+#[test]
+fn scorpion_god_exiled_from_the_graveyard_stays_exiled() {
+    let mut g = pod(2);
+    let god = g.add_card_to_battlefield(0, catalog::the_scorpion_god());
+    kill(&mut g, god);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    g.resolve_effect(&Effect::Exile { what: Selector::ExactObjects(vec![god]) }, &ctx).expect("exile");
+    step(&mut g, TurnStep::End);
+    assert!(g.players[0].hand.iter().all(|c| c.id != god), "stays in exile");
+}
+
 /// Hapatra — a Snake whenever -1/-1 counters are put on a creature.
 #[test]
 fn hapatra_makes_snakes() {
