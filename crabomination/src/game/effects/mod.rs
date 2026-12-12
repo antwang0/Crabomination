@@ -25140,7 +25140,13 @@ impl GameState {
                         _ => None,
                     });
                 let Some(src_id) = src_id else { return Ok(()); };
-                let Some(def) = self.battlefield.find_by_id(src_id).map(|c| c.definition.arc())
+                // `CreateTokenCopyOf`'s simulator bound on a copying fan-out.
+                if self.battlefield.len() >= crate::recommend::BOARD_GATE {
+                    return Ok(());
+                }
+                // CR 707.2 / 123.1 — the copiable values, as `CreateTokenCopyOf`
+                // reads them: no baked grant, no sticker.
+                let Some(def) = self.battlefield.find_by_id(src_id).map(|c| c.copiable_definition())
                 else { return Ok(()); };
                 let n = self.scaled_token_count(p, base, def.is_creature());
                 for _ in 0..n {

@@ -109,3 +109,30 @@ fn cr_701_61a_forage_cost_pays_the_picked_food_or_cards() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == gy[0]), "the unpicked card stays");
     assert!(gy[1..].iter().all(|id| g.exile.iter().any(|c| c.id == *id)), "the three picked cards");
 }
+
+/// CR 707.2 — a "copy, it has haste, exile/sacrifice it at end step" token
+/// (Heat Shimmer) copies the copiable values: a permanent keyword grant on the
+/// original is not copied. Bug fix: `CreateTokenCopiesHasteSac` copied the
+/// baked definition, where `CreateTokenCopyOf` already read copiable values.
+#[test]
+fn cr_707_2_haste_copy_does_not_copy_a_granted_keyword() {
+    use crabomination::effect::Duration;
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(
+        &Effect::GrantKeyword { what: Selector::EachPermanent(crabomination::card::SelectionRequirement::Creature), keyword: Keyword::Flying, duration: Duration::Permanent },
+        &ctx,
+    )
+    .unwrap();
+    assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Flying));
+    let shimmer = catalog::heat_shimmer().effect;
+    g.resolve_effect(&shimmer, &EffectContext::for_spell(0, Some(Target::Permanent(bear)), 0, 0)).unwrap();
+    let token = g.battlefield.iter().find(|c| c.is_token).map(|c| c.id).expect("the copy");
+    let cp = g.computed_permanent(token).unwrap();
+    let kws = cp.keywords();
+    assert!(kws.contains(&Keyword::Haste), "Heat Shimmer's haste");
+    assert!(!kws.contains(&Keyword::Flying), "the grant stayed with the original");
+}
