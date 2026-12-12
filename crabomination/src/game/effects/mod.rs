@@ -19929,8 +19929,8 @@ impl GameState {
                 let mut parts = Vec::new();
                 for id in [source, partner_id] {
                     let stripped = self.lost_all_abilities(id);
-                    if let Some(c) = self.battlefield.find_by_id(id) {
-                        let (seat, was_creature) = (c.controller, self.computed_is_creature(c));
+                    let leaver = self.battlefield.find_by_id(id).map(|c| (c.controller, self.computed_is_creature(c)));
+                    if let Some((seat, was_creature)) = leaver {
                         self.note_permanent_left_battlefield(seat, was_creature);
                     }
                     let Some(mut card) = self.battlefield.take_by_id(id) else {
@@ -19941,6 +19941,10 @@ impl GameState {
                     events.push(GameEvent::PermanentExiled { card_id: id });
                     self.note_left_without_dying(&card, stripped, events);
                     self.on_left_battlefield(id, events);
+                    // CR 603.6 — exiled to meld, a creature leaves without dying (Dour Port-Mage).
+                    if let Some((controller, true)) = leaver {
+                        events.push(GameEvent::CreatureLeftWithoutDying { card_id: id, controller });
+                    }
                     // CR 400.7 — exiled, each half is a new object: a tapped
                     // Gisela came back out of a bounced Brisela tapped.
                     card.tapped = false;

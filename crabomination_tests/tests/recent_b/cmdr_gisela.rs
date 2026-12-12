@@ -444,3 +444,20 @@ fn cr_400_7_a_melded_half_comes_back_untapped() {
         assert!(g.players[0].hand.iter().find(|c| c.id == id).is_some_and(|c| !c.tapped), "{id:?} untapped in hand");
     }
 }
+
+/// CR 603.6 / 701.37 — bug fix (eighty-second): exiled to meld, Gisela and Bruna leave the
+/// battlefield without dying, so Dour Port-Mage draws; the meld exit emitted no leave event.
+#[test]
+fn a_meld_is_creatures_leaving_without_dying() {
+    let mut g = main_phase(2);
+    g.add_card_to_battlefield(0, catalog::dour_port_mage());
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.add_card_to_battlefield(0, catalog::gisela_the_broken_blade());
+    g.add_card_to_battlefield(0, catalog::bruna_the_fading_light());
+    let hand = g.players[0].hand.len();
+    to_end_step(&mut g);
+    assert!(melded(&g).is_some(), "Brisela");
+    assert!(g.players[0].hand.len() > hand, "Dour Port-Mage drew");
+}
