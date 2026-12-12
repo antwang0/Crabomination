@@ -4264,6 +4264,7 @@ impl GameState {
             )
             .and_then(|v| v.first().copied());
         let Some(partner) = partner else { return Ok(()) };
+        self.clear_answer_log();
         self.run_effect(
             &Effect::ExchangeControl {
                 a: Selector::Target(0),
@@ -23309,6 +23310,7 @@ impl GameState {
                 else {
                     return Ok(());
                 };
+                self.clear_answer_log();
                 self.attach_moved_aura(src, Target::Permanent(new_host), events);
                 let mine: Vec<CardId> = self
                     .battlefield
