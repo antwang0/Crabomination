@@ -763,7 +763,7 @@ casts and battlefield entries on a stored seat's behalf).
   Toph made a land. `--bench` and the four pools
   decision-identical after the exit / entry / landfall commits.
   Left, documented: `dynamic_pt` reads printed land / creature types inside the layer gather by design (Ashaya's own
-  CDA works around it with its filter); Meld's exile of its halves emits no `CreatureLeftWithoutDying`;
+  CDA works around it with its filter); ~~Meld's exile of its halves emits no `CreatureLeftWithoutDying`~~ (fixed the same run);
   `nonland_permanent_left_bf_this_turn` / `land_died_seats` read printed land-ness at exit (Imprisoned in the Moon on a
   creature — unseen); `graveyard_sneak_alt` ignores `card_off_battlefield_gains_card_type`. 💡 Census next: other
   per-characteristic printed reads on permanents (`definition.supertypes` — legendary / snow / basic; `definition.cost.cmc()`
