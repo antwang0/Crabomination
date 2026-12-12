@@ -251,23 +251,23 @@ pub fn battering_ram() -> CardDefinition {
                 effect: Effect::GrantKeyword {
                     what: Selector::This,
                     keyword: Keyword::Banding,
-                    duration: Duration::EndOfTurn,
+                    duration: Duration::EndOfCombat,
                 },
             },
+            // Each blocking Wall is captured now (one trigger covers a
+            // multi-block, CR 509.3c); the block map is gone by end of combat.
             TriggeredAbility {
                 event: EventSpec::new(EventKind::BecomesBlocked, EventScope::SelfSource),
-                effect: Effect::Seq(vec![
-                    Effect::RememberPermanentOnSource {
-                        what: Selector::EachPermanent(
-                            R::HasCreatureType(CreatureType::Wall).and(R::InCombatWithSource),
-                        ),
-                    },
-                    Effect::AtEndOfCombat {
-                        body: Box::new(Effect::Destroy {
-                            what: Selector::ChosenPermanentOfSource,
-                        }),
-                    },
-                ]),
+                effect: Effect::ForEach {
+                    selector: Selector::EachPermanent(
+                        R::HasCreatureType(CreatureType::Wall).and(R::InCombatWithSource),
+                    ),
+                    body: Box::new(Effect::DelayUntilWithCapture {
+                        kind: crate::effect::DelayedTriggerKind::EndOfCombat,
+                        capture: Selector::TriggerSource,
+                        body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+                    }),
+                },
             },
         ],
         ..artifact_creature(
@@ -527,9 +527,14 @@ pub fn rakalite() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::PreventNextDamage { target: target_any(), amount: Value::Const(1) },
                 Effect::AtNextEndStep {
-                    body: Box::new(Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                    // CR 400.7 — gone from the battlefield, it's a new object: nothing.
+                    body: Box::new(Effect::If {
+                        cond: crate::card::Predicate::SourceOnBattlefield,
+                        then: Box::new(Effect::Move {
+                            what: Selector::This,
+                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     }),
                 },
             ]),

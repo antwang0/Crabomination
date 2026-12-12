@@ -784,6 +784,7 @@ fn battering_ram_bands_at_combat_and_knocks_down_its_wall() {
     let mut g = main_phase();
     let ram = g.add_card_to_battlefield(0, catalog::battering_ram());
     let wall = g.add_card_to_battlefield(1, catalog::wall_of_stone());
+    let wall2 = g.add_card_to_battlefield(1, catalog::wall_of_stone());
     g.clear_sickness(ram);
     while g.step != TurnStep::DeclareAttackers {
         g.perform_action(GameAction::PassPriority).expect("pass");
@@ -798,13 +799,19 @@ fn battering_ram_bands_at_combat_and_knocks_down_its_wall() {
     while g.step != TurnStep::DeclareBlockers {
         g.perform_action(GameAction::PassPriority).expect("pass");
     }
-    g.perform_action(GameAction::DeclareBlockers(vec![(wall, ram)])).expect("block");
+    g.perform_action(GameAction::DeclareBlockers(vec![(wall, ram), (wall2, ram)])).expect("block");
     drain_stack(&mut g);
     while g.step != TurnStep::PostCombatMain {
         g.perform_action(GameAction::PassPriority).expect("pass");
         drain_stack(&mut g);
     }
+    // Bug fix: one trigger covers both blockers (CR 509.3c); it remembered one.
     assert!(g.battlefield_find(wall).is_none(), "the Wall comes down at end of combat");
+    assert!(g.battlefield_find(wall2).is_none(), "so does the second Wall");
+    assert!(
+        !g.computed_permanent(ram).expect("ram").keywords().contains(&Keyword::Banding),
+        "banding only until end of combat"
+    );
 }
 
 #[test]
@@ -939,6 +946,20 @@ fn rakalite_shields_then_bounces_itself() {
     assert_eq!(g.players[0].life, 18);
     end_turn(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.id == rak));
+}
+
+/// CR 400.7 — destroyed before the end step, the Rakalite in the graveyard is
+/// a new object: the delayed return leaves it there. Bug fix: it came back.
+#[test]
+fn rakalite_destroyed_first_stays_in_the_graveyard() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = main_phase();
+    let rak = g.add_card_to_battlefield(0, catalog::rakalite());
+    activate(&mut g, 0, rak, Some(Target::Player(0)));
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![rak]) }, &ctx).expect("destroy");
+    end_turn(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == rak), "stays in the graveyard");
 }
 
 #[test]

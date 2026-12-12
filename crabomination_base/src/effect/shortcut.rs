@@ -565,21 +565,21 @@ pub fn provoke() -> TriggeredAbility {
 }
 /// "Whenever this creature blocks or becomes blocked by a [`filter`] creature,
 /// destroy that creature at end of combat" (Dread Specter, Rock Basilisk,
-/// Mercadian Masques' punishers). The partner is remembered on the source at
-/// block time: by the end-of-combat step the block map is gone, so reading it
-/// there would find nothing.
+/// Mercadian Masques' punishers). Each partner is captured at block time (by
+/// end of combat the block map is gone) — every one of a multi-block, since
+/// one trigger instance covers the whole partner set (CR 509.3c).
 pub fn combat_partner_punisher(filter: SelectionRequirement) -> Vec<TriggeredAbility> {
-    let body = Effect::Seq(vec![
-        Effect::RememberPermanentOnSource {
-            what: Selector::MatchingAmong {
-                inner: Box::new(Selector::CreaturesInCombatWith(Box::new(Selector::This))),
-                filter,
-            },
+    let body = Effect::ForEach {
+        selector: Selector::MatchingAmong {
+            inner: Box::new(Selector::CreaturesInCombatWith(Box::new(Selector::This))),
+            filter,
         },
-        Effect::AtEndOfCombat {
-            body: Box::new(Effect::Destroy { what: Selector::ChosenPermanentOfSource }),
-        },
-    ]);
+        body: Box::new(Effect::DelayUntilWithCapture {
+            kind: crate::effect::DelayedTriggerKind::EndOfCombat,
+            capture: Selector::TriggerSource,
+            body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+        }),
+    };
     [crate::card::EventKind::Blocks, crate::card::EventKind::BecomesBlocked]
         .into_iter()
         .map(|kind| TriggeredAbility {

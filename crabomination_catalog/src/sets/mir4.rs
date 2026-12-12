@@ -605,15 +605,14 @@ pub fn zirilan_of_the_claw() -> CardDefinition {
                     filter: R::HasCreatureType(CreatureType::Dragon).and(R::PermanentCard),
                     to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
                 },
-                Effect::RememberPermanentOnSource { what: Selector::LastMoved },
                 Effect::GrantKeyword {
-                    what: Selector::ChosenPermanentOfSource,
+                    what: Selector::LastMoved,
                     keyword: Keyword::Haste,
                     duration: Duration::EndOfTurn,
                 },
-                Effect::AtNextEndStep {
-                    body: Box::new(Effect::Exile { what: Selector::ChosenPermanentOfSource }),
-                },
+                // Per Dragon, not one remembered slot: a second activation
+                // this turn exiles both.
+                Effect::ExileAtNextEndStep { what: Selector::LastMoved },
             ]),
             ..Default::default()
         }],

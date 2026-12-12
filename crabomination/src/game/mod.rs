@@ -19278,7 +19278,9 @@ impl GameState {
     ) {
         use crate::effect::Duration;
         match duration {
-            Duration::EndOfTurn | Duration::EndOfCombat => self.grant_keyword_eot(cid, kw),
+            // "Until end of combat" (CR 511.3) falls to the layer-6 effect
+            // below, which ends with the combat phase; the EOT bag lasts the turn.
+            Duration::EndOfTurn => self.grant_keyword_eot(cid, kw),
             // CR 613.7 — a grant after a "loses all abilities" effect outlives
             // it, which a keyword baked onto the printed list would not (Hellcat,
             // Undying Vigilante): go in as a later-timestamped layer-6 effect.

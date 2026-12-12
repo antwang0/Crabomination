@@ -745,6 +745,25 @@ whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano
   turn (sorceries, your-combat and attack triggers). "Your next upkeep" / "the next end step" reverse: dry.
   "Until your next turn" with no next-turn encoding: **Enter the Infinite** lifted the hand limit for the rest of the
   game (now Deep Space Scan's restore); the rest are reminder text, goad, detain or Jade Orb's rider — dry.
+- ✅ **CR 400.7 — a delayed "exile it / return it at the next end step" followed the card off the battlefield.**
+  `ExileAtNextEndStep(Unless)` exiled a creature that died meanwhile from its graveyard, and
+  `ReturnToOwnersHandAtNextEndStep` (registered on a permanent) returned a dead Vehicle to hand; both are now
+  `If SourceOnBattlefield`. Test `cr_400_7_a_delayed_exile_leaves_a_dead_creature_in_the_graveyard`. The same
+  guard per card where the delayed body names a battlefield permanent by `This` / `Target(0)`: Sakashima the
+  Impostor, Dark Maze, Cauldron Dance, Rakalite (`rakalite_destroyed_first_stays_in_the_graveyard`), Alora, The
+  Beamtown Bullies, Gruesome Encore; **Corpse Dance is cube-frozen → the frozen pile**. Bodies that follow a graveyard
+  or exiled card (Marchesa, Rienne, the Gods, Resurrection Orb, flicker returns) are right as they are. Open: a
+  permanent that dies and returns (persist, undying) under the same id is still exiled — an entry-stamp check needs
+  the stamp drawn after the registering resolution (see `DelayUntilWithCapture`'s note).
+- ✅ **CR 509.3c — one "becomes blocked" trigger covers every blocker, but the punisher remembered one.**
+  `shortcut::combat_partner_punisher` (Dread Specter, the basilisks, Cockatrice, Gorgon Recluse, Deathgazer,
+  Venomous Dragonfly, Abomination — 14 cards) kept its partner in the single `chosen_permanent` slot, so a double
+  block lost a blocker; each partner now gets its own `DelayUntilWithCapture { EndOfCombat }`. Battering Ram (same
+  shape) and Zirilan of the Claw (a second activation overwrote the first Dragon) fixed alike. Census of
+  `RememberPermanentOnSource` over a multi-object selector: those two. Tests
+  `dread_specter_kills_both_of_a_double_block`, `battering_ram_bands_at_combat_and_knocks_down_its_wall`.
+- ✅ **CR 511.3 — "until end of combat" keyword grants lasted the turn** (`grant_keyword_for` put
+  `Duration::EndOfCombat` in the EOT bag); now the layer-6 effect that ends with combat (Battering Ram's banding).
 - Read, left: 31359 / 6 / game 122 — Nick Valentine under its own March of the Machines with Academy Manufactor (each
   Clue/Food/Treasure dies at 0/0 and re-triggers "may investigate"); the bot's 64-yes step cap holds each step but
   the engine re-seeds most steps, so the 6,000-play budget ran out at turn 56 (a bot-quality loop, not a rules bug).

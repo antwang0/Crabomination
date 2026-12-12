@@ -678,6 +678,31 @@ fn dread_specter_kills_nonblack_blockers() {
     }
 }
 
+/// CR 509.3c — one "becomes blocked" trigger covers every blocker: a Dread
+/// Specter double-blocked by two nonblack creatures destroys both at end of
+/// combat, even when it dies in that combat. Bug fix: it remembered one.
+#[test]
+fn dread_specter_kills_both_of_a_double_block() {
+    let mut g = two_player_game();
+    let specter = ready(&mut g, 0, catalog::dread_specter());
+    let a = ready(&mut g, 1, catalog::femeref_scouts());
+    let b = ready(&mut g, 1, catalog::femeref_scouts());
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: specter, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    while g.step != TurnStep::DeclareBlockers {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(a, specter), (b, specter)])).expect("double block");
+    while g.step != TurnStep::End {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(a).is_none() && g.battlefield_find(b).is_none(), "both blockers destroyed");
+}
+
 /// Lead Golem stays tapped after it attacks.
 #[test]
 fn lead_golem_doesnt_untap_after_attacking() {
