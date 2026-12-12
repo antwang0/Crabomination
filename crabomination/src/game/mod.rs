@@ -2927,8 +2927,9 @@ pub struct ResolutionScratch {
     /// activation's `BecameTarget`) until the action's own events dispatch.
     #[serde(skip, default)]
     pub(crate) death_snapshot_hold: bool,
-    /// Something phased in or out, or an untap / upkeep expiry ended an
-    /// effect or a copy, since the last step-advance sweep: neither leaves an
+    /// Something phased in or out, an untap / upkeep expiry ended an effect or
+    /// a copy, or a turn began under a card-type change, since the last
+    /// step-advance sweep: none leaves an
     /// event, so the CR 704.3 gate at the end of `advance_step` reads this
     /// instead. Written only when one of those happens.
     pub(crate) phased_since_sweep: bool,

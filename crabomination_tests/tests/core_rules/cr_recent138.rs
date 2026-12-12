@@ -53,3 +53,29 @@ fn cr_704_3_a_broken_soulbond_pair_repeats_the_check() {
     g.check_state_based_actions();
     assert!(g.battlefield_find(wolfir).is_none(), "a 4/4 with 6 damage dies once unpaired");
 }
+
+/// CR 702.163a / 704.5n — a Living metal Vehicle is a creature only during
+/// its controller's turn, so Equipment on it becomes unattached as the next
+/// turn begins, before anyone gets priority. Bug fix (six-seat audit pod, seed
+/// 3136558): the type flip emits nothing, the step sweep's gate skipped it,
+/// and Swiftfoot Boots stayed on a noncreature Megatron.
+#[test]
+fn cr_704_5n_equipment_falls_off_living_metal_as_the_turn_passes() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::End;
+    g.priority.player_with_priority = 0;
+    let megatron = g.add_card_to_battlefield(0, catalog::megatron_destructive_force());
+    let boots = g.add_card_to_battlefield(0, catalog::bonesplitter());
+    g.battlefield_find_mut(boots).unwrap().attached_to = Some(megatron);
+    g.check_state_based_actions();
+    assert_eq!(g.battlefield_find(boots).unwrap().attached_to, Some(megatron), "a creature on its controller's turn");
+    for _ in 0..8 {
+        if g.active_player_idx == 1 && g.step == TurnStep::Upkeep {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert_eq!((g.active_player_idx, g.step), (1, TurnStep::Upkeep));
+    assert_eq!(g.battlefield_find(boots).unwrap().attached_to, None, "unattached once it isn't a creature");
+}

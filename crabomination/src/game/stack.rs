@@ -926,6 +926,12 @@ impl GameState {
                 {
                     self.scratch.phased_since_sweep = true;
                 }
+                // So does a type change that reads whose turn it is: Living
+                // metal's Vehicle stops being a creature and its Equipment
+                // falls off (CR 704.5n; six-seat audit pod, seed 3136558).
+                if !self.scratch.phased_since_sweep && self.card_type_change_in_scope() {
+                    self.scratch.phased_since_sweep = true;
+                }
                 // CR 801.2c — ranges of influence are determined as each turn
                 // begins, so a player leaving only shifts them now.
                 self.refresh_range_matrix();
