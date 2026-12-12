@@ -707,6 +707,39 @@ Claimed: pod seeds 31291-31300 and whatever they find; the eighty-first's "funne
 (per-player funnels a stored seat can reach: draw / mill / discard payees, `chosen_player` readers, extra turns,
 casts and battlefield entries on a stored seat's behalf).
 
+- Read, closed clean: the departed-seat funnel census (the eighty-first closed it concurrently — see its entry): token
+  mints, battlefield entries, `change_control` / `layer_control`, `chosen_player` readers (`chosen_attack_player`, the
+  must-attack scan, `attackers_now_attack_chosen_player`, the fateshift pair), Plagiarize's departed thief (the skip
+  stands, the thief's empty draw arms a flag the SBA leg ignores), CR 800.4m durations. The seventy-fifth's divided-fill
+  lead is harmless (retaliation reads only damaged creatures; a 0-damage extra target does nothing).
+- ✅ **New family: a printed type line read where the object's computed characteristics decide (CR 608.2h / 613.1)** —
+  the seventy-ninth's "printed read in a legality path" one level down, in the zone-change funnels and counts:
+  - **Exits:** the death funnel's synthesized `PermanentDied { is_creature, is_artifact }`, the death redirects
+    (Valentin / the Slime / Rayami), Vren's exile tally and every `CreatureLeftWithoutDying` leaver (hand, exile,
+    `move_card_to`) read printed types while `CreatureDied` read computed: a dying animated Mutavault was no creature to
+    Marionette Apprentice and was heard twice by "permanent leaves"; bounced, no creature to Dour Port-Mage.
+  - **Entries:** `creatures_entered_this_turn` / the planeswalker tally / Land Equilibrium in the central
+    `PermanentEntered` pass, and the token and move paths' tallies taken before the object existed — one
+    `tally_permanent_entry` after placement on every path now (Opalescence's enchantments enter as creatures; Ashaya's
+    creatures as lands).
+  - **Landfall (CR 603.6a):** `EventKind::LandPlayed` (104 cards: Lotus Cobra, Tireless Provisioner, …) heard no
+    resolving-spell, token or persist entry and read the move path's land-ness printed — a creature cast under Ashaya
+    ("they'll enter the battlefield as lands") never fired Lotus Cobra. `land_entry_event` on all four non-play paths.
+  - **Land counts outside the layer gather:** `PlayerTally::LandsControlled`, Land Tax / Gift of Estates' "opponent
+    controls more lands", nonbasic / basic-type counts, same-named lands, the card walker's `R::Land`, legendary
+    landwalk, the cumulative-upkeep land steal, chain-copy land sacrifice, earthbend's target, Manascape Refractor —
+    `is_land_now` / `lands_controlled_by`.
+  - **Colours:** "colors among permanents you control", "shares a color with a permanent you control / the enchanted
+    creature", convoke's "that creature's color" — `colors_now` (Painter's Servant, Shifting Sky).
+  Tests: seven in `core_rules::cr_recent132` (each fails on the old code). `--bench` and the four pools
+  decision-identical after the exit / entry / landfall commits.
+  Left, documented: `dynamic_pt` reads printed land / creature types inside the layer gather by design (Ashaya's own
+  CDA works around it with its filter); Meld's exile of its halves emits no `CreatureLeftWithoutDying`;
+  `nonland_permanent_left_bf_this_turn` / `land_died_seats` read printed land-ness at exit (Imprisoned in the Moon on a
+  creature — unseen); `graveyard_sneak_alt` ignores `card_off_battlefield_gains_card_type`. 💡 Census next: other
+  per-characteristic printed reads on permanents (`definition.supertypes` — legendary / snow / basic; `definition.cost.cmc()`
+  for a copy's mana value; `definition.power` outside `dynamic_pt`).
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-first, `01WRuXc3J2`) — the eightieth's left leads, pods from 31281
 
 Claimed: pod seeds 31281-31290 and whatever they find; the direct `.controller =` writes; the dedupe-guard census over
