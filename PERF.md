@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-sixth) — guardrail; copiable-value token copies, LKI, asked costs
+
+Engine: the token-copy arms read `copiable_definition()` (an `Arc` clone unless stickered) and the haste-sac arm gains
+`CreateTokenCopyOf`'s `BOARD_GATE` read; `lki_snapshot` checks the resolving source / subject before its battlefield
+find; `unlock_room_door` walks its controller's statics once per unlock. `release`, 4-core Xeon @ 2.10 GHz
+(`host_calib_ms` 48), at 764cdd8f0:
+
+```
+--bench          194,086 / 320 games / 27.74 turns / 606.5 dec/game — identical, 0 stalls, determinism ok;
+                 143,931-151,077 dec/s (124,857 for this run's first binary on the same box — noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8: 31331 x 400, 31332 x 1,000 CRAB_POD_CONCEDE=20 (at 2f3d3b566); 31335 x 600,
+                 31336 x 600 CONCEDE at the tip — 18,200 games, 0 panics, 0 stalls, 0 caps, 11 CR 104.4a draws.
+                 Audit build (overflow + debug-assertions, strict answer log): 31333 every deck x 4,6 seats (2,657
+                 games, 1 draw), 31334 x 3,5,8 CONCEDE (4,197 games, 0 bad)
+slow             31335 / 4 seats / game 289: 35.8 s, 3,524 actions (--pod-decks 3396,962,5096,895) — candidate, not read
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-fifth) — guardrail; current-type reads on permanents, forage asks
 
 Engine: prowl's tally and Metallic Mimic-style entry riders add one `changed_creature_types` gate check (two presence
