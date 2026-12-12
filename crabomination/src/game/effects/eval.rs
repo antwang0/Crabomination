@@ -279,17 +279,13 @@ impl GameState {
                 .iter()
                 .filter(|c| c.controller == seat && self.computed_is_creature(c))
                 .count() as i64,
-            PlayerTally::LandsControlled => self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == seat && c.definition.is_land())
-                .count() as i64,
+            PlayerTally::LandsControlled => self.lands_controlled_by(seat) as i64,
             PlayerTally::NonbasicLandsControlled => self
                 .battlefield
                 .iter()
                 .filter(|c| {
                     c.controller == seat
-                        && c.definition.is_land()
+                        && self.is_land_now(c)
                         && !c.definition.supertypes.contains(&crate::card::Supertype::Basic)
                 })
                 .count() as i64,
@@ -1009,9 +1005,7 @@ impl GameState {
                     .sum()
             }
             Value::PlayersWithLandsAtLeastMore(n) => {
-                let lands = |seat: usize| {
-                    self.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count()
-                };
+                let lands = |seat: usize| self.lands_controlled_by(seat);
                 let mine = lands(ctx.controller);
                 (0..self.players.len())
                     .filter(|&s| s != ctx.controller && self.players[s].is_alive())
@@ -2820,7 +2814,7 @@ impl GameState {
                         .iter()
                         .filter(|c| {
                             c.controller == seat
-                                && c.definition.is_land()
+                                && self.is_land_now(c)
                                 && !c.definition.is_basic()
                         })
                         .count() as i32
@@ -2877,7 +2871,7 @@ impl GameState {
             .filter(|lt| {
                 self.battlefield.iter().any(|c| {
                     c.controller == seat
-                        && c.definition.is_land()
+                        && self.is_land_now(c)
                         && self.permanent_has_land_type(c, *lt)
                 })
             })
@@ -3341,7 +3335,7 @@ impl GameState {
                     let mut names: Vec<&str> = self
                         .battlefield
                         .iter()
-                        .filter(|c| c.controller == p && c.definition.is_land())
+                        .filter(|c| c.controller == p && self.is_land_now(c))
                         .map(|c| c.definition.name)
                         .collect();
                     names.sort_unstable();
@@ -4648,47 +4642,15 @@ impl GameState {
             }
             Predicate::OpponentControlsAtLeastMoreLands(n) => {
                 let you = ctx.controller;
-                let lands = |s: usize| {
-                    self.battlefield.iter().filter(|c| c.controller == s && c.definition.is_land()).count() as u32
-                };
+                let lands = |s: usize| self.lands_controlled_by(s) as u32;
                 let mine = lands(you);
                 self.opponents_of(you).into_iter().any(|o| lands(o) >= mine + *n)
             }
             Predicate::OpponentControlsMoreLandsThanYou => {
-                // Walk the battlefield, count lands per seat. True iff
-                // any opponent of `ctx.controller` has strictly more
-                // lands than the controller. Skips eliminated players
-                // and shares seat ↔ team semantics via the helper.
+                // Any opponent still in the game with strictly more lands than you.
                 let you = ctx.controller;
-                let mut your_lands = 0usize;
-                let mut max_opp_lands = 0usize;
-                for c in &self.battlefield {
-                    if !c.definition.is_land() {
-                        continue;
-                    }
-                    if c.controller == you {
-                        your_lands += 1;
-                    } else if !self.same_team(c.controller, you)
-                        && !self.players[c.controller].eliminated
-                    {
-                        // Track the largest opponent land count so we
-                        // compare against the most-ahead opponent.
-                        // (Tracking a per-opp sum and taking the max
-                        // would require a HashMap; the same effect is
-                        // achieved by counting each opp's lands.)
-                        let opp_lands = self
-                            .battlefield
-                            .iter()
-                            .filter(|p| {
-                                p.controller == c.controller && p.definition.is_land()
-                            })
-                            .count();
-                        if opp_lands > max_opp_lands {
-                            max_opp_lands = opp_lands;
-                        }
-                    }
-                }
-                max_opp_lands > your_lands
+                let mine = self.lands_controlled_by(you);
+                self.opponents_of(you).into_iter().any(|o| self.lands_controlled_by(o) > mine)
             }
             Predicate::ForAnyPlayer { who, pred } => self.resolve_players(who, ctx).into_iter().any(|p| {
                 let bound = EffectContext { trigger_source: Some(EntityRef::Player(p)), ..ctx.clone() };
@@ -7143,7 +7105,7 @@ impl GameState {
                             return self
                                 .battlefield
                                 .iter()
-                                .any(|o| o.controller == controller && o.definition.is_land());
+                                .any(|o| o.controller == controller && self.is_land_now(o));
                         }
                         targeted
                             && target.iter().chain(additional_targets.iter()).any(|t| {
@@ -7151,7 +7113,7 @@ impl GameState {
                                     if self.battlefield.iter().any(|o| {
                                         o.id == *pid
                                             && o.controller == controller
-                                            && o.definition.is_land()
+                                            && self.is_land_now(o)
                                     }))
                             })
                     }),
@@ -8120,8 +8082,8 @@ impl GameState {
             }
             R::ControllersTurn => self.active_player_idx == card.controller,
             R::ControllerCorrupted => self.players[card.controller].poison_counters >= 3,
-            R::Land => card.definition.is_land(),
-            R::Nonland => !card.definition.is_land(),
+            R::Land => self.is_land_now(card),
+            R::Nonland => !self.is_land_now(card),
             R::Noncreature => !self.computed_is_creature(card),
             // CR 105.2/202.2 — color is the union of the mana cost's colors
             // (incl. hybrid {R/W}, Phyrexian {R/P}, mono-hybrid {2/W}) and the
