@@ -4833,8 +4833,8 @@ rejects a `0`/sub-floor `CRAB_MAX_CONNS[_PER_IP]` misconfig. Still deferred:
   Hedge Shredder (`CardMilled`/`YourControl` land filter), Leyline of
   Resonance (`Predicate::CastSpellTargetsOnlyOneMatching`), Leyline of
   Transformation (`StaticEffect::OwnedCardsOffBattlefieldAreChosenTypeToo`),
-  Cursed Recording. Still open: Osteomancer Adept (forage-cast from the
-  graveyard — the surcharge static is life-only), Heirloom Epic (convoke on
+  Cursed Recording, Osteomancer Adept (`decks::recent329`; its forage asks at
+  the eighty-seventh). Still open: Heirloom Epic (convoke on
   an activated ability), Rottenmouth Viper (sacrifice-any-number additional
   cost with per-permanent reduction). ⏳
 

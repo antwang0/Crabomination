@@ -700,6 +700,17 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 31341-31350 (plain, `CRAB_POD_CONCEDE`, and `CRAB_POD_FUZZ`) and whatever they find; the
 eighty-sixth's open half — Osteomancer Adept's forage, paid after the graveyard cast, still auto-picks.
 
+- ✅ **CR 601.2a / 701.61a — Osteomancer Adept's forage** (`can_forage_without`, `forage_pick_decision`): the gate
+  counted the creature being cast among the three cards (two others, no Food: the cast foraged nothing); a prompting
+  caster now picks the Food or the three cards, through the `ForageOrPay` ask. Tests `core_rules::cr_recent137`
+  (both failed on the old code).
+- Read, left (UI seats only — `manual_mana`): a hop-through-hand graveyard cast (Noctis, Muldrotha, Osteomancer,
+  Broodship) whose inner cast suspends for a `CastAdditionalCost` ask returns `Ok` with the card still in hand, so the
+  replay casts it as a hand card (the hop, finality counter and forage are lost). Bots never suspend there. A fix must
+  put the card back and keep the outer stash across the inner ask, or the two asks alternate forever.
+- Pod board cap 31341/3/270: Ratadrabik of Urborg's non-legendary copies of Ojer Taq each triple the next batch
+  (3^k copies per death) — a real exponential engine.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-sixth) — the eighty-fourth/fifth's open halves, pods from 31331
 
 Claimed: pod seeds 31331-31340 and whatever they find; the forage *cost* ask (`pay_forage` — Feed the Cycle,
