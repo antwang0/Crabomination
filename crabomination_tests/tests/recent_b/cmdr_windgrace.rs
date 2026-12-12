@@ -191,6 +191,20 @@ fn xantcha_changes_sides_and_never_attacks_its_owner() {
     assert_eq!(g.players[0].hand.len(), hand + 1);
 }
 
+/// CR 614.1c — "enters under the control of an opponent of your choice": the owner chooses. The
+/// ballot is fewest creatures first, turn order breaking ties ([2, 3, 1] here); the replacement
+/// took the lowest seat index without asking.
+#[test]
+fn xantcha_enters_under_the_opponent_its_owner_chooses() {
+    let mut g = pod(4);
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(1)]));
+    flood(&mut g, 0);
+    let x = g.add_card_to_hand(0, catalog::xantcha_sleeper_agent());
+    cast(&mut g, x, None, None).expect("cast Xantcha");
+    assert_eq!(g.battlefield_find(x).unwrap().controller, 3, "the second name on the ballot");
+}
+
 /// CR 508.1d — Thantis makes every creature attack each combat if able, and
 /// each creature attacking its controller grows it.
 #[test]

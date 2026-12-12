@@ -701,6 +701,26 @@ Claimed: pod seeds 31271-31280 and whatever they find; the seventy-eighth's unve
 stacked-steal lead; Yasharn / Angel of Jubilation's sacrifice-cost sources in the auto-tap table; the seventy-ninth's
 printed-type leftovers (Torpor Orb's entering check, the noncreature-artifact cost reducer).
 
+- ✅ **CR 613.7 — every control effect joins the card's control stack** (the seventy-eighth's lead, confirmed and
+  wider). The "while" steals (Shackles, Sower, Eriette, Master Thief, Shield Broker, Rootwater Matriarch, Garland), the
+  creature swap and temporary `GainControl` skipped their entry when one already existed; permanent steals (no-duration
+  `GainControl`, the exchanges, Order of Succession, Debt of Loyalty, Shifting Loyalties-style picks, …) never wrote
+  one. An earlier Act of Treason's end handed back what a later live steal held. One funnel,
+  `GameState::layer_control`; a permanent effect writes an entry only over an existing one, so duels are unchanged.
+  Tests `cr_613_7_a_while_tapped_steal_outlives_an_earlier_act_of_treason`, `…_a_permanent_steal_outlives_…`. Left:
+  `owners_gain_control_of` (Brooding Saurian) clears the stack — newest-wins, right; an Aura gaining control of
+  itself (`effects/mod.rs`, "attach to a permanent the new controller owns") writes `controller` directly.
+- ✅ **Yasharn / Angel of Jubilation — sacrifice-cost mana sources leave the auto-tap table** (live walk + the
+  memoized fast path). Test `cr_119_4b_yasharn_takes_a_sacrifice_mana_source_out_of_the_table`.
+- ✅ **Printed-type reads, CR 613.1d:** Torpor Orb / Doorkeeper Thrull's entering check, Metalwork Colossus's
+  discount, fear / intimidate's "artifact creature" blocker. Tests `torpor_orb_stops_an_artifact_animated_as_it_enters`,
+  `metalwork_colossus_ignores_animated_artifacts`, `cr_702_36_fear_reads_the_blockers_current_types`.
+- ✅ **"Enters under the control of an opponent of your choice"** (seated: Xantcha 22, Akroan Horse
+  21, Pendant of Prosperity 10, Captive Audience 6, Abby 5) took the lowest seat index unasked; now the owner's ballot
+  (`choose_opponent_at_once`). Test `xantcha_enters_under_the_opponent_its_owner_chooses`.
+- Read, left: `plain_tap_can_matter` reads printed haste (a tap-choice skip heuristic, trace-moving); the divided-fill
+  lead (a trigger's `TriggerEventAmount` split still fills past the amount — no crash, the extra targets get 0).
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-ninth) — CR 611.2c census continued, pods from 31261
 
 Claimed: pod seeds 31261-31270 and whatever they find; the seventy-fifth's CR 611.2c rules-vs-characteristic census
