@@ -208,3 +208,62 @@ fn cr_205_3_shares_type_with_attached_host_reads_current_types() {
         .expect("resolves");
     assert_eq!(g.players[0].life - before, 2, "the Bear and the Lions");
 }
+
+/// Forage, cast as a sorcery's body so a UI seat's asks park and resume.
+fn forage_sorcery(g: &mut GameState) -> crabomination::card::CardId {
+    let forage = Effect::Forage { then: Box::new(Effect::GainLife { who: Selector::You, amount: Value::Const(5) }) };
+    let card = g.add_card_to_hand(0, crabomination::card::CardDefinition {
+        name: "Forage Test",
+        card_types: vec![crabomination::card::CardType::Sorcery],
+        effect: forage,
+        ..Default::default()
+    });
+    g.perform_action(GameAction::CastSpell { card_id: card, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("resolve");
+    card
+}
+
+fn answer_all(g: &mut GameState, answers: Vec<crabomination::decision::DecisionAnswer>) {
+    for a in answers {
+        assert!(g.pending_decision.is_some(), "asked");
+        g.perform_action(GameAction::SubmitDecision(a)).expect("answer");
+    }
+    assert!(g.pending_decision.is_none());
+}
+
+/// CR 701.61a — the forager chooses which three graveyard cards to exile.
+/// Bug fix: the engine exiled the first three in zone order.
+#[test]
+fn cr_701_61a_forage_exiles_the_three_cards_its_controller_picks() {
+    use crabomination::decision::DecisionAnswer as A;
+    let mut g = main_phase();
+    let gy: Vec<_> = (0..5).map(|_| g.add_card_to_graveyard(0, catalog::grizzly_bears())).collect();
+    g.players[0].wants_ui = true;
+    forage_sorcery(&mut g);
+    answer_all(&mut g, vec![A::Bool(true), A::Cards(vec![gy[2], gy[3], gy[4]])]);
+    let exiled = |id| g.exile.iter().any(|c| c.id == id);
+    assert!(exiled(gy[2]) && exiled(gy[3]) && exiled(gy[4]));
+    assert!(!exiled(gy[0]) && !exiled(gy[1]));
+    assert_eq!(g.players[0].life, 25);
+}
+
+/// CR 701.61a — with both ways open the forager may sacrifice a Food instead,
+/// and picks which Food.
+#[test]
+fn cr_701_61a_forage_sacrifices_the_food_its_controller_picks() {
+    use crabomination::decision::DecisionAnswer as A;
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::ygra_eater_of_all());
+    let first = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let second = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    for _ in 0..3 {
+        g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    }
+    g.players[0].wants_ui = true;
+    forage_sorcery(&mut g);
+    answer_all(&mut g, vec![A::Bool(true), A::Bool(true), A::Cards(vec![second])]);
+    assert!(g.battlefield_find(second).is_none(), "the picked Food");
+    assert!(g.battlefield_find(first).is_some());
+    assert!(g.exile.is_empty(), "nothing exiled");
+}
