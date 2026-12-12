@@ -724,6 +724,9 @@ The Tale of Tamiyo IV.
   💡 Other `Selector::This` power / toughness reads after a sac cost may share it (`Value::PowerOf(This)`).
 - Read, left: Treachery / Whiskervale's battlefield-or-hand / Reverse the Sands (a
   life-total permutation ask — no decision shape) each a UI-only choice the bot never wants.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31311 x 300, 31312 x 1,000, 31313 x 1,000 `CRAB_POD_CONCEDE=20`,
+  31314 x 1,000, 31315 x 500 CONCEDE — 23,600 games, 0 panics, 0 stalls, 0 caps, 12 CR 104.4a draws. Seeds
+  31316-31320 released. `--bench` and the four pools decision-identical at every commit (PERF eighty-fourth row).
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-third) — INCOMPLETE OPEN rows by seat count, pods from 31301
 
