@@ -3195,6 +3195,24 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eightieth) — guardrail; control stack, computed-type reads
+
+Engine: `layer_control` adds one battlefield find + one `temporary_control` scan per control change (rare); the
+mana-source table asks `cost_payments_restricted()` once per build (a lane-bit test) and `sacrificeable_for_cost` only
+for a sac-cost ability under it; Torpor Orb's gate asks `computed_is_creature` (one-word fast path). `release`,
+4-core Xeon @ 2.10 GHz (`host_calib_ms` 43):
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-ninth, 0 stalls, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8 x 1,000: 31271 6 undecided (5 draws, 1 real cap: Platinum Angel at -1,173 life
+                 vs Old Gnawbone's 975 Treasures); turns/game 18.82 / 28.94 / 39.10 / 49.19 / 59.56 / 69.95 / 80.55.
+                 0 panics, 0 stalls
+fuzzed sweeps    x 2,000 each: 31272 CRAB_POD_CONCEDE=20: 1 draw; 31273 CRAB_POD_FUZZ=1: 6 draws, 1 real cap (965
+                 Ojer Taq copies, Mirror Box + Quasiduplicate). 0 panics
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-ninth) — guardrail; CR 611.2c locks, attack/block walkers
 
 Engine: `block_locks` carry an exemption list (empty but for Mark for Death); `ignores_defender_against_anyone` asks the
