@@ -3005,8 +3005,9 @@ impl GameState {
                     self.died_card_snapshots.insert(cid, self.lki_clone(c));
                 }
             }
+            // CR 608.2h — leaving creature-ness is last-known (an animated land counts).
+            let was_creature = self.computed_is_creature(&self.battlefield[pos]);
             if !matches!(resolved_dest, ZoneDest::Battlefield { .. }) {
-                let was_creature = self.computed_is_creature(&self.battlefield[pos]);
                 let controller = self.battlefield[pos].controller;
                 self.note_permanent_left_battlefield(controller, was_creature);
             }
@@ -3056,7 +3057,7 @@ impl GameState {
             self.remove_from_combat(cid);
             // CR 603.6 — note a creature leaving for a non-graveyard zone
             // (bounce / exile / library) *without dying* before it's consumed.
-            let leaver = (card.definition.is_creature() && !matches!(resolved_dest, ZoneDest::Graveyard))
+            let leaver = (was_creature && !matches!(resolved_dest, ZoneDest::Graveyard))
                 .then_some((card.id, card.controller));
             if !matches!(resolved_dest, ZoneDest::Graveyard | ZoneDest::Battlefield { .. }) {
                 self.note_left_without_dying(&card, stripped, events);
@@ -3085,7 +3086,7 @@ impl GameState {
                 });
                 // Vren, the Relentless counts creatures exiled from under each
                 // player's control this turn.
-                if card.definition.is_creature() {
+                if was_creature {
                     let seat = card.controller;
                     self.players[seat].creatures_exiled_from_control_this_turn =
                         self.players[seat].creatures_exiled_from_control_this_turn.saturating_add(1);

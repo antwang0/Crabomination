@@ -9209,8 +9209,11 @@ impl GameState {
                 })
             });
         // A creature leaving, read before it goes (CR 608.2h last-known
-        // information): an animated land counts (Tale of Momo).
-        let was_creature = self.battlefield.find_by_id(id).is_some_and(|c| self.computed_is_creature(c));
+        // information): an animated land counts (Tale of Momo), and so does
+        // a Liquimetal Coating'd artifact.
+        let (was_creature, was_artifact) = self.battlefield.find_by_id(id).map_or((false, false), |c| {
+            (self.computed_is_creature(c), self.computed_has_card_type(c, crate::card::CardType::Artifact))
+        });
         self.note_target_lki(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
@@ -9236,7 +9239,7 @@ impl GameState {
             let redirects = self.board_redirects_deaths();
             let board_walk = if redirects { usize::MAX } else { 0 };
             let valentin_redirect: Option<(CardId, usize, Option<Effect>)> = if redirects
-                && card.definition.is_creature()
+                && was_creature
             {
                 self.battlefield.iter().find_map(|src| {
                     src.definition.static_abilities.iter().find_map(|sa| {
@@ -9258,7 +9261,7 @@ impl GameState {
             // source by the creature's power instead of a reflexive trigger.
             let slime_redirect: Option<CardId> = if redirects
                 && valentin_redirect.is_none()
-                && card.definition.is_creature()
+                && was_creature
             {
                 self.battlefield.iter().find_map(|src| {
                     (src.controller != card.controller
@@ -9277,7 +9280,7 @@ impl GameState {
             let rayami_counter: Option<(crate::card::CounterType, Option<usize>)> = if redirects
                 && valentin_redirect.is_none()
                 && slime_redirect.is_none()
-                && card.definition.is_creature()
+                && was_creature
             {
                 let opposed = |src: &crate::card::CardInstance| {
                     src.controller != card.controller && !self.same_team(src.controller, card.controller)
@@ -9421,8 +9424,8 @@ impl GameState {
                 self.pending_permanent_deaths.push((
                     id,
                     card.controller,
-                    card.definition.is_creature(),
-                    card.definition.card_types.contains(&crate::card::CardType::Artifact),
+                    was_creature,
+                    was_artifact,
                     self.resolution_causer,
                 ));
             }
@@ -9443,7 +9446,7 @@ impl GameState {
             // Vren, the Relentless counts creatures exiled from under each
             // player's control this turn — including via a death replacement.
             if matches!(resolved, crate::card::Zone::Exile)
-                && card.definition.is_creature()
+                && was_creature
                 && card.controller < self.players.len()
             {
                 let seat = card.controller;
@@ -9557,7 +9560,7 @@ impl GameState {
         self.remove_from_combat(id);
         self.collect_leaver_counters(&card);
         let owner = card.owner;
-        let leaver = card.definition.is_creature().then_some((card.id, card.controller));
+        let leaver = was_creature.then_some((card.id, card.controller));
         // CR 603.10 — the leaver's snapshot is its last form on the
         // battlefield, counters included (Reyhan's command-zone half).
         self.note_left_without_dying(&card, stripped, &mut events);
@@ -9626,8 +9629,7 @@ impl GameState {
             }
             // CR 603.6 — exile is a non-graveyard exit: a creature leaves
             // without dying (Dour Port-Mage / Three Tree Scribe watchers).
-            let leaver =
-                (card.definition.is_creature()).then_some((card.id, card.controller));
+            let leaver = was_creature.then_some((card.id, card.controller));
             let mut events = Vec::new();
             self.note_left_without_dying(&card, stripped, &mut events);
             // Record for `Selector::ExiledThisResolution` ("if you exiled a
