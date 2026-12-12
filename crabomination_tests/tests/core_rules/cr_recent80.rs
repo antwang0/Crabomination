@@ -2,6 +2,7 @@
 //! - CR 615.8 — a "next time … would deal damage to you" shield soaks exactly
 //!   one instance and only damage aimed at its owner.
 //! - CR 615.7 / 616.1 — shields around one source stack; spending one keeps the rest.
+//! - CR 800.4a — a departed seat's stored life refund changes nothing.
 //! - CR 701.23 — a library search shuffles even when nothing is taken.
 //! - CR 611.2c — a "for as long as this remains attached" effect ends the
 //!   moment its source unattaches.
@@ -98,6 +99,28 @@ fn cr_615_7_shields_around_one_source_stack() {
     hit(&mut g, EntityRef::Player(0));
     assert_eq!(g.players[1].life, opp - 2, "New Way Forward survived both and reflected");
     assert!(g.damage_prevented_sources_debug().is_empty(), "all three spent");
+}
+
+/// CR 800.4a — bug fix (eighty-first): a shield's "gain that much life" stored for a seat that
+/// has since left still paid it, emitting a `LifeGained` for a player out of the game.
+#[test]
+fn cr_800_4a_a_departed_seats_shield_refund_gains_nothing() {
+    let mut g = multi_player_game(3);
+    let dragon = g.add_card_to_battlefield(2, catalog::shivan_dragon());
+    let ctx = EffectContext::for_spell(1, Some(Target::Permanent(dragon)), 0, 0);
+    let shield = Effect::PreventAllDamageFromTargetThisTurn {
+        what: crabomination::effect::Selector::Target(0),
+        gain_life: true,
+        next_instance_only: false,
+    };
+    g.resolve_effect(&shield, &ctx).expect("shield");
+    g.concede(1);
+    let (p0, life) = (g.players[0].life, g.players[1].life);
+    let mut ev = Vec::new();
+    g.deal_damage_to_from(EntityRef::Player(0), 5, Some(dragon), &mut ev);
+    assert_eq!(g.players[0].life, p0, "the shield still prevents");
+    assert_eq!(g.players[1].life, life, "the departed seat gains nothing");
+    assert!(!ev.iter().any(|e| matches!(e, GameEvent::LifeGained { player: 1, .. })));
 }
 
 /// CR 701.23 — searching shuffles the library even when the player takes
