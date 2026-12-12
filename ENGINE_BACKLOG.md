@@ -731,6 +731,10 @@ Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
   crewed Vehicle or animated land (CR 701.38 is Commander's mechanic). Tests
   `cr_702_2b_a_deathtouch_ping_destroys_a_crewed_vehicle`, `cr_701_38_a_crewed_vehicle_can_be_goaded` (both fail on
   the old engine). The combat path was right (blockers / attackers are creatures by construction).
+  Trigger filters too: **Nadu**'s "a creature you control becomes the target" and Siona's Aura host read the printed
+  type — a targeted crewed Vehicle never fed Nadu (test `nadu_triggers_on_a_targeted_crewed_vehicle`).
+- Gates: workspace clippy `--all-targets` (92 min) found 2 `collapsible_if` in the seventy-eighth's hijack code
+  (fixed; `-p crabomination --lib` re-run 0).
 - ✅ **Kodama of the Center Tree** (2005 rulings) — soulshift X counts itself: `ManaValueAtMostSourcePower` (LKI power,
   its CDA; exact unless pumped). Test `kodama_of_the_center_tree_soulshifts_itself`.
 - Sweeps (release, `--pod-random`, 2..8 seats × 1,000): 31261 plain, 31262 `CRAB_POD_CONCEDE=20`, 31263
@@ -738,7 +742,7 @@ Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
   Myrel + Mondrak Soldiers, a real exponential engine; 31261/6/586 a ~950-power Goldvein Hydra dying into tapped
   Treasures — legitimate). Audit build (debug assertions, every deck): 31264 4,6 / 31265 3,5,8 / 31266 4,7
   `CRAB_POD_CONCEDE=20` — 9,359 games, 0 panics, 0 assertions, 3 draws. 31267: the audit build under the production
-  pilot (`--a dflt`), 5 seats, every deck. Seeds 31268-31270 released.
+  pilot (`--a dflt`), 5 seats, every deck: 1,275 games, 0 panics, 0 undecided. Seeds 31268-31270 released.
 - Gates: suite **30,647 / 0 / 15** strict (precon-seat test excluded); `release-fast` typecheck clean.
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — funnel census continued, pods from 31251

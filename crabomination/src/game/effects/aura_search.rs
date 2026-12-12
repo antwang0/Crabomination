@@ -82,10 +82,9 @@ impl GameState {
         let dest = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
         if let Some(&aura) = pick.first()
             && self.move_found_card(aura, p, hijacked_by, &dest, ctx, events)
+            && let Some(c) = self.battlefield_find_mut(aura)
         {
-            if let Some(c) = self.battlefield_find_mut(aura) {
-                c.attached_to = Some(host);
-            }
+            c.attached_to = Some(host);
         }
         self.note_library_searched(p, ctx, events);
         self.shuffle_library(p, events);
