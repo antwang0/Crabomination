@@ -18329,13 +18329,13 @@ impl GameState {
     }
 
     pub(crate) fn lki_snapshot(&self, cid: CardId) -> Option<&CardInstance> {
-        if self.battlefield_find(cid).is_some() {
-            return None;
+        // CR 400.7 — the resolving ability's own source or subject left the
+        // battlefield; one back under the same id (persist, undying) is a new
+        // object, so "its power" / "counters on it" still read the LKI.
+        if self.resolving_lki_source == Some(cid) || self.resolving_lki_subject == Some(cid) {
+            return self.leaves_bf_lki.get(&cid);
         }
-        if self.resolving_lki_source == Some(cid)
-            || self.resolving_lki_subject == Some(cid)
-            || self.is_bound_batch_member(cid)
-        {
+        if self.battlefield_find(cid).is_none() && self.is_bound_batch_member(cid) {
             self.leaves_bf_lki.get(&cid)
         } else {
             None

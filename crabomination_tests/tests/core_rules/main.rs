@@ -165,6 +165,7 @@ mod cr_recent132;
 mod cr_recent133;
 mod cr_recent134;
 mod cr_recent135;
+mod cr_recent136;
 mod cr_recent99;
 mod block_trigger_selectors;
 mod target_walkers;
