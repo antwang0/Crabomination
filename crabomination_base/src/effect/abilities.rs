@@ -193,6 +193,9 @@ pub enum StaticEffect {
     /// "Spells you cast but don't own cost {amount} less to cast" (Gonti,
     /// Canny Acquisitor).
     SpellsYouDontOwnCostLess { amount: u32 },
+    /// CR 709.5e — "Unlock costs you pay cost {N} less" (Inquisitive
+    /// Glimmer): generic mana off the controller's Room door unlocks.
+    UnlockCostReduction { amount: u32 },
     /// "If a creature you control dealing combat damage to a player causes a
     /// triggered ability of a permanent you control to trigger, that ability
     /// triggers an additional time" (Felix Five-Boots). Read at the

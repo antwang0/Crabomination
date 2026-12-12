@@ -1527,7 +1527,7 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::
 Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). ~~**Skyknight
 Squire** — no Knight type at 3+ counters~~ (stale at the eighty-sixth: `WhileCountersAtLeast` + `AddCreatureTypeToMatching`, `skyknight_squire_is_a_knight_at_three_counters`). ~~**Dominus of Fealty**~~ (fortieth). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
 destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). ~~**Reach the Horizon** —
-no distinct-names check.~~ (sixty-ninth: two searches, `NameDiffersFromLastMoved`). **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
+no distinct-names check.~~ (sixty-ninth: two searches, `NameDiffersFromLastMoved`). ~~**Inquisitive Glimmer** — no unlock-cost reduction~~ (eighty-sixth: `StaticEffect::UnlockCostReduction`). **Historian's Boon** — Angel on the
 chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may (seventy-second: one Equipment attached, was every one). Cube-frozen: **Stubborn Denial** (the
 ferocious branch is a pay-{3} soft counter, printed a hard counter), **Get Lost** (Maps to the owner, printed the
 controller), **Vorinclex, Voice of Hunger** (`Tapped`, printed "for mana"), **Den of the Bugbear** (the AFR land row).
