@@ -41493,14 +41493,11 @@ impl GameState {
                 let Some(chosen) = self.choose_damage_prevention_source(filter, ctx) else {
                     return Ok(());
                 };
-                if !self.damage_prevented_sources.iter().any(|sh| sh.source == chosen) {
-                    self.damage_prevented_sources.push(crate::game::types::PreventedSource {
-                        gain_life_to: (!gain_life_from_colors.is_empty())
-                            .then_some(ctx.controller),
-                        gain_life_colors: gain_life_from_colors.clone(),
-                        ..crate::game::types::PreventedSource::new(chosen)
-                    });
-                }
+                self.push_prevented_source(crate::game::types::PreventedSource {
+                    gain_life_to: (!gain_life_from_colors.is_empty()).then_some(ctx.controller),
+                    gain_life_colors: gain_life_from_colors.clone(),
+                    ..crate::game::types::PreventedSource::new(chosen)
+                });
                 Ok(())
             }
 
@@ -41508,8 +41505,7 @@ impl GameState {
                 let Some(chosen) = self.choose_damage_prevention_source(filter, ctx) else {
                     return Ok(());
                 };
-                retain_cold!(self.damage_prevented_sources, |sh| sh.source != chosen);
-                self.damage_prevented_sources.push(crate::game::types::PreventedSource {
+                self.push_prevented_source(crate::game::types::PreventedSource {
                     one_instance: true,
                     to_player: Some(ctx.controller),
                     rider: Some((**rider).clone()),
@@ -41523,19 +41519,11 @@ impl GameState {
                 let beneficiary = gain_life.then_some(ctx.controller);
                 for ent in self.resolve_selector(what, ctx) {
                     let (EntityRef::Permanent(id) | EntityRef::Card(id)) = ent else { continue };
-                    if let Some(slot) =
-                        self.damage_prevented_sources.iter_mut().find(|sh| sh.source == id)
-                    {
-                        slot.gain_life_to = slot.gain_life_to.or(beneficiary);
-                        // A turn-long shield subsumes a one-instance one.
-                        slot.one_instance &= *next_instance_only;
-                    } else {
-                        self.damage_prevented_sources.push(crate::game::types::PreventedSource {
-                            gain_life_to: beneficiary,
-                            one_instance: *next_instance_only,
-                            ..crate::game::types::PreventedSource::new(id)
-                        });
-                    }
+                    self.push_prevented_source(crate::game::types::PreventedSource {
+                        gain_life_to: beneficiary,
+                        one_instance: *next_instance_only,
+                        ..crate::game::types::PreventedSource::new(id)
+                    });
                 }
                 Ok(())
             }

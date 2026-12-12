@@ -1,6 +1,7 @@
 //! CR conformance for this run:
 //! - CR 615.8 — a "next time … would deal damage to you" shield soaks exactly
 //!   one instance and only damage aimed at its owner.
+//! - CR 615.7 / 616.1 — shields around one source stack; spending one keeps the rest.
 //! - CR 701.23 — a library search shuffles even when nothing is taken.
 //! - CR 611.2c — a "for as long as this remains attached" effect ends the
 //!   moment its source unattaches.
@@ -69,6 +70,34 @@ fn cr_615_8_next_damage_shield_is_one_instance_and_seat_scoped() {
     let mut ev = Vec::new();
     g.deal_damage_to_from(EntityRef::Player(0), 3, Some(dragon), &mut ev);
     assert_eq!(g.players[0].life, 17, "the shield is spent");
+}
+
+/// CR 615.7 / 616.1 — bug fix (eighty-first): shields around one source stack. Two Awe
+/// Strikes merged into one slot (one instance soaked), and New Way Forward's push wiped the
+/// source's earlier shields; spending a one-shot now removes only itself.
+#[test]
+fn cr_615_7_shields_around_one_source_stack() {
+    let mut g = game();
+    let dragon = g.add_card_to_battlefield(1, catalog::shivan_dragon());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for _ in 0..8 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    for _ in 0..2 {
+        let awe = g.add_card_to_hand(0, catalog::awe_strike());
+        cast(&mut g, awe, Some(Target::Permanent(dragon)));
+    }
+    let nwf = g.add_card_to_hand(0, catalog::new_way_forward());
+    cast(&mut g, nwf, None);
+    assert_eq!(g.damage_prevented_sources_debug().len(), 3, "nothing merged or wiped");
+    let hit = |g: &mut GameState, e| g.deal_damage_to_from(e, 2, Some(dragon), &mut Vec::new());
+    hit(&mut g, EntityRef::Permanent(bear));
+    hit(&mut g, EntityRef::Permanent(bear));
+    assert_eq!(g.battlefield_find(bear).unwrap().damage, 0, "each Awe Strike soaked one instance");
+    let opp = g.players[1].life;
+    hit(&mut g, EntityRef::Player(0));
+    assert_eq!(g.players[1].life, opp - 2, "New Way Forward survived both and reflected");
+    assert!(g.damage_prevented_sources_debug().is_empty(), "all three spent");
 }
 
 /// CR 701.23 — searching shuffles the library even when the player takes
