@@ -4913,14 +4913,29 @@ pub fn the_fire_crystal() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             tap_cost: true,
             mana_cost: cost(&[generic(4), r(), r()]),
-            effect: Effect::CreateTokenCopiesHasteSac {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                source: target_filtered(
-                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
-                ),
-                exile: false,
-            },
+            // No haste of its own: the copy has it only while the Crystal
+            // grants it (the static above).
+            effect: Effect::Seq(vec![
+                Effect::CreateTokenCopyOf {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    source: target_filtered(
+                        SelectionRequirement::Creature.and(SelectionRequirement::ControlledByYou),
+                    ),
+                    extra_creature_types: vec![],
+                    extra_card_types: vec![],
+                    override_pt: None,
+                    override_colors: None,
+                    enters_tapped: false,
+                    non_legendary: false,
+                    legendary: false,
+                    extra_keywords: vec![],
+                    no_mana_cost: false,
+                    enters_with_counters: None,
+                    remove_keywords: vec![],
+                },
+                Effect::SacrificeLastCreatedTokensAtNextEndStep,
+            ]),
             ..Default::default()
         }],
         ..Default::default()

@@ -2694,6 +2694,36 @@ fn fire_crystal_grants_haste() {
     assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Haste), "bear has haste");
 }
 
+/// The Fire Crystal's copy has no haste of its own: it has haste only while
+/// the Crystal grants it, and is sacrificed at the next end step. Bug fix: the
+/// copy was minted with its own until-end-of-turn haste.
+#[test]
+fn fire_crystal_copy_has_haste_only_from_the_crystal() {
+    use crabomination::game::types::Target;
+    use crabomination::mana::Color;
+    let mut g = two_player_game();
+    let crystal = g.add_card_to_battlefield(0, catalog::the_fire_crystal());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.players[0].mana_pool.add_colorless(4);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: crystal, ability_index: 0, target: Some(Target::Permanent(bear)),
+        additional_targets: Vec::new(), x_value: None, mode: None,
+    })
+    .expect("copy the bear");
+    drain_stack(&mut g);
+    let token = g.battlefield.iter().find(|c| c.is_token).map(|c| c.id).expect("token copy");
+    let hasty = |g: &GameState| g.computed_permanent(token).unwrap().keywords().contains(&Keyword::Haste);
+    assert!(hasty(&g), "the Crystal grants it haste");
+    g.remove_to_graveyard_with_triggers(crystal);
+    assert!(!hasty(&g), "no haste once the Crystal is gone");
+    advance_to(&mut g, TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(token).is_none(), "sacrificed at the next end step");
+}
+
 /// Ancient Adamantoise exiles itself and mints ten Treasures when it dies.
 #[test]
 fn ancient_adamantoise_dies_to_ten_treasures() {

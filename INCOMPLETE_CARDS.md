@@ -1885,8 +1885,8 @@ concurrently in `029aad319`). Fixed (tests in `modern::rulings_pass`, Liliana in
 | Tataru Taru | could target yourself | target opponent |
 
 Residue (🟡, not fixed; Birgi, Chandra, Cut a Deal, Gitaxian Probe, Expressive Iteration, Helm of the Host, The Eternal
-Wanderer and Freed from the Real were closed by the thirty-first..thirty-fifth runs): **The Fire Crystal** — the token
-copy gets haste of its own (harmless while the Crystal stays). **Phelia** (exile target
+Wanderer and Freed from the Real were closed by the thirty-first..thirty-fifth runs): ~~**The Fire Crystal** — the token
+copy gets haste of its own~~ (eighty-sixth: `CreateTokenCopyOf` + `SacrificeLastCreatedTokensAtNextEndStep`). **Phelia** (exile target
 mandatory, "up to one"; cube-frozen — `OptionalTargets { min: 0 }` around the whole attack body, at the retrain), ~~**Mindbreak Trap** (≥ 1 target, "any number"), **Curse of the Swine** / **Clever Concealment**
 (8-target cap)~~ (seventy-second: 20 slots catalog-wide, `audit_any_number_slots.py`).
 
