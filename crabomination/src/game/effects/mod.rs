@@ -20813,7 +20813,7 @@ impl GameState {
                 // controlled land → no-op.
                 let is_controlled_land = |g: &Self, id: CardId| {
                     g.battlefield_find(id)
-                        .is_some_and(|c| c.controller == ctx.controller && c.definition.is_land())
+                        .is_some_and(|c| c.controller == ctx.controller && g.is_land_now(c))
                 };
                 let slot0 = match ctx.targets.first() {
                     Some(Target::Permanent(id)) if is_controlled_land(self, *id) => Some(*id),
@@ -39808,9 +39808,7 @@ impl GameState {
                 let payable = match cost {
                     ChainCopyCost::Free => true,
                     ChainCopyCost::SacrificeLand => {
-                        self.battlefield.iter().any(|c| {
-                            c.controller == seat && c.definition.is_land()
-                        })
+                        self.battlefield.iter().any(|c| c.controller == seat && self.is_land_now(c))
                     }
                     ChainCopyCost::DiscardCard => !self.players[seat].hand.is_empty(),
                     ChainCopyCost::Mana(c) => self.could_pay_cost(seat, c),
