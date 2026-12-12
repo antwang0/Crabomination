@@ -50,14 +50,25 @@ impl GameState {
     }
 
     /// `c`'s creature types as `(every type, listed types)`: computed on the
-    /// battlefield ([`Self::changed_creature_types`]), else printed + changeling.
+    /// battlefield ([`Self::changed_creature_types`]); off it, printed plus
+    /// changeling and [`Self::off_battlefield_type_grants`].
     pub(crate) fn creature_types_now(&self, c: &CardInstance) -> (bool, smallvec::SmallVec<[CreatureType; 4]>) {
-        if self.battlefield.find_by_id(c.id).is_some()
-            && let Some(t) = self.changed_creature_types(c)
-        {
-            return t;
+        let mut types: smallvec::SmallVec<[CreatureType; 4]> = c.definition.subtypes.creature_types.iter().copied().collect();
+        if self.battlefield.find_by_id(c.id).is_some() {
+            return self.changed_creature_types(c).unwrap_or((self.permanent_is_changeling(c), types));
         }
-        (c.has_keyword(&Keyword::Changeling), c.definition.subtypes.creature_types.iter().copied().collect())
+        let mut every = c.has_keyword(&Keyword::Changeling);
+        if let Some(g) = self.off_battlefield_type_grants(c) {
+            every |= g.every;
+            types.extend(g.chosen.into_iter().filter(|t| !c.definition.subtypes.creature_types.contains(t)));
+        }
+        (every, types)
+    }
+
+    /// Do `a` and `b` (each `(every type, listed)`) share a creature type? An
+    /// every-type side shares with any side that has one (CR 702.73a).
+    pub(crate) fn types_share(a: &(bool, smallvec::SmallVec<[CreatureType; 4]>), b: &(bool, smallvec::SmallVec<[CreatureType; 4]>)) -> bool {
+        (a.0 && (b.0 || !b.1.is_empty())) || (b.0 && !a.1.is_empty()) || a.1.iter().any(|t| b.1.contains(t))
     }
 
     /// CR 205.3 / 613.1d — does permanent `c` have artifact subtype `a` now (a

@@ -8246,43 +8246,25 @@ impl GameState {
                 .is_some_and(|cs| card.definition.printed_colors().len() == cs.len() + *n as usize),
             // Endemic Plague — "share a creature type with the sacrificed
             // creature". Changeling matches everything (CR 702.73a).
+            // CR 205.3 — each side's current types (`creature_types_now`):
+            // a Maskwood Nexus or Arcane Adaptation counts on the battlefield.
             R::SharesCreatureTypeWithSacrificed => {
-                let mine = &card.definition.subtypes.creature_types;
-                let wild = self.card_off_battlefield_is_every_creature_type(card);
+                let mine = self.creature_types_now(card);
                 if let Some((id, types, changeling)) = &self.scratch.sacrificed_token_types
                     && self.sacrificed_card == Some(*id)
                 {
-                    return wild || *changeling || types.iter().any(|t| mine.contains(t));
+                    return Self::types_share(&mine, &(*changeling, types.iter().copied().collect()));
                 }
                 self.sacrificed_card
                     .and_then(|id| {
                         self.died_card_snapshots.get(&id).or_else(|| self.find_card_anywhere(id))
                     })
-                    .is_some_and(|s| {
-                        wild || s.definition.keywords.has_kw(&crate::card::Keyword::Changeling)
-                            || s.definition
-                                .subtypes
-                                .creature_types
-                                .iter()
-                                .any(|t| mine.contains(t))
-                    })
+                    .is_some_and(|s| Self::types_share(&mine, &self.creature_types_now(s)))
             }
             R::SharesCreatureTypeWithLastMoved => {
-                let mine = &card.definition.subtypes.creature_types;
-                let wild = self.card_off_battlefield_is_every_creature_type(card)
-                    || card.definition.keywords.has_kw(&crate::card::Keyword::Changeling);
+                let mine = self.creature_types_now(card);
                 self.scratch.last_moved_cards.first().is_some_and(|&id| {
-                    self.find_card_anywhere(id).is_some_and(|c| {
-                        let theirs = &c.definition.subtypes.creature_types;
-                        // A permanent reads its computed types (Oko's "gains
-                        // all creature types").
-                        let on_bf = self.battlefield_find(card.id).is_some();
-                        (wild && !theirs.is_empty())
-                            || c.definition.keywords.has_kw(&crate::card::Keyword::Changeling) && !mine.is_empty()
-                            || theirs.iter().any(|t| {
-                                if on_bf { self.permanent_has_creature_type(card.id, *t) } else { mine.contains(t) }
-                            })
-                    })
+                    self.find_card_anywhere(id).is_some_and(|c| Self::types_share(&mine, &self.creature_types_now(c)))
                 })
             }
             R::SharesLandTypeWithLastMoved => {
@@ -8300,27 +8282,16 @@ impl GameState {
             }
             // Harsh Mercy — "of a type chosen this way".
             R::IsTypeChosenThisWay => {
-                card.definition.keywords.has_kw(&crate::card::Keyword::Changeling)
-                    || self
-                        .scratch.chosen_creature_types_scratch
-                        .iter()
-                        .any(|t| card.definition.subtypes.creature_types.contains(t))
+                let (every, types) = self.creature_types_now(card);
+                every || self.scratch.chosen_creature_types_scratch.iter().any(|t| types.contains(t))
             }
             // Cryptic Gateway — "shares a creature type with EACH creature
             // tapped this way". Changeling matches everything (CR 702.73a).
             R::SharesCreatureTypeWithTapped => {
-                let mine = &card.definition.subtypes.creature_types;
-                let wild = self.card_off_battlefield_is_every_creature_type(card);
+                let mine = self.creature_types_now(card);
                 !self.tapped_for_cost.is_empty()
                     && self.tapped_for_cost.iter().all(|id| {
-                        self.battlefield_find(*id).is_some_and(|t| {
-                            wild || t.definition.keywords.has_kw(&crate::card::Keyword::Changeling)
-                                || t.definition
-                                    .subtypes
-                                    .creature_types
-                                    .iter()
-                                    .any(|ct| mine.contains(ct))
-                        })
+                        self.battlefield_find(*id).is_some_and(|t| Self::types_share(&mine, &self.creature_types_now(t)))
                     })
             }
             // Concretized before the walk (`choose_damage_prevention_source`)
@@ -8340,8 +8311,7 @@ impl GameState {
             | R::SameGraveyardAsTargetSlot(_)
             | R::InGraveyardOfTargetSlotController(_) => true,
             R::SharesCreatureTypeWithCreatureYouControl => {
-                let mine = &card.definition.subtypes.creature_types;
-                let wild = self.card_off_battlefield_is_every_creature_type(card);
+                let (wild, mine) = self.creature_types_now(card);
                 (wild || !mine.is_empty())
                     && self.battlefield.iter().any(|c| {
                         c.controller == controller
@@ -8355,8 +8325,7 @@ impl GameState {
                     })
             }
             R::SharesCreatureTypeWithCreatureCardInYourGraveyard => {
-                let mine = &card.definition.subtypes.creature_types;
-                let wild = self.card_off_battlefield_is_every_creature_type(card);
+                let (wild, mine) = self.creature_types_now(card);
                 (wild || !mine.is_empty())
                     && self.players.get(controller).is_some_and(|p| {
                         p.graveyard.iter().any(|c| {

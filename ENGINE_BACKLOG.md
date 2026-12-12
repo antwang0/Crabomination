@@ -708,6 +708,11 @@ reads on permanents in rules paths (creature / land / artifact types outside `dy
   the spell's *owner*, not the host's controller — cast time already read both right). Helpers in
   `creature_type.rs`: `changed_creature_types`, `creature_types_now`, `permanent_has_artifact_subtype`. Bot-side:
   landwalk scoring (`evasion.rs`) and the mutate host pick read current types.
+- ✅ **Second pass, same family:** the requirement atoms that compare creature types read the printed line when the
+  object was a permanent — Endemic Plague (`SharesCreatureTypeWithSacrificed`), Harsh Mercy / Freyalise
+  (`IsTypeChosenThisWay`), Cryptic Gateway (`…WithTapped`), `…WithLastMoved`, `…WithCreatureYouControl`,
+  `…WithCreatureCardInYourGraveyard` — now one `creature_types_now` + `types_share`; Metallic Mimic-style
+  "enters with a counter" riders read the entrant's current types (CR 614.12).
 - Read, left by design: inside-gather reads (`dynamic_pt`, Stoneforge Masterwork, `GraveyardAnthem`'s land check),
   off-battlefield reads (discards, mills, library searches), Treasure mana marking (hot path; no seated card makes a
   non-Treasure a Treasure), planeswalker-type reads (no type-changer), bot type-choice heuristics.
