@@ -2576,17 +2576,28 @@ impl Trainer {
     /// Win probability for a batch of rows in one forward pass — what
     /// [`SampleWindow::relabel_lambda`] bootstraps through (relabelling
     /// touches the whole window, so per-row would dominate the step).
+    ///
+    /// Rows are forwarded in order of size, not in the order given: a
+    /// packed batch pads every row to its widest (`pack_rows`), and relabel
+    /// chunks are game-contiguous, so each 512-row forward mixed every size.
+    /// A prediction is per row, so the order changes no value (up to float
+    /// reduction order); results come back in the caller's order.
     pub fn predict_win_batch(&self, rows: &[&TrainRow], chunk: usize) -> CResult<Vec<f32>> {
-        let mut out = Vec::with_capacity(rows.len());
-        for part in rows.chunks(chunk.max(1)) {
+        let mut order: Vec<usize> = (0..rows.len()).collect();
+        order.sort_by_key(|&i| rows[i].state.len());
+        let mut out = vec![0f32; rows.len()];
+        for idx in order.chunks(chunk.max(1)) {
+            let part: Vec<&TrainRow> = idx.iter().map(|&i| rows[i]).collect();
             let batch = if self.model.packs() {
                 let with: Vec<(&TrainRow, f32)> = part.iter().map(|r| (*r, r.win)).collect();
                 make_packed_batch_with_targets(&with, &self.dev)?
             } else {
-                make_batch(part, &self.dev)?
+                make_batch(&part, &self.dev)?
             };
             let (win, _, _, _) = self.model.forward(&batch)?;
-            out.extend(win.flatten_all()?.to_vec1::<f32>()?);
+            for (&i, p) in idx.iter().zip(win.flatten_all()?.to_vec1::<f32>()?) {
+                out[i] = p;
+            }
         }
         Ok(out)
     }
@@ -3507,6 +3518,37 @@ mod tests {
     /// predictions and every parameter's gradient, with and without
     /// attention, on rows whose group sizes differ (so the two paddings
     /// differ).
+    /// `predict_win_batch` forwards rows sorted by size (less padding per
+    /// batch) and returns them in the caller's order: each row's prediction
+    /// equals the one it gets alone.
+    #[test]
+    fn a_size_sorted_prediction_comes_back_in_order() {
+        let mut rng = StdRng::seed_from_u64(91);
+        for cfg in [small_attn_cfg(), small_cfg()] {
+            let trainer = Trainer::new(&cfg, 1e-3).expect("trainer");
+            let rows: Vec<TrainRow> = (0..9)
+                .map(|i| TrainRow {
+                    state: random_state(&mut rng, cfg.vocab),
+                    win: (i % 2) as f32,
+                    life_diff: 0.0,
+                    game_len: 0.5,
+                    traj: i,
+                    ply: 0,
+                    aux: [0.0; AUX_FEATS],
+                    opp_hand: Vec::new(),
+                })
+                .collect();
+            let refs: Vec<&TrainRow> = rows.iter().collect();
+            let alone: Vec<f32> = refs.iter().map(|r| trainer.predict_win_batch(&[*r], 1).unwrap()[0]).collect();
+            for chunk in [2, 4, 512] {
+                let got = trainer.predict_win_batch(&refs, chunk).unwrap();
+                for (a, b) in alone.iter().zip(&got) {
+                    assert!((a - b).abs() < 1e-5, "chunk {chunk}: {a} vs {b}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_row_packed_batch_matches_the_per_group_batch() {
         let mut rng = StdRng::seed_from_u64(77);

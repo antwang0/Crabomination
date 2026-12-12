@@ -125,7 +125,7 @@ pub mod timing {
         let sum = |x: &[u32]| x.iter().map(|&u| u as f64).sum::<f64>() / 1e6;
         Some(format!(
             "mcts latency: {} searched calls, p50 {:.3} s, p90 {:.3} s, p99 {:.3} s, max {:.3} s; mean {:.3} s; \
-             {} unsearched calls; searched share of bot time {:.1} %",
+             {} unsearched calls (mean {:.2} ms); searched share of bot time {:.1} %",
             v.len(),
             q(0.5),
             q(0.9),
@@ -133,6 +133,7 @@ pub mod timing {
             q(1.0),
             sum(&v) / v.len() as f64,
             l.1.len(),
+            1e3 * sum(&l.1) / l.1.len().max(1) as f64,
             100.0 * sum(&v) / (sum(&v) + sum(&l.1)).max(1e-9),
         ))
     }
@@ -2238,6 +2239,30 @@ impl MctsBot {
             (self.cfg.deadline_ms > 0)
                 .then(|| std::time::Instant::now() + std::time::Duration::from_millis(self.cfg.deadline_ms as u64)),
         );
+        // The window from the state, before the list is built: every
+        // decision in a window this pilot does not search (the client's
+        // instant windows and prompts, ~200 a game) used to build the whole
+        // list and drop it at the mask check below. Same classes as the
+        // `window` match below (`menu_class` mirrors `menu_with`'s kind).
+        let early_window = {
+            use super::decision_menu::MenuClass;
+            let here = (state.turn_number, state.step);
+            let window = match super::decision_menu::menu_class(state, seat)? {
+                MenuClass::Prompt => MENU_PROMPT,
+                MenuClass::Declare if self.menu_declared != Some(here) => MENU_COMBAT,
+                _ if state.active_player_idx == seat
+                    && state.stack.is_empty()
+                    && matches!(state.step, TurnStep::PreCombatMain | TurnStep::PostCombatMain) =>
+                {
+                    MENU_MAIN
+                }
+                _ => MENU_INSTANT,
+            };
+            if self.cfg.menu_windows & window == 0 && !(self.cfg.policy_prompts && window == MENU_PROMPT) {
+                return None;
+            }
+            window
+        };
         let keying = self.keying();
         let key = |a: &GameAction| super::decision_menu::key_with(state, seat, a, keying);
         let mut m = super::decision_menu::menu_with(state, seat, &self.cfg.weights, keying)?;
@@ -2299,6 +2324,7 @@ impl MctsBot {
             }
             Kind::Priority => MENU_INSTANT,
         };
+        debug_assert_eq!(early_window, window, "menu_class disagrees with the built menu's window");
         if self.cfg.policy_prompts && window == MENU_PROMPT && self.policy_prompted.0 != state.turn_number {
             self.policy_prompted = (state.turn_number, 0);
         }
@@ -2982,6 +3008,70 @@ const CAST_TIE: f64 = 0.02;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `menu_window` skips the list in windows its pilot does not search
+    /// (2026-12-12). That changes no move only if building the list, and
+    /// the guards run on it, draw nothing from the pinned jitter and search
+    /// streams a fall-through decision then reads. Checked at every
+    /// decision of two heuristic sealed games, under the client pilot's
+    /// weights; and `menu_class` agrees with the built list's kind.
+    #[test]
+    fn building_the_menu_draws_from_no_pinned_stream() {
+        use super::super::decision_menu::{Keying, Kind, MenuClass, menu_class, menu_with};
+        let cfg = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx").expect("the client pilot parses");
+        let w = cfg.weights;
+        let firsts = |seed: u64| {
+            let _pin = PinnedStreams::install(seed);
+            (super::super::bot::jitter_below(1 << 30), search_draw())
+        };
+        let mut checked = 0;
+        for seed in [3u64, 8] {
+            let build = |k: u64| crate::selfplay::heuristic_sealed_build(&crate::selfplay::sealed_pool(seed ^ k), seed ^ (k << 4));
+            let template = crate::selfplay::sealed_game_template(&build(1), &build(2));
+            let mut g = super::super::action_gap::start_game(&template, &w, seed);
+            let mut bots = [super::super::HeuristicBot::new(), super::super::HeuristicBot::new()];
+            for _ in 0..1500 {
+                if g.is_game_over() {
+                    break;
+                }
+                for seat in 0..2 {
+                    let class = menu_class(&g, seat);
+                    let built = {
+                        let _pin = PinnedStreams::install(seed ^ 0xABC);
+                        let m = menu_with(&g, seat, &w, Keying::PLAIN);
+                        if let Some(m) = &m {
+                            for a in &m.moves {
+                                let _ = super::super::bot::settle_search_action(&g, seat, a, &w);
+                            }
+                        }
+                        let after = (super::super::bot::jitter_below(1 << 30), search_draw());
+                        assert_eq!(after, firsts(seed ^ 0xABC), "the menu drew from a pinned stream");
+                        m
+                    };
+                    let kind = built.map(|m| match m.kind {
+                        Kind::Prompt(_) => MenuClass::Prompt,
+                        Kind::Attack | Kind::Block => MenuClass::Declare,
+                        Kind::Priority => MenuClass::Priority,
+                    });
+                    assert_eq!(class, kind, "turn {} {:?} seat {seat}", g.turn_number, g.step);
+                    checked += usize::from(class.is_some());
+                }
+                let mut acted = false;
+                for (seat, bot) in bots.iter_mut().enumerate() {
+                    if let Some(a) = super::super::Bot::next_action(bot, &g, seat)
+                        && g.perform_action(a).is_ok()
+                    {
+                        acted = true;
+                        break;
+                    }
+                }
+                if !acted && g.perform_action(GameAction::PassPriority).is_err() {
+                    break;
+                }
+            }
+        }
+        assert!(checked > 100, "only {checked} decisions checked");
+    }
 
     fn creature(name: &'static str, p: i32, t: i32) -> crate::card::CardDefinition {
         crate::card::CardDefinition {

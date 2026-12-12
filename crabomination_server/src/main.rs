@@ -27,6 +27,17 @@
 //!   is the switch for tables that don't trust each other.
 //! - `CRAB_REMOTE_BOT_TIMEOUT_SECS` — how long a volunteer's client may think
 //!   about one bot move before the server decides it (default 60).
+//! - `CRAB_SERVER_MENU_THREADS` / `CRAB_SERVER_SEARCH_THREADS` /
+//!   `CRAB_SERVER_DEADLINE_MS` — a server-run bot seat's search budget
+//!   (`lobby::SearchBudget::server`; default a quarter of the cores, 1..=4,
+//!   for the menu rounds, a serial root search, a 2 s cap per decision).
+
+// Lobby bot seats run the engine's search, so this program allocates like
+// the simulator binaries and the client, and takes their allocator (see
+// `Cargo.toml`). A `#[global_allocator]` is a whole-program decision.
+#[cfg(feature = "mimalloc")]
+#[global_allocator]
+static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use std::env;
 use std::io;

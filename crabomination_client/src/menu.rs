@@ -15,7 +15,7 @@
 //! and the host port; clicks on the field activate it.
 
 #[cfg(not(target_arch = "wasm32"))]
-mod bots;
+pub(crate) mod bots;
 pub(crate) use bots::*;
 
 use std::net::TcpListener;

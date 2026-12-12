@@ -1100,7 +1100,13 @@ fn play_recorded_game_mcts_inner(
         let record_menu = actions >= explore_plies && crate::server::decision_capture::menu_only();
         for (s, bot) in acting.iter_mut().enumerate() {
             let pushed = crate::server::decision_capture::pushed();
-            let Some(a) = bot.next_action(&g, s) else { continue };
+            // The finalist's dry run, when the bot kept one: what
+            // `perform_action(a)` would produce (`GameState::accept_on`). As
+            // the ladder driver (`recommend.rs`), adopt it instead of
+            // replaying the action; the events are discarded anyway.
+            let Some(crate::server::bot::BotStep { action: a, settled }) = bot.next_action_settled(&g, s) else {
+                continue;
+            };
             // The move-list recorder (`decision_capture::set_menu_only`):
             // the pre-move state, recorded once the engine has taken the move
             // — unless the bot recorded the decision itself (a searched menu
@@ -1110,7 +1116,20 @@ fn play_recorded_game_mcts_inner(
                 && crate::server::decision_capture::pushed() == pushed)
                 .then(|| g.clone());
             let played = a.clone();
-            if g.perform_action(a).is_ok() {
+            let ok = match settled {
+                Some(settled) => {
+                    g = *settled;
+                    true
+                }
+                None => match g.perform_action(a) {
+                    Ok(events) => {
+                        g.recycle_events(events);
+                        true
+                    }
+                    Err(_) => false,
+                },
+            };
+            if ok {
                 if let Some(pre) = pre {
                     crate::server::policy_pilot::record(&pre, s, &played, &weights[s], &mut menu_rng);
                 }

@@ -111,7 +111,14 @@ fn play(
     let fresh = turn.request == 0 || bots.get(&turn.seat).is_none_or(|(kind, _)| *kind != turn.kind);
     if fresh {
         eprintln!("bot runner: running seat {} as the {} bot", turn.seat, turn.kind.label());
-        let bot = crabomination::server::lobby::build_bot(turn.kind, state.players.len(), turn.format);
+        // This machine's budget, as the client's own bot (`menu::bots`):
+        // the lobby's default is sized for a server running many matches.
+        let budget = crabomination::server::lobby::SearchBudget {
+            search_threads: crate::menu::bots::bot_search_threads(),
+            menu_threads: crate::menu::bots::bot_menu_threads(),
+            deadline_ms: crate::menu::bots::bot_deadline_ms(),
+        };
+        let bot = crabomination::server::lobby::build_bot_with(turn.kind, state.players.len(), turn.format, budget);
         bots.insert(turn.seat, (turn.kind, bot));
     }
     let (_, bot) = bots.get_mut(&turn.seat).expect("inserted above");

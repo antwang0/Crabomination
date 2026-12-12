@@ -4,7 +4,16 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-# No allocator swap here: a `#[global_allocator]` is the program's call,
-# and neither of these is the simulator.
+# The engine with its own `mimalloc` feature off: the allocator is the
+# program's call (`src/main.rs`), as in the client.
 crabomination = { path = "../crabomination", default-features = false }
 serde_json = "1.0.150"
+# Lobby bot seats run the engine's search (`MctsBot`, 256 rollouts a
+# decision on the net leaf), the allocation pattern mimalloc was measured on
+# in the client: -41 % us/rollout (383 -> 227, PERF 2026-09-08). Behind a
+# default-on feature like the client's.
+mimalloc = { version = "0.1.52", default-features = false, optional = true }
+
+[features]
+default = ["mimalloc"]
+mimalloc = ["dep:mimalloc"]

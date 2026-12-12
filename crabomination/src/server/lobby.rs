@@ -52,7 +52,7 @@ use super::{
 ///   Modern / SOS adopted 2026-11-12, +10 to +13 over the plain search).
 ///   Without the policy net Modern and SOS keep the plain search on the
 ///   default weights.
-fn default_bot(seats: usize, format: crate::net::LobbyFormat) -> Box<dyn super::Bot> {
+fn default_bot(seats: usize, format: crate::net::LobbyFormat, budget: SearchBudget) -> Box<dyn super::Bot> {
     if seats > 2 {
         return Box::new(super::HeuristicBot::new());
     }
@@ -74,7 +74,42 @@ fn default_bot(seats: usize, format: crate::net::LobbyFormat) -> Box<dyn super::
         // After the weights are final: the search fixes set one of them.
         cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes();
     }
+    budget.apply(&mut cfg);
     Box::new(MctsBot::new(cfg))
+}
+
+/// How much machine a bot seat's search may use: [`MctsConfig`]'s
+/// `search_threads`, `menu_threads` and `deadline_ms`. None of them changes
+/// what the search computes except the deadline, which only cuts a decision
+/// that runs past it (the client's since 2026-12-01). Before 2026-12-12 a
+/// lobby or volunteer bot searched serially with no cap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SearchBudget {
+    pub search_threads: usize,
+    pub menu_threads: usize,
+    pub deadline_ms: u32,
+}
+
+impl SearchBudget {
+    /// The server's: it runs a thread per match, so a quarter of the
+    /// machine for the menu rounds (1..=4) and a serial root search;
+    /// `CRAB_SERVER_SEARCH_THREADS` / `CRAB_SERVER_MENU_THREADS` /
+    /// `CRAB_SERVER_DEADLINE_MS` override.
+    pub fn server() -> Self {
+        let env = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<usize>().ok());
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        SearchBudget {
+            search_threads: env("CRAB_SERVER_SEARCH_THREADS").unwrap_or(1).max(1),
+            menu_threads: env("CRAB_SERVER_MENU_THREADS").unwrap_or((cores / 4).clamp(1, 4)),
+            deadline_ms: env("CRAB_SERVER_DEADLINE_MS").map_or(2_000, |v| v as u32),
+        }
+    }
+
+    fn apply(self, cfg: &mut MctsConfig) {
+        cfg.search_threads = self.search_threads.max(1);
+        cfg.menu_threads = self.menu_threads;
+        cfg.deadline_ms = self.deadline_ms;
+    }
 }
 
 /// The bot of `kind` for a seat of a `seats`-seat `format` match: what plays
@@ -82,8 +117,14 @@ fn default_bot(seats: usize, format: crate::net::LobbyFormat) -> Box<dyn super::
 /// (`remote_bot`), so a seat plays the same wherever it runs — given the same
 /// nets loaded there.
 pub fn build_bot(kind: BotKind, seats: usize, format: LobbyFormat) -> Box<dyn super::Bot> {
+    build_bot_with(kind, seats, format, SearchBudget::server())
+}
+
+/// [`build_bot`] with an explicit [`SearchBudget`]: a client volunteering a
+/// seat (`bot_runner`) passes its own machine's.
+pub fn build_bot_with(kind: BotKind, seats: usize, format: LobbyFormat, budget: SearchBudget) -> Box<dyn super::Bot> {
     match kind {
-        BotKind::Standard => default_bot(seats, format),
+        BotKind::Standard => default_bot(seats, format, budget),
         BotKind::Heuristic => Box::new(super::HeuristicBot::new()),
         // `default_bot`'s search without the policy net's move list. The
         // net leaf reads only duels (`net_eval::net_for_state`), so a pod
@@ -93,7 +134,9 @@ pub fn build_bot(kind: BotKind, seats: usize, format: LobbyFormat) -> Box<dyn su
             if format == LobbyFormat::Cube {
                 weights = weights.with_fra_fixes();
             }
-            Box::new(MctsBot::new(MctsConfig { iterations: 256, horizon_turns: 3, weights, ..MctsConfig::default() }))
+            let mut cfg = MctsConfig { iterations: 256, horizon_turns: 3, weights, ..MctsConfig::default() };
+            budget.apply(&mut cfg);
+            Box::new(MctsBot::new(cfg))
         }
     }
 }

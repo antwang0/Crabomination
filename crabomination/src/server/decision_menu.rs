@@ -137,6 +137,40 @@ impl Keying {
     pub const PLAIN: Keying = Keying { structural: false, state: false, side: false };
 }
 
+/// The [`Kind`] class [`menu_with`] would give this decision, from the state
+/// alone and without building the list: `None` exactly when `menu_with`
+/// returns `None`. `true` = a prompt, else (attack, block) flags as
+/// `menu_with` computes them. A caller that searches only some windows
+/// (`MctsBot::menu_window`) skips the list for the rest.
+pub fn menu_class(g: &GameState, seat: usize) -> Option<MenuClass> {
+    if g.is_game_over() {
+        return None;
+    }
+    if let Some(p) = &g.pending_decision {
+        return (p.acting_player() == seat).then_some(MenuClass::Prompt);
+    }
+    let attack = g.step == TurnStep::DeclareAttackers
+        && g.attack_declarer() == seat
+        && g.attacking().is_empty();
+    let block = g.step == TurnStep::DeclareBlockers
+        && g.may_declare_blocks(seat)
+        && !g.attacking().is_empty()
+        && !g.blockers_declared();
+    if !attack && !block && g.player_with_priority() != seat {
+        return None;
+    }
+    Some(if attack || block { MenuClass::Declare } else { MenuClass::Priority })
+}
+
+/// [`menu_class`]'s answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuClass {
+    Prompt,
+    /// An attack or block declaration is open ([`Kind::Attack`] / [`Kind::Block`]).
+    Declare,
+    Priority,
+}
+
 /// [`menu`], its moves deduplicated by [`key_with`] at `keying`.
 pub fn menu_with(g: &GameState, seat: usize, w: &EvalWeights, keying: Keying) -> Option<Menu> {
     if g.is_game_over() {

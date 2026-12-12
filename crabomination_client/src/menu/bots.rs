@@ -126,7 +126,7 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool) -> Box<dyn cra
         weights,
         search_threads: bot_search_threads(),
         menu_threads: bot_menu_threads(),
-        deadline_ms: env_num("CRAB_BOT_DEADLINE_MS").unwrap_or(BOT_DEADLINE_MS),
+        deadline_ms: bot_deadline_ms(),
         stop_margin: std::env::var("CRAB_BOT_STOP_MARGIN").ok().and_then(|v| v.parse().ok()).unwrap_or(BOT_STOP_MARGIN),
         menu_windows,
         policy_slot,
@@ -286,6 +286,11 @@ fn env_num<T: std::str::FromStr>(name: &str) -> Option<T> {
 /// busy board can't stall a move for seconds (2026-12-01).
 const BOT_DEADLINE_MS: u32 = 2_000;
 
+/// [`BOT_DEADLINE_MS`] under its `CRAB_BOT_DEADLINE_MS` override.
+pub(crate) fn bot_deadline_ms() -> u32 {
+    env_num("CRAB_BOT_DEADLINE_MS").unwrap_or(BOT_DEADLINE_MS)
+}
+
 /// `MctsConfig::stop_margin` for the client (`CRAB_BOT_STOP_MARGIN`, 0 =
 /// off): a lopsided decision stops early. Gated value: see the 2026-12-01
 /// speed notes in TODO.md.
@@ -295,11 +300,11 @@ const BOT_STOP_MARGIN: f64 = 0.0;
 /// (Bevy's task and render pools), up to 12. Splitting a round's
 /// independent rollouts changes nothing about the search, so the cap below
 /// (which is about root-parallel UCB1's allocation) does not apply.
-pub(super) fn bot_menu_threads() -> usize {
+pub(crate) fn bot_menu_threads() -> usize {
     env_num("CRAB_BOT_MENU_THREADS")
         .unwrap_or_else(|| std::thread::available_parallelism().map(|n| n.get().saturating_sub(2).clamp(1, 12)).unwrap_or(1))
 }
 
-pub(super) fn bot_search_threads() -> usize {
+pub(crate) fn bot_search_threads() -> usize {
     std::thread::available_parallelism().map(|n| (n.get() / 2).clamp(1, 4)).unwrap_or(1)
 }

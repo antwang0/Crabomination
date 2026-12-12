@@ -966,7 +966,9 @@ pub fn encode_deck(
     let (mut lands, mut creatures, mut mv_sum, mut spells) = (0u32, 0u32, 0u32, 0u32);
     let mut pips = [0u32; 5];
     for f in deck {
-        let def = f();
+        // The memoized definition (`cube::card_def`): building a fresh
+        // `CardDefinition` per card was ~232 k Ir a deck (PERF, 87th pass).
+        let def = crate::cube::card_def(*f);
         cards.push(vocab.index_of(def.name));
         if def.is_land() {
             lands += 1;
