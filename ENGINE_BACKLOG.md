@@ -695,6 +695,19 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-first, `01WRuXc3J2`) — the eightieth's left leads, pods from 31281
+
+Claimed: pod seeds 31281-31290 and whatever they find; the direct `.controller =` writes; the dedupe-guard census over
+the remaining timed / per-source lists.
+
+- ✅ **Aura Graft** (1 seat) wrote `controller` directly, picked the host itself and took an unattached Aura as a
+  target. Now `layer_control`, an asked `attach_hosts_for` pick, `AttachedToSource` on the target. The census closes:
+  every other `.controller =` write is a zone entry, a spell on the stack, a departure revert or a probe.
+- ✅ **CR 615.7 / 616.1 — damage shields around one source stack** (Hallow 3 seats, New Way Forward 3, Dazzling
+  Reflection 3, Rith's Charm 2, Awe Strike, Pay No Heed): one shield per source dropped, merged or wiped later ones,
+  and spending a one-shot removed all. `push_prevented_source`; test `cr_615_7_shields_around_one_source_stack`.
+  Read, left: `granted_escape_eot` drops a second escape grant on one card (two costs in one turn; unseen).
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eightieth) — the seventy-eighth/ninth's filed leads, pods from 31271
 
 Claimed: pod seeds 31271-31280 and whatever they find; the seventy-eighth's unverified `GainControlWhileSourceTapped`
