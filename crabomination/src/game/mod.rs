@@ -11764,24 +11764,9 @@ impl GameState {
         inst.controller = ctrl;
         inst.tapped = tapped;
         self.players[ctrl].tokens_created_this_turn += 1;
-        if inst.definition.is_creature() {
-            self.players[ctrl].creatures_entered_this_turn.push(id);
-        }
-        if inst.definition.is_artifact() {
-            self.players[ctrl].artifacts_entered_this_turn += 1;
-        }
-        if inst.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Food) {
-            self.players[ctrl].foods_entered_this_turn += 1;
-        }
         if inst.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Treasure) {
             self.players[ctrl].treasures_created_this_turn += 1;
         }
-        if inst.definition.is_land() {
-            self.players[ctrl].lands_entered_this_turn += 1;
-        } else {
-            self.players[ctrl].nonland_permanents_entered_this_turn += 1;
-        }
-        self.tally_kind_entry(ctrl, &inst.definition);
         // CR 613.7d — its timestamp is its entry time; the dispatch restamps it.
         inst.battlefield_timestamp = self.next_timestamp();
         self.battlefield.push(inst);
@@ -11910,6 +11895,7 @@ impl GameState {
         {
             c.created_by = Some(src);
         }
+        self.tally_permanent_entry(id);
         events.push(crate::game::GameEvent::TokenCreated { card_id: id });
         events.push(crate::game::GameEvent::PermanentEntered { card_id: id });
         // A land token (or one a static makes a land) is landfall.
