@@ -348,7 +348,13 @@ pub fn coalstoke_gearhulk() -> CardDefinition {
             // when it enters on their turn.
             Effect::DelayUntil {
                 kind: crate::effect::DelayedTriggerKind::YourNextEndStep,
-                body: Box::new(Effect::Exile { what: Selector::Target(0) }),
+                // CR 400.7 — one that left the battlefield is a new object: it stays.
+                body: Box::new(Effect::Exile {
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::Target(0)),
+                        filter: crate::card::SelectionRequirement::OnBattlefield,
+                    },
+                }),
             },
         ]))],
         ..Default::default()

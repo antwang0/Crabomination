@@ -227,7 +227,11 @@ pub fn quicksilver_behemoth() -> CardDefinition {
     let bounce = || Effect::DelayUntil {
         kind: crate::effect::DelayedTriggerKind::EndOfCombat,
         body: Box::new(Effect::Move {
-            what: Selector::This,
+            // CR 400.7 — one that left the battlefield is a new object: it stays.
+            what: Selector::MatchingAmong {
+                inner: Box::new(Selector::This),
+                filter: crate::card::SelectionRequirement::OnBattlefield,
+            },
             to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
         }),
     };

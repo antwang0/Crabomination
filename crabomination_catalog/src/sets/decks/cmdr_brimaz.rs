@@ -428,7 +428,14 @@ pub fn moira_and_teshar() -> CardDefinition {
                 Effect::ExileIfLeavesBattlefield { what: Selector::Target(0) },
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextEndStep,
-                    body: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+                    // CR 400.7 — one that left the battlefield is a new object: it stays.
+                    body: Box::new(Effect::Move {
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::Target(0)),
+                            filter: crate::card::SelectionRequirement::OnBattlefield,
+                        },
+                        to: ZoneDest::Exile,
+                    }),
                 },
             ]),
         }],

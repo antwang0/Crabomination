@@ -497,7 +497,11 @@ pub fn thawing_glaciers() -> CardDefinition {
                 Effect::DelayUntil {
                     kind: DelayedTriggerKind::NextCleanupStep,
                     body: Box::new(Effect::Move {
-                        what: Selector::This,
+                        // CR 400.7 — one that left the battlefield is a new object: it stays.
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::This),
+                            filter: crate::card::SelectionRequirement::OnBattlefield,
+                        },
                         to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
                     }),
                 },

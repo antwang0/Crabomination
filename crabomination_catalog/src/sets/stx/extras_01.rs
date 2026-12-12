@@ -934,7 +934,11 @@ pub fn postmortem_lunge() -> CardDefinition {
                     Effect::DelayUntil {
                         kind: crate::effect::DelayedTriggerKind::NextEndStep,
                         body: Box::new(Effect::Move {
-                            what: Selector::Target(0),
+                            // CR 400.7 — one that left the battlefield is a new object: it stays.
+                            what: Selector::MatchingAmong {
+                                inner: Box::new(Selector::Target(0)),
+                                filter: crate::card::SelectionRequirement::OnBattlefield,
+                            },
                             to: ZoneDest::Exile,
                         }),
                     },

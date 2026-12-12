@@ -761,7 +761,10 @@ whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano
   or exiled card (Marchesa, Rienne, the Gods, Resurrection Orb, flicker returns) are right as they are. **End of
   combat, the commoner case** (the creature dies *in* that combat): Wall of Tears, Aether Membrane, Scrappy Bruiser,
   Contempt (both halves), Wall of Junk, Windscouter, Saprazzan Outrigger, Phantom Whelp now move only a permanent
-  still on the battlefield (`MatchingAmong { OnBattlefield }`; `windscouter_that_died_in_combat_stays_dead`). Open: a
+  still on the battlefield (`MatchingAmong { OnBattlefield }`; `windscouter_that_died_in_combat_stays_dead`). A
+  block-scanning census of every delayed body (`DelayUntil*` / `AtNextEndStep` / `AtEndOfCombat`) then added Kaijin of
+  the Vanishing Touch, Quicksilver Behemoth, Postmortem Lunge, Moira and Teshar, Coalstoke Gearhulk, Thawing
+  Glaciers; **Goryo's Vengeance is in the `fixed` bench pool → the frozen pile with Corpse Dance**. Open: a
   permanent that dies and returns (persist, undying) under the same id is still exiled — an entry-stamp check needs
   the stamp drawn after the registering resolution (see `DelayUntilWithCapture`'s note).
 - ✅ **CR 509.3c — one "becomes blocked" trigger covers every blocker, but the punisher remembered one.**

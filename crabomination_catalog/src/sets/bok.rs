@@ -1206,7 +1206,11 @@ pub fn kaijin_of_the_vanishing_touch() -> CardDefinition {
                 kind: crate::effect::DelayedTriggerKind::EndOfCombat,
                 capture: Selector::BlockedAttacker,
                 body: Box::new(Effect::Move {
-                    what: Selector::Target(0),
+                    // CR 400.7 — one that left the battlefield is a new object: it stays.
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::Target(0)),
+                        filter: crate::card::SelectionRequirement::OnBattlefield,
+                    },
                     to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
                 }),
             },
