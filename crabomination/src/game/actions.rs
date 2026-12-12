@@ -7220,20 +7220,49 @@ impl GameState {
     /// Shared by the `ForageOrPay` additional cost and Osteomancer Adept's
     /// graveyard-cast grant.
     pub(crate) fn pay_forage(&mut self, p: usize) -> Vec<GameEvent> {
+        self.pay_forage_picked(p, None)
+    }
+
+    /// The Foods `p` controls (current types — CR 205.3), in battlefield order.
+    pub(crate) fn forage_foods(&self, p: usize) -> Vec<CardId> {
+        self.battlefield
+            .iter()
+            .filter(|c| c.controller == p && self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Food))
+            .map(|c| c.id)
+            .collect()
+    }
+
+    /// [`pay_forage`] with the payer's pick (CR 701.61a): one Food they
+    /// control, or three distinct cards in their graveyard. Anything else
+    /// (stale, short, mixed) falls back to the default payment.
+    pub(crate) fn pay_forage_picked(&mut self, p: usize, picks: Option<Vec<CardId>>) -> Vec<GameEvent> {
         let mut events = Vec::new();
-        let gy_ids: Vec<CardId> =
-            self.players[p].graveyard.iter().take(3).map(|c| c.id).collect();
+        let foods = self.forage_foods(p);
+        let mut gy_ids: Vec<CardId> = self.players[p].graveyard.iter().take(3).map(|c| c.id).collect();
+        let mut food = (gy_ids.len() < 3).then(|| foods.first().copied()).flatten();
+        if let Some(ids) = picks {
+            let mut uniq: Vec<CardId> = Vec::new();
+            for id in ids {
+                if !uniq.contains(&id) {
+                    uniq.push(id);
+                }
+            }
+            if let [fid] = uniq[..]
+                && foods.contains(&fid)
+            {
+                gy_ids.clear();
+                food = Some(fid);
+            } else if uniq.len() == 3 && uniq.iter().all(|id| self.players[p].graveyard.iter().any(|c| c.id == *id)) {
+                gy_ids = uniq;
+                food = None;
+            }
+        }
         if gy_ids.len() >= 3 {
             let ctx = EffectContext::for_spell(p, None, 0, 0);
             for id in gy_ids {
                 self.move_card_to(id, &crate::effect::ZoneDest::Exile, &ctx, &mut events);
             }
-        } else if let Some(fid) = self
-            .battlefield
-            .iter()
-            .find(|c| c.controller == p && self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Food))
-            .map(|c| c.id)
-        {
+        } else if let Some(fid) = food {
             events.push(GameEvent::PermanentSacrificed { card_id: fid, who: p });
             let mut die = self.remove_to_graveyard_as_cost(fid);
             events.append(&mut die);
@@ -10856,6 +10885,42 @@ impl GameState {
                                 return Ok(vec![]);
                             }
                         }
+                        // CR 701.61a — forage: which Food, or which three graveyard
+                        // cards. Asked only when there is a choice to make.
+                        crate::card::AdditionalCastCost::ForageOrPay { .. }
+                            if self.scratch.pending_cast_forage.is_none() && self.can_forage(p) =>
+                        {
+                            let foods = self.forage_foods(p);
+                            let gy: Vec<CardId> = self.players[p].graveyard.iter().map(|c| c.id).collect();
+                            if foods.len() > 1 || gy.len() > 3 || (!foods.is_empty() && gy.len() >= 3) {
+                                let candidates: Vec<(CardId, String)> = foods
+                                    .into_iter()
+                                    .chain(gy)
+                                    .filter_map(|id| self.find_card_anywhere(id).map(|c| (id, c.definition.name.to_string())))
+                                    .collect();
+                                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                                    decision: crate::decision::Decision::ChooseCards {
+                                        source: card_id,
+                                        prompt: format!("{name}: forage — a Food to sacrifice, or three graveyard cards to exile"),
+                                        candidates,
+                                        min: 1,
+                                        max: 3,
+                                        eligible: None,
+                                        value: PickValue::Cost,
+                                    },
+                                    resume: crate::game::types::ResumeContext::CastAdditionalCost {
+                                        caster: p,
+                                        card_id,
+                                        target,
+                                        additional_targets,
+                                        mode,
+                                        x_value,
+                                        kicked,
+                                    },
+                                }));
+                                return Ok(vec![]);
+                            }
+                        }
                         _ => {}
                     }
                 }
@@ -13269,7 +13334,8 @@ impl GameState {
                     // With forage material, forage; else the pay half was
                     // already folded into the cost.
                     if self.can_forage(p) {
-                        let mut forage = self.pay_forage(p);
+                        let picks = take_opt_scratch!(self.pending_cast_forage);
+                        let mut forage = self.pay_forage_picked(p, picks);
                         events.append(&mut forage);
                     }
                 }
