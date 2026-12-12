@@ -33,6 +33,46 @@ impl GameState {
         }
     }
 
+    /// CR 205.3 / 613.1d — permanent `c`'s current creature types as
+    /// `(every type, listed types)`, or `None` when no type change or
+    /// changeling grant is in scope (the printed line and keywords answer).
+    pub(crate) fn changed_creature_types(
+        &self,
+        c: &CardInstance,
+    ) -> Option<(bool, smallvec::SmallVec<[CreatureType; 4]>)> {
+        if !self.creature_type_change_in_scope() && !self.changeling_grant_in_scope() {
+            return None;
+        }
+        let cp = self.computed_permanent_on(c)?;
+        // A later layer-4 "set" (Curse of Conformity) overrides changeling's CDA.
+        let every = !cp.creature_types_set() && self.permanent_is_changeling(c);
+        Some((every, cp.subtypes().creature_types.iter().copied().collect()))
+    }
+
+    /// `c`'s creature types as `(every type, listed types)`: computed on the
+    /// battlefield ([`Self::changed_creature_types`]), else printed + changeling.
+    pub(crate) fn creature_types_now(&self, c: &CardInstance) -> (bool, smallvec::SmallVec<[CreatureType; 4]>) {
+        if self.battlefield.find_by_id(c.id).is_some()
+            && let Some(t) = self.changed_creature_types(c)
+        {
+            return t;
+        }
+        (c.has_keyword(&Keyword::Changeling), c.definition.subtypes.creature_types.iter().copied().collect())
+    }
+
+    /// CR 205.3 / 613.1d — does permanent `c` have artifact subtype `a` now (a
+    /// creature under Ygra is a Food)? Gated like `lki_clone`: every effect
+    /// that adds an artifact subtype to a non-artifact also adds a card type.
+    pub(crate) fn permanent_has_artifact_subtype(&self, c: &CardInstance, a: crate::card::ArtifactSubtype) -> bool {
+        if !self.layer_reads_are_printed()
+            && self.card_type_change_in_scope()
+            && let Some(cp) = self.computed_permanent_on(c)
+        {
+            return cp.subtypes().artifact_subtypes.contains(&a);
+        }
+        c.definition.subtypes.artifact_subtypes.contains(&a)
+    }
+
     /// CR 702.73a — changeling, printed or granted by a layer-6 effect (an
     /// animated Mutavault). The instance's own keywords miss a layer grant,
     /// so the computed view is asked when a changeling grant is in scope.

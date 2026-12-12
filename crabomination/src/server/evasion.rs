@@ -180,7 +180,7 @@ fn self_grant(e: &Effect) -> Option<(&Keyword, i32)> {
 fn evasion_here(state: &GameState, seat: usize, k: &Keyword) -> bool {
     match k {
         Keyword::Landwalk(lt) => state.opponents_of(seat).iter().any(|&o| {
-            state.battlefield.iter().any(|c| c.controller == o && c.definition.subtypes.land_types.contains(lt))
+            state.battlefield.iter().any(|c| c.controller == o && state.permanent_has_land_type(c, *lt))
         }),
         k => attack_keyword(k),
     }

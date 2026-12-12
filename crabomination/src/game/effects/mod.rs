@@ -46074,8 +46074,7 @@ impl GameState {
                 let gy_ids: Vec<CardId> =
                     self.players[p].graveyard.iter().map(|c| c.id).collect();
                 let food = self.battlefield.iter().find(|c| {
-                    c.controller == p
-                        && c.definition.subtypes.artifact_subtypes.contains(&ArtifactSubtype::Food)
+                    c.controller == p && self.permanent_has_artifact_subtype(c, ArtifactSubtype::Food)
                 }).map(|c| c.id);
                 let can_exile = gy_ids.len() >= 3;
                 if !can_exile && food.is_none() {

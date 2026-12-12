@@ -701,6 +701,17 @@ Claimed: pod seeds 31321-31330 and whatever they find; the eighty-second's uncen
 reads on permanents in rules paths (creature / land / artifact types outside `dynamic_pt`; Food in
 `tally_permanent_entry`), where computed types (CR 613.1d / 205.3) decide.
 
+- ✅ **Fixed (each test failed on the old code):** prowl's combat-damage tally (CR 702.76a — printed types and printed
+  changeling; a Maskwood creature is every type), Mana Echoes' `CreaturesSharingTypeWith` (both sides), Geralf's
+  `OtherCreaturesOfTypeEnteredThisTurn` (a survivor reads current types), Forage's Food (a creature under Ygra), the
+  Food entry tally (`foods_entered_this_turn`), mutate's resolution-time host (CR 702.140a: current Human-ness, and
+  the spell's *owner*, not the host's controller — cast time already read both right). Helpers in
+  `creature_type.rs`: `changed_creature_types`, `creature_types_now`, `permanent_has_artifact_subtype`. Bot-side:
+  landwalk scoring (`evasion.rs`) and the mutate host pick read current types.
+- Read, left by design: inside-gather reads (`dynamic_pt`, Stoneforge Masterwork, `GraveyardAnthem`'s land check),
+  off-battlefield reads (discards, mills, library searches), Treasure mana marking (hot path; no seated card makes a
+  non-Treasure a Treasure), planeswalker-type reads (no type-changer), bot type-choice heuristics.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-fourth) — INCOMPLETE OPEN rows at 3 seats, pods from 31311
 
 Claimed: pod seeds 31311-31320 and whatever they find; the INCOMPLETE_CARDS OPEN rows the eighty-third left at 3 seats —
