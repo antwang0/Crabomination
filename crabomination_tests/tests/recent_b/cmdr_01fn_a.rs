@@ -413,3 +413,21 @@ fn guardians_of_koilos_returns_to_the_owners_hand() {
     g.resolve_effect(&etb, &ctx).unwrap();
     assert!(g.players[1].hand.iter().any(|c| c.id == ring), "its owner's hand");
 }
+
+/// CR 702.62 — Venser's Diffusion targets "nonland permanent or suspended
+/// card": a suspended card in exile returns to its owner's hand.
+#[test]
+fn cr_702_62_vensers_diffusion_returns_a_suspended_card() {
+    let mut g = main_phase(2);
+    let watcher = g.add_card_to_hand(1, catalog::watcher_of_hours());
+    flood(&mut g, 1);
+    g.priority.player_with_priority = 1;
+    g.active_player_idx = 1;
+    g.perform_action(GameAction::Suspend { card_id: watcher }).expect("suspend");
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == watcher), "suspended");
+    let vd = g.add_card_to_hand(0, catalog::vensers_diffusion());
+    flood(&mut g, 0);
+    cast_as(&mut g, 0, vd, Some(Target::Permanent(watcher))).expect("cast at the suspended card");
+    assert!(g.players[1].hand.iter().any(|c| c.id == watcher), "back in its owner's hand");
+}

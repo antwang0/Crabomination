@@ -207,14 +207,14 @@ pub fn so_tiny() -> CardDefinition {
 }
 
 /// Venser's Diffusion — {2}{U} instant. Return target nonland permanent to
-/// its owner's hand (the "or suspended card" target is not offered).
+/// its owner's hand, or target suspended card (CR 702.62) to its owner's hand.
 pub fn vensers_diffusion() -> CardDefinition {
     spell(
         "Venser's Diffusion",
         cost(&[generic(2), u()]),
         CardType::Instant,
         Effect::Move {
-            what: target_filtered(R::Permanent.and(R::Nonland)),
+            what: target_filtered(R::Permanent.and(R::Nonland).or(R::InExile.and(R::IsSuspended))),
             to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
         },
     )
