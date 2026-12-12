@@ -362,15 +362,16 @@ pub fn the_infamous_cruelclaw() -> CardDefinition {
         keywords: vec![Keyword::Menace],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            // The printed alt-cost is "discard a card"; the engine's
-            // until-nonland impulse grants a free cast instead.
+            // Ruling 2024-07-26: cast while the trigger resolves, by discarding
+            // a card rather than paying its mana cost; declined, it stays exiled.
             effect: Effect::ExileTopUntilNonlandMayPlay {
                 who: PlayerRef::You,
                 duration: crate::card::MayPlayDuration::EndOfThisTurn,
                 free: true,
                 hand_unless_mv_below: None,
                 grant_to_exiling_player: true,
-                cast_now: false,
+                cast_now: true,
+                discard_cost: true,
             },
         }],
         ..legend(

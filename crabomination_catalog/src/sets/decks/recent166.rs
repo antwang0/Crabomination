@@ -71,6 +71,7 @@ pub fn territorial_bruntar() -> CardDefinition {
                 hand_unless_mv_below: None,
                 grant_to_exiling_player: false,
                 cast_now: false,
+                discard_cost: false,
             },
         }],
         ..Default::default()
@@ -101,6 +102,7 @@ pub fn solstice_revelations() -> CardDefinition {
             }),
             grant_to_exiling_player: false,
             cast_now: false,
+            discard_cost: false,
         },
         ..Default::default()
     }

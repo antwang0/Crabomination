@@ -701,6 +701,23 @@ Claimed: pod seeds 31311-31320 and whatever they find; the INCOMPLETE_CARDS OPEN
 Kaya, Spirits' Justice −2, Chisei, Printlifter Ooze, Spy Network, Demonmail Hauberk, Kotis, Transforming Flourish,
 The Tale of Tamiyo IV.
 
+- ✅ **CR 118.3 / 702.21b — a one-permanent tax asks which permanent pays** (`ask_ward_permanent`, the discard ask's
+  contract: prompting seats only, ≥ 2 candidates, an empty pick declines): "sacrifice a creature / [filter]" and "remove a
+  counter from a permanent you control" (Chisei; loyalty may pay when nothing else is on it). Bots keep the auto-pick.
+- ✅ **CR 602.2b — Equip—Sacrifice asks its victim** (`PickValue::Cost`; Demonmail Hauberk, Piston Sledge, Shredder's
+  Armor, Dissection Tools); lowest power answers an empty/stale reply.
+- ✅ **`ExileTopUntilNonlandMayPlay.cast_now` / `.discard_cost`** — the cast offered during resolution, a declined card
+  stays exiled: Transforming Flourish (also gated on the destroy happening), The Infamous Cruelclaw (6 seats, a
+  commander: was a free cast good all turn, no discard — undocumented).
+- ✅ Kotis, the Fangkeeper (cast MV ≤ X during resolution), The Tale of Tamiyo IV (exile then copy; 🟡 target order),
+  Spy Network (top-card look), Printlifter Ooze (`enters_with_counters` — unobservable here: entry triggers read the
+  post-resolution board), Kaya's exile trigger (scoped by the zone's player, not ownership), Quicksilver Fountain
+  (`BecomeBasicLand` for `WhileHasCounter(Flood)` — outlives the Fountain). Stale: Kaya's −2 (eight slots already).
+- Read, left: Aerie Ouphes (persist returns under the same id, so a sac-cost "its power" reads the returned 2-power
+  object: `DealDamageEqualToPower` prefers the live permanent over `leaves_bf_lki` — swapping the order needs every
+  `leaves_bf_lki` writer audited, eight sites); Treachery / Whiskervale's battlefield-or-hand / Reverse the Sands (a
+  life-total permutation ask — no decision shape) each a UI-only choice the bot never wants.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-third) — INCOMPLETE OPEN rows by seat count, pods from 31301
 
 Claimed: pod seeds 31301-31310 and whatever they find; the INCOMPLETE_CARDS OPEN rows on the most seats — Calix −3

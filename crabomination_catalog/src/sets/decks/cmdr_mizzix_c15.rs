@@ -334,6 +334,7 @@ pub fn stolen_goods() -> CardDefinition {
                 hand_unless_mv_below: None,
                 grant_to_exiling_player: false,
                 cast_now: false,
+                discard_cost: false,
             }),
         },
     )

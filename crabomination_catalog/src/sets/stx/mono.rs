@@ -966,6 +966,7 @@ pub fn transforming_flourish() -> CardDefinition {
                     hand_unless_mv_below: None,
                     grant_to_exiling_player: true,
                     cast_now: true,
+                    discard_cost: false,
                 }),
                 else_: Box::new(Effect::Noop),
             },
