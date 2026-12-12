@@ -129,3 +129,38 @@ fn cr_702_140b_a_host_made_human_before_resolution_is_illegal() {
     assert_eq!(g.battlefield_find(bear).unwrap().mutate_stack.len(), 0, "no merge");
     assert!(g.battlefield_find(otrimi).is_some(), "Otrimi entered as its own creature");
 }
+
+fn cast_plain(g: &mut GameState, card_id: crabomination::card::CardId) {
+    flood(g);
+    g.perform_action(GameAction::CastSpell { card_id, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(g);
+}
+
+/// CR 205.3 / 608.2h — Endemic Plague's "share a creature type with the
+/// sacrificed creature" reads current types: the Lions, a Maskwood Nexus card,
+/// were every type, so an opponent's Bear goes. Bug fix: both sides read the
+/// printed line on the battlefield.
+#[test]
+fn cr_205_3_endemic_plague_shares_by_current_types() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let plague = g.add_card_to_hand(0, catalog::endemic_plague());
+    cast_plain(&mut g, plague);
+    assert!(g.battlefield_find(bear).is_none(), "the sacrificed Lions were a Bear too");
+}
+
+/// CR 614.12 — Metallic Mimic's counter looks at the entrant as it would exist
+/// on the battlefield: under Maskwood Nexus a Bear is an Elf.
+#[test]
+fn cr_614_12_chosen_type_counter_reads_the_entrants_current_types() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    let mimic = g.add_card_to_battlefield(0, catalog::metallic_mimic());
+    g.battlefield_find_mut(mimic).unwrap().chosen_creature_type = Some(CreatureType::Elf);
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    cast_plain(&mut g, bear);
+    assert_eq!(g.battlefield_find(bear).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 1);
+}

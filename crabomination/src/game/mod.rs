@@ -8800,16 +8800,14 @@ impl GameState {
             }
             return pw_specs;
         }
-        let entering_types = ec.definition.subtypes.creature_types.clone();
+        // CR 614.12 — the entrant's types as it would exist on the battlefield
+        // (Arcane Adaptation, Maskwood Nexus already in play).
+        let (changeling, entering_types) = self.creature_types_now(ec);
         let mut specs = pw_specs;
         for src in self.all_static_sources() {
             if src.controller != controller || src.id == entering {
                 continue;
             }
-            let changeling = ec
-                .definition
-                .keywords
-                .has_kw(&crate::card::Keyword::Changeling);
             for sa in &src.definition.static_abilities {
                 // Gated riders (Master Chef's "while you control your
                 // commander") count only while their gate is open.
