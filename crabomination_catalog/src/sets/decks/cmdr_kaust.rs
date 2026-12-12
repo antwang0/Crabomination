@@ -299,6 +299,8 @@ pub fn printlifter_ooze() -> CardDefinition {
         card_types: vec![CardType::Creature],
         colors: vec![Color::Green],
         subtypes: Subtypes { creature_types: vec![CreatureType::Ooze], ..Default::default() },
+        // CR 614.1c — "enters with X +1/+1 counters", so the 0/0 never sees an SBA bare.
+        enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
         ..Default::default()
     });
     CardDefinition {
@@ -310,14 +312,7 @@ pub fn printlifter_ooze() -> CardDefinition {
             // X counts the other creatures before the token exists.
             effect: Effect::WithX {
                 x: Value::count(Selector::EachPermanent(yours())),
-                body: Box::new(Effect::Seq(vec![
-                    Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: ooze },
-                    Effect::AddCounter {
-                        what: Selector::LastCreatedToken,
-                        kind: CounterType::PlusOnePlusOne,
-                        amount: Value::XFromCost,
-                    },
-                ])),
+                body: Box::new(Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: ooze }),
             },
         }],
         ..creature("Printlifter Ooze", cost(&[generic(1), g()]), vec![CreatureType::Ooze], 2, 2)

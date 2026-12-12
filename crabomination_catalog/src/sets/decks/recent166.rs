@@ -70,6 +70,7 @@ pub fn territorial_bruntar() -> CardDefinition {
                 free: false,
                 hand_unless_mv_below: None,
                 grant_to_exiling_player: false,
+                cast_now: false,
             },
         }],
         ..Default::default()
@@ -99,6 +100,7 @@ pub fn solstice_revelations() -> CardDefinition {
                 filter: R::HasLandType(LandType::Mountain),
             }),
             grant_to_exiling_player: false,
+            cast_now: false,
         },
         ..Default::default()
     }

@@ -938,11 +938,9 @@ pub fn creative_technique() -> CardDefinition {
 /// their library until they exile a nonland card, then may cast it without
 /// paying its mana cost."
 ///
-/// The impulse rider is wired: `ExileTopUntilNonlandMayPlay` exiles from
-/// the destroyed permanent's controller's library
-/// (`PlayerRef::ControllerOf(Target(0))` — resolved off death-time LKI)
-/// and `grant_to_exiling_player: true` gives the free cast to THAT
-/// player, exactly the printed "its controller ... then may cast it".
+/// "If that permanent is destroyed this way" gates the rider (an indestructible
+/// target exiles nothing); the cast is offered during resolution only
+/// (`cast_now`), to the destroyed permanent's controller.
 pub fn transforming_flourish() -> CardDefinition {
     CardDefinition {
         name: "Transforming Flourish",
@@ -956,12 +954,20 @@ pub fn transforming_flourish() -> CardDefinition {
                         .and(SelectionRequirement::ControlledByOpponent),
                 ),
             },
-            Effect::ExileTopUntilNonlandMayPlay {
-                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
-                duration: crate::card::MayPlayDuration::EndOfThisTurn,
-                free: true,
-                hand_unless_mv_below: None,
-                grant_to_exiling_player: true,
+            Effect::If {
+                cond: crate::effect::Predicate::ValueAtLeast(
+                    Value::PermanentsDestroyedThisResolution,
+                    Value::Const(1),
+                ),
+                then: Box::new(Effect::ExileTopUntilNonlandMayPlay {
+                    who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
+                    duration: crate::card::MayPlayDuration::EndOfThisTurn,
+                    free: true,
+                    hand_unless_mv_below: None,
+                    grant_to_exiling_player: true,
+                    cast_now: true,
+                }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
         triggered_abilities: vec![crate::effect::shortcut::demonstrate()],
