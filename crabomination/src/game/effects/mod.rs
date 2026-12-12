@@ -42259,6 +42259,9 @@ impl GameState {
                     if pl.rad_counters != 0 {
                         pl.rad_counters = 0;
                     }
+                    if pl.tickets != 0 {
+                        pl.tickets = 0;
+                    }
                 }
                 Ok(())
             }
