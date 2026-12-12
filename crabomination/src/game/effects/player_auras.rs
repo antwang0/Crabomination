@@ -135,10 +135,11 @@ impl GameState {
             // CR 303.4d — an Aura can't enchant a player it couldn't; the
             // opponent of choice (headless: the highest life total) can't
             // be the player it already enchants.
-            let to = (0..self.players.len())
+            let mut ballot: Vec<usize> = (0..self.players.len())
                 .filter(|&p| p != seat && self.players[p].is_alive() && !self.same_team(p, me))
-                .max_by_key(|&p| (self.players[p].life, std::cmp::Reverse(p)));
-            let Some(to) = to else { break };
+                .collect();
+            ballot.sort_by_key(|&p| std::cmp::Reverse(self.players[p].life));
+            let Some(to) = self.choose_seat_at_once(aura, &ballot, "Attach the Curse to") else { break };
             if let Some(c) = self.battlefield_find_mut(aura) {
                 c.attached_to_player = Some(to);
                 events.push(GameEvent::AttachmentMoved { attachment: aura, attached_to: None });

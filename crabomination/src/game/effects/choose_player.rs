@@ -93,15 +93,21 @@ impl GameState {
     /// its headless pick.
     pub(crate) fn choose_opponent_at_once(&mut self, chooser: usize, source: CardId, prompt: &str) -> Option<usize> {
         let opps = self.gift_ballot(chooser);
-        let i = if opps.len() <= 1 || matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+        self.choose_seat_at_once(source, &opps, prompt)
+    }
+
+    /// [`choose_opponent_at_once`](Self::choose_opponent_at_once) over a ballot the caller
+    /// ranked (its headless pick first): "an opponent" a cost or upkeep payment names.
+    pub(crate) fn choose_seat_at_once(&mut self, source: CardId, seats: &[usize], prompt: &str) -> Option<usize> {
+        let i = if seats.len() <= 1 || matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             0
         } else {
-            match self.decider.decide(&ballot_decision(source, &opps, prompt)) {
+            match self.decider.decide(&ballot_decision(source, seats, prompt)) {
                 DecisionAnswer::Amount(n) => n as usize,
                 _ => 0,
             }
         };
-        opps.get(i).or(opps.first()).copied()
+        seats.get(i).or(seats.first()).copied()
     }
 
     /// CR 704.5x / 704.5y — a battle with no protector in the game (its
