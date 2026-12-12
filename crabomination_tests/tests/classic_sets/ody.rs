@@ -1598,6 +1598,32 @@ fn aura_graft_moves_the_aura() {
     assert_eq!(g.battlefield_find(aura_card).unwrap().attached_to, Some(mine));
 }
 
+/// Bug fix (eighty-first): the new controller picks the host (it was the engine's pick, own
+/// side first), and an Aura attached to nothing isn't a legal target ("that's attached to a
+/// permanent").
+#[test]
+fn aura_graft_new_controller_picks_the_host_and_needs_an_attached_aura() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = main_phase();
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let other = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let aura_card = g.add_card_to_battlefield(1, catalog::setons_desire());
+    let loose = g.add_card_to_battlefield(1, catalog::setons_desire());
+    g.battlefield_find_mut(aura_card).unwrap().attached_to = Some(theirs);
+    let graft = g.add_card_to_hand(0, catalog::aura_graft());
+    mana(&mut g, 0);
+    let cast_at = |g: &mut GameState, t| {
+        g.perform_action(GameAction::CastSpell { card_id: graft, target: Some(Target::Permanent(t)), additional_targets: vec![], mode: None, x_value: None })
+    };
+    assert!(cast_at(&mut g, loose).is_err(), "an unattached Aura is no target");
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Permanent(other))]));
+    cast_at(&mut g, aura_card).expect("cast");
+    drain_stack(&mut g);
+    let a = g.battlefield_find(aura_card).unwrap();
+    assert_eq!((a.controller, a.attached_to), (0, Some(other)), "stolen, on the chosen host");
+}
+
 /// Holistic Wisdom trades a hand card for a same-type graveyard card.
 #[test]
 fn holistic_wisdom_buys_back_a_shared_type() {

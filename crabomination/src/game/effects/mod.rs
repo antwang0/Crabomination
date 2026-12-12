@@ -10991,57 +10991,7 @@ impl GameState {
             }
 
             Effect::GainControlAndReattachAura { what } => {
-                // Aura Graft — take the Aura and move it to another legal
-                // host, preferring one the new controller owns.
-                let Some(aura) = self
-                    .resolve_selector(what, ctx)
-                    .into_iter()
-                    .find_map(|e| e.as_permanent_id())
-                else {
-                    return Ok(());
-                };
-                let (old_host, enchant) = {
-                    let Some(c) = self.battlefield_find(aura) else { return Ok(()) };
-                    (c.attached_to, c.definition.aura_enchant_filter().cloned())
-                };
-                let filter = enchant.unwrap_or(crate::card::SelectionRequirement::Permanent);
-                let candidates: Vec<CardId> = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| Some(c.id) != old_host && c.id != aura)
-                    .filter(|c| {
-                        self.evaluate_requirement_static(
-                            &filter,
-                            &Target::Permanent(c.id),
-                            ctx.controller,
-                            Some(aura),
-                        )
-                    })
-                    .map(|c| c.id)
-                    .collect();
-                if let Some(c) = self.battlefield_find_mut(aura) {
-                    // CR 800.4a — an effect's hold, as `change_control` records it.
-                    if c.controller != ctx.controller && c.pre_effect_controller.is_none() {
-                        c.pre_effect_controller = Some(c.controller as u8);
-                    }
-                    c.controller = ctx.controller;
-                }
-                // Prefer a permanent the new controller already owns; the
-                // Aura is usually a benefit to graft onto your own side.
-                let pick = candidates
-                    .iter()
-                    .copied()
-                    .min_by_key(|id| {
-                        self.battlefield_find(*id)
-                            .map(|c| (c.controller != ctx.controller, c.definition.cost.cmc()))
-                            .unwrap_or((true, 0))
-                    });
-                if let Some(host) = pick
-                    && let Some(c) = self.battlefield_find_mut(aura)
-                {
-                    c.attached_to = Some(host);
-                }
-                self.check_state_based_actions_mid_resolution(events);
+                self.gain_control_and_reattach_aura(what, ctx, events, effect);
                 Ok(())
             }
 
