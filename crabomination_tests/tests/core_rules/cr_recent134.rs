@@ -219,3 +219,34 @@ fn quicksilver_fountain_island_outlasts_the_fountain() {
     g.check_state_based_actions();
     assert!(is(&g, LandType::Forest), "the counter gone, a Forest again");
 }
+
+/// The Infamous Cruelclaw ruling (2024-07-26): the exiled card is cast while the
+/// trigger resolves, by discarding a card rather than paying its mana cost — it
+/// was a free cast good for the rest of the turn, no discard.
+#[test]
+fn infamous_cruelclaw_casts_now_by_discarding() {
+    let mut g = main_phase();
+    let wurm = g.add_card_to_library(0, catalog::craw_wurm());
+    let pitched = g.add_card_to_hand(0, catalog::island());
+    let def = catalog::the_infamous_cruelclaw();
+    let claw = g.add_card_to_battlefield(0, def.clone());
+    g.resolve_effect(&trigger_effect(&def), &EffectContext::for_trigger(claw, 0, Some(Target::Player(1)), 0))
+        .expect("resolves");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(wurm).is_some(), "cast then and there");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == pitched), "a card was discarded to cast it");
+}
+
+/// With nothing to discard, Cruelclaw's card can't be cast and stays exiled.
+#[test]
+fn infamous_cruelclaw_needs_a_card_to_discard() {
+    let mut g = main_phase();
+    let wurm = g.add_card_to_library(0, catalog::craw_wurm());
+    let def = catalog::the_infamous_cruelclaw();
+    let claw = g.add_card_to_battlefield(0, def.clone());
+    g.resolve_effect(&trigger_effect(&def), &EffectContext::for_trigger(claw, 0, Some(Target::Player(1)), 0))
+        .expect("resolves");
+    drain_stack(&mut g);
+    assert!(in_exile(&g, wurm));
+    assert!(g.exile.iter().find(|c| c.id == wurm).unwrap().may_play_until.is_none(), "no later cast");
+}

@@ -45726,7 +45726,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileTopUntilNonlandMayPlay { who, duration, free, hand_unless_mv_below, grant_to_exiling_player, cast_now } => {
+            Effect::ExileTopUntilNonlandMayPlay { who, duration, free, hand_unless_mv_below, grant_to_exiling_player, cast_now, discard_cost } => {
                 use crate::card::CardType;
                 use crate::effect::ZoneDest;
                 let granted_turn = self.turn_number;
@@ -45769,6 +45769,27 @@ impl GameState {
                             copy: false,
                             reduce_generic: 0,
                             pay_own_cost: !*free,
+                        };
+                        // Cruelclaw: the discard is the cast's cost — none without a
+                        // card to discard, and only once the spell left exile.
+                        let cast = if !*discard_cost { cast } else {
+                            use crate::effect::Predicate as P;
+                            let in_exile = P::EntityMatches {
+                                what: Selector::Target(0),
+                                filter: crate::card::SelectionRequirement::InExile,
+                            };
+                            Effect::If {
+                                cond: P::ValueAtLeast(crate::effect::Value::HandSizeOf(PlayerRef::You), crate::effect::Value::ONE),
+                                then: Box::new(Effect::Seq(vec![
+                                    cast,
+                                    Effect::If {
+                                        cond: P::Not(Box::new(in_exile)),
+                                        then: Box::new(Effect::Discard { who: Selector::You, amount: crate::effect::Value::ONE, random: false }),
+                                        else_: Box::new(Effect::Noop),
+                                    },
+                                ])),
+                                else_: Box::new(Effect::Noop),
+                            }
                         };
                         let then_hand = if hand_unless_mv_below.is_none() { cast } else { Effect::Seq(vec![
                             cast,

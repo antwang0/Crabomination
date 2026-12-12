@@ -5843,6 +5843,10 @@ pub enum Effect {
         /// exiled (Transforming Flourish's ruling); `duration` is then unused.
         #[serde(default)]
         cast_now: bool,
+        /// With `cast_now`: the cast's alternative cost is "discarding a card"
+        /// (The Infamous Cruelclaw); an empty hand can't cast.
+        #[serde(default)]
+        discard_cost: bool,
     },
     /// Ignis Scientia: look at the top `count`, a land may enter tapped, bottom
     /// the rest at random (Impulse machinery, `to_battlefield` + `tapped`).
