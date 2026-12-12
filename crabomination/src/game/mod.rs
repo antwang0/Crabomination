@@ -30112,9 +30112,12 @@ impl GameState {
                 if self.scratch.pending_cast_discards.is_some() {
                     self.scratch.pending_cast_discards = None;
                 }
-                clear_opt_scratch!(self.pending_cast_forage);
-                // The counter plan outlives a replay that asked its next
-                // question, and nothing else.
+                // The forage pick and the counter plan outlive a replay that
+                // asked its next question (a hop cast's inner cost ask), and
+                // nothing else.
+                if self.pending_decision.is_none() {
+                    clear_opt_scratch!(self.pending_cast_forage);
+                }
                 if self.pending_decision.is_none() && self.scratch.pending_cast_counter_plan.is_some() {
                     self.scratch.pending_cast_counter_plan = None;
                 }

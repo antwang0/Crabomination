@@ -6842,6 +6842,7 @@ impl GameState {
         if !self.players[p].hand.iter().any(|c| c.id == card_id)
             && self.graveyard_creature_cast_available(p, card_id)
         {
+            let at = self.graveyard_index(p, card_id);
             let card = Self::take_card(&mut self.players[p].graveyard, card_id)
                 .ok_or(GameError::CardNotInHand(card_id))?;
             self.players[p].hand.push(card);
@@ -6850,6 +6851,9 @@ impl GameState {
                 card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
             );
             self.casting_hop = None;
+            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
+                return r;
+            }
             match &mut r {
                 Err(_) => {
                     if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
@@ -6889,6 +6893,7 @@ impl GameState {
             })
             && let Some(life) = self.graveyard_cast_life_surcharge(p, card_id)
         {
+            let at = self.graveyard_index(p, card_id);
             let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
                 .ok_or(GameError::CardNotInHand(card_id))?;
             card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
@@ -6898,6 +6903,9 @@ impl GameState {
                 card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
             );
             self.casting_hop = None;
+            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
+                return r;
+            }
             match &mut r {
                 Err(_) => {
                     if let Some(mut card) = Self::take_card(&mut self.players[p].hand, card_id) {
@@ -6946,6 +6954,7 @@ impl GameState {
                 return Ok(vec![]);
             }
             let picks = take_opt_scratch!(self.pending_cast_forage);
+            let at = self.graveyard_index(p, card_id);
             let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
                 .ok_or(GameError::CardNotInHand(card_id))?;
             card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
@@ -6955,6 +6964,12 @@ impl GameState {
                 card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
             );
             self.casting_hop = None;
+            // Suspended for the spell's own cost ask: the forage pick waits
+            // for the replay with it.
+            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
+                self.scratch.pending_cast_forage = picks;
+                return r;
+            }
             match r {
                 Err(e) => {
                     if let Some(mut card) = Self::take_card(&mut self.players[p].hand, card_id) {
@@ -6979,6 +6994,7 @@ impl GameState {
         if !self.players[p].hand.iter().any(|c| c.id == card_id)
             && let Some((grant, sacrifice)) = self.graveyard_sac_cast_grant(p, card_id)
         {
+            let at = self.graveyard_index(p, card_id);
             let card = Self::take_card(&mut self.players[p].graveyard, card_id)
                 .ok_or(GameError::CardNotInHand(card_id))?;
             self.players[p].hand.push(card);
@@ -6987,6 +7003,9 @@ impl GameState {
                 card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
             );
             self.casting_hop = None;
+            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(p, at, c)) {
+                return r;
+            }
             match r {
                 Err(e) => {
                     if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
@@ -7060,6 +7079,9 @@ impl GameState {
             let r = self.cast_spell_with_convoke(
                 card_id, target, additional_targets, mode, x_value, &[], &[], CastFlags::default(),
             );
+            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.players[q].hand.push(c)) {
+                return r;
+            }
             if r.is_err()
                 && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
             {
@@ -7084,6 +7106,9 @@ impl GameState {
             );
             self.players[p].may_spend_any_color_this_turn = any_color;
             self.casting_hop = None;
+            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.players[q].library.insert(0, c)) {
+                return r;
+            }
             if r.is_err()
                 && let Some(card) = Self::take_card(&mut self.players[p].hand, card_id)
             {
@@ -7129,6 +7154,12 @@ impl GameState {
             self.casting_hop = None;
             if sac_pick.is_some() && self.scratch.pending_cast_sacrifices.is_some() {
                 self.scratch.pending_cast_sacrifices = None;
+            }
+            if r.is_ok() && self.unhop_suspended(p, card_id, |g, c| g.players[p].library.insert(0, c)) {
+                if capped.is_some() {
+                    self.players[p].library_top_grant_used = stamp;
+                }
+                return r;
             }
             if r.is_err() {
                 if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {
@@ -12370,7 +12401,11 @@ impl GameState {
         card_id: CardId,
         sac_id: CardId,
     ) -> bool {
-        let Some(card) = self.players[caster].hand.iter().find(|c| c.id == card_id) else {
+        // In hand, or back where a suspended hop cast took it from
+        // (`unhop_suspended`).
+        let Some(card) =
+            self.players[caster].hand.iter().find(|c| c.id == card_id).or_else(|| self.find_card_anywhere(card_id))
+        else {
             return false;
         };
         let Some(sac) = self.battlefield_find(sac_id) else {
