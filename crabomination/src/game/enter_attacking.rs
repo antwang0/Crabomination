@@ -52,20 +52,6 @@ impl GameState {
             .filter(|id| !self.attacking.iter().any(|a| a.attacker == *id))
             .filter_map(|id| self.battlefield_find(id).map(|c| (id, c.controller)))
             .collect();
-        // CR 506.2 / 802.2 — every opponent of the attacking player is a
-        // defending player, attacked or not (a two-player game's nonactive
-        // player; all of them under the attack-multiple-players option). The
-        // seats already attacked lead, so the headless default is unchanged.
-        let mut seats: Vec<usize> =
-            self.attacking.iter().filter_map(|a| self.defender_for(a.target)).filter(|&p| self.players[p].is_alive()).collect();
-        seats.sort_unstable();
-        seats.dedup();
-        let active = self.active_player_idx;
-        for p in self.seats_in_turn_order_from(active) {
-            if !seats.contains(&p) && self.players[p].is_alive() && !self.same_team(p, active) {
-                seats.push(p);
-            }
-        }
         let source_target = ctx
             .source
             .and_then(|src| self.attacking.iter().find(|a| a.attacker == src))
@@ -75,33 +61,8 @@ impl GameState {
         let mut cursor = 0;
         let mut picks: Vec<(CardId, AttackTarget)> = Vec::new();
         for &(id, controller) in &movers {
-            let mut legal: Vec<Target> = Vec::new();
-            for &p in seats.iter().filter(|&&p| !self.same_team(p, controller)) {
-                legal.push(Target::Player(p));
-                legal.extend(
-                    self.battlefield
-                        .iter()
-                        .filter(|c| c.controller == p && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
-                        .map(|c| Target::Permanent(c.id)),
-                );
-                // … or a battle that defending player protects (CR 508.4).
-                legal.extend(
-                    self.battlefield
-                        .iter()
-                        .filter(|c| c.protected_by == Some(p) && self.computed_has_card_type(c, crate::card::CardType::Battle))
-                        .map(|c| Target::Permanent(c.id)),
-                );
-            }
-            let default = match source_target {
-                Some(AttackTarget::Player(p)) => Some(Target::Player(p)),
-                Some(AttackTarget::Planeswalker(pw) | AttackTarget::Battle(pw)) => Some(Target::Permanent(pw)),
-                None => None,
-            }
-            .filter(|t| legal.contains(t))
-            .or_else(|| legal.first().cloned());
-            let Some(default) = default else { continue };
-            legal.retain(|t| *t != default);
-            legal.insert(0, default.clone());
+            let Some(legal) = self.enters_attacking_options(controller, source_target) else { continue };
+            let default = legal[0].clone();
             let ask = legal.len() > 1
                 && (self.seat_prompts(controller) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto));
             let pick = if ask {
@@ -124,14 +85,7 @@ impl GameState {
             } else {
                 default
             };
-            let target = match pick {
-                Target::Player(p) => AttackTarget::Player(p),
-                Target::Permanent(b) if self.battlefield_find(b).is_some_and(|c| c.protected_by.is_some()) => {
-                    AttackTarget::Battle(b)
-                }
-                Target::Permanent(pw) => AttackTarget::Planeswalker(pw),
-            };
-            picks.push((id, target));
+            picks.push((id, self.attack_target_of(pick)));
         }
         self.clear_answer_log();
         for (id, target) in picks {
@@ -143,6 +97,60 @@ impl GameState {
             }
         }
         Ok(())
+    }
+
+    /// CR 508.4 — what a creature `controller` puts into combat may attack:
+    /// a defending player (CR 506.2 / 802.2: every opponent of the attacking
+    /// player, attacked or not; the attacked seats lead), a planeswalker they
+    /// control, or a battle they protect. `default` (if legal) comes first,
+    /// else the first attacked seat. `None` when there is nothing to attack.
+    fn enters_attacking_options(&self, controller: usize, default: Option<AttackTarget>) -> Option<Vec<Target>> {
+        let mut seats: Vec<usize> =
+            self.attacking.iter().filter_map(|a| self.defender_for(a.target)).filter(|&p| self.players[p].is_alive()).collect();
+        seats.sort_unstable();
+        seats.dedup();
+        let active = self.active_player_idx;
+        for p in self.seats_in_turn_order_from(active) {
+            if !seats.contains(&p) && self.players[p].is_alive() && !self.same_team(p, active) {
+                seats.push(p);
+            }
+        }
+        let mut legal: Vec<Target> = Vec::new();
+        for &p in seats.iter().filter(|&&p| !self.same_team(p, controller)) {
+            legal.push(Target::Player(p));
+            legal.extend(
+                self.battlefield
+                    .iter()
+                    .filter(|c| c.controller == p && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
+                    .map(|c| Target::Permanent(c.id)),
+            );
+            legal.extend(
+                self.battlefield
+                    .iter()
+                    .filter(|c| c.protected_by == Some(p) && self.computed_has_card_type(c, crate::card::CardType::Battle))
+                    .map(|c| Target::Permanent(c.id)),
+            );
+        }
+        let default = match default {
+            Some(AttackTarget::Player(p)) => Some(Target::Player(p)),
+            Some(AttackTarget::Planeswalker(pw) | AttackTarget::Battle(pw)) => Some(Target::Permanent(pw)),
+            None => None,
+        }
+        .filter(|t| legal.contains(t))
+        .or_else(|| legal.first().cloned())?;
+        legal.retain(|t| *t != default);
+        legal.insert(0, default);
+        Some(legal)
+    }
+
+    fn attack_target_of(&self, pick: Target) -> AttackTarget {
+        match pick {
+            Target::Player(p) => AttackTarget::Player(p),
+            Target::Permanent(b) if self.battlefield_find(b).is_some_and(|c| c.protected_by.is_some()) => {
+                AttackTarget::Battle(b)
+            }
+            Target::Permanent(pw) => AttackTarget::Planeswalker(pw),
+        }
     }
 
     /// Mark `id` (already on the battlefield) as attacking `target`, without
@@ -170,8 +178,9 @@ impl GameState {
 
     /// Kira Nerys, Firebrand (`StaticEffect::YourCreaturesEnterAttacking`) —
     /// an entering creature of a seat that controls an attacking creature
-    /// enters tapped and attacking (CR 508.4: never declared). Headless defender
-    /// pick: the first attack of that seat's still in combat.
+    /// enters tapped and attacking (CR 508.4: never declared). Its controller
+    /// chooses the defender as it enters (no suspend: a scripted or bot seat is
+    /// asked); headless, the first attack of that seat's still in combat.
     pub(crate) fn apply_enters_attacking_replacement(&mut self, id: CardId) {
         if self.attacking.is_empty() || self.attacking.iter().any(|a| a.attacker == id) {
             return;
@@ -187,7 +196,7 @@ impl GameState {
         if !replaces {
             return;
         }
-        let Some(target) = self
+        let Some(first) = self
             .attacking
             .iter()
             .find(|a| self.battlefield.find_by_id(a.attacker).is_some_and(|c| c.controller == seat))
@@ -198,6 +207,24 @@ impl GameState {
         if !self.computed_permanent(id).is_some_and(|cp| cp.card_types().contains(&CardType::Creature)) {
             return;
         }
+        let Some(legal) = self.enters_attacking_options(seat, Some(first)) else { return };
+        let pick = if legal.len() > 1 && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+            let answer = self.decider.decide(&crate::decision::Decision::ChooseTarget {
+                optional: false,
+                extra_cast_slot: false,
+                source: id,
+                legal: legal.clone(),
+                source_name: String::new(),
+                description: "Choose what it's attacking".into(),
+            });
+            match answer {
+                crate::decision::DecisionAnswer::Target(t) if legal.contains(&t) => t,
+                _ => legal[0].clone(),
+            }
+        } else {
+            legal[0].clone()
+        };
+        let target = self.attack_target_of(pick);
         if let Some(c) = self.battlefield.find_by_id_mut(id) {
             c.tapped = true;
         }

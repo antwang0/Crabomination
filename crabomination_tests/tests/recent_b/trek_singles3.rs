@@ -118,6 +118,26 @@ fn kira_nerys_puts_entering_creatures_into_the_attack() {
     assert!(!g.battlefield_find(bear).unwrap().tapped);
 }
 
+/// Kira Nerys: the entering creature's controller chooses its defender (CR
+/// 508.4) — any defending player, not only the one Kira attacks.
+#[test]
+fn kira_nerys_entrant_attacks_the_chosen_defender() {
+    let mut g = pod(3);
+    let kira = ready(&mut g, 0, catalog::kira_nerys_firebrand());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: kira, target: AttackTarget::Player(2) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    let viper = g.add_card_to_hand(0, catalog::ambush_viper());
+    flood(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Player(1))]));
+    g.perform_action(GameAction::CastSpell { card_id: viper, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("flash");
+    drain_stack(&mut g);
+    assert!(g.attacking.iter().any(|a| a.attacker == viper && a.target == AttackTarget::Player(1)));
+}
+
 /// Planet Killer: combat damage to a player adds a +1/+1 counter per land
 /// *that* player controls.
 #[test]
