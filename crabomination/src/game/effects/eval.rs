@@ -7105,7 +7105,7 @@ impl GameState {
                             return self
                                 .battlefield
                                 .iter()
-                                .any(|o| o.controller == controller && o.definition.is_land());
+                                .any(|o| o.controller == controller && self.is_land_now(o));
                         }
                         targeted
                             && target.iter().chain(additional_targets.iter()).any(|t| {
@@ -7113,7 +7113,7 @@ impl GameState {
                                     if self.battlefield.iter().any(|o| {
                                         o.id == *pid
                                             && o.controller == controller
-                                            && o.definition.is_land()
+                                            && self.is_land_now(o)
                                     }))
                             })
                     }),

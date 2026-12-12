@@ -576,3 +576,15 @@ fn cr_613_1d_ashayas_creatures_count_as_the_opponents_lands() {
     let ctx = EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
     assert!(g.evaluate_predicate(&crabomination::effect::Predicate::OpponentControlsMoreLandsThanYou, &ctx));
 }
+
+/// CR 702.14 / 613.1d — legendary landwalk reads the defender's lands by computed types: Ashaya
+/// is a legendary creature and, under its own static, a legendary Forest land.
+#[test]
+fn cr_702_14_legendary_landwalk_sees_ashaya_as_a_legendary_land() {
+    let mut g = two_player_game();
+    let livonya = g.add_card_to_battlefield(0, catalog::livonya_silone());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    assert!(g.blocker_can_block_attacker(bear, livonya), "no legendary land yet");
+    g.add_card_to_battlefield(1, catalog::ashaya_soul_of_the_wild());
+    assert!(!g.blocker_can_block_attacker(bear, livonya), "Ashaya is a legendary land");
+}

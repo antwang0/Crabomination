@@ -9457,14 +9457,12 @@ impl GameState {
                 CumulativeUpkeepCost::GainControlOfLand => {
                     // The payer's pick: untapped lands first, from the
                     // opponent with the most lands (lowest id breaks ties).
-                    let land_count = |s: usize| {
-                        self.battlefield.iter().filter(|c| c.controller == s && c.definition.is_land()).count()
-                    };
+                    let land_count = |s: usize| self.lands_controlled_by(s);
                     let mut cands: Vec<(std::cmp::Reverse<usize>, bool, CardId)> = self
                         .battlefield
                         .iter()
                         .filter(|c| c.controller != active && !self.same_team(active, c.controller))
-                        .filter(|c| c.definition.is_land())
+                        .filter(|c| self.is_land_now(c))
                         .map(|c| (std::cmp::Reverse(land_count(c.controller)), c.tapped, c.id))
                         .collect();
                     if cands.len() >= n as usize {
@@ -9826,9 +9824,7 @@ impl GameState {
     /// `p` sacrifices a land of their choice.
     pub(crate) fn apply_land_equilibrium(&mut self, p: usize) {
         use crate::effect::StaticEffect;
-        let lands = |state: &Self, seat: usize| {
-            state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count()
-        };
+        let lands = |state: &Self, seat: usize| state.lands_controlled_by(seat);
         let mine = lands(self, p);
         let watchers: Vec<CardId> = self
             .battlefield
@@ -20524,7 +20520,7 @@ impl GameState {
                 // CR 702.14 — legendary landwalk (Livonya Silone).
                 Keyword::LegendaryLandwalk => self.battlefield.iter().any(|c| {
                     c.controller == defender
-                        && c.definition.is_land()
+                        && self.is_land_now(c)
                         && c.definition.supertypes.contains(&crate::card::Supertype::Legendary)
                 }),
                 // CR 702.43 — domain landwalk: one landwalk per basic land
