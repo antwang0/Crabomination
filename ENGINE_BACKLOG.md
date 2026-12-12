@@ -724,6 +724,11 @@ eighty-sixth's open half — Osteomancer Adept's forage, paid after the graveyar
 - Pod board caps, all real engines: 31341/3/270 Ratadrabik of Urborg's non-legendary Ojer Taq copies (3^k per death);
   31345/3/73 Preston + Delney + Exalted Sunborn; 31345/7 ×3 Ganax, Astral Hunter + Draconic Visitor — a mandatory
   infinite loop (Dragon enters → Treasure → replaced by a Dragon), a CR 104.4b draw the engine reports as a board cap.
+  31348/7 Polyraptor (the printed mandatory loop) and Extravagant Replication under Anointed Procession.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31341-31346 at 1ff1a525b, 31348-31349 at 778130265 — 29,820 games
+  (plain, `CRAB_POD_CONCEDE=20`, `CRAB_POD_FUZZ=1000..5000`, `--a dflt` + fuzz), 0 panics, 0 stalls, 15 CR 104.4a
+  draws, 4 caps; audit build (debug assertions + overflow checks) 31347 over every deck at 4 / 6 seats: 2,657 games,
+  clean. Seed 31350 released.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-sixth) — the eighty-fourth/fifth's open halves, pods from 31331
 
