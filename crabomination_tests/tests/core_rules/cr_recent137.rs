@@ -89,3 +89,32 @@ fn cr_122_1_mutated_cultist_removes_an_opponents_counters() {
     let stone = g.add_card_to_hand(0, catalog::mind_stone());
     cast(&mut g, stone).expect("free after a 3-counter discount");
 }
+
+/// CR 122.1 — Etched Slith's "remove a counter from another target permanent
+/// or opponent" takes an opponent's energy, not their poison. Bug fix: the
+/// player branch removed poison only, and the auto-target never picked an
+/// opponent.
+#[test]
+fn cr_122_1_etched_slith_takes_an_opponents_energy() {
+    use crabomination::decision::ScriptedDecider;
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = two_player_game();
+    let slith = g.add_card_to_battlefield(0, catalog::etched_slith());
+    g.players[1].energy = 2;
+    g.players[1].poison_counters = 4;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    g.clear_sickness(slith);
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: slith, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    advance_to(&mut g, TurnStep::CombatDamage);
+    drain_stack(&mut g);
+    assert_eq!((g.players[1].energy, g.players[1].poison_counters), (1, 4), "one energy, no poison");
+}
+
+fn advance_to(g: &mut GameState, step: TurnStep) {
+    while g.step != step {
+        g.perform_action(GameAction::PassPriority).expect("pass priority");
+    }
+}
