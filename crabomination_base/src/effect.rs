@@ -4913,6 +4913,10 @@ pub enum Effect {
     /// Veil of Summer: adds `colors` to each player's
     /// `hexproof_from_colors_this_turn`; cleared at the next untap.
     GrantHexproofFromColorThisTurn { who: Selector, colors: Vec<crate::mana::Color> },
+    /// Autumn's Veil: this turn, spells each resolved player controls can't be
+    /// countered by `colors` spells, and creatures they control can't be the
+    /// targets of `colors` spells. Abilities are unaffected.
+    ShieldFromColoredSpellsThisTurn { who: Selector, colors: Vec<crate::mana::Color> },
     /// "You gain hexproof until your next turn" (Blossoming Calm). Sets
     /// `Player.hexproof_until_next_turn`; cleared at that player's untap.
     GainHexproofUntilYourNextTurn { who: PlayerRef },
@@ -7327,6 +7331,14 @@ pub enum Effect {
         what: Selector,
         return_to: crate::card::ExileReturnZone,
     },
+    /// CR 610.3 — "exile [what] until [anchor] leaves the battlefield", the
+    /// anchor another permanent (Calix, Destiny's Hand −3: "until target
+    /// enchantment you control leaves"). Nothing is exiled without the anchor.
+    ExileUntilAnchorLeaves {
+        what: Selector,
+        anchor: Selector,
+        return_to: crate::card::ExileReturnZone,
+    },
     /// Mysterious Limousine: after an `ExileUntilSourceLeaves`, if a creature was
     /// exiled, every other card still linked to the source (bar this
     /// resolution's `LastMoved`) returns as its link says (CR 610.3).
@@ -7869,9 +7881,10 @@ pub enum Effect {
     /// Glava, Five-Advents Mage — "the value of X becomes `to`" for the
     /// triggering spell (or activation); a higher X is left alone.
     RaiseXOfTriggering { to: u32 },
-    /// CR 705 — Desperate Gambit: choose your source and flip; win: its next
-    /// damage this turn doubles, lose: it is prevented.
-    CoinFlipDoubleOrPreventNextDamage { filter: SelectionRequirement },
+    /// CR 705 — Desperate Gambit: flip for the source `what` resolves to (a
+    /// chosen one — `choose_one_then`); win: its next damage this turn
+    /// doubles, lose: it is prevented.
+    CoinFlipDoubleOrPreventNextDamage { what: Selector },
     /// "Search your library and graveyard for five cards and exile the rest.
     /// Put the chosen cards on top of your library in any order. You lose half
     /// your life, rounded up." (Doomsday.)

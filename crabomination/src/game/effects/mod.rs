@@ -4203,6 +4203,7 @@ impl GameState {
     fn exchange_control_with_shared_type(
         &mut self,
         what: &Selector,
+        effect: &Effect,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -4216,23 +4217,54 @@ impl GameState {
         else {
             return Ok(());
         };
-        let Some((owner_seat, types)) = self
-            .battlefield_find(subject)
-            .map(|c| (c.controller, c.definition.card_types.clone()))
-        else {
+        let types_of = |g: &Self, id: CardId| -> Vec<crate::card::CardType> {
+            g.computed_permanent(id).map(|cp| cp.card_types().clone()).unwrap_or_default()
+        };
+        let Some(owner_seat) = self.battlefield_find(subject).map(|c| c.controller) else {
             return Ok(());
         };
-        let partner = self
+        let types = types_of(self, subject);
+        // Confusion in the Ranks: "its controller chooses target permanent
+        // another player controls that shares a card type with it" — the
+        // entering permanent's controller picks, over computed types (2004
+        // ruling: shared on choosing and on resolution), among permanents
+        // the trigger could target. Chosen on resolution, not when it triggers.
+        let source = ctx.source.unwrap_or(subject);
+        let cands: Vec<(CardId, String)> = self
             .battlefield
             .iter()
-            .filter(|c| {
-                c.id != subject
-                    && c.controller != owner_seat
-                    && c.definition.card_types.iter().any(|t| types.contains(t))
+            .filter(|c| c.id != subject && c.controller != owner_seat)
+            .map(|c| (c.id, c.definition.name.to_string()))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .filter(|(id, _)| {
+                types_of(self, *id).iter().any(|t| types.contains(t))
+                    && !self.ability_target_newly_untargetable(&Target::Permanent(*id), ctx.controller, source)
             })
+            .collect();
+        let default = cands
+            .iter()
+            .filter_map(|(id, _)| self.battlefield_find(*id))
             .max_by_key(|c| c.definition.cost.cmc())
             .map(|c| c.id);
+        let Some(default) = default else { return Ok(()) };
+        let mut cursor = 0;
+        let partner = self
+            .ask_seat_cards_logged(
+                &mut cursor,
+                owner_seat,
+                "Exchange control with which permanent?".to_string(),
+                source,
+                cands,
+                1,
+                1,
+                PickValue::Gain,
+                effect,
+                vec![default],
+            )
+            .and_then(|v| v.first().copied());
         let Some(partner) = partner else { return Ok(()) };
+        self.clear_answer_log();
         self.run_effect(
             &Effect::ExchangeControl {
                 a: Selector::Target(0),
@@ -10374,6 +10406,20 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::ShieldFromColoredSpellsThisTurn { who, colors } => {
+                for ent in self.resolve_selector(who, ctx) {
+                    if let EntityRef::Player(p) = ent
+                        && let Some(pl) = self.players.get_mut(p)
+                    {
+                        for c in colors {
+                            pl.uncounterable_by_spell_colors_this_turn.insert(*c);
+                            pl.creatures_untargetable_by_spell_colors_this_turn.insert(*c);
+                        }
+                    }
+                }
+                Ok(())
+            }
+
             Effect::GrantHexproofFromColorThisTurn { who, colors } => {
                 for ent in self.resolve_selector(who, ctx) {
                     if let EntityRef::Player(p) = ent {
@@ -12534,7 +12580,7 @@ impl GameState {
             Effect::ChooseStepToSkipThisTurn { who } => self.choose_step_to_skip(who, ctx, effect),
 
             Effect::ExchangeControlWithSharedType { what } => {
-                self.exchange_control_with_shared_type(what, ctx, events)
+                self.exchange_control_with_shared_type(what, effect, ctx, events)
             }
 
             Effect::SearchRevealPunishSameNameCasters { amount } => {
@@ -16884,44 +16930,22 @@ impl GameState {
                 else {
                     return Ok(());
                 };
-                for ent in self.resolve_selector(what, ctx) {
-                    let cid = match ent {
-                        // A chosen `Target` always resolves as `Permanent`, so
-                        // route by where the card actually is — the pick may be
-                        // a graveyard card (Gravegouger).
-                        EntityRef::Permanent(cid) if self.battlefield_find(cid).is_some() => {
-                            self.remove_from_battlefield_to_exile(cid);
-                            events.push(GameEvent::PermanentExiled { card_id: cid });
-                            cid
-                        }
-                        EntityRef::Permanent(cid) | EntityRef::Card(cid) => {
-                            self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
-                            cid
-                        }
-                        _ => continue,
-                    };
-                    if ctx.controller < self.players.len() {
-                        self.players[ctx.controller].cards_exiled_this_turn =
-                            self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
-                    }
-                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
-                        c.exiled_by = Some(crate::card::ExileLink {
-                            source,
-                            return_to: *return_to,
-                            monarch_guard: None,
-                        });
-                    }
-                    // Chainable: a follow-up `GrantMayPlay(LastMoved)` lets
-                    // the controller cast the exiled card (Hostage Taker).
-                    self.scratch.last_moved_cards.push(cid);
-                }
-                // CR 610.3 — the source exiled itself (a copy of its trigger
-                // aimed back at it, Aboleth Spawn on Constricting Sliver): the
-                // event the exile waits on is this very move, so the return
-                // follows at once. Its leave hook ran before the link existed.
-                if self.battlefield_find(source).is_none() {
-                    self.return_linked_exiles(source, events);
-                }
+                self.exile_linked_until_leaves(what, source, *return_to, ctx, events);
+                Ok(())
+            }
+
+            Effect::ExileUntilAnchorLeaves { what, anchor, return_to } => {
+                // CR 610.3 — the link is to the anchor: no anchor on the
+                // battlefield (an illegal target), nothing is exiled (Calix's ruling).
+                let Some(anchor) = self
+                    .resolve_selector(anchor, ctx)
+                    .into_iter()
+                    .filter_map(|e| e.as_permanent_id())
+                    .find(|id| self.battlefield_find(*id).is_some())
+                else {
+                    return Ok(());
+                };
+                self.exile_linked_until_leaves(what, anchor, *return_to, ctx, events);
                 Ok(())
             }
 
@@ -18144,8 +18168,8 @@ impl GameState {
                     .iter()
                     .enumerate()
                     .filter(|(_, si)| {
-                        matches!(si, StackItem::Spell { card, uncounterable: false, .. }
-                            if Some(card.id) != src)
+                        matches!(si, StackItem::Spell { card, caster, uncounterable: false, .. }
+                            if !self.counter_color_shielded(*caster, ctx) && Some(card.id) != src)
                     })
                     .map(|(i, _)| i)
                     .collect();
@@ -22022,8 +22046,8 @@ impl GameState {
                     self.resolve_selector(what, ctx).iter().filter_map(|t| t.as_card_id()).collect();
                 for cid in ids {
                     let Some(pos) = self.stack.iter().position(|si| {
-                        matches!(si, StackItem::Spell { card, uncounterable: false, .. }
-                            if card.id == cid)
+                        matches!(si, StackItem::Spell { card, caster, uncounterable: false, .. }
+                            if !self.counter_color_shielded(*caster, ctx) && card.id == cid)
                     }) else {
                         continue;
                     };
@@ -23254,20 +23278,40 @@ impl GameState {
                 };
                 let seat = ctx.controller;
                 self.sacrifice_by(ctx, host, seat, events);
-                let Some(new_host) = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| {
-                        c.controller == seat && self.computed_is_creature(c) && c.id != host
+                // "Attach this Aura to a creature you control": the
+                // controller's pick among the hosts its enchant allows.
+                let cands: Vec<(CardId, String)> = self
+                    .attach_hosts_for(src, None, true, seat)
+                    .into_iter()
+                    .filter_map(|t| match t {
+                        Target::Permanent(id) if id != host => self
+                            .battlefield_find(id)
+                            .filter(|c| c.controller == seat)
+                            .map(|c| (id, c.definition.name.to_string())),
+                        _ => None,
                     })
-                    .map(|c| c.id)
-                    .next()
+                    .collect();
+                let Some(&(first, _)) = cands.first() else { return Ok(()) };
+                let mut cursor = 0;
+                let Some(new_host) = self
+                    .ask_seat_cards_logged(
+                        &mut cursor,
+                        seat,
+                        "Attach Breath of Fury to which creature?".to_string(),
+                        src,
+                        cands,
+                        1,
+                        1,
+                        PickValue::Gain,
+                        effect,
+                        vec![first],
+                    )
+                    .and_then(|v| v.first().copied())
                 else {
                     return Ok(());
                 };
-                if let Some(c) = self.battlefield.find_by_id_mut(src) {
-                    c.attached_to = Some(new_host);
-                }
+                self.clear_answer_log();
+                self.attach_moved_aura(src, Target::Permanent(new_host), events);
                 let mine: Vec<CardId> = self
                     .battlefield
                     .iter()
@@ -25313,8 +25357,8 @@ impl GameState {
                     }
                     if let Some(pos) = self.stack.iter().position(|si| matches!(
                         si,
-                        StackItem::Spell { card, uncounterable: false, .. }
-                            if card.id == cid
+                        StackItem::Spell { card, caster, uncounterable: false, .. }
+                            if !self.counter_color_shielded(*caster, ctx) && card.id == cid
                     )) {
                         to_remove.push(pos);
                     }
@@ -25348,8 +25392,8 @@ impl GameState {
                     if let Some(cid) = t.as_card_id()
                         && let Some(pos) = self.stack.iter().position(|si| matches!(
                             si,
-                            StackItem::Spell { card, uncounterable: false, .. }
-                                if card.id == cid
+                            StackItem::Spell { card, caster, uncounterable: false, .. }
+                                if !self.counter_color_shielded(*caster, ctx) && card.id == cid
                         ))
                     {
                         to_remove.push(pos);
@@ -25413,7 +25457,7 @@ impl GameState {
                     if let Some(cid) = t.as_card_id()
                         && let Some(pos) = self.stack.iter().position(|si| matches!(
                             si,
-                            StackItem::Spell { card, uncounterable: false, .. } if card.id == cid
+                            StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
                         ))
                     {
                         let underpaid = matches!(&self.stack[pos],
@@ -25638,7 +25682,7 @@ impl GameState {
                 let Some(cid) = target_id else { return Ok(()); };
                 let Some(pos) = self.stack.iter().position(|si| matches!(
                     si,
-                    StackItem::Spell { card, uncounterable: false, .. } if card.id == cid
+                    StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
                 )) else { return Ok(()); };
                 if let StackItem::Spell { card, .. } = self.stack.remove(pos) {
                     let name = card.definition.name.to_string();
@@ -25675,7 +25719,7 @@ impl GameState {
                 let Some(cid) = target_id else { return Ok(()); };
                 let pos = self.stack.iter().position(|si| matches!(
                     si,
-                    StackItem::Spell { card, uncounterable: false, .. } if card.id == cid
+                    StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
                 ));
                 let Some(pos) = pos else { return Ok(()); };
                 let StackItem::Spell { caster: spell_caster, .. } = &self.stack[pos]
@@ -25778,8 +25822,8 @@ impl GameState {
                 };
                 for (i, si) in self.stack.iter().enumerate().rev() {
                     match si {
-                        StackItem::Spell { card, uncounterable: false, .. }
-                            if card.id == cid && spell_pos.is_none() =>
+                        StackItem::Spell { card, caster, uncounterable: false, .. }
+                            if !self.counter_color_shielded(*caster, ctx) && card.id == cid && spell_pos.is_none() =>
                         {
                             spell_pos = Some(i);
                         }
@@ -26122,7 +26166,7 @@ impl GameState {
                     };
                     if let Some(pos) = self.stack.iter().position(|si| matches!(
                         si,
-                        StackItem::Spell { card, uncounterable: false, .. } if card.id == cid
+                        StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
                     )) {
                         if let StackItem::Spell { card, mana_spent, caster, x_value, .. } = self.stack.remove(pos) {
                             self.countered_spell_mana_spent = mana_spent;
@@ -31419,7 +31463,8 @@ impl GameState {
                 };
                 let Some(spell_id) = spell_id else { return Ok(()) };
                 let info = self.stack.iter().find_map(|si| match si {
-                    StackItem::Spell { card, caster, uncounterable: false, .. } if card.id == spell_id => {
+                    StackItem::Spell { card, caster, uncounterable: false, .. }
+                        if !self.counter_color_shielded(*caster, ctx) && card.id == spell_id => {
                         Some((*caster, card.definition.cost.cmc()))
                     }
                     _ => None,
@@ -32754,7 +32799,7 @@ impl GameState {
                     let Some(cid) = t.as_card_id() else { continue };
                     if let Some(pos) = self.stack.iter().position(|si| matches!(
                         si,
-                        StackItem::Spell { card, uncounterable: false, .. } if card.id == cid
+                        StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
                     )) && let StackItem::Spell { card, caster, .. } = self.stack.remove(pos)
                     {
                         hits.push((caster, card.spliced_names.clone()));
@@ -33965,7 +34010,7 @@ impl GameState {
                 for t in &targets {
                     if let Some(cid) = t.as_card_id()
                         && let Some(pos) = self.stack.iter().position(|si| {
-                            matches!(si, StackItem::Spell { card, uncounterable: false, .. } if card.id == cid)
+                            matches!(si, StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid)
                         })
                     {
                         to_remove.push(pos);
@@ -40898,7 +40943,7 @@ impl GameState {
             Effect::CastTopFreeIfElseDraw { filter, land_or_hand } => {
                 self.cast_top_free_if_else_draw(filter, *land_or_hand, ctx, events)
             }
-            Effect::PlayTopFreeElseExile => self.play_top_free_else_exile(ctx, events),
+            Effect::PlayTopFreeElseExile => self.play_top_free_else_exile(ctx, events, effect),
             Effect::PlayLandAmongNow { what } => self.play_land_among_now(what, ctx, events, effect),
             Effect::EachPlayerChoosesColorExileOthers => {
                 self.each_player_chooses_color_exile_others(ctx, events, effect);
@@ -41911,20 +41956,11 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::CoinFlipDoubleOrPreventNextDamage { filter } => {
+            Effect::CoinFlipDoubleOrPreventNextDamage { what } => {
                 // Desperate Gambit — one flip decides whether the chosen
                 // source's next damage this turn doubles or is prevented.
                 let p = ctx.controller;
-                let src = ctx.source;
-                let chosen = self
-                    .battlefield
-                    .iter()
-                    .filter(|c| c.controller == p)
-                    .filter(|c| {
-                        self.evaluate_requirement_static_on(filter, c, p, src)
-                    })
-                    .max_by_key(|c| self.computed_permanent(c.id).map(|cp| cp.power).unwrap_or(0))
-                    .map(|c| c.id);
+                let chosen = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id());
                 let Some(chosen) = chosen else { return Ok(()) };
                 if self.flip_one_coin(p) {
                     events.push(GameEvent::CoinFlipWon { player: p });
@@ -50684,3 +50720,68 @@ fn concretize_chosen_type(sa: &crate::card::StaticAbility, ct: crate::card::Crea
     crate::card::StaticAbility { description: sa.description, effect }
 }
 
+impl GameState {
+    /// CR 603.6e / 610.3 — exile `what`'s cards, each linked to `source`; when
+    /// `source` leaves the battlefield they go to `return_to`.
+    fn exile_linked_until_leaves(
+        &mut self,
+        what: &Selector,
+        source: CardId,
+        return_to: crate::card::ExileReturnZone,
+        ctx: &EffectContext,
+        events: &mut Vec<GameEvent>,
+    ) {
+        for ent in self.resolve_selector(what, ctx) {
+            let cid = match ent {
+                // A chosen `Target` always resolves as `Permanent`, so
+                // route by where the card actually is — the pick may be
+                // a graveyard card (Gravegouger).
+                EntityRef::Permanent(cid) if self.battlefield_find(cid).is_some() => {
+                    self.remove_from_battlefield_to_exile(cid);
+                    events.push(GameEvent::PermanentExiled { card_id: cid });
+                    cid
+                }
+                EntityRef::Permanent(cid) | EntityRef::Card(cid) => {
+                    self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                    cid
+                }
+                _ => continue,
+            };
+            if ctx.controller < self.players.len() {
+                self.players[ctx.controller].cards_exiled_this_turn =
+                    self.players[ctx.controller].cards_exiled_this_turn.saturating_add(1);
+            }
+            if let Some(c) = self.exile.iter_mut().find(|c| c.id == cid) {
+                c.exiled_by = Some(crate::card::ExileLink {
+                    source,
+                    return_to,
+                    monarch_guard: None,
+                });
+            }
+            // Chainable: a follow-up `GrantMayPlay(LastMoved)` lets
+            // the controller cast the exiled card (Hostage Taker).
+            self.scratch.last_moved_cards.push(cid);
+        }
+        // CR 610.3 — the source exiled itself (a copy of its trigger
+        // aimed back at it, Aboleth Spawn on Constricting Sliver): the
+        // event the exile waits on is this very move, so the return
+        // follows at once. Its leave hook ran before the link existed.
+        if self.battlefield_find(source).is_none() {
+            self.return_linked_exiles(source, events);
+        }
+    }
+}
+
+impl GameState {
+    /// Autumn's Veil — the resolving counterspell in `ctx` is a spell of a
+    /// colour `caster`'s spells are shielded from this turn, so it can't
+    /// counter them (abilities are unaffected).
+    pub(crate) fn counter_color_shielded(&self, caster: usize, ctx: &EffectContext) -> bool {
+        let Some(shield) = self.players.get(caster).map(|p| p.uncounterable_by_spell_colors_this_turn) else {
+            return false;
+        };
+        !shield.is_empty()
+            && self.is_resolving_spell(ctx)
+            && ctx.source.is_some_and(|s| self.source_colors(s).iter().any(|c| shield.contains(c)))
+    }
+}

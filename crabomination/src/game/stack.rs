@@ -5305,6 +5305,8 @@ impl GameState {
             pl.planar_die_rolls_this_turn = 0;
             pl.spells_uncounterable_this_turn = false;
             pl.creature_spells_uncounterable_this_turn = false;
+            pl.uncounterable_by_spell_colors_this_turn = crate::mana::ColorSet::empty();
+            pl.creatures_untargetable_by_spell_colors_this_turn = crate::mana::ColorSet::empty();
             if !pl.hexproof_from_colors_this_turn.is_empty() {
                 pl.hexproof_from_colors_this_turn.clear();
             }

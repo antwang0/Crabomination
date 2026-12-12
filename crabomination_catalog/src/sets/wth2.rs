@@ -1715,12 +1715,18 @@ pub fn choking_vines() -> CardDefinition {
     }
 }
 
-/// Desperate Gambit — {R}. One flip: double the next hit, or waste it.
+/// Desperate Gambit — {R}. One flip: double the next hit, or waste it. The
+/// source is your pick among permanents you control (a spell source is not offered).
 pub fn desperate_gambit() -> CardDefinition {
+    use crate::effect::shortcut::{choose_one_then, chosen_one};
     instant(
         "Desperate Gambit",
         cost(&[r()]),
-        Effect::CoinFlipDoubleOrPreventNextDamage { filter: R::Permanent },
+        choose_one_then(
+            Selector::EachPermanent(R::ControlledByYou),
+            PlayerRef::You,
+            Effect::CoinFlipDoubleOrPreventNextDamage { what: chosen_one() },
+        ),
     )
 }
 
