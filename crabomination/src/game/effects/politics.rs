@@ -32,23 +32,11 @@ impl GameState {
             .filter_map(|c| c.attached_to.map(|host| (c.id, host)))
             .collect();
         for (aura, host) in hosts {
-            if let Some(prev) = self.change_control(host, monarch)
-                && !self.temporary_control.iter().any(|t| t.card == host)
-            {
-                self.temporary_control.push(crate::game::TempControl {
-                    card: host,
-                    original_controller: prev,
-                    duration: Duration::Permanent,
-                    source: Some(aura),
-                    while_source_tapped: false,
-                    while_source_attached: true,
-                    while_you_control_source: false,
-                    while_counter: None,
-                    while_matches: None,
-                    while_monarch: None,
-                    installed: None,
-                });
-            }
+            self.layer_control(host, monarch, Some(crate::game::TempControl {
+                source: Some(aura),
+                while_source_attached: true,
+                ..crate::game::TempControl::permanent(host)
+            }));
         }
     }
 

@@ -21938,29 +21938,18 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    let Some(prev) = self.change_control(cid, new_ctrl) else { continue };
-                    // For non-permanent steals, remember the pre-steal
-                    // controller so control reverts when the duration ends
-                    // (CR 800.4). A re-steal stacks a second entry on the
-                    // first in timestamp order (CR 613.7), so each ends on its
-                    // own schedule — see `settle_temporary_control`.
-                    if !matches!(duration, Duration::Permanent) {
-                        let installed = matches!(duration, Duration::UntilEndOfYourNextTurn | Duration::UntilNextTurn)
-                            .then_some((ctx.controller, self.turn_number));
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: cid,
-                            original_controller: prev,
-                            duration: *duration,
-                            source: None,
-                            while_source_tapped: false,
-                            while_source_attached: false,
-                            while_you_control_source: false,
-                            while_counter: None,
-                            while_matches: None,
-                            while_monarch: None,
-                            installed,
-                        });
-                    }
+                    // A steal that ends remembers the pre-steal controller (CR
+                    // 800.4); a re-steal stacks on the first in timestamp order
+                    // (CR 613.7), so each ends on its own schedule — see
+                    // `settle_temporary_control`. A permanent one joins the stack
+                    // only over a steal that can end.
+                    let layer = (!matches!(duration, Duration::Permanent)).then(|| crate::game::TempControl {
+                        duration: *duration,
+                        installed: matches!(duration, Duration::UntilEndOfYourNextTurn | Duration::UntilNextTurn)
+                            .then_some((ctx.controller, self.turn_number)),
+                        ..crate::game::TempControl::permanent(cid)
+                    });
+                    self.layer_control(cid, new_ctrl, layer);
                 }
                 Ok(())
             }
@@ -22000,7 +21989,7 @@ impl GameState {
                         }
                     };
                     let q = opponents.remove(pick);
-                    self.change_control(cid, q);
+                    self.layer_control(cid, q, None);
                 }
                 self.clear_answer_log();
                 Ok(())
@@ -22049,23 +22038,10 @@ impl GameState {
                 let new_ctrl = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(prev) = self.change_control(cid, new_ctrl)
-                        && !self.temporary_control.iter().any(|t| t.card == cid)
-                    {
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: cid,
-                            original_controller: prev,
-                            duration: crate::effect::Duration::Permanent,
-                            source: Some(src),
-                            while_source_tapped: false,
-                            while_source_attached: false,
-                            while_you_control_source: false,
-                            while_counter: None,
-                            while_matches: None,
-                            while_monarch: None,
-                            installed: None,
-                        });
-                    }
+                    self.layer_control(cid, new_ctrl, Some(crate::game::TempControl {
+                        source: Some(src),
+                        ..crate::game::TempControl::permanent(cid)
+                    }));
                 }
                 Ok(())
             }
@@ -22080,23 +22056,11 @@ impl GameState {
                 let new_ctrl = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(prev) = self.change_control(cid, new_ctrl)
-                        && !self.temporary_control.iter().any(|t| t.card == cid)
-                    {
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: cid,
-                            original_controller: prev,
-                            duration: crate::effect::Duration::Permanent,
-                            source: Some(src),
-                            while_source_tapped: false,
-                            while_source_attached: false,
-                            while_you_control_source: true,
-                            while_counter: None,
-                            while_matches: None,
-                            while_monarch: None,
-                            installed: None,
-                        });
-                    }
+                    self.layer_control(cid, new_ctrl, Some(crate::game::TempControl {
+                        source: Some(src),
+                        while_you_control_source: true,
+                        ..crate::game::TempControl::permanent(cid)
+                    }));
                 }
                 Ok(())
             }
@@ -22160,23 +22124,11 @@ impl GameState {
                 let Some(host) = self.battlefield_find(aura).and_then(|c| c.attached_to) else {
                     return Ok(());
                 };
-                if let Some(prev) = self.change_control(host, ctx.controller)
-                    && !self.temporary_control.iter().any(|t| t.card == host)
-                {
-                    self.temporary_control.push(crate::game::TempControl {
-                        card: host,
-                        original_controller: prev,
-                        duration: crate::effect::Duration::Permanent,
-                        source: Some(aura),
-                        while_source_tapped: false,
-                        while_source_attached: true,
-                        while_you_control_source: false,
-                        while_counter: None,
-                        while_matches: None,
-                        while_monarch: None,
-                        installed: None,
-                    });
-                }
+                self.layer_control(host, ctx.controller, Some(crate::game::TempControl {
+                    source: Some(aura),
+                    while_source_attached: true,
+                    ..crate::game::TempControl::permanent(host)
+                }));
                 Ok(())
             }
 
@@ -22189,23 +22141,11 @@ impl GameState {
                 let Some(host) = self.battlefield_find(aura).and_then(|c| c.attached_to) else {
                     return Ok(());
                 };
-                if let Some(prev) = self.change_control(host, ctx.controller)
-                    && !self.temporary_control.iter().any(|t| t.card == host)
-                {
-                    self.temporary_control.push(crate::game::TempControl {
-                        card: host,
-                        original_controller: prev,
-                        duration: crate::effect::Duration::Permanent,
-                        source: Some(aura),
-                        while_source_tapped: false,
-                        while_source_attached: true,
-                        while_you_control_source: false,
-                        while_counter: None,
-                        while_matches: None,
-                        while_monarch: None,
-                        installed: None,
-                    });
-                }
+                self.layer_control(host, ctx.controller, Some(crate::game::TempControl {
+                    source: Some(aura),
+                    while_source_attached: true,
+                    ..crate::game::TempControl::permanent(host)
+                }));
                 Ok(())
             }
 
@@ -22221,23 +22161,12 @@ impl GameState {
                 let new_ctrl = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(prev) = self.change_control(cid, new_ctrl)
-                        && !self.temporary_control.iter().any(|t| t.card == cid)
-                    {
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: cid,
-                            original_controller: prev,
-                            duration: crate::effect::Duration::Permanent,
-                            source: Some(src),
-                            while_source_tapped: true,
-                            while_source_attached: false,
-                            while_you_control_source: and_controlled,
-                            while_counter: None,
-                            while_matches: None,
-                            while_monarch: None,
-                            installed: None,
-                        });
-                    }
+                    self.layer_control(cid, new_ctrl, Some(crate::game::TempControl {
+                        source: Some(src),
+                        while_source_tapped: true,
+                        while_you_control_source: and_controlled,
+                        ..crate::game::TempControl::permanent(cid)
+                    }));
                 }
                 Ok(())
             }
@@ -22248,23 +22177,11 @@ impl GameState {
                 let new_ctrl = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(prev) = self.change_control(cid, new_ctrl)
-                        && !self.temporary_control.iter().any(|t| t.card == cid)
-                    {
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: cid,
-                            original_controller: prev,
-                            duration: crate::effect::Duration::Permanent,
-                            source: ctx.source,
-                            while_source_tapped: false,
-                            while_source_attached: false,
-                            while_you_control_source: false,
-                            while_counter: Some(*kind),
-                            while_matches: None,
-                            while_monarch: None,
-                            installed: None,
-                        });
-                    }
+                    self.layer_control(cid, new_ctrl, Some(crate::game::TempControl {
+                        source: ctx.source,
+                        while_counter: Some(*kind),
+                        ..crate::game::TempControl::permanent(cid)
+                    }));
                 }
                 Ok(())
             }
@@ -22275,23 +22192,11 @@ impl GameState {
                 let new_ctrl = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(prev) = self.change_control(cid, new_ctrl)
-                        && !self.temporary_control.iter().any(|t| t.card == cid)
-                    {
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: cid,
-                            original_controller: prev,
-                            duration: crate::effect::Duration::Permanent,
-                            source: ctx.source,
-                            while_source_tapped: false,
-                            while_source_attached: false,
-                            while_you_control_source: false,
-                            while_counter: None,
-                            while_matches: Some(filter.clone()),
-                            while_monarch: None,
-                            installed: None,
-                        });
-                    }
+                    self.layer_control(cid, new_ctrl, Some(crate::game::TempControl {
+                        source: ctx.source,
+                        while_matches: Some(filter.clone()),
+                        ..crate::game::TempControl::permanent(cid)
+                    }));
                 }
                 Ok(())
             }
@@ -22303,23 +22208,11 @@ impl GameState {
                 let new_ctrl = ctx.controller;
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
-                    if let Some(prev) = self.change_control(cid, new_ctrl)
-                        && !self.temporary_control.iter().any(|t| t.card == cid)
-                    {
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: cid,
-                            original_controller: prev,
-                            duration: crate::effect::Duration::Permanent,
-                            source: ctx.source,
-                            while_source_tapped: false,
-                            while_source_attached: false,
-                            while_you_control_source: false,
-                            while_counter: None,
-                            while_matches: None,
-                            while_monarch: Some(seat),
-                            installed: None,
-                        });
-                    }
+                    self.layer_control(cid, new_ctrl, Some(crate::game::TempControl {
+                        source: ctx.source,
+                        while_monarch: Some(seat),
+                        ..crate::game::TempControl::permanent(cid)
+                    }));
                 }
                 Ok(())
             }
@@ -23939,8 +23832,8 @@ impl GameState {
                     if let (Some(ctrl_a), Some(ctrl_b)) = (ctrl_a, ctrl_b)
                         && ctrl_a != ctrl_b
                     {
-                        self.change_control(ca, ctrl_b);
-                        self.change_control(cb, ctrl_a);
+                        self.layer_control(ca, ctrl_b, None);
+                        self.layer_control(cb, ctrl_a, None);
                     }
                 }
                 Ok(())
@@ -23963,7 +23856,7 @@ impl GameState {
                 let StackItem::Spell { caster, .. } = &mut self.stack[pos] else { return Ok(()) };
                 let them = *caster;
                 *caster = me;
-                self.change_control(cid, them);
+                self.layer_control(cid, them, None);
                 Ok(())
             }
 
@@ -32857,23 +32750,10 @@ impl GameState {
                     .map(|c| (c.id, if c.controller == me { them } else { me }))
                     .collect();
                 for (cid, to) in &swap {
-                    let Some(prev) = self.change_control(*cid, *to) else { continue };
-                    if !matches!(duration, crate::effect::Duration::Permanent)
-                        && !self.temporary_control.iter().any(|t| t.card == *cid)
-                    {
-                        self.temporary_control.push(crate::game::TempControl {
-                            card: *cid,
-                            original_controller: prev,
-                            duration: *duration,
-                            source: None,
-                            while_source_tapped: false,
-                            while_source_attached: false,
-                            while_you_control_source: false,
-                            while_counter: None,
-                            while_matches: None,
-                            while_monarch: None,
-                            installed: None,
-                        });
+                    let layer = (!matches!(duration, crate::effect::Duration::Permanent))
+                        .then(|| crate::game::TempControl { duration: *duration, ..crate::game::TempControl::permanent(*cid) });
+                    if self.layer_control(*cid, *to, layer).is_none() {
+                        continue;
                     }
                     let stuck = self.cant_become_untapped(*cid);
                     if let Some(c) = self.battlefield_find_mut(*cid) {
@@ -49282,8 +49162,8 @@ impl GameState {
                 if let (Some(ctrl_a), Some(ctrl_b)) = (ctrl_a, ctrl_b)
                     && ctrl_a != ctrl_b
                 {
-                    self.change_control(chosen, ctrl_b);
-                    self.change_control(target, ctrl_a);
+                    self.layer_control(chosen, ctrl_b, None);
+                    self.layer_control(target, ctrl_a, None);
                 }
                 Ok(())
             }

@@ -80,7 +80,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for (p, c) in moves {
-            self.change_control(c, p);
+            self.layer_control(c, p, None);
         }
     }
 }

@@ -898,6 +898,19 @@ fn cr_118_3_yasharn_blocks_spell_sacrifice_costs() {
     assert!(emerge.is_err() || g.battlefield.iter().any(|c| c.definition.name == "Grizzly Bears"), "no emerge sacrifice");
 }
 
+/// Yasharn (CR 119.4b) also bars a mana ability's self-sacrifice, so a Lotus Petal is no source:
+/// the auto-tap table listed it, and castability probes offered a Bolt activation then refused.
+#[test]
+fn cr_119_4b_yasharn_takes_a_sacrifice_mana_source_out_of_the_table() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::lotus_petal());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    assert!(g.castable_hand_cards(0).contains(&bolt), "the control: a Petal pays for it");
+    ready(&mut g, 1, catalog::yasharn_implacable_earth());
+    assert!(g.untapped_mana_colors(0).is_empty(), "no source left");
+    assert!(!g.castable_hand_cards(0).contains(&bolt));
+}
+
 /// Arctic Treeline, Stirge, Dragonlair Spider, The Vision, Your Temple Is
 /// Under Attack, Fascination and Aether Membrane — printed shapes.
 #[test]

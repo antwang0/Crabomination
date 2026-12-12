@@ -3195,6 +3195,24 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eightieth) — guardrail; control stack, computed-type reads
+
+Engine: `layer_control` adds one battlefield find + one `temporary_control` scan per control change (rare); the
+mana-source table asks `cost_payments_restricted()` once per build (a lane-bit test) and `sacrificeable_for_cost` only
+for a sac-cost ability under it; Torpor Orb's gate asks `computed_is_creature` (one-word fast path). `release`,
+4-core Xeon @ 2.10 GHz (`host_calib_ms` 43):
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-ninth, 0 stalls, determinism ok
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8 x 1,000: 31271 6 undecided (5 draws, 1 real cap: Platinum Angel at -1,173 life
+                 vs Old Gnawbone's 975 Treasures); turns/game 18.82 / 28.94 / 39.10 / 49.19 / 59.56 / 69.95 / 80.55.
+                 0 panics, 0 stalls
+fuzzed sweeps    x 2,000 each: 31272 CRAB_POD_CONCEDE=20: 1 draw; 31273 CRAB_POD_FUZZ=1: 6 draws, 1 real cap (965
+                 Ojer Taq copies, Mirror Box + Quasiduplicate). 0 panics
+```
+
 ### 2026-12-11 (Commander run, `modern_decks` seventy-ninth) — guardrail; CR 611.2c locks, attack/block walkers
 
 Engine: `block_locks` carry an exemption list (empty but for Mark for Death); `ignores_defender_against_anyone` asks the
@@ -3213,6 +3231,29 @@ fuzzed sweeps    31262 CRAB_POD_CONCEDE=20: 3 draws; 31263 CRAB_POD_FUZZ=1: 4 dr
                  pod_sweep.py 31264 4,6 1: 2,657 games, 2 draws; 31265 3,5,8 1: 4,197 games, 1 draw; 31266 4,7 1
                  CRAB_POD_CONCEDE=20: 2,505 games, 0 undecided; 31267 5 1 --a dflt: 1,275 games, 0 undecided.
                  0 panics, 0 assertions anywhere
+```
+
+### 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — guardrail; search hijack, CR 615.12 gate
+
+Engine: `prevention_off()` gains one lane-bit test (`has_prevent_static`) and, on a board with the lane set, a
+`DamageCantBePrevented` walk; `deal_damage_to_from` and the two combat prevention chains ask
+`damage_is_unpreventable_now(_for)` (lane-gated); the combat-damage batch scans for Frenzied Baloth only on a set lane;
+`resolve_effect` saves / restores three stamps; search resolvers ask `search_hijacker` once each. `release`, 4-core
+Xeon @ 2.30 GHz, `host_calib_ms` 44-48, session binary (search fixes only) vs final tip, interleaved:
+
+```
+--bench          194,086 / 320 games — decisions byte-identical to the seventy-third..seventh, 0 stalls,
+                 determinism ok; tip 161,689 / 165,146 dec/s vs base 136,506 / 163,902 (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical (both binaries)
+pods             --pod-random x 2..8 x 1,000: 31251 (search tip) 2 undecided — a Descent into Avernus draw, 979
+                 Citizens off Rabble Rousing + Anointed Procession; 31252 (final tip) 6 undecided — 4 draws, 1 board
+                 cap, 1 action cap (Preston + Karmic Guide + Elesh Norn, the known engine). 0 panics, 0 stalls.
+                 Turns/game 19.23 / 29.17 / 39.04 / 49.21 / 59.40 / 70.10 / 81.16 (31252)
+fuzzed sweeps    31253 CRAB_POD_CONCEDE=20 x 2..8 x 1,000: 0 panics, 1 draw; 31254 CRAB_POD_FUZZ=2500: 0 panics, 15 undecided (11 draws, 4 caps)
+suite            30,641 / 0 / 15 strict at the final tip (precon-seat test excluded)
+clippy           cargo clippy --workspace --exclude crabomination_client --all-targets -j 3: 2 warnings (this run's
+                 collapsible_if, fixed; -p crabomination --lib re-run 0)
 ```
 
 ### 2026-12-11 (Commander run, `modern_decks` seventy-seventh) — guardrail; funnel-bypass fixes

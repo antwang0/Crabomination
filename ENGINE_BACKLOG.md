@@ -695,6 +695,32 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-12 (Commander run, `modern_decks` eightieth) — the seventy-eighth/ninth's filed leads, pods from 31271
+
+Claimed: pod seeds 31271-31280 and whatever they find; the seventy-eighth's unverified `GainControlWhileSourceTapped`
+stacked-steal lead; Yasharn / Angel of Jubilation's sacrifice-cost sources in the auto-tap table; the seventy-ninth's
+printed-type leftovers (Torpor Orb's entering check, the noncreature-artifact cost reducer).
+
+- ✅ **CR 613.7 — every control effect joins the card's control stack** (the seventy-eighth's lead, confirmed and
+  wider). The "while" steals (Shackles, Sower, Eriette, Master Thief, Shield Broker, Rootwater Matriarch, Garland), the
+  creature swap and temporary `GainControl` skipped their entry when one already existed; permanent steals (no-duration
+  `GainControl`, the exchanges, Order of Succession, Debt of Loyalty, Shifting Loyalties-style picks, …) never wrote
+  one. An earlier Act of Treason's end handed back what a later live steal held. One funnel,
+  `GameState::layer_control`; a permanent effect writes an entry only over an existing one, so duels are unchanged.
+  Tests `cr_613_7_a_while_tapped_steal_outlives_an_earlier_act_of_treason`, `…_a_permanent_steal_outlives_…`. Left:
+  `owners_gain_control_of` (Brooding Saurian) clears the stack — newest-wins, right; an Aura gaining control of
+  itself (`effects/mod.rs`, "attach to a permanent the new controller owns") writes `controller` directly.
+- ✅ **Yasharn / Angel of Jubilation — sacrifice-cost mana sources leave the auto-tap table** (live walk + the
+  memoized fast path). Test `cr_119_4b_yasharn_takes_a_sacrifice_mana_source_out_of_the_table`.
+- ✅ **Printed-type reads, CR 613.1d:** Torpor Orb / Doorkeeper Thrull's entering check, Metalwork Colossus's
+  discount, fear / intimidate's "artifact creature" blocker. Tests `torpor_orb_stops_an_artifact_animated_as_it_enters`,
+  `metalwork_colossus_ignores_animated_artifacts`, `cr_702_36_fear_reads_the_blockers_current_types`.
+- ✅ **"Enters under the control of an opponent of your choice"** (seated: Xantcha 22, Akroan Horse
+  21, Pendant of Prosperity 10, Captive Audience 6, Abby 5) took the lowest seat index unasked; now the owner's ballot
+  (`choose_opponent_at_once`). Test `xantcha_enters_under_the_opponent_its_owner_chooses`.
+- Read, left: `plain_tap_can_matter` reads printed haste (a tap-choice skip heuristic, trace-moving); the divided-fill
+  lead (a trigger's `TriggerEventAmount` split still fills past the amount — no crash, the extra targets get 0).
+
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-ninth) — CR 611.2c census continued, pods from 31261
 
 Claimed: pod seeds 31261-31270 and whatever they find; the seventy-fifth's CR 611.2c rules-vs-characteristic census
@@ -750,6 +776,42 @@ Mark for Death. Not the seventy-eighth's funnel leftovers or sibling-arm census.
 Claimed: pod seeds 31251-31260; the seventy-seventh's open funnel leftovers (Opposition Agent's hijack across the
 search resolvers, searches of an opponent's library under Stranglehold), the "sibling sharing a stronger arm" census;
 the Commander NEXT rewrite.
+
+- ✅ **Opposition Agent — every own-library search is hijacked.** The hijack sat in ~half the resolvers; Protean Hulk
+  (26 seats), landcycling, Elemental Teachings / Turtles Forever (library finds exiled after the last ask, graveyard
+  finds still split), Doubling Chant, Boonweaver Giant, Light-Paws, Myr Incubator, Grim Reminder, Threats Undetected
+  and the player-Aura search skipped it. `move_found_card` (dest, or exile for the hijacker); the hijacker picks where
+  the resolver asks. Gate `scripts/audit_search_hijack.py` (0 rows). Tests `opposition_agent_hijacks_a_landcycling_search`,
+  `…_protean_hulks_search`.
+- ✅ **CR 701.23 — the searcher, not the library's owner.** `SearchPickedBy` with a distinct picker (Praetor's Grasp 31
+  seats, Bribery 19) was locked / taxed / windowed as the owner: Ashiok stopped its own controller's Grasp; Stranglehold
+  never stopped a search of another library. Stranglehold → `OpponentsCantSearchAnyLibrary`;
+  `library_search_allowed_by(searcher, owner)`; Arbiter's tax and Mindcensor's window read the searcher; Opposition
+  Agent hijacks only a search of one's own library (ruling). Dichotomancy / Mimeofacture / Sphinx Ambassador now ask the
+  locks. Test `cr_701_23_search_locks_bind_the_searcher_not_the_library`.
+- ✅ **Firion's copy — "the next upkeep", not yours** (24 seats; shared Force of Rage's encoding). `SacrificeAtNextUpkeep
+  { yours }`. Census YourNextUpkeep / NextUpkeep / end-step kinds vs oracle: no other mismatch.
+- ✅ **Nested resolutions restore the outer stamps.** `resolution_causer` (Tamiyo / Spiritual Focus / counter placers /
+  shuffle cause), `source_name_scratch` and `token_minting_source` were overwritten by a nested `resolve_effect` (an
+  opponent's creature's as-enters choice inside your spell) and never restored. Test
+  `a_nested_resolution_restores_the_outer_causer` (closes the caveat filed under the seventy-seventh's Tamiyo row).
+- ✅ **CR 615.12 — the prevention gate.** `prevention_off()` (read by ~30 prevention sites) saw only Flaring Pain's turn
+  flag and a resolving Volcano Hellion body: a `DamageCantBePrevented` static (Sunspine Lynx 21, Spider-Punk 23,
+  Leyline of Punishment) and Frenzied Baloth (36) reached the shield funnel only, and the Fog itself
+  (`combat_damage_prevented_for_dealer`) never asked the gate. Now: the static in `prevention_off` (lane-gated), Baloth
+  sets the scoped flag for its combat batch, the Fog asks the gate. Source-scoped (Questing Beast 36, Malignus 14,
+  Excruciator): the attacker ↔ blocker prevention chains and the noncombat funnel (scoped flag per event) ask
+  `damage_is_unpreventable_now(_for)`; and the combat-only statics no longer make a creature's *noncombat* damage
+  unpreventable (`combat_masked`). Tests `cr_615_12_unpreventable_statics_switch_a_fog_off`,
+  `…_questing_beast_beats_protection_from_green`, `…_questing_beast_leaves_noncombat_damage_preventable`.
+- Read, closed clean: shared-arm census (`Effect::A | Effect::B` — Scry/LookAtTop already split; NameCreatureTypeBy
+  reads its chooser; counter-vs-move spell zones; steal-while-tapped); life gain (one `adjust_life` funnel); turn-flag
+  vs static twins (enters-tapped, search, prevention — the last fixed above); `search_top_limit_for` callers.
+- Open, filed: Yasharn / Angel of Jubilation leave sacrifice-cost mana sources (Treasure, Lotus Petal) in the auto-tap
+  table — activation refuses them and they rank last, so only castability probes are wrong. (Kodama of the Center Tree: closed by
+  the seventy-ninth.) Unverified lead: `GainControlWhileSourceTapped` skips its
+  `TempControl` when another temp control already holds the card — the first steal's unwind (Act of Treason at end of
+  turn) then likely hands the card back while the later, still-live steal (Old Man of the Sea) should keep it.
 
 ## CLAIMED 2026-12-11 (Commander run, `modern_decks` seventy-seventh) — funnel-bypass census, pods from 31241
 
