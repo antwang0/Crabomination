@@ -111,3 +111,23 @@ fn cr_704_5h_a_lapsed_indestructible_grant_is_swept_after_a_cast() {
     .expect("bolt");
     assert!(g.battlefield_find(ozai).is_none(), "five unspent mana: the deathtouch damage destroys it");
 }
+
+/// CR 400.7 / 603.7 — "exile it at the beginning of the next end step" names
+/// the permanent: if it died first, the card in the graveyard is a new object
+/// and stays there.
+#[test]
+fn cr_400_7_a_delayed_exile_leaves_a_dead_creature_in_the_graveyard() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(&Effect::ExileAtNextEndStep { what: Selector::ExactObjects(vec![bear]) }, &ctx).expect("delay");
+    g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![bear]) }, &ctx).expect("destroy");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "died");
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "still in the graveyard");
+}

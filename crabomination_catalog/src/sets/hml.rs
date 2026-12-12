@@ -1489,7 +1489,12 @@ pub fn dark_maze() -> CardDefinition {
             effect: Effect::Seq(vec![
                 Effect::AttackDespiteDefenderThisTurn { what: Selector::This },
                 Effect::AtNextEndStep {
-                    body: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Exile }),
+                    // CR 400.7 — gone from the battlefield, it's a new object: nothing.
+                    body: Box::new(Effect::If {
+                        cond: crate::card::Predicate::SourceOnBattlefield,
+                        then: Box::new(Effect::Move { what: Selector::This, to: ZoneDest::Exile }),
+                        else_: Box::new(Effect::Noop),
+                    }),
                 },
             ]),
             ..Default::default()

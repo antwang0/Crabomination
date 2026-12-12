@@ -644,7 +644,12 @@ pub fn gruesome_encore() -> CardDefinition {
             Effect::DelayUntilWithCapture {
                 kind: crate::effect::DelayedTriggerKind::NextEndStep,
                 capture: Selector::LastMoved,
-                body: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+                // CR 400.7 — gone from the battlefield, it's a new object: nothing.
+                body: Box::new(Effect::If {
+                    cond: crate::card::Predicate::EntityMatches { what: Selector::Target(0), filter: crate::card::SelectionRequirement::OnBattlefield },
+                    then: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+                    else_: Box::new(Effect::Noop),
+                }),
             },
         ]),
     )

@@ -1936,9 +1936,14 @@ pub fn sakashima_the_impostor() -> CardDefinition {
             extra_activated: vec![ActivatedAbility {
                 mana_cost: cost(&[generic(2), u(), u()]),
                 effect: Effect::AtNextEndStep {
-                    body: Box::new(Effect::Move {
-                        what: Selector::This,
-                        to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                    // CR 400.7 — gone from the battlefield, it's a new object: nothing.
+                    body: Box::new(Effect::If {
+                        cond: crate::card::Predicate::SourceOnBattlefield,
+                        then: Box::new(Effect::Move {
+                            what: Selector::This,
+                            to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     }),
                 },
                 ..Default::default()

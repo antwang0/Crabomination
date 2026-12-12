@@ -694,9 +694,14 @@ pub fn cauldron_dance() -> CardDefinition {
                     duration: Duration::EndOfTurn,
                 },
                 Effect::AtNextEndStep {
-                    body: Box::new(Effect::Move {
-                        what: Selector::Target(0),
-                        to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                    // CR 400.7 — gone from the battlefield, it's a new object: nothing.
+                    body: Box::new(Effect::If {
+                        cond: crate::card::Predicate::EntityMatches { what: Selector::Target(0), filter: crate::card::SelectionRequirement::OnBattlefield },
+                        then: Box::new(Effect::Move {
+                            what: Selector::Target(0),
+                            to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+                        }),
+                        else_: Box::new(Effect::Noop),
                     }),
                 },
                 Effect::PutFromHandOntoBattlefield {

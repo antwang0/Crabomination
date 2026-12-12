@@ -436,7 +436,12 @@ pub fn the_beamtown_bullies() -> CardDefinition {
                 Effect::DelayUntilWithCapture {
                     kind: DelayedTriggerKind::NextEndStep,
                     capture: Selector::Target(1),
-                    body: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+                    // CR 400.7 — gone from the battlefield, it's a new object: nothing.
+                    body: Box::new(Effect::If {
+                        cond: crate::card::Predicate::EntityMatches { what: Selector::Target(0), filter: crate::card::SelectionRequirement::OnBattlefield },
+                        then: Box::new(Effect::Move { what: Selector::Target(0), to: ZoneDest::Exile }),
+                        else_: Box::new(Effect::Noop),
+                    }),
                 },
             ]),
             ..Default::default()

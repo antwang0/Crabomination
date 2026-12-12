@@ -44454,8 +44454,14 @@ impl GameState {
                     let back = Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) };
                     // A card that died (Liesa, Forgotten Archangel) comes back
                     // only from the graveyard it went to (CR 400.7).
+                    // CR 400.7 — likewise a permanent that dies before the end
+                    // step stays in the graveyard (Greasefang's Vehicle).
                     let effect = if self.battlefield_find(id).is_some() {
-                        back
+                        Effect::If {
+                            cond: crate::effect::Predicate::SourceOnBattlefield,
+                            then: Box::new(back),
+                            else_: Box::new(Effect::Noop),
+                        }
                     } else {
                         Effect::If {
                             cond: crate::effect::Predicate::EntityMatches {
@@ -44550,7 +44556,13 @@ impl GameState {
             }
 
             Effect::ExileAtNextEndStep { what } | Effect::ExileAtNextEndStepUnless { what, .. } => {
-                let exile = Effect::Exile { what: crate::effect::Selector::This };
+                // CR 400.7 — "exile it" names the permanent: one that died
+                // meanwhile is a new object in the graveyard and stays there.
+                let exile = Effect::If {
+                    cond: crate::effect::Predicate::SourceOnBattlefield,
+                    then: Box::new(Effect::Exile { what: crate::effect::Selector::This }),
+                    else_: Box::new(Effect::Noop),
+                };
                 let body = match effect {
                     Effect::ExileAtNextEndStepUnless { unless, .. } => Effect::If {
                         cond: unless.clone(),
