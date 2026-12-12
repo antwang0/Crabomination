@@ -33320,6 +33320,13 @@ impl GameState {
     /// CR 105.2 — the colors of `id` wherever it lives (battlefield permanents
     /// read their computed definition so layer effects count). Empty for
     /// colorless objects and for ids that have left every visible zone.
+    /// CR 105.2 / 613.1e — `c`'s colours now: computed when a colour change is anywhere in play
+    /// (Painter's Servant, Shifting Sky), else printed. `recolored` is `card_color_change_unscoped()`,
+    /// asked once by a caller that walks many permanents.
+    pub(crate) fn colors_now(&self, c: &CardInstance, recolored: bool) -> Vec<crate::mana::Color> {
+        if recolored { self.card_colors_anywhere(c.id) } else { c.definition.printed_colors() }
+    }
+
     pub fn card_colors_anywhere(&self, id: CardId) -> Vec<crate::mana::Color> {
         if let Some(cp) = self.computed_permanent(id) {
             return cp.colors.to_vec();
