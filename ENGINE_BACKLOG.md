@@ -718,6 +718,11 @@ printed-type leftovers (Torpor Orb's entering check, the noncreature-artifact co
 - ✅ **"Enters under the control of an opponent of your choice"** (seated: Xantcha 22, Akroan Horse
   21, Pendant of Prosperity 10, Captive Audience 6, Abby 5) took the lowest seat index unasked; now the owner's ballot
   (`choose_opponent_at_once`). Test `xantcha_enters_under_the_opponent_its_owner_chooses`.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31271 × 1,000 plain, 31272 × 2,000 `CRAB_POD_CONCEDE=20`, 31273 ×
+  2,000 `CRAB_POD_FUZZ=1` — 35,000 games, 0 panics, 0 stalls; 14 undecided: 12 CR 104.4a draws, 2 real board caps
+  (31271/6/678 Old Gnawbone's 975 Treasures against a Platinum Angel seat at -1,173; 31273/4/1595 965 Ojer Taq copies
+  under Mirror Box + Quasiduplicate). Seeds 31274-31280 released.
+- Gates: suite **30,656 / 0 / 15** strict; clippy `-p crabomination --lib` 0; `--bench` byte-identical.
 - Read, left: `plain_tap_can_matter` reads printed haste (a tap-choice skip heuristic, trace-moving); the divided-fill
   lead (a trigger's `TriggerEventAmount` split still fills past the amount — no crash, the extra targets get 0).
 
