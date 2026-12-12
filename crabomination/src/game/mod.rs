@@ -14033,6 +14033,17 @@ impl GameState {
     /// siblings: anthems, Rancor and Giant Growth are layer 7 and can't kill, so
     /// "is layer 7 live" would be worthless. `gather_continuous_effects`
     /// `debug_assert!`s the implication.
+    /// CR 704.5g / 704.5h — a permanent marked with deathtouch damage, or with
+    /// damage at least its instance toughness, is alive only by a grant
+    /// (indestructible, an anthem) whose condition can lapse without an event —
+    /// spent mana (Ozai, the Phoenix King), a drawn card. `false` is
+    /// authoritative; `true` only asks the gated sweep to look.
+    pub(crate) fn lethal_damage_survivor_in_scope(&self) -> bool {
+        self.battlefield
+            .iter()
+            .any(|c| c.damage > 0 && (c.dealt_deathtouch_damage || c.damage as i32 >= c.toughness()))
+    }
+
     pub(crate) fn pt_reduction_in_scope(&self) -> bool {
         self.continuous_effects.has_family(mod_families::TOUGHNESS_REDUCE)
             || self.battlefield.has_toughness_reducer(card_can_reduce_toughness)
@@ -21025,6 +21036,7 @@ impl GameState {
             && (answers
                 || !events.iter().all(GameEvent::inert_for_state_based_actions)
                 || self.pt_reduction_in_scope()
+                || self.lethal_damage_survivor_in_scope()
                 // Life paid as a cost (Phyrexian pips) is queued and drained
                 // by a dispatch inside the cast, so it is not in `events`.
                 || self.a_seat_stands_on_a_loss())

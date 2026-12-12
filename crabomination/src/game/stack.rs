@@ -1372,6 +1372,7 @@ impl GameState {
             }) || left_combat
                 || !events.iter().all(GameEvent::inert_for_state_based_actions)
                 || self.pt_reduction_in_scope()
+                || self.lethal_damage_survivor_in_scope()
                 || self.a_seat_stands_on_a_loss())
         {
             self.check_state_based_actions_into(&mut events);
