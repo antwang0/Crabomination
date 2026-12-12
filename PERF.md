@@ -3195,6 +3195,23 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-third) — guardrail; colour shields, anchored exiles, asked picks
+
+Engine: `spell_color_hexproof_blocks` adds one battlefield find + a `ColorSet` test per spell target check; the 13
+counter arms ask `counter_color_shielded` (one empty-set test). `release`, 4-core Xeon @ 2.10 GHz (`host_calib_ms` 66),
+at ff8294672:
+
+```
+--bench          194,086 / 320 games — decisions identical to the eighty-first, 0 stalls, determinism ok;
+                 191,669 dec/s (the eighty-first's same-class box: 155k-206k — noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8 x 1,000: 31301 5 undecided (3 draws, 2 real caps: 31301/5/253 Doubling Season
+                 Saprolings x994; 31301/5/985 Preston, the Vanisher copying Exalted Sunborn x989); turns/game 19.07 /
+                 29.11 / 38.58 / 49.23 / 58.63 / 70.17 / 80.16. 31302 CRAB_POD_CONCEDE=20: 2 draws. 14,000 games,
+                 0 panics, 0 stalls. Seeds 31303-31310 released
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-first) — guardrail; damage shields stack, departed-seat funnels
 
 Engine: `adjust_life`, `add_poison` and `deal_damage_to_from_inner` gain one alive-bit read (a player index already

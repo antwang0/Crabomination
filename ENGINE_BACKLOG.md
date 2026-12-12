@@ -716,6 +716,10 @@ Assimilation Assessor (5 each), Nissa Worldwaker −7, Avacyn's Judgment (4).
   Cryoshatter (the Frozen Solid shape: the Aura's own `EnchantedBySource` triggers, not ones granted to the host).
 - Stale rows closed: Assimilation Assessor, Overburden, Huatli (all already asked / 20 slots); Demonmail Hauberk's
   equip target is excluded (the auto-picked victim stays).
+- Sweeps (release, `--pod-random`, 2..8 seats × 1,000): 31301 plain, 31302 `CRAB_POD_CONCEDE=20` — 14,000 games,
+  0 panics, 0 stalls; 7 undecided: 5 CR 104.4a draws, 2 real caps (Doubling Season Saprolings; Preston copying
+  Exalted Sunborn — each copy doubles again). Seeds 31303-31310 released.
+- Gates: `core_rules` 3,080 / 0 strict (audit gates included); `--bench` and the four pools decision-identical.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-second) — departed-seat funnels, pods from 31291
 
