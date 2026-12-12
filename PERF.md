@@ -3195,6 +3195,23 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-fourth) — guardrail; asked tax / equip picks, casts during resolution
+
+Engine: `ask_ward_permanent` runs only for prompting seats; the ward / tax auto-pick now sorts its candidate list (one
+small `Vec` per sacrifice / counter-removal tax payment); equip-with-sacrifice asks the decider once when it has ≥ 2
+victims. `release`, 4-core Xeon @ 2.10 GHz (`host_calib_ms` 52), at e6d8b9351:
+
+```
+--bench          194,086 / 320 games / 27.74 turns / 606.5 dec/game — identical, 0 stalls, determinism ok;
+                 156,311-157,704 dec/s (same-class box range 155k-206k — noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8: 31311 x 300 (0 undecided); 31312 x 1,000 plain: 6 draws; 31313 x 1,000
+                 CRAB_POD_CONCEDE=20: 3 draws (at 9cea6da36); 31314 x 1,000 at e6d8b9351: 0 undecided; 31315 x 500
+                 CONCEDE after the CR 400.7 LKI commit (bench / pools identical there too): 3 draws. 23,600 games,
+                 0 panics, 0 stalls, 0 caps
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-third) — guardrail; colour shields, anchored exiles, asked picks
 
 Engine: `spell_color_hexproof_blocks` adds one battlefield find + a `ColorSet` test per spell target check; the 13
