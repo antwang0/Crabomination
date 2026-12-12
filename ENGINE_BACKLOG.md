@@ -695,6 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-12 (Commander run, `modern_decks` ninetieth, `01WRuXc4U4`) — pods 31367-31376, residuals
+
+Claimed: pod seeds 31367-31376 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`) and whatever they find;
+`pod_residuals.py --rank` rows Romulan Bird-of-Prey, Sheltering Ancient, Sphere of Annihilation, Nephalia Academy,
+The Book of Vile Darkness.
+
 ## LANDED 2026-12-12 (Commander run, `modern_decks` eighty-ninth, `01WRuXc6`) — pods 31357-31361, residual triage
 
 Ran concurrently with `01WRuXc5Bt`'s eighty-ninth claim below (its residual rows untouched here); seeds 31357-31361
