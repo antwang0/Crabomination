@@ -701,6 +701,23 @@ Claimed: pod seeds 31331-31340 and whatever they find; the forage *cost* ask (`p
 Osteomancer Adept; the eighty-fifth's open half); the eighty-fourth's `Value::PowerOf(This)` / `ToughnessOf(This)`
 after a sac cost (CR 400.7: a source back under the same id is a new object) and stale `leaves_bf_lki` reads.
 
+- ✅ **CR 400.7 — `lki_snapshot` answers the resolving source / subject's LKI even when the id is back** (persist,
+  undying): every `Value` read (power, toughness, counters, marked damage) now agrees with the eighty-fourth's
+  `DealDamageEqualToPower` fix. Stale `leaves_bf_lki`: the intervening-if early return only reaches beginning-of-step
+  triggers (no LKI source in practice); fizzles clean up inside the arm — closed, no change.
+- ✅ **CR 701.61a — the forage *cost* asks** (`ForageOrPay`, manual-mana casters only: one `ChooseCards`, a Food or
+  three graveyard cards, `pending_cast_forage`); `pay_forage_picked` validates. Open: Osteomancer Adept's forage
+  is paid after the graveyard cast and still auto-picks.
+- ✅ **CR 707.2 — token copies read copiable values** (the sibling-arm family): `CreateTokenCopiesHasteSac` (13 cards,
+  + `BOARD_GATE`), myriad / `CopiesAttackEachOtherOpponent`, the attacking / blocking combat copies, Populate,
+  `EncoreTokens` minted from the baked definition (a permanent grant came along); `CreateTokenCopyOf` already read
+  `copiable_definition()`. The Fire Crystal moved to `CreateTokenCopyOf` (no haste of its own; 165 seats).
+- Read, left: Extraplanar Lens's "any type that land produced" reads the land's printed basic types and takes the
+  first (Tundra → always W; Urborg's Swamp unseen). Exact needs the produced colour on `TappedForMana` (an event
+  shape change); 29 seats, mostly mono-colour.
+- Sweeps (release, `--pod-random`, 2..8 seats, at the LKI commit): 31331 × 400 plain, 31332 × 1,000 `CRAB_POD_CONCEDE=20`
+  — 9,800 games, 0 panics, 0 stalls, 0 caps, 6 CR 104.4a draws.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-fifth) — printed subtype reads on permanents, pods from 31321
 
 Claimed: pod seeds 31321-31330 and whatever they find; the eighty-second's uncensused sibling — `definition.subtypes.*`

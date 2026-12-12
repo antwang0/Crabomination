@@ -25246,10 +25246,11 @@ impl GameState {
                     picked.first().copied().unwrap_or(best)
                 };
                 self.clear_answer_log();
+                // CR 707.2 — the token's copiable values.
                 let Some(def) = self
                     .battlefield
                     .find_by_id(src_id)
-                    .map(|c| c.definition.arc())
+                    .map(|c| c.copiable_definition())
                 else {
                     return Ok(());
                 };
@@ -42623,10 +42624,10 @@ impl GameState {
                 }) else {
                     return Ok(());
                 };
-                let Some(def) = self.find_card_anywhere(src_id).map(|c| c.definition.boxed_clone()) else {
+                // CR 707.2 — the copiable values: no baked grant, no sticker.
+                let Some(def) = self.find_card_anywhere(src_id).map(|c| c.copiable_definition()) else {
                     return Ok(());
                 };
-                let def: std::sync::Arc<crate::card::CardDefinition> = std::sync::Arc::from(def);
                 let targets: Vec<CardId> = self
                     .resolve_selector(hosts, ctx)
                     .into_iter()
@@ -44576,7 +44577,7 @@ impl GameState {
                     .iter()
                     .find(|c| c.id == src)
                     .or_else(|| self.battlefield.find_by_id(src))
-                    .map(|c| c.definition.arc())
+                    .map(|c| c.copiable_definition())
                 else {
                     return Ok(());
                 };
