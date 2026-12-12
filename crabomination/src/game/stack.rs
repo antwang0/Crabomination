@@ -8837,6 +8837,8 @@ impl GameState {
             events.append(&mut self.remove_to_graveyard_with_triggers(id));
         }
 
+        // Actions below that emit no event still repeat the check (CR 704.3).
+        let mut silent = false;
         // CR 704.5aa — a player who controls a "Start your engines!" permanent
         // and has no speed gets speed 1. (The self-ETB path also seeds it;
         // this SBA covers blink/control-change/token-copy arrivals.)
@@ -8851,6 +8853,7 @@ impl GameState {
                     })
                 {
                     self.players[seat].speed = 1;
+                    silent = true;
                 }
             }
         }
@@ -8935,9 +8938,12 @@ impl GameState {
                 })
                 .map(|c| c.id)
                 .collect();
+            // The pair's bonus goes with it: a damaged creature it kept alive
+            // dies on the repeat.
             for c in self.battlefield.iter_mut() {
                 if broken.contains(&c.id) {
                     c.soulbond_partner = None;
+                    silent = true;
                 }
             }
         }
@@ -8948,7 +8954,6 @@ impl GameState {
         // `retain` unshares the CoW zone and `PlayerData`, so ask the zone's
         // memo first (PERF `(-152)`). Silent, but an action all the same: a
         // count it changes (Consuming Aberration's graveyard P/T) is re-checked.
-        let mut silent = false;
         for seat in 0..self.players.len() {
             if self.players[seat].graveyard.has_token() {
                 self.players[seat].graveyard.retain(|c| !c.is_token);

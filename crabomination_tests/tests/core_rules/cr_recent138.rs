@@ -36,3 +36,20 @@ fn cr_704_3_a_silent_token_removal_repeats_the_check() {
     assert!(g.players[0].graveyard.is_empty());
     assert!(g.battlefield_find(aberration).is_none(), "a 0/0 Aberration dies before p0 acts again");
 }
+
+/// CR 704.3 / 702.95e — a soulbond pair broken by a control change takes its
+/// bonus with it, and the repeat kills the damaged creature it was holding
+/// up. Bug fix: the break emits no event and ended the check.
+#[test]
+fn cr_704_3_a_broken_soulbond_pair_repeats_the_check() {
+    let mut g = two_player_game();
+    let wolfir = g.add_card_to_battlefield(0, catalog::wolfir_silverheart());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(wolfir).unwrap().soulbond_partner = Some(bear);
+    g.battlefield_find_mut(bear).unwrap().soulbond_partner = Some(wolfir);
+    assert_eq!(g.computed_permanent(wolfir).unwrap().toughness, 8, "paired: +4/+4");
+    g.battlefield_find_mut(wolfir).unwrap().damage = 6;
+    g.battlefield_find_mut(bear).unwrap().controller = 1;
+    g.check_state_based_actions();
+    assert!(g.battlefield_find(wolfir).is_none(), "a 4/4 with 6 damage dies once unpaired");
+}
