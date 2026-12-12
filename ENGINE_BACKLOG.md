@@ -695,6 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-fifth) — printed subtype reads on permanents, pods from 31321
+
+Claimed: pod seeds 31321-31330 and whatever they find; the eighty-second's uncensused sibling — `definition.subtypes.*`
+reads on permanents in rules paths (creature / land / artifact types outside `dynamic_pt`; Food in
+`tally_permanent_entry`), where computed types (CR 613.1d / 205.3) decide.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-fourth) — INCOMPLETE OPEN rows at 3 seats, pods from 31311
 
 Claimed: pod seeds 31311-31320 and whatever they find; the INCOMPLETE_CARDS OPEN rows the eighty-third left at 3 seats —
