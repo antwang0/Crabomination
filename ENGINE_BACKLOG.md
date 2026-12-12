@@ -718,11 +718,13 @@ the remaining timed / per-source lists.
   `add_poison`, `deal_damage_to_from_inner`): a stored payee (a shield's `gain_life_to`) gained life with a
   `LifeGained` event, and noncombat damage to a departed seat paid lifelink. Test
   `cr_800_4a_a_departed_seats_shield_refund_gains_nothing`. 💡 Other stored per-seat recipients (`chosen_player`,
-  `rider_controller`) now land in these funnels harmlessly; a new per-player funnel wants the same guard.
+  `rider_controller`) now land in these funnels harmlessly; a new per-player funnel wants the same guard. Mill /
+  discard / draw need none (the departed seat's zones are emptied); energy / experience / rad reach only alive seats.
 - Sweeps (release, `--pod-random`, 2..8 seats): 31281 × 300, 31284 × 1,000 plain; 31282 / 31285 × 1,000
   `CRAB_POD_CONCEDE=20`; 31283 × 1,000 `CRAB_POD_FUZZ=1` — 30,100 games, 0 panics, 0 stalls; 8 undecided: 7 CR 104.4a
   draws, 1 real cap (31284/8/334, Academy Manufactor + Panharmonicon). Seeds 31286-31290 released.
-- Gates: suite 30,660 / 1 / 15 strict (the 1: see TODO NEXT 5); `--bench` and the four pools decision-identical.
+- Gates: suite 30,660 / 1 / 15 strict (the 1: see TODO NEXT 5); `--bench` and the four pools decision-identical;
+  clippy `-p crabomination --lib -j 2` 0 (50 min; `--all-targets` workspace clippy not run — the OOM note in NEXT 5).
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eightieth) — the seventy-eighth/ninth's filed leads, pods from 31271
 
