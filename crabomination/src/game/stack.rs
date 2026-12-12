@@ -2691,13 +2691,13 @@ impl GameState {
                 // longer a legal mutate target it enters as a normal creature
                 // (CR 702.140i), so we only divert when the host is legal.
                 if let Some((host_id, on_top)) = card.mutate_onto {
+                    // CR 702.140a — the cast-time target rule again: a non-Human
+                    // (current types) creature with the spell's owner.
                     let legal_host = self.battlefield.iter().any(|c| {
                         c.id == host_id
-                            && c.controller == caster
+                            && c.owner == card.owner
                             && self.computed_is_creature(c)
-                            && !c
-                                .definition
-                                .has_creature_type(crate::card::CreatureType::Human)
+                            && !self.permanent_has_creature_type(c.id, crate::card::CreatureType::Human)
                     });
                     if legal_host {
                         let mut incoming = card;

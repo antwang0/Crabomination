@@ -24,8 +24,8 @@ pub(super) fn mutate_candidates(state: &GameState, seat: usize) -> Vec<GameActio
         .filter(|c| {
             c.controller == seat
                 && c.owner == seat
-                && c.definition.is_creature()
-                && !c.definition.has_creature_type(CreatureType::Human)
+                && state.permanent_is_creature(c.id)
+                && !state.permanent_has_creature_type(c.id, CreatureType::Human)
         })
         .max_by_key(|c| (!c.summoning_sick, size(c), std::cmp::Reverse(c.id)));
     let Some(host) = host else { return Vec::new() };

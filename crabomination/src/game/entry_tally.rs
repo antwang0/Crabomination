@@ -29,7 +29,8 @@ impl GameState {
         let p = c.controller;
         let (creature, land, artifact) =
             (self.computed_is_creature(c), self.computed_has_card_type(c, T::Land), self.computed_has_card_type(c, T::Artifact));
-        let food = c.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Food);
+        // A creature entering under Ygra is a Food artifact (CR 613.1d).
+        let food = artifact && self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Food);
         let kinds = entry_kinds(&c.definition);
         let pl = &mut self.players[p];
         if creature && !pl.creatures_entered_this_turn.contains(&card_id) {

@@ -6417,6 +6417,9 @@ impl GameState {
                     // written — disjoint fields, named separately for the
                     // borrow checker; the `.clone()` this replaced was a top
                     // allocation site (PERF `(-355)`).
+                    // CR 702.76a — "had any of this spell's creature types" at
+                    // the time: the computed types when a change is in scope.
+                    let changed = self.battlefield.find_by_id(atk.id).and_then(|c| self.changed_creature_types(c));
                     let mut remembers = false;
                     let mut by_name: Option<String> = None;
                     let battlefield = &self.battlefield;
@@ -6425,10 +6428,14 @@ impl GameState {
                         remembers = c.definition.remembers_damage_victims();
                         by_name = c.definition.remembers_combat_victims_by_name().then(|| c.definition.name.to_string());
                         let players = &mut self.players;
-                        if c.definition.keywords.has_kw(&Keyword::Changeling) {
+                        let (every, types) = match &changed {
+                            Some((every, types)) => (*every, &types[..]),
+                            None => (c.definition.keywords.has_kw(&Keyword::Changeling), &c.definition.subtypes.creature_types[..]),
+                        };
+                        if every {
                             players[ctrl].prowl_any_type_this_turn = true;
                         }
-                        for t in &c.definition.subtypes.creature_types {
+                        for t in types {
                             if !players[ctrl].prowl_types_this_turn.contains(t) {
                                 players[ctrl].prowl_types_this_turn.push(*t);
                             }

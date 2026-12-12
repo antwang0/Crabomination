@@ -2009,18 +2009,14 @@ impl GameState {
                     return 0;
                 };
                 let Some(subj) = self.find_card_anywhere(sid) else { return 0 };
-                let types = subj.definition.subtypes.creature_types.clone();
-                let wild = subj.definition.keywords.has_kw(&crate::card::Keyword::Changeling);
+                // CR 205.3 — both sides' current types (Arcane Adaptation, a Maskwood Nexus).
+                let (wild, types) = self.creature_types_now(subj);
                 self.battlefield
                     .iter()
                     .filter(|c| c.controller == ctx.controller && self.computed_is_creature(c))
                     .filter(|c| {
-                        wild || c.definition.keywords.has_kw(&crate::card::Keyword::Changeling)
-                            || c.definition
-                                .subtypes
-                                .creature_types
-                                .iter()
-                                .any(|t| types.contains(t))
+                        let (w, ts) = self.creature_types_now(c);
+                        wild || w || ts.iter().any(|t| types.contains(t))
                     })
                     .count() as i32
             }
@@ -2576,6 +2572,10 @@ impl GameState {
                     .iter()
                     .filter(|id| Some(**id) != subject)
                     .filter(|id| {
+                        // On the battlefield, its current types (CR 205.3).
+                        if self.battlefield.find_by_id(**id).is_some() {
+                            return self.permanent_has_creature_type(**id, *ct);
+                        }
                         self.find_card_anywhere(**id).is_some_and(|c| {
                             c.definition.subtypes.creature_types.contains(ct)
                                 || c.definition.keywords.has_kw(&crate::card::Keyword::Changeling)

@@ -1,0 +1,131 @@
+//! The eighty-fifth Commander run: printed subtype reads on permanents where
+//! the computed type line decides (CR 205.3 / 613.1d) — prowl's damage tally,
+//! Mana Echoes and Geralf's type counts, Forage's Food, the Food entry tally,
+//! and mutate's resolution-time host check.
+
+use crabomination::card::{ArtifactSubtype, CreatureType};
+use crabomination::catalog;
+use crabomination::effect::{Effect, Selector, Value};
+use crabomination::game::effects::EffectContext;
+use crabomination::game::types::{Attack, AttackTarget, GameAction, Target, TurnStep};
+use crabomination::game::*;
+use crabomination::mana::Color;
+
+fn main_phase() -> GameState {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g
+}
+
+fn flood(g: &mut GameState) {
+    for c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] {
+        g.players[0].mana_pool.add(c, 3);
+    }
+    g.players[0].mana_pool.add_colorless(3);
+}
+
+/// What `amount` evaluates to for seat 0, read off a life gain.
+fn value_for(g: &mut GameState, amount: Value, target: Option<Target>) -> i32 {
+    let src = g.add_card_to_battlefield(0, catalog::island());
+    let before = g.players[0].life;
+    g.resolve_effect(&Effect::GainLife { who: Selector::You, amount }, &EffectContext::for_ability(src, 0, target))
+        .expect("resolves");
+    g.players[0].life - before
+}
+
+/// CR 702.76a — prowl asks whether the damage came from a creature that "had
+/// any of this spell's creature types": a creature Maskwood Nexus makes every
+/// type counts as every type. Bug fix: the tally read the printed line and the
+/// printed changeling keyword.
+#[test]
+fn cr_702_76a_prowl_tally_reads_granted_types() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.clear_sickness(bear);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![])).expect("no blocks");
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().expect("combat");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 18);
+    assert!(g.players[0].prowl_any_type_this_turn, "the Bear was every creature type");
+}
+
+/// CR 205.3 — Mana Echoes counts creatures sharing a type with the entering one
+/// by their current types: under Maskwood Nexus every creature shares one.
+#[test]
+fn cr_205_3_mana_echoes_count_reads_current_types() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let cat = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let n = value_for(&mut g, Value::CreaturesSharingTypeWith(Box::new(Selector::Target(0))), Some(Target::Permanent(cat)));
+    assert_eq!(n, 3, "the Lions share a type with both Bears and itself");
+}
+
+/// CR 205.3 — "other Zombies that entered this turn" (Geralf) reads a creature
+/// still on the battlefield by its current types.
+#[test]
+fn cr_205_3_entered_this_turn_type_count_reads_current_types() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].creatures_entered_this_turn.push(bear);
+    assert_eq!(value_for(&mut g, Value::OtherCreaturesOfTypeEnteredThisTurn(CreatureType::Zombie), None), 1);
+}
+
+/// CR 701.61a / 613.1d — a creature under Ygra, Eater of All is a Food artifact,
+/// so it can be sacrificed to forage. Bug fix: forage looked for a printed Food.
+#[test]
+fn cr_701_61a_forage_sacrifices_a_food_by_current_types() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::ygra_eater_of_all());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let src = g.add_card_to_battlefield(0, catalog::island());
+    let forage = Effect::Forage { then: Box::new(Effect::GainLife { who: Selector::You, amount: Value::Const(5) }) };
+    g.resolve_effect(&forage, &EffectContext::for_ability(src, 0, None)).expect("forage");
+    assert!(g.battlefield_find(bear).is_none(), "the Bear was the Food sacrificed");
+    assert_eq!(g.players[0].life, 25);
+}
+
+/// CR 613.1d — a creature cast under Ygra enters as a Food, and the "a Food
+/// entered this turn" tally hears it.
+#[test]
+fn cr_613_1d_a_creature_entering_under_ygra_is_a_food_entry() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::ygra_eater_of_all());
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some());
+    assert_eq!(g.players[0].foods_entered_this_turn, 1);
+    assert!(g.computed_permanent(bear).unwrap().subtypes().artifact_subtypes.contains(&ArtifactSubtype::Food));
+}
+
+/// CR 702.140a / 702.140b — a host that became a Human before the mutating
+/// spell resolves is an illegal target, so the spell enters on its own. Bug
+/// fix: the resolution check read the printed type line.
+#[test]
+fn cr_702_140b_a_host_made_human_before_resolution_is_illegal() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let otrimi = g.add_card_to_hand(0, catalog::otrimi_the_ever_playful());
+    flood(&mut g);
+    g.perform_action(GameAction::CastMutate { card_id: otrimi, target: bear, on_top: true, x_value: None })
+        .expect("mutate");
+    // Maskwood Nexus makes the Bear every creature type — a Human.
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bear).unwrap().mutate_stack.len(), 0, "no merge");
+    assert!(g.battlefield_find(otrimi).is_some(), "Otrimi entered as its own creature");
+}
