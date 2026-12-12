@@ -364,7 +364,8 @@ fn revel_in_silence_locks_opponents_and_exiles_itself() {
 
 /// Transforming Flourish's impulse rider: the destroyed permanent's
 /// CONTROLLER exiles until a nonland and gets the free cast — not the
-/// Flourish's caster.
+/// Flourish's caster — while Flourish resolves (ruling 2025-04-04; it was a
+/// permission good for the turn).
 #[test]
 fn transforming_flourish_grants_the_cast_to_the_targets_controller() {
     let mut g = two_player_game();
@@ -382,10 +383,6 @@ fn transforming_flourish_grants_the_cast_to_the_targets_controller() {
     .expect("Flourish castable");
     drain_stack(&mut g);
     assert!(!g.battlefield.iter().any(|c| c.id == bear), "target destroyed");
-    let exiled = g.exile.iter().find(|c| c.id == hit).expect("nonland hit exiled");
-    assert_eq!(
-        exiled.may_play_until.map(|p| p.player),
-        Some(1),
-        "the free cast belongs to ITS CONTROLLER (P1), not the caster"
-    );
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == hit), "the Bolt was cast and resolved");
+    assert_eq!(g.players[0].life, 17, "ITS CONTROLLER (P1) cast it — at the Flourish's caster");
 }
