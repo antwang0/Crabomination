@@ -829,13 +829,18 @@ fn price_of_betrayal_strips_permanent_counters() {
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 0, "all 3 removed (up to 5)");
 }
 
-/// Price of Betrayal removes up to five poison counters from an opponent.
+/// Price of Betrayal removes up to five of an opponent's counters — the ones
+/// that help them (energy, experience), never their poison (CR 122.1; it
+/// removed only poison, the caster's worst pick).
 #[test]
-fn price_of_betrayal_strips_player_poison() {
+fn price_of_betrayal_strips_player_counters() {
     let mut g = two_player_game();
     g.players[1].poison_counters = 7;
+    g.players[1].energy = 4;
+    g.players[1].experience = 3;
     cast_at_target(&mut g, catalog::price_of_betrayal(), Target::Player(1), &[(Color::Black, 1)], 0);
-    assert_eq!(g.players[1].poison_counters, 2, "5 poison removed");
+    assert_eq!((g.players[1].energy, g.players[1].experience), (0, 2), "five helpful counters removed");
+    assert_eq!(g.players[1].poison_counters, 7, "their poison stays");
 }
 
 // ── Planeswalkers (2026-07-23) ────────────────────────────────────────────────

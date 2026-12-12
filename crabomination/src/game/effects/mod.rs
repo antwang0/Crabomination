@@ -21405,7 +21405,7 @@ impl GameState {
 
             Effect::RemoveCountersUpTo { what, amount, only_helpful } => {
                 // CR 122.6 — remove up to N counters (any kinds) from a
-                // permanent, or up to N poison counters from a player.
+                // permanent or a player.
                 let budget = self.evaluate_value(amount, ctx).max(0) as u32;
                 if budget == 0 { return Ok(()); }
                 for ent in self.resolve_selector(what, ctx) {
@@ -21439,10 +21439,25 @@ impl GameState {
                                 self.players[ctrl].oil_activity_this_turn = true;
                             }
                         }
+                        // CR 122.1 — a player's counters, the remover's
+                        // pick: harmful kinds (poison, rad) off a teammate,
+                        // helpful ones (energy, experience, tickets) off an
+                        // opponent first; `only_helpful` stops there.
                         EntityRef::Player(p) => {
-                            let take = budget.min(self.players[p].poison_counters);
-                            self.players[p].poison_counters -= take;
-                            self.counters_removed_this_effect += take;
+                            let friendly = self.same_team(p, ctx.controller);
+                            let pl = &self.players[p];
+                            // [poison, rad | energy, experience, tickets]
+                            let mut n = [pl.poison_counters, pl.rad_counters, pl.energy, pl.experience, pl.tickets];
+                            let (first, second) = if friendly { (0..2, 2..5) } else { (2..5, 0..2) };
+                            let mut left = budget;
+                            for i in first.chain(if *only_helpful { 0..0 } else { second }) {
+                                let take = left.min(n[i]);
+                                n[i] -= take;
+                                left -= take;
+                            }
+                            let pl = &mut self.players[p];
+                            [pl.poison_counters, pl.rad_counters, pl.energy, pl.experience, pl.tickets] = n;
+                            self.counters_removed_this_effect += budget - left;
                         }
                     }
                 }
