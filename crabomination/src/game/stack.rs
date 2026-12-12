@@ -7397,14 +7397,16 @@ impl GameState {
         const REPEAT_CAP: usize = 16;
         for _ in 0..REPEAT_CAP {
             let before = events.len();
-            self.check_state_based_actions_pass(events, mid_resolution);
-            if mid_resolution || events.len() == before || self.game_over.is_some() {
+            let silent = self.check_state_based_actions_pass(events, mid_resolution);
+            if mid_resolution || (events.len() == before && !silent) || self.game_over.is_some() {
                 break;
             }
         }
     }
 
-    fn check_state_based_actions_pass(&mut self, events: &mut Vec<GameEvent>, mid_resolution: bool) {
+    /// One pass; `true` when an action that emits no event was performed
+    /// (CR 704.5d's token removal), which still repeats the check (CR 704.3).
+    fn check_state_based_actions_pass(&mut self, events: &mut Vec<GameEvent>, mid_resolution: bool) -> bool {
         if sba_census::on() {
             self.sba_census_tick();
         }
@@ -8656,8 +8658,7 @@ impl GameState {
         // 0/0, since this change emits no event and the repeat loop keys on
         // events (strict audit pod, seed 872026). A pass can't unbestow twice.
         if any_unbestowed {
-            self.check_state_based_actions_pass(events, mid_resolution);
-            return;
+            return self.check_state_based_actions_pass(events, mid_resolution);
         }
 
         // Auras with no valid attachment target go to their owner's graveyard (CR 704.5n/5q).
@@ -8945,20 +8946,26 @@ impl GameState {
         // leaves triggers have already queued, so dropping it now matches
         // real timing (otherwise dead tokens count toward graveyard size).
         // `retain` unshares the CoW zone and `PlayerData`, so ask the zone's
-        // memo first (PERF `(-152)`).
+        // memo first (PERF `(-152)`). Silent, but an action all the same: a
+        // count it changes (Consuming Aberration's graveyard P/T) is re-checked.
+        let mut silent = false;
         for seat in 0..self.players.len() {
             if self.players[seat].graveyard.has_token() {
                 self.players[seat].graveyard.retain(|c| !c.is_token);
+                silent = true;
             }
             if self.players[seat].hand.has_token() {
                 self.players[seat].hand.retain(|c| !c.is_token);
+                silent = true;
             }
             if self.players[seat].library.has_token() {
                 self.players[seat].library.retain(|c| !c.is_token);
+                silent = true;
             }
         }
         if self.exile.has_token() {
             self.exile.retain(|c| !c.is_token);
+            silent = true;
         }
 
         // Player loss conditions (CR 704.5a/b/c). Eliminated players leave
@@ -9092,8 +9099,9 @@ impl GameState {
         // (another seat's Aura on a creature that left with its owner) is the
         // next pass's to sweep, mid-resolution included.
         if mid_resolution && !newly_eliminated.is_empty() && self.game_over.is_none() {
-            self.check_state_based_actions_pass(events, mid_resolution);
+            silent |= self.check_state_based_actions_pass(events, mid_resolution);
         }
+        silent
     }
 
     /// An effect that makes a player lose or win (CR 104.3a / 104.2a) settles
