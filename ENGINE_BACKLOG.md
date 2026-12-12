@@ -695,6 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-third) — INCOMPLETE OPEN rows by seat count, pods from 31301
+
+Claimed: pod seeds 31301-31310 and whatever they find; the INCOMPLETE_CARDS OPEN rows on the most seats — Calix −3
+(10 seats), Nine Lives, Harold and Bob, Desperate Gambit, Confusion in the Ranks, Breath of Fury, Autumn's Veil,
+Assimilation Assessor (5 each), Nissa Worldwaker −7, Avacyn's Judgment (4).
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-second) — departed-seat funnels, pods from 31291
 
 Claimed: pod seeds 31291-31300 and whatever they find; the eighty-first's "funnel with no departed-seat guard" census
