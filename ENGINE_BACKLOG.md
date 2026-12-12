@@ -725,6 +725,20 @@ were used by both, so the next free seed is 31367. The `pod_residuals.py --rank`
 Claimed: pod seeds 31357-31366 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`, `CRAB_POD_SWEEP_PROBE=1` audit build) and
 whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano Hellion, Wonder Man, Zur's Weirding.
 
+- ✅ **CR 733.2 — an optional loop that fans out hits the board cap under the yes cap.** Myrkul exiles a dead Ondu
+  Spiritdancer for an *enchantment* token copy; under Anointed Procession every copy copies the next (a fresh object,
+  so "once each turn" re-arms) — the stack reached 4,096 inside 64 yeses (pod 31359 / 4 / game 220). The bot now also
+  declines a "may" / upside on a stack of `OPTIONAL_LOOP_STACK` (256). Test `bot_declines_a_may_on_a_deep_stack`.
+- ✅ **CR 611.2c — The Kingpin of Crime's "assign combat damage by toughness"** is a rules effect: `StaticsThisTurn`,
+  so a wall arriving later (or a creature whose toughness passes its power) is bound. Test
+  `cr_611_2c_kingpin_of_crime_binds_a_later_wall`.
+- ✅ **Hungry for More** — "Sacrifice it at the beginning of the next end step" is the spell's delayed trigger
+  (`SacrificeAtNextEndStep`), not the token's ability: a copy of the Vampire stayed only to be sacrificed too. Census
+  of token definitions with an end-step self-sacrifice trigger: the only one (the rest print it on the card/token).
+- Read, left: 31359 / 6 / game 122 — Nick Valentine under its own March of the Machines with Academy Manufactor (each
+  Clue/Food/Treasure dies at 0/0 and re-triggers "may investigate"); the bot's 64-yes step cap holds each step but
+  the engine re-seeds most steps, so the 6,000-play budget ran out at turn 56 (a bot-quality loop, not a rules bug).
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-eighth) — pods from 31351, multiplayer leave-the-game edges
 
 Claimed: pod seeds 31351-31360 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`, audit build) and whatever they find; a

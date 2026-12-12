@@ -4043,6 +4043,11 @@ impl EvalWeights {
 /// tick.
 /// See `HeuristicBot::optional_yes_this_step`.
 const OPTIONAL_LOOP_CAP: u16 = 64;
+/// CR 733.2 — a stack this deep is an optional loop's fan-out: each yes can
+/// put many triggers on the stack (Myrkul's enchantment copies of Ondu
+/// Spiritdancer under Anointed Procession reached 4,096 under 64 yeses —
+/// pod 31359 / 4 seats / game 220), so the bot stops feeding it.
+const OPTIONAL_LOOP_STACK: usize = 256;
 
 pub struct HeuristicBot {
     last_step_key: Option<(u32, TurnStep, usize)>,
@@ -4489,7 +4494,7 @@ impl HeuristicBot {
                 if matches!(pending.decision, crate::decision::Decision::OptionalTrigger { .. })
                     && answer == crate::decision::DecisionAnswer::Bool(true)
                 {
-                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP {
+                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP || state.stack.len() >= OPTIONAL_LOOP_STACK {
                         answer = crate::decision::DecisionAnswer::Bool(false);
                     } else {
                         self.optional_yes_this_step += 1;
@@ -4504,7 +4509,7 @@ impl HeuristicBot {
                     crate::decision::Decision::ChooseAmount { kind: crate::decision::AmountKind::Upside, .. }
                 ) && matches!(answer, crate::decision::DecisionAnswer::Amount(n) if n > 0)
                 {
-                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP {
+                    if self.optional_yes_this_step >= OPTIONAL_LOOP_CAP || state.stack.len() >= OPTIONAL_LOOP_STACK {
                         answer = crate::decision::DecisionAnswer::Amount(0);
                     } else {
                         self.optional_yes_this_step += 1;
@@ -34714,6 +34719,26 @@ mod tests {
             matches!(answers.last().unwrap(), Some(GameAction::SubmitDecision(DecisionAnswer::Amount(0)))),
             "past the cap the bot stops feeding the loop"
         );
+    }
+
+    /// CR 733.2 — a deep stack stops an optional loop before the yes cap: a
+    /// "may" that fans out (Myrkul's Ondu Spiritdancer copies) hit the 4,096
+    /// board cap under 64 yeses (pod 31359 / 4 seats / game 220).
+    #[test]
+    fn bot_declines_a_may_on_a_deep_stack() {
+        use crate::decision::{AmountKind, Decision, DecisionAnswer};
+        let mut g = two_player_game();
+        let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+            decision: Decision::ChooseAmount { source: src, prompt: String::new(), max: 3, kind: AmountKind::Upside },
+            resume: crate::game::types::ResumeContext::Mulligan { player: 0, mulligans_taken: 0, next_player: None },
+        }));
+        let ask = |g: &GameState| HeuristicBot::new().next_action(g, 0);
+        assert!(matches!(ask(&g), Some(GameAction::SubmitDecision(DecisionAnswer::Amount(3)))));
+        for _ in 0..OPTIONAL_LOOP_STACK {
+            g.stack.push(TriggerPush::new(src, 0, crate::effect::Effect::Noop).build());
+        }
+        assert!(matches!(ask(&g), Some(GameAction::SubmitDecision(DecisionAnswer::Amount(0)))));
     }
 
     /// Devour's "Sacrifice how many?" is `AmountKind::Cost` and its `max` is
