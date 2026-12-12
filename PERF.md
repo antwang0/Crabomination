@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-first) — guardrail; damage shields stack, departed-seat funnels
+
+Engine: `adjust_life`, `add_poison` and `deal_damage_to_from_inner` gain one alive-bit read (a player index already
+loaded); the source-shield lookup is one filtered scan of `damage_prevented_sources` (empty on almost every board).
+`release`, 4-core Xeon @ 2.10 GHz (`host_calib_ms` 64-67 — a slower box than the eightieth's 43), at d29fc43cd:
+
+```
+--bench          194,086 / 320 games — decisions identical to the eightieth, 0 stalls, determinism ok;
+                 A/B vs the run's first binary (6c35d360a), 3 alternating 1 s runs: 155,595 / 193,686 / 181,249 vs
+                 182,123 / 205,670 / 184,779 dec/s — noise, no regression
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8: 31281 x 300 (2 draws), 31284 x 1,000 (2 draws, 1 real cap: 31284/8/334, Academy
+                 Manufactor + Panharmonicon, 960 Treasure/Clue/Food); turns/game 18.85 / 29.30 / 39.48 / 49.21 /
+                 60.58 / 69.57 / 80.59 (31284). 0 panics, 0 stalls
+fuzzed sweeps    x 1,000 each: 31282 and 31285 CRAB_POD_CONCEDE=20: 0 undecided; 31283 CRAB_POD_FUZZ=1: 3 draws.
+                 30,100 games in all, 0 panics. Seeds 31286-31290 released
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eightieth) — guardrail; control stack, computed-type reads
 
 Engine: `layer_control` adds one battlefield find + one `temporary_control` scan per control change (rare); the

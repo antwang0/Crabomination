@@ -706,7 +706,23 @@ the remaining timed / per-source lists.
 - ✅ **CR 615.7 / 616.1 — damage shields around one source stack** (Hallow 3 seats, New Way Forward 3, Dazzling
   Reflection 3, Rith's Charm 2, Awe Strike, Pay No Heed): one shield per source dropped, merged or wiped later ones,
   and spending a one-shot removed all. `push_prevented_source`; test `cr_615_7_shields_around_one_source_stack`.
-  Read, left: `granted_escape_eot` drops a second escape grant on one card (two costs in one turn; unseen).
+  Read, left: `granted_escape_eot` drops a second escape grant on one card (two costs in one turn; unseen). The
+  other `retain`-then-push sites (`turn_damage_redirect`, `spell_damage_to_controller`, `draws_redirected_this_turn`,
+  `pending_player_control`) key on the effect's own source or are newest-wins by rule — census closed.
+- ✅ **Unasked "an opponent" picks in costs and upkeeps** (the eightieth's seat-index family, `min_by_key` /
+  `max_by_key` over `players[..].life` spelling): Invigorate's alternative cost, Wall of Shards' and Varchild's
+  War-Riders' cumulative upkeeps, Lynde's Curse move. `choose_seat_at_once` (a caller-ranked
+  `choose_opponent_at_once`); the old pick is the headless default. Test `invigorate_the_caster_picks_…`. Census over
+  life-ranked seat picks is closed; `first_opponent_of` callers are auto-target fallbacks.
+- ✅ **CR 800.4a — a departed seat is out of reach in the life, poison and damage funnels** (`adjust_life`,
+  `add_poison`, `deal_damage_to_from_inner`): a stored payee (a shield's `gain_life_to`) gained life with a
+  `LifeGained` event, and noncombat damage to a departed seat paid lifelink. Test
+  `cr_800_4a_a_departed_seats_shield_refund_gains_nothing`. 💡 Other stored per-seat recipients (`chosen_player`,
+  `rider_controller`) now land in these funnels harmlessly; a new per-player funnel wants the same guard.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31281 × 300, 31284 × 1,000 plain; 31282 / 31285 × 1,000
+  `CRAB_POD_CONCEDE=20`; 31283 × 1,000 `CRAB_POD_FUZZ=1` — 30,100 games, 0 panics, 0 stalls; 8 undecided: 7 CR 104.4a
+  draws, 1 real cap (31284/8/334, Academy Manufactor + Panharmonicon). Seeds 31286-31290 released.
+- Gates: suite 30,660 / 1 / 15 strict (the 1: see TODO NEXT 5); `--bench` and the four pools decision-identical.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eightieth) — the seventy-eighth/ninth's filed leads, pods from 31271
 
