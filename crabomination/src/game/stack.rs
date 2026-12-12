@@ -1236,6 +1236,7 @@ impl GameState {
                     // turn" for Avenge (CR 800.4i).
                     pl.attacked_this_turn = false;
                     pl.attacked_with_commander_this_turn = false;
+                    pl.attacked_with_spacecraft_this_turn = false;
                     pl.creatures_attacked_this_turn = 0;
                     if !pl.attacked_types_this_turn.is_empty() {
                         pl.attacked_types_this_turn.clear();
@@ -5192,6 +5193,7 @@ impl GameState {
             // Raid (CR 702.108): the active player hasn't attacked yet this turn.
             me.attacked_this_turn = false;
             me.attacked_with_commander_this_turn = false;
+            me.attacked_with_spacecraft_this_turn = false;
             if !me.attacked_players_this_turn.is_empty() {
                 me.attacked_players_this_turn.clear();
             }

@@ -2233,6 +2233,40 @@ fn thaumaton_torpedo_destroys_nonland() {
     assert!(g.battlefield_find(torpedo).is_none(), "Torpedo sacrificed");
 }
 
+/// Thaumaton Torpedo's ability costs {3} less once you attacked with a
+/// Spacecraft this turn (five mana: short of {6} before the attack, enough after).
+#[test]
+fn thaumaton_torpedo_is_cheaper_after_a_spacecraft_attacks() {
+    use crabomination::card::{ArtifactSubtype, CardType};
+    use crabomination::game::types::{Attack, AttackTarget, Target};
+    let mut g = two_player_game();
+    let torpedo = g.add_card_to_battlefield(0, catalog::thaumaton_torpedo());
+    let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mut ship = catalog::grizzly_bears();
+    ship.card_types.push(CardType::Artifact);
+    ship.subtypes.artifact_subtypes.push(ArtifactSubtype::Spacecraft);
+    let ship = g.add_card_to_battlefield(0, ship);
+    g.clear_sickness(ship);
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let act = |g: &mut GameState| {
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: torpedo, ability_index: 0, target: Some(Target::Permanent(theirs)),
+            additional_targets: vec![], x_value: None, mode: None,
+        })
+    };
+    g.players[0].mana_pool.add_colorless(5);
+    assert!(act(&mut g).is_err(), "{{6}} before any Spacecraft attacked");
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: ship, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    g.priority.player_with_priority = 0;
+    act(&mut g).expect("{{3}} after a Spacecraft attacked");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(theirs).is_none());
+}
+
 /// Terrasymbiosis draws when you put a +1/+1 counter on your creature.
 #[test]
 fn terrasymbiosis_draws_on_counter() {

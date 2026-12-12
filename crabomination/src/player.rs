@@ -879,6 +879,10 @@ pub struct PlayerData {
     /// Neriv's "during any turn you attacked with a commander").
     #[serde(default)]
     pub attacked_with_commander_this_turn: bool,
+    /// This player declared a Spacecraft as an attacker this turn (Thaumaton
+    /// Torpedo's discount). Cleared each turn with the flag above.
+    #[serde(default)]
+    pub attacked_with_spacecraft_this_turn: bool,
     /// Crafty Cutpurse — tokens an opponent would create this turn are
     /// created under this player's control instead (CR 614).
     #[serde(default)]
@@ -1948,6 +1952,7 @@ impl Player {
             cycling_card: None,
             token_doublings_this_turn: 0,
             attacked_with_commander_this_turn: false,
+            attacked_with_spacecraft_this_turn: false,
             steals_opponent_tokens_this_turn: false,
             lost_life_this_turn: false,
             play_from_top_this_turn: false,

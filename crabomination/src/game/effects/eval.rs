@@ -3709,6 +3709,10 @@ impl GameState {
                 .resolve_players(who, ctx)
                 .into_iter()
                 .any(|p| self.players[p].attacked_this_turn),
+            Predicate::AttackedWithSpacecraftThisTurn { who } => self
+                .resolve_players(who, ctx)
+                .into_iter()
+                .any(|p| self.players[p].attacked_with_spacecraft_this_turn),
             Predicate::YouAttackedPlayerThisTurn { who } => {
                 let me = ctx.controller;
                 self.active_player_idx == me

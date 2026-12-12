@@ -2177,6 +2177,13 @@ impl GameState {
                 self.players[p].attacked_with_commander_this_turn = true;
                 self.wake_may_play(crate::card::MayPlayDuration::TurnsHolderAttacksWithACommander { holder: p }, p);
             }
+            if !self.players[p].attacked_with_spacecraft_this_turn
+                && self.battlefield.find_by_id(id).is_some_and(|c| {
+                    c.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Spacecraft)
+                })
+            {
+                self.players[p].attacked_with_spacecraft_this_turn = true;
+            }
             self.note_attack_defender(atk.target);
             if exerted_now && !self.exerted_this_turn.contains(&id) {
                 self.exerted_this_turn.push(id);

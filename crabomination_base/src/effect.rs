@@ -2178,6 +2178,9 @@ pub enum Predicate {
     /// turn (Raid, CR 702.108 ability word). Backed by
     /// `Player.attacked_this_turn`.
     PlayerAttackedThisTurn { who: PlayerRef },
+    /// `who` declared a Spacecraft as an attacker this turn (Thaumaton
+    /// Torpedo). Backed by `Player.attacked_with_spacecraft_this_turn`.
+    AttackedWithSpacecraftThisTurn { who: PlayerRef },
     /// True if the controller attacked any player `who` resolves to this turn
     /// (CR 508.1 — "for each opponent you attacked this turn": Rite of
     /// Ascension under `ForEachOpponent`). Off the controller's turn, false.

@@ -6560,8 +6560,7 @@ pub fn auxiliary_boosters() -> CardDefinition {
 }
 
 /// Thaumaton Torpedo — {1} Artifact. {6}, {T}, Sacrifice this: Destroy target
-/// nonland permanent. (The "{3} less if you attacked with a Spacecraft" discount
-/// is dropped.)
+/// nonland permanent; {3} less if you attacked with a Spacecraft this turn.
 pub fn thaumaton_torpedo() -> CardDefinition {
     CardDefinition {
         name: "Thaumaton Torpedo",
@@ -6574,6 +6573,7 @@ pub fn thaumaton_torpedo() -> CardDefinition {
             effect: Effect::Destroy {
                 what: target_filtered(SelectionRequirement::Nonland),
             },
+            cost_reduction_if: Some((Predicate::AttackedWithSpacecraftThisTurn { who: PlayerRef::You }, 3)),
             ..Default::default()
         }],
         ..Default::default()
