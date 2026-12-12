@@ -3151,6 +3151,7 @@ impl Effect {
             | Effect::SetCopiableCreatureTypes { what, .. }
             | Effect::ModularCounters { what }
             | Effect::BecomeBlocked { what }
+            | Effect::RememberPermanentOnSource { what }
             | Effect::Tap { what }
             | Effect::DistributeCountersAmong { what, .. }
             | Effect::SetSaddled { what }
@@ -4963,6 +4964,7 @@ impl Effect {
             | Effect::SetCopiableCreatureTypes { what, .. }
             | Effect::ModularCounters { what }
             | Effect::BecomeBlocked { what }
+            | Effect::RememberPermanentOnSource { what }
             | Effect::Tap { what }
             | Effect::DistributeCountersAmong { what, .. }
             | Effect::SetSaddled { what }
@@ -6029,6 +6031,7 @@ impl Effect {
             | Effect::SetCopiableCreatureTypes { what, .. }
                 | Effect::ModularCounters { what }
                 | Effect::BecomeBlocked { what }
+                | Effect::RememberPermanentOnSource { what }
                 | Effect::CantAttackThisTurn { what }
                 | Effect::CombatDamageToPlayersBecomesDrawsThisTurn { what }
                 | Effect::TurnFaceUpFree { what, .. }

@@ -5806,10 +5806,13 @@ pub fn die_young() -> CardDefinition {
 
 /// Quicksmith Spy — {3}{U} 2/3 Human Artificer. When it enters, target
 /// artifact you control gains "{T}: Draw a card" for as long as you control
-/// this creature (chosen as it enters, held while it stays — INCOMPLETE_CARDS).
+/// this creature.
 pub fn quicksmith_spy() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChoosePermanentForSource { filter: R::Artifact.and(R::ControlledByYou) })],
+        // CR 115.1 — "target artifact you control": ward and hexproof apply.
+        triggered_abilities: vec![etb(Effect::RememberPermanentOnSource {
+            what: target_filtered(R::Artifact.and(R::ControlledByYou)),
+        })],
         static_abilities: vec![StaticAbility {
             description: "The chosen artifact has \"{T}: Draw a card.\"",
             effect: StaticEffect::GrantActivatedAbility {
@@ -6008,7 +6011,10 @@ pub fn spirit_away() -> CardDefinition {
 /// nothing; regained, it grants again (CR 611.2b says it shouldn't).
 pub fn quicksmith_rebel() -> CardDefinition {
     CardDefinition {
-        triggered_abilities: vec![etb(Effect::ChoosePermanentForSource { filter: R::Artifact.and(R::ControlledByYou) })],
+        // CR 115.1 — "target artifact you control": ward and hexproof apply.
+        triggered_abilities: vec![etb(Effect::RememberPermanentOnSource {
+            what: target_filtered(R::Artifact.and(R::ControlledByYou)),
+        })],
         static_abilities: vec![StaticAbility {
             description: "The chosen artifact has \"{T}: This artifact deals 2 damage to any target.\"",
             effect: StaticEffect::GrantActivatedAbility {

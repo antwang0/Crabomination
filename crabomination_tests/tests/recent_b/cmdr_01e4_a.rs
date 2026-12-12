@@ -4208,3 +4208,16 @@ fn cr_701_39a_bolster_tie_is_the_controllers_choice() {
     assert_eq!(g.battlefield_find(first).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
     assert_eq!(g.battlefield_find(second).unwrap().counter_count(CounterType::PlusOnePlusOne), 5);
 }
+
+/// CR 115.1 / 702.18a — Quicksmith Spy's artifact is a target: a shrouded
+/// artifact can't be chosen, so it gains nothing.
+#[test]
+fn cr_702_18a_quicksmith_spy_cannot_target_a_shrouded_artifact() {
+    let mut g = pod(2);
+    let mut ring_def = catalog::sol_ring();
+    ring_def.keywords.push(crabomination::card::Keyword::Shroud);
+    let ring = g.add_card_to_battlefield(0, ring_def);
+    let spy = g.add_card_to_hand(0, catalog::quicksmith_spy());
+    cast(&mut g, spy, None);
+    assert!(activate(&mut g, ring, 1).is_err(), "no grant on a shrouded artifact");
+}

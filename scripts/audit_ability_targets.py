@@ -51,8 +51,6 @@ REVIEWED = {
     ("Oath of Druids", "triggered"): "C: OathCatchUp checks 'an opponent with more' (CR 115 player choice)",
     ("Oath of Lieges", "triggered"): "C: OathCatchUp checks 'an opponent with more'",
     ("Witch Hunt", "triggered"): "target opponent chosen at random: RandomOpponent",
-    ("Quicksmith Rebel", "triggered"): "'target artifact you control': ChoosePermanentForSource (your own)",
-    ("Quicksmith Spy", "triggered"): "'target artifact you control': ChoosePermanentForSource (your own)",
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",
     ("Psychic Battle", "triggered"): "'the target or targets remain unchanged' is about other spells",
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
