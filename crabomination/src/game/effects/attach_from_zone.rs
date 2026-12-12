@@ -84,6 +84,36 @@ impl GameState {
         out
     }
 
+    /// Aura Graft — gain control of the targeted Aura, then attach it to another permanent it
+    /// can enchant, chosen by its new controller (asked before anything changes, so a re-run
+    /// replays). Control goes through the CR 613.7 stack; with no other host it stays put.
+    pub(crate) fn gain_control_and_reattach_aura(&mut self, what: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>, effect: &Effect) {
+        let me = ctx.controller;
+        let Some(aura) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_permanent_id()) else { return };
+        let Some(old_host) = self.battlefield_find(aura).map(|c| c.attached_to) else { return };
+        let hosts: Vec<Target> = self
+            .attach_hosts_for(aura, None, false, me)
+            .into_iter()
+            .filter(|t| matches!(t, Target::Permanent(h) if Some(*h) != old_host))
+            .collect();
+        let asks = self.seat_prompts(me) || !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto);
+        let host = if asks && hosts.len() > 1 {
+            let mut cursor = 0;
+            match self.ask_seat_target_logged(&mut cursor, me, "Attach the Aura to".into(), aura, hosts, effect) {
+                None => return,
+                Some(t) => Some(t),
+            }
+        } else {
+            hosts.into_iter().next()
+        };
+        self.clear_answer_log();
+        self.layer_control(aura, me, None);
+        if let Some(h) = host {
+            self.attach_moved_aura(aura, h, events);
+        }
+        self.check_state_based_actions_mid_resolution(events);
+    }
+
     /// CR 303.4f — an Aura token minted unattached (a token copy of an Aura:
     /// Ondu Spiritdancer) enters attached to something it can enchant, the
     /// headless pick of [`attach_hosts_for`](Self::attach_hosts_for); a Role

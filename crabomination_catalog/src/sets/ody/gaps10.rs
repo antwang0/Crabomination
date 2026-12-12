@@ -204,13 +204,14 @@ pub fn cephalid_shrine() -> CardDefinition {
     }
 }
 
-/// Aura Graft — {1}{U}. Steal an Aura and hang it somewhere else.
+/// Aura Graft — {1}{U}. Gain control of target Aura that's attached to a permanent; attach it
+/// to another permanent it can enchant.
 pub fn aura_graft() -> CardDefinition {
     instant(
         "Aura Graft",
         cost(&[generic(1), u()]),
         Effect::GainControlAndReattachAura {
-            what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura)),
+            what: target_filtered(R::HasEnchantmentSubtype(EnchantmentSubtype::Aura).and(R::AttachedToSource)),
         },
     )
 }
