@@ -2673,10 +2673,8 @@ pub(crate) fn cost_reduction_for_spell_full_over<'a>(
                 StaticEffect::ChosenTypeSpellCostReduction { amount, any_caster }
                     if (*any_caster || src.controller == caster)
                         && card.definition.is_creature()
-                        && src.chosen_creature_type.is_some_and(|ct| {
-                            card.has_keyword(&crate::card::Keyword::Changeling)
-                                || card.definition.subtypes.creature_types.contains(&ct)
-                        }) =>
+                        // CR 205.3 — off-battlefield type grants count (Maskwood Nexus).
+                        && src.chosen_creature_type.is_some_and(|ct| state.card_off_battlefield_has_creature_type(card, ct)) =>
                 {
                     reduction += amount;
                 }

@@ -603,3 +603,29 @@ fn cr_105_2_colors_among_your_permanents_see_painters_servant() {
     assert!(g.evaluate_predicate(&at_least(2), &ctx), "green and blue");
     assert!(!g.evaluate_predicate(&at_least(3), &ctx));
 }
+
+/// CR 205.3 — a chosen-type spell discount reads the spell's types with off-battlefield grants:
+/// under Maskwood Nexus a Grizzly Bears in hand is every creature type, so Urza's Incubator
+/// naming Elf takes {2} off it.
+#[test]
+fn cr_205_3_maskwood_nexus_spells_take_a_chosen_type_discount() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    let incubator = g.add_card_to_battlefield(0, catalog::urzas_incubator());
+    g.battlefield_find_mut(incubator).unwrap().chosen_creature_type = Some(crabomination::card::CreatureType::Elf);
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+    g.perform_action(crabomination::game::types::GameAction::CastSpell {
+        card_id: bear,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("{1}{G} less {2} is {G}");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some());
+}
