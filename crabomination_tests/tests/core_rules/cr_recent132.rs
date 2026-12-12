@@ -3,7 +3,8 @@
 //! is no scry; CR 701.6a — a counter to another zone is still a counter.
 //! The seventy-fifth: CR 611.2c — "can't block / be blocked / attack this
 //! turn" over a group is a rules effect, so later arrivals are bound too; the
-//! seventy-ninth: Wakestone Gargoyle, You've Been Caught Stealing, Mark for Death.
+//! seventy-ninth: Wakestone Gargoyle, You've Been Caught Stealing, Mark for Death. The
+//! eighty-second: CR 608.2h — a leaving permanent's types are last-known, not printed.
 
 use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer as A, ScriptedDecider};
@@ -443,4 +444,55 @@ fn cr_613_1f_a_frogged_cant_attack_creature_is_a_legal_attacker() {
     g.resolve_effect(&fx, &EffectContext::for_ability(src, 0, Some(Target::Permanent(bear)))).expect("frog");
     g.step = TurnStep::DeclareAttackers;
     assert!(g.legal_attackers(0).contains(&bear), "the ability is gone, so it may attack");
+}
+
+/// Seat 0 with `watcher` and an animated Mutavault (a 2/2 land creature until end of turn).
+fn animated_vault(watcher: crabomination::card::CardDefinition) -> (GameState, crabomination::card::CardId) {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.add_card_to_battlefield(0, watcher);
+    let vault = g.add_card_to_battlefield(0, catalog::mutavault());
+    g.players[0].mana_pool.add_colorless(5);
+    g.perform_action(crabomination::game::types::GameAction::ActivateAbility {
+        card_id: vault,
+        ability_index: 1,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("animate");
+    drain_stack(&mut g);
+    assert!(g.computed_permanent(vault).unwrap().card_types().contains(&crabomination::card::CardType::Creature), "animated");
+    (g, vault)
+}
+
+/// CR 700.4 / 608.2h — bug fix (eighty-second): the death funnel's `PermanentDied` read the printed
+/// type line, so a dying animated land was no creature to "whenever another creature or artifact
+/// you control is put into a graveyard" (Marionette Apprentice) while `CreatureDied` said it was.
+#[test]
+fn cr_700_4_an_animated_land_dies_as_a_creature_or_artifact() {
+    let (mut g, vault) = animated_vault(catalog::marionette_apprentice());
+    let life = g.players[1].life;
+    let lands = Selector::EachPermanent(crabomination::card::SelectionRequirement::Land);
+    let evs = g.resolve_effect(&Effect::Destroy { what: lands }, &EffectContext::for_ability(vault, 0, None)).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == vault), "died");
+    assert_eq!(g.players[1].life, life - 1, "Marionette Apprentice heard the land creature die");
+}
+
+/// CR 603.6 / 608.2h — the same printed read in the bounce exit: an animated land returned to
+/// hand is a creature leaving without dying (Dour Port-Mage draws).
+#[test]
+fn cr_603_6_an_animated_land_leaves_without_dying_as_a_creature() {
+    let (mut g, vault) = animated_vault(catalog::dour_port_mage());
+    g.add_card_to_library(0, catalog::island());
+    let hand = g.players[0].hand.len();
+    let evs = g.remove_from_battlefield_to_hand(vault);
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 2, "the Mutavault plus Dour Port-Mage's draw");
 }
