@@ -145,3 +145,42 @@ fn cr_701_34a_proliferate_picks_players_by_side_and_adds_each_kind() {
     assert_eq!(g.players[2].poison_counters, 1, "the teammate's poison stays");
     assert_eq!(g.players[0].energy, 2, "your own energy");
 }
+
+/// CR 601.2b / 701.61a — a prompting seat casts, through Osteomancer Adept, a
+/// graveyard creature that has its own sacrifice cost: the forage pick, then
+/// the sacrifice pick, and the spell still comes from the graveyard (finality
+/// counter, forage paid). Bug fix: the inner cost ask left the card in hand,
+/// so the replay cast it as a hand card — no forage, no finality counter.
+#[test]
+fn cr_601_2b_a_hop_cast_survives_its_inner_cost_ask() {
+    use crabomination::card::{AdditionalCastCost, CardDefinition, CardType, SelectionRequirement};
+    use crabomination::game::types::Target;
+    let (mut g, _, gy) = granted(4);
+    let fiend = g.add_card_to_graveyard(
+        0,
+        CardDefinition {
+            name: "Test Fiend",
+            cost: crabomination::mana::cost(&[crabomination::mana::generic(2)]),
+            card_types: vec![CardType::Creature],
+            power: 3,
+            toughness: 3,
+            additional_cast_cost: vec![AdditionalCastCost::SacrificePermanent {
+                filter: SelectionRequirement::Creature,
+                count: 1,
+            }],
+            ..Default::default()
+        },
+    );
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let _b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.players[0].manual_mana = true;
+    cast(&mut g, fiend).expect("asks the forage pick");
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(gy[1..].to_vec()))).expect("forage pick");
+    assert!(g.pending_decision.is_some(), "then the sacrifice");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == fiend), "still in the graveyard while asked");
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Target(Target::Permanent(a)))).expect("sacrifice pick");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(fiend).map(|c| c.counter_count(CounterType::Finality)), Some(1));
+    assert!(g.battlefield_find(a).is_none(), "the picked Bears was sacrificed");
+    assert!(gy[1..].iter().all(|id| g.exile.iter().any(|c| c.id == *id)), "the picked forage");
+}

@@ -83,6 +83,7 @@ impl GameState {
         if blocked {
             return None;
         }
+        let at = self.graveyard_index(owner, card_id);
         let card = Self::take_card(&mut self.players[owner].graveyard, card_id)?;
         self.players[p].hand.push(card);
         self.casting_hop = Some((card_id, crate::game::HopFrom::Graveyard));
@@ -97,6 +98,11 @@ impl GameState {
             CastFlags::default(),
         );
         self.casting_hop = None;
+        if r.is_ok()
+            && self.unhop_suspended(p, card_id, |g, c| g.reinsert_in_graveyard(owner, at, c))
+        {
+            return Some(r);
+        }
         match &mut r {
             Err(_) => {
                 if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {

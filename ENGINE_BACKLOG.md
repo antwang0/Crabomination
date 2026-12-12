@@ -704,12 +704,26 @@ eighty-sixth's open half — Osteomancer Adept's forage, paid after the graveyar
   counted the creature being cast among the three cards (two others, no Food: the cast foraged nothing); a prompting
   caster now picks the Food or the three cards, through the `ForageOrPay` ask. Tests `core_rules::cr_recent137`
   (both failed on the old code).
-- Read, left (UI seats only — `manual_mana`): a hop-through-hand graveyard cast (Noctis, Muldrotha, Osteomancer,
-  Broodship) whose inner cast suspends for a `CastAdditionalCost` ask returns `Ok` with the card still in hand, so the
-  replay casts it as a hand card (the hop, finality counter and forage are lost). Bots never suspend there. A fix must
-  put the card back and keep the outer stash across the inner ask, or the two asks alternate forever.
-- Pod board cap 31341/3/270: Ratadrabik of Urborg's non-legendary copies of Ojer Taq each triple the next batch
-  (3^k copies per death) — a real exponential engine.
+- ✅ **CR 601.2b — a hop cast that suspends for its inner cost ask** (UI seats only — `manual_mana`): Muldrotha,
+  Chainer, Noctis, Osteomancer, Broodship, Coram, Sen Triplets, Xanathar and Mystic Forge hop the card into hand; an
+  inner `CastAdditionalCost` ask returned `Ok` with it still there, so the replay cast it as a hand card (grant,
+  finality counter, forage lost). `unhop_suspended` puts it back where it came from (graveyard index / library top /
+  the foreign hand), the forage pick outlives a replay that asked again, and `cast_sacrifice_choice_is_legal` finds
+  the spell off-hand. Bots never suspend there. Test `cr_601_2b_a_hop_cast_survives_its_inner_cost_ask`.
+- ✅ **New family: player counters read as poison only (CR 122.1)** — a player's counters are poison, energy,
+  experience, rad and tickets (`Player::counter_total`). Fixed: Mutated Cultist couldn't target an opponent
+  (`RemoveAllCountersDiscountNextSpell` + `R::WithAnyCounter` answering for players); `RemoveCountersUpTo` on a player
+  stripped only poison — Price of Betrayal / Etched Slith took an opponent's poison, the caster's worst pick — now
+  harmful kinds off your side, helpful ones off an opponent, `only_helpful` honoured; the strip auto-target
+  (`counter_player_skip`) never offered an opponent; **proliferate** (CR 701.34a) poisoned 2HG teammates, never added
+  rad, gave a chosen opponent only poison (a chosen player gets one of *each* kind), and read teammates' permanents as
+  enemies — now per player through `same_team`; tickets joined `RemoveAllPlayerCounters`, `CountersAmongPlayers`,
+  `AddCounterOfEachKindOn`. Tests `core_rules::cr_recent137` (+ `price_of_betrayal_strips_player_counters`, which
+  asserted the old poison pick). Census closed dry: effect arms that skip player entities under a player-admitting
+  target filter (68 arms, 1 false positive); direct `.life =` writes (all funnelled).
+- Pod board caps, all real engines: 31341/3/270 Ratadrabik of Urborg's non-legendary Ojer Taq copies (3^k per death);
+  31345/3/73 Preston + Delney + Exalted Sunborn; 31345/7 ×3 Ganax, Astral Hunter + Draconic Visitor — a mandatory
+  infinite loop (Dragon enters → Treasure → replaced by a Dragon), a CR 104.4b draw the engine reports as a board cap.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-sixth) — the eighty-fourth/fifth's open halves, pods from 31331
 
