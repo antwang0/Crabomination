@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-ninth) — guardrail; the lethal-damage survivor gate
+
+Engine: both gated CR 704.3 sweeps also run while `lethal_damage_survivor_in_scope()` (a battlefield walk for a
+permanent with deathtouch damage or damage >= instance toughness). `release`, 4-core box, base = this run's first
+binary (`88c6332f5`, no engine-path change), candidate `0d7834bd7`:
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game — identical to the eighty-eighth, 0 stalls, determinism ok,
+                 thread_determinism ok (3 vs 1); bench_ab.py 8 pairs: paired B/A median -0.17 % (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical base vs candidate
+pods             release --pod-random x 2..8 x 300, seeds 31357 (base) and 31361 (candidate): 4,200 games, 0 panics,
+                 0 stalls, 1 CR 104.4a draw. 31358 x 1,000 x 2..8 with CRAB_POD_CONCEDE=20: 7,000 games, all decided.
+                 Turns/game (31361) 18.57 / 28.36 / 39.04 / 50.51 / 59.40 / 70.58 / 78.40
+audit build      RUSTFLAGS=-C debug-assertions=yes overflow, scripts/pod_sweep.py over every deck: 31359 (3,5; CONCEDE +
+                 SWEEP_PROBE), 31360 (4,6; CONCEDE + FUZZ=3000 + SWEEP_PROBE): 6,057 games, 1 panic (fixed: 522cc1c26),
+                 1 undecided (Ganax loop, CR 104.4b)
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-eighth) — guardrail; silent SBAs repeat the check, turn-start type sweep
 
 Engine: `check_state_based_actions_pass` returns a `silent` flag (token removal, soulbond break, speed seed) that repeats

@@ -717,7 +717,7 @@ OPEN (filed, not built): ~~Jabari's Influence~~ (fixed fifty-third: `cast_after_
 (fixed fifty-third: `MustBlockTarget` at the magnetized attacker); Marath (X/X token built as 0/0 + counters); ~~Kukemssa Serpent /
 Floodchaser ("becomes an Island" adds the type)~~ (fixed: `BecomeBasicLand`); ~~Krasis Incubation (return-to-hand in the effect, not the cost)~~ (fixed sixty-sixth: `return_self_cost` + LKI); ~~Magus
 of the Bridge~~ (already fixed: `OwnedByYou`); ~~Iname as One~~ (already fixed: `If InGraveyard`); ~~Lightning Diadem~~ (verified sixtieth: the ETB lands — `cr_recent130`);
-Heliod's Punishment (task counters, documented). Frozen: Ichorid (no printed end-step sacrifice; engine-picked fodder),
+~~Heliod's Punishment (task counters, documented)~~ (fixed eighty-ninth: `CounterType::Task`). Frozen: Ichorid (no printed end-step sacrifice; engine-picked fodder),
 Mausoleum Turnkey (opponent's choice), Mind Roots (up to one, chosen).
 
 ## Rulings pass over pod seat ranks 19451-20250 (2026-12-06, `modern_decks` forty-seventh, second band)

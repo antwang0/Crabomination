@@ -695,6 +695,31 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## LANDED 2026-12-12 (Commander run, `modern_decks` eighty-ninth, `01WRuXc6`) — pods 31357-31361, residual triage
+
+Ran concurrently with `01WRuXc5Bt`'s eighty-ninth claim below (its residual rows untouched here); seeds 31357-31361
+were used by both, so the next free seed is 31367. The `pod_residuals.py --rank` rows below.
+
+- ✅ **CR 704.3 — a creature alive only by a lapsable grant is swept after an inert action.** Ozai, the Phoenix King
+  (indestructible at six unspent mana) carried deathtouch damage; its controller spent the mana on Mana Geyser, the
+  cast's events are all `inert_for_state_based_actions`, and the post-action sweep was skipped (audit pod 3140754,
+  3 seats, sweep probe). `GameState::lethal_damage_survivor_in_scope` (a permanent with deathtouch damage or damage >=
+  its instance toughness) joins both gated sweeps; it covers every silent lapse (mana spent, a card drawn under a
+  hand-size condition), not only Ozai. `--bench` and the four pools byte-identical. Test
+  `cr_recent138::cr_704_5h_a_lapsed_indestructible_grant_is_swept_after_a_cast`.
+- ✅ **Parallel walkers:** `Effect::RememberPermanentOnSource` was in `requires_target` but not the three slot-filter
+  walkers, so a targeted one aimed at a player and remembered nothing; joined (Quicksmith Spy / Rebel now target).
+  `target_walkers::every_declared_target_slot_is_answerable` guards the class once a card uses the shape.
+- ✅ Residuals: Portal Manipulator (player + "any number of attacking creatures their opponents control" are targets
+  at trigger time — `R::ControlledByOpponentOfTargetSlot`, `TargetAttackersNowAttackTargetPlayer`, bot pair picker
+  `portal_redirect_pick`; ward applies), Meticulous Excavation (`R::HasUnearth`), Venser's Diffusion (suspended-card
+  target), Thaumaton Torpedo (`Predicate::AttackedWithSpacecraftThisTurn`), Heliod's Punishment (`CounterType::Task`
+  timer), Dryad Greenseeker (put into hand, not drawn). Stale: Safe Passage's live shield (`fog_creature_group`).
+- Read, left: Sen Triplets (an all-abilities lock incl. mana abilities — unobservable while spells and abilities are
+  both locked); Vaevictis Asmadi (mandatory per-player slot); Chancellor of the Annex (frozen `decks/creatures.rs`);
+  Renegade Krasis' doc (the rider already rides the evolve resolution, `shortcut::evolve_then`).
+- Undecided, all real: Ganax Dragon loop (CR 104.4b), a 4-seat CR 104.4a simultaneous loss.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-ninth, `01WRuXc5Bt`) — pods from 31357, `--rank` residuals
 
 Claimed: pod seeds 31357-31366 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`, `CRAB_POD_SWEEP_PROBE=1` audit build) and

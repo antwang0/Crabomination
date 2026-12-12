@@ -34,6 +34,8 @@ name a gap, with the cards; a deck absent from the table carries none.
 Snapshot 2026-10-07 (Commander routine, 183/183; 179 at the 2026-10-06 routine; 169 at `01CyDrsA`; 162 at `01G3AuwS` — the scan now also counts open INCOMPLETE_CARDS rows; the scan also flags collapsed "may"s and resolution-picked targets). The per-deck narratives below predate the script — where
 they call a deck 🟡, the table wins.
 
+Commander run `modern_decks` eighty-ninth (2026-12-12): **no new seats; residual-free decks 6,139 → 6,153 / 6,374** — Portal Manipulator, Meticulous Excavation, Venser's Diffusion, Quicksmith Spy / Rebel, Thaumaton Torpedo, Heliod's Punishment, Dryad Greenseeker fixed; Safe Passage's row was stale (ENGINE_BACKLOG `modern_decks` eighty-ninth).
+
 Commander run `modern_decks` eighty-eighth (2026-12-12): **no new seats; residual-free decks 6,114 → 6,139 / 6,374** — a 70-card triage of `pod_residuals.py --rank`: Great Whale, Archmage's Newt, Disciple of Perdition, Dominion Saboteur fixed; ten stale docs/rows closed (ENGINE_BACKLOG `modern_decks` eighty-eighth).
 
 Commander run `modern_decks` thirty-ninth (2026-12-05): **no new seats** — rulings passes over seat ranks 3851-5450 fixed ~60 seated cards (Stoneforge Mystic's pick, Bonecrusher Giant hitting its own controller, City of Traitors, the AFR lands, Vraska's emblem …); tables in INCOMPLETE_CARDS, detail in ENGINE_BACKLOG `modern_decks` thirty-ninth.
