@@ -3827,15 +3827,12 @@ fn toph_metalbender_artifacts_are_lands_and_end_step_earthbend() {
     let comp = g.computed_permanent(rock).unwrap();
     assert!(comp.card_types().contains(&CardType::Land), "artifact is now a land");
     assert!(comp.card_types().contains(&CardType::Artifact), "still an artifact");
-    // End step earthbend 2 on a land.
+    // End step earthbend 2 on a land — the Sol Ring is one now, so either is a legal target.
     g.step = TurnStep::End;
     g.fire_step_triggers(TurnStep::End);
     drain_stack(&mut g);
-    assert_eq!(
-        g.battlefield_find(land).unwrap().counter_count(CounterType::PlusOnePlusOne),
-        2,
-        "earthbend 2 at end step"
-    );
+    let counters = |id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    assert_eq!(counters(land) + counters(rock), 2, "earthbend 2 at end step");
 }
 
 /// Bumi, Unleashed earthbends 4 on ETB and, on connecting, untaps your lands and

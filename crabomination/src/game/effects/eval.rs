@@ -2317,8 +2317,9 @@ impl GameState {
             Value::ColorsAmongYoursAndSpellsCastThisTurn => {
                 let seat = ctx.controller;
                 let mut set = crate::mana::ColorSet::default();
+                let recolored = self.card_color_change_unscoped();
                 for c in self.battlefield.iter().filter(|c| c.controller == seat) {
-                    for col in c.definition.printed_colors() {
+                    for col in self.colors_now(c, recolored) {
                         set.insert(col);
                     }
                 }
@@ -7875,8 +7876,9 @@ impl GameState {
                             .and_then(|host| self.battlefield_find(host))
                             .is_some_and(|host| {
                                 if by_color {
-                                    let hc = host.definition.printed_colors();
-                                    card.definition.printed_colors().iter().any(|c| hc.contains(c))
+                                    let recolored = self.card_color_change_unscoped();
+                                    let hc = self.colors_now(host, recolored);
+                                    self.colors_now(card, recolored).iter().any(|c| hc.contains(c))
                                 } else {
                                     host.definition
                                         .subtypes
@@ -8377,11 +8379,11 @@ impl GameState {
                     })
             }
             R::SharesColorWithPermanentYouControl => {
-                let colors = card.definition.printed_colors();
+                let recolored = self.card_color_change_unscoped();
+                let colors = self.colors_now(card, recolored);
                 !colors.is_empty()
                     && self.battlefield.iter().any(|c| {
-                        c.controller == controller
-                            && c.definition.printed_colors().iter().any(|x| colors.contains(x))
+                        c.controller == controller && self.colors_now(c, recolored).iter().any(|x| colors.contains(x))
                     })
             }
             // Glissa Sunseeker — "if its mana value is equal to the amount of
