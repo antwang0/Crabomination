@@ -3229,7 +3229,8 @@ pods             --pod-random x 2..8 x 1,000: 31261 4 undecided (2 draws, 2 real
                  69.89 / 79.92. 0 panics, 0 stalls
 fuzzed sweeps    31262 CRAB_POD_CONCEDE=20: 3 draws; 31263 CRAB_POD_FUZZ=1: 4 draws; audit build (debug assertions)
                  pod_sweep.py 31264 4,6 1: 2,657 games, 2 draws; 31265 3,5,8 1: 4,197 games, 1 draw; 31266 4,7 1
-                 CRAB_POD_CONCEDE=20: 2,505 games, 0 undecided. 0 panics, 0 assertions anywhere
+                 CRAB_POD_CONCEDE=20: 2,505 games, 0 undecided; 31267 5 1 --a dflt: 1,275 games, 0 undecided.
+                 0 panics, 0 assertions anywhere
 ```
 
 ### 2026-12-11 (Commander run, `modern_decks` seventy-eighth) — guardrail; search hijack, CR 615.12 gate

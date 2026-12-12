@@ -6431,6 +6431,21 @@ fn cr_701_38_a_crewed_vehicle_can_be_goaded() {
     assert!(g.battlefield_find(veh).unwrap().goaded_by.contains(&1), "the Vehicle is goaded");
 }
 
+/// Nadu, Winged Wisdom — "whenever a creature you control becomes the target"
+/// sees a crewed Vehicle (a creature now); bug fix: the trigger filter read the
+/// printed type line.
+#[test]
+fn nadu_triggers_on_a_targeted_crewed_vehicle() {
+    let mut g = two_player_game();
+    let veh = crewed_vehicle(&mut g);
+    g.add_card_to_battlefield(0, catalog::nadu_winged_wisdom());
+    g.players[0].library.clear();
+    g.add_card_to_library(0, catalog::lightning_bolt());
+    g.dispatch_triggers_for_events(&[GameEvent::BecameTarget { target: veh, caster: 1, by: None }]);
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Lightning Bolt"), "Nadu revealed the Bolt");
+}
+
 // ── CR 702.171 — Saddle ─────────────────────────────────────────────────────
 
 /// CR 702.171 — tapping creatures with total power ≥ the saddle cost saddles a
