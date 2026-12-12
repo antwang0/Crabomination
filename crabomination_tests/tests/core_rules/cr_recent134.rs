@@ -175,3 +175,47 @@ fn tale_of_tamiyo_iv_exiles_the_originals() {
     assert!(in_exile(&g, bolt), "the original is exiled");
     assert!(!g.players[0].graveyard.iter().any(|c| c.id == bolt));
 }
+
+/// Kaya, Spirits' Justice — "creatures you control and/or creature cards in your
+/// graveyard": a creature is scoped by its controller as it left, not its owner.
+/// A stolen creature exiled triggers; your creature an opponent controls doesn't.
+#[test]
+fn kaya_spirits_justice_hears_exiles_from_under_your_control() {
+    use crabomination::effect::Selector;
+    let run = |owner: usize, controller: usize| {
+        let mut g = main_phase();
+        g.add_card_to_battlefield(0, catalog::kaya_spirits_justice());
+        let token = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.battlefield_find_mut(token).unwrap().is_token = true;
+        let victim = g.add_card_to_battlefield(owner, catalog::savannah_lions());
+        g.battlefield_find_mut(victim).unwrap().controller = controller;
+        let ctx = EffectContext::for_spell(0, None, 0, 0);
+        let events = g.resolve_effect(&Effect::Exile { what: Selector::ExactObjects(vec![victim]) }, &ctx).expect("exiles");
+        g.dispatch_triggers_for_events(&events);
+        !g.stack.is_empty()
+    };
+    assert!(run(1, 0), "a creature you control, owned by an opponent");
+    assert!(!run(0, 1), "your card under an opponent's control");
+}
+
+/// Quicksilver Fountain — "That land is an Island for as long as it has a flood
+/// counter on it" (CR 611.2b): the effect is the trigger's, so it outlives the
+/// Fountain, and ends with the counter.
+#[test]
+fn quicksilver_fountain_island_outlasts_the_fountain() {
+    use crabomination::card::LandType;
+    let mut g = main_phase();
+    let def = catalog::quicksilver_fountain();
+    let fountain = g.add_card_to_battlefield(0, def.clone());
+    let land = g.add_card_to_battlefield(0, catalog::forest());
+    g.resolve_effect(&trigger_effect(&def), &EffectContext::for_trigger(fountain, 0, Some(Target::Permanent(land)), 0))
+        .expect("resolves");
+    let is = |g: &GameState, t| g.computed_permanent(land).unwrap().subtypes().land_types.contains(&t);
+    assert!(is(&g, LandType::Island) && !is(&g, LandType::Forest), "an Island, no longer a Forest");
+    let mut events = Vec::new();
+    assert!(g.destroy_permanent(fountain, false, &mut events));
+    assert!(is(&g, LandType::Island), "still an Island without the Fountain");
+    g.battlefield_find_mut(land).unwrap().remove_counters(CounterType::Flood, 1);
+    g.check_state_based_actions();
+    assert!(is(&g, LandType::Forest), "the counter gone, a Forest again");
+}

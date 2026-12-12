@@ -3,11 +3,11 @@
 
 use crate::card::{
     ActivatedAbility, CardDefinition, CardType, CounterType, CreatureType, EventKind, EventScope,
-    EventSpec, LandType, Predicate, SelectionRequirement as R, Selector, StaticAbility, Subtypes,
+    EventSpec, LandType, Predicate, SelectionRequirement as R, Selector, Subtypes,
     TriggeredAbility, Value,
 };
 use crate::effect::shortcut::{etb, target_filtered};
-use crate::effect::{Duration, Effect, ManaPayload, PlayerRef, StaticEffect};
+use crate::effect::{Duration, Effect, ManaPayload, PlayerRef};
 use crate::game::TurnStep;
 use crate::mana::{ManaCost, b, cost, generic, r, u};
 
@@ -56,17 +56,26 @@ pub fn quicksilver_fountain() -> CardDefinition {
                     EventKind::StepBegins(TurnStep::Upkeep),
                     EventScope::AnyPlayer,
                 ),
-                effect: Effect::AddCounter {
-                    what: Selector::TargetFiltered {
-                        slot: 0,
-                        // "target non-Island land they control" — the upkeep player's.
-                        filter: R::Land
-                            .and(R::Not(Box::new(R::HasLandType(LandType::Island))))
-                            .and(R::ControlledByActivePlayer),
+                // CR 305.7 / 611.2b — the land is an Island (its other land
+                // types gone) while the counter stays, Fountain or not.
+                effect: Effect::Seq(vec![
+                    Effect::AddCounter {
+                        what: Selector::TargetFiltered {
+                            slot: 0,
+                            // "target non-Island land they control" — the upkeep player's.
+                            filter: R::Land
+                                .and(R::Not(Box::new(R::HasLandType(LandType::Island))))
+                                .and(R::ControlledByActivePlayer),
+                        },
+                        kind: CounterType::Flood,
+                        amount: Value::ONE,
                     },
-                    kind: CounterType::Flood,
-                    amount: Value::ONE,
-                },
+                    Effect::BecomeBasicLand {
+                        what: Selector::Target(0),
+                        land_type: LandType::Island,
+                        duration: crate::effect::Duration::WhileHasCounter(CounterType::Flood),
+                    },
+                ]),
             },
             TriggeredAbility {
                 event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer)
@@ -89,16 +98,6 @@ pub fn quicksilver_fountain() -> CardDefinition {
                 },
             },
         ],
-        static_abilities: vec![StaticAbility {
-            description: "Each land with a flood counter on it is an Island.",
-            effect: StaticEffect::LandTypeChanger {
-                applies_to: Selector::EachPermanent(
-                    R::Land.and(R::WithCounter(CounterType::Flood)),
-                ),
-                land_type: LandType::Island,
-                replace: false,
-            },
-        }],
         ..artifact("Quicksilver Fountain", cost(&[generic(3)]))
     }
 }

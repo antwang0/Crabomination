@@ -1411,11 +1411,14 @@ pub fn kaya_spirits_justice() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(
                 EventKind::CardExiledFrom(crate::effect::exile_from::BATTLEFIELD | crate::effect::exile_from::GRAVEYARD),
-                EventScope::AnyPlayer,
+                // The event's player is the zone's: the exiled creature's last
+                // controller, or the graveyard's owner ("creatures you control
+                // and/or creature cards in your graveyard").
+                EventScope::YourControl,
             )
             .with_filter(Predicate::EntityMatches {
                 what: Selector::TriggerSource,
-                filter: R::Creature.and(R::OwnedByYou),
+                filter: R::Creature,
             })
             .once_per_batch(),
             // CR 603.2c — one trigger for the batch; "you may choose a

@@ -1059,7 +1059,7 @@ census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13
 Clarion Conqueror now also locks loyalty abilities (`NoLoyaltyAbilities`); OPEN: its printed lock has no
 mana-ability exception, the shared artifact/creature locks do. OPEN (filed, not built): Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
 caster's pick), ~~Demonmail Hauberk (equip's sacrifice is auto-picked — lowest power; the equip target is excluded, stale half at the eighty-third)~~ (fixed eighty-fourth: a `PickValue::Cost` ask), ~~Deadly Cover-Up (no draw per hand card exiled)~~ (fixed sixty-fifth: `ExileSameNameAsTarget.draw_for_hand_exiles`), ~~Depose // Deploy (RNA `token()` Thopters lack the artifact type)~~ (fixed sixty-fifth), ~~Djinn of Wishes
-(a revealed land is played without asking)~~ (fixed eighty-third: a may, a land play with `LandPlayed`), Kaya Spirits' Justice (owner vs controller, no batch, no may), ~~Huatli
+(a revealed land is played without asking)~~ (fixed eighty-third: a may, a land play with `LandPlayed`), ~~Kaya Spirits' Justice (owner vs controller, no batch, no may)~~ (fixed eighty-fourth: `YourControl` on the zone's player; batch and may were already in), ~~Huatli
 Warrior Poet (divided damage capped at 5 targets)~~ (stale: 20 slots), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
 the first face-down creature, not the new manifest), ~~Chisei (counter-removal auto-pick, no loyalty)~~ (fixed eighty-fourth: `ask_ward_permanent` — also every one-permanent sacrifice tax), ~~Cryoshatter (the
 Aura's triggers ride the host)~~ (fixed eighty-third: `EnchantedBySource`), ~~Galvanic Relay (no "during your next turn only" duration)~~ (fixed sixty-fifth: `MayPlayDuration::DuringHoldersNextTurn`), ~~Fresh Meat~~ (fixed sixtieth: owner-keyed, + Urborg Justice), ~~Fertile Thicket~~ (fixed sixtieth: a may look; the land pick is still auto). Cube-frozen exact fixes: Consign to Memory
@@ -1102,8 +1102,8 @@ Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` 
 
 OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), ~~Rinoa Angel Wing~~ (fixed
 fifty-sixth: a pick among the batch), Reverse the Sands (swap with one opponent, not a
-redistribution), Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
-type change), Treachery (your lands only, engine-picked), ~~Varina~~ (already fixed: `TriggerEventAmount` fixed at trigger time), Aerie
+redistribution), ~~Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
+type change)~~ (fixed eighty-fourth: `BecomeBasicLand` for `WhileHasCounter(Flood)`), Treachery (your lands only, engine-picked), ~~Varina~~ (already fixed: `TriggerEventAmount` fixed at trigger time), Aerie
 Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), ~~Apostle's
 Blessing~~ (fixed sixtieth: `PlayerChoosesOne` color / artifacts). ~~Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector)~~ (fixed sixty-seventh: targets the activated ability object, `CounterAbilityAndLockSource`). Cube-frozen exact fixes:
 Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
