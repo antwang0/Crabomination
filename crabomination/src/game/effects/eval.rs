@@ -2633,7 +2633,7 @@ impl GameState {
                 .players
                 .iter()
                 .filter(|p| !p.eliminated)
-                .map(|p| (p.poison_counters + p.rad_counters + p.energy + p.experience) as i32)
+                .map(|p| p.counter_total() as i32)
                 .sum(),
             Value::PoisonCountersAmong(who) => self
                 .resolve_players(who, ctx)

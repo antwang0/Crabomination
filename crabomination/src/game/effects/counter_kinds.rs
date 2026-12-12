@@ -123,8 +123,7 @@ impl GameState {
     }
 
     /// `Effect::AddCounterOfEachKindOn` — a permanent gets one more of each
-    /// kind it has; a player one more energy, experience and poison counter
-    /// for each they have.
+    /// kind it has; a player one more of each kind they have (CR 122.1).
     pub(super) fn add_counter_of_each_kind_on(&mut self, what: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         for e in self.resolve_selector(what, ctx) {
             match e {
@@ -145,6 +144,9 @@ impl GameState {
                     }
                     if pl.rad_counters > 0 {
                         pl.rad_counters += 1;
+                    }
+                    if pl.tickets > 0 {
+                        pl.tickets += 1;
                     }
                     // Through the poison funnel: Melira's cap and the
                     // counter modifiers apply (CR 614.16).
