@@ -22,6 +22,15 @@ impl GameState {
         {
             return;
         }
+        // A spell on the stack is public (CR 400.2) unless cast face down:
+        // a countered-to-hand or bounced spell stays known to every seat
+        // (`CardInstance::known_to`).
+        if let StackItem::Spell { card, .. } = &mut item
+            && !card.face_down
+            && card.known_to != crate::card::KNOWN_ALL
+        {
+            card.known_to = crate::card::KNOWN_ALL;
+        }
         self.choose_unchosen_mode_on_push(&mut item);
         self.stamp_ability_id(&mut item);
         self.mark_battlefield_targets(&mut item);

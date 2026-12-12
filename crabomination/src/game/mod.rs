@@ -29534,6 +29534,29 @@ impl GameState {
         }
     }
 
+    /// Cards peeked out of `owner`'s library by someone else (a Portent at
+    /// an opponent) go back through `admit`, which stamps the owner's bit:
+    /// the owner never saw them. Returns the masks to put back after the
+    /// reinsertion, or `None` when every card already carries the owner's
+    /// bit (the owner's own scry: `admit` changes nothing).
+    fn library_masks_to_keep(owner: usize, cards: &[CardInstance]) -> Option<Vec<(CardId, u8)>> {
+        let bit = crate::card::seat_bit(owner);
+        cards
+            .iter()
+            .any(|c| c.known_to & bit == 0)
+            .then(|| cards.iter().map(|c| (c.id, c.known_to)).collect())
+    }
+
+    /// [`library_masks_to_keep`](Self::library_masks_to_keep)'s second half.
+    fn restore_library_masks(&mut self, owner: usize, keep: Option<Vec<(CardId, u8)>>) {
+        let Some(keep) = keep else { return };
+        for c in self.players[owner].library.iter_mut() {
+            if let Some(&(_, m)) = keep.iter().find(|(id, _)| *id == c.id) {
+                c.known_to = m;
+            }
+        }
+    }
+
     fn shuffle_hand_to_library(&mut self, seat: usize) {
         let hand = std::mem::take(&mut *self.players[seat].hand);
         for card in hand {
@@ -30614,6 +30637,7 @@ impl GameState {
                 let count = count.min(self.players[player].library.len());
                 let mut remaining: Vec<CardInstance> =
                     self.players[player].library.drain(..count).collect();
+                let keep = Self::library_masks_to_keep(player, &remaining);
                 let mut top_cards = Vec::with_capacity(kept_top.len());
                 for id in kept_top {
                     if let Some(pos) = remaining.iter().position(|c| c.id == *id) {
@@ -30636,6 +30660,7 @@ impl GameState {
                 for c in top_cards.into_iter().rev() {
                     lib.insert(0, c);
                 }
+                self.restore_library_masks(player, keep);
                 let mut out = vec![GameEvent::ScryPerformed { player, looked_at: count, bottomed }];
                 // CR 701.22 — fires "whenever you scry or surveil" payoffs
                 // (Matoya). Emitted here so both the synchronous and the
@@ -30658,6 +30683,7 @@ impl GameState {
                 let count = count.min(self.players[player].library.len());
                 let mut remaining: Vec<CardInstance> =
                     self.players[player].library.drain(..count).collect();
+                let keep = Self::library_masks_to_keep(player, &remaining);
                 let mut top_cards = Vec::with_capacity(count);
                 for id in kept_top.iter().chain(bottom.iter()) {
                     if let Some(pos) = remaining.iter().position(|c| c.id == *id) {
@@ -30669,6 +30695,7 @@ impl GameState {
                 for c in top_cards.into_iter().rev() {
                     lib.insert(0, c);
                 }
+                self.restore_library_masks(player, keep);
                 Ok(vec![GameEvent::ScryPerformed { player, looked_at: count, bottomed: 0 }])
             }
             PendingEffectState::BottomOrderPeeked { count, player } => {
@@ -30840,6 +30867,16 @@ impl GameState {
                             && def.as_ref().is_some_and(|d| {
                                 self.battlefield_entry_from_zone_blocked(d, from_zone)
                             });
+                        // A filtered tutor into a hand reveals its find ("search
+                        // for a basic land card, reveal it"): the card is known to
+                        // every seat (`CardInstance::known_to`). An any-card
+                        // tutor (Demonic Tutor) reveals nothing. Read before the
+                        // take, while the library still holds the pick.
+                        let revealed = from_zone == crate::card::Zone::Library
+                            && matches!(to, crate::effect::ZoneDest::Hand(_))
+                            && eligible.as_ref().is_some_and(|e| {
+                                self.players[player].library.iter().any(|c| !e.contains(&c.id))
+                            });
                         let taken = if blocked {
                             None
                         } else {
@@ -30865,7 +30902,10 @@ impl GameState {
                             // reads "that card" (put it onto the battlefield,
                             // it gains haste) must not reach into exile.
                             self.exile_found_for_hijacker(card, h, &mut events);
-                        } else if let Some(card) = taken {
+                        } else if let Some(mut card) = taken {
+                            if revealed {
+                                card.known_to = crate::card::KNOWN_ALL;
+                            }
                             self.place_card_in_dest(card, player, &to, &mut events);
                             // CR 400.7 — a searched card exiled from a library
                             // announces its origin (Laelia; The Madcap Jester).

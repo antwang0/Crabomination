@@ -136,6 +136,16 @@ mod tests {
         g
     }
 
+    /// [`dealt`] with no seat prompting: effects resolve through the decider
+    /// instead of suspending for a UI answer.
+    fn headless(seed: u64) -> GameState {
+        let mut g = dealt(seed);
+        for p in &mut g.players {
+            p.wants_ui = false;
+        }
+        g
+    }
+
     fn names(cards: &[CardInstance]) -> Vec<(u32, &'static str)> {
         cards.iter().map(|c| (c.id.0, c.definition.name)).collect()
     }
@@ -258,5 +268,67 @@ mod tests {
         crate::server::bot::determinize_hidden(&mut b, 0, 7);
         assert_eq!(names(&a.players[1].hand), names(&b.players[1].hand));
         assert_eq!(names(&a.players[1].library), names(&b.players[1].library));
+    }
+
+    /// 2026-12-12 review: a look at another player's library stamped the
+    /// owner's bit, not the looker's. A Portent aimed at seat 1 tells seat 0
+    /// the top three and their order; seat 1 learns nothing. Seat 1's own
+    /// rearrange still marks seat 1.
+    #[test]
+    fn a_look_at_another_library_marks_the_looker_not_the_owner() {
+        use crate::effect::{Effect, PlayerRef, Value};
+        use crate::game::effects::EffectContext;
+        let mut g = headless(7);
+        let look = Effect::RearrangeTop { who: PlayerRef::Seat(1), amount: Value::Const(3) };
+        let mut ev = Vec::new();
+        g.run_effect(&look, &EffectContext::for_spell(0, None, 0, 0), &mut ev).unwrap();
+        for c in &g.players[1].library[..3] {
+            assert!(knows(c, 0), "the looker saw {}", c.definition.name);
+            assert!(!knows(c, 1), "the owner did not see {}", c.definition.name);
+        }
+        assert!(g.players[1].library[3..].iter().all(|c| c.known_to == 0));
+        let own = Effect::RearrangeTop { who: PlayerRef::Seat(1), amount: Value::Const(2) };
+        let mut g = headless(7);
+        g.run_effect(&own, &EffectContext::for_spell(1, None, 0, 0), &mut ev).unwrap();
+        assert!(g.players[1].library[..2].iter().all(|c| c.known_to == seat_bit(1)));
+    }
+
+    /// 2026-12-12 review: a card reaching a hand from a public place was
+    /// never stamped known. A face-up exiled card and a filtered tutor's
+    /// revealed find are known to every seat; an any-card tutor's is not.
+    #[test]
+    fn public_cards_reach_a_hand_known_to_all() {
+        use crate::card::SelectionRequirement;
+        use crate::effect::{Effect, PlayerRef, ZoneDest};
+        use crate::game::effects::EffectContext;
+        let ctx = EffectContext::for_spell(1, None, 0, 0);
+        let to_hand = ZoneDest::Hand(PlayerRef::Seat(1));
+        let mut ev = Vec::new();
+        // Exile (face up) -> hand.
+        let mut g = headless(9);
+        let c = g.players[1].library.remove(0);
+        let id = c.id;
+        g.exile.push(c);
+        g.move_card_to(id, &to_hand, &ctx, &mut ev);
+        assert_eq!(g.players[1].hand.iter().find(|c| c.id == id).unwrap().known_to, KNOWN_ALL);
+        // A face-down exiled card stays hidden on its way out.
+        let mut g = headless(9);
+        let mut c = g.players[1].library.remove(0);
+        let id = c.id;
+        c.face_down = true;
+        g.exile.push(c);
+        g.move_card_to(id, &to_hand, &ctx, &mut ev);
+        assert_eq!(g.players[1].hand.iter().find(|c| c.id == id).unwrap().known_to, 0);
+        // A land tutor reveals; a tutor for any card does not. The pick is
+        // scripted: the template's decider is no headless auto-picker.
+        for (filter, revealed) in [(SelectionRequirement::Land, true), (SelectionRequirement::Any, false)] {
+            let mut g = headless(11);
+            let pick = g.players[1].library.iter().find(|c| c.definition.is_land()).expect("a land to find").id;
+            g.decider = Box::new(crate::decision::ScriptedDecider::new([crate::decision::DecisionAnswer::Search(Some(pick))]));
+            let tutor = Effect::Search { who: PlayerRef::Seat(1), filter, to: to_hand.clone() };
+            g.run_effect(&tutor, &ctx, &mut ev).unwrap();
+            let found = g.players[1].hand.iter().find(|c| c.id == pick).expect("the tutor found the land");
+            assert_eq!(found.known_to == KNOWN_ALL, revealed, "{}", found.definition.name);
+        }
     }
 }

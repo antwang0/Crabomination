@@ -11610,3 +11610,29 @@ confident skip) redeals like `MctsBot::determinise` (`HonestScope`);
 belong to it, else `None` and the honest redeals stand down (constructed
 games used to be dealt SOS decks). x39's `-fp-ea` and x40's `+evid` numbers
 predate these fixes.
+
+## x43: the review's three remaining honest-redeal gaps closed; re-gates queued (2026-12-12)
+
+**Fixes (the `known_to` record: read by redeals that pin known cards, the
+honest profiles and `known`, by the view's known library top and the
+encoder's `known_top`; plain P's redeal does not pin).** (1) A look at another player's library marks the looker,
+not the owner: the scry/rearrange paths stamp the chooser's bit before the
+decision, and the answer handlers keep those masks over the owner's bit
+that `admit` adds on reinsertion (`library_masks_to_keep`). A Portent at an
+opponent used to tell the opponent's bot its own next draws.
+(2) Public cards reach a hand known to all: a spell put on the stack face
+up (`push_stack`), a face-up card leaving exile (`move_card_to`; stamped on
+the way out because some exilers turn the card face down after it lands),
+and a filtered tutor's find into a hand ("search for a basic land, reveal
+it"; an any-card tutor reveals nothing). (3) The mulligan sim deals the way
+an honest profile's search does (observe, pin, shuffle, redeal, unpin) and
+no longer from the opponent's real unseen cards. Tests:
+`a_look_at_another_library_marks_the_looker_not_the_owner` (fails with the
+restore disabled), `public_cards_reach_a_hand_known_to_all`.
+Not fixed: the `+pop` side's copy cap and hand-id reassignment (`fair`'s
+baseline, not the shipped arm), and the posterior-collapse hypothesis.
+
+**Gates (.ladder/x43/run.sh, pre-registered).** Stage 1, `P+evid` vs P on
+x40's six price cells (honesty FREE iff mean >= 49.5, no cell < 48.0;
+x40 read 47.90). Stage 2, `P-fp-ea` vs P on x39's three cells (KEEP /
+PROPOSE as x39; x39 read 50.3 on the flawed version).

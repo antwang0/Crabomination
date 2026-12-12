@@ -3150,6 +3150,13 @@ impl GameState {
             // graveyard; exiled again later, it still waited on the boat).
             let mut card = self.exile_remove_at(pos);
             card.exiled_with = None;
+            // A face-up exiled card is public: every seat knows it wherever
+            // it goes next (a hand, a library — `CardInstance::known_to`).
+            // Stamped on the way out, not in: some exilers turn the card
+            // face down after it lands.
+            if !card.face_down {
+                card.known_to = crate::card::KNOWN_ALL;
+            }
             let owner = card.owner;
             if !matches!(resolved_dest, ZoneDest::Exile | ZoneDest::ExilePlotted | ZoneDest::ExileWithSourceStamp)
                 && card.face_down

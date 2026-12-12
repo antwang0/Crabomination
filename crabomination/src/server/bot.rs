@@ -10304,16 +10304,30 @@ fn mulligan_branch_value(
     let inner = EvalWeights { mull_sim: false, ..*w };
     let mut total: i64 = 0;
     let mut taken = 0u32;
+    // An honest profile (`+pop`, `+post`/`+evid`, `CRAB_HONEST`) deals the
+    // opponent's hidden cards the way its search does (`MctsBot::determinise`:
+    // observe, pin the known cards, shuffle, redeal, unpin). 2026-12-12
+    // review: this sim dealt from the opponent's real unseen cards even
+    // under those profiles.
+    let honest = w.deck_posterior || w.popularity_redeal || w.honest_redeal;
     for s in 0..samples {
         let mut g = state.clone();
+        let salt = 0x4D55_0000 ^ s as u64;
+        let obs = (honest && w.deck_posterior).then(|| super::posterior::observe(&g, seat)).flatten();
+        let pinned = (honest && (w.known_cards || w.deck_posterior)).then(|| super::known::pin(&mut g, seat));
         let mut rng = StdRng::seed_from_u64(0x4D55_4C4C ^ ((seat as u64) << 24) ^ s as u64);
         for p in &mut g.players {
             let mut lib = std::mem::take(&mut p.library);
             lib.shuffle(&mut rng);
             p.library = lib;
         }
-        if !(w.honest_redeal && super::honest::redeal(&mut g, seat, 0x4D55_0000 ^ s as u64)) {
-            determinize_hidden(&mut g, seat, 0x4D55_0000 ^ s as u64);
+        if honest {
+            redeal_hidden_unpinned(&mut g, seat, salt, w, obs.as_ref());
+            if let Some(pinned) = pinned {
+                super::known::unpin(&mut g, seat, pinned);
+            }
+        } else {
+            determinize_hidden(&mut g, seat, salt);
         }
         if g.perform_action(GameAction::SubmitDecision(answer.clone())).is_err() {
             continue;

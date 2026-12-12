@@ -13534,6 +13534,16 @@ impl GameState {
                 } else {
                     p
                 };
+                // The chooser saw these cards (CR 701.20b): a Portent aimed
+                // at an opponent's library tells its caster, not the owner.
+                // The answer handlers keep these masks over the owner's bit
+                // `admit` would add (`library_masks_to_keep`).
+                let bit = crate::card::seat_bit(chooser);
+                if self.players[p].library.iter().take(actual).any(|c| c.known_to & bit == 0) {
+                    for c in self.players[p].library.iter_mut().take(actual) {
+                        c.known_to |= bit;
+                    }
+                }
                 let decision = Decision::Scry { player: chooser, cards: peek.clone(), mode: scry_mode };
                 let pending_state = match effect {
                     Effect::Surveil { .. } => PendingEffectState::SurveilPeeked { count: actual, player: p },
