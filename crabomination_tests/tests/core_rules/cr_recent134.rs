@@ -1,0 +1,177 @@
+//! The eighty-fourth Commander run: the INCOMPLETE_CARDS OPEN rows at three
+//! seats — taxes and equip costs whose permanent the engine picked (Chisei,
+//! Demonmail Hauberk), casts offered during resolution rather than granted for
+//! the turn (Kotis, the Fangkeeper; Transforming Flourish), and two missing
+//! clauses (Spy Network, The Tale of Tamiyo IV).
+
+use crabomination::card::{CardDefinition, CardId, CardType, CounterType, seat_bit};
+use crabomination::catalog;
+use crabomination::decision::{DecisionAnswer as A, ScriptedDecider};
+use crabomination::effect::Effect;
+use crabomination::game::effects::EffectContext;
+use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::game::*;
+use crabomination::mana::Color;
+
+fn main_phase() -> GameState {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g
+}
+
+fn in_exile(g: &GameState, id: CardId) -> bool {
+    g.exile.iter().any(|c| c.id == id)
+}
+
+fn trigger_effect(def: &crabomination::card::CardDefinition) -> Effect {
+    def.triggered_abilities[0].effect.clone()
+}
+
+/// Chisei: "sacrifice Chisei unless you remove a counter from a permanent you
+/// control" — CR 118.3: the payer chooses which permanent pays. The engine used
+/// to take the first permanent on the board carrying a counter. (The tax rides a
+/// sorcery here so the UI seat's asks park and resume like a live game's.)
+#[test]
+fn chisei_removes_the_counter_from_the_permanent_its_controller_picks() {
+    let mut g = main_phase();
+    let first = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let second = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    g.battlefield_find_mut(first).unwrap().counters.insert(CounterType::PlusOnePlusOne, 2);
+    g.battlefield_find_mut(second).unwrap().counters.insert(CounterType::PlusOnePlusOne, 1);
+    g.players[0].wants_ui = true;
+    let tax = g.add_card_to_hand(0, CardDefinition {
+        name: "Chisei's Tax",
+        card_types: vec![CardType::Sorcery],
+        effect: trigger_effect(&catalog::chisei_heart_of_oceans()),
+        ..Default::default()
+    });
+    g.perform_action(GameAction::CastSpell { card_id: tax, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    g.resolve_top_of_stack().expect("resolve");
+    for answer in [A::Bool(true), A::Cards(vec![second])] {
+        assert!(g.pending_decision.is_some(), "asked");
+        g.perform_action(GameAction::SubmitDecision(answer)).expect("answer");
+    }
+    assert_eq!(g.battlefield_find(second).unwrap().counter_count(CounterType::PlusOnePlusOne), 0, "the pick paid");
+    assert_eq!(g.battlefield_find(first).unwrap().counter_count(CounterType::PlusOnePlusOne), 2);
+}
+
+/// CR 306.5b / 118.3 — a loyalty counter is a counter: Chisei's headless payer
+/// may remove one when it is the only counter it has (the auto-pick refused
+/// loyalty and sacrificed Chisei instead).
+#[test]
+fn chisei_can_be_kept_with_a_loyalty_counter() {
+    let mut g = main_phase();
+    let def = catalog::chisei_heart_of_oceans();
+    let chisei = g.add_card_to_battlefield(0, def.clone());
+    let walker = g.add_card_to_battlefield(0, catalog::calix_destinys_hand());
+    g.battlefield_find_mut(walker).unwrap().counters.insert(CounterType::Loyalty, 4);
+    g.decider = Box::new(ScriptedDecider::new([A::Bool(true)]));
+    g.resolve_effect(&trigger_effect(&def), &EffectContext::for_trigger(chisei, 0, None, 0)).expect("resolves");
+    assert!(g.battlefield_find(chisei).is_some(), "kept");
+    assert_eq!(g.battlefield_find(walker).unwrap().counter_count(CounterType::Loyalty), 3);
+}
+
+/// Demonmail Hauberk's "Equip—Sacrifice a creature": the activating player
+/// chooses the creature (CR 602.2b), not the engine's lowest-power pick.
+#[test]
+fn demonmail_hauberk_sacrifices_the_creature_its_controller_picks() {
+    let mut g = main_phase();
+    let hauberk = g.add_card_to_battlefield(0, catalog::demonmail_hauberk());
+    let host = g.add_card_to_battlefield(0, catalog::craw_wurm());
+    let lions = g.add_card_to_battlefield(0, catalog::savannah_lions());
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.decider = Box::new(ScriptedDecider::new([A::Cards(vec![bears])]));
+    g.perform_action(GameAction::Equip { equipment: hauberk, target: host }).expect("equips");
+    assert!(g.battlefield_find(bears).is_none(), "the chosen Bears paid");
+    assert!(g.battlefield_find(lions).is_some(), "the auto-pick's Lions stay");
+    assert_eq!(g.battlefield_find(hauberk).unwrap().attached_to, Some(host));
+}
+
+/// Kotis, the Fangkeeper ruling (2025-04-04): the spells are cast while the
+/// trigger resolves — not a permission for later — and only those with mana
+/// value X or less.
+#[test]
+fn kotis_the_fangkeeper_casts_during_resolution() {
+    let mut g = main_phase();
+    stock_libraries(&mut g, 3);
+    g.players[1].library.clear();
+    let bears = g.add_card_to_library(1, catalog::grizzly_bears());
+    let wurm = g.add_card_to_library(1, catalog::craw_wurm());
+    let _forest = g.add_card_to_library(1, catalog::forest());
+    let _tail = g.add_card_to_library(1, catalog::forest());
+    let def = catalog::kotis_the_fangkeeper();
+    let kotis = g.add_card_to_battlefield(0, def.clone());
+    let mut ctx = EffectContext::for_trigger(kotis, 0, Some(Target::Player(1)), 0);
+    ctx.event_amount = 3;
+    g.resolve_effect(&trigger_effect(&def), &ctx).expect("resolves");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bears).is_some_and(|c| c.controller == 0), "cast then and there");
+    assert!(in_exile(&g, wurm), "mana value 6 > 3 stays exiled");
+    assert!(
+        g.exile.iter().find(|c| c.id == wurm).unwrap().may_play_until.is_none(),
+        "no lingering permission"
+    );
+    assert_eq!(g.players[1].library.len(), 1, "exactly X cards exiled");
+}
+
+/// Transforming Flourish: "If that permanent is destroyed this way" — an
+/// indestructible target exiles nothing from its controller's library.
+#[test]
+fn transforming_flourish_needs_the_destroy_to_happen() {
+    let mut g = main_phase();
+    let myr = g.add_card_to_battlefield(1, catalog::darksteel_myr());
+    let _top = g.add_card_to_library(1, catalog::grizzly_bears());
+    let def = catalog::transforming_flourish();
+    g.resolve_effect(&def.effect, &EffectContext::for_spell(0, Some(Target::Permanent(myr)), 0, 0))
+        .expect("resolves");
+    assert!(g.battlefield_find(myr).is_some());
+    assert_eq!(g.players[1].library.len(), 1, "nothing exiled");
+}
+
+/// Transforming Flourish ruling (2025-04-04): the destroyed permanent's
+/// controller casts the exiled card during resolution, free.
+#[test]
+fn transforming_flourish_controller_casts_the_card_during_resolution() {
+    let mut g = main_phase();
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let _land = g.add_card_to_library(1, catalog::forest());
+    let wurm = g.add_card_to_library(1, catalog::craw_wurm());
+    let def = catalog::transforming_flourish();
+    g.resolve_effect(&def.effect, &EffectContext::for_spell(0, Some(Target::Permanent(bears)), 0, 0))
+        .expect("resolves");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bears).is_none());
+    assert!(g.battlefield_find(wurm).is_some_and(|c| c.controller == 1), "its controller cast the Wurm");
+}
+
+/// Spy Network: "Look at target player's hand, the top card of that player's
+/// library, …" — the top-card look was missing.
+#[test]
+fn spy_network_looks_at_the_top_of_the_targets_library() {
+    let mut g = main_phase();
+    let top = g.add_card_to_library(1, catalog::island());
+    let next = g.add_card_to_library(1, catalog::forest());
+    let def = catalog::spy_network();
+    g.resolve_effect(&def.effect, &EffectContext::for_spell(0, Some(Target::Player(1)), 0, 0)).expect("resolves");
+    let known = |id: CardId| g.players[1].library.iter().find(|c| c.id == id).unwrap().known_to & seat_bit(0) != 0;
+    assert!(known(top), "the top card is seen");
+    assert!(!known(next), "only the top card");
+}
+
+/// The Tale of Tamiyo IV: "Exile any number of target … cards from your
+/// graveyard. Copy them." — the originals used to stay in the graveyard.
+#[test]
+fn tale_of_tamiyo_iv_exiles_the_originals() {
+    let mut g = main_phase();
+    let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    let def = catalog::the_tale_of_tamiyo();
+    let saga = g.add_card_to_battlefield(0, def.clone());
+    let iv = def.saga_chapters.iter().find(|(n, _)| *n == 4).unwrap().1.clone();
+    g.resolve_effect(&iv, &EffectContext::for_trigger(saga, 0, Some(Target::Permanent(bolt)), 0)).expect("resolves");
+    assert!(in_exile(&g, bolt), "the original is exiled");
+    assert!(!g.players[0].graveyard.iter().any(|c| c.id == bolt));
+}

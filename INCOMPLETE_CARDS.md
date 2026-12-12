@@ -990,8 +990,8 @@ beside each card. Fixed:
 | Leonin Bola, Heartseeker, Surestrike Trident | sick host could tap | CR 302.6 (a granted {T}) |
 | Role tokens (all seven) | coloured | colourless (CR 111.10j-r) |
 
-OPEN (filed, not built): Transforming Flourish (exile/cast runs when the destroy fails; the cast is an end-of-turn
-grant, not during resolution), The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy),
+OPEN (filed, not built): ~~Transforming Flourish (exile/cast runs when the destroy fails; the cast is an end-of-turn
+grant, not during resolution)~~ (fixed eighty-fourth: `PermanentsDestroyedThisResolution` gate, `cast_now`), ~~The Tale of Tamiyo IV (originals stay in the graveyard; needs exile-then-copy)~~ (fixed eighty-fourth; 🟡 copies offered in target order, not the caster's),
 Anafenza, the Foremost (opponent *owns*; creature cards not on the battlefield bound for an opponent's graveyard — needs a
 non-battlefield, nontoken flag on `ExileCardsBoundForGraveyard`), ~~Verdant Mastery~~ (fixed fifty-ninth: `ChooseOpponentThen`),
 ~~Uba Mask (permission outlives the Mask)~~ (fixed seventieth: `MayPlayDuration::ThisTurnWhileSource`), ~~Uphill Battle (taps every opposing creature entering, not only cast ones — `EnteredByCast` isn't printed-only, so `selector_to_affected` drops the static)~~ (fixed sixty-fourth: `R::EnteredByCast` + an on-entrant fallback in `apply_enters_tapped_replacement`), ~~Bucolic Ranch~~ (fixed sixtieth: `rest_on_top` + a may-bottom), ~~Call to the Kindred~~ (fixed sixtieth: a may look), Crawling Barrens ("you may have it become" is taken — a declining AutoDecider would strand the counters), ~~Cauldron Haze (8 targets)~~ (20, sixty-sixth), ~~Consume Spirit (no "spend only black mana on X" restriction)~~ (fixed sixty-sixth: `CardDefinition::x_mana_color`).
@@ -1019,10 +1019,10 @@ Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::ruling
 | Seedling Charm | any Aura | an Aura attached to a creature |
 | Oath of Nissa, Overclocked Electromancer | mandatory pick / energy payment | may |
 
-OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
-a `CastAnyOrderWithoutPaying` MV-≤-X filter), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), ~~Tempting Wurm~~ (fixed fifty-ninth: `repeat: true`; the "may" is unprompted, as for every `EachPlayerMayPutPermanentFromHand`), ~~Territory Culler~~
-(fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), Spy Network (top-card look
-missing), ~~Knight of Valor~~ (fixed sixtieth), ~~Living Twister~~ (fixed sixtieth: chosen on resolution), ~~Manifold Mouse~~ (fixed fifty-ninth), ~~Magmatic Chasm (a snapshot, not a turn rule)~~ (fixed sixty-seventh: `MatchingCantBlockThisTurn { live: true }`), ~~Phytotitan~~ (fixed fifty-ninth: the owner's upkeep), Printlifter Ooze (counters added after entry, CR 614.1c), ~~Serpentine Ambush~~ (fixed sixtieth: `BecomeCreatureType`, + Startling Development), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), ~~Overburden (the
+OPEN (filed, not built): ~~Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
+a `CastAnyOrderWithoutPaying` MV-≤-X filter)~~ (fixed eighty-fourth: `WithX` + `ManaValueAtMostXFromCost`), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), ~~Tempting Wurm~~ (fixed fifty-ninth: `repeat: true`; the "may" is unprompted, as for every `EachPlayerMayPutPermanentFromHand`), ~~Territory Culler~~
+(fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), ~~Spy Network (top-card look
+missing)~~ (fixed eighty-fourth), ~~Knight of Valor~~ (fixed sixtieth), ~~Living Twister~~ (fixed sixtieth: chosen on resolution), ~~Manifold Mouse~~ (fixed fifty-ninth), ~~Magmatic Chasm (a snapshot, not a turn rule)~~ (fixed sixty-seventh: `MatchingCantBlockThisTurn { live: true }`), ~~Phytotitan~~ (fixed fifty-ninth: the owner's upkeep), ~~Printlifter Ooze (counters added after entry, CR 614.1c)~~ (fixed eighty-fourth: the token's `enters_with_counters`), ~~Serpentine Ambush~~ (fixed sixtieth: `BecomeCreatureType`, + Startling Development), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), ~~Overburden (the
 chooser)~~ (stale, eighty-third: `choose_one_then` by the entering creature's controller). Unverified: WOE Role tokens carry a colour (`woe_roles::role_aura`) — check the token printings before
 changing. Cube-frozen exact fixes: Rootwater Hunter (any target), Repeal (`ManaValueExactlyXFromCost` on the target),
 Scorch Spitter (`AttackedBySource`).
@@ -1058,10 +1058,10 @@ census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13
 
 Clarion Conqueror now also locks loyalty abilities (`NoLoyaltyAbilities`); OPEN: its printed lock has no
 mana-ability exception, the shared artifact/creature locks do. OPEN (filed, not built): Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
-caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked — lowest power; the equip target is excluded, stale half at the eighty-third), ~~Deadly Cover-Up (no draw per hand card exiled)~~ (fixed sixty-fifth: `ExileSameNameAsTarget.draw_for_hand_exiles`), ~~Depose // Deploy (RNA `token()` Thopters lack the artifact type)~~ (fixed sixty-fifth), ~~Djinn of Wishes
+caster's pick), ~~Demonmail Hauberk (equip's sacrifice is auto-picked — lowest power; the equip target is excluded, stale half at the eighty-third)~~ (fixed eighty-fourth: a `PickValue::Cost` ask), ~~Deadly Cover-Up (no draw per hand card exiled)~~ (fixed sixty-fifth: `ExileSameNameAsTarget.draw_for_hand_exiles`), ~~Depose // Deploy (RNA `token()` Thopters lack the artifact type)~~ (fixed sixty-fifth), ~~Djinn of Wishes
 (a revealed land is played without asking)~~ (fixed eighty-third: a may, a land play with `LandPlayed`), Kaya Spirits' Justice (owner vs controller, no batch, no may), ~~Huatli
 Warrior Poet (divided damage capped at 5 targets)~~ (stale: 20 slots), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
-the first face-down creature, not the new manifest), Chisei (counter-removal auto-pick, no loyalty), ~~Cryoshatter (the
+the first face-down creature, not the new manifest), ~~Chisei (counter-removal auto-pick, no loyalty)~~ (fixed eighty-fourth: `ask_ward_permanent` — also every one-permanent sacrifice tax), ~~Cryoshatter (the
 Aura's triggers ride the host)~~ (fixed eighty-third: `EnchantedBySource`), ~~Galvanic Relay (no "during your next turn only" duration)~~ (fixed sixty-fifth: `MayPlayDuration::DuringHoldersNextTurn`), ~~Fresh Meat~~ (fixed sixtieth: owner-keyed, + Urborg Justice), ~~Fertile Thicket~~ (fixed sixtieth: a may look; the land pick is still auto). Cube-frozen exact fixes: Consign to Memory
 (colorless spell, triggered ability), Enlisted Wurm (`cascade(6)`), Urza Chief Artificer / Broodstar / Sojourner's
 Companion / Qumulox / Thought Monitor / Frogmite / Myr Enforcer (affinity `ControlledByYou`; allowlisted in `structural_audit::cr_702_41a_affinity_filters_name_a_controller`).
@@ -1944,7 +1944,7 @@ plain missing fan-out:
 | Card | Residual |
 |---|---|
 | ~~Malcolm, Keen-Eyed Navigator~~ ✅ **FIXED** | The batched trigger now carries `EventSpec::once_per_batch` and the engine's batch key carries the damaged subject (CR 603.2c), so it fires once per damaged opponent: two Pirates into one seat make one Treasure, one Pirate into each of two seats makes two. Printed is one trigger carrying a count rather than one per seat; nothing counts a trigger and the Treasures match. |
-| Kaya, Spirits' Justice | the −2's "for each other player, exile up to one target creature that player controls" can't take `ForEachOpponentTarget`: slot 0 is a fixed own-creature target and `ApplyToTargets` rebinds every supplied target to slot 0. |
+| ~~Kaya, Spirits' Justice~~ ✅ stale (eighty-fourth: the −2 is `OptionalTargets { min: 1 }` over slot 0 + seven `DifferentControllerFromTargetSlot` slots) | the −2's "for each other player, exile up to one target creature that player controls" can't take `ForEachOpponentTarget`: slot 0 is a fixed own-creature target and `ApplyToTargets` rebinds every supplied target to slot 0. |
 | ~~Absolute Virtue~~ ✅ | `ControllerProtectionFromMatching { ControlledByOpponent }` (2026-10-23): targeting and damage. A Curse an opponent already attached isn't shed (704.5m reads only seat protection). |
 | Damping Engine | the whole "controls more permanents than each other player" lock, plus its sacrifice-to-ignore rider. |
 | ~~Lavinia, Azorius Renegade~~ ✅ | Stale row (checked 2026-09-28, `01MgDzfC`): `cast_lock::ABOVE_LANDS` compares the spell against the **caster's own** land count (`game/mod.rs`), which is the per-opponent threshold. |
