@@ -118,3 +118,30 @@ fn advance_to(g: &mut GameState, step: TurnStep) {
         g.perform_action(GameAction::PassPriority).expect("pass priority");
     }
 }
+
+/// CR 701.34a — a proliferated player gets one more of *each* kind they have,
+/// and the pick reads sides: an opponent's poison and rad grow (their energy
+/// with them), a teammate's poison doesn't (CR 102.3). Bug fix: proliferate
+/// added poison to every other seat — teammates too — never rad, and an
+/// opponent's other kinds were skipped.
+#[test]
+fn cr_701_34a_proliferate_picks_players_by_side_and_adds_each_kind() {
+    use crabomination::effect::Effect;
+    use crabomination::game::effects::EffectContext;
+    use crabomination::team::{Team, TeamId};
+    let mut g = multi_player_game(4);
+    g.teams = vec![
+        Team { id: TeamId(0), members: vec![0, 2], shared_life: None },
+        Team { id: TeamId(1), members: vec![1, 3], shared_life: None },
+    ];
+    g.players[1].poison_counters = 2;
+    g.players[1].energy = 3;
+    g.players[3].rad_counters = 2;
+    g.players[2].poison_counters = 1;
+    g.players[0].energy = 1;
+    g.resolve_effect(&Effect::Proliferate, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    assert_eq!((g.players[1].poison_counters, g.players[1].energy), (3, 4), "each kind on the chosen opponent");
+    assert_eq!(g.players[3].rad_counters, 3, "an opponent's rad");
+    assert_eq!(g.players[2].poison_counters, 1, "the teammate's poison stays");
+    assert_eq!(g.players[0].energy, 2, "your own energy");
+}

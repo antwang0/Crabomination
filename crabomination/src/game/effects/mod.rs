@@ -49149,8 +49149,8 @@ impl GameState {
     ///  - friendly permanents: every kind that benefits the controller (+1/+1,
     ///    Charge, Loyalty, Page), never MinusOneMinusOne / Stun;
     ///  - enemy permanents: only their bad-for-them kinds;
-    ///  - opponents with poison get +1; the proliferator skips their own
-    ///    poison and takes their experience/energy.
+    ///  - players likewise, per player: poison / rad wanted on an opponent,
+    ///    experience / energy on the proliferator's side.
     /// Emits `GameEvent::Proliferated` even under Solemnity — proliferating
     /// still happened (CR 701.34), it just adds nothing.
     pub(crate) fn do_proliferate(&mut self, proliferating: usize, events: &mut Vec<GameEvent>) {
@@ -49166,7 +49166,7 @@ impl GameState {
                 // CR 701.34a — a chosen permanent gets one more of *each* kind
                 // it has (2023-02-04 ruling), so the choice is per permanent:
                 // take it when more of its kinds are wanted than not.
-                let friendly = c.controller == proliferating;
+                let friendly = self.same_team(c.controller, proliferating);
                 let kinds: Vec<CounterType> = c.counters.iter()
                     .filter(|(k, n)| **n > 0 && !k.is_designation())
                     .map(|(k, _)| *k)
@@ -49198,21 +49198,40 @@ impl GameState {
                 }
             }
         }
+        // CR 701.34a — a chosen player gets one more of each kind they have
+        // (poison, rad, experience, energy), so the choice is per player, as
+        // for permanents: take one when more of its kinds are wanted than not
+        // — poison and rad on an opponent, experience and energy on your side.
         for i in 0..self.players.len() {
-            if self.players[i].poison_counters > 0 && i != proliferating {
+            let pl = &self.players[i];
+            if pl.eliminated {
+                continue;
+            }
+            let bad = u32::from(pl.poison_counters > 0) + u32::from(pl.rad_counters > 0);
+            let good = u32::from(pl.experience > 0) + u32::from(pl.energy > 0);
+            // Poison is a win condition (CR 104.3d): it decides on its own.
+            let take = if self.same_team(i, proliferating) {
+                pl.poison_counters == 0 && good > bad
+            } else {
+                pl.poison_counters > 0 || bad > good
+            };
+            if !take {
+                continue;
+            }
+            let pl = &mut self.players[i];
+            if pl.rad_counters > 0 {
+                pl.rad_counters = pl.rad_counters.saturating_add(1);
+            }
+            if pl.experience > 0 {
+                pl.experience += 1;
+            }
+            if pl.energy > 0 {
+                pl.energy += 1;
+                events.push(GameEvent::EnergyGained { player: i, amount: 1 });
+            }
+            if self.players[i].poison_counters > 0 {
                 self.add_poison(i, 1, Some(proliferating), events);
             }
-        }
-        // CR 701.34a — the proliferating player may also add a counter to
-        // *players* who have one. The auto-decider proliferates the
-        // controller's own beneficial resource counters (experience, energy)
-        // and declines opponents' (as with +1/+1 vs enemies).
-        if self.players[proliferating].experience > 0 {
-            self.players[proliferating].experience += 1;
-        }
-        if self.players[proliferating].energy > 0 {
-            self.players[proliferating].energy += 1;
-            events.push(GameEvent::EnergyGained { player: proliferating, amount: 1 });
         }
     }
 
