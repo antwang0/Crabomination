@@ -370,19 +370,35 @@ pub fn pin_universe(mode: Option<Mode>) {
 }
 
 /// The universe `g` is dealt from: the pinned one, else a game with a
-/// commander is a pod, an FRA game FRA sealed, any other SOS sealed.
-pub fn universe_for(g: &GameState) -> &'static Universe {
+/// commander is a pod, an FRA game FRA sealed, and otherwise SOS sealed or
+/// cube when most of the nonland cards the players brought are in it.
+/// `None` for anything else (a constructed game): the honest redeals then
+/// stand down rather than deal another format's cards (2026-12-12 review:
+/// every such game used to be dealt SOS sealed decks).
+pub fn universe_for(g: &GameState) -> Option<&'static Universe> {
     if let Some(m) = *PINNED.read().unwrap() {
-        return universe(m);
+        return Some(universe(m));
     }
     let commander = g.players.iter().any(|p| !p.commanders.is_empty());
     if commander {
-        universe(Mode::Pod(4))
+        Some(universe(Mode::Pod(4)))
     } else if crate::fra_mode::is_fra_game(g) {
-        universe(Mode::SealedFra)
+        Some(universe(Mode::SealedFra))
     } else {
-        universe(Mode::SealedSos)
+        [Mode::SealedSos, Mode::Cube].into_iter().map(universe).find(|u| mostly_in(g, u))
     }
+}
+
+/// Are most of the nonland cards the players brought (library, hand,
+/// battlefield) in `u`? [`crate::fra_mode::is_fra_game`]'s test.
+fn mostly_in(g: &GameState, u: &Universe) -> bool {
+    let (mut inside, mut all) = (0usize, 0usize);
+    let cards = g.players.iter().flat_map(|p| p.library.iter().chain(p.hand.iter())).chain(g.battlefield.iter());
+    for c in cards.filter(|c| !c.definition.is_land()) {
+        all += 1;
+        inside += usize::from(u.index.contains_key(printed(c)));
+    }
+    all > 0 && inside * 2 > all
 }
 
 /// What a seat has seen of one opponent's cards.
@@ -410,8 +426,8 @@ fn printed(c: &CardInstance) -> &'static str {
 /// Everything `seat` has seen of each opponent's cards: their public cards
 /// and the hidden ones `seat` knows (the same set `known::pin` takes out).
 /// Call it before pinning.
-pub(crate) fn observe(g: &GameState, seat: usize) -> Observed {
-    observe_in(g, seat, universe_for(g))
+pub(crate) fn observe(g: &GameState, seat: usize) -> Option<Observed> {
+    universe_for(g).map(|u| observe_in(g, seat, u))
 }
 
 /// [`observe`] against a universe the caller names (the census, the tests).
@@ -496,7 +512,8 @@ pub(crate) fn observe_in(g: &GameState, seat: usize, u: &'static Universe) -> Ob
 /// counts of [`universe_for`]'s decks over the format's pool. Pins nothing
 /// (the caller does). `false`, with `g` untouched, when no deal fits.
 pub(crate) fn popularity_redeal(g: &mut GameState, seat: usize, salt: u64) -> bool {
-    popularity_redeal_in(g, seat, salt, universe_for(g))
+    let Some(u) = universe_for(g) else { return false };
+    popularity_redeal_in(g, seat, salt, u)
 }
 
 /// [`popularity_redeal`] by the counts of `u`'s decks.

@@ -777,7 +777,64 @@ pub fn cut_menu(g: &GameState, seat: usize, m: &decision_menu::Menu, slot: u8, k
 /// a fixed function of the decision, so the arms' states and the action
 /// head's root can be rebuilt to match.
 pub fn decision_base(g: &GameState, seat: usize) -> GameState {
-    hidden_safe(g, seat, (g.turn_number as u64) << 20 ^ (seat as u64) << 8 ^ g.step as u64)
+    let salt = (g.turn_number as u64) << 20 ^ (seat as u64) << 8 ^ g.step as u64;
+    match HONEST.with(|h| h.get()) {
+        Some(w) => honest_base(g, seat, salt, &w),
+        None => hidden_safe(g, seat, salt),
+    }
+}
+
+thread_local! {
+    /// The honest redeal of the search running on this thread, if its
+    /// profile has one ([`HonestScope`]).
+    static HONEST: std::cell::Cell<Option<EvalWeights>> = const { std::cell::Cell::new(None) };
+}
+
+/// Is `w` an honest-redeal profile (`+pop`, `+post`/`+evid`, `CRAB_HONEST`)?
+fn is_honest(w: &EvalWeights) -> bool {
+    w.determinize > 0 && (w.deck_posterior || w.popularity_redeal || w.honest_redeal)
+}
+
+/// While alive, [`decision_base`] on this thread redeals the way `w`'s
+/// search does (`MctsBot::determinise`) instead of from the opponent's real
+/// unseen cards. 2026-12-12 review: the menu search's arm priors, cut and
+/// confident skip read successors settled from the true deck even under
+/// `+evid`/`+pop`, so those profiles were only mostly honest. A no-op for a
+/// non-honest `w`; restores the previous scope on drop.
+pub(crate) struct HonestScope(Option<EvalWeights>);
+
+impl HonestScope {
+    pub(crate) fn new(w: &EvalWeights) -> Self {
+        let prev = HONEST.with(|h| h.replace(is_honest(w).then_some(*w)));
+        HonestScope(prev)
+    }
+}
+
+impl Drop for HonestScope {
+    fn drop(&mut self) {
+        HONEST.with(|h| h.set(self.0));
+    }
+}
+
+/// [`hidden_safe`] under an honest profile: known cards pinned, libraries
+/// shuffled, the opponent's hidden cards dealt by `w`'s redeal, the engine's
+/// stream reseeded. The steps of `MctsBot::determinise`, on a fixed salt.
+fn honest_base(g: &GameState, seat: usize, salt: u64, w: &EvalWeights) -> GameState {
+    let mut h = g.clone();
+    let obs = w.deck_posterior.then(|| super::posterior::observe(&h, seat)).flatten();
+    let pinned = (w.known_cards || w.deck_posterior).then(|| super::known::pin(&mut h, seat));
+    let mut r = StdRng::seed_from_u64(salt ^ 0xB4_5E00_0000);
+    for p in &mut h.players {
+        let mut lib = std::mem::take(&mut p.library);
+        lib.shuffle(&mut r);
+        p.library = lib;
+    }
+    super::bot::redeal_hidden_unpinned(&mut h, seat, 0x3C75_0000 ^ salt, w, obs.as_ref());
+    if let Some(pinned) = pinned {
+        super::known::unpin(&mut h, seat, pinned);
+    }
+    h.rng.reseed(salt ^ 0x9E37_79B9_7F4A_7C15);
+    h
 }
 
 // ── Agreement with a teacher ───────────────────────────────────────────

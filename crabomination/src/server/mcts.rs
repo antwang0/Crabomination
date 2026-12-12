@@ -1496,7 +1496,7 @@ impl MctsBot {
         // Under `known_cards` the cards `seat` knows sit out the shuffle and
         // the redeal both (`server::known`): a scried top stays on top.
         let w = &self.cfg.weights;
-        let obs = (w.deck_posterior && w.determinize > 0).then(|| super::posterior::observe(g, seat));
+        let obs = (w.deck_posterior && w.determinize > 0).then(|| super::posterior::observe(g, seat)).flatten();
         let pinned = (w.known_cards || w.deck_posterior).then(|| super::known::pin(g, seat));
         for p in &mut g.players {
             let mut lib = std::mem::take(&mut p.library);
@@ -2888,6 +2888,8 @@ impl Bot for MctsBot {
     }
 
     fn next_action(&mut self, state: &GameState, seat: usize) -> Option<GameAction> {
+        // An honest profile's decision base redeals honestly too.
+        let _honest = super::policy_pilot::HonestScope::new(&self.cfg.weights);
         if !timing::enabled() {
             return self.next_action_untimed(state, seat);
         }

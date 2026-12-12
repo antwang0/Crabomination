@@ -8127,15 +8127,49 @@ fn rf_evader_aim(
     if clock_through(state, opp, seat, Some(*id)) < life {
         return None;
     }
+    // 2026-12-12 review: legality is filtered before the minimum (a hexproof
+    // best pick no longer hides a legal second), the new target must actually
+    // die to `eff`, and a permanent our own pending answer already removes is
+    // not re-aimed at (that undid `RF_AIM`'s fizzle guard).
+    let pending = own_pending_answers(state, seat);
     state
         .battlefield
         .iter()
         .filter(|c| c.controller == opp && c.id != *id && state.computed_is_creature(c))
+        .filter(|c| !pending.contains(&c.id) && removal_kills(state, eff, c.id))
         .map(|c| (c.id, clock_through(state, opp, seat, Some(c.id))))
         .filter(|&(_, through)| through < life)
+        .filter(|&(alt, _)| legal(alt))
         .min_by_key(|&(_, through)| through)
         .map(|(alt, _)| alt)
-        .filter(|&alt| legal(alt))
+}
+
+/// Does `eff`, aimed at `id`, take it off the battlefield as the board
+/// stands? A zone move does (destroy only without indestructible); a
+/// stat-change kill only when the toughness it takes is at least what `id`
+/// has left (marked damage counted).
+fn removal_kills(state: &GameState, eff: &Effect, id: CardId) -> bool {
+    use crate::effect::{Value, ZoneDest};
+    let Some(cp) = state.computed_permanent(id) else { return false };
+    let indestructible = cp.keywords().has_kw(&crate::card::Keyword::Indestructible);
+    let zone = eff.any_nested(&|e| match e {
+        Effect::Exile { .. }
+        | Effect::ExileUntilSourceLeaves { .. }
+        | Effect::ExileUntilAnchorLeaves { .. }
+        | Effect::ExileWithSource { .. } => true,
+        Effect::Destroy { .. } | Effect::DestroyNoRegen { .. } => !indestructible,
+        Effect::Move { to, .. } => !matches!(to, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. }),
+        _ => false,
+    });
+    if zone {
+        return true;
+    }
+    let left = cp.toughness - state.battlefield_find(id).map_or(0, |c| c.damage as i32);
+    eff.any_nested(&|e| match e {
+        Effect::PumpPT { toughness: Value::Const(t), .. } => *t < 0 && left + t <= 0,
+        Effect::SetBasePT { toughness: Value::Const(t), .. } => *t <= 0,
+        _ => false,
+    })
 }
 
 /// Does `seat` control a permanent worth strictly less than `source`? That is
@@ -21018,7 +21052,7 @@ pub(crate) fn determinize_hidden_belief(
 /// from the true unseen cards — by the round-39 hand belief when the
 /// profile has one, uniformly otherwise.
 pub(crate) fn redeal_hidden(g: &mut GameState, seat: usize, salt: u64, w: &EvalWeights) {
-    let obs = w.deck_posterior.then(|| super::posterior::observe(g, seat));
+    let obs = w.deck_posterior.then(|| super::posterior::observe(g, seat)).flatten();
     if w.known_cards || w.deck_posterior {
         let pinned = super::known::pin(g, seat);
         redeal_hidden_unpinned(g, seat, salt, w, obs.as_ref());
@@ -26341,6 +26375,84 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
     if tricks.is_empty() {
         return None;
     }
+    // `RF_FACE_PUMP`: a pump on an unblocked attacker that makes the damage
+    // at its player lethal. Read before the fights (2026-12-12 review: after
+    // them, any fight to flip took the trick first). Attackers whose damage
+    // is prevented or is infect (poison, not life) add nothing, and a
+    // lifelink blocker's combat damage (simultaneous, CR 510.2) raises the
+    // life to beat.
+    if w.rating_fixes & RF_FACE_PUMP != 0 && state.active_player_idx == seat {
+        use crate::card::Keyword;
+        use crate::game::types::AttackTarget;
+        // (attacker, defending player, damage it deals, strikes).
+        let unblocked: Vec<(CardId, usize, i32, i32)> = state
+            .attacking()
+            .iter()
+            .filter(|a| !state.blocked_attackers.contains(&a.attacker))
+            .filter(|a| state.battlefield_find(a.attacker).is_some_and(|c| c.controller == seat))
+            .filter(|a| !state.combat_damage_prevented_for_dealer(a.attacker))
+            .filter_map(|a| match a.target {
+                AttackTarget::Player(q) if state.players[q].is_alive() => {
+                    let cp = state.computed_permanent(a.attacker)?;
+                    if cp.keywords().has_kw(&Keyword::Infect) {
+                        return None;
+                    }
+                    let strikes = if cp.keywords().has_kw(&Keyword::DoubleStrike) { 2 } else { 1 };
+                    Some((a.attacker, q, cp.power.max(0), strikes))
+                }
+                _ => None,
+            })
+            .collect();
+        // Life `q` gains from its lifelink blockers' combat damage.
+        let lifelink_gain = |q: usize| -> i32 {
+            state
+                .block_map_snapshot()
+                .into_iter()
+                .filter_map(|(blocker, _)| {
+                    let b = state.battlefield_find(blocker)?;
+                    if b.controller != q || state.combat_damage_prevented_for_dealer(blocker) {
+                        return None;
+                    }
+                    let cp = state.computed_permanent(blocker)?;
+                    cp.keywords().has_kw(&Keyword::Lifelink).then(|| {
+                        let strikes = if cp.keywords().has_kw(&Keyword::DoubleStrike) { 2 } else { 1 };
+                        cp.power.max(0).saturating_mul(strikes)
+                    })
+                })
+                .fold(0, i32::saturating_add)
+        };
+        for &(our_id, q, op, strikes) in &unblocked {
+            let life = state.effective_life(q).saturating_add(lifelink_gain(q));
+            let at_q: i32 =
+                unblocked.iter().filter(|u| u.1 == q).map(|u| u.2.saturating_mul(u.3)).fold(0, i32::saturating_add);
+            if at_q >= life {
+                continue;
+            }
+            for &(cid, mode, shape) in &tricks {
+                let p = match shape {
+                    Shape::Pump(p, _) => p,
+                    Shape::SetBase(bp, _) => match state.battlefield_find(our_id) {
+                        Some(raw) => bp - raw.definition.power,
+                        None => continue,
+                    },
+                    Shape::PumpBySelfPower(_) => op,
+                };
+                if p <= 0 || at_q.saturating_add(p.saturating_mul(strikes)) < life {
+                    continue;
+                }
+                let action = GameAction::CastSpell {
+                    card_id: cid,
+                    target: Some(Target::Permanent(our_id)),
+                    additional_targets: vec![],
+                    mode,
+                    x_value: None,
+                };
+                if let Some(next) = state.accept(action.clone()) {
+                    return Some(Picked::Probed(action, Box::new(next)));
+                }
+            }
+        }
+    }
     let computed_pt = |id: CardId| -> Option<(i32, i32)> {
         let cp = state.computed_permanent(id);
         let raw = state.battlefield_find(id)?;
@@ -26434,58 +26546,6 @@ fn pick_combat_trick(state: &GameState, seat: usize, w: &EvalWeights) -> Option<
             };
             if let Some(next) = state.accept(action.clone()) {
                 return Some(Picked::Probed(action, Box::new(next)));
-            }
-        }
-    }
-    // `RF_FACE_PUMP`: no fight to flip — a pump on an unblocked attacker
-    // that makes the damage at its player lethal.
-    if w.rating_fixes & RF_FACE_PUMP != 0 && state.active_player_idx == seat {
-        use crate::card::Keyword;
-        use crate::game::types::AttackTarget;
-        // (attacker, defending player, damage it deals, strikes).
-        let unblocked: Vec<(CardId, usize, i32, i32)> = state
-            .attacking()
-            .iter()
-            .filter(|a| !state.blocked_attackers.contains(&a.attacker))
-            .filter(|a| state.battlefield_find(a.attacker).is_some_and(|c| c.controller == seat))
-            .filter_map(|a| match a.target {
-                AttackTarget::Player(q) if state.players[q].is_alive() => {
-                    let cp = state.computed_permanent(a.attacker)?;
-                    let strikes = if cp.keywords().has_kw(&Keyword::DoubleStrike) { 2 } else { 1 };
-                    Some((a.attacker, q, cp.power.max(0), strikes))
-                }
-                _ => None,
-            })
-            .collect();
-        for &(our_id, q, op, strikes) in &unblocked {
-            let life = state.effective_life(q);
-            let at_q: i32 =
-                unblocked.iter().filter(|u| u.1 == q).map(|u| u.2.saturating_mul(u.3)).fold(0, i32::saturating_add);
-            if at_q >= life {
-                continue;
-            }
-            for &(cid, mode, shape) in &tricks {
-                let p = match shape {
-                    Shape::Pump(p, _) => p,
-                    Shape::SetBase(bp, _) => match state.battlefield_find(our_id) {
-                        Some(raw) => bp - raw.definition.power,
-                        None => continue,
-                    },
-                    Shape::PumpBySelfPower(_) => op,
-                };
-                if p <= 0 || at_q.saturating_add(p.saturating_mul(strikes)) < life {
-                    continue;
-                }
-                let action = GameAction::CastSpell {
-                    card_id: cid,
-                    target: Some(Target::Permanent(our_id)),
-                    additional_targets: vec![],
-                    mode,
-                    x_value: None,
-                };
-                if let Some(next) = state.accept(action.clone()) {
-                    return Some(Picked::Probed(action, Box::new(next)));
-                }
             }
         }
     }
@@ -29342,6 +29402,44 @@ mod tests {
         assert!(add_pressure_trades(&g, 0, vec![], &EvalWeights::default()).is_empty(), "off by default");
         g.players[0].life = 2;
         assert!(add_pressure_trades(&g, 0, vec![], &on).is_empty(), "the 2/2 swing back kills us");
+    }
+
+    /// `RF_EVADER_AIM` (2026-12-12 review fixes): at 7 life against a 2/2,
+    /// a 4/4 and a 3/3 flier (9 through), killing the 2/2 still loses; the
+    /// re-aim takes the 4/4, or the 3/3 when the 4/4 is not a legal target
+    /// (it used to keep the aim), and a -2/-2 never re-aims onto a creature
+    /// it does not kill.
+    #[test]
+    fn evader_aim_reaims_only_at_a_legal_kill() {
+        use crate::card::Keyword;
+        use crate::effect::{Duration, Selector, Value};
+        let flier = |name: &'static str, p: i32| CardDefinition {
+            name,
+            card_types: vec![crate::card::CardType::Creature],
+            power: p,
+            toughness: p,
+            keywords: vec![Keyword::Flying],
+            ..Default::default()
+        };
+        let mut g = two_player_game();
+        let small = g.add_card_to_battlefield(1, flier("Small", 2));
+        let big = g.add_card_to_battlefield(1, flier("Big", 4));
+        let mid = g.add_card_to_battlefield(1, flier("Mid", 3));
+        g.players[0].life = 7;
+        let destroy = Effect::Destroy { what: Selector::Target(0) };
+        let shrink = Effect::PumpPT {
+            what: Selector::Target(0),
+            power: Value::Const(-2),
+            toughness: Value::Const(-2),
+            duration: Duration::EndOfTurn,
+        };
+        let aim = Some(Target::Permanent(small));
+        assert_eq!(rf_evader_aim(&g, 0, &destroy, aim.as_ref(), |_| true), Some(big));
+        assert_eq!(rf_evader_aim(&g, 0, &destroy, aim.as_ref(), |a| a != big), Some(mid), "the legal second");
+        assert_eq!(rf_evader_aim(&g, 0, &shrink, aim.as_ref(), |_| true), None, "-2/-2 kills neither");
+        assert!(removal_kills(&g, &shrink, small) && !removal_kills(&g, &shrink, mid));
+        g.battlefield.iter_mut().find(|c| c.id == mid).unwrap().damage = 1;
+        assert!(removal_kills(&g, &shrink, mid), "marked damage counts");
     }
 
     /// `clock_eval`: a 4/2 and a 2/2 against a lone 2/2 at 5 life is a

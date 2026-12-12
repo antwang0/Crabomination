@@ -3139,9 +3139,24 @@ impl SampleWindow {
         }
     }
 
+    /// Rows `[at, hi)` (global indices) still in `window`, cloned under one
+    /// short lock, and the first global index actually copied (`>= hi` when
+    /// the whole range was evicted). The chunked relabels forward the copy
+    /// with the lock released.
+    fn copy_chunk(window: &std::sync::Mutex<SampleWindow>, at: u64, hi: u64) -> (u64, Vec<TrainRow>) {
+        let w = window.lock().unwrap();
+        let lo = at.max(w.evicted_total);
+        if lo >= hi {
+            return (lo, Vec::new());
+        }
+        let (a, b) = ((lo - w.evicted_total) as usize, (hi - w.evicted_total) as usize);
+        (lo, w.rows.range(a..b).cloned().collect())
+    }
+
     /// [`relabel_lambda_new_rows`](Self::relabel_lambda_new_rows) without
-    /// holding `window` across the forward pass (2026-12-02, x20 item 16):
-    /// the lock is taken per `chunk` rows for the forward, then once to write
+    /// holding `window` across the forward pass (2026-12-02, x20 item 16;
+    /// since 2026-12-12 the lock is held only to copy each chunk out, not
+    /// across its forward): the lock is taken per `chunk` rows, then once to write
     /// the targets, so actors can push games in between. The rows to relabel
     /// are fixed when the pass starts (`[mark, pushed_total)`); rows evicted
     /// meanwhile are skipped, and rows pushed meanwhile wait for the next
@@ -3163,11 +3178,12 @@ impl SampleWindow {
         let mut at = start;
         while at < end {
             let hi = (at + chunk.max(1) as u64).min(end);
-            let w = window.lock().unwrap();
-            let lo = at.max(w.evicted_total);
+            // Copy the chunk out and release the lock before the forward
+            // (2026-12-12): holding it across the forward stalled every actor
+            // for the whole pass. Same rows, same order, same labels.
+            let (lo, owned) = Self::copy_chunk(window, at, hi);
             if lo < hi {
-                let (a, b) = ((lo - w.evicted_total) as usize, (hi - w.evicted_total) as usize);
-                let refs: Vec<&TrainRow> = w.rows.range(a..b).collect();
+                let refs: Vec<&TrainRow> = owned.iter().collect();
                 let p = value(&refs);
                 if p.len() != refs.len() {
                     return; // failed forward: keep the mark, retry next pass
@@ -3176,7 +3192,6 @@ impl SampleWindow {
                     preds[(lo - start) as usize + k] = Some(v);
                 }
             }
-            drop(w);
             at = hi;
         }
         let mut w = window.lock().unwrap();
@@ -3220,11 +3235,9 @@ impl SampleWindow {
         let mut at = start;
         while at < end {
             let hi = (at + chunk.max(1) as u64).min(end);
-            let w = window.lock().unwrap();
-            let lo = at.max(w.evicted_total);
+            let (lo, owned) = Self::copy_chunk(window, at, hi);
             if lo < hi {
-                let (a, b) = ((lo - w.evicted_total) as usize, (hi - w.evicted_total) as usize);
-                let refs: Vec<&TrainRow> = w.rows.range(a..b).collect();
+                let refs: Vec<&TrainRow> = owned.iter().collect();
                 let e = teach(&refs);
                 if e.len() != refs.len() {
                     return; // failed forward: keep the mark, retry next pass
@@ -3233,7 +3246,6 @@ impl SampleWindow {
                     evals[(lo - start) as usize + k] = Some(v);
                 }
             }
-            drop(w);
             at = hi;
         }
         let mut w = window.lock().unwrap();

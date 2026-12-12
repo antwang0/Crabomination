@@ -357,6 +357,16 @@ struct Args {
     /// into a 1 538 s run). Needs `--holdout` > 0. Stopping also truncates
     /// generation, so A/B a tuned value against a no-stop control.
     stop_after_stale: u64,
+    /// The learner's nap (ms) while it waits: ahead of the `--steps-per-game`
+    /// pin, short of `--min-window`, or out of reuse budget. Was a fixed
+    /// 200 ms; with `pin_slack` at 8 games the actors used their allowance
+    /// in < 100 ms and both sides idled (~100 games/s cap per driver,
+    /// 2026-12-12 review). 10 by default; `--learner-nap-ms 200` is the old run.
+    learner_nap_ms: u64,
+    /// Games either side of `--steps-per-game` may drift before one side
+    /// waits. Default 256 since x42 (2026-12-12: actor games/s 1.30-1.36x
+    /// over `max(actors, 8)`, the old fixed value, at equal holdout AUC).
+    pin_slack: Option<u64>,
     /// `full` (default) recomputes every window row's λ-return each relabel
     /// tick, bit-identical to prior runs; `new` relabels only rows pushed
     /// since the last tick (`SampleWindow::relabel_lambda_new_rows`) — round
@@ -552,6 +562,8 @@ fn parse_args() -> Args {
         h2: None,
         holdout: 0.05,
         stop_after_stale: 0,
+        learner_nap_ms: 10,
+        pin_slack: None,
         relabel_new: false,
         teacher: Vec::new(),
         teacher_alpha: 1.0,
@@ -693,6 +705,8 @@ fn parse_args() -> Args {
                 a.ablate = val().split(',').map(|s| s.trim().to_string()).collect();
             }
             "--holdout" => a.holdout = val().parse().expect("--holdout"),
+            "--learner-nap-ms" => a.learner_nap_ms = val().parse().expect("--learner-nap-ms"),
+            "--pin-slack" => a.pin_slack = Some(val().parse().expect("--pin-slack")),
             "--stop-after-stale" => {
                 a.stop_after_stale = val().parse().expect("--stop-after-stale")
             }
@@ -947,6 +961,11 @@ struct Shared {
     /// vs `200`); these report the actor window on its own.
     run_start: Instant,
     actor_ms: AtomicU64,
+    /// Actor time (summed over actors, ms) spent waiting on the
+    /// `--steps-per-game` pin, and on the sample window's lock to push a
+    /// game (2026-12-12: diagnoses the actor/learner coupling).
+    actor_pin_wait_ms: AtomicU64,
+    actor_lock_wait_ms: AtomicU64,
     /// Games played by the MCTS fleet specifically. Decisions are the
     /// binding budget of a distillation run, so the mix has to be
     /// legible per checkpoint rather than inferred from the deque.
@@ -984,7 +1003,7 @@ struct Shared {
 /// enough that the actors' in-flight games can never hold both sides
 /// waiting at once (that needs more than twice this many in flight).
 fn pin_slack(args: &Args) -> u64 {
-    (args.actors as u64).max(8)
+    args.pin_slack.unwrap_or_else(|| (args.actors as u64).max(256))
 }
 
 const DECK_WINDOW_CAP: usize = 200_000;
@@ -1086,6 +1105,7 @@ fn actor_loop(shared: &Shared, args: &Args, vocab: &Vocab, deck_judge: Option<&D
                     < args.steps_per_game * claimed.saturating_sub(origin + pin_slack(args)) as f64
             {
                 std::thread::sleep(std::time::Duration::from_millis(20));
+                shared.actor_pin_wait_ms.fetch_add(20, Ordering::Relaxed);
                 continue;
             }
         }
@@ -1273,7 +1293,9 @@ fn actor_loop(shared: &Shared, args: &Args, vocab: &Vocab, deck_judge: Option<&D
         }
         shared.rows_pushed.fetch_add(train_rows.len() as u64, Ordering::Relaxed);
         {
+            let t_lock = Instant::now();
             let mut w = shared.window.lock().unwrap();
+            shared.actor_lock_wait_ms.fetch_add(t_lock.elapsed().as_millis() as u64, Ordering::Relaxed);
             for row in train_rows {
                 w.push(row);
             }
@@ -2413,6 +2435,8 @@ fn main() {
         games_done: AtomicU64::new(0),
         run_start: Instant::now(),
         actor_ms: AtomicU64::new(0),
+        actor_pin_wait_ms: AtomicU64::new(0),
+        actor_lock_wait_ms: AtomicU64::new(0),
         games_mcts: AtomicU64::new(0),
         mode_games: [const { AtomicU64::new(0) }; 4],
         stalls: AtomicU64::new(0),
@@ -2615,7 +2639,7 @@ fn main() {
                     break; // no more data coming and the reuse budget is spent
                 }
                 let t0 = Instant::now();
-                std::thread::sleep(std::time::Duration::from_millis(200));
+                std::thread::sleep(std::time::Duration::from_millis(args.learner_nap_ms));
                 timing.sleep += t0.elapsed();
                 continue;
             }
@@ -2631,8 +2655,15 @@ fn main() {
                     && shared.window.lock().unwrap().len() as u64 >= args.min_window
                 {
                     let t0 = Instant::now();
-                    let value =
+                    // `CRAB_RELABEL_HOLD_LOCK=1`: hold the window lock across
+                    // each chunk's forward, as before 2026-12-12 (the A/B arm).
+                    let hold = std::env::var_os("CRAB_RELABEL_HOLD_LOCK").is_some();
+                    let value_raw =
                         |rows: &[&TrainRow]| trainer.predict_win_batch(rows, 512).unwrap_or_default();
+                    let value = |rows: &[&TrainRow]| {
+                        let _g = hold.then(|| shared.window.lock().unwrap());
+                        value_raw(rows)
+                    };
                     if !teachers.is_empty() {
                         // x28: distill (alpha 1: the teacher mean) or the
                         // student's λ-return; the spread rides as hardness.
@@ -2643,8 +2674,9 @@ fn main() {
                             alpha,
                             8192,
                             |rows: &[&TrainRow]| {
+                                let _g = hold.then(|| shared.window.lock().unwrap());
                                 let Some((mean, sd)) = teach_rows(rows) else { return Vec::new() };
-                                let boot = if alpha >= 1.0 { mean.clone() } else { value(rows) };
+                                let boot = if alpha >= 1.0 { mean.clone() } else { value_raw(rows) };
                                 if boot.len() != rows.len() {
                                     return Vec::new();
                                 }
@@ -2662,9 +2694,9 @@ fn main() {
                     } else {
                         let mut w = shared.window.lock().unwrap();
                         if args.relabel_new {
-                            w.relabel_lambda_new_rows(args.lambda, value);
+                            w.relabel_lambda_new_rows(args.lambda, value_raw);
                         } else {
-                            w.relabel_lambda(args.lambda, value);
+                            w.relabel_lambda(args.lambda, value_raw);
                         }
                         drop(w);
                     }
@@ -3140,6 +3172,8 @@ fn checkpoint(
     // separates simulator throughput from run throughput.
     let actor_s = shared.actor_ms.load(Ordering::Relaxed) as f64 / 1000.0;
     let actor_g = games as f64 / actor_s.max(1e-9);
+    let pin_wait = shared.actor_pin_wait_ms.load(Ordering::Relaxed) as f64 / 1000.0;
+    let lock_wait = shared.actor_lock_wait_ms.load(Ordering::Relaxed) as f64 / 1000.0;
     // Held-out policy agreement: how often the net's top candidate is the one
     // the pilot played, on decisions never trained on — a measure of choosing
     // rather than predicting (MSE and AUC score isolated positions; a search
@@ -3192,7 +3226,7 @@ fn checkpoint(
     let decisions_dropped = crabomination::server::decision_capture::dropped();
     let [t_sample, t_step, t_relabel, t_deck, t_sleep] = timing.take_ms();
     let line = format!(
-        "{{\"step\":{step},\"loss_ema\":{total:.5},\"loss_win\":{win:.5},\"loss_life\":{life:.5},\"loss_len\":{len:.5},\"loss_opp\":{opp:.5},\"loss_deck\":{deck_loss:.5},\"val_n\":{val_n},\"val_win\":{val_win:.5},\"val_tgt\":{val_tgt:.5},\"val_logloss\":{val_ll:.5},\"val_auc\":{val_auc:.5},\"policy_top1\":{policy_top1:.4},\"policy_loss\":{policy_loss:.5},\"policy_sv\":{policy_sv:.5},\"val_policy\":{val_policy:.4},\"val_policy_chance\":{val_policy_chance:.4},\"pilot_policy\":{pilot_policy:.4},\"val_policy_n\":{val_policy_n},\"pg_loss\":{pg_loss:.5},\"pg_adv_mean\":{pg_adv_mean:.4},\"pg_adv_std\":{pg_adv_std:.4},\"pg_entropy\":{pg_entropy:.4},\"pg_rho_mean\":{pg_rho_mean:.4},\"pg_clip_frac\":{pg_clip_frac:.4},\"pg_det_frac\":{pg_det_frac:.4},\"pg_wide_skipped\":{pg_wide},\"decisions_dropped\":{decisions_dropped},\"val_pg_adv\":{val_pg_adv:.4},\"val_pg_entropy\":{val_pg_entropy:.4},\"val_pg_clip\":{val_pg_clip:.4},\"train_n\":{train_n},\"train_raw\":{train_raw:.5},\"train_tgt\":{train_tgt:.5},\"rows_consumed\":{consumed},\"rows\":{rows},\"games\":{games},\"games_mcts\":{games_mcts},\"stalls\":{stalls},\"stalls_capped\":{stalls_capped},\"stalls_board\":{stalls_board},\"stalls_stuck\":{stalls_stuck},\"elapsed_s\":{secs:.0},\"games_per_s\":{dg:.3},\"rows_per_s\":{dr:.1},\"consumed_per_s\":{dc:.1},\"steps_per_s\":{ds:.3},\"games_per_s_cum\":{cum_g:.3},\"actor_s\":{actor_s:.1},\"actor_games_per_s\":{actor_g:.3},\"rows_per_s_cum\":{cum_r:.1},\"t_sample_ms\":{t_sample},\"t_step_ms\":{t_step},\"t_relabel_ms\":{t_relabel},\"t_deck_ms\":{t_deck},\"t_sleep_ms\":{t_sleep}}}\n"
+        "{{\"step\":{step},\"loss_ema\":{total:.5},\"loss_win\":{win:.5},\"loss_life\":{life:.5},\"loss_len\":{len:.5},\"loss_opp\":{opp:.5},\"loss_deck\":{deck_loss:.5},\"val_n\":{val_n},\"val_win\":{val_win:.5},\"val_tgt\":{val_tgt:.5},\"val_logloss\":{val_ll:.5},\"val_auc\":{val_auc:.5},\"policy_top1\":{policy_top1:.4},\"policy_loss\":{policy_loss:.5},\"policy_sv\":{policy_sv:.5},\"val_policy\":{val_policy:.4},\"val_policy_chance\":{val_policy_chance:.4},\"pilot_policy\":{pilot_policy:.4},\"val_policy_n\":{val_policy_n},\"pg_loss\":{pg_loss:.5},\"pg_adv_mean\":{pg_adv_mean:.4},\"pg_adv_std\":{pg_adv_std:.4},\"pg_entropy\":{pg_entropy:.4},\"pg_rho_mean\":{pg_rho_mean:.4},\"pg_clip_frac\":{pg_clip_frac:.4},\"pg_det_frac\":{pg_det_frac:.4},\"pg_wide_skipped\":{pg_wide},\"decisions_dropped\":{decisions_dropped},\"val_pg_adv\":{val_pg_adv:.4},\"val_pg_entropy\":{val_pg_entropy:.4},\"val_pg_clip\":{val_pg_clip:.4},\"train_n\":{train_n},\"train_raw\":{train_raw:.5},\"train_tgt\":{train_tgt:.5},\"rows_consumed\":{consumed},\"rows\":{rows},\"games\":{games},\"games_mcts\":{games_mcts},\"stalls\":{stalls},\"stalls_capped\":{stalls_capped},\"stalls_board\":{stalls_board},\"stalls_stuck\":{stalls_stuck},\"elapsed_s\":{secs:.0},\"games_per_s\":{dg:.3},\"rows_per_s\":{dr:.1},\"consumed_per_s\":{dc:.1},\"steps_per_s\":{ds:.3},\"games_per_s_cum\":{cum_g:.3},\"actor_s\":{actor_s:.1},\"actor_games_per_s\":{actor_g:.3},\"actor_pin_wait_s\":{pin_wait:.1},\"actor_lock_wait_s\":{lock_wait:.1},\"rows_per_s_cum\":{cum_r:.1},\"t_sample_ms\":{t_sample},\"t_step_ms\":{t_step},\"t_relabel_ms\":{t_relabel},\"t_deck_ms\":{t_deck},\"t_sleep_ms\":{t_sleep}}}\n"
     );
     use std::io::Write;
     let mut f = std::fs::OpenOptions::new()

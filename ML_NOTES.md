@@ -11567,3 +11567,46 @@ nothing else on the CPU, two at a time (20 GB free < 45). EVH = the four.
   cards revealed into a hand are never stamped known. Open hypothesis: the
   posterior (λ 0.25) collapses onto 1-3 bank decks by midgame; one FRA
   `price` cell at `CRAB_POSTERIOR_LAMBDA=0.9` would test it.
+
+## x42: trainer throughput, the review's fixes measured; bot fixes from the review (2026-12-12)
+
+**Trainer.** (1) `relabel_*_new_rows_chunked` copy each chunk out under the
+window lock and forward it with the lock released (was: lock held across 5
+forwards per chunk); (2) the learner naps `--learner-nap-ms` (default 10,
+was a fixed 200); (3) `--pin-slack` (default now 256, was `max(actors,
+8)`); (4) `stats.jsonl` gains `actor_pin_wait_s` / `actor_lock_wait_s`.
+`CRAB_RELABEL_HOLD_LOCK=1 --learner-nap-ms 200 --pin-slack 8` is the old
+coupling.
+
+x42 (pre-registered, `.ladder/x42/run.sh`): one binary, x41's H recipe at
+30k games, three arms at once (same contention), seeds 43 / 97. Bar: >=
+1.2x actor games/s on both seeds at AUC within 0.003.
+
+| seed | arm | actor g/s | wall | actor pin wait | actor lock wait | AUC @14k |
+|---|---|---|---|---|---|---|
+| 43 | old | 66.2 | 528 s | 984 s | 106 s | 0.8169 |
+| 43 | new (1+2) | 88.9 | 384 s | 639 s | 3.6 s | 0.8176 |
+| 43 | + slack 256 | 120.6 | 319 s | 250 s | 5.5 s | 0.8175 |
+| 97 | old | 64.6 | 509 s | 1001 s | 126 s | 0.8129 |
+| 97 | new (1+2) | 83.9 | 416 s | 718 s | 2.1 s | 0.8129 |
+| 97 | + slack 256 | 108.7 | 361 s | 380 s | 4.2 s | 0.8138 |
+
+new / old 1.34x / 1.30x; slack / new 1.36x / 1.30x: both pass, both are the
+defaults. Old -> slack: 1.82x / 1.68x actor games/s, 1.66x / 1.41x wall.
+Rates are with three drivers and a test build sharing the CPU. Not done:
+packing once for the five relabel nets (each candle `Trainer` owns its own
+CUDA device object, so a batch cannot be shared without restructuring).
+
+**Bot fixes (all behind off-by-default bits or honest profiles; tests
+pass).** `-fp`: the lethal face pump is read before the fight loop, skips
+prevented and infect attackers, and adds lifelink blockers' gain to the
+life to beat. `-ea`: legality filtered before the minimum, the new target
+must die to the spell (`removal_kills`: indestructible, marked damage), and
+no re-aim at a permanent our pending answer removes
+(`evader_aim_reaims_only_at_a_legal_kill`). Honest redeal: under
+`+evid`/`+pop`/`CRAB_HONEST` the search's decision base (priors, cut,
+confident skip) redeals like `MctsBot::determinise` (`HonestScope`);
+`posterior::universe_for` returns SOS or cube only when most cards in play
+belong to it, else `None` and the honest redeals stand down (constructed
+games used to be dealt SOS decks). x39's `-fp-ea` and x40's `+evid` numbers
+predate these fixes.
