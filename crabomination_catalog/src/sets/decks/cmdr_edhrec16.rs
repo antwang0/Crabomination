@@ -189,7 +189,7 @@ pub fn cadaver_imp() -> CardDefinition {
 }
 
 /// Disciple of Perdition — {1}{B} 1/3 Human Warlock. When it dies, choose one
-/// (both at exactly 13 life — taken whenever offered): you draw a card and
+/// (at exactly 13 life, both may be chosen instead): you draw a card and
 /// lose 1 life; or exile target opponent's graveyard and that player loses 1
 /// life.
 pub fn disciple_of_perdition() -> CardDefinition {
@@ -204,7 +204,11 @@ pub fn disciple_of_perdition() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![on_dies(Effect::If {
             cond: Predicate::PlayerLifeExactly { who: PlayerRef::You, life: 13 },
-            then: Box::new(Effect::Seq(vec![exile_mode(), draw_mode()])),
+            then: Box::new(Effect::ChooseMode(vec![
+                Effect::Seq(vec![exile_mode(), draw_mode()]),
+                draw_mode(),
+                exile_mode(),
+            ])),
             else_: Box::new(Effect::ChooseMode(vec![draw_mode(), exile_mode()])),
         })],
         ..creature("Disciple of Perdition", cost(&[generic(1), b()]), vec![CreatureType::Human, CreatureType::Warlock], 1, 3)

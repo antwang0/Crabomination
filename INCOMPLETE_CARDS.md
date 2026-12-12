@@ -907,7 +907,7 @@ block). Fixed:
 | Mentor's Guidance | copied any target spell | copies itself |
 | Militia Bugler | mandatory pick | "may" |
 | Green Sun's Twilight (X < 5) | two creatures or two lands | one of each at most (`one_each`) |
-| Great Whale | your lands only | any lands (ruling) |
+| Great Whale | untapped any lands in battlefield order (an opponent's first) | your lands — the "up to" choice that helps (a 2HG teammate's lands are left out) |
 | Go-Shintai of Life's Origin | a token copy didn't hear itself | ruling |
 | Iizuka the Ruthless | couldn't sacrifice itself | it's a Samurai |
 | Hungry for More | token moved, not sacrificed | sacrifice |
@@ -3462,7 +3462,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Baba Lysaga, Night Witch | a headless seat never sacrifices Baba herself (a choosing seat is offered her since 2026-11-29) and sacrifices a full three-type batch or nothing | `distinct_type_sac_batch` is the auto-line |
 | 🟡 Sheltering Ancient | every counter of an upkeep goes on the opponents' smallest creature (the engine's pick) | `CumulativeUpkeepCost::PutCounterOnOpponentCreature` auto-pays |
 | 🟡 Tolarian Contempt | the owner's top-or-bottom choice is the engine's | `LibraryPosition::OwnerChoice` auto-picks |
-| 🟡 Disciple of Perdition | at exactly 13 life both modes always happen (the "may choose both" is taken) | `Effect::If` on `PlayerLifeExactly` picks the pair over the one-mode `ChooseMode` |
 | ~~Irencrag Feat~~ ✅ | stale row (checked 2026-10-24): `Effect::CapSpellsThisTurn` sets `spell_cap_this_turn` as the spell resolves; `irencrag_feat_allows_one_more_spell` | — |
 | ~~Ochre Jelly~~ ✅ | fixed 2026-10-24: the count is a `WithX` snapshot at death, and `DelayUntilWithCapture` now carries it to the end-step copy | — |
 | ~~Hooded Blightfang~~ ✅ | fixed 2026-10-24: `DealsDamage` (combat or not) gated on a planeswalker in slot 0; the noncombat funnel now fires it for planeswalker / battle hits | — |
@@ -3669,7 +3668,6 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 | Card | Printed | Approximation |
 |---|---|---|
 | 🟡 Kira Nerys, Firebrand | the entering creature attacks a defender its controller chooses (CR 508.4) | it attacks the defender of that seat's first attack still in combat (`apply_enters_attacking_replacement`), never asked |
-| 🟡 Dominion Saboteur | the copied permanent's counters, "the same number and kinds" | plain counters only (`EntersAsCopy.mirror_counters`); keyword counters (flying, shield-as-keyword …) are not mirrored |
 | 🟡 Deep Space Scan | no maximum hand size "until your next turn" | the limit is set back to seven at your next upkeep — differs only if another effect had changed it |
 
 ## Star Trek EDHREC closers, fourth to seventh batches (2026-11-01, `01WRuXc4Bu`)

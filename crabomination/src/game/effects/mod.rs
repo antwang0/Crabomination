@@ -2895,6 +2895,25 @@ impl GameState {
                     events.push(GameEvent::CounterAdded { card_id, counter_type: kind, count: n, placer: Some(controller) });
                 }
             }
+            // Keyword counters are counters too (CR 122.1b): a flying counter
+            // on the copied permanent comes along.
+            let kws: Vec<(crate::card::Keyword, u32)> = self
+                .battlefield_find(copied)
+                .map(|c| c.keyword_counters.iter().map(|(k, n)| (k.clone(), *n)).collect())
+                .unwrap_or_default();
+            if !kws.is_empty() && !self.counters_locked() {
+                let doublers = self.counter_doublers_for(controller);
+                self.board_instance_keywords = true;
+                let ts = self.next_timestamp();
+                for (keyword, n) in kws {
+                    let n = (0..doublers).fold(n, |m, _| m.saturating_mul(2));
+                    if let Some(c) = self.battlefield_find_mut(card_id) {
+                        c.keyword_counters.add(keyword.clone(), n);
+                        c.keyword_counters_ts = ts;
+                        events.push(GameEvent::KeywordCounterAdded { card_id, keyword, count: n, placer: Some(controller) });
+                    }
+                }
+            }
         }
         // "Enter TAPPED as a copy" (Vesuva): the tapping is part of this
         // replacement, so it survives the copy overwriting the printed text.

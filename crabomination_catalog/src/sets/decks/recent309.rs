@@ -339,10 +339,12 @@ pub fn vraska_joins_up() -> CardDefinition {
 // ── Mounts and saddle payoffs (CR 702.171) ──────────────────────────────────
 
 /// Archmage's Newt — {1}{U} 2/2 Salamander Mount with saddle 3. Combat damage
-/// to a player grants a graveyard instant/sorcery flashback for the turn.
-/// (The "flashback {0} while saddled" discount is dropped — the granted
-/// flashback always costs the card's mana cost.)
+/// to a player grants a graveyard instant/sorcery flashback for the turn — at
+/// its mana cost, or {0} if the Newt is saddled.
 pub fn archmages_newt() -> CardDefinition {
+    let spell = || {
+        target_filtered(R::InYourGraveyard.and(R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery))))
+    };
     CardDefinition {
         supertypes: vec![],
         subtypes: Subtypes {
@@ -351,12 +353,10 @@ pub fn archmages_newt() -> CardDefinition {
         },
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::GrantFlashbackThisTurn {
-                what: target_filtered(
-                    R::InYourGraveyard.and(
-                        R::HasCardType(CardType::Instant).or(R::HasCardType(CardType::Sorcery)),
-                    ),
-                ),
+            effect: Effect::If {
+                cond: Predicate::SourceSaddled,
+                then: Box::new(Effect::GrantFlashbackWithCostThisTurn { what: spell(), cost: Default::default() }),
+                else_: Box::new(Effect::GrantFlashbackThisTurn { what: spell() }),
             },
         }],
         ..legend(

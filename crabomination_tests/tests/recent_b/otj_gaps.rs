@@ -759,6 +759,25 @@ fn archmages_newt_grants_flashback_on_combat_damage() {
     assert_eq!(g.players[1].life, 20 - 2 - 3);
 }
 
+/// Archmage's Newt, saddled: the granted flashback costs {0}.
+#[test]
+fn archmages_newt_saddled_grants_free_flashback() {
+    let mut g = main_phase();
+    let newt = g.add_card_to_battlefield(0, catalog::archmages_newt());
+    g.battlefield_find_mut(newt).unwrap().saddled = true;
+    let bolt = g.add_card_to_graveyard(0, catalog::lightning_bolt());
+    swing(&mut g, newt);
+    g.step = TurnStep::PostCombatMain;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastFlashback {
+        card_id: bolt, target: Some(Target::Player(1)), additional_targets: vec![],
+        mode: None, x_value: None,
+    })
+    .expect("flashback {0}, no mana");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 20 - 2 - 3);
+}
+
 /// Ertha Jo brings a Mercenary along, and its targeted pump is copied.
 #[test]
 fn ertha_jo_makes_a_mercenary() {

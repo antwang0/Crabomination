@@ -326,6 +326,7 @@ fn dominion_saboteur_copies_the_counters_and_drops_legendary() {
         let k = g.battlefield_find_mut(kira).unwrap();
         k.counters.add(CounterType::PlusOnePlusOne, 2);
         k.counters.add(CounterType::Charge, 1);
+        k.keyword_counters.add(crabomination::card::Keyword::Flying, 1);
     }
     let sab = g.add_card_to_hand(0, catalog::dominion_saboteur());
     flood(&mut g, 0);
@@ -337,6 +338,8 @@ fn dominion_saboteur_copies_the_counters_and_drops_legendary() {
     assert!(!c.definition.supertypes.contains(&crabomination::card::Supertype::Legendary));
     assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 2);
     assert_eq!(c.counter_count(CounterType::Charge), 1);
+    // Bug fix: keyword counters (CR 122.1b) were left behind.
+    assert_eq!(c.keyword_counters.get(&crabomination::card::Keyword::Flying), Some(&1));
 }
 
 /// The Guardian of Forever: the sacrificed nontoken creature card returns at

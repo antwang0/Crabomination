@@ -72,10 +72,15 @@ fn keldon_vandals_artifact_kill() {
     assert!(g.battlefield_find(mox).is_none());
 }
 
-/// Great Whale untaps up to seven of your lands.
+/// Great Whale untaps up to seven of your lands. Bug fix: the "up to" walk
+/// went in battlefield order and untapped an opponent's lands first.
 #[test]
 fn great_whale_untaps_lands() {
     let mut g = two_player_game();
+    let theirs: Vec<_> = (0..3).map(|_| g.add_card_to_battlefield(1, catalog::island())).collect();
+    for &id in &theirs {
+        g.battlefield_find_mut(id).unwrap().tapped = true;
+    }
     for _ in 0..8 {
         let id = g.add_card_to_battlefield(0, catalog::island());
         g.battlefield_find_mut(id).unwrap().tapped = true;
@@ -83,8 +88,9 @@ fn great_whale_untaps_lands() {
     let whale = g.add_card_to_battlefield(0, catalog::great_whale());
     g.fire_self_etb_triggers(whale, 0);
     drain_stack(&mut g);
-    let untapped = g.battlefield.iter().filter(|c| c.definition.is_land() && !c.tapped).count();
+    let untapped = g.battlefield.iter().filter(|c| c.definition.is_land() && c.controller == 0 && !c.tapped).count();
     assert_eq!(untapped, 7, "up to seven");
+    assert!(theirs.iter().all(|&id| g.battlefield_find(id).unwrap().tapped), "the opponent's stay tapped");
 }
 
 /// Ticking Gnomes sacs for a ping; Radiant's Dragoons gains 5.
