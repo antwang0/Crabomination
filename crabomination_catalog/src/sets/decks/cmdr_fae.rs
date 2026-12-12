@@ -384,7 +384,7 @@ pub fn nymris_oonas_trickster() -> CardDefinition {
 }
 
 /// Puppeteer Clique — flying, persist; entering, an opponent's creature card
-/// joins you with haste until the next end step.
+/// joins you with haste until your next end step.
 pub fn puppeteer_clique() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying, Keyword::Persist],
@@ -394,7 +394,15 @@ pub fn puppeteer_clique() -> CardDefinition {
                 to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
             },
             Effect::GrantKeyword { what: Selector::LastMoved, keyword: Keyword::Haste, duration: Duration::EndOfTurn },
-            Effect::ExileAtNextEndStep { what: Selector::LastMoved },
+            // "YOUR next end step": entering on an opponent's turn (persist),
+            // the creature waits for yours, not theirs.
+            Effect::DelayUntilWithCapture {
+                kind: crate::effect::DelayedTriggerKind::YourNextEndStep,
+                capture: Selector::LastMoved,
+                body: Box::new(Effect::Exile {
+                    what: Selector::TargetFiltered { slot: 0, filter: R::OnBattlefield },
+                }),
+            },
         ]))],
         ..creature(
             "Puppeteer Clique",

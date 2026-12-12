@@ -365,6 +365,28 @@ fn puppeteer_clique_borrows_the_dead() {
     assert!(g.computed_permanent(angel[0]).unwrap().keywords().contains(&Keyword::Haste));
 }
 
+/// "At the beginning of YOUR next end step, exile it": entering on an
+/// opponent's turn (persist), the creature survives their end step and is
+/// exiled at yours. Bug fix: it was exiled at the next end step of anyone.
+#[test]
+fn puppeteer_clique_exiles_at_your_end_step() {
+    let mut g = pod(2);
+    let dead = g.add_card_to_graveyard(1, catalog::serra_angel());
+    let etb = catalog::puppeteer_clique().triggered_abilities[0].effect.clone();
+    g.active_player_idx = 1;
+    g.resolve_effect(&etb, &EffectContext::for_spell(0, Some(Target::Permanent(dead)), 0, 0)).expect("etb");
+    assert!(g.battlefield_find(dead).is_some_and(|c| c.controller == 0));
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(dead).is_some(), "the opponent's end step passes");
+    g.active_player_idx = 0;
+    g.turn_number += 1;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(dead).is_none(), "exiled at your end step");
+}
+
 /// Connecting runs all three modes: discard, lose-and-draw, sacrifice.
 #[test]
 fn rankle_pranks_everyone() {
