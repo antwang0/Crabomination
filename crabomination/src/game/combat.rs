@@ -5957,7 +5957,7 @@ impl GameState {
         if let Some(controller) = betrayed {
             // "An opponent of your choice" — the controller's ballot.
             if let Some(to) = self.choose_opponent_at_once(controller, recipient, "Choose the opponent who gains control") {
-                self.change_control(recipient, to);
+                self.layer_control(recipient, to, None);
             }
             return true;
         }

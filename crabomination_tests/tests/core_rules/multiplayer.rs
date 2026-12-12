@@ -5703,6 +5703,54 @@ fn cr_800_4a_a_departed_stealer_hands_back_to_the_steal_below() {
     assert_eq!(g.battlefield_find(bears).unwrap().controller, 0, "then home at its own end");
 }
 
+/// CR 613.7 — a later steal outlives an earlier one's end, whatever kind it is. Seat 1 Acts of
+/// Treason seat 0's Bears; seat 2 then takes them with a Shackles-style "for as long as this
+/// remains tapped" steal. The Act ending at cleanup changes nothing (seat 2's effect is newer);
+/// when the source untaps, control falls to what the effects below give — home. The while-steals
+/// recorded nothing over an existing entry, so the Act's end handed the Bears straight home.
+#[test]
+fn cr_613_7_a_while_tapped_steal_outlives_an_earlier_act_of_treason() {
+    use crabomination::effect::{Duration, Effect, Selector};
+    let mut g = multi_player_game(3);
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let shackles = g.add_card_to_battlefield(2, catalog::vedalken_shackles());
+    g.battlefield_find_mut(shackles).unwrap().tapped = true;
+    g.active_player_idx = 1;
+    steal_for(&mut g, 1, bears, Duration::EndOfTurn);
+    let ctx = EffectContext {
+        source: Some(shackles),
+        targets: vec![crabomination::game::types::Target::Permanent(bears)],
+        ..EffectContext::for_spell(2, None, 0, 0)
+    };
+    g.resolve_effect(&Effect::GainControlWhileSourceTapped { what: Selector::Target(0) }, &ctx).expect("steal");
+    assert_eq!(g.battlefield_find(bears).unwrap().controller, 2);
+
+    g.do_cleanup(&mut vec![]);
+    assert_eq!(g.battlefield_find(bears).unwrap().controller, 2, "the newer steal still holds");
+
+    g.battlefield_find_mut(shackles).unwrap().tapped = false;
+    g.check_state_based_actions();
+    assert_eq!(g.battlefield_find(bears).unwrap().controller, 0, "both effects over: home");
+    assert_eq!(g.temporary_control_len(), 0);
+}
+
+/// CR 613.7 — a permanent steal over a temporary one: seat 2's "gain control" (no duration) is
+/// newer than seat 1's Act of Treason, so the Act ending moves nothing. Same when the permanent
+/// steal is seat 1's own (a no-op change of controller is still the newer effect).
+#[test]
+fn cr_613_7_a_permanent_steal_outlives_an_earlier_act_of_treason() {
+    use crabomination::effect::Duration;
+    for thief in [2, 1] {
+        let mut g = multi_player_game(3);
+        let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.active_player_idx = 1;
+        steal_for(&mut g, 1, bears, Duration::EndOfTurn);
+        steal_for(&mut g, thief, bears, Duration::Permanent);
+        g.do_cleanup(&mut vec![]);
+        assert_eq!(g.battlefield_find(bears).unwrap().controller, thief, "thief {thief} keeps them");
+    }
+}
+
 // ── CR 101.4 — a per-player loop whose body suspends ───────────────────────
 //
 // "If multiple players would make choices … at the same time, the active
