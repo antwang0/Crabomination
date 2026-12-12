@@ -7231,13 +7231,7 @@ impl GameState {
         } else if let Some(fid) = self
             .battlefield
             .iter()
-            .find(|c| {
-                c.controller == p
-                    && c.definition
-                        .subtypes
-                        .artifact_subtypes
-                        .contains(&crate::card::ArtifactSubtype::Food)
-            })
+            .find(|c| c.controller == p && self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Food))
             .map(|c| c.id)
         {
             events.push(GameEvent::PermanentSacrificed { card_id: fid, who: p });
@@ -12721,11 +12715,7 @@ impl GameState {
     pub(crate) fn can_forage(&self, p: usize) -> bool {
         self.players[p].graveyard_card_count() >= 3
             || self.battlefield.iter().any(|c| {
-                c.controller == p
-                    && c.definition
-                        .subtypes
-                        .artifact_subtypes
-                        .contains(&crate::card::ArtifactSubtype::Food)
+                c.controller == p && self.permanent_has_artifact_subtype(c, crate::card::ArtifactSubtype::Food)
             })
     }
 

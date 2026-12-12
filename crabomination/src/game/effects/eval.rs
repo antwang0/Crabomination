@@ -7856,10 +7856,9 @@ impl GameState {
                         }
                     }
                     // Konda's Banner — "creatures that share a color / a
-                    // creature type with equipped creature". Read off printed
-                    // characteristics: this filter is evaluated *inside* the
-                    // layer gather, so consulting the computed view would
-                    // recurse.
+                    // creature type with equipped creature". Inside the layer
+                    // gather (an anthem) the helpers read printed — the computed
+                    // view would recurse; outside it (a pick filter), current.
                     R::SharesColorWithAttachedHost | R::SharesCreatureTypeWithAttachedHost => {
                         let by_color = matches!(req, R::SharesColorWithAttachedHost);
                         source
@@ -7880,13 +7879,8 @@ impl GameState {
                                     let hc = self.colors_now(host, recolored);
                                     self.colors_now(card, recolored).iter().any(|c| hc.contains(c))
                                 } else {
-                                    host.definition
-                                        .subtypes
-                                        .creature_types
-                                        .iter()
-                                        .any(|t| {
-                                            card.definition.subtypes.creature_types.contains(t)
-                                        })
+                                    // CR 205.3 — both sides' current types.
+                                    Self::types_share(&self.creature_types_now(host), &self.creature_types_now(card))
                                 }
                             })
                     }
