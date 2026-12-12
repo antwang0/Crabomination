@@ -258,6 +258,18 @@ impl GameState {
         self.computed_has_card_type_slow(card, t)
     }
 
+    /// CR 613.1d — a land by its computed types (a creature under Ashaya, a Saproling under Life
+    /// and Limb); printed off the battlefield.
+    #[inline]
+    pub(crate) fn is_land_now(&self, card: &CardInstance) -> bool {
+        self.computed_has_card_type(card, crate::card::CardType::Land)
+    }
+
+    /// The lands `seat` controls, by computed types.
+    pub(crate) fn lands_controlled_by(&self, seat: usize) -> usize {
+        self.battlefield.iter().filter(|c| c.controller == seat && self.is_land_now(c)).count()
+    }
+
     #[inline(never)]
     fn computed_has_card_type_slow(&self, card: &CardInstance, t: crate::card::CardType) -> bool {
         if self.battlefield.find_by_id(card.id).is_none() {
