@@ -3494,7 +3494,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Zareth San, the Trickster~~ ✅ | fixed 2026-11-28: a prompting seat picks the returned Rogue (`AbilityCostChoice::BounceOther`) — `a_bounce_another_cost_asks_a_prompting_seat_which_permanent` | — |
 | ~~Baron Helmut Zemo~~ ✅ | fixed 2026-10-28: a manual seat names the boast's exiled set, and the controller picks which copies (up to three) to cast | — |
 | 🟡 Shah of Naar Isle | "up to three" is three yes/no draws | `EachPlayerDoes` + `MayDo` |
-| 🟡 The Kingpin of Crime | the attack trigger's "creatures with toughness greater than their power" is the set as it resolves; a creature that qualifies later in the turn doesn't assign by toughness (CR 611.2c) | `GrantKeyword { AssignsCombatDamageByToughness, EndOfTurn }` |
 | 🟡 Channel Harm | "you may have it deal that much damage" is always taken; "permanents you control" are the ones you control as it resolves | `PreventOpposingDamageThisTurnReflecting { reflect_to }` |
 | 🟡 Spellweaver Volute | the enchanted card is a link, not an attachment: CR 704.5m (its card left the graveyard) is checked when the sorcery trigger resolves, and "enchanted"/Aura-count effects don't see it | `Effect::SpellweaverVolute` |
 | ~~Mordor on the March~~ ✅ | fixed 2026-12-09: the creature card is chosen on resolution (`choose_one_then`), each storm copy picks again | — |

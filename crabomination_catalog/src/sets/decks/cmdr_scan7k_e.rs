@@ -41,7 +41,7 @@ fn mill(n: i32) -> Effect {
 /// The Kingpin of Crime — {1}{W}{B} legendary 1/5 Human Villain; extort.
 /// Whenever you attack, you may pay 2 life; if you do, until end of turn your
 /// creatures with toughness greater than power assign combat damage by
-/// toughness. (The set is fixed as the trigger resolves.)
+/// toughness — a rules effect read live (CR 611.2c).
 pub fn the_kingpin_of_crime() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![
@@ -49,10 +49,19 @@ pub fn the_kingpin_of_crime() -> CardDefinition {
             on_you_attack(Effect::MayPayLife {
                 description: "Pay 2 life so your sturdier creatures deal damage by toughness?".into(),
                 amount: Value::Const(2),
-                body: Box::new(Effect::GrantKeyword {
-                    what: yours(R::Creature.and(R::ToughnessGreaterThanPower)),
-                    keyword: Keyword::AssignsCombatDamageByToughness,
-                    duration: Duration::EndOfTurn,
+                // CR 611.2c — a rules effect, not a characteristic: a creature
+                // whose toughness exceeds its power later this turn assigns
+                // by toughness too, and one pumped past it stops.
+                body: Box::new(Effect::StaticsThisTurn {
+                    statics: vec![crate::card::StaticAbility {
+                        description: "creatures you control with toughness greater than their power assign combat damage equal to their toughness",
+                        effect: crate::effect::StaticEffect::GrantKeyword {
+                            applies_to: Selector::EachPermanent(
+                                R::Creature.and(R::ToughnessGreaterThanPower).and(R::ControlledByYou),
+                            ),
+                            keyword: Keyword::AssignsCombatDamageByToughness,
+                        },
+                    }],
                 }),
                 else_: None,
             }),

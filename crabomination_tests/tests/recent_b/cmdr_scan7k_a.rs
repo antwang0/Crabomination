@@ -964,6 +964,19 @@ fn kingpin_of_crime_makes_walls_hit_by_toughness() {
     assert_eq!(g.players[1].life, foe - 5);
 }
 
+/// CR 611.2c — the Kingpin's "assign combat damage by toughness" is a rules
+/// effect: a wall that arrives after the trigger resolved is bound too.
+#[test]
+fn cr_611_2c_kingpin_of_crime_binds_a_later_wall() {
+    let mut g = pod(2);
+    let king = ready(&mut g, 0, catalog::the_kingpin_of_crime());
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
+    declare(&mut g, vec![(king, 1)]);
+    let wall = ready(&mut g, 0, catalog::wall_of_omens());
+    assert!(g.permanent_has_keyword(king, &Keyword::AssignsCombatDamageByToughness));
+    assert!(g.permanent_has_keyword(wall, &Keyword::AssignsCombatDamageByToughness), "a later 0/4");
+}
+
 /// Liliana the Repentant mills two as another creature enters; Dark Matter
 /// Manipulator gets +2/+0 at seven graveyard cards.
 #[test]
