@@ -715,8 +715,12 @@ after a sac cost (CR 400.7: a source back under the same id is a new object) and
 - Read, left: Extraplanar Lens's "any type that land produced" reads the land's printed basic types and takes the
   first (Tundra → always W; Urborg's Swamp unseen). Exact needs the produced colour on `TappedForMana` (an event
   shape change); 29 seats, mostly mono-colour.
-- Sweeps (release, `--pod-random`, 2..8 seats, at the LKI commit): 31331 × 400 plain, 31332 × 1,000 `CRAB_POD_CONCEDE=20`
-  — 9,800 games, 0 panics, 0 stalls, 0 caps, 6 CR 104.4a draws.
+- ✅ CR 709.5e — `StaticEffect::UnlockCostReduction` (Inquisitive Glimmer, 18 seats); Snort (16): the 5 rides each
+  yes (ruling: an empty hand may be discarded and still takes it). Stale: Skyknight Squire's Knight row.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31331 × 400, 31332 × 1,000 `CRAB_POD_CONCEDE=20` (at the LKI commit);
+  31335 × 600, 31336 × 600 CONCEDE at the tip — 18,200 games, 0 panics, 0 stalls, 0 caps, 11 CR 104.4a draws. Audit
+  build: 31333 (every deck × 4,6) 2,657 games, 1 draw; 31334 (× 3,5,8, CONCEDE) 4,197 games, 0 bad. Seeds 31337-31340
+  released. `--bench` and the four pools decision-identical at the tip.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-fifth) — printed subtype reads on permanents, pods from 31321
 
