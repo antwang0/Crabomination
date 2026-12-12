@@ -11490,3 +11490,80 @@ stays open. `-fp-ea` (the scored-bot bits on the search pilot's weights)
 is no loss; with stage 0's 50.1 the two bits are an adoption candidate
 everywhere (the user's call), but they buy almost nothing in games.
 
+
+## x40: the honest redeal on the client pilot; x41: half the training games; a four-agent review (2026-12-12)
+
+**x40** (pre-registered, `.ladder/x40/run.sh`). Client pilot P, FRA leaf
+EV9, SOS/cube leaf the champion. Paired, sealed 22 x 12, cube 32 x 8, seeds
+4401 / 4503. (A script bug, `$1` read after `shift 5`, killed the first
+launch after one cell; relaunched unchanged, the cell kept.)
+
+| cell | SOS 4401 | FRA 4401 | cube 4401 | SOS 4503 | FRA 4503 | cube 4503 | mean | min |
+|---|---|---|---|---|---|---|---|---|
+| fair: P+evid vs P+pop | 49.6 | 50.0 | 51.6 | 50.4 | 53.4 | 52.3 | **51.22** | 49.6 |
+| price: P+evid vs P | 48.5 | 44.7 | 48.4 | 48.9 | 48.9 | 48.0 | 47.90 | 44.7 |
+| pop: P+pop vs P | 49.2 | 48.1 | 48.0 | 49.6 | 47.7 | 47.7 | 48.38 | 47.7 |
+
+Beside them: `fair` on client-built decks (decks the posterior's bank does
+not hold) SOS 48.9, FRA 55.3; pod `mcts-dflt-256+evid` vs `mcts-dflt-256`,
+4 seats x 240, share 24.6 % +- 2.3 (0.98x its due, [0.81, 1.16]).
+
+- **fair: PROPOSE +evid** (mean 51.22 >= 50.75, min 49.6 >= 48.5). Among
+  honest redeals the evidence posterior beats plain popularity.
+- **Honesty is not free for either** (bar: mean >= 49.5, min >= 48.0).
+  Dropping the leak costs ~2.1 (posterior) / ~1.6 (popularity) points vs
+  the bot that redeals the opponent's real cards. That gap is the leak's
+  value, not a defect (review below).
+- Adoption (the client's honest redeal) is the user's call, and two
+  defects come first: (1) the menu search's policy priors
+  (`policy_pilot.rs` `hidden_safe`) still call the leaking
+  `determinize_hidden` under `+evid`/`+pop`, so x40 measured "mostly
+  honest" (the leak flatters the honest arms; `fair` shares it); (2)
+  `posterior::universe_for` falls back to the SOS bank for any non-FRA,
+  non-Commander game and only `bot_ladder` pins cube, so a client Cube or
+  constructed game would be dealt SOS cards.
+
+**x41** (pre-registered, `.ladder/x41/run.sh`). In x36, `--stop-after-stale
+12` never fired: under `--lr-cosine auto` holdout AUC sets a best until
+the anneal ends (every seed's best is at 68-70k of a 68.5k horizon), so
+stale-based early stopping saves nothing in this recipe; the teacher
+(distillation) is already in it. Instead: x36's V9 recipe and binary with
+`--games 125000` (the cosine horizon shrinks with it), seeds 43/97/151/199,
+nothing else on the CPU, two at a time (20 GB free < 45). EVH = the four.
+
+- Training: 1,901-1,924 s per run at 65-66 games/s; four nets in 64 min
+  wall (x36: ~5,000 s per run, ~2 h 50 for four, but shared with gate cells
+  and so not a clean speed read).
+- Holdout AUC (r88 frozen shard): EVH 0.8403 / 0.8429 / 0.8418 / 0.8425,
+  mean 0.8419, vs EV9 ~0.8483: -0.006.
+- **Gate, P-vb EVH vs P EV9, FRA 120 x 12 paired: 49.4 [47.5, 51.4] (4101),
+  50.1 [48.2, 52.1] (4207), pooled 49.75 -> half budget FREE** (bar: pooled
+  >= 49.5, no cell < 48.5). The lower AUC does not show in games (as in x20:
+  AUC and strength decouple near the top). Proposed as the FRA training
+  recipe, halving a round (the user's call); EV9 stays the leaf.
+
+**Review (four read-only agents, findings checked against the code).**
+- Trainer correctness: clean. No holdout leak; λ-return under
+  `--relabel-mode new` sound; v8 teachers zero-widened onto v9 exactly. The
+  74.3k-step runs are `--tail-reuse 3` (5,859 steps at the 0.1 LR floor
+  after the actors stop); holdout AUC falls 0.0004-0.0012 in that tail.
+  `best.safetensors` predates it, so no shipped net is affected.
+- Trainer throughput: the runs are not actor-bound (actors alone 171-269
+  g/s, x20). Both `relabel_*_new_rows_chunked` (lib.rs) hold `window.lock()`
+  across the forward passes, stalling the actors for the whole pass; the
+  learner sleeps 200 ms when ahead of the pin while actors get only
+  `pin_slack` = 8 games, so both sides idle (~100 g/s cap per driver); the
+  teacher relabel re-packs rows per net and syncs every 512 rows. Unfixed,
+  unmeasured.
+- `-fp` / `-ea` (x39): off is bit-identical, but on: the fight loop returns
+  before the face pump is reached; the pump ignores prevention, infect and
+  lifelink blockers; `rf_evader_aim` filters legality after `min_by_key`,
+  can re-aim a shrink onto a creature it does not kill, and can undo
+  RF_AIM's fizzle guard. x39's 50.3 measured the flawed version.
+- Honest redeal: dealing is sound (nothing impossible, sizes kept, known
+  cards pinned, right perspective, no leak into the game). Besides the two
+  adoption defects above: the mulligan sim ignores `+evid`/`+pop`; a look
+  at another player's library stamps the owner's bit, not the looker's;
+  cards revealed into a hand are never stamped known. Open hypothesis: the
+  posterior (λ 0.25) collapses onto 1-3 bank decks by midgame; one FRA
+  `price` cell at `CRAB_POSTERIOR_LAMBDA=0.9` would test it.
