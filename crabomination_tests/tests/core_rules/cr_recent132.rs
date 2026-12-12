@@ -514,3 +514,30 @@ fn cr_613_1d_an_enchantment_entering_under_opalescence_entered_as_a_creature() {
     assert!(g.computed_permanent(anthem).unwrap().card_types().contains(&crabomination::card::CardType::Creature));
     assert!(g.players[0].creatures_entered_this_turn.contains(&anthem), "it entered as a creature");
 }
+
+/// CR 603.6a — bug fix (eighty-second): a creature spell entering under Ashaya is a Forest land
+/// as it enters ("they'll enter the battlefield as lands", 2020-09-25), so landfall triggers. The
+/// resolving-spell, token and persist entries emitted no land entry, and the zone-move one read
+/// the printed type line.
+#[test]
+fn cr_603_6a_a_creature_entering_as_a_land_under_ashaya_is_landfall() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.add_card_to_battlefield(0, catalog::ashaya_soul_of_the_wild());
+    g.add_card_to_battlefield(0, catalog::lotus_cobra());
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 2);
+    g.perform_action(crabomination::game::types::GameAction::CastSpell {
+        card_id: bear,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.computed_permanent(bear).unwrap().card_types().contains(&crabomination::card::CardType::Land));
+    assert_eq!(g.players[0].mana_pool.total(), 1, "Lotus Cobra's landfall mana");
+}

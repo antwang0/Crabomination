@@ -3259,6 +3259,8 @@ impl GameState {
 
                     self.tally_permanent_entry(card_id);
                     events.push(GameEvent::PermanentEntered { card_id });
+                    // A creature spell entering as a land (Ashaya) is landfall.
+                    events.extend(self.land_entry_event(card_id));
 
                     // CR 702.165 — a permanent spell cast with its Gift promised
                     // gives the gift as it enters. Emit once for "whenever you
@@ -10204,6 +10206,7 @@ impl GameState {
             let n = self.place_counters(rid, kind, 1);
             self.tally_permanent_entry(rid);
             events.push(GameEvent::PermanentEntered { card_id: rid });
+            events.extend(self.land_entry_event(rid));
             // CR 122.6 / 122.6a — a counter it enters with is a counter put on
             // it, by its controller (Flourishing Defenses sees a persist return).
             if n > 0 {

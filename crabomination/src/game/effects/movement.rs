@@ -3760,16 +3760,7 @@ impl GameState {
                 // "whenever you play a land" — a fetched, reanimated or
                 // put-onto-the-battlefield land counts. `play_land` emits its
                 // own `LandPlayed`; this covers every other entry path.
-                if let Some(land) =
-                    self.battlefield.iter().find(|c| c.id == cid && c.definition.is_land())
-                {
-                    events.push(GameEvent::LandPlayed {
-                        player: land.controller,
-                        card_id: cid,
-                        played: false,
-                        from_hand: false,
-                    });
-                }
+                events.extend(self.land_entry_event(cid));
                 // Fire self-source ETB triggers so reanimate / flicker / put-onto-
                 // battlefield paths trigger like casting. CR 603.3d — controlled
                 // by the permanent's controller after any ETB control replacement
