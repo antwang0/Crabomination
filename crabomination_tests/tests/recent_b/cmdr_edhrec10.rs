@@ -1883,7 +1883,9 @@ fn nine_lives_counts_down_to_a_loss() {
 }
 
 /// CR 615.12 — Nine Lives *prevents* (CR 615), so under "damage can't be
-/// prevented" the bolt is dealt and no counter goes on (it was a replacement).
+/// prevented" the bolt is dealt — and the shield's additional effect still
+/// happens: "any additional effects they have will take place", so a counter
+/// goes on (corrected at the eighty-second; this asserted none).
 #[test]
 fn nine_lives_cannot_prevent_unpreventable_damage() {
     let mut g = pod(2);
@@ -1893,7 +1895,7 @@ fn nine_lives_cannot_prevent_unpreventable_damage() {
     let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
     cast(&mut g, bolt, &[Target::Player(0)]).expect("bolt");
     assert_eq!(g.players[0].life, life - 3);
-    assert_eq!(g.battlefield_find(nl).unwrap().counter_count(CounterType::Incarnation), 0);
+    assert_eq!(g.battlefield_find(nl).unwrap().counter_count(CounterType::Incarnation), 1);
 }
 
 /// Bag of Holding: a discarded card is exiled with it, and sacrificing it
