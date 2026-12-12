@@ -562,3 +562,17 @@ fn cr_613_1d_a_creature_put_onto_the_battlefield_under_ashaya_tallies_as_a_land(
     assert!(g.players[0].creatures_entered_this_turn.contains(&bear));
     assert_eq!(g.players[0].mana_pool.total(), 1, "Lotus Cobra's landfall mana");
 }
+
+/// CR 613.1d — "an opponent controls more lands than you" (Land Tax, Gift of Estates) counts
+/// lands by computed types: an Ashaya board's creatures are Forest lands.
+#[test]
+fn cr_613_1d_ashayas_creatures_count_as_the_opponents_lands() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::forest());
+    g.add_card_to_battlefield(0, catalog::forest());
+    g.add_card_to_battlefield(1, catalog::ashaya_soul_of_the_wild());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let ctx = EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+    assert!(g.evaluate_predicate(&crabomination::effect::Predicate::OpponentControlsMoreLandsThanYou, &ctx));
+}
