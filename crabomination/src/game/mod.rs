@@ -24140,12 +24140,33 @@ impl GameState {
                         )
                     })
                     .collect();
-                Some(
-                    *self
-                        .auto_pick_lowest_power(&candidates, 1)
-                        .first()
-                        .ok_or(GameError::SelectionRequirementViolated)?,
-                )
+                // CR 602.2b / 118.3 — the activating player picks the victim;
+                // the lowest-power auto-pick answers an empty or stale reply.
+                let ranked = self.auto_pick_lowest_power(&candidates, candidates.len());
+                let first = *ranked.first().ok_or(GameError::SelectionRequirementViolated)?;
+                if ranked.len() < 2 {
+                    Some(first)
+                } else {
+                    let named: Vec<(crate::card::CardId, String)> = ranked
+                        .iter()
+                        .filter_map(|id| self.battlefield_find(*id).map(|c| (*id, c.definition.name.to_string())))
+                        .collect();
+                    let answer = self.decider.decide(&crate::decision::Decision::ChooseCards {
+                        source: equipment,
+                        prompt: "Equip — sacrifice which permanent?".into(),
+                        candidates: named,
+                        min: 1,
+                        max: 1,
+                        eligible: None,
+                        value: crate::decision::PickValue::Cost,
+                    });
+                    Some(match answer {
+                        crate::decision::DecisionAnswer::Cards(ids) => {
+                            ids.first().copied().filter(|id| ranked.contains(id)).unwrap_or(first)
+                        }
+                        _ => first,
+                    })
+                }
             }
             None => None,
         };

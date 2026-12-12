@@ -5839,6 +5839,10 @@ pub enum Effect {
         /// (Transforming Flourish). `false` (default) is the impulse-draw family.
         #[serde(default)]
         grant_to_exiling_player: bool,
+        /// The cast is offered during resolution only and a declined card stays
+        /// exiled (Transforming Flourish's ruling); `duration` is then unused.
+        #[serde(default)]
+        cast_now: bool,
     },
     /// Ignis Scientia: look at the top `count`, a land may enter tapped, bottom
     /// the rest at random (Impulse machinery, `to_battlefield` + `tapped`).

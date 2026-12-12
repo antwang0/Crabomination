@@ -1520,6 +1520,7 @@ pub fn breaching_dragonstorm() -> CardDefinition {
                 free: true,
                 hand_unless_mv_below: Some(Value::Const(9)),
                 grant_to_exiling_player: false,
+                cast_now: false,
             }),
             TriggeredAbility {
                 event: EventSpec::new(EventKind::EntersBattlefield, EventScope::AnotherOfYours)

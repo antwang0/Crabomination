@@ -1062,6 +1062,7 @@ pub fn spy_network() -> CardDefinition {
         cost(&[u()]),
         Effect::Seq(vec![
             Effect::LookAtHand { who: target_filtered(R::Player) },
+            Effect::LookAtTop { who: PlayerRef::Target(0), amount: Value::ONE },
             Effect::LookAtFaceDown {
                 what: Selector::ControlledBy {
                     who: PlayerRef::Target(0),

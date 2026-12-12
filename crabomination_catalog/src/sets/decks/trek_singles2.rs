@@ -622,6 +622,7 @@ pub fn exploratory_mission() -> CardDefinition {
                 free: false,
                 hand_unless_mv_below: None,
                 grant_to_exiling_player: false,
+                cast_now: false,
             },
             Effect::If {
                 cond: Predicate::SourceHasCountersAtLeast { counter: CounterType::Quest, n: 5 },
