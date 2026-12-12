@@ -226,6 +226,25 @@ fn kangee_feathers_are_a_trigger_torpor_orb_stops() {
     assert_eq!(g.battlefield_find(kangee).unwrap().counter_count(CounterType::Feather), 0);
 }
 
+/// CR 614 / 613.1d — Torpor Orb reads the entering permanent's *current* types: under March of
+/// the Machines an Ichor Wellspring enters as an artifact creature, so its draw doesn't trigger.
+/// The gate read the printed type line and let it draw.
+#[test]
+fn torpor_orb_stops_an_artifact_animated_as_it_enters() {
+    for with_orb in [false, true] {
+        let mut g = main_phase();
+        g.add_card_to_battlefield(1, catalog::march_of_the_machines());
+        if with_orb {
+            g.add_card_to_battlefield(1, catalog::tocatli_honor_guard());
+        }
+        let well = g.add_card_to_hand(0, catalog::ichor_wellspring());
+        g.add_card_to_library(0, catalog::island());
+        cast(&mut g, 0, well, None);
+        assert!(g.battlefield_find(well).is_some());
+        assert_eq!(g.players[0].hand.len(), usize::from(!with_orb), "draws only without the suppressor");
+    }
+}
+
 /// Vigorous Charge's kicker adds lifelink for the turn.
 #[test]
 fn vigorous_charge_kicked_grants_lifelink() {

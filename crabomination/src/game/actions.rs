@@ -3173,9 +3173,10 @@ fn self_cost_reduction_from_card(
             .battlefield
             .iter()
             .filter(|c| {
+                // CR 613.1d — current types: a crewed Vehicle is a creature, an animated one too.
                 c.controller == caster
-                    && c.definition.is_artifact()
-                    && !c.definition.is_creature()
+                    && state.computed_has_card_type(c, crate::card::CardType::Artifact)
+                    && !state.computed_is_creature(c)
             })
             .map(|c| c.definition.cost.cmc())
             .sum();
@@ -3478,13 +3479,11 @@ pub fn etb_trigger_multiplier(
     if !state.battlefield.has_etb_static() {
         return 1;
     }
-    // Torpor Orb / Tocatli Honor Guard (CR 614): an entering *creature*
+    // Torpor Orb / Tocatli Honor Guard (CR 614): an entering *creature* —
+    // its computed types, so an artifact under March of the Machines counts —
     // causes no triggered abilities to trigger while a suppressor is in play.
     if let Some(id) = entering
-        && state
-            .battlefield
-            .find_by_id(id)
-            .is_some_and(|c| c.definition.is_creature())
+        && state.battlefield.find_by_id(id).is_some_and(|c| state.computed_is_creature(c))
         && creature_etb_triggers_suppressed(state)
     {
         return 0;
@@ -3495,7 +3494,7 @@ pub fn etb_trigger_multiplier(
         && state
             .battlefield
             .find_by_id(id)
-            .is_some_and(|c| c.definition.card_types.contains(&crate::card::CardType::Artifact))
+            .is_some_and(|c| state.computed_has_card_type(c, crate::card::CardType::Artifact))
         && state.battlefield.iter().any(|c| {
             c.definition.static_abilities.iter().any(|sa| {
                 matches!(
@@ -20078,6 +20077,8 @@ impl GameState {
         // fourth word (PERF `(-198)`). The slow path below is the oracle the
         // memo's `debug_assert!` recomputes against.
         let printed_only = scan.land_types_rewritten == Some(false);
+        // Yasharn / Angel of Jubilation: a self-sacrificing source takes the live walk's check.
+        let sac_barred = self.cost_payments_restricted();
         for (bf_idx, c) in self.battlefield.iter().enumerate() {
             if c.controller != player || c.tapped {
                 continue;
@@ -20102,6 +20103,7 @@ impl GameState {
             if printed_only
                 && !sick
                 && !locked_tap
+                && !(sac_barred && c.definition.activated_abilities.iter().any(|a| a.sac_cost))
                 && self.grants_nothing(c, &scan)
                 && let Some(w) = c.mana_summary(mana_summary_of)
             {
@@ -20124,6 +20126,9 @@ impl GameState {
             // picked it, its activation failed and the payment gave up with
             // Islands untapped (2026-11-14).
             abilities.retain(|(_, a)| !self.exile_other_cost_unpayable(c.id, a, player));
+            // CR 119.4b / 701.21 — a self-sacrifice source Yasharn / Angel of Jubilation (or an
+            // unsacrificeable permanent) forbids: activation refuses it, so castability can't count it.
+            abilities.retain(|(_, a)| !a.sac_cost || self.sacrificeable_for_cost(c));
             // A spend-restricted (non-rider) mana ability claims no colour,
             // but listed first it became the source's generic ability: the
             // generic loop tapped Gideon's Memorial for a creature's {3} and
