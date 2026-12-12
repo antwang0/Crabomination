@@ -37358,9 +37358,10 @@ pub fn can_block_attacker_typed(
             {
                 return false;
             }
-            // Fear (CR 702.36): artifact creatures and/or black creatures.
+            // Fear (CR 702.36): artifact creatures and/or black creatures — computed types, so a
+            // creature under Mycosynth Lattice is an artifact creature.
             Keyword::Fear
-                if !blocker.definition.is_artifact()
+                if !blocker_computed.card_types().contains(&CardType::Artifact)
                     && !blocker_computed.colors.contains(crate::mana::Color::Black) =>
             {
                 return false;
@@ -37369,7 +37370,7 @@ pub fn can_block_attacker_typed(
             // sharing a colour with the attacker. Both sides' *computed*
             // colours, so hybrid pips and colour-setting effects count.
             Keyword::Intimidate
-                if !blocker.definition.is_artifact()
+                if !blocker_computed.card_types().contains(&CardType::Artifact)
                     && !blocker_computed.colors.intersects(attacker_colors) =>
             {
                 return false;

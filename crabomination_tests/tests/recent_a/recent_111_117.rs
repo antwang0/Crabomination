@@ -298,6 +298,26 @@ mod recent111 {
         assert!(g.battlefield_find(big).is_some(), "Colossus reanimated");
     }
 
+    /// CR 613.1d — Metalwork Colossus counts *noncreature* artifacts by their current types: under
+    /// March of the Machines the same three artifacts are creatures and discount nothing. The
+    /// reducer read the printed type line and still took {4} off.
+    #[test]
+    fn metalwork_colossus_ignores_animated_artifacts() {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::march_of_the_machines());
+        g.add_card_to_battlefield(0, catalog::shriekhorn());
+        g.add_card_to_battlefield(0, catalog::shriekhorn());
+        g.add_card_to_battlefield(0, catalog::darksteel_garrison());
+        let colossus = g.add_card_to_hand(0, catalog::metalwork_colossus());
+        g.players[0].mana_pool.add_colorless(7);
+        g.step = crabomination::game::TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let r = g.perform_action(GameAction::CastSpell {
+            card_id: colossus, target: None, additional_targets: vec![], mode: None, x_value: None,
+        });
+        assert!(r.is_err(), "{{11}} with seven in the pool");
+    }
+
     /// Metalwork Colossus discounts by noncreature-artifact MV and self-recurs.
     #[test]
     fn metalwork_colossus_discount_and_recursion() {
