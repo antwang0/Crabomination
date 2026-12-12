@@ -6894,11 +6894,11 @@ pub fn illvoi_infiltrator() -> CardDefinition {
 /// it becomes tapped or is dealt damage, destroy it.
 pub fn cryoshatter() -> CardDefinition {
     use crate::card::{EnchantmentSubtype, EquipBonus};
+    // The Aura's own triggers (its controller's), not abilities granted to the
+    // host — the Frozen Solid shape.
     let destroy_host = |event: EventKind| TriggeredAbility {
-        event: EventSpec::new(event, EventScope::SelfSource),
-        effect: Effect::Destroy {
-            what: Selector::This,
-        },
+        event: EventSpec::new(event, EventScope::EnchantedBySource),
+        effect: Effect::Destroy { what: Selector::AttachedTo(Box::new(Selector::This)) },
     };
     CardDefinition {
         name: "Cryoshatter",
@@ -6912,14 +6912,8 @@ pub fn cryoshatter() -> CardDefinition {
             what: Selector::This,
             to: target_filtered(SelectionRequirement::Creature),
         },
-        equipped_bonus: Some(EquipBonus {
-            power: -5,
-            triggered_abilities: vec![
-                destroy_host(EventKind::Tapped),
-                destroy_host(EventKind::DealtDamage),
-            ],
-            ..Default::default()
-        }),
+        equipped_bonus: Some(EquipBonus { power: -5, ..Default::default() }),
+        triggered_abilities: vec![destroy_host(EventKind::Tapped), destroy_host(EventKind::DealtDamage)],
         ..Default::default()
     }
 }

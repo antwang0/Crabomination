@@ -33,15 +33,15 @@ fn in_exile(g: &GameState, id: CardId) -> bool {
     g.exile.iter().any(|c| c.id == id)
 }
 
-/// Calix at 4 loyalty with seat 1's Grizzly Bears and seat 0's two
-/// enchantments; activates the −3 at the Bears, scripting slot 1 to `anchor`.
-fn calix_exiles_bears(anchor_pick: usize) -> (GameState, CardId, CardId, [CardId; 2]) {
+/// Calix at 4 loyalty with seat 1's Grizzly Bears, seat 0's enchantment (the
+/// only legal anchor) and seat 1's enchantment; activates the −3 at the Bears.
+fn calix_exiles_bears() -> (GameState, CardId, CardId, CardId, CardId) {
     let mut g = main_phase();
     let calix = g.add_card_to_battlefield(0, catalog::calix_destinys_hand());
     g.battlefield_find_mut(calix).unwrap().counters.insert(CounterType::Loyalty, 4);
     let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
-    let ench = [g.add_card_to_battlefield(0, enchantment("Anchor A")), g.add_card_to_battlefield(0, enchantment("Anchor B"))];
-    g.decider = Box::new(ScriptedDecider::new([A::Target(Target::Permanent(ench[anchor_pick]))]));
+    let anchor = g.add_card_to_battlefield(0, enchantment("Anchor"));
+    let theirs = g.add_card_to_battlefield(1, enchantment("Theirs"));
     g.perform_action(GameAction::ActivateLoyaltyAbility {
         card_id: calix,
         ability_index: 1,
@@ -49,21 +49,21 @@ fn calix_exiles_bears(anchor_pick: usize) -> (GameState, CardId, CardId, [CardId
         x_value: None,
     })
     .expect("−3 with two targets");
-    (g, calix, bears, ench)
+    (g, calix, bears, anchor, theirs)
 }
 
 /// CR 610.3 — Calix's −3 exiles "until target enchantment you control leaves
-/// the battlefield": the return waits on the chosen enchantment, not on Calix
-/// (the row read "until Calix leaves").
+/// the battlefield": the return waits on that enchantment, not on Calix (the
+/// row read "until Calix leaves").
 #[test]
 fn cr_610_3_calix_exiles_until_the_target_enchantment_leaves() {
-    let (mut g, calix, bears, ench) = calix_exiles_bears(1);
+    let (mut g, calix, bears, anchor, theirs) = calix_exiles_bears();
     drain_stack(&mut g);
     assert!(in_exile(&g, bears), "the Bears are exiled");
-    destroy(&mut g, calix); // Calix leaves
-    destroy(&mut g, ench[0]); // the other enchantment leaves
-    assert!(in_exile(&g, bears), "neither Calix nor the unchosen enchantment frees them");
-    destroy(&mut g, ench[1]); // the anchor leaves
+    destroy(&mut g, calix);
+    destroy(&mut g, theirs);
+    assert!(in_exile(&g, bears), "neither Calix nor another enchantment frees them");
+    destroy(&mut g, anchor);
     assert!(g.battlefield_find(bears).is_some_and(|c| c.controller == 1), "back under their owner");
 }
 
@@ -71,8 +71,8 @@ fn cr_610_3_calix_exiles_until_the_target_enchantment_leaves() {
 /// resolves, the permanent you don't control isn't exiled.
 #[test]
 fn cr_610_3_calix_exiles_nothing_once_the_anchor_is_gone() {
-    let (mut g, _calix, bears, ench) = calix_exiles_bears(0);
-    destroy(&mut g, ench[0]); // the anchor leaves in response
+    let (mut g, _calix, bears, anchor, _) = calix_exiles_bears();
+    destroy(&mut g, anchor);
     drain_stack(&mut g);
     assert!(g.battlefield_find(bears).is_some(), "no anchor, no exile");
 }
@@ -282,4 +282,27 @@ fn djinn_of_wishes_a_revealed_land_is_a_may() {
         assert_eq!(g.battlefield_find(forest).is_some(), play, "played only when chosen");
         assert_eq!(in_exile(&g, forest), !play, "exiled when declined");
     }
+}
+
+/// Cryoshatter: "When enchanted creature becomes tapped …, destroy it" is the
+/// Aura's trigger, controlled by the Aura's controller — it rode the host as a
+/// granted ability, so the host's controller controlled it.
+#[test]
+fn cryoshatter_its_trigger_is_the_auras_controllers() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    let mut g = main_phase();
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let aura = g.add_card_to_battlefield(0, catalog::cryoshatter());
+    g.battlefield_find_mut(aura).unwrap().attached_to = Some(bears);
+    let events = g
+        .resolve_effect(&Effect::Tap { what: Selector::Target(0) }, &EffectContext::for_ability(aura, 0, Some(Target::Permanent(bears))))
+        .expect("taps");
+    g.dispatch_triggers_for_events(&events);
+    assert!(
+        g.stack.iter().any(|si| matches!(si, crabomination::game::types::StackItem::Trigger { controller: 0, .. })),
+        "seat 0 controls the trigger"
+    );
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bears).is_none(), "destroyed");
 }
