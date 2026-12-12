@@ -1502,7 +1502,7 @@ Four read-only agents, 400 cards (~1 real bug per 25). Fixed (tests in `modern::
 
 Residue (🟡): ~~**Satoru, the Infiltrator** — "or no mana was spent to cast them" missing (a free cast never draws)~~ (sixty-eighth: `TriggerSourceCastWithManaSpent`).
 **Transmute Artifact** — the sacrifice is a cast cost (ruling: an effect). **Muxus** — "all" Goblins is a pick of
-any number; the rest isn't shuffled. **Snort** — an opponent who opts in with an empty hand takes no damage.
+any number; the rest isn't shuffled. ~~**Snort** — an opponent who opts in with an empty hand takes no damage~~ (eighty-sixth: the 5 rides each yes).
 ~~**Shrieking Drake**~~ (fortieth). **Orvar** — copies the priciest of several
 targeted permanents (ruling: your choice). Cube-frozen: **Eldrazi Confluence** (mode 3 bounces instead of a tapped
 flicker), **Search for Azcanta** (the transform and the Azcanta pick aren't "may").
