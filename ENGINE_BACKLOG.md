@@ -747,7 +747,10 @@ casts and battlefield entries on a stored seat's behalf).
     `is_land_now` / `lands_controlled_by`.
   - **Colours:** "colors among permanents you control", "shares a color with a permanent you control / the enchanted
     creature", convoke's "that creature's color" — `colors_now` (Painter's Servant, Shifting Sky).
-  Tests: seven in `core_rules::cr_recent132` (each fails on the old code). `--bench` and the four pools
+  - **Spell creature types:** `ChosenTypeSpellCostReduction` (Urza's Incubator, Herald's Horn) missed Maskwood
+    Nexus's spell grant — `card_off_battlefield_has_creature_type`.
+  Tests: nine in `core_rules::cr_recent132` (each fails on the old code); Toph's earthbend test now accepts the Sol Ring
+  Toph made a land. `--bench` and the four pools
   decision-identical after the exit / entry / landfall commits.
   Left, documented: `dynamic_pt` reads printed land / creature types inside the layer gather by design (Ashaya's own
   CDA works around it with its filter); Meld's exile of its halves emits no `CreatureLeftWithoutDying`;
@@ -755,6 +758,14 @@ casts and battlefield entries on a stored seat's behalf).
   creature — unseen); `graveyard_sneak_alt` ignores `card_off_battlefield_gains_card_type`. 💡 Census next: other
   per-characteristic printed reads on permanents (`definition.supertypes` — legendary / snow / basic; `definition.cost.cmc()`
   for a copy's mana value; `definition.power` outside `dynamic_pt`).
+  Read the same run, closed clean: supertypes (the legend rule and snow reads are grant-aware; the rest sit in the
+  off-battlefield walker), mana value (copies and face-down objects swap `definition` itself).
+- Sweeps (release, `--pod-random`, 2..8 seats × 1,000): 31291 plain, 31292 `CRAB_POD_CONCEDE=20`, 31293 `CRAB_POD_FUZZ=1`
+  (session-start binary); 31295 plain (after the entry / landfall commits); 31296 plain + 31297 `CONCEDE` (merged tip
+  `5394e69f7`) — **42,000 games, 0 panics, 0 stalls**; undecided 30: 24 CR 104.4a draws (Descent into Avernus et al.),
+  6 real token-engine board caps (Scute Swarm, Sixth Doctor + Adrix and Nev, Mondrak copies ×3 — one beside Gandalf the
+  White copies — and Hollowhenge Overlord's Wolves). Audit sweep (`target-audit/overflow`, debug assertions) `pod_sweep.py 31294 4,6 1`
+  over every deck: 2,657 games, 0 aborts, 2 draws. Seeds 31298-31300 released.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-first, `01WRuXc3J2`) — the eightieth's left leads, pods from 31281
 

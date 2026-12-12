@@ -3195,6 +3195,26 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-second) — guardrail; computed characteristics in exits, entries, counts
+
+Engine: one `computed_has_card_type(Artifact)` per battlefield exit beside the existing creature read; one gated
+computed read per entry (the central `PermanentEntered` pass, `tally_permanent_entry` now on every path, and
+`land_entry_event`); land counts / colour comparisons behind the printed fast path. `release`, 4-core Xeon @ 2.10 GHz
+(`host_calib_ms` 44-49), base = the session-start tip `fd632d8a1`, tip = `5394e69f7` (incl. the concurrent eighty-third):
+
+```
+--bench          194,086 / 320 games / 27.74 turns / 606.5 dec/game — identical at every commit, 0 stalls,
+                 determinism ok, thread_determinism ok (3 vs 1)
+bench_ab         after the exit fix: +0.63 % median (10 pairs); tip vs base: -2.22 % median / -0.55 % mean,
+                 per-pair sd 7.2 points (12 pairs) — noise
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8 x 1,000: 31291 plain, 31292 CRAB_POD_CONCEDE=20, 31293 CRAB_POD_FUZZ=1 (base);
+                 31295 plain (after the entry / landfall fixes); 31296 plain + 31297 CONCEDE (tip) — see ENGINE_BACKLOG
+audit sweep      target-audit/overflow (debug assertions), pod_sweep.py 31294 4,6 x every deck: 2,657 games, 0 aborts,
+                 2 Descent into Avernus draws
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-first) — guardrail; damage shields stack, departed-seat funnels
 
 Engine: `adjust_life`, `add_poison` and `deal_damage_to_from_inner` gain one alive-bit read (a player index already
