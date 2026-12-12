@@ -631,16 +631,17 @@ fn combust_only_hits_white_or_blue() {
     );
 }
 
-/// Autumn's Veil makes your spells uncounterable by the blue/black half.
+/// Autumn's Veil makes your spells uncounterable by blue and black spells only (the
+/// behaviour is `core_rules::cr_recent133`'s; this is the shield it arms).
 #[test]
 fn autumns_veil_dodges_blue_and_black() {
     let mut g = two_player_game();
     let veil = g.add_card_to_hand(0, catalog::autumns_veil());
     g.players[0].mana_pool.add(Color::Green, 1);
     cast(&mut g, veil, None);
-    assert!(g.players[0].spells_uncounterable_this_turn);
-    assert!(g.players[0].hexproof_from_colors_this_turn.contains(&Color::Blue));
-    assert!(g.players[0].hexproof_from_colors_this_turn.contains(&Color::Black));
+    let shield = g.players[0].uncounterable_by_spell_colors_this_turn;
+    assert!(shield.contains(Color::Blue) && shield.contains(Color::Black));
+    assert!(!g.players[0].spells_uncounterable_this_turn, "a red counterspell still counters");
 }
 
 /// Hunters' Feast hands out 6 life.
