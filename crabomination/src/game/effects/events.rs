@@ -928,7 +928,7 @@ fn event_matches_spec_rest(
         (&spec.kind, event)
     {
         let host_ok = state.battlefield_find(*attached_to).is_some_and(|c| {
-            c.controller == source.controller && c.definition.is_creature()
+            c.controller == source.controller && state.computed_is_creature(c)
         });
         if !host_ok {
             return false;
@@ -1316,8 +1316,9 @@ fn event_matches_spec_rest(
             if let GameEvent::BecameTarget { target, .. } = event {
                 state
                     .battlefield_find(*target)
+                    // A creature now — a crewed Vehicle counts (Nadu).
                     .is_some_and(|c| {
-                        c.controller == source.controller && c.definition.is_creature()
+                        c.controller == source.controller && state.computed_is_creature(c)
                     })
             } else {
                 false
