@@ -370,6 +370,7 @@ pub fn the_infamous_cruelclaw() -> CardDefinition {
                 free: true,
                 hand_unless_mv_below: None,
                 grant_to_exiling_player: true,
+                cast_now: false,
             },
         }],
         ..legend(
@@ -470,25 +471,32 @@ pub fn dragonhawk_fates_tempest() -> CardDefinition {
 
 
 /// Kotis, the Fangkeeper — {1}{B}{G}{U} 2/1 indestructible. Combat damage
-/// exiles that much of the victim's library and free-casts what fits.
+/// exiles that much of the victim's library and free-casts what fits, then and there.
 pub fn kotis_the_fangkeeper() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Indestructible],
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsCombatDamageToPlayer, EventScope::SelfSource),
-            effect: Effect::Seq(vec![
-                Effect::ExileTopAndGrantMayPlay {
-                    who: PlayerRef::Target(0),
-                    count: Value::TriggerEventAmount,
-                    duration: crate::card::MayPlayDuration::WhileExiled,
-                    pay_any_color: false,
-                    max_mana_value: Some(Value::TriggerEventAmount),
-                    pay_own_cost: false,
-                    uncast_penalty: None,
-                },
-                // "You may CAST": an exiled land can't be played.
-                Effect::RestrictMayPlayToCasting { what: Selector::ExiledThisResolution { filter: crate::card::SelectionRequirement::Any } },
-            ]),
+            // Ruling 2025-04-04: the casts happen during the resolution, not later.
+            effect: Effect::WithX {
+                x: Value::TriggerEventAmount,
+                body: Box::new(Effect::Seq(vec![
+                    Effect::ExileTopOfLibrary {
+                        who: Selector::Player(PlayerRef::Target(0)),
+                        amount: Value::XFromCost,
+                        link_to_source: false,
+                        face_down: false,
+                    },
+                    Effect::CastAnyOrderWithoutPaying {
+                        what: Selector::LastMoved,
+                        source_zone: crate::card::Zone::Exile,
+                        filter: Some(crate::card::SelectionRequirement::ManaValueAtMostXFromCost),
+                        cap: None,
+                        total_mana_value: None,
+                        exile_after: false,
+                    },
+                ])),
+            },
         }],
         ..legend(
             "Kotis, the Fangkeeper",

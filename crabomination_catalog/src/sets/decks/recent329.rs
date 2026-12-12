@@ -380,7 +380,7 @@ pub fn osteomancer_adept() -> CardDefinition {
 }
 
 /// The Tale of Tamiyo — {2}{U} Saga. Three chapters of type-matched milling,
-/// then a graveyard flashback of instants, sorceries and Tamiyos.
+/// then exiles instants, sorceries and Tamiyos from your graveyard to cast copies.
 pub fn the_tale_of_tamiyo() -> CardDefinition {
     let mill = Effect::MillTwoRepeatSharing {
         who: Selector::You,
@@ -410,14 +410,19 @@ pub fn the_tale_of_tamiyo() -> CardDefinition {
                             .or(R::HasCardType(CardType::Sorcery))
                             .or(R::HasPlaneswalkerType(PlaneswalkerSubtype::Tamiyo)),
                     ),
-                    effect: Box::new(Effect::CastWithoutPayingImmediate {
-                        what: Selector::Target(0),
-                        source_zone: crate::card::Zone::Graveyard,
-                        exile_after: false,
-                        copy: true,
-                        reduce_generic: 0,
-                        pay_own_cost: true,
-                    }),
+                    // Exile each, then offer its copy (ruling 2024-09-20: cast
+                    // during resolution, paying its costs). 🟡 offered in target order.
+                    effect: Box::new(Effect::Seq(vec![
+                        Effect::Move { what: Selector::Target(0), to: crate::effect::ZoneDest::Exile },
+                        Effect::CastWithoutPayingImmediate {
+                            what: Selector::Target(0),
+                            source_zone: crate::card::Zone::Exile,
+                            exile_after: false,
+                            copy: true,
+                            reduce_generic: 0,
+                            pay_own_cost: true,
+                        },
+                    ])),
                 },
             ),
         ],

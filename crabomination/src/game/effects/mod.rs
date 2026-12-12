@@ -25884,7 +25884,7 @@ impl GameState {
                     None => None,
                 };
                 // …and which cards a "Ward—Discard a card" throws away.
-                let discards = match self.ask_ward_discards(
+                let discards = match self.ask_ward_picks(
                     &mut cursor,
                     affected_controller,
                     cost,
@@ -26023,7 +26023,7 @@ impl GameState {
                         }
                         None => None,
                     };
-                    let discards = match self.ask_ward_discards(
+                    let discards = match self.ask_ward_picks(
                         &mut cursor,
                         payer,
                         cost,
@@ -26875,7 +26875,7 @@ impl GameState {
                     }
                     None => None,
                 };
-                let discards = match self.ask_ward_discards(&mut cursor, p, cost, src, effect) {
+                let discards = match self.ask_ward_picks(&mut cursor, p, cost, src, effect) {
                     Some(d) => d,
                     None => return Ok(()),
                 };
@@ -45726,7 +45726,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::ExileTopUntilNonlandMayPlay { who, duration, free, hand_unless_mv_below, grant_to_exiling_player } => {
+            Effect::ExileTopUntilNonlandMayPlay { who, duration, free, hand_unless_mv_below, grant_to_exiling_player, cast_now } => {
                 use crate::card::CardType;
                 use crate::effect::ZoneDest;
                 let granted_turn = self.turn_number;
@@ -45759,17 +45759,19 @@ impl GameState {
                     // "You may cast it … If you don't, put that card into your
                     // hand" (Solstice Revelations, Breaching Dragonstorm): the
                     // cast is offered during resolution only, never later.
-                    if hand_unless_mv_below.is_some() {
+                    // `cast_now`: the same offer, a declined card stays exiled.
+                    if hand_unless_mv_below.is_some() || *cast_now {
                         let grantee = if *grant_to_exiling_player { p } else { ctx.controller };
-                        let then_hand = Effect::Seq(vec![
-                            Effect::CastWithoutPayingImmediate {
-                                what: Selector::Target(0),
-                                source_zone: crate::card::Zone::Exile,
-                                exile_after: false,
-                                copy: false,
-                                reduce_generic: 0,
-                                pay_own_cost: false,
-                            },
+                        let cast = Effect::CastWithoutPayingImmediate {
+                            what: Selector::Target(0),
+                            source_zone: crate::card::Zone::Exile,
+                            exile_after: false,
+                            copy: false,
+                            reduce_generic: 0,
+                            pay_own_cost: !*free,
+                        };
+                        let then_hand = if hand_unless_mv_below.is_none() { cast } else { Effect::Seq(vec![
+                            cast,
                             Effect::If {
                                 cond: crate::effect::Predicate::EntityMatches {
                                     what: Selector::Target(0),
@@ -45781,7 +45783,7 @@ impl GameState {
                                 }),
                                 else_: Box::new(Effect::Noop),
                             },
-                        ]);
+                        ]) };
                         let c = EffectContext { controller: grantee, targets: vec![Target::Permanent(cid)], ..ctx.clone() };
                         self.run_effect(&then_hand, &c, events)?;
                         if self.suspend_signal.is_some() {
@@ -49679,7 +49681,7 @@ impl GameState {
     ///
     /// Picking fewer than the cost demands declines the ward, which is the
     /// player's right (paying is optional) — the caller then counters.
-    fn ask_ward_discards(
+    fn ask_ward_picks(
         &mut self,
         cursor: &mut usize,
         payer: usize,
@@ -49688,7 +49690,7 @@ impl GameState {
         effect: &Effect,
     ) -> Option<Option<Vec<CardId>>> {
         let Some((filter, n)) = Self::ward_discard_choice(cost) else {
-            return Some(None);
+            return self.ask_ward_permanent(cursor, payer, cost, source, effect);
         };
         if n == 0 || !self.seat_prompts(payer) {
             return Some(None);
@@ -49724,6 +49726,83 @@ impl GameState {
             cursor, payer, prompt, source, eligible, 0, n as u32, PickValue::Cost, effect, auto_default,
         )?;
         Some(if or_mana.is_some() && picks.len() < n { None } else { Some(picks) })
+    }
+
+    /// CR 702.21b / 118.3 — the payer of a "sacrifice a creature" or "remove a
+    /// counter from a permanent you control" tax picks which permanent pays it.
+    /// Same contract as [`Self::ask_ward_picks`]: `Some(None)` leaves the
+    /// auto-pick (a bot seat, no candidate, or only one), an empty pick declines.
+    fn ask_ward_permanent(
+        &mut self,
+        cursor: &mut usize,
+        payer: usize,
+        cost: &crate::card::WardCost,
+        source: CardId,
+        effect: &Effect,
+    ) -> Option<Option<Vec<CardId>>> {
+        use crate::card::WardCost;
+        let prompt = match cost {
+            WardCost::SacrificeCreature | WardCost::SacrificeMatching(_) => "Sacrifice which permanent to pay? (choose none to decline)",
+            WardCost::RemoveCounterFromPermanent => "Remove a counter from which permanent? (choose none to decline)",
+            _ => return Some(None),
+        };
+        if !self.seat_prompts(payer) {
+            return Some(None);
+        }
+        let eligible: Vec<(CardId, String)> = self
+            .ward_permanent_candidates(payer, cost, Some(source))
+            .into_iter()
+            .filter_map(|id| self.battlefield_find(id).map(|c| (id, c.definition.name.to_string())))
+            .collect();
+        if eligible.len() < 2 {
+            return Some(None);
+        }
+        let auto_default = vec![eligible[0].0];
+        let picks = self.ask_seat_cards_logged(
+            cursor, payer, prompt.to_string(), source, eligible, 0, 1, PickValue::Cost, effect, auto_default,
+        )?;
+        Some(Some(picks))
+    }
+
+    /// The permanents `payer` could pay a one-permanent tax with, in the
+    /// auto-pick's preference order (cheapest sacrifice first; a counter
+    /// removal prefers non-loyalty counters, CR 306.5 loyalty last).
+    fn ward_permanent_candidates(
+        &self,
+        payer: usize,
+        cost: &crate::card::WardCost,
+        source: Option<CardId>,
+    ) -> Vec<CardId> {
+        use crate::card::{CounterType, WardCost};
+        let mine = self.battlefield.iter().filter(|c| c.controller == payer);
+        match cost {
+            WardCost::SacrificeCreature | WardCost::SacrificeMatching(_) => {
+                let mut v: Vec<(u32, CardId)> = mine
+                    .filter(|c| match cost {
+                        WardCost::SacrificeMatching(f) => {
+                            self.evaluate_requirement_static(f, &Target::Permanent(c.id), payer, source)
+                        }
+                        _ => self.computed_is_creature(c),
+                    })
+                    .map(|c| (c.definition.cost.cmc(), c.id))
+                    .collect();
+                v.sort_by_key(|&(mv, _)| mv);
+                v.into_iter().map(|(_, id)| id).collect()
+            }
+            WardCost::RemoveCounterFromPermanent => {
+                let mut v: Vec<(bool, CardId)> = mine
+                    .filter(|c| c.counters.iter().any(|(_, n)| *n > 0))
+                    .map(|c| {
+                        let only_loyalty =
+                            c.counters.iter().all(|(k, n)| *n == 0 || *k == CounterType::Loyalty);
+                        (only_loyalty, c.id)
+                    })
+                    .collect();
+                v.sort_by_key(|&(l, _)| l);
+                v.into_iter().map(|(_, id)| id).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// Is it worth stopping the game to ask `payer` which sources pay a
@@ -50067,7 +50146,7 @@ impl GameState {
                     // Titania — "discard a card or pay {2}": the mana when the
                     // payer can afford it, else the discard.
                     // A prompting payer who named its cards discards them
-                    // (`ask_ward_discards`); else the mana, else the n
+                    // (`ask_ward_picks`); else the mana, else the n
                     // highest mana values (the least castable).
                     WardCost::ManaOrDiscard(mc, n) => {
                         let n = *n as usize;
@@ -50176,7 +50255,7 @@ impl GameState {
                         // Ward—Discard N cards. Payable only if the
                         // controller has ≥ N cards in hand. A `wants_ui`
                         // payer named its cards in `discards` (see
-                        // `ask_ward_discards`); everyone else auto-pays
+                        // `ask_ward_picks`); everyone else auto-pays
                         // with the first N.
                         let n = *n as usize;
                         if let Some(chosen) = discards {
@@ -50432,22 +50511,13 @@ impl GameState {
                     }
                     WardCost::SacrificeCreature | WardCost::SacrificeMatching(_) => {
                         // Source-aware like `SacrificeMatchingN`, so
-                        // `OtherThanSource` / `IsSource` read right.
-                        let matches = |g: &Self, c: &crate::card::CardInstance| match cost {
-                            WardCost::SacrificeMatching(f) => g.evaluate_requirement_static(
-                                f,
-                                &Target::Permanent(c.id),
-                                payer,
-                                ctx.source,
-                            ),
-                            _ => self.computed_is_creature(c),
+                        // `OtherThanSource` / `IsSource` read right. A prompting
+                        // payer's pick (`ask_ward_permanent`) wins; empty declines.
+                        let legal = self.ward_permanent_candidates(payer, cost, ctx.source);
+                        let pick = match discards {
+                            Some(chosen) => chosen.first().copied().filter(|id| legal.contains(id)),
+                            None => legal.first().copied(),
                         };
-                        let pick = self
-                            .battlefield
-                            .iter()
-                            .filter(|c| c.controller == payer && matches(self, c))
-                            .min_by_key(|c| c.definition.cost.cmc())
-                            .map(|c| c.id);
                         if let Some(sac_id) = pick {
                             // Real sacrifice (CR 701.16): dies/sac events
                             // and the die snapshot, not a bare removal.
@@ -50559,7 +50629,12 @@ impl GameState {
                         }
                     }
                     WardCost::RemoveCounterFromPermanent => {
-                        self.remove_one_counter_from_own_permanent(payer, events)
+                        let legal = self.ward_permanent_candidates(payer, cost, ctx.source);
+                        let pick = match discards {
+                            Some(chosen) => chosen.first().copied().filter(|id| legal.contains(id)),
+                            None => legal.first().copied(),
+                        };
+                        pick.is_some_and(|id| self.remove_one_counter_from(id, events))
                     }
                     // "{X}, where X is that creature's mana value" (Arcum's Whistle).
                     WardCost::GenericTargetManaValue => {

@@ -27119,29 +27119,20 @@ impl GameState {
         true
     }
 
-    /// `WardCost::RemoveCounterFromPermanent` — take one counter off a
-    /// permanent `p` controls. Auto-pick prefers the most-stacked kind on the
-    /// least valuable permanent, and never touches loyalty (removing it is a
-    /// real cost the auto-payer shouldn't volunteer). Returns false — the cost
-    /// is unpayable — when nothing they control carries a removable counter.
-    pub(crate) fn remove_one_counter_from_own_permanent(
-        &mut self,
-        p: usize,
-        events: &mut Vec<GameEvent>,
-    ) -> bool {
-        let pick = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == p)
-            .filter_map(|c| {
-                c.counters
-                    .iter()
-                    .filter(|(k, n)| **n > 0 && **k != crate::card::CounterType::Loyalty)
-                    .max_by_key(|(_, n)| **n)
-                    .map(|(k, _)| (c.id, *k))
-            })
-            .next();
-        let Some((cid, kind)) = pick else { return false };
+    /// `WardCost::RemoveCounterFromPermanent` — take one counter off `cid`:
+    /// its most-stacked kind, loyalty only when nothing else is on it. False
+    /// when `cid` is gone or bare.
+    pub(crate) fn remove_one_counter_from(&mut self, cid: CardId, events: &mut Vec<GameEvent>) -> bool {
+        let Some(kind) = self.battlefield_find(cid).and_then(|c| {
+            let live = || c.counters.iter().filter(|(_, n)| **n > 0);
+            live()
+                .filter(|(k, _)| **k != crate::card::CounterType::Loyalty)
+                .max_by_key(|(_, n)| **n)
+                .or_else(|| live().next())
+                .map(|(k, _)| *k)
+        }) else {
+            return false;
+        };
         if let Some(c) = self.battlefield_find_mut(cid) {
             c.remove_counters(kind, 1);
         }
