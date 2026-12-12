@@ -4422,6 +4422,25 @@ pub(crate) struct TempControl {
     pub(crate) installed: Option<(usize, u32)>,
 }
 
+impl TempControl {
+    /// A control effect on `card` that never ends on its own (a permanent steal layered over others).
+    pub(crate) fn permanent(card: CardId) -> Self {
+        TempControl {
+            card,
+            original_controller: 0,
+            duration: crate::effect::Duration::Permanent,
+            source: None,
+            while_source_tapped: false,
+            while_source_attached: false,
+            while_you_control_source: false,
+            while_counter: None,
+            while_matches: None,
+            while_monarch: None,
+            installed: None,
+        }
+    }
+}
+
 /// A triggered ability a resolution granted to a permanent for a while —
 /// see `GameState.granted_triggers_timed`. `expiry` is the layer system's
 /// duration, so the grant ends on the sweep a continuous effect of that
@@ -9448,7 +9467,7 @@ impl GameState {
                     if cands.len() >= n as usize {
                         cands.sort();
                         for (_, _, cid) in cands.into_iter().take(n as usize) {
-                            self.change_control(cid, active);
+                            self.layer_control(cid, active, None);
                         }
                         true
                     } else {
@@ -19512,6 +19531,30 @@ impl GameState {
             }
         }
         kept.into_iter().flatten().collect()
+    }
+
+    /// CR 613.7 — apply a control-changing effect to `cid`: give it to `new_ctrl` and record the
+    /// effect on the card's control stack when it can end (`tc`, whose `original_controller` is
+    /// overwritten) or a lower effect already holds the card, so a later steal outlives an earlier
+    /// one's end. A sourced effect applying again (Garland's Aura under a new monarch) only moves it.
+    pub(crate) fn layer_control(&mut self, cid: CardId, new_ctrl: usize, tc: Option<TempControl>) -> Option<usize> {
+        let before = self.battlefield_find(cid)?.controller;
+        let stacked = self.temporary_control.iter().any(|t| t.card == cid);
+        let prev = self.change_control(cid, new_ctrl);
+        // Refused (CR 800.4b) or gone; a no-op layer matters only over another effect.
+        if prev.is_none() && !(stacked && before == new_ctrl) {
+            return None;
+        }
+        let entry = match tc {
+            Some(t) if t.source.is_some_and(|s| self.temporary_control.iter().any(|o| o.card == cid && o.source == Some(s))) => {
+                return prev;
+            }
+            Some(t) => t,
+            None if stacked => TempControl::permanent(cid),
+            None => return prev,
+        };
+        self.temporary_control.push(TempControl { original_controller: before, ..entry });
+        prev
     }
 
     /// Pending temporary-control entries, for tests.

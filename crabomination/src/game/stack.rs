@@ -6376,7 +6376,7 @@ impl GameState {
         // Debt of Loyalty — "you gain control of that creature if it
         // regenerates this way": the grant rides the spent shield.
         if let Some(seat) = grant {
-            self.change_control(id, seat);
+            self.layer_control(id, seat, None);
         }
         // Remove from combat: drop it as a declared attacker and as a blocker.
         self.remove_permanent_from_combat(id);
