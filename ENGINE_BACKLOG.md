@@ -729,7 +729,11 @@ reads on permanents in rules paths (creature / land / artifact types outside `dy
   8,400 games, 0 panics, 0 stalls; 6 undecided: 4 CR 104.4a draws, 2 board caps, both real exponential engines
   (31321/4/178 Preston, the Vanisher + 955 Delney copies — 162 s; 31322/3/407 Myrkul's enchantment Ondu Spiritdancer
   copying itself under five Doubling Seasons — the stack cap at 4,096 triggers fires before the bot's 64-yes loop cap).
-  Slowest decided: 31321/8 seats, 818,105 actions in one game. Seeds 31323-31330 released.
+  Slowest decided: 31321/8 seats, 818,105 actions in one game. At the tip (forage asks in): 31323 plain + 31324
+  CONCEDE × 400 — 5,600 games, all decided. Seeds 31325-31330 released.
+- Read, near-dry: `CardInstance::has_keyword` in rules paths (misses layer-6 grants) — every Changeling read is behind
+  `permanent_is_changeling` / `creature_types_now`; Prowess reads both; left: `plain_tap_can_matter` (bot-side, instance
+  Haste — an anthem's haste is missed; changing it moves `--bench`) and `riot_prefers_haste` (also asks the computed view).
 - Read, left by design: inside-gather reads (`dynamic_pt`, Stoneforge Masterwork, `GraveyardAnthem`'s land check),
   off-battlefield reads (discards, mills, library searches), Treasure mana marking (hot path; no seated card makes a
   non-Treasure a Treasure), planeswalker-type reads (no type-changer), bot type-choice heuristics.
