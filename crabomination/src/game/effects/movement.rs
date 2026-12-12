@@ -469,7 +469,29 @@ impl GameState {
     /// prevented for the turn (Hallow, Burrenton Forge-Tender's chosen source).
     pub(crate) fn source_damage_fully_prevented(&self, source: crate::card::CardId) -> bool {
         !self.prevention_off()
-            && self.damage_prevented_sources.iter().any(|sh| sh.source == source)
+            && self.damage_prevented_sources.iter().any(|sh| sh.source == source && sh.to_player.is_none())
+    }
+
+    /// CR 616.1 — which of `src`'s shields applies to damage to `ent` (a "…to you" one only
+    /// to its seat). The affected player orders them; headless, their own "to you" shield
+    /// first, then a turn-long one before a one-shot, then timestamp order.
+    fn applied_source_shield(&self, src: crate::card::CardId, ent: EntityRef) -> Option<usize> {
+        self.damage_prevented_sources
+            .iter()
+            .enumerate()
+            .filter(|(_, sh)| sh.source == src && sh.to_player.is_none_or(|p| ent == EntityRef::Player(p)))
+            .min_by_key(|(i, sh)| (sh.to_player.is_none(), sh.one_instance, *i))
+            .map(|(i, _)| i)
+    }
+
+    /// CR 615.7 — add a damage shield around a source. Shields stack: a later one never
+    /// replaces or merges into an earlier one (a used one-shot would take the rest with it);
+    /// only an exact turn-long duplicate, which can never apply twice, collapses.
+    pub(crate) fn push_prevented_source(&mut self, shield: crate::game::types::PreventedSource) {
+        if !shield.one_instance && self.damage_prevented_sources.contains(&shield) {
+            return;
+        }
+        self.damage_prevented_sources.push(shield);
     }
 
     /// CR 120.6 — how much more damage would be lethal to `cid` right now,
@@ -790,21 +812,13 @@ impl GameState {
         // here rather than in `deal_damage_to_from` so the combat path — which
         // reaches this funnel directly — honours it too.
         if let Some(src) = source
-            && let Some(shield) = self
-                .damage_prevented_sources
-                .iter()
-                .find(|sh| {
-                    sh.source == src
-                        // "…would deal damage to you" (New Way Forward) only
-                        // soaks damage aimed at the shield's owner.
-                        && sh.to_player.is_none_or(|p| ent == EntityRef::Player(p))
-                })
-                .cloned()
+            && let Some(pos) = self.applied_source_shield(src, ent)
         {
+            let shield = self.damage_prevented_sources[pos].clone();
             // CR 615.8 — a "next time it would deal damage" shield expires
-            // after soaking one instance.
+            // after soaking one instance; the source's other shields stay.
             if shield.one_instance {
-                retain_cold!(self.damage_prevented_sources, |sh| sh.source != src);
+                self.damage_prevented_sources.remove(pos);
             }
             if amount > 0 {
                 let (to_player, to_card) = match ent {
