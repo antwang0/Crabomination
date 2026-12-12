@@ -72,8 +72,7 @@ fn your_commanders() -> R {
 // ── Harold and Bob, First Numens ─────────────────────────────────────────────
 
 /// Hope Tender — {1}{G} 2/2 Human Druid. {1}, {T}: untap target land. {1},
-/// {T}, exert it: untap two target lands. (Residual: the exert lands as the
-/// ability resolves — the engine has no exert activation cost.)
+/// {T}, exert it: untap two target lands (exerting is part of the cost).
 pub fn hope_tender() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![

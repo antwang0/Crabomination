@@ -506,7 +506,7 @@ pub fn lulu_loyal_hollyphant() -> CardDefinition {
 }
 
 /// Steward of Solidarity — {1}{W} 2/2 Human Warrior. {T}, exert it: a 1/1 white
-/// vigilant Warrior. (Residual: the exert lands on resolution.)
+/// vigilant Warrior. Exerting is part of the cost (`exert_cost`).
 pub fn steward_of_solidarity() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {

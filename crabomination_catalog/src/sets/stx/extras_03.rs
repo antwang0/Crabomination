@@ -147,14 +147,9 @@ pub fn aether_helix() -> CardDefinition {
 /// spell. You may choose new targets for the copy."
 ///
 /// Wired as a `SpellCast/YourControl` trigger filtered on
-/// `cast_is_instant_or_sorcery ∧ CastSpellTargetsMatch(¬OtherThanSource)`
-/// — i.e. the just-cast spell's chosen target is this Golem itself. On
-/// trigger, `MayPay {2}` runs `CopySpellMayChooseTargets` against the
-/// triggering spell. Residual approximation: the filter checks the
-/// spell's primary target slot is the Golem ("targets only" — a spell
-/// that also targets something else in an additional slot would still
-/// qualify; no such multi-slot self-targeting spell exists in the
-/// catalog today).
+/// `cast_is_instant_or_sorcery ∧ CastSpellTargetsOnlyOneMatching(¬OtherThanSource)`
+/// — the just-cast spell targets only this Golem. On trigger, `MayPay {2}`
+/// runs `CopySpellMayChooseTargets` against the triggering spell.
 pub fn reflective_golem() -> CardDefinition {
     use crate::effect::shortcut::cast_is_instant_or_sorcery;
     CardDefinition {

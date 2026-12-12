@@ -924,8 +924,8 @@ pub fn anje_maid_of_dishonor() -> CardDefinition {
 }
 
 /// Archghoul of Thraben — {2}{B} 3/2 Zombie Cleric. Whenever it or another
-/// Zombie you control dies, look at the top card: a Zombie card goes to your
-/// hand (the "may reveal" is always taken), anything else may be binned.
+/// Zombie you control dies, look at the top card: you may reveal a Zombie card
+/// and put it into your hand, or put the card into your graveyard.
 pub fn archghoul_of_thraben() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![TriggeredAbility {

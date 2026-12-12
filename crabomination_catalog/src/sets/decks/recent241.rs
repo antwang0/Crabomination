@@ -842,15 +842,8 @@ pub fn hotshot_investigators() -> CardDefinition {
 /// different card from one that keeps it forever, which is what shipped. The
 /// "you may" is load-bearing in the other direction too — suspecting one of
 /// your own creatures is a cost, and without the choice the trigger would
-/// hand the drawback to whatever entered.
-///
-/// One approximation, in the direction of the printed card: the target is
-/// "another creature you control" rather than specifically one of the
-/// creatures that entered in this batch (the engine has no entered-this-batch
-/// selector). Left NOT `once_per_batch` on purpose — the intervening `if`
-/// fails for every entry after the one that accepts, so per-entry firing
-/// converges on the printed board state while a pin would offer the choice
-/// once and drop it if declined.
+/// hand the drawback to whatever entered. One ask per batch; the pick is one
+/// of the creatures that entered (`BoundTriggerBatch`).
 pub fn frantic_scapegoat() -> CardDefinition {
     CardDefinition {
         name: "Frantic Scapegoat",
