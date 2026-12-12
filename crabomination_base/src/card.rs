@@ -6159,6 +6159,10 @@ pub struct CardDefinition {
     /// "Equip—Pay 3 life" (Nightmare Lash). Defaults to 0.
     #[serde(default)]
     pub equip_life_cost: u32,
+    /// "Equip—Pay {N} or discard a card" (Bloodthorn Flail): the mana in
+    /// `Keyword::Equip`, or a card from hand when that mana can't be paid.
+    #[serde(default)]
+    pub equip_or_discard: bool,
     /// "Equip {0}. Activate only once each turn." (Leather Armor) / "Crew 1.
     /// Activate only once each turn." (Luxurious Locomotive): the printed
     /// equip or crew keyword carries a per-turn cap (CR 602.5b). Spent in the

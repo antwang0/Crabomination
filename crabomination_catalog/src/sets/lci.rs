@@ -3081,7 +3081,7 @@ pub fn brackish_blunder() -> CardDefinition {
 }
 
 /// Bloodthorn Flail — {B} Artifact Equipment. Equipped creature gets +2/+1.
-/// Equip {3}. (The "or discard a card" equip alternative is omitted.)
+/// Equip—Pay {3} or discard a card (the card pays only when the mana can't).
 pub fn bloodthorn_flail() -> CardDefinition {
     use crate::card::EquipBonus;
     CardDefinition {
@@ -3093,6 +3093,7 @@ pub fn bloodthorn_flail() -> CardDefinition {
             ..Default::default()
         },
         keywords: vec![Keyword::Equip(cost(&[generic(3)]))],
+        equip_or_discard: true,
         equipped_bonus: Some(EquipBonus {
             power: 2,
             toughness: 1,

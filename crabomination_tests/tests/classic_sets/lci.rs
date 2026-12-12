@@ -1211,6 +1211,24 @@ fn bloodthorn_flail_equips() {
     assert_eq!((cp.power, cp.toughness), (4, 3), "+2/+1");
 }
 
+/// Bloodthorn Flail's "Equip—Pay {3} or discard a card": with no mana, a card
+/// from hand pays; with neither, the equip fails cleanly.
+#[test]
+fn bloodthorn_flail_equips_by_discarding_without_mana() {
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let flail = g.add_card_to_battlefield(0, catalog::bloodthorn_flail());
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].hand.clear();
+    assert!(g.perform_action(GameAction::Equip { equipment: flail, target: bear }).is_err(), "nothing to pay with");
+    let card = g.add_card_to_hand(0, catalog::island());
+    g.perform_action(GameAction::Equip { equipment: flail, target: bear }).expect("equip by discard");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == card), "the discard paid");
+    assert_eq!(g.computed_permanent(bear).unwrap().power, 4);
+}
+
 /// Diamond Pick-Axe is indestructible and its bearer makes Treasure on attack.
 #[test]
 fn diamond_pick_axe_treasure_on_attack() {

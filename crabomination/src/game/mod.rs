@@ -24200,7 +24200,21 @@ impl GameState {
         // cost auto-taps like reconfigure's and cycling's. Paid from the floated
         // pool alone, bots (which don't pre-tap) cast Equipment and almost never
         // equipped it (FRA census, 2026-11-22).
-        let mut events = self.pay_action_mana(p, &equip_cost)?;
+        let or_discard = fortify.is_none() && self.battlefield[equip_pos].definition.equip_or_discard;
+        let mut events = match self.pay_action_mana(p, &equip_cost) {
+            Ok(evs) => evs,
+            // CR 118.3 / 602.2b — "Pay {3} or discard a card": the payment
+            // is atomic on failure, so the card pays instead (cheapest first).
+            Err(_) if or_discard && !self.players[p].hand.is_empty() => {
+                let pick = self.players[p].hand.iter().min_by_key(|c| (c.definition.cost.cmc(), c.id)).map(|c| c.id);
+                let mut evs = Vec::new();
+                if let Some(id) = pick {
+                    self.discard_card_not_effect(p, id, &mut evs);
+                }
+                evs
+            }
+            Err(e) => return Err(e),
+        };
         if hojo_first {
             self.players[p].own_creature_ability_this_turn = true;
         }
