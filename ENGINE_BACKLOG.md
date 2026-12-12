@@ -719,9 +719,10 @@ The Tale of Tamiyo IV.
   Spy Network (top-card look), Printlifter Ooze (`enters_with_counters` — unobservable here: entry triggers read the
   post-resolution board), Kaya's exile trigger (scoped by the zone's player, not ownership), Quicksilver Fountain
   (`BecomeBasicLand` for `WhileHasCounter(Flood)` — outlives the Fountain). Stale: Kaya's −2 (eight slots already).
-- Read, left: Aerie Ouphes (persist returns under the same id, so a sac-cost "its power" reads the returned 2-power
-  object: `DealDamageEqualToPower` prefers the live permanent over `leaves_bf_lki` — swapping the order needs every
-  `leaves_bf_lki` writer audited, eight sites); Treachery / Whiskervale's battlefield-or-hand / Reverse the Sands (a
+- ✅ CR 400.7 — Aerie Ouphes: a sac-cost "its power" read the 2-power object persist returned under the same id;
+  `DealDamageEqualToPower` now reads `leaves_bf_lki` first (an entry there means the source left this resolution).
+  💡 Other `Selector::This` power / toughness reads after a sac cost may share it (`Value::PowerOf(This)`).
+- Read, left: Treachery / Whiskervale's battlefield-or-hand / Reverse the Sands (a
   life-total permutation ask — no decision shape) each a UI-only choice the bot never wants.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-third) — INCOMPLETE OPEN rows by seat count, pods from 31301

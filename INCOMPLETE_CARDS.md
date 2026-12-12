@@ -1103,8 +1103,8 @@ Eight read-only agents, 800 cards (~1 real bug per 21), plus a `Selector::Take` 
 OPEN (filed, not built): Whiskervale Forerunner (on your turn the battlefield is mandatory), ~~Rinoa Angel Wing~~ (fixed
 fifty-sixth: a pick among the batch), Reverse the Sands (swap with one opponent, not a
 redistribution), ~~Quicksilver Fountain (the Island stays an Island after the Fountain leaves — a counter-bound
-type change)~~ (fixed eighty-fourth: `BecomeBasicLand` for `WhileHasCounter(Flood)`), Treachery (your lands only, engine-picked), ~~Varina~~ (already fixed: `TriggerEventAmount` fixed at trigger time), Aerie
-Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), ~~Apostle's
+type change)~~ (fixed eighty-fourth: `BecomeBasicLand` for `WhileHasCounter(Flood)`), Treachery (your lands only, engine-picked), ~~Varina~~ (already fixed: `TriggerEventAmount` fixed at trigger time), ~~Aerie
+Ouphes (persist returns under the same id, so the live 2-power copy is read, not LKI)~~ (fixed eighty-fourth: `DealDamageEqualToPower` reads `leaves_bf_lki` first, CR 400.7), ~~Overburden~~ (the controller of the entering creature picks — already fixed), Kroxa and Kunoros / Tymaret / Aegis Sculptor (engine-picked graveyard exiles), ~~Apostle's
 Blessing~~ (fixed sixtieth: `PlayerChoosesOne` color / artifacts). ~~Interdict (still source-addressed so its lock reads "that permanent" — it can counter a trigger; needs an ability → source selector)~~ (fixed sixty-seventh: targets the activated ability object, `CounterAbilityAndLockSource`). Cube-frozen exact fixes:
 Thundertrap Trainer (take one, may — `LookPickToHand`), Thieving Magpie + Warren Instigator (opponent-only
 damage; Instigator's Goblin needs `R::Creature`), Somber Hoverguard (affinity `ControlledByYou`).

@@ -250,3 +250,32 @@ fn infamous_cruelclaw_needs_a_card_to_discard() {
     assert!(in_exile(&g, wurm));
     assert!(g.exile.iter().find(|c| c.id == wurm).unwrap().may_play_until.is_none(), "no later cast");
 }
+
+/// CR 400.7 — Aerie Ouphes: "Sacrifice this creature: It deals damage equal to
+/// its power" reads the sacrificed object's power (3), not the 2/2 persist
+/// returned under the same id.
+#[test]
+fn aerie_ouphes_deals_its_last_known_power_after_persisting() {
+    let mut g = main_phase();
+    let ouphes = g.add_card_to_battlefield(0, catalog::aerie_ouphes());
+    let wurm = g.add_card_to_battlefield(1, crabomination::card::CardDefinition {
+        name: "Flier",
+        card_types: vec![CardType::Creature],
+        keywords: vec![crabomination::card::Keyword::Flying],
+        power: 1,
+        toughness: 3,
+        ..Default::default()
+    });
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: ouphes,
+        ability_index: 0,
+        target: Some(Target::Permanent(wurm)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("activates");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(ouphes).is_some(), "persisted back");
+    assert!(g.battlefield_find(wurm).is_none(), "3 damage killed the 1/3");
+}

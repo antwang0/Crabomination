@@ -9870,10 +9870,14 @@ impl GameState {
                 // CR 608.2h — when the source left the battlefield as a cost
                 // ("Sacrifice this: it deals damage equal to its power…"),
                 // read its last-known power rather than 0 (Blazing Bomb).
+                // CR 400.7 — a source with leaves-battlefield LKI this resolution
+                // left; one back under the same id (persist, undying) is a new
+                // object, so "its power" is still the LKI (Aerie Ouphes).
                 let power = self
-                    .computed_permanent(src_id)
-                    .map(|cp| cp.power)
-                    .or_else(|| self.leaves_bf_lki.get(&src_id).map(|s| s.power()))
+                    .leaves_bf_lki
+                    .get(&src_id)
+                    .map(|s| s.power())
+                    .or_else(|| self.computed_permanent(src_id).map(|cp| cp.power))
                     // A "when another creature dies, it deals damage equal to
                     // its power" trigger (Stalking Vengeance) reads the dead
                     // creature's last-known power from its die snapshot.
@@ -9914,10 +9918,14 @@ impl GameState {
                     return Ok(());
                 };
                 // CR 608.2h — read last-known power if the source has since left.
+                // CR 400.7 — a source with leaves-battlefield LKI this resolution
+                // left; one back under the same id (persist, undying) is a new
+                // object, so "its power" is still the LKI (Aerie Ouphes).
                 let power = self
-                    .computed_permanent(src_id)
-                    .map(|cp| cp.power)
-                    .or_else(|| self.leaves_bf_lki.get(&src_id).map(|s| s.power()))
+                    .leaves_bf_lki
+                    .get(&src_id)
+                    .map(|s| s.power())
+                    .or_else(|| self.computed_permanent(src_id).map(|cp| cp.power))
                     .unwrap_or(0);
                 if power <= 0 {
                     return Ok(());
