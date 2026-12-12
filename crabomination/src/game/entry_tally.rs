@@ -9,6 +9,19 @@
 use super::GameState;
 
 impl GameState {
+    /// CR 603.6a — landfall reads the permanent as it entered: an object that is a land on the
+    /// battlefield (computed — a creature under Ashaya, a Saproling under Life and Limb) is a land
+    /// entering, whatever put it there. `play_land` emits its own `LandPlayed`.
+    pub(crate) fn land_entry_event(&self, card_id: crate::card::CardId) -> Option<super::GameEvent> {
+        let c = self.battlefield_find(card_id)?;
+        self.computed_has_card_type(c, crate::card::CardType::Land).then_some(super::GameEvent::LandPlayed {
+            player: c.controller,
+            card_id,
+            played: false,
+            from_hand: false,
+        })
+    }
+
     /// Count `card_id` (already on the battlefield) toward its controller's
     /// nonland-permanent and artifact entry tallies.
     pub(crate) fn tally_permanent_entry(&mut self, card_id: crate::card::CardId) {

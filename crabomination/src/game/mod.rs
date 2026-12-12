@@ -11912,6 +11912,8 @@ impl GameState {
         }
         events.push(crate::game::GameEvent::TokenCreated { card_id: id });
         events.push(crate::game::GameEvent::PermanentEntered { card_id: id });
+        // A land token (or one a static makes a land) is landfall.
+        events.extend(self.land_entry_event(id));
         self.last_created_token = Some(id);
         self.scratch.last_created_tokens.push(id);
         self.fire_self_etb_triggers(id, ctrl);
