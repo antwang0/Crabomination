@@ -225,9 +225,12 @@ impl GameState {
                     }
                 })
             }).flatten()
-        }) && !(shield.2 && self.damage_is_unpreventable_now(source)) {
+        }) {
             let (cid, kind, one) = shield;
-            if one {
+            // Nine Lives (2020-06-23 ruling): damage that can't be prevented
+            // is dealt, and the incarnation counter is still put on.
+            let dealt_anyway = one && self.damage_is_unpreventable_now(source);
+            if one && !dealt_anyway {
                 events.push(GameEvent::DamagePrevented { amount, to_player: Some(p), to_card: None });
             }
             let n = self.place_counters(cid, kind, if one { 1 } else { amount });
@@ -238,7 +241,9 @@ impl GameState {
                     count: n, placer: self.resolution_causer,
                 });
             }
-            return true;
+            if !dealt_anyway {
+                return true;
+            }
         }
         // CR 614.1a — Soul Echo, while its stamp holds: each 1 damage removes
         // an echo counter instead, counters or not (2004-10-04 ruling).

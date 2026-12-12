@@ -1022,8 +1022,8 @@ Eight read-only agents, 800 cards (~1 real bug per 21). Tests in `modern::ruling
 OPEN (filed, not built): Kotis, the Fangkeeper (a lasting free-cast grant — the ruling casts during resolution; needs
 a `CastAnyOrderWithoutPaying` MV-≤-X filter), ~~Omen Machine~~ (fixed fifty-ninth: one card, a land enters, else a free cast during the resolution — offered as a may), ~~Tempting Wurm~~ (fixed fifty-ninth: `repeat: true`; the "may" is unprompted, as for every `EachPlayerMayPutPermanentFromHand`), ~~Territory Culler~~
 (fixed fifty-ninth: `rest_on_top` + a may-mill), ~~Stream of Consciousness~~ (fixed fifty-ninth: `SlotGroups` player + cards), Spy Network (top-card look
-missing), ~~Knight of Valor~~ (fixed sixtieth), ~~Living Twister~~ (fixed sixtieth: chosen on resolution), ~~Manifold Mouse~~ (fixed fifty-ninth), ~~Magmatic Chasm (a snapshot, not a turn rule)~~ (fixed sixty-seventh: `MatchingCantBlockThisTurn { live: true }`), ~~Phytotitan~~ (fixed fifty-ninth: the owner's upkeep), Printlifter Ooze (counters added after entry, CR 614.1c), ~~Serpentine Ambush~~ (fixed sixtieth: `BecomeCreatureType`, + Startling Development), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), Overburden (the
-chooser). Unverified: WOE Role tokens carry a colour (`woe_roles::role_aura`) — check the token printings before
+missing), ~~Knight of Valor~~ (fixed sixtieth), ~~Living Twister~~ (fixed sixtieth: chosen on resolution), ~~Manifold Mouse~~ (fixed fifty-ninth), ~~Magmatic Chasm (a snapshot, not a turn rule)~~ (fixed sixty-seventh: `MatchingCantBlockThisTurn { live: true }`), ~~Phytotitan~~ (fixed fifty-ninth: the owner's upkeep), Printlifter Ooze (counters added after entry, CR 614.1c), ~~Serpentine Ambush~~ (fixed sixtieth: `BecomeCreatureType`, + Startling Development), Mutated Cultist (no opponent target), Nightmares and Daydreams (granted to the Saga), ~~Overburden (the
+chooser)~~ (stale, eighty-third: `choose_one_then` by the entering creature's controller). Unverified: WOE Role tokens carry a colour (`woe_roles::role_aura`) — check the token printings before
 changing. Cube-frozen exact fixes: Rootwater Hunter (any target), Repeal (`ManaValueExactlyXFromCost` on the target),
 Scorch Spitter (`AttackedBySource`).
 
@@ -1058,11 +1058,11 @@ census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13
 
 Clarion Conqueror now also locks loyalty abilities (`NoLoyaltyAbilities`); OPEN: its printed lock has no
 mana-ability exception, the shared artifact/creature locks do. OPEN (filed, not built): Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
-caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked and may take the equip target), ~~Deadly Cover-Up (no draw per hand card exiled)~~ (fixed sixty-fifth: `ExileSameNameAsTarget.draw_for_hand_exiles`), ~~Depose // Deploy (RNA `token()` Thopters lack the artifact type)~~ (fixed sixty-fifth), Djinn of Wishes
-(a revealed land is played without asking), Kaya Spirits' Justice (owner vs controller, no batch, no may), Huatli
-Warrior Poet (divided damage capped at 5 targets), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
-the first face-down creature, not the new manifest), Chisei (counter-removal auto-pick, no loyalty), Cryoshatter (the
-Aura's triggers ride the host), ~~Galvanic Relay (no "during your next turn only" duration)~~ (fixed sixty-fifth: `MayPlayDuration::DuringHoldersNextTurn`), ~~Fresh Meat~~ (fixed sixtieth: owner-keyed, + Urborg Justice), ~~Fertile Thicket~~ (fixed sixtieth: a may look; the land pick is still auto). Cube-frozen exact fixes: Consign to Memory
+caster's pick), Demonmail Hauberk (equip's sacrifice is auto-picked — lowest power; the equip target is excluded, stale half at the eighty-third), ~~Deadly Cover-Up (no draw per hand card exiled)~~ (fixed sixty-fifth: `ExileSameNameAsTarget.draw_for_hand_exiles`), ~~Depose // Deploy (RNA `token()` Thopters lack the artifact type)~~ (fixed sixty-fifth), ~~Djinn of Wishes
+(a revealed land is played without asking)~~ (fixed eighty-third: a may, a land play with `LandPlayed`), Kaya Spirits' Justice (owner vs controller, no batch, no may), ~~Huatli
+Warrior Poet (divided damage capped at 5 targets)~~ (stale: 20 slots), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
+the first face-down creature, not the new manifest), Chisei (counter-removal auto-pick, no loyalty), ~~Cryoshatter (the
+Aura's triggers ride the host)~~ (fixed eighty-third: `EnchantedBySource`), ~~Galvanic Relay (no "during your next turn only" duration)~~ (fixed sixty-fifth: `MayPlayDuration::DuringHoldersNextTurn`), ~~Fresh Meat~~ (fixed sixtieth: owner-keyed, + Urborg Justice), ~~Fertile Thicket~~ (fixed sixtieth: a may look; the land pick is still auto). Cube-frozen exact fixes: Consign to Memory
 (colorless spell, triggered ability), Enlisted Wurm (`cascade(6)`), Urza Chief Artificer / Broodstar / Sojourner's
 Companion / Qumulox / Thought Monitor / Frogmite / Myr Enforcer (affinity `ControlledByYou`; allowlisted in `structural_audit::cr_702_41a_affinity_filters_name_a_controller`).
 
@@ -1135,8 +1135,8 @@ Eight read-only agents, 800 cards (~1 real bug per 25), plus one class census. T
 | Otterball Antics | counter on some Otter | on the new token |
 | Cao Cao, Lord of Wei | not at beginning of combat | any time before attackers |
 
-OPEN (filed, not built): Nissa, Worldwaker −7 (search caps at 5 and animates every land you control — needs "any
-number" + `LastMoved`), Calix −3 (exile until a *target* enchantment leaves — no primitive), ~~Jump Scare (Horror
+OPEN (filed, not built): ~~Nissa, Worldwaker −7 (search caps at 5 and animates every land you control — needs "any
+number" + `LastMoved`)~~ (fixed eighty-third), ~~Calix −3 (exile until a *target* enchantment leaves — no primitive)~~ (fixed eighty-third: `ExileUntilAnchorLeaves`), ~~Jump Scare (Horror
 enchantment until end of turn — no end-of-turn card-type add)~~ (fixed sixty-fourth: `AddCardTypeIndefinitely { until_eot }` + `AddCreatureTypes`). Cube-frozen exact fixes: Damping Sphere (scale per
 spell), Part the Waterveil (awaken {6}{U}{U}{U}), Nervous Gardener (basic land *type*), Corrupt (life = damage dealt).
 ⚠ Karai's "sneak marks_kicked" report was wrong: `cmdr_01dj_b.rs` has its own `sneak()` that sets it.
@@ -1173,10 +1173,10 @@ block). Fixed:
 
 OPEN (filed, not built):
 - ~~Steam Augury~~ (fixed fifty-ninth: `FactOrFiction { you_split }`).
-- ~~Star Pupil~~ (fixed fifty-ninth: `CopyCountersOnto` off LKI), Nine Lives (no counter when the damage can't be prevented), ~~Rampage of
+- ~~Star Pupil~~ (fixed fifty-ninth: `CopyCountersOnto` off LKI), ~~Nine Lives (no counter when the damage can't be prevented)~~ (fixed eighty-third: dealt, and counted), ~~Rampage of
   the Clans~~ (fixed fifty-ninth), ~~Rowdy Research~~ (fixed fifty-ninth: `CreaturesAttackedWithThisTurn`), ~~Archghoul of Thraben~~ (fixed fifty-ninth: a
-  may-pick + may-mill), Avacyn's Judgment (madness caps at two
-  targets — raising the cap lets 2 damage be split over more), Breath of Fury's host (engine pick, from band 10251).
+  may-pick + may-mill), ~~Avacyn's Judgment (madness caps at two
+  targets — raising the cap lets 2 damage be split over more)~~ (fixed eighty-third: `slot_past_x_cap` caps at 2 or the madness X), ~~Breath of Fury's host (engine pick, from band 10251)~~ (fixed eighty-third: asked among `attach_hosts_for`).
 - Cube-frozen exact fixes: Null Rod + Stony Silence (mana abilities too), Bone Shredder (drop `ControlledByOpponent`),
   Saheeli Rai +1 (no planeswalker damage), Sab-Sunen (`TotalCountersOn`).
 
@@ -1219,14 +1219,14 @@ Eight read-only agents, 800 cards (~1 real bug per 17), plus an owner-vs-control
 | Fall of the Thran, Donnie & April | first cards in zone order | the player picks |
 
 OPEN (filed, not built):
-- Confusion in the Ranks — the engine picks the exchange partner (highest MV, printed types); needs a targeted
-  choice by the entering permanent's controller over computed types.
-- Autumn's Veil — blue/black-only uncounterability and creature-only blue/black targeting need new variants.
+- Confusion in the Ranks — 🟡 (eighty-third) the entering permanent's controller now picks over computed types, untargetables
+  excluded; the pick is made on resolution, not as a target when the trigger is put on the stack.
+- ~~Autumn's Veil — blue/black-only uncounterability and creature-only blue/black targeting need new variants.~~ (fixed eighty-third: `ShieldFromColoredSpellsThisTurn`, `counter_color_shielded` in every counter arm)
 - Fork — the copy isn't red (no colour-override on spell copies).
 - ~~Fairgrounds Trumpeter — the tally counts counters placed by each creature's controller on creatures only.~~ (fixed sixty-fourth: `Value::PlusOneCounterOnYourPermanentThisTurn`, any placer, any permanent)
 - ~~Devouring Greed — the Spirit sacrifice is at resolution, not an additional cost.~~ (fixed sixty-fifth: `AdditionalCastCost::SacrificeAnyNumber`)
-- Auto-picks: Breath of Fury (new host), Harold and Bob (Forest), Assimilation Assessor, Aerith Rescue Mission mode
-  2 (stun on slot 0), Desperate Gambit (highest-power source).
+- Auto-picks: ~~Breath of Fury (new host), Harold and Bob (Forest), Assimilation Assessor~~ (fixed / stale, eighty-third), Aerith Rescue Mission mode
+  2 (stun on slot 0), ~~Desperate Gambit (highest-power source)~~ (fixed eighty-third: `choose_one_then`; a spell source is not offered).
 - Cube-frozen exact fixes: Thopter Foundry (`sac_other_may_be_source`), Killian's Confidence (`.once_per_batch()`),
   Prized Amalgam (`FromYourGraveyardAnyPlayer` + `OwnedByYou`).
 

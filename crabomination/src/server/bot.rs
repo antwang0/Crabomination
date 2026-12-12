@@ -7308,6 +7308,7 @@ fn target_polarity_misaimed(
                 | Effect::DestroyNoRegen { .. }
                 | Effect::Exile { .. }
                 | Effect::ExileUntilSourceLeaves { .. }
+                | Effect::ExileUntilAnchorLeaves { .. }
                 | Effect::ExileWithSource { .. }
                 | Effect::Fight { .. }
         )
@@ -7439,6 +7440,7 @@ fn hostile_to_target(eff: &Effect) -> bool {
         | Effect::DestroyNoRegen { .. }
         | Effect::Exile { .. }
         | Effect::ExileUntilSourceLeaves { .. }
+        | Effect::ExileUntilAnchorLeaves { .. }
         | Effect::ExileWithSource { .. }
         | Effect::Fight { .. }
         | Effect::Tap { .. } => true,
@@ -7994,6 +7996,7 @@ fn removes_its_target(eff: &Effect) -> bool {
         | Effect::DestroyNoRegen { .. }
         | Effect::Exile { .. }
         | Effect::ExileUntilSourceLeaves { .. }
+        | Effect::ExileUntilAnchorLeaves { .. }
         | Effect::ExileWithSource { .. } => true,
         Effect::Move { to, .. } => !matches!(to, ZoneDest::Battlefield { .. } | ZoneDest::BattlefieldAttached { .. }),
         _ => false,
@@ -8275,6 +8278,7 @@ fn removal_targets_own_permanent(state: &GameState, body: &Effect) -> bool {
     use crate::game::types::ResumeContext;
     let what = match body {
         Effect::ExileUntilSourceLeaves { what, .. }
+        | Effect::ExileUntilAnchorLeaves { what, .. }
         | Effect::ExileWithSource { what }
         | Effect::Exile { what }
         | Effect::Destroy { what }

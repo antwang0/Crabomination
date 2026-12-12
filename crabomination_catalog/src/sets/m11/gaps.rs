@@ -920,18 +920,13 @@ pub fn combust() -> CardDefinition {
     }
 }
 
-/// Autumn's Veil — {G}: your spells dodge blue and black answers this turn.
+/// Autumn's Veil — {G}: this turn your spells can't be countered by blue or
+/// black spells and your creatures can't be their targets (abilities can).
 pub fn autumns_veil() -> CardDefinition {
     instant(
         "Autumn's Veil",
         cost(&[g()]),
-        Effect::Seq(vec![
-            Effect::GrantSpellsUncounterableThisTurn { who: Selector::You },
-            Effect::GrantHexproofFromColorThisTurn {
-                who: Selector::You,
-                colors: vec![Color::Blue, Color::Black],
-            },
-        ]),
+        Effect::ShieldFromColoredSpellsThisTurn { who: Selector::You, colors: vec![Color::Blue, Color::Black] },
     )
 }
 

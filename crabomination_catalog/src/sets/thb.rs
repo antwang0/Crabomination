@@ -6295,7 +6295,8 @@ pub fn gravebreaker_lamia() -> CardDefinition {
 
 /// Calix, Destiny's Hand — {2}{G}{W} Calix planeswalker, 4 loyalty.
 /// +1: dig four for an enchantment to hand, rest to bottom. −3: exile a
-/// creature/enchantment you don't control until Calix leaves. −7: return all
+/// creature/enchantment you don't control until a target enchantment you
+/// control leaves. −7: return all
 /// enchantment cards from your graveyard to the battlefield.
 pub fn calix_destinys_hand() -> CardDefinition {
     use crate::card::ExileReturnZone;
@@ -6324,11 +6325,15 @@ pub fn calix_destinys_hand() -> CardDefinition {
             },
             LoyaltyAbility {
                 loyalty_cost: -3,
-                effect: Effect::ExileUntilSourceLeaves {
+                effect: Effect::ExileUntilAnchorLeaves {
                     what: target_filtered(
                         (SelectionRequirement::Creature.or(SelectionRequirement::Enchantment))
                             .and(SelectionRequirement::ControlledByOpponent),
                     ),
+                    anchor: Selector::TargetFiltered {
+                        slot: 1,
+                        filter: SelectionRequirement::Enchantment.and(SelectionRequirement::ControlledByYou),
+                    },
                     return_to: ExileReturnZone::Battlefield,
                 },
                 ..Default::default()

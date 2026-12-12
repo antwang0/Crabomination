@@ -407,21 +407,44 @@ impl GameState {
         Ok(())
     }
 
+    /// Djinn of Wishes: "You may play that card without paying its mana cost.
+    /// If you don't, exile it." A land is a may (2018-07-13 ruling: only on your
+    /// turn with a land play left), played as a land play.
     pub(crate) fn play_top_free_else_exile(
         &mut self,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
+        effect: &Effect,
     ) -> Result<(), GameError> {
         let p = ctx.controller;
-        let Some((top, land)) = self.players[p].library.first().map(|c| (c.id, c.definition.is_land())) else {
+        let Some((top, land, name)) = self.players[p]
+            .library
+            .first()
+            .map(|c| (c.id, c.definition.is_land(), c.definition.name.to_string()))
+        else {
             return Ok(());
         };
         if land {
             let pl = &self.players[p];
-            if self.active_player_idx == p && pl.lands_played_this_turn < 1 + pl.extra_land_plays {
+            if self.active_player_idx == p
+                && pl.lands_played_this_turn < 1 + pl.extra_land_plays
+                && self
+                    .choose_up_to_cards(
+                        p,
+                        "Play the revealed land?".into(),
+                        ctx.source.unwrap_or(CardId(0)),
+                        vec![(top, name)],
+                        1,
+                        crate::decision::PickValue::Gain,
+                        effect,
+                        vec![top],
+                    )
+                    .is_some_and(|v| v.contains(&top))
+            {
                 self.players[p].lands_played_this_turn += 1;
                 let dest = ZoneDest::Battlefield { controller: PlayerRef::Seat(p), tapped: false };
                 self.move_card_to(top, &dest, ctx, events);
+                events.push(GameEvent::LandPlayed { player: p, card_id: top, played: true, from_hand: false });
             }
         } else {
             self.run_effect(
