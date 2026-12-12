@@ -2893,9 +2893,11 @@ pub fn nissa_worldwaker() -> CardDefinition {
                             controller: PlayerRef::You,
                             tapped: false,
                         },
-                        count: Value::Const(5),
+                        // "Any number" — capped by the library.
+                        count: Value::Const(99),
                     },
-                    animate(Selector::EachPermanent(R::Land.and(R::ControlledByYou))),
+                    // "Those lands" — the searched ones, not every land you control.
+                    animate(Selector::LastMoved),
                 ]),
                 ..Default::default()
             },

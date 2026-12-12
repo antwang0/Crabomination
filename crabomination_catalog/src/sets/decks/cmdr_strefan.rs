@@ -93,7 +93,8 @@ pub fn avacyns_judgment() -> CardDefinition {
                 else_: Box::new(Value::Const(2)),
             },
             filter: R::any_target(),
-            max_targets: 2,
+            // Capped by `slot_past_x_cap`: 2, or the madness X.
+            max_targets: 20,
             retaliate_to_source: false,
         },
         ..Default::default()

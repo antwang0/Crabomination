@@ -10304,6 +10304,17 @@ impl GameState {
     /// fizzles the spell.
     pub(crate) fn spell_color_hexproof_blocks(&self, card: &CardInstance, p: usize, target: &Target) -> bool {
         let spell_colors = card.printed_color_set();
+        // Autumn's Veil — any spell of a shielded colour, the controller's own too.
+        if let Target::Permanent(cid) = *target
+            && let Some(tc) = self.battlefield_find(cid)
+            && self
+                .players
+                .get(tc.controller)
+                .is_some_and(|pl| pl.creatures_untargetable_by_spell_colors_this_turn.intersects(spell_colors))
+            && self.computed_is_creature(tc)
+        {
+            return true;
+        }
         match *target {
             Target::Permanent(cid) => self
                 .battlefield_find(cid)

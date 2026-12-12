@@ -1607,6 +1607,14 @@ pub struct PlayerData {
     /// (Domri, Anarch of Bolas's +1). Reset alongside it at untap.
     #[serde(default)]
     pub creature_spells_uncounterable_this_turn: bool,
+    /// Autumn's Veil: spells this player controls can't be countered by
+    /// spells of these colours this turn (`counter_color_shielded`).
+    #[serde(default)]
+    pub uncounterable_by_spell_colors_this_turn: crate::mana::ColorSet,
+    /// Autumn's Veil: creatures this player controls can't be the targets of
+    /// spells of these colours this turn (`spell_color_hexproof_blocks`).
+    #[serde(default)]
+    pub creatures_untargetable_by_spell_colors_this_turn: crate::mana::ColorSet,
     /// Cast a blue or black spell this turn (set in `finalize_cast`, reset at
     /// `do_untap`) — Veil of Summer's draw gate.
     #[serde(default)]
@@ -2042,6 +2050,8 @@ impl Player {
             life_locked_until_next_turn: false,
             spells_uncounterable_this_turn: false,
             creature_spells_uncounterable_this_turn: false,
+            uncounterable_by_spell_colors_this_turn: crate::mana::ColorSet::empty(),
+            creatures_untargetable_by_spell_colors_this_turn: crate::mana::ColorSet::empty(),
             hexproof_until_next_turn: false,
             hexproof_this_turn: false,
             cant_lose_life_this_turn: false,

@@ -2739,6 +2739,7 @@ impl Effect {
             Effect::GrantSpellsUncounterableThisTurn { who }
             | Effect::GrantCreatureSpellsUncounterableThisTurn { who } => sel_has_target(who),
             Effect::GrantHexproofFromColorThisTurn { who, .. } => sel_has_target(who),
+            Effect::ShieldFromColoredSpellsThisTurn { who, .. } => sel_has_target(who),
             Effect::GainHexproofUntilYourNextTurn { who } => player_has_target(who),
             Effect::CantCastNoncreatureThisTurn { who } | Effect::CantCastNoncreatureUntilYourNextTurn { who } => sel_has_target(who),
             Effect::ExileTopAndGrantMayPlay { who, count, max_mana_value, .. } => {
@@ -2821,6 +2822,9 @@ impl Effect {
             Effect::RerollStoredResults { what } => sel_has_target(what),
             Effect::RedirectNextDamageTo { what, to, .. } => {
                 sel_has_target(what) || sel_has_target(to)
+            }
+            Effect::ExileUntilAnchorLeaves { what, anchor, .. } => {
+                sel_has_target(what) || sel_has_target(anchor)
             }
             Effect::GrantProtectionFromColorsOf { what, of, .. } => {
                 sel_has_target(what) || sel_has_target(of)
@@ -3039,6 +3043,7 @@ impl Effect {
             | Effect::ExileLinked { what }
             | Effect::ExileOntoAttractionWithMidway { what }
             | Effect::ExileUntilSourceLeaves { what, .. }
+            | Effect::ExileUntilAnchorLeaves { what, .. }
             | Effect::ExileUntilOpponentMonarch { what }
             | Effect::ExileReturnNextEndStep { what, .. }
             | Effect::Assimilate { what }
@@ -3861,6 +3866,7 @@ impl Effect {
                 | Effect::Exile { .. }
                 | Effect::Tap { .. }
                 | Effect::ExileUntilSourceLeaves { .. }
+                | Effect::ExileUntilAnchorLeaves { .. }
                 | Effect::ExileLinked { .. }
                 | Effect::ExileWithSource { .. }
                 | Effect::DealDamage { .. }
@@ -4402,6 +4408,9 @@ impl Effect {
                     "exile {} until this leaves the battlefield",
                     self.target_phrase()
                 )
+            }
+            Effect::ExileUntilAnchorLeaves { .. } => {
+                format!("exile {} until another target leaves the battlefield", self.target_phrase())
             }
             Effect::ExileUntilOpponentMonarch { .. } => {
                 format!(
@@ -5795,6 +5804,9 @@ impl Effect {
                 Effect::RedirectNextDamageTo { what, to, .. } => {
                     sel_find(what, slot).or_else(|| sel_find(to, slot))
                 }
+                Effect::ExileUntilAnchorLeaves { what, anchor, .. } => {
+                    sel_find(what, slot).or_else(|| sel_find(anchor, slot))
+                }
                 Effect::ManaClash { opponent } => sel_find(opponent, slot),
                 // Variants that declare a target slot but had no arm here —
                 // `requires_target` saw them, so the cast path asked for a
@@ -6578,6 +6590,17 @@ impl Effect {
             // at least 1, so X is the cap (Rolling Thunder, Fire Covenant).
             Effect::DealDamageDivided { total: crate::effect::Value::XFromCost, .. }
             | Effect::DistributeCounters { total: crate::effect::Value::XFromCost, .. } => u32::from(slot) >= x,
+            // "N divided …; X instead if its madness cost was paid" (Avacyn's
+            // Judgment): a paid X caps the targets, else the printed N.
+            Effect::DealDamageDivided { total: crate::effect::Value::IfPred { pred, then, else_ }, .. }
+                if matches!(**pred, crate::effect::Predicate::SpellWasMadness)
+                    && matches!(**then, crate::effect::Value::XFromCost) =>
+            {
+                match **else_ {
+                    crate::effect::Value::Const(n) if x == 0 => u32::from(slot) >= n.max(0) as u32,
+                    _ => u32::from(slot) >= x,
+                }
+            }
             // "Destroy up to X target …" written as a cap on the paid X
             // (Klauth's Will): no slot prompt past the X-th.
             Effect::CapTargetsAt { amount: crate::effect::Value::XFromCost, .. } => u32::from(slot) >= x,
