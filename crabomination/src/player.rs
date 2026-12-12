@@ -1846,6 +1846,12 @@ impl Player {
     /// CR 111.7 / 704.5d — the cards in this player's graveyard: a token that
     /// died this resolution sits there until the next state-based check, and
     /// a token is never a card.
+    /// CR 122.1 — every counter this player has: poison, energy, experience,
+    /// rad and ticket counters.
+    pub fn counter_total(&self) -> u32 {
+        self.poison_counters + self.energy + self.experience + self.rad_counters + self.tickets
+    }
+
     pub fn graveyard_card_count(&self) -> usize {
         self.graveyard.iter().filter(|c| !c.is_token).count()
     }

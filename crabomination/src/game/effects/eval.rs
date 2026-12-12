@@ -6407,6 +6407,10 @@ impl GameState {
             // Lavamancer; the three earlier `any_target().and(OtherThanSource)`
             // pingers couldn't aim at a player).
             R::OtherThanSource if matches!(target, Target::Player(_)) => true,
+            // CR 122.1 — a player's counters (Mutated Cultist's "or opponent").
+            R::WithAnyCounter if matches!(target, Target::Player(_)) => {
+                matches!(target, Target::Player(p) if self.players[*p].counter_total() > 0)
+            }
             _ => {
                 let Target::Permanent(cid) = target else { return false; };
                 // Battlefield first, then graveyards, exile and the stack, so

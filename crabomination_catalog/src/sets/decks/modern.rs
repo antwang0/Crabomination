@@ -45679,8 +45679,8 @@ pub fn agathas_soul_cauldron() -> CardDefinition {
 }
 
 /// Mutated Cultist — {2}{B} 1/3 Eldrazi Horror. Devoid, deathtouch. Cast
-/// trigger: remove all counters from up to one target permanent; your
-/// next spell this turn costs {1} less per counter removed.
+/// trigger: remove all counters from up to one target permanent or opponent;
+/// your next spell this turn costs {1} less per counter removed.
 pub fn mutated_cultist() -> CardDefinition {
     CardDefinition {
         name: "Mutated Cultist",
@@ -45696,13 +45696,15 @@ pub fn mutated_cultist() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::SpellCast, EventScope::SelfSource),
             effect: Effect::MayDo {
-                description: "Remove all counters from up to one target permanent".into(),
+                description: "Remove all counters from up to one target permanent or opponent".into(),
                 body: Box::new(Effect::RemoveAllCountersDiscountNextSpell {
                     // Targeting a counterless permanent is pointless, so the
                     // filter demands counters (helps auto-targeting too).
-                    what: target_filtered(SelectionRequirement::Permanent.and(
-                        SelectionRequirement::Not(Box::new(SelectionRequirement::HasNoCounters)),
-                    )),
+                    what: target_filtered(
+                        SelectionRequirement::Permanent
+                            .and(SelectionRequirement::Not(Box::new(SelectionRequirement::HasNoCounters)))
+                            .or(SelectionRequirement::OpponentPlayer.and(SelectionRequirement::WithAnyCounter)),
+                    ),
                 }),
             },
         }],
