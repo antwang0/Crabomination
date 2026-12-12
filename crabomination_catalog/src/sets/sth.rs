@@ -450,7 +450,11 @@ pub fn wall_of_tears() -> CardDefinition {
             event: EventSpec::new(EventKind::Blocks, EventScope::SelfSource),
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::Move {
-                    what: Selector::BlockedAttacker,
+                    // CR 400.7 — one that died in the combat is a new object: it stays.
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::BlockedAttacker),
+                        filter: crate::card::SelectionRequirement::OnBattlefield,
+                    },
                     to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::BlockedAttacker))),
                 }),
             },
@@ -2178,14 +2182,21 @@ pub fn contempt() -> CardDefinition {
             event: EventSpec::new(EventKind::Attacks, EventScope::EnchantedBySource),
             effect: Effect::AtEndOfCombat {
                 body: Box::new(Effect::Seq(vec![
+                    // CR 400.7 — one that died in the combat is a new object: it stays.
                     Effect::Move {
-                        what: Selector::attached_to(Selector::This),
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::attached_to(Selector::This)),
+                            filter: crate::card::SelectionRequirement::OnBattlefield,
+                        },
                         to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::attached_to(
                             Selector::This,
                         )))),
                     },
                     Effect::Move {
-                        what: Selector::This,
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::This),
+                            filter: crate::card::SelectionRequirement::OnBattlefield,
+                        },
                         to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
                     },
                 ])),

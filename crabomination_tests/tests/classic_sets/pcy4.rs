@@ -479,6 +479,29 @@ fn windscouter_returns_after_attacking() {
     assert!(g.players[0].hand.iter().any(|c| c.id == scout));
 }
 
+/// CR 400.7 — a Windscouter that dies during the combat is a new object in the
+/// graveyard; the end-of-combat return leaves it there. Bug fix: it came back.
+#[test]
+fn windscouter_that_died_in_combat_stays_dead() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = two_player_game();
+    let scout = g.add_card_to_battlefield(0, catalog::windscouter());
+    g.clear_sickness(scout);
+    g.active_player_idx = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.priority.player_with_priority = 0;
+    g.declare_attackers(vec![Attack { attacker: scout, target: AttackTarget::Player(1) }])
+        .expect("attack");
+    drain_stack(&mut g);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![scout]) }, &ctx).expect("destroy");
+    while g.step != TurnStep::PostCombatMain {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == scout), "stays in the graveyard");
+}
+
 /// Denying Wind exiles seven cards out of a library.
 #[test]
 fn denying_wind_exiles_seven() {

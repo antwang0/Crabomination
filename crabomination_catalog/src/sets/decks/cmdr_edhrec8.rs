@@ -680,7 +680,11 @@ pub fn scrappy_bruiser() -> CardDefinition {
                 Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Trample, duration: Duration::EndOfTurn },
                 Effect::AtEndOfCombat {
                     body: Box::new(Effect::Move {
-                        what: Selector::Target(0),
+                        // CR 400.7 — one that died in the combat is a new object: it stays.
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::Target(0)),
+                            filter: crate::card::SelectionRequirement::OnBattlefield,
+                        },
                         to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
                     }),
                 },

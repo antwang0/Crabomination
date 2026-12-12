@@ -566,7 +566,11 @@ pub fn wintermoon_mesa() -> CardDefinition {
 pub fn windscouter() -> CardDefinition {
     let bounce = Effect::AtEndOfCombat {
         body: Box::new(Effect::Move {
-            what: Selector::This,
+            // CR 400.7 — one that died in the combat is a new object: it stays.
+            what: Selector::MatchingAmong {
+                inner: Box::new(Selector::This),
+                filter: crate::card::SelectionRequirement::OnBattlefield,
+            },
             to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
         }),
     };

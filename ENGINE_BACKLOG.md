@@ -752,7 +752,10 @@ whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano
   guard per card where the delayed body names a battlefield permanent by `This` / `Target(0)`: Sakashima the
   Impostor, Dark Maze, Cauldron Dance, Rakalite (`rakalite_destroyed_first_stays_in_the_graveyard`), Alora, The
   Beamtown Bullies, Gruesome Encore; **Corpse Dance is cube-frozen → the frozen pile**. Bodies that follow a graveyard
-  or exiled card (Marchesa, Rienne, the Gods, Resurrection Orb, flicker returns) are right as they are. Open: a
+  or exiled card (Marchesa, Rienne, the Gods, Resurrection Orb, flicker returns) are right as they are. **End of
+  combat, the commoner case** (the creature dies *in* that combat): Wall of Tears, Aether Membrane, Scrappy Bruiser,
+  Contempt (both halves), Wall of Junk, Windscouter, Saprazzan Outrigger, Phantom Whelp now move only a permanent
+  still on the battlefield (`MatchingAmong { OnBattlefield }`; `windscouter_that_died_in_combat_stays_dead`). Open: a
   permanent that dies and returns (persist, undying) under the same id is still exiled — an entry-stamp check needs
   the stamp drawn after the registering resolution (see `DelayUntilWithCapture`'s note).
 - ✅ **CR 509.3c — one "becomes blocked" trigger covers every blocker, but the punisher remembered one.**

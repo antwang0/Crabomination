@@ -197,7 +197,11 @@ pub fn saprazzan_outrigger() -> CardDefinition {
                 event: EventSpec::new(kind, EventScope::SelfSource),
                 effect: Effect::AtEndOfCombat {
                     body: Box::new(Effect::Move {
-                        what: Selector::This,
+                        // CR 400.7 — one that died in the combat is a new object: it stays.
+                        what: Selector::MatchingAmong {
+                            inner: Box::new(Selector::This),
+                            filter: crate::card::SelectionRequirement::OnBattlefield,
+                        },
                         to: ZoneDest::Library {
                             who: PlayerRef::OwnerOfMoved,
                             pos: crate::effect::LibraryPosition::Top,
