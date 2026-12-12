@@ -21870,7 +21870,7 @@ impl GameState {
         // Manascape Refractor — every activated ability of every land on the
         // battlefield (a granted one included only if printed on the land).
         if refractor {
-            for land in self.battlefield.iter().filter(|c| c.id != card_id && c.definition.is_land()) {
+            for land in self.battlefield.iter().filter(|c| c.id != card_id && self.is_land_now(c)) {
                 out.extend(land.definition.activated_abilities.iter());
             }
         }
