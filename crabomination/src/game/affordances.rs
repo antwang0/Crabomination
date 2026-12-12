@@ -112,6 +112,7 @@ impl GameState {
         let _ = write!(s, "{:?}|", self.scratch.chosen_creature_types_scratch);
         let _ = write!(s, "{:?}|", self.scratch.pending_cast_sacrifices);
         let _ = write!(s, "{:?}|", self.scratch.pending_cast_discards);
+        let _ = write!(s, "{:?}|", self.scratch.pending_cast_forage);
         let _ = write!(s, "{:?}|", self.scratch.pending_spree_modes);
         let _ = write!(s, "{:?}|", self.scratch.pending_prepare_copies);
         let _ = write!(s, "{:?}|", self.scratch.pending_ability_exile_other);

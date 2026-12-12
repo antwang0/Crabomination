@@ -2820,6 +2820,11 @@ pub struct ResolutionScratch {
     /// `pay_additional_costs` in lieu of the first-N auto-pick. Never snapshots.
     #[serde(skip, default)]
     pub(crate) pending_cast_discards: Option<Vec<CardId>>,
+    /// Transient sibling of [`pending_cast_discards`] for "forage" as an
+    /// additional cost (CR 701.61a): a manual-mana caster's Food, or three
+    /// graveyard cards; consumed by `pay_forage_picked`. Never snapshots.
+    #[serde(skip, default)]
+    pub(crate) pending_cast_forage: Option<Vec<CardId>>,
     /// Transient sibling of [`pending_cast_sacrifices`] for "remove any number
     /// of counters from among creatures you control" (Hierophant Bio-Titan):
     /// the count a manual-mana caster chose, then one creature per counter as
@@ -29595,6 +29600,7 @@ impl GameState {
         let any = self.scratch.stashed_resolution_answer.is_some()
             || self.scratch.pending_cast_sacrifices.is_some()
             || self.scratch.pending_cast_discards.is_some()
+            || self.scratch.pending_cast_forage.is_some()
             || self.scratch.pending_cast_counter_plan.is_some()
             || self.scratch.pending_spree_modes.is_some()
             || self.scratch.pending_ability_exile_other.is_some()
@@ -29610,6 +29616,7 @@ impl GameState {
             ("stashed_resolution_answer", self.scratch.stashed_resolution_answer.is_some()),
             ("pending_cast_sacrifices", self.scratch.pending_cast_sacrifices.is_some()),
             ("pending_cast_discards", self.scratch.pending_cast_discards.is_some()),
+            ("pending_cast_forage", self.scratch.pending_cast_forage.is_some()),
             ("pending_cast_counter_plan", self.scratch.pending_cast_counter_plan.is_some()),
             ("pending_spree_modes", self.scratch.pending_spree_modes.is_some()),
             ("pending_ability_exile_other", self.scratch.pending_ability_exile_other.is_some()),
@@ -30074,6 +30081,10 @@ impl GameState {
                     DecisionAnswer::Amount(n) if self.scratch.pending_cast_counter_plan.is_none() => {
                         self.scratch.pending_cast_counter_plan = Some((*n, Vec::new()));
                     }
+                    // CR 701.61a — the forage pick; `pay_forage_picked` validates it.
+                    DecisionAnswer::Cards(ids) if self.scratch.pending_cast_counter_plan.is_none() => {
+                        self.scratch.pending_cast_forage = Some(ids.clone());
+                    }
                     DecisionAnswer::Cards(ids) if self.scratch.pending_cast_counter_plan.is_some() => {
                         let Some(&id) = ids.first() else { return Err(GameError::DecisionAnswerMismatch) };
                         if let Some((_, from)) = self.scratch.pending_cast_counter_plan.as_mut() {
@@ -30101,6 +30112,7 @@ impl GameState {
                 if self.scratch.pending_cast_discards.is_some() {
                     self.scratch.pending_cast_discards = None;
                 }
+                clear_opt_scratch!(self.pending_cast_forage);
                 // The counter plan outlives a replay that asked its next
                 // question, and nothing else.
                 if self.pending_decision.is_none() && self.scratch.pending_cast_counter_plan.is_some() {

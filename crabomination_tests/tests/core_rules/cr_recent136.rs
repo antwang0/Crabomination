@@ -1,7 +1,9 @@
 //! The eighty-sixth Commander run: CR 400.7 last-known information for a
-//! resolving ability whose source left and came back under the same id.
+//! resolving ability whose source left and came back under the same id, and
+//! the CR 701.61a forage cost's pick.
 
-use crabomination::card::{ActivatedAbility, CardDefinition, CardType, Keyword};
+use crabomination::card::{ActivatedAbility, CardDefinition, CardId, CardType, Keyword};
+use crabomination::catalog;
 use crabomination::effect::{Effect, Selector, Value};
 use crabomination::game::types::{GameAction, TurnStep};
 use crabomination::game::*;
@@ -54,4 +56,56 @@ fn cr_400_7_sacrificed_source_back_by_persist_reads_its_lki() {
         assert!(g.battlefield_find(id).is_some(), "persisted back");
         assert_eq!(g.players[0].life, life + 2, "the sacrificed 2/2, not the returned 1/1");
     }
+}
+
+/// Feed the Cycle cast by a prompting seat with two Foods and four graveyard
+/// cards, answering the forage ask with `pick(foods, graveyard)`.
+fn cast_feed_the_cycle(pick: impl FnOnce(&[CardId], &[CardId]) -> Vec<CardId>) -> (GameState, Vec<CardId>, Vec<CardId>) {
+    use crabomination::card::{ArtifactSubtype, Subtypes};
+    use crabomination::decision::DecisionAnswer;
+    use crabomination::game::types::Target;
+    use crabomination::mana::Color;
+    let mut g = main_phase();
+    let food = || CardDefinition {
+        name: "Test Food",
+        card_types: vec![CardType::Artifact],
+        subtypes: Subtypes { artifact_subtypes: vec![ArtifactSubtype::Food], ..Default::default() },
+        ..Default::default()
+    };
+    let foods = vec![g.add_card_to_battlefield(0, food()), g.add_card_to_battlefield(0, food())];
+    let gy: Vec<CardId> = (0..4).map(|_| g.add_card_to_graveyard(0, catalog::island())).collect();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let spell = g.add_card_to_hand(0, catalog::feed_the_cycle());
+    g.players[0].mana_pool.add(Color::Black, 2);
+    g.players[0].mana_pool.add_colorless(2);
+    g.players[0].manual_mana = true;
+    g.perform_action(GameAction::CastSpell {
+        card_id: spell,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("suspends for the forage pick");
+    assert!(g.pending_decision.is_some(), "asked how to forage");
+    let answer = pick(&foods, &gy);
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(answer))).expect("answer");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "Feed the Cycle resolved");
+    (g, foods, gy)
+}
+
+/// CR 701.61a — forage as an additional cost: the forager picks which Food,
+/// or which three graveyard cards. Bug fix: `pay_forage` always exiled the
+/// first three graveyard cards.
+#[test]
+fn cr_701_61a_forage_cost_pays_the_picked_food_or_cards() {
+    let (g, foods, gy) = cast_feed_the_cycle(|foods, _| vec![foods[1]]);
+    assert!(g.battlefield_find(foods[0]).is_some() && g.battlefield_find(foods[1]).is_none(), "the second Food");
+    assert!(gy.iter().all(|id| g.players[0].graveyard.iter().any(|c| c.id == *id)), "no card exiled");
+
+    let (g, foods, gy) = cast_feed_the_cycle(|_, gy| gy[1..].to_vec());
+    assert!(foods.iter().all(|id| g.battlefield_find(*id).is_some()), "no Food sacrificed");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == gy[0]), "the unpicked card stays");
+    assert!(gy[1..].iter().all(|id| g.exile.iter().any(|c| c.id == *id)), "the three picked cards");
 }
