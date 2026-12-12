@@ -695,6 +695,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-seventh) — fuzzed pods from 31341, Osteomancer's forage
+
+Claimed: pod seeds 31341-31350 (plain, `CRAB_POD_CONCEDE`, and `CRAB_POD_FUZZ`) and whatever they find; the
+eighty-sixth's open half — Osteomancer Adept's forage, paid after the graveyard cast, still auto-picks.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-sixth) — the eighty-fourth/fifth's open halves, pods from 31331
 
 Claimed: pod seeds 31331-31340 and whatever they find; the forage *cost* ask (`pay_forage` — Feed the Cycle,
