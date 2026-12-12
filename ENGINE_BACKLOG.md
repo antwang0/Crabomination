@@ -716,8 +716,14 @@ reads on permanents in rules paths (creature / land / artifact types outside `dy
 - ✅ Third pass: the forage *cost* (`can_forage` / `pay_forage`: Feed the Cycle's tax with a Ygra Food) and
   `SharesCreatureTypeWithAttachedHost` outside the gather (Holy Frazzle-Cannon, Call to the Kindred; inside the
   gather — Konda's Banner — `changed_creature_types` answers printed, no recursion).
-- Open, same area, not taken: Forage's payment is an engine pick (first three graveyard cards in zone order, first
-  Food, exile preferred over sacrifice) — CR 701.61a lets the player choose; wants one `ask_seat_cards_logged`.
+- ✅ **CR 701.61a — Forage's payment is asked** (`Effect::Forage`): a prompting seat picks the way (Food instead of
+  exile, when both are open), which Food, and which three graveyard cards; headless seats keep the old default (first
+  three, else first Food). Open: the forage *cost* (`pay_forage` — Feed the Cycle, Osteomancer Adept) still auto-picks.
+- Sweeps (release, `--pod-random`, 2..8 seats × 600, at the second commit): 31321 plain, 31322 `CRAB_POD_CONCEDE=20` —
+  8,400 games, 0 panics, 0 stalls; 6 undecided: 4 CR 104.4a draws, 2 board caps, both real exponential engines
+  (31321/4/178 Preston, the Vanisher + 955 Delney copies — 162 s; 31322/3/407 Myrkul's enchantment Ondu Spiritdancer
+  copying itself under five Doubling Seasons — the stack cap at 4,096 triggers fires before the bot's 64-yes loop cap).
+  Slowest decided: 31321/8 seats, 818,105 actions in one game. Seeds 31323-31330 released.
 - Read, left by design: inside-gather reads (`dynamic_pt`, Stoneforge Masterwork, `GraveyardAnthem`'s land check),
   off-battlefield reads (discards, mills, library searches), Treasure mana marking (hot path; no seated card makes a
   non-Treasure a Treasure), planeswalker-type reads (no type-changer), bot type-choice heuristics.

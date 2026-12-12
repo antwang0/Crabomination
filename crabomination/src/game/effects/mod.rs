@@ -46081,9 +46081,13 @@ impl GameState {
                 let p = ctx.controller;
                 let gy_ids: Vec<CardId> =
                     self.players[p].graveyard.iter().map(|c| c.id).collect();
-                let food = self.battlefield.iter().find(|c| {
-                    c.controller == p && self.permanent_has_artifact_subtype(c, ArtifactSubtype::Food)
-                }).map(|c| c.id);
+                let foods: Vec<CardId> = self
+                    .battlefield
+                    .iter()
+                    .filter(|c| c.controller == p && self.permanent_has_artifact_subtype(c, ArtifactSubtype::Food))
+                    .map(|c| c.id)
+                    .collect();
+                let food = foods.first().copied();
                 let can_exile = gy_ids.len() >= 3;
                 if !can_exile && food.is_none() {
                     return Ok(()); // can't forage
@@ -46093,8 +46097,9 @@ impl GameState {
                 // mutations after); Auto seats forage when the cost is cheap
                 // (a spare Food, or a graveyard deep enough that three cards
                 // don't matter). Blanket "no" made the payoff dead text.
-                let take = if self.seat_suspends(p) {
-                    let mut cursor = 0;
+                let asks = self.seat_suspends(p);
+                let mut cursor = 0;
+                let take = if asks {
                     let Some(yes) = self.ask_seat_bool(
                         &mut cursor,
                         p,
@@ -46106,7 +46111,6 @@ impl GameState {
                     ) else {
                         return Ok(());
                     };
-                    self.clear_answer_log();
                     yes
                 } else {
                     match self.decider.kind() {
@@ -46127,16 +46131,83 @@ impl GameState {
                     }
                 };
                 if !take {
+                    if asks {
+                        self.clear_answer_log();
+                    }
                     return Ok(());
                 }
-                if can_exile {
-                    for cid in gy_ids.into_iter().take(3) {
-                        self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                // CR 701.61a — the forager picks the way and the cards; a headless
+                // seat exiles the first three (else sacrifices the first Food).
+                let by_food = match (can_exile, food.is_some()) {
+                    (true, true) if asks => {
+                        let Some(yes) = self.ask_seat_bool(
+                            &mut cursor,
+                            p,
+                            "Sacrifice a Food instead of exiling three graveyard cards?".to_string(),
+                            src,
+                            effect,
+                            OptionalKind::SacrificeForPayoff,
+                        ) else {
+                            return Ok(());
+                        };
+                        yes
                     }
-                } else if let Some(fid) = food {
+                    (exile, _) => !exile,
+                };
+                let named = |g: &Self, ids: &[CardId]| -> Vec<(CardId, String)> {
+                    ids.iter().filter_map(|&id| g.find_card_anywhere(id).map(|c| (id, c.definition.name.to_string()))).collect()
+                };
+                if by_food {
+                    let mut fid = foods[0];
+                    if asks && foods.len() > 1 {
+                        let cands = named(self, &foods);
+                        let Some(pick) = self.ask_seat_cards_logged(
+                            &mut cursor, p, "Choose a Food to sacrifice".to_string(), src, cands, 1, 1,
+                            crate::decision::PickValue::Cost, effect, vec![fid],
+                        ) else {
+                            return Ok(());
+                        };
+                        fid = pick.first().copied().unwrap_or(fid);
+                    }
+                    if asks {
+                        self.clear_answer_log();
+                    }
                     events.push(GameEvent::PermanentSacrificed { card_id: fid, who: p });
                     let mut die = self.remove_to_graveyard_with_triggers(fid);
                     events.append(&mut die);
+                } else {
+                    let mut picks: Vec<CardId> = gy_ids.iter().copied().take(3).collect();
+                    if asks && gy_ids.len() > 3 {
+                        let cands = named(self, &gy_ids);
+                        let Some(chosen) = self.ask_seat_cards_logged(
+                            &mut cursor, p, "Choose three cards to exile".to_string(), src, cands, 3, 3,
+                            crate::decision::PickValue::Cost, effect, picks.clone(),
+                        ) else {
+                            return Ok(());
+                        };
+                        // A short reply is topped up in zone order.
+                        let mut chosen: Vec<CardId> = chosen.into_iter().fold(Vec::new(), |mut v, id| {
+                            if !v.contains(&id) {
+                                v.push(id);
+                            }
+                            v
+                        });
+                        for id in gy_ids.iter() {
+                            if chosen.len() >= 3 {
+                                break;
+                            }
+                            if !chosen.contains(id) {
+                                chosen.push(*id);
+                            }
+                        }
+                        picks = chosen;
+                    }
+                    if asks {
+                        self.clear_answer_log();
+                    }
+                    for cid in picks {
+                        self.move_card_to(cid, &ZoneDest::Exile, ctx, events);
+                    }
                 }
                 // CR 701.61 — the forage is complete; fire "whenever you forage".
                 events.push(GameEvent::Foraged { player: p });
