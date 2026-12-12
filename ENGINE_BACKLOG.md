@@ -713,6 +713,11 @@ reads on permanents in rules paths (creature / land / artifact types outside `dy
   (`IsTypeChosenThisWay`), Cryptic Gateway (`…WithTapped`), `…WithLastMoved`, `…WithCreatureYouControl`,
   `…WithCreatureCardInYourGraveyard` — now one `creature_types_now` + `types_share`; Metallic Mimic-style
   "enters with a counter" riders read the entrant's current types (CR 614.12).
+- ✅ Third pass: the forage *cost* (`can_forage` / `pay_forage`: Feed the Cycle's tax with a Ygra Food) and
+  `SharesCreatureTypeWithAttachedHost` outside the gather (Holy Frazzle-Cannon, Call to the Kindred; inside the
+  gather — Konda's Banner — `changed_creature_types` answers printed, no recursion).
+- Open, same area, not taken: Forage's payment is an engine pick (first three graveyard cards in zone order, first
+  Food, exile preferred over sacrifice) — CR 701.61a lets the player choose; wants one `ask_seat_cards_logged`.
 - Read, left by design: inside-gather reads (`dynamic_pt`, Stoneforge Masterwork, `GraveyardAnthem`'s land check),
   off-battlefield reads (discards, mills, library searches), Treasure mana marking (hot path; no seated card makes a
   non-Treasure a Treasure), planeswalker-type reads (no type-changer), bot type-choice heuristics.

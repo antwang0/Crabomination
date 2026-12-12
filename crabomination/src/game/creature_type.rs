@@ -35,12 +35,13 @@ impl GameState {
 
     /// CR 205.3 / 613.1d — permanent `c`'s current creature types as
     /// `(every type, listed types)`, or `None` when no type change or
-    /// changeling grant is in scope (the printed line and keywords answer).
+    /// changeling grant is in scope or inside the layer gather (the printed
+    /// line and keywords answer).
     pub(crate) fn changed_creature_types(
         &self,
         c: &CardInstance,
     ) -> Option<(bool, smallvec::SmallVec<[CreatureType; 4]>)> {
-        if !self.creature_type_change_in_scope() && !self.changeling_grant_in_scope() {
+        if self.layer_reads_are_printed() || (!self.creature_type_change_in_scope() && !self.changeling_grant_in_scope()) {
             return None;
         }
         let cp = self.computed_permanent_on(c)?;

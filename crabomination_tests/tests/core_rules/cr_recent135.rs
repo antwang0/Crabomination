@@ -164,3 +164,47 @@ fn cr_614_12_chosen_type_counter_reads_the_entrants_current_types() {
     cast_plain(&mut g, bear);
     assert_eq!(g.battlefield_find(bear).unwrap().counter_count(crabomination::card::CounterType::PlusOnePlusOne), 1);
 }
+
+/// CR 701.61a / 613.1d — the forage *cost* sees a Ygra Food too: Feed the
+/// Cycle is cast for {1}{B} by sacrificing the Bear. Bug fix: `can_forage` /
+/// `pay_forage` looked for a printed Food, so the {B} rider was taxed on.
+#[test]
+fn cr_701_61a_forage_cost_sacrifices_a_food_by_current_types() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::ygra_eater_of_all());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let feed = g.add_card_to_hand(0, catalog::feed_the_cycle());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: feed,
+        target: Some(Target::Permanent(victim)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("castable for {1}{B} by foraging");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "the Bear was the Food");
+    assert!(g.battlefield_find(victim).is_none());
+}
+
+/// CR 205.3 — "creatures that share a creature type with equipped creature",
+/// read outside the layer gather (Holy Frazzle-Cannon's attack trigger, Call to
+/// the Kindred's pick), sees a Maskwood Nexus host as every type.
+#[test]
+fn cr_205_3_shares_type_with_attached_host_reads_current_types() {
+    use crabomination::card::SelectionRequirement as R;
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::maskwood_nexus());
+    let host = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::savannah_lions());
+    let sword = g.add_card_to_battlefield(0, catalog::bonesplitter());
+    g.battlefield_find_mut(sword).unwrap().attached_to = Some(host);
+    let count = Value::CountOf(Box::new(Selector::EachPermanent(R::Creature.and(R::SharesCreatureTypeWithAttachedHost))));
+    let before = g.players[0].life;
+    g.resolve_effect(&Effect::GainLife { who: Selector::You, amount: count }, &EffectContext::for_ability(sword, 0, None))
+        .expect("resolves");
+    assert_eq!(g.players[0].life - before, 2, "the Bear and the Lions");
+}
