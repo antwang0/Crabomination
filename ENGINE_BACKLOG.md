@@ -775,7 +775,8 @@ casts and battlefield entries on a stored seat's behalf).
   `5394e69f7`) — **42,000 games, 0 panics, 0 stalls**; undecided 30: 24 CR 104.4a draws (Descent into Avernus et al.),
   6 real token-engine board caps (Scute Swarm, Sixth Doctor + Adrix and Nev, Mondrak copies ×3 — one beside Gandalf the
   White copies — and Hollowhenge Overlord's Wolves). Audit sweep (`target-audit/overflow`, debug assertions) `pod_sweep.py 31294 4,6 1`
-  over every deck: 2,657 games, 0 aborts, 2 draws. Seeds 31298-31300 released.
+  over every deck: 2,657 games, 0 aborts, 2 draws. Final tip (after the Maskwood / meld commits): `--bench` and pools
+  identical; 31298 × 500 × 2..8: 3,500 games, 0 panics, 0 stalls, 5 draws, 1 board cap. Seeds 31299-31300 released.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-first, `01WRuXc3J2`) — the eightieth's left leads, pods from 31281
 
