@@ -722,7 +722,8 @@ eighty-sixth's open half — Osteomancer Adept's forage, paid after the graveyar
   harmful kinds off your side, helpful ones off an opponent, `only_helpful` honoured; the strip auto-target
   (`counter_player_skip`) never offered an opponent; **proliferate** (CR 701.34a) poisoned 2HG teammates, never added
   rad, gave a chosen opponent only poison (a chosen player gets one of *each* kind), and read teammates' permanents as
-  enemies — now per player through `same_team`; tickets joined `RemoveAllPlayerCounters`, `CountersAmongPlayers`,
+  enemies — now per player through `same_team` (and `AddOneOfAChosenCounterToEach`, The Fourth Doctor's, the same
+  shape); tickets joined `RemoveAllPlayerCounters`, `CountersAmongPlayers`,
   `AddCounterOfEachKindOn`. Tests `core_rules::cr_recent137` (+ `price_of_betrayal_strips_player_counters`, which
   asserted the old poison pick). Census closed dry: effect arms that skip player entities under a player-admitting
   target filter (68 arms, 1 false positive); direct `.life =` writes (all funnelled).

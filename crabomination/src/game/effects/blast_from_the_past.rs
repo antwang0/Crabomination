@@ -113,7 +113,7 @@ impl GameState {
             .iter()
             .filter(|c| self.evaluate_requirement_static_on(filter, c, me, ctx.source))
             .filter_map(|c| {
-                let friendly = c.controller == me;
+                let friendly = self.same_team(c.controller, me);
                 let mut kinds: Vec<CounterType> = c
                     .counters
                     .iter()

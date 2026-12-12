@@ -184,3 +184,29 @@ fn cr_601_2b_a_hop_cast_survives_its_inner_cost_ask() {
     assert!(g.battlefield_find(a).is_none(), "the picked Bears was sacrificed");
     assert!(gy[1..].iter().all(|id| g.exile.iter().any(|c| c.id == *id)), "the picked forage");
 }
+
+/// CR 102.3 — "add one of a counter already on each" picks the way proliferate
+/// does, and a teammate's permanent is friendly: its +1/+1 counter grows. Bug
+/// fix: friendliness was `controller == you`, so a 2HG teammate's creature
+/// read as an enemy's and was passed over.
+#[test]
+fn cr_102_3_a_teammates_permanent_is_friendly_to_a_counter_pick() {
+    use crabomination::card::SelectionRequirement;
+    use crabomination::effect::Effect;
+    use crabomination::game::effects::EffectContext;
+    use crabomination::team::{Team, TeamId};
+    let mut g = multi_player_game(4);
+    g.teams = vec![
+        Team { id: TeamId(0), members: vec![0, 2], shared_life: None },
+        Team { id: TeamId(1), members: vec![1, 3], shared_life: None },
+    ];
+    let mate = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    let foe = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    for id in [mate, foe] {
+        g.battlefield_find_mut(id).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    }
+    let eff = Effect::AddOneOfAChosenCounterToEach { filter: SelectionRequirement::Creature };
+    g.resolve_effect(&eff, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    let n = |g: &GameState, id| g.battlefield_find(id).unwrap().counter_count(CounterType::PlusOnePlusOne);
+    assert_eq!((n(&g, mate), n(&g, foe)), (2, 1));
+}
