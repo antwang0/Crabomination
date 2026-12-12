@@ -3195,6 +3195,24 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-fifth) — guardrail; current-type reads on permanents, forage asks
+
+Engine: prowl's tally and Metallic Mimic-style entry riders add one `changed_creature_types` gate check (two presence
+gates, no gather unless a type change or changeling grant is in scope); `tally_permanent_entry`'s Food read is behind
+`artifact && card_type_change_in_scope()`. `release`, 4-core Xeon @ 2.30 GHz (`host_calib_ms` 69), at 4402f030e:
+
+```
+--bench          194,086 / 320 games / 27.74 turns / 606.5 dec/game — identical, 0 stalls, determinism ok,
+                 thread_determinism ok (3 vs 1); 197,630 dec/s (214,715 at the second commit; range 155k-215k — noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8: 31321 x 600 plain, 31322 x 600 CRAB_POD_CONCEDE=20 (at 4adda4be4, before the
+                 forage asks): 8,400 games, 0 panics, 0 stalls; 4 draws, 2 real board caps (ENGINE_BACKLOG
+                 eighty-fifth); turns/game 18.64 / 28.67 / 38.56 / 49.25 / 60.17 / 70.74 / 81.36.
+                 At the tip 4402f030e: 31323 x 400 plain, 31324 x 400 CONCEDE — 5,600 games, all decided, 0 panics,
+                 0 stalls, 0 caps. Seeds 31325-31330 released
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-fourth) — guardrail; asked tax / equip picks, casts during resolution
 
 Engine: `ask_ward_permanent` runs only for prompting seats; the ward / tax auto-pick now sorts its candidate list (one
