@@ -67,7 +67,7 @@ pub fn hearthborn_battler() -> CardDefinition {
 }
 
 /// Inquisitive Glimmer — {W}{U} 2/3 Fox Glimmer. Enchantment spells you cast
-/// cost {1} less. (The "Unlock costs cost {1} less" half needs Room doors.)
+/// cost {1} less; unlock costs you pay cost {1} less (CR 709.5e).
 pub fn inquisitive_glimmer() -> CardDefinition {
     CardDefinition {
         name: "Inquisitive Glimmer",
@@ -79,13 +79,19 @@ pub fn inquisitive_glimmer() -> CardDefinition {
         },
         power: 2,
         toughness: 3,
-        static_abilities: vec![StaticAbility {
-            description: "Enchantment spells you cast cost {1} less to cast.",
-            effect: StaticEffect::CostReduction {
-                filter: R::Enchantment,
-                amount: 1,
+        static_abilities: vec![
+            StaticAbility {
+                description: "Enchantment spells you cast cost {1} less to cast.",
+                effect: StaticEffect::CostReduction {
+                    filter: R::Enchantment,
+                    amount: 1,
+                },
             },
-        }],
+            StaticAbility {
+                description: "Unlock costs you pay cost {1} less.",
+                effect: StaticEffect::UnlockCostReduction { amount: 1 },
+            },
+        ],
         ..Default::default()
     }
 }

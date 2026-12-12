@@ -36594,6 +36594,7 @@ fn static_effect_to_effects(
             | StaticEffect::MonarchControlsEnchanted
             | StaticEffect::TreasureCreationAddsTreasure
             | StaticEffect::SpellsYouDontOwnCostLess { .. }
+            | StaticEffect::UnlockCostReduction { .. }
             | StaticEffect::DoubleControllerCombatDamageToPlayerTriggers
             | StaticEffect::FirstFaceDownSpellEachTurnCostsLess { .. }
             | StaticEffect::ExileDyingNontokenCreaturesWithCounter { .. }

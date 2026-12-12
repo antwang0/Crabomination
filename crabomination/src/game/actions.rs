@@ -8823,6 +8823,11 @@ impl GameState {
             }
             if right { room.right.cost.clone() } else { room.left.cost.clone() }
         };
+        let mut cost = cost;
+        let reduction = self.unlock_cost_reduction(p);
+        if reduction > 0 {
+            cost.reduce_generic(reduction);
+        }
         let forced_only = self.players[p].manual_mana;
         let kind =
             crate::mana::SpellKind { room_or_door: true, ..crate::mana::SpellKind::default() };
@@ -8831,6 +8836,20 @@ impl GameState {
         self.pay_life_cost(p, receipt.side_effects.life_lost);
         self.set_room_door_unlocked(card_id, right, &mut events);
         Ok(events)
+    }
+
+    /// CR 709.5e — the generic mana `p`'s unlock costs are reduced by
+    /// (`StaticEffect::UnlockCostReduction`, through `active_static`'s gates).
+    fn unlock_cost_reduction(&self, p: usize) -> u32 {
+        let mut n = 0u32;
+        for src in self.battlefield.iter().filter(|c| c.controller == p) {
+            for sa in &src.definition.static_abilities {
+                if let Some(crate::effect::StaticEffect::UnlockCostReduction { amount }) = self.active_static(&sa.effect, src) {
+                    n = n.saturating_add(*amount);
+                }
+            }
+        }
+        n
     }
 
     /// CR 709.5c/h — give a Room permanent the unlocked designation for one

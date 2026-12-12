@@ -1163,6 +1163,28 @@ mod recent186 {
         assert!(cast_with_only_red(true), "Glimmer's -{{1}} makes it castable for {{R}}");
     }
 
+    /// CR 709.5e — Inquisitive Glimmer's "unlock costs you pay cost {1} less":
+    /// Slimy Aquarium's {3}{U} door unlocks for {2}{U}. Bug fix: the half was
+    /// never encoded.
+    #[test]
+    fn inquisitive_glimmer_discounts_unlock_costs() {
+        let unlock_for_three = |glimmer: bool| -> bool {
+            let mut g = two_player_game();
+            if glimmer {
+                g.add_card_to_battlefield(0, catalog::inquisitive_glimmer());
+            }
+            let room = g.add_card_to_battlefield(0, catalog::underwater_tunnel_slimy_aquarium());
+            g.players[0].mana_pool.add(Color::Blue, 1);
+            g.players[0].mana_pool.add_colorless(2);
+            g.step = TurnStep::PreCombatMain;
+            g.active_player_idx = 0;
+            g.priority.player_with_priority = 0;
+            g.perform_action(GameAction::UnlockRoomDoor { card_id: room, right: true }).is_ok()
+        };
+        assert!(!unlock_for_three(false), "{{3}}{{U}} unpayable with three mana");
+        assert!(unlock_for_three(true), "the Glimmer's -{{1}} unlocks it for {{2}}{{U}}");
+    }
+
     /// Tidecaller Mentor bounces a permanent only when threshold is active.
     #[test]
     fn tidecaller_mentor_threshold_bounce() {
