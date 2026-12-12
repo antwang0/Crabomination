@@ -803,7 +803,7 @@ impl GameState {
         }
         self.clear_answer_log();
         for (id, seat) in moves {
-            self.change_control(id, seat);
+            self.layer_control(id, seat, None);
         }
     }
 
