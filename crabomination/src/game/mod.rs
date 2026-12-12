@@ -9367,19 +9367,14 @@ impl GameState {
                     true
                 }
                 CumulativeUpkeepCost::OpponentCreatesSurvivor => {
-                    // The payer's pick: the living opponent with the fewest
+                    // The payer's ballot, headless pick the living opponent with the fewest
                     // creatures (lowest seat breaks ties) takes the tokens.
-                    let pick = (0..self.players.len())
-                        .filter(|&s| self.players[s].is_alive() && !self.same_team(active, s))
-                        .min_by_key(|&s| {
-                            (
-                                self.battlefield
-                                    .iter()
-                                    .filter(|c| c.controller == s && self.computed_is_creature(c))
-                                    .count(),
-                                s,
-                            )
-                        });
+                    let mut ballot: Vec<usize> =
+                        (0..self.players.len()).filter(|&s| self.players[s].is_alive() && !self.same_team(active, s)).collect();
+                    ballot.sort_by_key(|&s| {
+                        self.battlefield.iter().filter(|c| c.controller == s && self.computed_is_creature(c)).count()
+                    });
+                    let pick = self.choose_seat_at_once(id, &ballot, "Choose the opponent who creates the Survivors");
                     match pick {
                         Some(opp) => {
                             let survivor = crate::card::TokenDefinition {
@@ -9407,11 +9402,12 @@ impl GameState {
                     }
                 }
                 CumulativeUpkeepCost::OpponentGainsLife(per) => {
-                    // The payer's pick: the living opponent with the most life
+                    // The payer's ballot, headless pick the living opponent with the most life
                     // (lowest seat breaks ties) gains it all.
-                    let pick = (0..self.players.len())
-                        .filter(|&s| self.players[s].is_alive() && !self.same_team(active, s))
-                        .min_by_key(|&s| (std::cmp::Reverse(self.players[s].life), s));
+                    let mut ballot: Vec<usize> =
+                        (0..self.players.len()).filter(|&s| self.players[s].is_alive() && !self.same_team(active, s)).collect();
+                    ballot.sort_by_key(|&s| std::cmp::Reverse(self.players[s].life));
+                    let pick = self.choose_seat_at_once(id, &ballot, "Choose the opponent who gains the life");
                     match pick {
                         Some(opp) => {
                             let gain = crate::effect::Effect::GainLife {

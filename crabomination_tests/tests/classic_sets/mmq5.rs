@@ -182,6 +182,31 @@ fn invigorate_casts_free_by_gifting_life() {
     assert_eq!(g.computed_permanent(bear).unwrap().power, 6);
 }
 
+/// Bug fix (eighty-first): "have an opponent gain 3 life" is the caster's choice at N seats
+/// (it was the lowest-life opponent, unasked).
+#[test]
+fn invigorate_the_caster_picks_which_opponent_gains() {
+    let mut g = multi_player_game(4);
+    g.players[1].life = 10;
+    g.add_card_to_battlefield(0, catalog::forest());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let inv = g.add_card_to_hand(0, catalog::invigorate());
+    // Ballot: lowest life first — seat 1, then seats 2 and 3 in seat order.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Amount(2)]));
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: inv,
+        pitch_card: None,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("free cast");
+    drain_stack(&mut g);
+    let lives: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    assert_eq!(lives[1..], [10, 20, 23], "seat 3 was chosen");
+}
+
 /// Orim's Cure taps a creature instead of paying mana.
 #[test]
 fn orims_cure_taps_a_creature_as_its_alt_cost() {

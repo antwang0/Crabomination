@@ -16724,12 +16724,15 @@ impl GameState {
             }
         }
 
-        // "Have an opponent gain N life" additional cost (Invigorate). The
-        // auto-picker feeds the opponent who's furthest behind.
+        // "Have an opponent gain N life" alternative cost (Invigorate): the caster's ballot, the
+        // headless pick the opponent furthest behind.
         if alt.opponent_gains_life > 0
-            && let Some(opp) = (0..self.players.len())
-                .filter(|&o| o != p && !self.players[o].eliminated)
-                .min_by_key(|&o| self.players[o].life)
+            && let Some(opp) = {
+                let mut ballot: Vec<usize> =
+                    (0..self.players.len()).filter(|&o| o != p && !self.same_team(o, p) && self.players[o].is_alive()).collect();
+                ballot.sort_by_key(|&o| self.players[o].life);
+                self.choose_seat_at_once(card_id, &ballot, "Choose the opponent who gains life")
+            }
         {
             let applied = self.adjust_life_applied(opp, crate::game::life_amount(alt.opponent_gains_life));
             if applied > 0 {
