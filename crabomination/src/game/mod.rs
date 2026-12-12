@@ -6973,8 +6973,11 @@ impl GameState {
     /// *seat*. CR 810.8's fan-out of a gain to teammates' "you gain life"
     /// triggers belongs to trigger scoping (a team-aware `EventScope`), not
     /// here; this helper owns only the state mutation.
+    ///
+    /// CR 800.4a — a seat that has left the game is out of reach: a refund or drain an effect
+    /// stored for it (a damage shield's `gain_life_to`) changes nothing and emits no event.
     pub fn adjust_life(&mut self, seat: usize, delta: i32) -> i32 {
-        if delta == 0 {
+        if delta == 0 || self.players.get(seat).is_some_and(|p| !p.is_alive()) {
             return self.effective_life(seat);
         }
         // Each helper below walks the battlefield's statics for one life-arithmetic
@@ -8481,6 +8484,10 @@ impl GameState {
         placer: Option<usize>,
         events: &mut Vec<GameEvent>,
     ) -> u32 {
+        // CR 800.4a — as `adjust_life`: a seat that has left the game gets nothing.
+        if self.players.get(seat).is_some_and(|p| !p.is_alive()) {
+            return 0;
+        }
         let mut n = self.scaled_player_counter_count(seat, base);
         // CR 614 — Melira, the Living Cure: "If you would get one or more
         // poison counters, instead you get one poison counter and you can't
