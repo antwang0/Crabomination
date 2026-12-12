@@ -30,7 +30,7 @@ impl GameState {
             AttackTarget::Planeswalker(pw) => self.battlefield_find(pw).map(|c| c.controller).unwrap_or(usize::MAX),
             AttackTarget::Battle(b) => self.battlefield_find(b).and_then(|c| c.protected_by).unwrap_or(usize::MAX),
         };
-        let Some((ctrl, def)) = self.battlefield_find(src).map(|c| (c.controller, c.definition.arc())) else {
+        let Some((ctrl, def)) = self.battlefield_find(src).map(|c| (c.controller, c.copiable_definition())) else {
             return;
         };
         let def = if non_legendary {

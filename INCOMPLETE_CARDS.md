@@ -1524,8 +1524,8 @@ Four read-only agents, 400 cards (~1 real bug per 17). Fixed (tests in `modern::
 | Mogg Maniac, Wall of Souls | could target their controller | "target opponent or planeswalker" |
 | Turntimber Symbiosis, Avengers Tower, Director Nick Fury | mandatory pick; Turntimber's rest unordered | "you may"; "random order" |
 
-Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). **Skyknight
-Squire** — no Knight type at 3+ counters. ~~**Dominus of Fealty**~~ (fortieth). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
+Residue (🟡): ~~**Ghostly Dancers**~~ (fortieth). ~~**Lair of the Hydra** — X can be 0~~ (sixty-eighth: `x_nonzero`). ~~**Skyknight
+Squire** — no Knight type at 3+ counters~~ (stale at the eighty-sixth: `WhileCountersAtLeast` + `AddCreatureTypeToMatching`, `skyknight_squire_is_a_knight_at_three_counters`). ~~**Dominus of Fealty**~~ (fortieth). ~~**Black Cat** — the rest is bottomed in looked-at order~~ (shuffled, `theft.rs`). **Sorin, Lord of Innistrad** −6 — each target's
 destroy-and-return iterates `DestroyedThisResolution` (earlier returns re-moved; unverified). ~~**Reach the Horizon** —
 no distinct-names check.~~ (sixty-ninth: two searches, `NameDiffersFromLastMoved`). **Inquisitive Glimmer** — no unlock-cost reduction. **Historian's Boon** — Angel on the
 chapter's resolution, not its trigger. **Gilgamesh** — the attach isn't a may (seventy-second: one Equipment attached, was every one). Cube-frozen: **Stubborn Denial** (the

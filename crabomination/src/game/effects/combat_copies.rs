@@ -29,7 +29,8 @@ impl GameState {
             .map(|a| a.attacker)
             .collect();
         for attacker in attackers {
-            let Some(def) = self.battlefield_find(attacker).map(|c| c.definition.arc()) else { continue };
+            // CR 707.2 — the copiable values: no baked grant, no sticker.
+            let Some(def) = self.battlefield_find(attacker).map(|c| c.copiable_definition()) else { continue };
             // CR 111.1 — the multipliers apply; every copy blocks.
             for token in self.mint_tokens_scaled(def, me, 1, false, events) {
                 self.add_block(token, attacker);
@@ -63,7 +64,7 @@ impl GameState {
             .into_iter()
             .find_map(|e| e.as_card_id())
             .and_then(|id| self.find_card_anywhere(id))
-            .map(|c| c.definition.arc())
+            .map(|c| c.copiable_definition())
         else {
             return Ok(());
         };
@@ -107,7 +108,7 @@ impl GameState {
             .into_iter()
             .find_map(|e| e.as_card_id())
             .and_then(|id| self.find_card_anywhere(id))
-            .map(|c| c.definition.arc())
+            .map(|c| c.copiable_definition())
         else {
             return Ok(());
         };

@@ -136,3 +136,58 @@ fn cr_707_2_haste_copy_does_not_copy_a_granted_keyword() {
     assert!(kws.contains(&Keyword::Haste), "Heat Shimmer's haste");
     assert!(!kws.contains(&Keyword::Flying), "the grant stayed with the original");
 }
+
+/// A Grizzly Bears carrying a permanent Flying grant (baked into its
+/// definition, as `Duration::Permanent` grants are).
+fn flying_bear(g: &mut GameState, seat: usize) -> CardId {
+    use crabomination::effect::Duration;
+    use crabomination::game::effects::EffectContext;
+    let bear = g.add_card_to_battlefield(seat, catalog::grizzly_bears());
+    let what = Selector::EachPermanent(crabomination::card::SelectionRequirement::Creature);
+    g.resolve_effect(
+        &Effect::GrantKeyword { what, keyword: Keyword::Flying, duration: Duration::Permanent },
+        &EffectContext::for_spell(seat, None, 0, 0),
+    )
+    .unwrap();
+    bear
+}
+
+fn flies(g: &GameState, id: CardId) -> bool {
+    g.computed_permanent(id).unwrap().keywords().contains(&Keyword::Flying)
+}
+
+/// CR 707.2 / 702.116a — myriad's copies and a populated token copy the
+/// original's copiable values, not a permanent grant on it. Bug fix: both
+/// minted from the baked definition (as did the attacking/blocking copy arms).
+#[test]
+fn cr_707_2_myriad_and_populate_copy_copiable_values() {
+    use crabomination::effect::PlayerRef;
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::{Attack, AttackTarget};
+    // Myriad: the Bears attacks seat 1; its copy attacking seat 2 has no Flying.
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    let bear = flying_bear(&mut g, 0);
+    g.clear_sickness(bear);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    g.resolve_effect(&Effect::Myriad, &EffectContext::for_ability(bear, 0, None)).unwrap();
+    let copy = g.battlefield.iter().find(|c| c.is_token).map(|c| c.id).expect("a myriad copy");
+    assert!(flies(&g, bear) && !flies(&g, copy), "the grant stays with the original");
+
+    // Populate: a token with a permanent grant; its populated copy has none.
+    let mut g = main_phase();
+    g.resolve_effect(&catalog::raise_the_alarm().effect, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    let what = Selector::EachPermanent(crabomination::card::SelectionRequirement::Creature);
+    g.resolve_effect(
+        &Effect::GrantKeyword { what, keyword: Keyword::Flying, duration: crabomination::effect::Duration::Permanent },
+        &EffectContext::for_spell(0, None, 0, 0),
+    )
+    .unwrap();
+    let before: Vec<CardId> = g.battlefield.iter().map(|c| c.id).collect();
+    g.resolve_effect(&Effect::Populate { who: PlayerRef::You }, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    let new = g.battlefield.iter().find(|c| !before.contains(&c.id)).map(|c| c.id).expect("populated");
+    assert!(!flies(&g, new), "the populated copy has no granted Flying");
+}
