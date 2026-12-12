@@ -6918,13 +6918,34 @@ impl GameState {
         // counter. Same hop-into-hand shape as the Noctis branch above.
         if !self.players[p].hand.iter().any(|c| c.id == card_id)
             && self.players[p].forage_graveyard_casts_turn == Some(self.turn_number)
-            && self.can_forage(p)
+            && self.can_forage_without(p, card_id)
             && self.players[p].graveyard.iter().any(|c| {
                 c.id == card_id
                     && self.computed_is_creature(c)
                     && !self.cast_from_zone_blocked(p, &c.definition, crate::card::Zone::Graveyard)
             })
         {
+            // CR 701.61a — a prompting caster picks the payment first; the
+            // cast replays through this branch with the pick stashed.
+            if self.players[p].manual_mana
+                && self.scratch.pending_cast_forage.is_none()
+                && let Some(decision) = self.forage_pick_decision(p, card_id, "Osteomancer Adept")
+            {
+                self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
+                    decision,
+                    resume: crate::game::types::ResumeContext::CastAdditionalCost {
+                        caster: p,
+                        card_id,
+                        target,
+                        additional_targets,
+                        mode,
+                        x_value,
+                        kicked: false,
+                    },
+                }));
+                return Ok(vec![]);
+            }
+            let picks = take_opt_scratch!(self.pending_cast_forage);
             let mut card = Self::take_card(&mut self.players[p].graveyard, card_id)
                 .ok_or(GameError::CardNotInHand(card_id))?;
             card.pending_etb_counters.push((crate::card::CounterType::Finality, 1));
@@ -6944,7 +6965,7 @@ impl GameState {
                 }
                 Ok(mut evs) => {
                     self.note_left_graveyard(p, card_id, &mut evs);
-                    evs.append(&mut self.pay_forage(p));
+                    evs.append(&mut self.pay_forage_picked(p, picks));
                     self.entered_from_graveyard_this_turn.insert(card_id);
                     return Ok(evs);
                 }
@@ -7215,14 +7236,6 @@ impl GameState {
             .map(Some)
     }
 
-    /// CR 701.61 — pay the forage cost for `p`: exile three graveyard cards,
-    /// or sacrifice a Food when the graveyard is too small. Emits `Foraged`.
-    /// Shared by the `ForageOrPay` additional cost and Osteomancer Adept's
-    /// graveyard-cast grant.
-    pub(crate) fn pay_forage(&mut self, p: usize) -> Vec<GameEvent> {
-        self.pay_forage_picked(p, None)
-    }
-
     /// The Foods `p` controls (current types — CR 205.3), in battlefield order.
     pub(crate) fn forage_foods(&self, p: usize) -> Vec<CardId> {
         self.battlefield
@@ -7232,9 +7245,10 @@ impl GameState {
             .collect()
     }
 
-    /// [`pay_forage`] with the payer's pick (CR 701.61a): one Food they
-    /// control, or three distinct cards in their graveyard. Anything else
-    /// (stale, short, mixed) falls back to the default payment.
+    /// CR 701.61 — pay the forage cost for `p` (the `ForageOrPay` additional
+    /// cost, Osteomancer Adept's grant) with the payer's pick (CR 701.61a): one
+    /// Food, or three distinct graveyard cards. No / a bad pick: the first three
+    /// cards, else the first Food. Emits `Foraged`.
     pub(crate) fn pay_forage_picked(&mut self, p: usize, picks: Option<Vec<CardId>>) -> Vec<GameEvent> {
         let mut events = Vec::new();
         let foods = self.forage_foods(p);
@@ -10909,24 +10923,9 @@ impl GameState {
                         crate::card::AdditionalCastCost::ForageOrPay { .. }
                             if self.scratch.pending_cast_forage.is_none() && self.can_forage(p) =>
                         {
-                            let foods = self.forage_foods(p);
-                            let gy: Vec<CardId> = self.players[p].graveyard.iter().map(|c| c.id).collect();
-                            if foods.len() > 1 || gy.len() > 3 || (!foods.is_empty() && gy.len() >= 3) {
-                                let candidates: Vec<(CardId, String)> = foods
-                                    .into_iter()
-                                    .chain(gy)
-                                    .filter_map(|id| self.find_card_anywhere(id).map(|c| (id, c.definition.name.to_string())))
-                                    .collect();
+                            if let Some(decision) = self.forage_pick_decision(p, card_id, &name) {
                                 self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
-                                    decision: crate::decision::Decision::ChooseCards {
-                                        source: card_id,
-                                        prompt: format!("{name}: forage — a Food to sacrifice, or three graveyard cards to exile"),
-                                        candidates,
-                                        min: 1,
-                                        max: 3,
-                                        eligible: None,
-                                        value: PickValue::Cost,
-                                    },
+                                    decision,
                                     resume: crate::game::types::ResumeContext::CastAdditionalCost {
                                         caster: p,
                                         card_id,
@@ -12796,6 +12795,37 @@ impl GameState {
 
     /// CR 701.61 — can `p` forage (exile three graveyard cards or sacrifice a
     /// Food they control)?
+    /// [`can_forage`] with `card_id` (the spell being cast, already on the
+    /// stack when costs are paid — CR 601.2a) not counted among the three.
+    pub(crate) fn can_forage_without(&self, p: usize, card_id: CardId) -> bool {
+        self.players[p].graveyard.iter().filter(|c| !c.is_token && c.id != card_id).count() >= 3
+            || !self.forage_foods(p).is_empty()
+    }
+
+    /// CR 701.61a — the forage pick for casting `card_id` (`None` when there is
+    /// no choice): one Food, or three graveyard cards other than `card_id`.
+    pub(crate) fn forage_pick_decision(&self, p: usize, card_id: CardId, name: &str) -> Option<crate::decision::Decision> {
+        let foods = self.forage_foods(p);
+        let gy: Vec<CardId> = self.players[p].graveyard.iter().filter(|c| c.id != card_id).map(|c| c.id).collect();
+        if !(foods.len() > 1 || gy.len() > 3 || (!foods.is_empty() && gy.len() >= 3)) {
+            return None;
+        }
+        let candidates: Vec<(CardId, String)> = foods
+            .into_iter()
+            .chain(gy)
+            .filter_map(|id| self.find_card_anywhere(id).map(|c| (id, c.definition.name.to_string())))
+            .collect();
+        Some(crate::decision::Decision::ChooseCards {
+            source: card_id,
+            prompt: format!("{name}: forage — a Food to sacrifice, or three graveyard cards to exile"),
+            candidates,
+            min: 1,
+            max: 3,
+            eligible: None,
+            value: PickValue::Cost,
+        })
+    }
+
     pub(crate) fn can_forage(&self, p: usize) -> bool {
         self.players[p].graveyard_card_count() >= 3
             || self.battlefield.iter().any(|c| {

@@ -1,0 +1,66 @@
+//! The eighty-seventh Commander run: Osteomancer Adept's graveyard-cast forage
+//! (CR 601.2a / 701.61a).
+
+use crabomination::card::{CardId, CounterType};
+use crabomination::catalog;
+use crabomination::decision::DecisionAnswer;
+use crabomination::game::types::{GameAction, TurnStep};
+use crabomination::game::*;
+use crabomination::mana::Color;
+
+/// Osteomancer Adept's grant used, a Grizzly Bears and `others` Islands in the
+/// graveyard, and mana for the Bears.
+fn granted(others: usize) -> (GameState, CardId, Vec<CardId>) {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let adept = g.add_card_to_battlefield(0, catalog::osteomancer_adept());
+    g.clear_sickness(adept);
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let gy: Vec<CardId> = (0..others).map(|_| g.add_card_to_graveyard(0, catalog::island())).collect();
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: adept,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("grant");
+    drain_stack(&mut g);
+    g.players[0].mana_pool.add(Color::Green, 2);
+    (g, bear, gy)
+}
+
+fn cast(g: &mut GameState, id: CardId) -> Result<Vec<GameEvent>, GameError> {
+    g.perform_action(GameAction::CastSpell { card_id: id, target: None, additional_targets: vec![], mode: None, x_value: None })
+}
+
+/// CR 601.2a / 701.61a — the spell is on the stack before its costs are paid,
+/// so it can't be one of the three cards it forages. Bug fix: the gate counted
+/// the creature being cast, and with two other cards and no Food the cast
+/// went through with nothing exiled.
+#[test]
+fn cr_701_61a_osteomancer_cast_cannot_forage_itself() {
+    let (mut g, bear, gy) = granted(2);
+    assert!(cast(&mut g, bear).is_err(), "only two other cards to forage");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "the Bears stays put");
+    assert!(gy.iter().all(|id| g.players[0].graveyard.iter().any(|c| c.id == *id)));
+    assert!(g.exile.is_empty());
+}
+
+/// CR 701.61a — a prompting caster picks which three cards Osteomancer
+/// Adept's forage exiles. Bug fix: it always exiled the first three.
+#[test]
+fn cr_701_61a_osteomancer_forage_exiles_the_picked_cards() {
+    let (mut g, bear, gy) = granted(4);
+    g.players[0].manual_mana = true;
+    cast(&mut g, bear).expect("suspends for the forage pick");
+    assert!(g.pending_decision.is_some(), "asked how to forage");
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(gy[1..].to_vec()))).expect("answer");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(bear).map(|c| c.counter_count(CounterType::Finality)), Some(1));
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == gy[0]), "the unpicked card stays");
+    assert!(gy[1..].iter().all(|id| g.exile.iter().any(|c| c.id == *id)), "the three picked cards");
+}
