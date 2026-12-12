@@ -29703,6 +29703,19 @@ impl GameState {
             Effect::RemoveAllCountersDiscountNextSpell { what } => {
                 let mut removed = 0u32;
                 for ent in self.resolve_selector(what, ctx) {
+                    // CR 122.1 — a player's counters: poison, energy,
+                    // experience, rad and ticket counters (Mutated Cultist's
+                    // "or opponent").
+                    if let EntityRef::Player(p) = ent {
+                        let pl = &mut self.players[p];
+                        removed += pl.counter_total();
+                        pl.poison_counters = 0;
+                        pl.energy = 0;
+                        pl.experience = 0;
+                        pl.rad_counters = 0;
+                        pl.tickets = 0;
+                        continue;
+                    }
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     if let Some(c) = self.battlefield_find_mut(cid) {
                         removed += c.counter_sum();

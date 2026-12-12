@@ -64,3 +64,28 @@ fn cr_701_61a_osteomancer_forage_exiles_the_picked_cards() {
     assert!(g.players[0].graveyard.iter().any(|c| c.id == gy[0]), "the unpicked card stays");
     assert!(gy[1..].iter().all(|id| g.exile.iter().any(|c| c.id == *id)), "the three picked cards");
 }
+
+/// CR 122.1 — Mutated Cultist's "up to one target permanent or opponent": an
+/// opponent's poison and energy counters are removed and count toward the
+/// discount. Bug fix: only permanents could be targeted.
+#[test]
+fn cr_122_1_mutated_cultist_removes_an_opponents_counters() {
+    use crabomination::decision::ScriptedDecider;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.players[1].poison_counters = 2;
+    g.players[1].energy = 1;
+    let cultist = g.add_card_to_hand(0, catalog::mutated_cultist());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Target(Target::Player(1))]));
+    cast(&mut g, cultist).expect("cast");
+    drain_stack(&mut g);
+    assert_eq!((g.players[1].poison_counters, g.players[1].energy), (0, 0), "every counter removed");
+    // Three counters: Mind Stone ({2}) is free.
+    let stone = g.add_card_to_hand(0, catalog::mind_stone());
+    cast(&mut g, stone).expect("free after a 3-counter discount");
+}
