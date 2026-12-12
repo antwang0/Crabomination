@@ -541,3 +541,24 @@ fn cr_603_6a_a_creature_entering_as_a_land_under_ashaya_is_landfall() {
     assert!(g.computed_permanent(bear).unwrap().card_types().contains(&crabomination::card::CardType::Land));
     assert_eq!(g.players[0].mana_pool.total(), 1, "Lotus Cobra's landfall mana");
 }
+
+/// CR 613.1d — the move path's entry tallies are taken on the battlefield, by computed types: a
+/// creature returned from the graveyard under Ashaya entered as a land (Lotus Cobra's landfall
+/// too), not as a nonland permanent.
+#[test]
+fn cr_613_1d_a_creature_put_onto_the_battlefield_under_ashaya_tallies_as_a_land() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::ashaya_soul_of_the_wild());
+    g.add_card_to_battlefield(0, catalog::lotus_cobra());
+    let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    let (lands, nonland) = (g.players[0].lands_entered_this_turn, g.players[0].nonland_permanents_entered_this_turn);
+    let dest = crabomination::effect::ZoneDest::Battlefield { controller: crabomination::effect::PlayerRef::You, tapped: false };
+    let mut evs = Vec::new();
+    g.move_card_to(bear, &dest, &EffectContext::for_ability(bear, 0, None), &mut evs);
+    g.dispatch_triggers_for_events(&evs);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].lands_entered_this_turn, lands + 1);
+    assert_eq!(g.players[0].nonland_permanents_entered_this_turn, nonland);
+    assert!(g.players[0].creatures_entered_this_turn.contains(&bear));
+    assert_eq!(g.players[0].mana_pool.total(), 1, "Lotus Cobra's landfall mana");
+}

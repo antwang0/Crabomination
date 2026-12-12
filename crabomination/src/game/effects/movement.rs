@@ -3587,21 +3587,6 @@ impl GameState {
                 // it just put in). Same for the CR 613.7d object timestamp.
                 card.entered_turn = Some(self.turn_number);
                 card.battlefield_timestamp = self.next_timestamp();
-                if card.definition.is_creature() {
-                    self.players[p].creatures_entered_this_turn.push(card.id);
-                }
-                if card.definition.is_artifact() {
-                    self.players[p].artifacts_entered_this_turn += 1;
-                }
-                if card.definition.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Food) {
-                    self.players[p].foods_entered_this_turn += 1;
-                }
-                if card.definition.is_land() {
-                    self.players[p].lands_entered_this_turn += 1;
-                } else {
-                    self.players[p].nonland_permanents_entered_this_turn += 1;
-                }
-                self.tally_kind_entry(p, &card.definition);
                 // A permanent entering the battlefield from another zone is
                 // a brand-new object (rule 400.7): `enter_as_new_object` is
                 // the one list every entry route shares.
@@ -3680,6 +3665,7 @@ impl GameState {
                 // first SBA sweep and before the enters-with-counters spec, so
                 // a printed 0/0 devourer never dies at 0 toughness.
                 self.apply_as_enters_replacements(cid);
+                self.tally_permanent_entry(cid);
                 // CR 122.1 — Solemnity drops the enters-with-counters too.
                 let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                     Vec::new();
