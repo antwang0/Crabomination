@@ -1685,6 +1685,13 @@ impl GameState {
         if amount == 0 {
             return;
         }
+        // CR 800.4a / 800.4e — a seat that has left the game is dealt no damage (no event, no
+        // lifelink), whatever stored it as a recipient.
+        if let EntityRef::Player(p) = ent
+            && self.players.get(p).is_some_and(|pl| !pl.is_alive())
+        {
+            return;
+        }
         // CR 510.2 — combat damage a replacement rerouted here is still combat
         // damage: the noncombat-only arms below skip it, and the caller has
         // already scaled it once (CR 614.5).

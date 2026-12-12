@@ -102,7 +102,8 @@ fn cr_615_7_shields_around_one_source_stack() {
 }
 
 /// CR 800.4a — bug fix (eighty-first): a shield's "gain that much life" stored for a seat that
-/// has since left still paid it, emitting a `LifeGained` for a player out of the game.
+/// has since left still paid it, emitting a `LifeGained` for a player out of the game; damage
+/// aimed at that seat still dealt (lifelink).
 #[test]
 fn cr_800_4a_a_departed_seats_shield_refund_gains_nothing() {
     let mut g = multi_player_game(3);
@@ -121,6 +122,12 @@ fn cr_800_4a_a_departed_seats_shield_refund_gains_nothing() {
     assert_eq!(g.players[0].life, p0, "the shield still prevents");
     assert_eq!(g.players[1].life, life, "the departed seat gains nothing");
     assert!(!ev.iter().any(|e| matches!(e, GameEvent::LifeGained { player: 1, .. })));
+    // CR 800.4e's sibling: noncombat damage aimed at the departed seat is no event, no lifelink.
+    let hawk = g.add_card_to_battlefield(0, catalog::vampire_nighthawk());
+    let mut ev = Vec::new();
+    g.deal_damage_to_from(EntityRef::Player(1), 2, Some(hawk), &mut ev);
+    assert_eq!(g.players[0].life, p0, "no lifelink off a departed seat");
+    assert!(!ev.iter().any(|e| matches!(e, GameEvent::DamageDealt { .. })));
 }
 
 /// CR 701.23 — searching shuffles the library even when the player takes
