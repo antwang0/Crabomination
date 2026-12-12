@@ -6054,11 +6054,11 @@ pub enum Effect {
     /// that can't be blocked. No blocker is assigned, so nothing deals or is
     /// dealt combat damage by the block.
     AttackingCreaturesBecomeBlocked,
-    /// Portal Manipulator: at resolution pick a player (headless: whoever can
-    /// take the most), then every attack on the controller or its planeswalkers
-    /// by a creature the controller could target moves to that player. Not a new
-    /// attack: restrictions, costs and attack triggers are ignored.
-    AttackersNowAttackChosenPlayer,
+    /// Portal Manipulator: "those creatures are now attacking that player" —
+    /// reads the whole target list (slot 0 the player, the rest the attackers;
+    /// a `Seq` tail after its `SlotGroups`). Not a new attack: restrictions,
+    /// costs and attack triggers are ignored.
+    TargetAttackersNowAttackTargetPlayer,
     /// "You may reselect which player or permanent [what] is attacking"
     /// (Misleading Signpost): ignores restrictions and costs, and is not a new
     /// attack (no attack triggers). `players_only`: no planeswalker

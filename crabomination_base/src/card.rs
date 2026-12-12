@@ -3734,6 +3734,10 @@ pub enum SelectionRequirement {
     /// graveyard of the player who controls slot `.0`'s permanent (Goblin
     /// Welder). Vacuously true while that slot is unchosen.
     InGraveyardOfTargetSlotController(u8),
+    /// CR 601.2c / 102.3 — controlled by an opponent of slot `.0`'s player
+    /// ("target player and any number of target attacking creatures **their
+    /// opponents** control" — Portal Manipulator). Vacuously true while unchosen.
+    ControlledByOpponentOfTargetSlot(u8),
     /// The permanent's mana value equals the evaluating player's unspent
     /// (floating) mana — Glissa Sunseeker.
     ManaValueEqualsYourUnspentMana,
@@ -5340,6 +5344,7 @@ impl SelectionRequirement {
             | Self::ManaValueDiffersFromOtherTargets
             | Self::SameGraveyardAsTargetSlot(_)
             | Self::InGraveyardOfTargetSlotController(_)
+            | Self::ControlledByOpponentOfTargetSlot(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
@@ -5370,6 +5375,7 @@ impl SelectionRequirement {
             | Self::ManaValueDiffersFromOtherTargets
             | Self::SameGraveyardAsTargetSlot(_)
             | Self::InGraveyardOfTargetSlotController(_)
+            | Self::ControlledByOpponentOfTargetSlot(_)
             | Self::SlotsTotalManaValueAtMost(_)
             | Self::SlotsTotalManaValueAtMostX
             | Self::SlotsTotalPowerAtMost(_)
@@ -5397,6 +5403,7 @@ impl SelectionRequirement {
             Self::SharesCardTypeWithTargetSlot(n) => Self::SharesCardTypeWithTargetSlot(s(n)),
             Self::SameGraveyardAsTargetSlot(n) => Self::SameGraveyardAsTargetSlot(s(n)),
             Self::InGraveyardOfTargetSlotController(n) => Self::InGraveyardOfTargetSlotController(s(n)),
+            Self::ControlledByOpponentOfTargetSlot(n) => Self::ControlledByOpponentOfTargetSlot(s(n)),
             Self::DifferentControllerFromTargetSlot(n) => Self::DifferentControllerFromTargetSlot(s(n)),
             Self::And(a, b) => Self::And(Box::new(a.shift_target_slots(by)), Box::new(b.shift_target_slots(by))),
             Self::Or(a, b) => Self::Or(Box::new(a.shift_target_slots(by)), Box::new(b.shift_target_slots(by))),

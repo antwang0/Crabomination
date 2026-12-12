@@ -12486,8 +12486,8 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::AttackersNowAttackChosenPlayer => {
-                self.attackers_now_attack_chosen_player(ctx, effect);
+            Effect::TargetAttackersNowAttackTargetPlayer => {
+                self.target_attackers_now_attack_target_player(ctx);
                 Ok(())
             }
             Effect::ReselectAttackTarget { what, players_only } => {

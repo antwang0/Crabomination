@@ -598,12 +598,23 @@ pub fn armor_wars() -> CardDefinition {
 }
 
 /// Portal Manipulator — {2}{W/U}{W/U} 3/2 flash Human Wizard. When it enters
-/// during the declare attackers step, attacks on you move to a player of your
-/// choice (both picks made on resolution; every attack you could redirect
-/// moves).
+/// during the declare attackers step, choose target player and any number of
+/// target attacking creatures their opponents control; those creatures are now
+/// attacking that player (CR 601.2c: chosen as it triggers, so ward applies).
 pub fn portal_manipulator() -> CardDefinition {
     let wu = || hybrid(Color::White, Color::Blue);
-    let mut redirect = crate::effect::shortcut::etb(Effect::AttackersNowAttackChosenPlayer);
+    let mut redirect = crate::effect::shortcut::etb(Effect::Seq(vec![
+        Effect::SlotGroups(vec![
+            Effect::TargetPlayerThen { filter: R::Player, then: Box::new(Effect::Noop) },
+            Effect::ApplyToTargets {
+                max_targets: 20,
+                min_targets: 0,
+                filter: R::Creature.and(R::IsAttacking).and(R::ControlledByOpponentOfTargetSlot(0)),
+                effect: Box::new(Effect::Noop),
+            },
+        ]),
+        Effect::TargetAttackersNowAttackTargetPlayer,
+    ]));
     // "During the declare attackers step" is an intervening if (CR 603.4).
     redirect.event =
         redirect.event.with_filter(Predicate::CurrentStepIs(crate::game::types::TurnStep::DeclareAttackers));

@@ -116,6 +116,9 @@ impl GameState {
         if let Some((fighter, _)) = self.fight_pair_pick(eff, controller, avoid.first().copied(), None) {
             return fighter;
         }
+        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+            return picks.first().cloned();
+        }
         // One freeze over the whole candidate walk — see
         // `legal_targets_for_filter`, which the picker mirrors.
         self.with_frozen_layers(|s| {
@@ -201,6 +204,9 @@ impl GameState {
             return None;
         };
         let (eff, source, controller) = (&pending.effect, pending.source, pending.controller);
+        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+            return Some(picks.get(picked.len()).cloned());
+        }
         match picked.first() {
             None => self
                 .own_blink_pick(eff, controller, &[source])
@@ -1109,6 +1115,10 @@ impl GameState {
         // answer is kept for the loop.
         if let Some(pick) = self.fight_pair_pick(eff, controller, source, None) {
             return pick;
+        }
+        if let Some(mut picks) = self.portal_redirect_pick(eff, controller) {
+            let first = picks.remove(0);
+            return (Some(first), picks);
         }
         let slot0_filter = eff.target_filter_for_slot_in_mode_kicked(0, mode, kicked);
         let mut slot_0 = if slot0_filter.is_some() {

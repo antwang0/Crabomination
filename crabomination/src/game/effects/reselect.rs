@@ -73,13 +73,42 @@ impl GameState {
         }
     }
 
-    /// `Effect::AttackersNowAttackChosenPlayer` (Portal Manipulator): the
-    /// attacks aimed at the controller or its planeswalkers whose creature the
-    /// controller could target move to a player of its choice that doesn't
-    /// control that creature. Headless, the player who takes the most.
-    pub(crate) fn attackers_now_attack_chosen_player(&mut self, ctx: &EffectContext, effect: &Effect) {
-        let me = ctx.controller;
-        let mine: Vec<(crate::card::CardId, usize)> = self
+    /// `Effect::TargetAttackersNowAttackTargetPlayer` (Portal Manipulator): each
+    /// targeted creature still attacking, controlled by an opponent of the
+    /// targeted player, now attacks that player. Not a new attack (no costs,
+    /// restrictions or attack triggers). CR 608.2b — illegal targets are skipped.
+    pub(crate) fn target_attackers_now_attack_target_player(&mut self, ctx: &EffectContext) {
+        let Some(p) = ctx.targets.iter().find_map(|t| match t {
+            crate::game::types::Target::Player(p) => Some(*p),
+            _ => None,
+        }) else {
+            return;
+        };
+        if !self.players.get(p).is_some_and(|x| x.is_alive()) {
+            return;
+        }
+        for t in &ctx.targets {
+            let crate::game::types::Target::Permanent(id) = t else { continue };
+            let Some(ctrl) = self.battlefield_find(*id).map(|c| c.controller) else { continue };
+            if self.same_team(ctrl, p) {
+                continue;
+            }
+            if let Some(a) = self.attacking.iter_mut().find(|a| a.attacker == *id) {
+                a.target = AttackTarget::Player(p);
+            }
+        }
+    }
+
+    /// Portal Manipulator's targets, picked together (CR 601.2c): the player
+    /// who can take the most of the attacks on `me` or its planeswalkers (ties:
+    /// most life, then seat), then those attackers. `None` for any other effect.
+    pub(crate) fn portal_redirect_pick(&self, eff: &Effect, me: usize) -> Option<Vec<crate::game::types::Target>> {
+        use crate::game::types::Target;
+        let Effect::Seq(parts) = eff else { return None };
+        if !matches!(parts.last(), Some(Effect::TargetAttackersNowAttackTargetPlayer)) {
+            return None;
+        }
+        let on_me: Vec<(crate::card::CardId, usize)> = self
             .attacking
             .iter()
             .filter(|a| match a.target {
@@ -88,37 +117,20 @@ impl GameState {
                     self.battlefield_find(c).is_some_and(|x| x.controller == me)
                 }
             })
-            .filter(|a| self.check_target_legality(&crate::game::types::Target::Permanent(a.attacker), me).is_ok())
+            .filter(|a| self.check_target_legality(&Target::Permanent(a.attacker), me).is_ok())
             .filter_map(|a| self.battlefield_find(a.attacker).map(|c| (a.attacker, c.controller)))
             .collect();
-        if mine.is_empty() {
-            return;
-        }
-        let takes = |p: usize| mine.iter().filter(|(_, c)| *c != p && !self.same_team(*c, p)).count();
-        let mut seats: Vec<usize> =
-            (0..self.players.len()).filter(|&p| p != me && self.players[p].is_alive() && takes(p) > 0).collect();
-        if seats.is_empty() {
-            return;
-        }
-        seats.sort_by_key(|&p| (std::cmp::Reverse(takes(p)), std::cmp::Reverse(self.players[p].life), p));
-        let mut cursor = 0;
-        let labels = seats.iter().map(|p| format!("Player {}", p + 1)).collect();
-        let Some(idx) = self.ask_seat_option(
-            &mut cursor,
-            me,
-            "Which player do those attackers now attack?".to_string(),
-            ctx.source.unwrap_or(crate::card::CardId(0)),
-            labels,
-            effect,
-        ) else {
-            return;
+        let takes = |p: usize| on_me.iter().filter(|(_, c)| !self.same_team(*c, p)).count();
+        let legal_player = |p: usize| {
+            p != me && self.players[p].is_alive() && self.check_target_legality(&Target::Player(p), me).is_ok()
         };
-        self.clear_answer_log();
-        let Some(&p) = seats.get(idx) else { return };
-        for a in self.attacking.iter_mut() {
-            if mine.iter().any(|(c, ctrl)| *c == a.attacker && *ctrl != p) {
-                a.target = AttackTarget::Player(p);
-            }
-        }
+        let best = (0..self.players.len())
+            .filter(|&p| legal_player(p))
+            .max_by_key(|&p| (takes(p), self.players[p].life, std::cmp::Reverse(p)));
+        // No other player can be named: the slot is left to the generic walk.
+        let p = best?;
+        let mut picks = vec![Target::Player(p)];
+        picks.extend(on_me.iter().filter(|(_, c)| !self.same_team(*c, p)).map(|(id, _)| Target::Permanent(*id)));
+        Some(picks)
     }
 }

@@ -5175,6 +5175,9 @@ impl GameState {
                     self.target_slot_controller(o).is_some_and(|p| self.graveyard_holding(target) == Some(p))
                 })
             }
+            R::ControlledByOpponentOfTargetSlot(slot) => {
+                slots.get(*slot as usize).and_then(|t| t.as_ref()).is_none_or(|o| self.opposes_slot_player(o, target))
+            }
             R::ManaValueAtMostTargetSlot(slot) => slots
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
@@ -5211,6 +5214,15 @@ impl GameState {
     /// Past); `None` for a card off the graveyards.
     /// The controller of a chosen permanent target (a spell's caster on the
     /// stack); a player target is itself.
+    /// CR 102.3 — `target`'s controller is an opponent of the player slot `o`
+    /// names (a permanent slot stands for its controller).
+    fn opposes_slot_player(&self, o: &Target, target: &Target) -> bool {
+        match (self.target_slot_controller(o), self.target_slot_controller(target)) {
+            (Some(p), Some(c)) => !self.same_team(p, c),
+            _ => false,
+        }
+    }
+
     fn target_slot_controller(&self, t: &Target) -> Option<usize> {
         match t {
             Target::Permanent(cid) => {
@@ -6138,6 +6150,11 @@ impl GameState {
                 .get(*slot as usize)
                 .and_then(|t| t.as_ref())
                 .is_none_or(|o| self.target_slot_controller(o).is_some_and(|p| self.graveyard_holding(target) == Some(p))),
+            R::ControlledByOpponentOfTargetSlot(slot) => self
+                .target_slots_scratch
+                .get(*slot as usize)
+                .and_then(|t| t.as_ref())
+                .is_none_or(|o| self.opposes_slot_player(o, target)),
             R::ManaValueAtMostTargetSlot(slot) => self
                 .target_slots_scratch
                 .get(*slot as usize)
@@ -8307,7 +8324,8 @@ impl GameState {
             | R::NameDiffersFromOtherTargets
             | R::ManaValueDiffersFromOtherTargets
             | R::SameGraveyardAsTargetSlot(_)
-            | R::InGraveyardOfTargetSlotController(_) => true,
+            | R::InGraveyardOfTargetSlotController(_)
+            | R::ControlledByOpponentOfTargetSlot(_) => true,
             R::SharesCreatureTypeWithCreatureYouControl => {
                 let (wild, mine) = self.creature_types_now(card);
                 (wild || !mine.is_empty())

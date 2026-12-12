@@ -28514,6 +28514,9 @@ impl GameState {
         {
             return rest;
         }
+        if let Some(picks) = self.portal_redirect_pick(eff, controller) {
+            return picks.into_iter().skip(1).collect();
+        }
         // Peel the transparent wrappers a multi-target body sits under — a
         // trigger's "you may" (`MayDo`) and the resolution-time slot caps
         // (`CapTargetsAt` / `TargetsExactlyX` / `OptionalTargets`) — so

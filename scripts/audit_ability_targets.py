@@ -55,7 +55,6 @@ REVIEWED = {
     ("Quicksmith Spy", "triggered"): "'target artifact you control': ChoosePermanentForSource (your own)",
     ("Chorale of the Void", "triggered"): "the attack trigger rides the Aura's equipped_bonus (targets there)",
     ("Psychic Battle", "triggered"): "'the target or targets remain unchanged' is about other spells",
-    ("Portal Manipulator", "triggered"): "ENGINE_BACKLOG: trigger-time redirect (Commander NEXT rules leads)",
     ("Fell Stinger", "triggered"): "'target player' bound to you inside exploit (doc comment)",
     # Spells (instants / sorceries; `dump_cards --ability-targets` "spell0").
     **{(n, "spell"): G for n in (

@@ -1078,7 +1078,7 @@ impl Effect {
             | Effect::CreaturesCantAttackYouUntilYourNextTurn
             | Effect::GrantSorcerySpellsFlashThisTurn
             | Effect::YourCreaturesUntargetableByOpponentsThisTurn
-            | Effect::AttackersNowAttackChosenPlayer
+            | Effect::TargetAttackersNowAttackTargetPlayer
             | Effect::Parade
             | Effect::TimeCountersOnEachPermanentAndSuspended { .. }
             | Effect::TripleYourSourcesDamageToOpponentsThisTurn

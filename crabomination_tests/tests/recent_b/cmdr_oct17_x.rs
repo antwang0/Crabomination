@@ -375,3 +375,33 @@ fn portal_manipulator_redirects_an_attack() {
     let target = g.attacking.iter().find(|a| a.attacker == bear).map(|a| a.target);
     assert_eq!(target, Some(AttackTarget::Player(2)));
 }
+
+/// CR 603.3d / 601.2c / 702.21a — Portal Manipulator's player and attackers are
+/// targets chosen as the trigger goes on the stack, so an attacker's ward
+/// triggers then; unpaid, it counters the whole ability and every attack stays.
+#[test]
+fn cr_702_21a_portal_manipulator_targets_attackers_as_it_triggers() {
+    let mut g = pod(3);
+    step_to(&mut g, 1, TurnStep::DeclareAttackers);
+    let mut warded = catalog::grizzly_bears();
+    warded.keywords.push(Keyword::Ward(crabomination::card::WardCost::generic(2)));
+    let ward = ready(&mut g, 1, warded);
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareAttackers(vec![
+        Attack { attacker: ward, target: AttackTarget::Player(0) },
+        Attack { attacker: bear, target: AttackTarget::Player(0) },
+    ]))
+    .expect("attack");
+    let pm = g.add_card_to_hand(0, catalog::portal_manipulator());
+    g.players[0].mana_pool.add(Color::White, 2);
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell { card_id: pm, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("flash");
+    drain_stack(&mut g);
+    for id in [ward, bear] {
+        let target = g.attacking.iter().find(|a| a.attacker == id).map(|a| a.target);
+        assert_eq!(target, Some(AttackTarget::Player(0)), "ward countered the redirect");
+    }
+}
