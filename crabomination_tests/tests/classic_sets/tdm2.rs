@@ -64,8 +64,8 @@ fn call_the_spirit_dragons_grows_and_shields_dragons() {
     );
 }
 
-/// Kotis exiles as many cards as damage dealt and hands out free-cast
-/// permission only up to that mana value.
+/// Kotis exiles as many cards as damage dealt and casts free only up to that
+/// mana value, during the resolution (ruling 2025-04-04).
 #[test]
 fn kotis_exiles_and_frees_only_cheap_cards() {
     let mut g = main_phase();
@@ -75,8 +75,7 @@ fn kotis_exiles_and_frees_only_cheap_cards() {
     let dear = g.add_card_to_library(1, catalog::shivan_dragon());
     swing(&mut g, kotis);
 
-    assert_eq!(g.exile.iter().filter(|c| c.id == cheap || c.id == dear).count(), 2);
-    assert!(g.exile.iter().find(|c| c.id == cheap).unwrap().may_play_until.is_some());
+    assert!(g.battlefield_find(cheap).is_some_and(|c| c.controller == 0), "the 2-drop was cast");
     assert!(g.exile.iter().find(|c| c.id == dear).unwrap().may_play_until.is_none());
 }
 

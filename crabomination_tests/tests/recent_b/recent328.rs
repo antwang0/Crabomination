@@ -158,7 +158,7 @@ fn wick_makes_then_grows_a_snail() {
 
 
 /// Kotis exiles as much of the victim's library as the damage, and only the
-/// cards that fit under X become castable.
+/// cards that fit under X are cast — during the resolution (ruling 2025-04-04).
 #[test]
 fn kotis_only_grants_the_cards_under_the_damage_cap() {
     let mut g = main_phase();
@@ -175,10 +175,7 @@ fn kotis_only_grants_the_cards_under_the_damage_cap() {
         let _ = g.advance_step(Vec::new());
         drain_stack(&mut g);
     }
-    assert!(
-        g.exile.iter().find(|c| c.id == cheap).unwrap().may_play_until.is_some(),
-        "a 1-drop is under the 2-damage cap"
-    );
+    assert!(!g.exile.iter().any(|c| c.id == cheap), "a 1-drop is under the 2-damage cap: cast");
     assert!(
         g.exile.iter().find(|c| c.id == pricey).unwrap().may_play_until.is_none(),
         "a 5-drop is not"
@@ -201,11 +198,13 @@ fn artists_talent_loots_then_discounts() {
 
 
 
-/// Cruelclaw's hit digs past lands to a free cast.
+/// Cruelclaw's hit digs past lands to a cast paid by discarding a card
+/// (ruling 2024-07-26: during the resolution).
 #[test]
 fn the_infamous_cruelclaw_impulses_to_the_first_nonland() {
     let mut g = main_phase();
     let claw = g.add_card_to_battlefield(0, catalog::the_infamous_cruelclaw());
+    let pitch = g.add_card_to_hand(0, catalog::island());
     g.add_card_to_library(0, catalog::mountain());
     let bolt = g.add_card_to_library(0, catalog::lightning_bolt());
     g.clear_sickness(claw);
@@ -218,10 +217,8 @@ fn the_infamous_cruelclaw_impulses_to_the_first_nonland() {
         let _ = g.advance_step(Vec::new());
         drain_stack(&mut g);
     }
-    assert!(
-        g.exile.iter().find(|c| c.id == bolt).unwrap().may_play_until.is_some(),
-        "the first nonland is castable"
-    );
+    assert!(!g.exile.iter().any(|c| c.id == bolt), "the first nonland was cast");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == pitch), "by discarding a card");
 }
 
 /// Muerra ramps one mana per Raccoon at your precombat main.
