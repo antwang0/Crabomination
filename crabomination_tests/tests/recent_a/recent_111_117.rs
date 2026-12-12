@@ -1957,7 +1957,8 @@ mod recent116 {
         assert!(token.definition.keywords.contains(&crabomination::card::Keyword::Haste), "has haste");
     }
 
-    /// The Dragon Illusion token is exiled at the next end step.
+    /// The Dragon Illusion token is exiled at the next end step. Bug fix: by a
+    /// delayed trigger (CR 603.7) — a token copy of it (CR 707.2) stays.
     #[test]
     fn manaform_token_exiles_at_end_step() {
         let mut g = two_player_game();
@@ -1972,6 +1973,23 @@ mod recent116 {
         }).expect("cast Divination");
         drain_stack(&mut g);
         let token = g.battlefield.iter().find(|c| c.definition.name == "Dragon Illusion").unwrap().id;
+        let copy = crabomination::effect::Effect::CreateTokenCopyOf {
+            extra_keywords: vec![],
+            who: crabomination::effect::PlayerRef::You,
+            count: crabomination::effect::Value::ONE,
+            source: crabomination::effect::Selector::ExactObjects(vec![token]),
+            extra_creature_types: vec![],
+            extra_card_types: vec![],
+            override_pt: None,
+            override_colors: None,
+            enters_tapped: false,
+            non_legendary: false,
+            legendary: false,
+            no_mana_cost: false,
+            enters_with_counters: None,
+            remove_keywords: vec![],
+        };
+        g.resolve_effect(&copy, &crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0)).unwrap();
         g.active_player_idx = 0;
         g.step = TurnStep::End;
         g.priority.player_with_priority = 0;
@@ -1980,6 +1998,7 @@ mod recent116 {
         // The token leaves the battlefield at end step; as a token it then ceases
         // to exist (CR 111.7), so it lingers in no zone.
         assert!(g.battlefield.iter().all(|c| c.id != token), "token exiled at end step");
+        assert_eq!(g.battlefield.iter().filter(|c| c.definition.name == "Dragon Illusion").count(), 1, "the copy stays");
     }
 }
 

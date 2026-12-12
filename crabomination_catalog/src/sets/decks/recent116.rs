@@ -8,7 +8,6 @@ use crate::card::{
     Predicate, SelectionRequirement, Subtypes, TokenDefinition, TriggeredAbility,
 };
 use crate::effect::{Effect, PlayerRef, Selector, Value};
-use crate::game::TurnStep;
 use crate::mana::{Color, cost, g, generic, r};
 
 /// Untamed Kavu — {1}{G} 2/2 Kavu with vigilance and trample. Kicker {3}; if
@@ -58,15 +57,6 @@ pub fn manaform_hellkite() -> CardDefinition {
         },
         keywords: vec![Keyword::Flying, Keyword::Haste],
         dynamic_pt: Some((Value::CastSpellManaSpent, Value::CastSpellManaSpent)),
-        // "The next end step" — whoever's turn it is, so a token made on an
-        // opponent's turn is gone before yours.
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(
-                EventKind::StepBegins(TurnStep::End),
-                EventScope::AnyPlayer,
-            ),
-            effect: Effect::ExileSource,
-        }],
         ..Default::default()
     };
     CardDefinition {
@@ -84,11 +74,16 @@ pub fn manaform_hellkite() -> CardDefinition {
             event: EventSpec::new(EventKind::SpellCast, EventScope::YourControl).with_filter(
                 Predicate::CastSpellMatches(SelectionRequirement::Noncreature),
             ),
-            effect: Effect::CreateToken {
-                who: PlayerRef::You,
-                count: Value::ONE,
-                definition: std::sync::Arc::new(illusion),
-            },
+            // "Exile that token at the beginning of the next end step" is a
+            // delayed trigger (CR 603.7), not the token's ability: a copy stays.
+            effect: Effect::Seq(vec![
+                Effect::CreateToken {
+                    who: PlayerRef::You,
+                    count: Value::ONE,
+                    definition: std::sync::Arc::new(illusion),
+                },
+                Effect::ExileAtNextEndStep { what: Selector::LastCreatedToken },
+            ]),
         }],
         ..Default::default()
     }
