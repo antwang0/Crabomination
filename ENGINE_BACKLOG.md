@@ -727,14 +727,24 @@ whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano
 
 - ✅ **CR 733.2 — an optional loop that fans out hits the board cap under the yes cap.** Myrkul exiles a dead Ondu
   Spiritdancer for an *enchantment* token copy; under Anointed Procession every copy copies the next (a fresh object,
-  so "once each turn" re-arms) — the stack reached 4,096 inside 64 yeses (pod 31359 / 4 / game 220). The bot now also
-  declines a "may" / upside on a stack of `OPTIONAL_LOOP_STACK` (256). Test `bot_declines_a_may_on_a_deep_stack`.
+  so "once each turn" re-arms) — each yes adds ~2N triggers for N dancers, so 64 yeses outrun the 4,096 board cap
+  (pod 31359 / 4 / game 220, a `CRAB_POD_FUZZ=3000` run). The bot now also declines a "may" / upside on a stack of
+  `OPTIONAL_LOOP_STACK` (256). Test `bot_declines_a_may_on_a_deep_stack`. ⚠ The fuzzed replay still caps: `FuzzBot`
+  flips ~30 % of bool answers to yes, and each flip adds ~250 triggers — a fuzz artifact, not a bot or rules gap.
 - ✅ **CR 611.2c — The Kingpin of Crime's "assign combat damage by toughness"** is a rules effect: `StaticsThisTurn`,
   so a wall arriving later (or a creature whose toughness passes its power) is bound. Test
   `cr_611_2c_kingpin_of_crime_binds_a_later_wall`.
 - ✅ **Hungry for More** — "Sacrifice it at the beginning of the next end step" is the spell's delayed trigger
   (`SacrificeAtNextEndStep`), not the token's ability: a copy of the Vampire stayed only to be sacrificed too. Census
   of token definitions with an end-step self-sacrifice trigger: the only one (the rest print it on the card/token).
+- ✅ **Delayed-trigger census (CR 603.7):** "exile/sacrifice that token at the beginning of the next end step" is
+  the spell's delayed trigger, not the token's ability — Hungry for More and **Manaform Hellkite** carried it on the
+  token (a copy was removed too); `SacrificeAtNextEndStep` / `ExileAtNextEndStep` on `LastCreatedToken`. **"Your
+  next end step"** encoded as anyone's: **Puppeteer Clique** (persist on an opponent's turn exiled the borrowed
+  creature at their end step) → `DelayUntilWithCapture { YourNextEndStep }`; the other seven hits fire on their own
+  turn (sorceries, your-combat and attack triggers). "Your next upkeep" / "the next end step" reverse: dry.
+  "Until your next turn" with no next-turn encoding: **Enter the Infinite** lifted the hand limit for the rest of the
+  game (now Deep Space Scan's restore); the rest are reminder text, goad, detain or Jade Orb's rider — dry.
 - Read, left: 31359 / 6 / game 122 — Nick Valentine under its own March of the Machines with Academy Manufactor (each
   Clue/Food/Treasure dies at 0/0 and re-triggers "may investigate"); the bot's 64-yes step cap holds each step but
   the engine re-seeds most steps, so the 6,000-play budget ran out at turn 56 (a bot-quality loop, not a rules bug).

@@ -275,7 +275,13 @@ pub fn enter_the_infinite() -> CardDefinition {
                 amount: Value::LibrarySizeOf(PlayerRef::You),
             },
             Effect::PutCardFromHandOnTopOfLibrary { who: Selector::You },
+            // "Until your next turn": seven again at your next upkeep (the
+            // limit is read only at cleanup, so untap-to-upkeep is the same).
             Effect::SetNoMaxHandSize { who: Selector::You },
+            Effect::DelayUntil {
+                kind: crate::effect::DelayedTriggerKind::YourNextUpkeep,
+                body: Box::new(Effect::SetMaxHandSize { who: Selector::You, size: Value::Const(7) }),
+            },
         ]),
         ..Default::default()
     }
