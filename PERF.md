@@ -3195,6 +3195,27 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-eighth) — guardrail; silent SBAs repeat the check, turn-start type sweep
+
+Engine: `check_state_based_actions_pass` returns a `silent` flag (token removal, soulbond break, speed seed) that repeats
+the CR 704.3 loop — one extra pass only after such an action; the turn start asks `card_type_change_in_scope()` once a
+turn. `release`, 4-core Xeon @ 2.30 GHz (`host_calib_ms` 36-37), at 30d423fd3:
+
+```
+--bench          194,086 / 320 games / 27.74 turns / 606.5 dec/game — identical, 0 stalls, determinism ok,
+                 thread_determinism ok (3 vs 1); 229,358-232,093 dec/s (base row 214,653 — noise band 155k-215k)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 — identical
+pods             release --pod-random x 2..8 x 300, seed 31356: 2,100 games, 0 panics, 0 stalls, 2 CR 104.4a draws.
+                 Turns/game 19.21 / 29.24 / 39.59 / 49.55 / 58.96 / 69.83 / 80.19
+audit build      RUSTFLAGS=-C debug-assertions=yes overflow, scripts/pod_sweep.py over every deck: 31351 (3,5;
+                 CONCEDE), 31352 (4,6,8; FUZZ=3000), 31353 (2,4,7; CONCEDE+FUZZ), 31354 (3,6; FUZZ+CONCEDE+
+                 SWEEP_PROBE), 31355 (2,5,8; FUZZ=4000): 20,993 games, 2 panics (both fixed: d5fdd8d16, 30d423fd3),
+                 21 undecided — CR 104.4a draws, CR 104.4b loops (Enchanted Evening + Archon of Sun's Grace, Ganax,
+                 Sporemound, Fiendlash), board caps (Sakashima under Mondraks, an Academy Manufactor Food engine),
+                 1 action cap (a fuzzed "yes" kept an optional Felidar Guardian / Restoration Angel blink loop going)
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-seventh) — guardrail; player counters, proliferate by side, hop suspension
 
 Engine: proliferate's player half reads `same_team` per seat (was one compare per seat); the rest is off the hot path

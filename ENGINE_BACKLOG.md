@@ -700,6 +700,32 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 31351-31360 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`, audit build) and whatever they find; a
 census of CR 800.4 edges for player-designation state (monarch, initiative, goad, "chosen player") after a leave.
 
+- ✅ **New family: a silent state-based action ends the CR 704.3 repeat.** The sweep repeats only while a pass emits an
+  event; CR 704.5d's token removal emits none, so a Treasure sacrificed to pay an escape cost held Consuming
+  Aberration's graveyard count at 1 for the first pass and the 0/0 lived (audit pod 31353, 2 seats, fuzz + concede —
+  the run's only panic). `check_state_based_actions_pass` now returns `silent`; set by token removal, soulbond breaks
+  (CR 702.95e — the pair's bonus went with no repeat) and the speed seed (CR 704.5aa); Nighthowler's unbestow repeat
+  rides it. Tests `core_rules::cr_recent138` (each failed on the old code). Census of the pass: every other block
+  emits (roles, attachments, deaths, departures).
+- ✅ **CR 704.5n — a turn that begins under a card-type change is swept.** Living metal (CR 702.163a) makes a Vehicle a
+  creature only on its controller's turn; the flip emits nothing and the step-advance sweep is gated, so Swiftfoot
+  Boots / Lightning Greaves stayed on a noncreature Megatron (6-seat audit pod 31354, `CRAB_POD_SWEEP_PROBE=1`). The
+  turn start raises `phased_since_sweep` when `card_type_change_in_scope()`. Test
+  `cr_704_5n_equipment_falls_off_living_metal_as_the_turn_passes`. 💡 `CRAB_POD_SWEEP_PROBE=1` found this one in one
+  block of ~3,200 — run it on every audit sweep.
+- ✅ Residuals (`pod_residuals.py --rank` triage, 70 cards read): Great Whale untapped opponents' lands first (battlefield
+  order); Archmage's Newt's saddled {0} flashback; Disciple of Perdition's "may choose both"; Dominion Saboteur's
+  keyword counters. Ten stale docs / rows closed. Residual-free decks 6,114 → 6,139.
+- Read, left: Portal Manipulator (targets at trigger — needs a player slot + "any number of attacking creatures their
+  opponents control" slot and a bot picker for both; resolution-time today, so ward isn't paid); Meticulous Excavation
+  (needs an `R::HasUnearth` — unearth is an ability, not a keyword); Mikey & Don (the only divergence is a non-top
+  library cast — unreachable in the seated decks); Blood of the Martyr (the prior run's "next time" Oracle vs the cache's
+  whole-turn text — recheck Scryfall before touching). CR 800.4 designation census: monarch / initiative succession
+  (CR 726.4 / 727.4), goad expiry and departed controllers were already exact — dry.
+- Undecided games, all real: Enchanted Evening + Archon of Sun's Grace (a mandatory infinite loop, CR 104.4b draw),
+  Academy Manufactor + Doubling Season + Parallel Lives Food engine, Sakashima of a Thousand Faces under 11 Mondraks,
+  CR 104.4a simultaneous losses.
+
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-seventh) — fuzzed pods from 31341, Osteomancer's forage
 
 Claimed: pod seeds 31341-31350 (plain, `CRAB_POD_CONCEDE`, and `CRAB_POD_FUZZ`) and whatever they find; the
