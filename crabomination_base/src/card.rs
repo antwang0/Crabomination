@@ -3374,6 +3374,9 @@ pub enum SelectionRequirement {
     /// The card has Disturb (CR 702.146), regardless of its cost (Shipwreck
     /// Sifters' "Spirit card or a card with disturb" discard payoff).
     HasDisturb,
+    /// The card has unearth (CR 702.84) — Meticulous Excavation's "if it has
+    /// unearth". Read off the printed `shortcut::unearth` ability.
+    HasUnearth,
     /// The card has flashback (CR 702.34) in any of its cost shapes
     /// (Flashback / FlashbackTap). Tombfire's graveyard sweep.
     HasFlashback,
@@ -9095,6 +9098,17 @@ impl CardDefinition {
                     | Keyword::Landcycling(_, _)
                     | Keyword::Typecycling(_)
             )
+        })
+    }
+
+    /// CR 702.84 — does this card print unearth (`shortcut::unearth`'s shape)?
+    pub fn has_unearth(&self) -> bool {
+        self.activated_abilities.iter().any(|a| {
+            a.from_graveyard
+                && matches!(&a.effect, crate::effect::Effect::Seq(v)
+                    if v.iter().any(|e| matches!(e, crate::effect::Effect::ExileIfLeavesBattlefield {
+                        what: crate::effect::Selector::This
+                    })))
         })
     }
 

@@ -913,7 +913,7 @@ block). Fixed:
 | Hungry for More | token moved, not sacrificed | sacrifice |
 
 OPEN (filed, not built): Mimeoplasm, Revered One (entering exile + copy pick auto); Monstrous Emergence (auto pick,
-power frozen at cast); Meticulous Excavation (unearth clause); ~~Mercadia's Downfall~~ (fixed fifty-fifth: `DefendingPlayerOf` per
+power frozen at cast); ~~Meticulous Excavation (unearth clause)~~ (fixed eighty-ninth: `R::HasUnearth`); ~~Mercadia's Downfall~~ (fixed fifty-fifth: `DefendingPlayerOf` per
 attacker); Johan (untapped check at declare); ~~Immobilizer Eldrazi (needs a declare-time temporary rule)~~ (fixed sixty-seventh: the live block lock); ~~Invocation of
 Saint Traft~~ (fixed fifty-fifth: the host's controller gets the Angel); ~~Frantic Scapegoat (any creature, not the batch)~~ (fixed sixty-fifth: `MatchingAmong { BoundTriggerBatch }` pick); ~~Mogis's Marauder (`max_targets: 5` cap)~~ (20, sixty-sixth); Green Sun's Twilight X ≥ 5 (no one-each, no hand option); Gruul Charm (fixed set at resolution —
 `GrantKeywordToMatchingThisTurn` reads printed keywords, so a granted flyer would be caught); Foreboding Steamboat,

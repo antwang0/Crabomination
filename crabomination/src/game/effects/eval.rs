@@ -6782,6 +6782,7 @@ impl GameState {
                     R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),
                     R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
                     R::HasDisturb => card.definition.has_disturb(),
+                    R::HasUnearth => card.definition.has_unearth(),
                     R::HasFlashback => card.definition.has_flashback_ability(),
                     R::HasMadness => {
                         card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()
@@ -8126,6 +8127,7 @@ impl GameState {
             R::HasTapAbility => card.definition.activated_abilities.iter().any(|a| a.tap_cost),
             R::HasEmbalmOrEternalize => card.definition.has_embalm_or_eternalize(),
             R::HasDisturb => card.definition.has_disturb(),
+            R::HasUnearth => card.definition.has_unearth(),
             R::HasFlashback => card.definition.has_flashback_ability(),
             R::HasMadness => {
                 card.definition.madness_cost().is_some() || self.granted_madness(card.owner, card).is_some()

@@ -3071,9 +3071,11 @@ pub fn whoosh() -> CardDefinition {
 }
 
 /// Meticulous Excavation — {W} enchantment. {2}{W}: return target permanent
-/// you control to its owner's hand; only during your turn. Residual: the
-/// unearth branch (exile, then return to hand) is the same bounce.
+/// you control to its owner's hand; if it has unearth, instead exile it, then
+/// return that card to its owner's hand (rescuing it from unearth's exile
+/// replacement, CR 702.84a). Only during your turn.
 pub fn meticulous_excavation() -> CardDefinition {
+    let to_hand = |what| Effect::Move { what, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) };
     CardDefinition {
         name: "Meticulous Excavation",
         cost: cost(&[w()]),
@@ -3081,9 +3083,16 @@ pub fn meticulous_excavation() -> CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[generic(2), w()]),
             condition: Some(Predicate::IsTurnOf(PlayerRef::You)),
-            effect: Effect::Move {
-                what: target_filtered(R::Permanent.and(R::ControlledByYou)),
-                to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
+            effect: Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: target_filtered(R::Permanent.and(R::ControlledByYou)),
+                    filter: R::HasUnearth,
+                },
+                then: Box::new(Effect::Seq(vec![
+                    Effect::Move { what: target_filtered(R::Permanent.and(R::ControlledByYou)), to: ZoneDest::Exile },
+                    to_hand(Selector::ExiledThisResolution { filter: R::Any }),
+                ])),
+                else_: Box::new(to_hand(target_filtered(R::Permanent.and(R::ControlledByYou)))),
             },
             ..Default::default()
         }],

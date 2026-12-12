@@ -1206,3 +1206,20 @@ fn battle_scarred_survivalist_grows_off_an_opponents_creature_once_a_turn() {
     }
     assert_eq!(plus(&g, me), 1, "an opponent's Bears counted; the second death this turn did not");
 }
+
+/// CR 702.84a — Meticulous Excavation: an unearthed creature is exiled, then
+/// returned to hand, so unearth's "exile it if it would leave" doesn't strand
+/// it; a permanent without unearth is simply bounced.
+#[test]
+fn cr_702_84a_meticulous_excavation_rescues_an_unearthed_creature() {
+    let mut g = pod(2);
+    let ex = ready(&mut g, 0, catalog::meticulous_excavation());
+    let specter = g.add_card_to_graveyard(0, catalog::sedraxis_specter());
+    activate(&mut g, specter, 0, None);
+    assert!(g.battlefield_find(specter).is_some(), "unearthed");
+    activate(&mut g, ex, 0, Some(Target::Permanent(specter)));
+    assert!(g.players[0].hand.iter().any(|c| c.id == specter), "exiled, then returned to hand");
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    activate(&mut g, ex, 0, Some(Target::Permanent(bear)));
+    assert!(g.players[0].hand.iter().any(|c| c.id == bear), "bounced");
+}
