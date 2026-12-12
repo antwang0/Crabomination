@@ -744,28 +744,27 @@ pub fn snort() -> CardDefinition {
             "Snort",
             cost(&[generic(3), r()]),
             CardType::Sorcery,
-            Effect::Seq(vec![
-                Effect::EachPlayerDoes {
-                    who: PlayerRef::EachPlayer,
-                    body: Box::new(Effect::MayDo {
-                        description: "Discard your hand and draw five cards?".into(),
-                        body: Box::new(Effect::Seq(vec![
-                            Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
-                            draw(Value::Const(5)),
-                        ])),
-                    }),
-                },
-                Effect::ForEachOpponent {
-                    body: Box::new(Effect::If {
-                        cond: Predicate::DiscardedThisEffect { who: PlayerRef::Triggerer },
-                        then: Box::new(Effect::DealDamage {
-                            to: Selector::Player(PlayerRef::Triggerer),
-                            amount: Value::Const(5),
-                        }),
-                        else_: Box::new(Effect::Noop),
-                    }),
-                },
-            ]),
+            // Ruling: an empty hand may be "discarded" and still takes the 5.
+            // The damage rides each yes, after that seat draws; a sorcery's
+            // caster is the active player, so the others are its opponents.
+            Effect::EachPlayerDoes {
+                who: PlayerRef::EachPlayer,
+                body: Box::new(Effect::MayDo {
+                    description: "Discard your hand and draw five cards?".into(),
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Discard { who: Selector::You, amount: Value::HandSizeOf(PlayerRef::You), random: false },
+                        draw(Value::Const(5)),
+                        Effect::If {
+                            cond: Predicate::Not(Box::new(Predicate::IsTurnOf(PlayerRef::You))),
+                            then: Box::new(Effect::DealDamage {
+                                to: Selector::Player(PlayerRef::You),
+                                amount: Value::Const(5),
+                            }),
+                            else_: Box::new(Effect::Noop),
+                        },
+                    ])),
+                }),
+            },
         )
     }
 }

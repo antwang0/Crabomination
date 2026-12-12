@@ -487,3 +487,25 @@ fn umaro_rolls_as_the_trigger_is_put_on_the_stack() {
         }
     }
 }
+
+/// Snort — ruling: a player may discard an empty hand, and Snort still deals
+/// them 5. Every seat opts in: both opponents take 5 (one had no hand), the
+/// caster none. Bug fix: the damage read "discarded a card".
+#[test]
+fn snort_hits_each_opponent_who_opted_in_even_with_an_empty_hand() {
+    let mut g = main_phase(3);
+    for seat in 0..3 {
+        for _ in 0..6 {
+            g.add_card_to_library(seat, catalog::forest());
+        }
+    }
+    g.add_card_to_hand(2, catalog::forest());
+    let snort = g.add_card_to_hand(0, catalog::snort());
+    flood(&mut g, 0);
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true); 3]));
+    let before: Vec<i32> = g.players.iter().map(|p| p.life).collect();
+    cast(&mut g, snort, &[]).expect("cast Snort");
+    let lost: Vec<i32> = g.players.iter().zip(&before).map(|(p, b)| b - p.life).collect();
+    assert_eq!(lost, [0, 5, 5]);
+    assert_eq!(g.players[1].hand.len(), 5, "the empty-handed opponent drew five");
+}
