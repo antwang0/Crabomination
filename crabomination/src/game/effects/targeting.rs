@@ -1594,15 +1594,22 @@ fn counter_aim(eff: &Effect) -> CounterAim {
 
 impl GameState {
     /// CR 122.1 — a player target a counter effect can't use well: a strip
-    /// takes poison only (the caster's own, never an opponent's); an add
-    /// needs an opponent's poison or a friendly seat's experience / energy.
+    /// needs a friendly seat's poison / rad or an opponent's energy /
+    /// experience / tickets (`RemoveCountersUpTo`'s pick); an add needs an
+    /// opponent's poison or a friendly seat's experience / energy.
     fn counter_player_skip(&self, aim: CounterAim, t: &Target, controller: usize) -> bool {
         let Target::Player(p) = *t else { return false };
         let pl = &self.players[p];
         let friendly = p == controller || self.same_team(p, controller);
         match aim {
             CounterAim::None => false,
-            CounterAim::Strip => p != controller || pl.poison_counters == 0,
+            CounterAim::Strip => {
+                if friendly {
+                    pl.poison_counters == 0 && pl.rad_counters == 0
+                } else {
+                    pl.energy == 0 && pl.experience == 0 && pl.tickets == 0
+                }
+            }
             CounterAim::AddPresent => {
                 if friendly { pl.experience == 0 && pl.energy == 0 } else { pl.poison_counters == 0 }
             }
