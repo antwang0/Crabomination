@@ -588,3 +588,18 @@ fn cr_702_14_legendary_landwalk_sees_ashaya_as_a_legendary_land() {
     g.add_card_to_battlefield(1, catalog::ashaya_soul_of_the_wild());
     assert!(!g.blocker_can_block_attacker(bear, livonya), "Ashaya is a legendary land");
 }
+
+/// CR 105.2 / 613.1e — "colors among permanents you control" reads colours now: under a blue
+/// Painter's Servant the green Bears are green and blue.
+#[test]
+fn cr_105_2_colors_among_your_permanents_see_painters_servant() {
+    let mut g = two_player_game();
+    let servant = g.add_card_to_battlefield(1, catalog::painters_servant());
+    g.battlefield_find_mut(servant).unwrap().chosen_color = Some(crabomination::mana::Color::Blue);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_ability(bear, 0, None);
+    use crabomination::effect::{Predicate, Value};
+    let at_least = |n| Predicate::ValueAtLeast(Value::ColorsAmongYoursAndSpellsCastThisTurn, Value::Const(n));
+    assert!(g.evaluate_predicate(&at_least(2), &ctx), "green and blue");
+    assert!(!g.evaluate_predicate(&at_least(3), &ctx));
+}

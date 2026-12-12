@@ -22084,10 +22084,8 @@ impl GameState {
         // prompt — the colorless was tapped expressly to pay this cost.
         let snapshot = self.snapshot_payment_state(p);
         for cid in helpers {
-            let colors = self
-                .battlefield_find(*cid)
-                .map(|c| c.definition.printed_colors())
-                .unwrap_or_default();
+            // CR 702.51a — "that creature's color": its colours now (Painter's Servant).
+            let colors = self.card_colors_anywhere(*cid);
             if let Some(c) = self.battlefield.find_by_id_mut(*cid) {
                 c.tapped = true;
             }
