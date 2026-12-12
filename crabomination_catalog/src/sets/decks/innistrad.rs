@@ -5069,10 +5069,9 @@ pub fn obsessive_astronomer() -> CardDefinition {
 }
 
 /// Hungry for More — {B}{R} Sorcery. Create a 3/1 black-red Vampire token with
-/// trample, lifelink, and haste; it sacrifices itself at the next end step
-/// (modeled as an end-step self-sacrifice trigger on the token).
+/// trample, lifelink, and haste; a delayed trigger sacrifices it at the next
+/// end step (the token itself has no ability, so a copy of it stays).
 pub fn hungry_for_more() -> CardDefinition {
-    use crate::game::types::TurnStep;
     let token = TokenDefinition {
         name: "Vampire".into(),
         power: 3,
@@ -5084,10 +5083,6 @@ pub fn hungry_for_more() -> CardDefinition {
             creature_types: vec![CreatureType::Vampire],
             ..Default::default()
         },
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::StepBegins(TurnStep::End), EventScope::AnyPlayer),
-            effect: Effect::SacrificeSource, // "sacrifice it", not a plain move
-        }],
         ..Default::default()
     };
     CardDefinition {
@@ -5095,11 +5090,14 @@ pub fn hungry_for_more() -> CardDefinition {
         cost: cost(&[b(), r()]),
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Flashback(cost(&[generic(1), b(), r()]))],
-        effect: Effect::CreateToken {
-            who: PlayerRef::You,
-            count: Value::Const(1),
-            definition: std::sync::Arc::new(token),
-        },
+        effect: Effect::Seq(vec![
+            Effect::CreateToken {
+                who: PlayerRef::You,
+                count: Value::Const(1),
+                definition: std::sync::Arc::new(token),
+            },
+            Effect::SacrificeAtNextEndStep { what: Selector::LastCreatedToken },
+        ]),
         ..Default::default()
     }
 }

@@ -2380,9 +2380,12 @@ fn obsessive_astronomer_makes_day() {
     assert_eq!(g.day_night, Some(crabomination::game::types::DayNight::Day), "becomes day on entry");
 }
 
-/// Hungry for More mints a hasty Vampire that sacrifices itself at end step.
+/// Hungry for More mints a hasty Vampire that is sacrificed at end step. Bug
+/// fix: "Sacrifice it" is the spell's delayed trigger (CR 603.7), not the
+/// token's ability — a copy of the token (CR 707.2) stays.
 #[test]
 fn hungry_for_more_temp_token() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
     let mut g = two_player_game();
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
@@ -2392,11 +2395,29 @@ fn hungry_for_more_temp_token() {
     let tok = g.battlefield.iter().find(|c| c.definition.name == "Vampire").unwrap();
     assert!(tok.definition.keywords.contains(&Keyword::Haste), "hasty");
     assert!(tok.definition.keywords.contains(&Keyword::Lifelink), "lifelink");
-    // End step → the token sacrifices itself and ceases to exist.
+    let copy = Effect::CreateTokenCopyOf {
+        extra_keywords: vec![],
+        who: PlayerRef::You,
+        count: Value::ONE,
+        source: Selector::ExactObjects(vec![tok.id]),
+        extra_creature_types: vec![],
+        extra_card_types: vec![],
+        override_pt: None,
+        override_colors: None,
+        enters_tapped: false,
+        non_legendary: false,
+        legendary: false,
+        no_mana_cost: false,
+        enters_with_counters: None,
+        remove_keywords: vec![],
+    };
+    g.resolve_effect(&copy, &ctx0(&g)).unwrap();
+    assert_eq!(count_named(&g, 0, "Vampire"), 2, "copied");
+    // End step → the original is sacrificed; the copy has no such ability.
     g.step = TurnStep::End;
     g.fire_step_triggers(TurnStep::End);
     drain_stack(&mut g);
-    assert_eq!(count_named(&g, 0, "Vampire"), 0, "token gone at end step");
+    assert_eq!(count_named(&g, 0, "Vampire"), 1, "only the copy survives the end step");
 }
 
 // ── VOW/MID batch 18 ─────────────────────────────────────────────────────────
