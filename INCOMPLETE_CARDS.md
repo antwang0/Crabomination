@@ -3691,7 +3691,6 @@ approximated):
 | Card | Printed | Approximation |
 |---|---|---|
 | 🟡 Matoc, Lavamancer | "whenever a source you control deals damage, if at least one permanent or player was dealt exactly 2 of that damage" | `DealsDamage` per damaged recipient with amount 2: a combat hit on two blockers for 2 each triggers twice, and a noncombat batch reads its total (2 to each of two creatures is 4, no trigger) |
-| 🟡 Glava, Five-Advents Mage | "you may have the value of X become 5" | never lowers X (a take on a higher X is a no-op that still spends the turn's use); the bot takes the first offer |
 | 🟡 Itazura, Lingering Wick | "each opponent secretly chooses a number 0 or greater" | the ask's maximum is the best exiled spell's mana value (a higher bid buys nothing a bot can see); bots bid as a life payment |
 | 🟡 Chira, All In | "select one or more targets at random" | not heard: random selectors (`RandomOf`, `RandomAmong`, `TakeRandom`) resolve without an event path; discards, modes, coins and dice are, once per kind per resolution |
 | ~~Sulu, Space Swashbuckler~~ ✅ | fixed 2026-11-28: read off `Player.equipment_spacecraft_entered_this_turn`, so one that entered and left counts — `sulu_draws_on_tap_after_a_spacecraft_entered` | — |

@@ -8240,6 +8240,26 @@ pub fn optional_trigger_beneficial(state: &GameState, source: CardId, descriptio
     if body.is_some_and(|b| grant_targets_opponents_permanent(state, b)) {
         return false;
     }
+    // Glava's "X becomes 5" on an X already that high lowers it or spends the
+    // turn's use for nothing: the newest X-bearing item of the bot's.
+    let set_x = body.and_then(|b| match b {
+        Effect::SetXOfTriggering { to } => Some(*to),
+        Effect::Seq(v) => v.iter().find_map(|e| match e {
+            Effect::SetXOfTriggering { to } => Some(*to),
+            _ => None,
+        }),
+        _ => None,
+    });
+    if let Some(to) = set_x
+        && let Some(ctrl) = state.battlefield.find_by_id(source).map(|c| c.controller)
+        && state.stack.iter().rev().find_map(|si| match si {
+            crate::game::types::StackItem::Spell { caster, x_value, .. } if *caster == ctrl => Some(*x_value),
+            crate::game::types::StackItem::Trigger { controller, activated: true, x_value, .. } if *controller == ctrl => Some(*x_value),
+            _ => None,
+        }).is_some_and(|x| x >= to)
+    {
+        return false;
+    }
     // An Equipment's "you may attach this to it" on another seat's creature
     // (Obsidian Battle-Axe's any-Warrior trigger) arms their creature.
     if body.is_some_and(|b| equip_offer_arms_another_seat(state, source, b)) {

@@ -7889,8 +7889,8 @@ pub enum Effect {
     /// X doubles, so an "enters with X counters" reads the doubled value.
     DoubleXOfSpell { what: Selector },
     /// Glava, Five-Advents Mage — "the value of X becomes `to`" for the
-    /// triggering spell (or activation); a higher X is left alone.
-    RaiseXOfTriggering { to: u32 },
+    /// triggering spell (or activation), lowering a higher X too.
+    SetXOfTriggering { to: u32 },
     /// CR 705 — Desperate Gambit: flip for the source `what` resolves to (a
     /// chosen one — `choose_one_then`); win: its next damage this turn
     /// doubles, lose: it is prevented.

@@ -688,6 +688,23 @@ fn glava_makes_the_first_x_five_once_each_turn() {
     assert_eq!(plus_ones(&g, b), 1, "only once each turn");
 }
 
+/// Glava: "the value of X becomes 5" lowers a bigger X too; the bot declines
+/// the may on an X already 5 or more.
+#[test]
+fn glava_sets_x_to_five_and_the_bot_keeps_a_bigger_x() {
+    let mut g = pod(2);
+    let glava = g.add_card_to_battlefield(0, catalog::glava_five_advents_mage());
+    let a = g.add_card_to_hand(0, catalog::endless_one());
+    g.players[0].mana_pool.add_colorless(7);
+    g.perform_action(GameAction::CastSpell { card_id: a, target: None, additional_targets: vec![], mode: None, x_value: Some(7) })
+        .expect("cast");
+    let ask = "Have the value of X become 5?";
+    assert!(!crabomination::server::bot::optional_trigger_beneficial(&g, glava, ask), "X 7: keep it");
+    g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
+    drain_stack(&mut g);
+    assert_eq!(plus_ones(&g, a), 5, "X became 5, not max(7, 5)");
+}
+
 /// Savage Summoning: the next creature spell has flash (cast on an opponent's
 /// turn) and enters with an additional +1/+1 counter.
 #[test]

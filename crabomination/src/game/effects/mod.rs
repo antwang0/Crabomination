@@ -38416,7 +38416,7 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::RaiseXOfTriggering { to } => {
+            Effect::SetXOfTriggering { to } => {
                 let owner = match ctx.trigger_source {
                     Some(EntityRef::Permanent(id)) | Some(EntityRef::Card(id)) => id,
                     _ => return Ok(()),
@@ -38434,7 +38434,7 @@ impl GameState {
                     });
                 let Some(at) = at else { return Ok(()) };
                 let (StackItem::Spell { x_value: x, .. } | StackItem::Trigger { x_value: x, .. }) = &mut self.stack[at];
-                *x = (*x).max(*to);
+                *x = *to;
                 Ok(())
             }
             Effect::DoubleXOfSpell { what } => {

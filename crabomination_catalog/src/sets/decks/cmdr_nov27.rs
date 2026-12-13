@@ -127,14 +127,15 @@ pub fn write_into_being() -> CardDefinition {
 /// Glava, Five-Advents Mage — {5}{G}{G} legendary 5/5 Human Wizard. Whenever
 /// you cast a permanent spell with {X} in its mana cost or activate a non-mana
 /// ability with {X} in its cost, you may have X become 5; do this only once
-/// each turn (spent where the may is taken, `once_each_turn_on_take`).
+/// each turn (spent where the may is taken, `once_each_turn_on_take`). The
+/// bot declines on an X already 5 or more.
 pub fn glava_five_advents_mage() -> CardDefinition {
     let five = |event: EventSpec| {
         once_each_turn_on_take(TriggeredAbility {
             event,
             effect: Effect::MayDo {
                 description: "Have the value of X become 5?".into(),
-                body: Box::new(Effect::RaiseXOfTriggering { to: 5 }),
+                body: Box::new(Effect::SetXOfTriggering { to: 5 }),
             },
         })
     };
