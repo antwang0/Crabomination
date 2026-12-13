@@ -10501,6 +10501,11 @@ impl GameState {
     /// The dealer-side twin of [`Self::combat_damage_prevented_to_self`], and
     /// the same fusion: four battlefield passes become one find and one walk.
     pub fn combat_damage_prevented_from(&self, dealer: crate::card::CardId) -> bool {
+        // CR 615.12 — asked only when something would prevent it.
+        self.combat_damage_prevented_from_any(dealer) && !self.damage_is_unpreventable_now_for(Some(dealer), true)
+    }
+
+    fn combat_damage_prevented_from_any(&self, dealer: crate::card::CardId) -> bool {
         use crate::effect::StaticEffect as SE;
         if self.prevention_off() {
             return false;

@@ -666,9 +666,10 @@ impl GameState {
 
     /// CR 122.1c — a shield counter: "if damage would be dealt to this
     /// permanent, prevent that damage and remove a shield counter". True when
-    /// one was there (and is now gone). Shared by the noncombat funnel and
-    /// every combat damage leg.
-    pub(crate) fn consume_shield_counter(&mut self, cid: CardId) -> bool {
+    /// the damage is prevented. CR 615.12 — unpreventable damage from `source`
+    /// is dealt and the counter still goes (SNC ruling). Shared by the
+    /// noncombat funnel and every combat damage leg.
+    pub(crate) fn consume_shield_counter(&mut self, cid: CardId, source: Option<CardId>, combat: bool) -> bool {
         // Read first: a `_mut` find can unshare the card's data (CoW).
         if self.battlefield_find(cid).is_none_or(|c| c.counter_count(CounterType::Shield) == 0) {
             return false;
@@ -679,7 +680,7 @@ impl GameState {
         if c.counter_count(CounterType::Shield) == 0 {
             c.counters.remove(&CounterType::Shield);
         }
-        true
+        !self.damage_is_unpreventable_now_for(source, combat)
     }
 
     /// CR 615.1 / 615.7 / 615.12 — apply prevention shields to a pending damage
@@ -1958,8 +1959,11 @@ impl GameState {
             return;
         }
         // CR 702.16j — a player with protection from a card type (Serra's
-        // Emissary) takes no damage from a source of that type.
-        if let (EntityRef::Player(p), Some(src)) = (ent, source) {
+        // Emissary) takes no damage from a source of that type (prevention,
+        // CR 702.16e: off under CR 615.12).
+        if let (EntityRef::Player(p), Some(src)) = (ent, source)
+            && !self.prevention_off()
+        {
             let types = self.player_protection_card_types(p);
             if !types.is_empty() {
                 let src_types = self
@@ -2371,7 +2375,7 @@ impl GameState {
                 // CR 122.1c — Shield counters: if damage would be dealt
                 // to this permanent, prevent that damage and remove a
                 // shield counter from it.
-                if self.consume_shield_counter(cid) {
+                if self.consume_shield_counter(cid, source, combat) {
                     return;
                 }
                 // CR 120.3c — damage to a planeswalker removes that many loyalty

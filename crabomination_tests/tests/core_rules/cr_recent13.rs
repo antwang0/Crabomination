@@ -83,3 +83,96 @@ fn cr_122_necroplasm_reads_live_counter_count() {
         "upkeep adds one counter",
     );
 }
+
+/// `attacker` (player 0's) attacks player 1.
+fn attack_player_1(g: &mut crabomination::game::GameState, attacker: crabomination::card::CardId) {
+    g.clear_sickness(attacker);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(1) }]))
+        .unwrap();
+}
+
+/// CR 615.12 — a Fog and Azorius Ploy's "prevent all combat damage target
+/// creature would deal" are prevention effects, so Excruciator's damage gets
+/// through both (the dealer-side reads knew only Questing Beast's exception).
+#[test]
+fn cr_615_12_excruciator_ignores_fog_and_dealer_side_prevention() {
+    for ploy in [false, true] {
+        let mut g = two_player_game();
+        let exc = g.add_card_to_battlefield(0, catalog::excruciator());
+        attack_player_1(&mut g, exc);
+        if ploy {
+            let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            let mut ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+            ctx.targets = vec![Target::Permanent(exc), Target::Permanent(bear)];
+            g.resolve_effect(&catalog::azorius_ploy().effect, &ctx).unwrap();
+        } else {
+            g.prevent_combat_damage_this_turn = true;
+        }
+        g.step = TurnStep::CombatDamage;
+        g.resolve_combat().unwrap();
+        assert_eq!(g.players[1].life, 13, "ploy={ploy}: Excruciator's 7 can't be prevented");
+    }
+}
+
+/// CR 615.12 — Glacial Chasm's "prevent all damage that would be dealt to
+/// you" doesn't stop Excruciator's combat damage.
+#[test]
+fn cr_615_12_excruciator_beats_glacial_chasm() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::glacial_chasm());
+    let exc = g.add_card_to_battlefield(0, catalog::excruciator());
+    attack_player_1(&mut g, exc);
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().unwrap();
+    assert_eq!(g.players[1].life, 13);
+}
+
+/// CR 122.1c + 615.12 (and the SNC ruling): a shield counter's prevention
+/// still applies its additional effect — "that damage will be dealt and a
+/// shield counter will still be removed." Noncombat (Shock under a "damage
+/// can't be prevented this turn") and both combat legs (Excruciator's hit on
+/// a shielded blocker, its strike-back as a blocker on a shielded attacker).
+#[test]
+fn cr_122_1c_unpreventable_damage_is_dealt_and_still_removes_a_shield_counter() {
+    // Control: preventable damage is prevented and the counter goes.
+    for unpreventable in [false, true] {
+        let mut g = two_player_game();
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::Shield, 1);
+        g.damage_cant_be_prevented_this_turn = unpreventable;
+        let mut ctx = crabomination::game::effects::EffectContext::for_spell(0, None, 0, 0);
+        ctx.targets = vec![Target::Permanent(bear)];
+        let evs = g.resolve_effect(&catalog::shock().effect, &ctx).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+        let left = g.battlefield_find(bear);
+        assert_eq!(left.is_none(), unpreventable, "unpreventable={unpreventable}: Shock kills only when it can't be prevented");
+        if let Some(b) = left {
+            assert_eq!(b.counter_count(CounterType::Shield), 0, "the prevented hit took the counter");
+        }
+    }
+    // Excruciator's combat damage to a shielded blocker.
+    let mut g = two_player_game();
+    let exc = g.add_card_to_battlefield(0, catalog::excruciator());
+    let wall = g.add_card_to_battlefield(1, catalog::hill_giant()); // 3/3
+    g.battlefield_find_mut(wall).unwrap().add_counters(CounterType::Shield, 1);
+    attack_player_1(&mut g, exc);
+    g.step = TurnStep::DeclareBlockers;
+    g.perform_action(GameAction::DeclareBlockers(vec![(wall, exc)])).unwrap();
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().unwrap();
+    assert!(g.battlefield_find(wall).is_none(), "7 unpreventable damage killed the shielded blocker");
+    // Excruciator blocks a shielded attacker: its strike-back is unpreventable too.
+    let mut g = two_player_game();
+    let exc = g.add_card_to_battlefield(1, catalog::excruciator());
+    let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
+    g.battlefield_find_mut(giant).unwrap().add_counters(CounterType::Shield, 1);
+    g.prevent_combat_damage_this_turn = true; // a Fog doesn't save it either
+    attack_player_1(&mut g, giant);
+    g.step = TurnStep::DeclareBlockers;
+    g.perform_action(GameAction::DeclareBlockers(vec![(exc, giant)])).unwrap();
+    g.step = TurnStep::CombatDamage;
+    g.resolve_combat().unwrap();
+    assert!(g.battlefield_find(giant).is_none(), "the blocking Excruciator's 7 got through shield and Fog");
+}

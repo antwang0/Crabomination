@@ -5172,7 +5172,7 @@ impl GameState {
                         events,
                     ) as i32;
                     // CR 122.1c — a shield counter prevents it (and goes).
-                    let dealt = if dealt > 0 && self.consume_shield_counter(blocker_id) { 0 } else { dealt };
+                    let dealt = if dealt > 0 && self.consume_shield_counter(blocker_id, Some(atk.id), true) { 0 } else { dealt };
                     // Ironscale Hydra replaces the damage with a +1/+1 counter
                     // (and so the attacker's lifelink scales off 0).
                     let dealt =
@@ -5331,13 +5331,19 @@ impl GameState {
                         (ids, takes)
                     });
 
-                if attacker_takes_strike_back {
+                // CR 615.12 — the attacker's own shields (Maze of Ith, Iroas,
+                // Emmara) are prevention, which an unpreventable blocker ignores.
+                let unpreventable_blocker = |g: &Self, b: CardId| !attacker_takes_strike_back && g.damage_is_unpreventable_now(Some(b));
+                if attacker_takes_strike_back || dealing_blocker_ids.iter().any(|&b| unpreventable_blocker(self, b)) {
                     // CR 702.90 / 615.6 — each blocker's strike-back is its own
                     // damage event: scaling, prevention, infect/wither,
                     // deathtouch and lifelink apply per source.
                     let mut lifelink_by_controller: crate::fxhash::HashMap<usize, i32> =
                         crate::fxhash::HashMap::default();
                     for &bid in &dealing_blocker_ids {
+                        if !attacker_takes_strike_back && !unpreventable_blocker(self, bid) {
+                            continue;
+                        }
                         let Some(bc) = computed_of(bid) else { continue };
                         // CR 510.1e — a multi-blocker assigns this attacker only
                         // its share. Same read-only prefix as the attacker side,
@@ -5362,9 +5368,11 @@ impl GameState {
                             // Same fold as the attacker side: the post-shield
                             // reads gather on their own outside a scope.
                             let redirect_to = g.creature_redirects_damage_to_controller(atk.id);
-                            let self_prevented = g.combat_damage_prevented_to_self(atk.id)
-                                || g.combat_damage_from_blockers_prevented(atk.id)
-                                || g.damage_from_source_prevented_by_keyword(atk.id, bid);
+                            // CR 615.12 — an unpreventable blocker ignores them.
+                            let self_prevented = !g.damage_is_unpreventable_now(Some(bid))
+                                && (g.combat_damage_prevented_to_self(atk.id)
+                                    || g.combat_damage_from_blockers_prevented(atk.id)
+                                    || g.damage_from_source_prevented_by_keyword(atk.id, bid));
                             (scaled, redirect_to, self_prevented)
                         });
                         let Some(scaled) = scaled else {
@@ -5377,7 +5385,7 @@ impl GameState {
                             events,
                         );
                         // CR 122.1c — a shield counter prevents it (and goes).
-                        let dmg = if dmg > 0 && self.consume_shield_counter(atk.id) { 0 } else { dmg };
+                        let dmg = if dmg > 0 && self.consume_shield_counter(atk.id, Some(bid), true) { 0 } else { dmg };
                         // Ironscale Hydra replaces the blocker's strike-back
                         // with a +1/+1 counter (blocker's lifelink sees 0).
                         let dmg = self
@@ -5581,19 +5589,9 @@ impl GameState {
         if !self.prevent_combat_damage_this_turn || self.prevention_off() {
             return false;
         }
-        // CR 615.12 (scoped) — Questing Beast: combat damage dealt by creatures
-        // its controller controls can't be prevented, so fog doesn't stop it.
-        if let Some(ctrl) = self.battlefield_find(dealer).map(|c| c.controller)
-            && self.battlefield.iter().any(|c| {
-                c.controller == ctrl
-                    && c.definition.static_abilities.iter().any(|sa| {
-                        matches!(
-                            sa.effect,
-                            crate::effect::StaticEffect::ControllerCreaturesCombatDamageCantBePrevented
-                        )
-                    })
-            })
-        {
+        // CR 615.12 (scoped) — Questing Beast's creatures, Excruciator, a
+        // global "combat damage can't be prevented": fog doesn't stop them.
+        if self.damage_is_unpreventable_now_for(Some(dealer), true) {
             return false;
         }
         match &self.prevent_combat_damage_except {
@@ -6146,8 +6144,31 @@ impl GameState {
 
     /// CR 615 — apply prevention shields to combat damage headed for an
     /// attack target (player or planeswalker). Returns the unprevented
-    /// remainder.
+    /// remainder. CR 615.12 — an unpreventable `source` (Excruciator, Questing
+    /// Beast's creatures) switches every prevention read off for this event,
+    /// as `deal_damage_to_from` does.
     fn prevent_combat_to_target(
+        &mut self,
+        target: AttackTarget,
+        amount: u32,
+        source: Option<crate::card::CardId>,
+        events: &mut Vec<GameEvent>,
+    ) -> u32 {
+        let scoped = source.is_some()
+            && self.battlefield.has_prevent_static()
+            && !self.prevention_off()
+            && self.damage_is_unpreventable_now_for(source, true);
+        if scoped {
+            self.scratch.damage_unpreventable_in_effect = true;
+        }
+        let dealt = self.prevent_combat_to_target_inner(target, amount, source, events);
+        if scoped {
+            self.scratch.damage_unpreventable_in_effect = false;
+        }
+        dealt
+    }
+
+    fn prevent_combat_to_target_inner(
         &mut self,
         target: AttackTarget,
         amount: u32,
@@ -6172,8 +6193,10 @@ impl GameState {
                     return 0;
                 }
                 // CR 702.16j — protection from a card type (Serra's Emissary):
-                // no combat damage from an attacker of that type.
-                if let Some(src) = source {
+                // no combat damage from an attacker of that type (prevention).
+                if let Some(src) = source
+                    && !self.prevention_off()
+                {
                     let types = self.player_protection_card_types(p);
                     if !types.is_empty()
                         && self
@@ -6201,14 +6224,14 @@ impl GameState {
                 }
                 let dealt = self.apply_combat_prevention_shields(EntityRef::Permanent(pw), amount, source, events);
                 // CR 122.1c — a shield counter prevents it (and goes).
-                if dealt > 0 && self.consume_shield_counter(pw) { 0 } else { dealt }
+                if dealt > 0 && self.consume_shield_counter(pw, source, true) { 0 } else { dealt }
             }
             AttackTarget::Battle(b) => {
                 if self.combat_damage_prevented_to_self(b) {
                     return 0;
                 }
                 let dealt = self.apply_combat_prevention_shields(EntityRef::Permanent(b), amount, source, events);
-                if dealt > 0 && self.consume_shield_counter(b) { 0 } else { dealt }
+                if dealt > 0 && self.consume_shield_counter(b, source, true) { 0 } else { dealt }
             }
         }
     }
