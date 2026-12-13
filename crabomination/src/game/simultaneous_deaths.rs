@@ -155,7 +155,7 @@ impl GameState {
 
 impl GameState {
     /// CR 603.10a — a leaves-the-battlefield listener an `Effect::Exile` of
-    /// several permanents already exiled (`exile_batch`) sees the later ones in
+    /// several permanents already exiled (`ResolutionScratch::exile_batch`) sees the later ones in
     /// the same exile leave: one candidate per (listener, departure in `events`).
     pub(crate) fn co_exiled_listener_candidates(
         &self,
@@ -163,7 +163,7 @@ impl GameState {
         once_spent: &mut Vec<(CardId, usize)>,
     ) -> Vec<TriggerCandidate> {
         let mut out: Vec<TriggerCandidate> = Vec::new();
-        let Some(batch) = self.exile_batch.as_ref() else { return out };
+        let Some(batch) = self.scratch.exile_batch.as_ref() else { return out };
         for snap in batch {
             let listener = snap.id;
             if self.battlefield_find(listener).is_some() {

@@ -16021,9 +16021,9 @@ impl GameState {
                 // exile→exile re-routes) just relocate via `move_card_to`.
                 let ents = self.resolve_selector(what, ctx);
                 // CR 603.10a — several permanents one effect exiles leave
-                // together (`GameState::exile_batch`).
+                // together (`ResolutionScratch::exile_batch`).
                 let batch = ents.iter().filter(|e| matches!(e, EntityRef::Permanent(_))).count() > 1;
-                let outer = if batch { self.exile_batch.replace(Vec::new()) } else { None };
+                let outer = if batch { self.scratch.exile_batch.replace(Vec::new()) } else { None };
                 for ent in ents {
                     match ent {
                         // A `Permanent` ref whose object already left the
@@ -16061,7 +16061,7 @@ impl GameState {
                     }
                 }
                 if batch {
-                    self.exile_batch = outer;
+                    self.scratch.exile_batch = outer;
                 }
                 Ok(())
             }
