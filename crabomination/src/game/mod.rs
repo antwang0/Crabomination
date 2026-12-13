@@ -25993,6 +25993,7 @@ impl GameState {
         if self.scratch.exile_batch.as_ref().is_some_and(|b| !b.is_empty()) {
             candidates.extend(self.co_exiled_listener_candidates(events, &mut once_spent));
         }
+        candidates.extend(self.co_departed_listener_candidates(events, &mut once_spent));
         // Which permanents have lost their abilities (Turn to Frog,
         // Mercurial Transformation, Lignify) — printed triggered abilities
         // are skipped while a strip-abilities effect is in scope per CR

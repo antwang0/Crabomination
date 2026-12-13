@@ -3115,7 +3115,7 @@ pub fn star_charter() -> CardDefinition {
 
 /// Dour Port-Mage — {1}{U} 1/3 Frog Wizard. Whenever one or more other
 /// creatures you control leave the battlefield without dying, draw a card
-/// (modeled per-creature). {1}{U}, {T}: Return another target creature you
+/// {1}{U}, {T}: Return another target creature you
 /// control to its owner's hand.
 pub fn dour_port_mage() -> CardDefinition {
     use crate::card::ActivatedAbility;

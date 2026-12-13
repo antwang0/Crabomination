@@ -10067,6 +10067,13 @@ impl GameState {
         // battlefield" trigger resolves after the permanent is gone, so cache
         // its pre-removal state for selectors that read it (e.g. an Aura's
         // `AttachedTo(This)` → enchanted creature — Parallax Dementia).
+        // CR 400.7 — a `WhenObjectDies` watch matches the object by the
+        // snapshot's stamp (Turn Inside Out on a vanilla Bear).
+        let watched = || {
+            self.delayed_triggers
+                .iter()
+                .any(|d| matches!(d.kind, crate::game::types::DelayedKind::WhenObjectDies(c, ..) if c == id))
+        };
         if (!leave_triggers.is_empty() || has_sac_self_trigger)
             && let Some(c) = self.battlefield.find_by_id(id)
         {
@@ -10076,6 +10083,11 @@ impl GameState {
             // the counter-boosted P/T at resolution (Goldvein Hydra,
             // Cacophony Scamp). Removed when the trigger resolves.
             self.leaves_bf_lki.insert(id, self.lki_clone(c));
+        } else if !self.died_card_snapshots.contains_key(&id)
+            && watched()
+            && let Some(c) = self.battlefield.find_by_id(id)
+        {
+            self.died_card_snapshots.insert(id, self.lki_clone(c));
         }
         // Capture owner + land-ness before removal so we can emit a
         // `CardPutIntoGraveyard` event (CR 700 — "put into a graveyard from

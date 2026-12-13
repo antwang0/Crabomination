@@ -11538,6 +11538,7 @@ impl GameState {
                     .map(|c| (c.id, c.controller))
                     .collect();
                 let mut per_seat = vec![0usize; self.players.len()];
+                let batch = self.open_exile_batch(victims.iter().map(|v| v.0));
                 for (id, seat) in victims {
                     if self.battlefield_find(id).is_none() {
                         continue;
@@ -11546,6 +11547,7 @@ impl GameState {
                     events.push(GameEvent::PermanentExiled { card_id: id });
                     per_seat[seat] += 1;
                 }
+                self.close_exile_batch(batch);
                 for (seat, n) in per_seat.into_iter().enumerate() {
                     self.draw_n(seat, n, events);
                 }
@@ -16022,8 +16024,7 @@ impl GameState {
                 let ents = self.resolve_selector(what, ctx);
                 // CR 603.10a — several permanents one effect exiles leave
                 // together (`ResolutionScratch::exile_batch`).
-                let batch = ents.iter().filter(|e| matches!(e, EntityRef::Permanent(_))).count() > 1;
-                let outer = if batch { self.scratch.exile_batch.replace(Vec::new()) } else { None };
+                let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
                 for ent in ents {
                     match ent {
                         // A `Permanent` ref whose object already left the
@@ -16060,9 +16061,7 @@ impl GameState {
                         _ => {}
                     }
                 }
-                if batch {
-                    self.scratch.exile_batch = outer;
-                }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -16073,6 +16072,7 @@ impl GameState {
                     .into_iter()
                     .filter_map(|e| e.as_card_id())
                     .collect();
+                let batch = self.open_exile_batch(ids.iter().copied());
                 for cid in ids {
                     if self.battlefield.find_by_id(cid).is_some() {
                         self.remove_from_battlefield_to_exile(cid);
@@ -16084,6 +16084,7 @@ impl GameState {
                         c.exiled_with = source;
                     }
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -16144,7 +16145,9 @@ impl GameState {
                     }),
                     else_: Box::new(Effect::Noop),
                 };
-                for ent in self.resolve_selector(what, ctx) {
+                let ents = self.resolve_selector(what, ctx);
+                let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+                for ent in ents {
                     let EntityRef::Permanent(cid) = ent else { continue; };
                     if self.battlefield_find(cid).is_none() {
                         continue;
@@ -16184,13 +16187,16 @@ impl GameState {
                         expires_after_turn: None,
                     });
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
             Effect::ExileReturnAtYourNextUpkeep { what } => {
                 use crate::game::types::{DelayedKind, DelayedTrigger};
                 let source = ctx.source.unwrap_or(CardId(0));
-                for ent in self.resolve_selector(what, ctx) {
+                let ents = self.resolve_selector(what, ctx);
+                let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+                for ent in ents {
                     let EntityRef::Permanent(cid) = ent else { continue };
                     self.remove_from_battlefield_to_exile(cid);
                     self.players[ctx.controller].cards_exiled_this_turn =
@@ -16214,6 +16220,7 @@ impl GameState {
                         expires_after_turn: None,
                     });
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -16222,7 +16229,9 @@ impl GameState {
                 // control at the next end step with no extra counter.
                 use crate::game::types::{DelayedKind, DelayedTrigger};
                 let source = ctx.source.unwrap_or(CardId(0));
-                for ent in self.resolve_selector(what, ctx) {
+                let ents = self.resolve_selector(what, ctx);
+                let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+                for ent in ents {
                     let EntityRef::Permanent(cid) = ent else { continue; };
                     // A selector naming one object twice (a `LastMoved` that
                     // moved it out and back) flickers it once.
@@ -16253,6 +16262,7 @@ impl GameState {
                         expires_after_turn: None,
                     });
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -16376,7 +16386,9 @@ impl GameState {
 
             Effect::ExileTaggedWithSource { what } => {
                 let source = ctx.source;
-                for ent in self.resolve_selector(what, ctx) {
+                let ents = self.resolve_selector(what, ctx);
+                let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+                for ent in ents {
                     let cid = match ent {
                         EntityRef::Permanent(c) | EntityRef::Card(c) => c,
                         _ => continue,
@@ -16394,6 +16406,7 @@ impl GameState {
                         c.exiled_with = source;
                     }
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -17051,6 +17064,7 @@ impl GameState {
                     picks.extend(chosen);
                 }
                 self.clear_answer_log();
+                let batch = self.open_exile_batch(picks.iter().copied());
                 for cid in picks {
                     if self.battlefield_find(cid).is_none() {
                         continue;
@@ -17066,6 +17080,7 @@ impl GameState {
                         c.exiled_with = Some(source);
                     }
                 }
+                self.close_exile_batch(batch);
                 // CR 610.3 — as above, when the source picked itself.
                 if self.battlefield_find(source).is_none() {
                     self.return_linked_exiles(source, events);
@@ -17124,6 +17139,7 @@ impl GameState {
                 ) else {
                     return Ok(());
                 };
+                let batch = self.open_exile_batch(chosen.iter().copied());
                 for cid in chosen {
                     if self.battlefield_find(cid).is_none() {
                         continue;
@@ -17140,6 +17156,7 @@ impl GameState {
                         c.exiled_with = Some(source);
                     }
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -17148,7 +17165,9 @@ impl GameState {
                 // (Palace Jailer). Guarded by the controller seat rather than
                 // the source, so `return_linked_exiles` skips it.
                 let source = ctx.source;
-                for ent in self.resolve_selector(what, ctx) {
+                let ents = self.resolve_selector(what, ctx);
+                let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+                for ent in ents {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     self.remove_from_battlefield_to_exile(cid);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
@@ -17160,6 +17179,7 @@ impl GameState {
                         });
                     }
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
@@ -18318,10 +18338,12 @@ impl GameState {
                     .map(|c| c.id)
                     .collect();
                 let want = mine.len();
+                let batch = self.open_exile_batch(mine.iter().copied());
                 for cid in mine {
                     self.remove_from_battlefield_to_exile(cid);
                     events.push(GameEvent::PermanentExiled { card_id: cid });
                 }
+                self.close_exile_batch(batch);
                 if want == 0 {
                     return Ok(());
                 }
@@ -51051,7 +51073,9 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) {
-        for ent in self.resolve_selector(what, ctx) {
+        let ents = self.resolve_selector(what, ctx);
+        let batch = self.open_exile_batch(ents.iter().filter_map(|e| e.as_permanent_id()));
+        for ent in ents {
             let cid = match ent {
                 // A chosen `Target` always resolves as `Permanent`, so
                 // route by where the card actually is — the pick may be
@@ -51082,6 +51106,7 @@ impl GameState {
             // the controller cast the exiled card (Hostage Taker).
             self.scratch.last_moved_cards.push(cid);
         }
+        self.close_exile_batch(batch);
         // CR 610.3 — the source exiled itself (a copy of its trigger
         // aimed back at it, Aboleth Spawn on Constricting Sliver): the
         // event the exile waits on is this very move, so the return
