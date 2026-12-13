@@ -726,7 +726,7 @@ were used by both, so the next free seed is 31367. The `pod_residuals.py --rank`
   Renegade Krasis' doc (the rider already rides the evolve resolution, `shortcut::evolve_then`).
 - Undecided, all real: Ganax Dragon loop (CR 104.4b), a 4-seat CR 104.4a simultaneous loss.
 
-## CLAIMED 2026-12-12 (Commander run, `modern_decks` eighty-ninth, `01WRuXc5Bt`) — pods from 31357, `--rank` residuals
+## LANDED 2026-12-12 (Commander run, `modern_decks` eighty-ninth, `01WRuXc5Bt`) — pods 31357-31366, CR 400.7 delayed bodies
 
 Claimed: pod seeds 31357-31366 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`, `CRAB_POD_SWEEP_PROBE=1` audit build) and
 whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano Hellion, Wonder Man, Zur's Weirding.
@@ -780,6 +780,11 @@ whatever they find; `pod_residuals.py --rank` rows Battletide Alchemist, Volcano
   `dread_specter_kills_both_of_a_double_block`, `battering_ram_bands_at_combat_and_knocks_down_its_wall`.
 - ✅ **CR 511.3 — "until end of combat" keyword grants lasted the turn** (`grant_keyword_for` put
   `Duration::EndOfCombat` in the EOT bag); now the layer-6 effect that ends with combat (Battering Ram's banding).
+- Read, left: the `Effect::Exile` arm exiles a `Permanent` ref that already left the battlefield "from wherever it
+  went" (its comment cites Kaldra Compleat). By CR 400.7 the trigger's "that creature" is gone once it died; no
+  Scryfall ruling either way — a funnel change touches every exile body, so it wants a census of the callers that
+  rely on it first. Battletide Alchemist, Volcano Hellion, Wonder Man, Zur's Weirding (the claimed `--rank` rows):
+  UI-only or unobservable — left.
 - Read, left: 31359 / 6 / game 122 — Nick Valentine under its own March of the Machines with Academy Manufactor (each
   Clue/Food/Treasure dies at 0/0 and re-triggers "may investigate"); the bot's 64-yes step cap holds each step but
   the engine re-seeds most steps, so the 6,000-play budget ran out at turn 56 (a bot-quality loop, not a rules bug).
