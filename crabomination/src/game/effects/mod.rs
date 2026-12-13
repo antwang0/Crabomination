@@ -15367,7 +15367,7 @@ impl GameState {
                     // not the type line, which a typeless land or a mana
                     // creature doesn't have. A tap that made no mana adds none.
                     ManaPayload::AnyTypeTriggerSourceProduces => {
-                        let made = crate::mana::ColorSet((ctx.event_amount & 0x1f) as u8);
+                        let made = crate::game::tapped_mana_colors(ctx.event_amount);
                         let legal: Vec<Color> = made.iter().collect();
                         if !legal.is_empty() {
                             let color = if legal.len() == 1 {

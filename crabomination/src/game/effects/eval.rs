@@ -3104,7 +3104,7 @@ impl GameState {
                     })
             }
             Predicate::TargetSharesColorWithTappedMana { slot } => {
-                let mana = crate::mana::ColorSet(ctx.event_amount as u8);
+                let mana = crate::game::tapped_mana_colors(ctx.event_amount);
                 match ctx.targets.get(*slot as usize) {
                     Some(crate::game::types::Target::Permanent(cid)) => {
                         self.card_colors_anywhere(*cid).iter().any(|c| mana.contains(c))

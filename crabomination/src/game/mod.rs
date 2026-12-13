@@ -37934,3 +37934,9 @@ pub fn draw_log_take() -> Vec<(GameState, usize)> {
 /// A `TappedForMana` event amount's bit for "the tap produced {C}" — above
 /// `ColorSet`'s five color bits (`GameState::event_amount_in`).
 pub(crate) const COLORLESS_PRODUCED: u32 = 1 << 5;
+
+/// The colours in a `TappedForMana` event amount, without the
+/// [`COLORLESS_PRODUCED`] bit (`ColorSet::iter` indexes `Color::ALL` by bit).
+pub(crate) fn tapped_mana_colors(event_amount: u32) -> crate::mana::ColorSet {
+    crate::mana::ColorSet((event_amount & 0x1f) as u8)
+}
