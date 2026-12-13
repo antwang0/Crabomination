@@ -3137,6 +3137,7 @@ pub fn ugins_conjurant() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 single: false,
                 even_without: false,
+                deal_removed: false,
             },
         }],
         ..Default::default()

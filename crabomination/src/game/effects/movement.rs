@@ -151,6 +151,36 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
 }
 
 impl GameState {
+    /// CR 603.12 — a prevention static's "when damage is prevented / counters
+    /// are removed this way, this deals that much damage to any [other]
+    /// target" (Phyrexian Vindicator, Magma Pummeler), put on the stack now.
+    fn queue_prevention_reflexive_damage(&mut self, cid: CardId, controller: usize, amount: u32, other: bool) {
+        let redirect = crate::effect::Effect::DealDamage {
+            to: crate::effect::shortcut::target_any(),
+            amount: crate::effect::Value::Const(amount as i32),
+        };
+        // CR 603.3d — a prompting controller names the target.
+        if self.trigger_asks_targets(controller, &redirect) {
+            self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
+                source: cid,
+                controller,
+                effect: redirect,
+                subject: None,
+                event_amount: 0,
+                mode: None,
+                intervening_if: None,
+                actor: None,
+                from_mana_ability: false,
+                x_value: 0,
+                converged_value: 0,
+                mana_spent: 0,
+            });
+            return;
+        }
+        let target = self.auto_target_for_effect_avoiding(&redirect, controller, other.then_some(cid));
+        self.push_stack(crate::game::types::TriggerPush::new(cid, controller, redirect).target(target).build());
+    }
+
     /// CR 614.1 — damage that would be dealt to player `p` (by a source
     /// `dealer` controls, when known) replaced by a static: The Mindskinner's
     /// mill, Crumbling Sanctuary's library exile, Delaying Shield's counters,
@@ -1169,13 +1199,14 @@ impl GameState {
         if statics & prevent_static::REMOVE_COUNTERS != 0
             && let EntityRef::Permanent(cid) = ent
             && amount > 0
-            && let Some((kind, single)) = self.battlefield_find(cid).and_then(|c| {
+            && let Some((kind, single, deal_removed)) = self.battlefield_find(cid).and_then(|c| {
                 c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
                     crate::effect::StaticEffect::PreventDamageByRemovingCounters {
                         kind,
                         single,
                         even_without,
-                    } => (even_without || c.counter_count(kind) > 0).then_some((kind, single)),
+                        deal_removed,
+                    } => (even_without || c.counter_count(kind) > 0).then_some((kind, single, deal_removed)),
                     _ => None,
                 })
             })
@@ -1191,8 +1222,14 @@ impl GameState {
                 let had = c.counter_count(kind);
                 c.remove_counters(kind, if single { 1 } else { amount });
                 let removed = had - c.counter_count(kind);
+                let controller = c.controller;
                 if removed > 0 {
                     events.push(GameEvent::CounterRemoved { card_id: cid, counter_type: kind, count: removed });
+                    // CR 603.12 — Magma Pummeler's "when counters are removed
+                    // this way, it deals that much damage to any target".
+                    if deal_removed {
+                        self.queue_prevention_reflexive_damage(cid, controller, removed, false);
+                    }
                 }
             }
             return 0;
@@ -1218,34 +1255,7 @@ impl GameState {
                 to_card: Some(cid),
             });
             let controller = self.battlefield_find(cid).map(|c| c.controller).unwrap_or(0);
-            let redirect = crate::effect::Effect::DealDamage {
-                to: crate::effect::shortcut::target_any(),
-                amount: crate::effect::Value::Const(amount as i32),
-            };
-            // CR 603.3d — a prompting controller names "any other target".
-            if self.trigger_asks_targets(controller, &redirect) {
-                self.queue_trigger_asking(crate::game::types::PendingTriggerPush {
-                source: cid,
-                controller,
-                effect: redirect,
-                subject: None,
-                event_amount: 0,
-                mode: None,
-                intervening_if: None,
-                actor: None,
-                from_mana_ability: false,
-                x_value: 0,
-                converged_value: 0,
-                mana_spent: 0,
-            });
-                return 0;
-            }
-            let target = self.auto_target_for_effect_avoiding(&redirect, controller, Some(cid));
-            self.push_stack(
-                crate::game::types::TriggerPush::new(cid, controller, redirect)
-                    .target(target)
-                    .build(),
-            );
+            self.queue_prevention_reflexive_damage(cid, controller, amount, true);
             return 0;
         }
         // Energy Field — "prevent all damage that would be dealt to you by

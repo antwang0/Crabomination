@@ -4079,6 +4079,11 @@ pub enum StaticEffect {
         /// "while it has a counter" (the Phantom cycle, Protean Hydra).
         #[serde(default)]
         even_without: bool,
+        /// "When one or more counters are removed from this creature this
+        /// way, it deals that much damage to any target" (Magma Pummeler): a
+        /// reflexive trigger off this prevention only, not any removal.
+        #[serde(default)]
+        deal_removed: bool,
     },
     /// Mindsplice Apparatus — "[filter] spells you cast cost {1} less to
     /// cast for each [kind] counter on this artifact."

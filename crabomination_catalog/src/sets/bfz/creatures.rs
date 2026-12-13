@@ -196,6 +196,7 @@ pub fn undergrowth_champion() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 single: true,
                 even_without: false,
+                deal_removed: false,
             },
         }],
         triggered_abilities: vec![landfall(Effect::AddCounter {

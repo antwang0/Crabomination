@@ -316,6 +316,7 @@ pub fn polukranos_unchained() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 single: false,
                 even_without: false,
+                deal_removed: false,
             },
         }],
         activated_abilities: vec![ActivatedAbility {

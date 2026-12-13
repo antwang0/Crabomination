@@ -3014,6 +3014,27 @@ fn magma_pummeler_returns_the_damage() {
     assert!(g.players[1].life < life || g.battlefield.iter().any(|c| c.controller == 1 && c.damage > 0), "three back at something");
 }
 
+/// CR 603.12 — Magma Pummeler's damage is a reflexive trigger of its own
+/// prevention: a +1/+1 counter removed some other way deals nothing.
+#[test]
+fn magma_pummeler_ignores_other_counter_removals() {
+    use crabomination::effect::{Effect, Selector, Value};
+    let mut g = pod(2);
+    let pummeler = g.add_card_to_hand(0, catalog::magma_pummeler());
+    cast_x(&mut g, pummeler, None, Some(4));
+    let life = g.players[1].life;
+    let ctx = crabomination::game::effects::EffectContext::for_ability(pummeler, 0, None);
+    g.resolve_effect(
+        &Effect::RemoveCounter { what: Selector::This, kind: CounterType::PlusOnePlusOne, amount: Value::Const(2) },
+        &ctx,
+    )
+    .unwrap();
+    drain_stack(&mut g);
+    assert_eq!(pt(&g, pummeler), (2, 2));
+    assert_eq!(g.players[1].life, life, "no damage off a plain removal");
+    assert!(g.stack.is_empty());
+}
+
 /// Feast of Succession shrinks everything and crowns you.
 #[test]
 fn feast_of_succession_crowns_you() {

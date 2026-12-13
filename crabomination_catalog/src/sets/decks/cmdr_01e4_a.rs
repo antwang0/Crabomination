@@ -6565,7 +6565,7 @@ pub fn turtle_blimp() -> CardDefinition {
 /// Magma Pummeler — {X}{R}{R} 0/0 Elemental. Enters with X +1/+1 counters.
 /// Damage to it while it has one is prevented and removes that many counters;
 /// when counters are removed this way, it deals that much damage to any
-/// target. (Fires on any +1/+1 counter removal — INCOMPLETE_CARDS.)
+/// target (a reflexive trigger of the prevention, not of any removal).
 pub fn magma_pummeler() -> CardDefinition {
     CardDefinition {
         enters_with_counters: Some((CounterType::PlusOnePlusOne, Value::XFromCost)),
@@ -6575,11 +6575,8 @@ pub fn magma_pummeler() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 single: false,
                 even_without: false,
+                deal_removed: true,
             },
-        }],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::CounterRemoved(CounterType::PlusOnePlusOne), EventScope::SelfSource),
-            effect: Effect::DealDamage { to: crate::effect::shortcut::target_any(), amount: Value::TriggerEventAmount },
         }],
         ..creature("Magma Pummeler", cost(&[x(), r(), r()]), vec![CreatureType::Elemental], 0, 0)
     }

@@ -432,6 +432,7 @@ pub fn protean_hydra() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 single: false,
                 even_without: true,
+                deal_removed: false,
             },
         }],
         triggered_abilities: vec![TriggeredAbility {

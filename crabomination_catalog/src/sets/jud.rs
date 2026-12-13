@@ -1011,6 +1011,7 @@ fn phantom(
                 kind: CounterType::PlusOnePlusOne,
                 single: true,
                 even_without: true,
+                deal_removed: false,
             },
         }],
         ..creature(name, c, types, 0, 0)

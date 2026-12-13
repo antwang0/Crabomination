@@ -1583,6 +1583,7 @@ pub fn oathsworn_knight() -> CardDefinition {
                 kind: CounterType::PlusOnePlusOne,
                 single: true,
                 even_without: false,
+                deal_removed: false,
             },
         }],
         ..creature("Oathsworn Knight", cost(&[generic(1), b(), b()]), vec![CreatureType::Human, CreatureType::Knight], 0, 0)
