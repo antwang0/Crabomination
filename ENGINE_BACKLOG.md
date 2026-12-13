@@ -695,10 +695,33 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-fifth, `01WRuXcEH8`) — pods 31417-31426, INCOMPLETE OPEN rows at 2 seats
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-fifth, `01WRuXcEH8`) — pods 31417-31426, INCOMPLETE OPEN rows at 1-2 seats
 
 Claimed: pod seeds 31417-31426 and whatever they find; the INCOMPLETE_CARDS OPEN rows (seated, non-frozen) at exactly
 2 seats (the eighty-third took >= 4, the eighty-fourth 3).
+
+- ✅ **Chandra's Embercat** (2 seats): its {R} refused Chandra planeswalker spells —
+  `SpendRestriction::ElementalOrChandraPlaneswalker` (name-keyed: every Chandra walker is "Chandra…").
+- Triage of all 71 seated non-frozen OPEN rows at 1-2 seats (a read-only agent, each REAL claim re-checked):
+  stale and dropped — Thelon of Havenwood (`any_controller`), Chandra Pyromaster, Arc Spitter, The Lady of Otaria,
+  Norritt, Dominion Infiltration. ⚠ The agent's top "REAL" (Vaevictis: the bot fill spares its own permanent) was
+  wrong — a test proved the fill already names the controller's cheapest permanent; kept as a CR 601.2c guard
+  (`cmdr_edhrec23`). Treat that triage's other REAL claims as leads, not findings. Left with a named gap, each M+:
+  Rohirrim Chargers ("that creature" — `Exerted` YourControl triggers bind no subject, `combat.rs` `for _ in
+  &exerted`), hidden piles (Fortune's Favor / Celestial Toymaker / Phyrexian Portal: headless picks read face-down
+  names), Alhammarret (no hand reveal), Glava (no Value for the triggering spell's X), Blessed Alliance (multi-slot
+  mode), Matoc, Suncleanser, Magma Pummeler, Pick Up the Pace (permission outlives the enchantment), Snowblind
+  (layer-7 self-read), Cover of Winter, Sacred Boon, Touch of Moonglove, Chira. The rest are UI-only asks.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31417 x 2,000, 31418 x 1,000 `CRAB_POD_CONCEDE=20`, 31419 x 500
+  `CRAB_POD_FUZZ=1000` — 24,500 games, 0 panics, 0 action caps; 12 CR 104.4a draws, 2 board caps, both the same
+  mandatory loop (Life and Limb makes Saprolings Forests → Sporemound / Sapling Nursery landfall; CR 104.4b — a
+  draw in print; 💡 a loop detector could end it as one instead of burning ~40 s to the cap). Seeds 31420-31426
+  released. `--bench` and the four pools decision-identical (PERF ninety-fifth row).
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXcEH8` (ninety-fifth) found them (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-fourth `01WRuXc3dB`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 106.7 — "add one mana of any type that land / permanent produced" reads the tap's mana** (`AnyTypeTriggerSourceProduces` off the `TappedForMana` event amount, now with `COLORLESS_PRODUCED`): Kinnan (64 seats) made {C} off every dork and coloured rock; Zendikar Resurgent / Extraplanar Lens / Roxanne / Overabundance read the type line (Breeding Pool for {U} made {G}, Command Tower made {C}); Squandered Resources reads mana abilities. The bare-`decider.decide` lead is near-dry (ENGINE_BACKLOG ninety-fourth: the bot's mode scorer needs a live pending decision, so off-stack routing gains nothing). 💡 Open: PERF candidate ninety-fourth (the sink sweep settles a deep own-trigger stack per candidate — 152 s game); departures in an EARLIER step than the departed listener's (ninety-third, no printed case). Ninety-third `01WRuXc5ZZ` (concurrent): CR 603.10a — a leaves listener removed with its peers sees them leave; `CreatureLeavesBattlefieldNotDying` fans out; `cube` +106 intended. Earlier: ENGINE_BACKLOG sixty-ninth..ninety-third. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
+5. **Gates (ninety-fourth):** full suite **30,780 / 0 / 15** strict; clippy `-p crabomination --all-targets` **0**; `--bench` and the four pools decision-identical base vs tip, `determinism ok`; release pods 31407-31413: 42,000 games, 0 panics, 0 action caps, undecided 0.1 % (draws, legal-growth board caps); audit sweep 31411 over every deck 2,657 games, 0 panics (PERF ninety-fourth row). **Next seed 31427** (31414-31416 unused; the ninety-fifth claimed 31417-31426). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ The audit build can run from a `git worktree` with its own `CARGO_TARGET_DIR` (17 min here), leaving the main tree editable. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. Ninety-third: suite 30,774 / 0 / 15 strict, clippy 0, `cube` +106 intended (PERF ninety-third row).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-fourth, `01WRuXc3dB`) — pods 31407-31413, produced-mana reads
 

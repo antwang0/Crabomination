@@ -3195,6 +3195,21 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-fifth `01WRuXcEH8`) — guardrail; one SpendRestriction variant
+
+`release`, 4-core box, tip `325a400f7`:
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 207,673 dec/s, 0 stalls, determinism ok: workload
+                 byte-identical to the ninety-third
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,106 / 463,898 /
+                 1,066,484 decisions — identical
+pods             release --pod-random x 2..8: 31417 x 2,000, 31418 x 1,000 CONCEDE=20, 31419 x 500 FUZZ=1000 —
+                 24,500 games, 0 panics, 0 action caps, 14 undecided (0.06 %: 12 CR 104.4a draws, 2 board caps =
+                 Life and Limb + Sporemound mandatory loop). Turns/game (31417) 18.87 / 28.96 / 39.19 / 49.47 /
+                 59.70 / 70.77 / 81.56
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-fourth `01WRuXc3dB`) — guardrail; produced-mana reads
 
 Engine: `GameState::event_amount_in` sets `COLORLESS_PRODUCED` on a `TappedForMana` amount; `AnyTypeTriggerSourceProduces`
