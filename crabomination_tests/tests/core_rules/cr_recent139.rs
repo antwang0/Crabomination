@@ -139,3 +139,14 @@ fn cr_603_10a_nightblade_sees_the_tokens_one_sweep_kills_with_it() {
     assert!(g.battlefield.is_empty());
     assert_eq!((g.players[0].life, g.players[1].life), (22, 18));
 }
+
+/// CR 603.10a — Stormfront Riders bounced by Evacuation ahead of a Bear sees
+/// both returns (its own and the Bear's): two Soldiers.
+#[test]
+fn cr_603_10a_stormfront_riders_sees_the_creature_bounced_after_it() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::stormfront_riders());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    cast_free(&mut g, catalog::evacuation());
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 2);
+}

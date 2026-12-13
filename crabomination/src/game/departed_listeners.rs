@@ -135,13 +135,14 @@ impl GameState {
                     continue;
                 }
                 let single = ta.event.once_per_turn || ta.event.once_per_batch;
-                // CR 603.10a — a returned-to-hand listener sees its own return,
-                // which the batch records after the departure itself.
+                // CR 603.10a — a returned-to-hand listener sees its own return
+                // (recorded after the departure itself) and every return of its
+                // resolution step: Evacuation bouncing it ahead of a Bear.
                 let end = if ta.event.kind == EventKind::PermanentReturnedToHand {
                     events[dep..]
                         .iter()
-                        .position(|e| matches!(e, GameEvent::PermanentReturnedToHand { card_id, .. } if *card_id == listener))
-                        .map_or(dep, |i| dep + i + 1)
+                        .position(|e| matches!(e, GameEvent::DeathStepEnded))
+                        .map_or(events.len(), |i| dep + i)
                 } else {
                     dep
                 };
