@@ -3210,6 +3210,21 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` hundred-first `01WRuXc3BpKq`) — guardrail; CR 615.12 combat legs, shield counters
+
+`release`, 4-core Xeon, tip `ee8be7a7d` (rates not filed: read beside a suite build):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — workload identical to the
+                 ninety-ninth
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,812 / 463,898 /
+                 1,066,484 decisions — identical to the ninety-ninth's B (its Get Lost commit was already +80 on cube)
+pods             release --pod-random x 2..8: 31467 x 300, 31468 x 2,000, 31469 x 1,000 CONCEDE=20 — 23,100 games,
+                 0 panics, 0 action caps, 14 undecided (0.06 %: 11 CR 104.4a draws, 3 legal-growth board caps —
+                 31469 / 5 / 306, 998 Ojer Taq tokens under Doubling Season). Turns/game (31468) 19.04 / 28.85 /
+                 39.41 / 49.57 / 59.04 / 70.36 / 80.72. Seeds 31470-31476 released; next seed 31477
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-eighth `01WRuXc3xH`) — guardrail; spell-damage batch, Cover of Winter budget
 
 `release`, 4-core box, base `6fb68edad` vs tip `b7800c814`:
