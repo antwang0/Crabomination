@@ -3,7 +3,7 @@ use crabomination::catalog;
 use crabomination::decision::{DecisionAnswer, ScriptedDecider};
 use crabomination::game::*;
 use crabomination::TurnStep;
-use crabomination::game::{drain_stack, two_player_game};
+use crabomination::game::{drain_stack, multi_player_game, two_player_game};
 use crabomination::mana::Color;
 
 // ── Tribal / value batch ─────────────────────────────────────────────────────
@@ -3134,5 +3134,32 @@ fn the_cards_that_print_miracle_or_evoke_carry_it() {
         let alt = def.alternative_cost.as_ref().unwrap_or_else(|| panic!("{name} prints Evoke"));
         assert!(alt.evoke_sacrifice, "{name}'s alternative cost is an EVOKE one");
         assert_eq!(alt.mana_cost, want, "{name}'s evoke cost");
+    }
+}
+
+/// Get Lost's Maps and Sip of Hemlock's life loss go to the destroyed
+/// creature's last controller, not its owner (a stolen creature, three seats).
+#[test]
+fn get_lost_and_sip_of_hemlock_answer_a_stolen_creatures_controller() {
+    for (def, maps) in [(catalog::get_lost(), true), (catalog::sip_of_hemlock(), false)] {
+        let mut g = multi_player_game(3);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().controller = 2;
+        let id = g.add_card_to_hand(0, def);
+        g.players[0].mana_pool.add(Color::White, 2);
+        g.players[0].mana_pool.add(Color::Black, 2);
+        g.players[0].mana_pool.add_colorless(4);
+        crabomination::game::cast_at(&mut g, id, Target::Permanent(bear));
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(bear).is_none());
+        if maps {
+            let of = |s: usize| g.battlefield.iter().filter(|c| c.controller == s && c.definition.name == "Map").count();
+            assert_eq!((of(1), of(2)), (0, 2), "the thief gets the Maps");
+        } else {
+            assert_eq!((g.players[1].life, g.players[2].life), (20, 18), "the thief loses 2");
+        }
     }
 }

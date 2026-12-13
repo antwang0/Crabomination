@@ -40075,9 +40075,7 @@ pub fn overlord_of_the_hauntwoods() -> CardDefinition {
 // ── Misc modern staples ──────────────────────────────────────────────────────
 
 /// Get Lost — {1}{W} Instant. Destroy target creature, enchantment, or
-/// planeswalker. Its
-/// owner creates two Map tokens. (Uses owner; differs from "controller" only
-/// under control-stealing.)
+/// planeswalker. Its controller (last known, CR 608.2h) creates two Map tokens.
 pub fn get_lost() -> CardDefinition {
     use crate::game::effects::map_token;
     CardDefinition {
@@ -40094,7 +40092,7 @@ pub fn get_lost() -> CardDefinition {
                 },
             },
             Effect::CreateToken {
-                who: PlayerRef::OwnerOf(Box::new(Selector::Target(0))),
+                who: PlayerRef::ControllerOf(Box::new(Selector::Target(0))),
                 count: Value::Const(2),
                 definition: std::sync::Arc::new(map_token()),
             },
@@ -40455,7 +40453,7 @@ pub fn glissa_sunslayer() -> CardDefinition {
 }
 
 /// Sip of Hemlock — {4}{B}{B} Sorcery. Destroy target creature. Its controller
-/// loses 2 life. (Uses the destroyed creature's owner for the life loss.)
+/// (last known, CR 608.2h) loses 2 life.
 pub fn sip_of_hemlock() -> CardDefinition {
     CardDefinition {
         name: "Sip of Hemlock",
@@ -40466,7 +40464,7 @@ pub fn sip_of_hemlock() -> CardDefinition {
                 what: target_filtered(SelectionRequirement::Creature),
             },
             Effect::LoseLife {
-                who: Selector::Player(PlayerRef::OwnerOf(Box::new(Selector::Target(0)))),
+                who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::Target(0)))),
                 amount: Value::Const(2),
             },
         ]),
