@@ -3903,6 +3903,7 @@ impl GameState {
             self.players[owner].greatest_hit_this_turn = hit;
         }
         self.drop_self_scoped_effects(id);
+        self.forget_object_registries(id);
         self.end_text_exchanges_on_leave(id);
         // CR 611.2c — continuous effects aimed at this permanent end with
         // it (no re-attach if the same card re-enters).
@@ -3936,8 +3937,19 @@ impl GameState {
                 false
             } else {
                 // A "when you lose control of it" watcher has nothing left
-                // to watch once the permanent is gone.
-                !matches!(dt.kind, DelayedKind::WhenPlayerLosesControlOf { card, .. } if card == id)
+                // to watch once the permanent is gone; nor (CR 400.7) does a
+                // watch on what that object does — the card back is a new one
+                // (Tamiyo's "until your next turn" draw, Paladin of Prahv). A
+                // damage watch has fired by now: it fires as damage is dealt.
+                !matches!(dt.kind,
+                    DelayedKind::WhenPlayerLosesControlOf { card, .. }
+                    | DelayedKind::SourceDealsDamageThisTurn(card)
+                    | DelayedKind::SourceDealsCombatDamageToPlayerThisTurn(card)
+                    | DelayedKind::SourceDealsCombatDamageUntilYourNextTurn(card)
+                    | DelayedKind::SourceDealsCombatDamageToPlayerUntilYourNextTurn(card)
+                    | DelayedKind::WhenCardAttacksOpponentThisTurn(card)
+                    | DelayedKind::WhenCardAttacksUnblockedThisTurn(card)
+                    if card == id)
             }
         });
         for dt in fire {

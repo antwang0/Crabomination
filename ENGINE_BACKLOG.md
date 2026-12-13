@@ -700,10 +700,52 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 Claimed: pod seeds 31397-31406 and whatever they find; the ninetieth's open half "bounce-all (`ReturnAllToHand` and
 kin) and the other per-object exile arms (`ExileLinked`, `ExileAll*`) don't open a leaves batch" (CR 603.10a census).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-second, `01WRuXc3SY`) — pods 31387-31396, captured-object binding
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-second, `01WRuXc3SY`) — pods 31387-31396, CR 400.7 object binding (rest)
 
-Claimed: pod seeds 31387-31396 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`) and whatever they find; the ninety-first's
-open lead "card-level delayed bodies / `DelayUntilWithCapture` battlefield captures pass a blinked return".
+Claimed: pod seeds 31387-31396 and the ninety-first's open lead (battlefield captures / card-level delayed bodies
+pass a blinked return). Every fix below has a test proven red on the old code.
+
+- ✅ **`DelayUntilWithCapture` on a permanent captured ON the battlefield** binds it (`only_while_captured_object`,
+  stamp-only: a dead or exiled card keeps its stamp, so "return it" bodies — Noctis, Gift of Immortality — still
+  work); the guard is outermost so the entry dispatch rebinds it (`WithX` / `BindScratch` now inside). Copy bodies
+  (`CreateTokenCopyOf`) keep LKI. Unexpected Request, Systems Override, Kumano Faces Kakkazan, Winter's Chill, Jaya,
+  Wings of Hubris, Merieke … `cr_400_7_a_captured_permanent_that_blinked_is_a_new_object`.
+- ✅ **Plain `DelayUntil` bodies that take This / Target(0) off the battlefield** (sacrifice / destroy / exile / move
+  elsewhere, "if it's still on the battlefield") bind the object (`delayed::object_bound_body`): Thawing Glaciers,
+  Postmortem Lunge, Moira and Teshar, Coalstoke Gearhulk, Come Back Wrong, Kami of Industry, Stoic Ephemera, Goryo's
+  (frozen pool; `fixed` decision-identical). `cr_400_7_an_on_battlefield_delayed_exile_binds_the_object` (also: a
+  binding made before a death doesn't follow the reanimated card).
+- ✅ **"When it dies this turn" / blitz's draw** were `WhenCardDies(card id)` — now the stamped `WhenObjectDies` with
+  a this-turn expiry (`dies_this_turn_watch`); `rebind_object_stamp` carries a `WhenObjectDies` stamp across the
+  entry restamp. `WhenCardDies` removed (no constructor left).
+- ✅ **Damage / attack watchers keyed on a card** (Tamiyo, Field Researcher; Paladin of Prahv; Captain Howler; the
+  attacks-this-turn watches) end in the leave hook.
+- ✅ **This-turn per-object registries** (Vines' shield, Autumn Willow's waiver, Interdict's lock, exert, face-down
+  peek, gained-a-counter, damage redirects from/onto it) end on the leave (`game/leave_registries.rs`); a spent
+  once-each-turn trigger resets at the NEW object's entry (the departed look-back, CR 603.10a, keeps its budget —
+  `cr_603_3d_a_departed_once_each_turn_listener_respects_the_spent_fire` caught the first cut).
+- ✅ **Eureka family "may"**: `EachPlayerMayPutPermanentFromHand` asks each seat (turn order from the controller), a
+  suspended ask resumes at its seat (`step` / `put_this_round`); Show and Tell, Eureka, Tempting Wurm, Hunted Wumpus,
+  Charmed Griffin; Hypergenesis moved onto it. `eureka_asks_each_seat_and_repeats_while_anyone_puts`.
+- 🔎 Read, left: the 52 bare `self.decider.decide` sites a crude window-scan finds are the known
+  `audit_decision_plumbing.py` class (a pod seat gets the AutoDecider default); `LibraryPosition::OwnerChoice` can't
+  suspend in `place_card_in_dest` (Tolarian Contempt row); Chancellor of the Annex's tax approximation is pinned by
+  CR-citing tests.
+- Gates: full suite **30,771 / 0 / 15** strict at the merge with the ninety-third (`9aad25adb`); workspace clippy
+  (client excluded, `--all-targets`) **0**, cold 78 min; `--bench` and the four pools identical at both tips
+  (`8b5de11e7`, `5100b4687`); release pods 31387-31390 / 31394-31396: **34,300 games, 0 panics, 0 action caps**;
+  debug-assertions audit sweeps 31391-31393 over every deck: 10,041 games, 0 panics (PERF ninety-second row).
+  `recent177::turn_inside_out_*` (a death with no LKI snapshot) went red at `9ce81f919`; fixed twice concurrently —
+  the ninety-third snapshots in the destroy funnel (`f928ed2c7`, keeps counter clauses), `5100b4687` reads the dead
+  card's kept stamp on any other unsnapshotted path. **Next seed 31407** (the ninety-third claimed 31397-31406).
+
+### The Commander NEXT's line 3 as `01WRuXc3SY` found it (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-first `01WRuXc5ZZ`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 400.7 — a delayed end-step body bound to the OBJECT, not the card** (`only_while_same_object` / `only_while_captured_object` in `game/effects/delayed.rs`; the entry dispatch rebinds the push-time stamp): a blinked Sneak Attack creature was sacrificed, and **dash / Ilharg / Anzrag's Rampage pulled a creature that died back to hand, warp exiled a dead warped creature from the graveyard and granted its recast**; Sword of Kaldra / Pit Spawn exiled a creature the damage killed (Kaldra Compleat → frozen pile). 💡 Open: card-level `MatchingAmong { OnBattlefield }` delayed guards and `DelayUntilWithCapture` battlefield captures still pass a blinked return — census per body (ENGINE_BACKLOG ninety-first). Earlier: ENGINE_BACKLOG sixty-ninth..eighty-ninth. Ninetieth `01WRuXc4U4` (concurrent): **CR 603.10a — a multi-permanent `Effect::Exile` is one event** (`ResolutionScratch::exile_batch`: a leaves listener exiled with others sees them go; bounce-all and the other mass-exile arms are the open half — census next); residuals Book of Vile Darkness, Romulan Bird-of-Prey, Bloodthorn Flail (`equip_or_discard`), Kira Nerys (`enters_attacking_options`, CR 508.4), Sphere of Annihilation; pods 31367-31375 (44,100 games, 0 panics). ⚠ `pod_residuals.py --rank`'s head is now UI-only asks, engine bounds or frozen cards — read the doc-flagged rows further down (`--cards`).
+
+### The Commander NEXT's line 5 as `01WRuXc3SY` found it (moved verbatim, 2026-12-13)
+
+5. **Gates (ninety-first):** full suite **30,752 / 0 / 15** strict; workspace clippy (client excluded, `--all-targets`) **0**; `--bench` and four pools byte-identical base vs tip, `thread_determinism ok`, paired A/B +2.65 % (noise); release pods 31377-31386: 40,600 games, 0 panics, 0 action caps, undecided 0.1 % (CR 104.4a draws, legal-growth board caps); audit sweeps over every deck, 0 panics (PERF ninety-first row). **Next seed 31397** (the ninety-second claimed 31387-31396). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ The audit build can run from a `git worktree` with its own `CARGO_TARGET_DIR` (17 min here), leaving the main tree editable. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. Ninetieth: suite 30,752 / 0 / 15 strict, workspace clippy 0, `--bench` + four pools identical (PERF ninetieth row).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-first, `01WRuXc5ZZ`) — pods 31377-31386, CR 400.7 object binding
 
