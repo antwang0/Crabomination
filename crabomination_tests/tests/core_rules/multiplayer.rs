@@ -4489,6 +4489,33 @@ fn cr_903_10a_commander_damage_survives_a_zone_change() {
     );
 }
 
+/// CR 903.10a + 510.4 — each combat damage step a commander deals damage in
+/// counts once: double strike tallies both hits, first strike its one hit
+/// (not again in the regular step).
+#[test]
+fn cr_903_10a_first_and_double_strike_commander_damage_count_once_per_step() {
+    use crabomination::card::Keyword;
+    for (kw, want) in [(Keyword::FirstStrike, 3), (Keyword::DoubleStrike, 6)] {
+        let mut g = multi_player_game(3);
+        let def = crabomination::card::CardDefinition { power: 3, toughness: 3, keywords: vec![kw.clone()], ..test_commander() };
+        let cmd = g.seat_commanders(0, vec![def])[0];
+        g.active_player_idx = 0;
+        command_zone_to_battlefield(&mut g, 0, cmd);
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::DeclareAttackers;
+        g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: cmd, target: AttackTarget::Player(1) }]))
+            .expect("declare the attack");
+        for _ in 0..40 {
+            if g.step == TurnStep::EndCombat {
+                break;
+            }
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        assert_eq!(g.commander_damage.get(&(1, cmd)).copied(), Some(want), "{kw:?}");
+        assert_eq!(g.players[1].life, g.players[1].starting_life - want as i32, "{kw:?}");
+    }
+}
+
 /// CR 903.10a — and it survives a *control* change. "The same commander" is
 /// the card its owner designated (CR 903.3, which control does not move), so
 /// a stolen commander's combat damage still lands on the same
