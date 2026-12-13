@@ -3420,7 +3420,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Animation Module~~ ✅ | fixed 2026-10-24: `AddCounterOfPresentKind` takes a player target (an opponent's poison, your experience / energy) | — |
 | 🟡 Cover of Winter | "prevent X of that damage" is X from each combat damage *event*, so a creature damaging two of your creatures (or a blocker and you, trample) at once has X prevented from each rather than X in total | `StaticEffect::ReduceCreatureCombatDamageToYouAndYoursByCounters` shaves in the per-recipient prevention funnel; there is no per-source combat damage total to split X over |
 | 🟡 Nael, Avizoa Aeronaut; Voda Sea Scavenger | "put up to one of them on top" / "you may put one … on top" always keeps one card on top (the seat picks which) | `LookTopKeepOneRestToGraveyard { rest_bottom_random }` has no keep-none answer |
-| 🟡 Chandra, Pyromaster | +1's second target is "a creature an opponent controls", not one controlled by the targeted player or planeswalker's controller, and as a loyalty slot past the first it is auto-filled; −7's instant or sorcery is the priciest exiled one, not a choice | a cross-slot controller constraint has no slot filter; `ActivateLoyaltyAbility` carries one target |
 | 🟡 Chandra, Heart of Fire | −9's "any number" exiles every red instant and sorcery, and the library half is a move, not a search (no search triggers or taxes) | `Move` over `Selector::Both(graveyard, library)` |
 | 🟡 Chandra, the Firebrand | −6's "each of up to six targets" past the first is the loyalty auto-fill (the Jeska row) | `ActivateLoyaltyAbility` carries one target |
 | 🟡 Rohirrim Chargers | the Equipment revealed attaches to its best legal host, not "that creature" (the one exerted), and one that can't attach goes to hand instead of the bottom | `RevealUntilPutAttachedElseHand` (Songbirds' Blessing) has no host argument |
@@ -3505,15 +3504,12 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Obsidian Battle-Axe~~ ✅ | fixed 2026-12-05: any player's Warrior triggers it (Thornbite Staff, Cloak and Dagger, Veteran's Armaments too); the bot declines arming another seat's (`equip_offer_arms_another_seat`) | — |
 | ~~Planar Atlas~~ ✅ | fixed 2026-10-28: an optional look that keeps up to one LAND on top (`LookPick { pick_filter: Land, keep_on_top }`), the rest bottomed at random | — |
 | ~~Tetsuo, Imperial Champion~~ ✅ | fixed 2026-10-30: N is the greatest mana value among attached *Equipment* (`MatchingAmong` over `AttachedToMe`), so an Aura no longer counts | — |
-| 🟡 Arc Spitter | the granted ping may also aim at a creature the wearer is blocking, not only one blocking it | `R::BlockingOrBlockedBySource` |
 | 🟡 Alhammarret, High Arbiter | the name is any nonland card, not one revealed from the opponents' hands (no reveal step) | `NameCard { restrict_to: Nonland }` + `OpponentsCantCastNamed` |
-| 🟡 The Lady of Otaria | "a land you controlled" reads a land card in your graveyard that left the battlefield this turn (a stolen land of yours / your land an opponent owns are misread) | `EachMatching { Graveyard(You), PutIntoGraveyardFromBattlefieldThisTurn }` |
 | 🟡 Nick Fury, Agent of S.H.I.E.L.D. | "if it's a double-faced card, you may transform it" is never offered: the card enters front face up | `LookTopPutMatchingOntoBattlefield { max: 1 }` |
 | 🟡 Falco Spara, Pactweaver | the counter a library-top cast removes is auto-picked (-1/-1 first, then the weakest creature), not chosen | `AdditionalCastCost::RemoveCountersFromCreatures` |
 | ~~Boiling Rock Rioter~~ ✅ | fixed seventieth: the seat picks the exiled Ally (`choose_one_then`) | — |
 | 🟡 Nathan Drake, Treasure Hunter | "spend mana as though any color" covers only the spell his attack casts (and that one only when you do not own it), not other unowned spells or abilities of permanents you control but do not own; the cast takes the first eligible exiled card, an unowned one first | `CastImmediateAnyManaType` / `CastWithoutPayingImmediate` |
 | 🟡 Soundwave, Sonic Spy | the instant or sorcery card is chosen as the trigger resolves (`MoveChosen` from the damaged player's graveyard), not targeted as it triggers | `MoveChosen` + `CastWithoutPayingImmediate { copy }` + `CastImmediatelyThisResolution` |
-| 🟡 Norritt | "controlled continuously since the beginning of the turn" reads "didn't enter this turn" (a creature that changed control this turn qualifies) | `R::Not(EnteredThisTurn)` + `DelayUntilWithCapture` |
 | 🟡 Draugr Necromancer | only the Draugr that exiled a card grants its cast (another seat's Draugr can't cast it); snow mana as any type is modelled since 2026-12-05 (`snow_pays_unreachable_pips`: an unreachable colored pip becomes {S}) | `MayPlayPermission.player` is one seat |
 | 🟡 Grub, Notorious Auntie | the copy's "at the beginning of the end step, sacrifice this token" is a delayed sacrifice, not an ability the token has (a copy of the token lacks it) | `BlightThen` + `SacrificeAtNextEndStep` |
 | 🟡 Wee Champion | the art-sticker counter never comes up — only name stickers exist (CR 123.6) | `KeywordAct::StickerPlaced` |
@@ -3686,7 +3682,6 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Dominion Infiltration | X target creatures | `CapTargetsAtX` over eight slots (Glimpse the Sun God's shape): an X above 8 copies eight |
 | 🟡 Sahir, Visitor in Darkness | "a spell or ability you control causes you to lose exactly 1 life" | read as non-damage loss only (no ruling; a ping is the damage half's trigger, not both), and only losses during a resolution — life paid as a cost never counts |
 
 `decks::cmdr_nov26_c`:

@@ -504,7 +504,7 @@ fn planeswalker_restricted_mana_funds_only_walkers() {
 #[test]
 fn embercat_mana_funds_elementals_and_chandra_walkers() {
     let r = SpendRestriction::ElementalOrChandraPlaneswalker;
-    let elemental = SpellKind { creature: true, creature_types: smallvec::smallvec![CreatureType::Elemental], ..Default::default() };
+    let elemental = SpellKind { creature: true, creature_types: smallvec::smallvec![crate::card::CreatureType::Elemental], ..Default::default() };
     let chandra = SpellKind { planeswalker: true, name: Some("Chandra, Torch of Defiance"), ..Default::default() };
     let jace = SpellKind { planeswalker: true, name: Some("Jace, the Mind Sculptor"), ..Default::default() };
     let bear = SpellKind { creature: true, name: Some("Grizzly Bears"), ..Default::default() };
