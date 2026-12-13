@@ -15308,7 +15308,7 @@ impl GameState {
                     }
                     // Squandered Resources — the land is already in the
                     // graveyard when the ability resolves, so read its basic
-                    // types off the death snapshot.
+                    // types and mana abilities off the death snapshot.
                     ManaPayload::AnyTypeSacrificedLandProduces => {
                         use crate::card::LandType;
                         let mut legal: Vec<Color> = Vec::new();
