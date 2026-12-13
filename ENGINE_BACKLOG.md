@@ -744,6 +744,12 @@ sibling writers (seventy-seventh method).
   `phasing::tests::cr_702_26_a_permanent_that_cant_phase_out_stays_through_an_effect`.
 - 🔎 Clean: the phase-in writers (`do_phasing`, `phase_in_held_by`, `SwapPhasedState`) all ask `phase_in_locked`;
   life gain funnels through `adjust_life` (`player_cannot_gain_life_now`).
+- 🔎 Clean: regeneration — every `Effect::Destroy*` arm routes through `destroy_permanent` (or `Effect::Destroy`),
+  which asks `has_regeneration` (shields, "can't be regenerated"); the lethal-damage SBA asks it too.
+
+### The Commander NEXT's line 3 as `01WRuXc3xH` (ninety-eighth) found it (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-seventh `01WRuXc4pE`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 122.1 — Solemnity locks only artifacts, creatures, enchantments and lands** (it read "no counters anywhere": planeswalkers, battles, exiled cards; keyword counters asked no lock at all) and **every player-counter gain asks one guard** (`player_counters_locked`: energy / experience / rad / tickets / proliferate bypassed Solemnity) — gates `audit_counter_lock.py`, `audit_player_counter_lock.py`; the ninety-fifth's M+ rows Suncleanser, Glava, Alhammarret (`NameCardAmongOpponentsHands`), Magma Pummeler, Sacred Boon, Touch of Moonglove (`WheneverCreatureDamagedByDiesThisTurn`, CR 603.7), Pick Up the Pace, Blessed Alliance. 💡 Open: Snowblind (layer-7 self-excluding toughness read) — Cover of Winter / Matoc / Chira / hidden piles are the concurrent ninety-eighth's (`01WRuXc3xH`); 💡 the guard-bypass census (seventy-seventh method) still pays — `cant_become_untapped` read dry (the untap steps precompute it; the other `tapped = false` writes are zone-change resets or cost refunds); next: `stun_locked_on` and the phasing / "can't phase in" locks vs their sibling writers. Earlier: ENGINE_BACKLOG sixty-ninth..ninety-sixth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-eighth, `01WRuXc3xH`) — pods 31447-31450, the ninety-fifth's last M+ rows
 
@@ -776,8 +782,12 @@ neither the ninety-sixth nor the ninety-seventh took: Matoc, Cover of Winter, Ch
   Harvest copying every token under three Anointed Processions: 19 Processions, 73 Moldervines, 902 Treasures —
   `dropped_riders::ondu_copies_of_anointed_procession_double_once_per_procession` pins the Ondu half), three
   Cadira / Battle for Bretagard token boards past 960.
-- Sweeps: 16,100 games, 0 panics, 0 action caps, 0.07 % undecided (PERF ninety-eighth row). Seeds 31451-31456
-  released. **Next seed 31457.**
+- Sweeps: 16,100 games, 0 panics, 0 action caps, 0.07 % undecided; at the final tip 31451 x 1,000 + 31452 x 500
+  CONCEDE=20: 10,500 games, 0 panics, 0 action caps, 8 undecided (6 draws, 2 Mutagen board caps) (PERF ninety-eighth
+  row). Seeds 31453-31456 released.
+- Gates (final tip `82dfcf4ee`): full suite **30,810 / 0 / 15** strict; clippy (base / catalog / engine / tests,
+  `--all-targets`) **0** at `f9275b5ff` (the later commits are the other sessions' and trackers); `release-fast`
+  typecheck clean; `--bench` and the four pools decision-identical to the run start.
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-seventh, `01WRuXc4pE`) — the ninety-fifth's M+ rows, two counter-lock classes
 

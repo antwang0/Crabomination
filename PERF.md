@@ -3207,6 +3207,11 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             release --pod-random x 2..8: 31447 x 300 (base), 31448 x 1,000, 31449 x 500 CONCEDE=20, 31450 x 500
                  FUZZ=1000 — 16,100 games, 0 panics, 0 action caps, 12 undecided (0.07 %: 7 CR 104.4a draws, 5
                  legal-growth board caps). Turns/game (31448) 18.83 / 28.89 / 38.93 / 49.07 / 59.28 / 69.68 / 80.32
+final tip        `82dfcf4ee` (+ stun-lock class, CantPhaseOut, merged with the ninety-seventh / ninety-ninth): --bench
+                 194,086 byte-identical, 198,758 dec/s, determinism ok; pools 499,324 / 747,732 / 463,898 / 1,066,484
+                 identical; pods 31451 x 1,000, 31452 x 500 CONCEDE=20 — 10,500 games, 0 panics, 0 action caps, 8
+                 undecided (6 draws, 2 Mutagen board caps under Doubling Season + Primal Vigor). Turns/game (31451)
+                 18.95 / 28.82 / 39.32 / 48.85 / 59.47 / 70.38 / 80.01
 ```
 
 ### 2026-12-13 (Commander run, `modern_decks` ninety-sixth `01WRuXc5mi`) — guardrail; growth-loop windows, exert subject
