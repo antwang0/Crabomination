@@ -695,11 +695,39 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-eighth, `01WRuXc3xH`) — pods 31447-31456, the ninety-fifth's last M+ rows
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-eighth, `01WRuXc3xH`) — pods 31447-31450, the ninety-fifth's last M+ rows
 
 Claimed: pod seeds 31447-31456 and whatever they find; from the ninety-fifth's "left with a named gap" list, the rows
 neither the ninety-sixth nor the ninety-seventh took: Matoc, Cover of Winter, Chira, and the hidden face-down piles
 (Fortune's Favor / Celestial Toymaker / Phyrexian Portal).
+
+- ✅ **CR 603.2c — a spell's damage is one event to a once-per-batch listener.** `fire_spell_damage_listeners` pushed
+  a `YourControl` damage trigger per recipient: Pyroclasm gave The Red Terror a counter per creature and Matoc an
+  exile per creature. A `once_per_batch` listener now merges later recipients into the fire on the stack (the
+  `AnyPlayer` half already did); Matoc is `once_per_batch` ("if at least one … was dealt exactly 2"). Tests
+  `cmdr_swarmlord::the_red_terror_grows_once_per_red_spell_not_per_recipient`,
+  `cmdr_nov26::matoc_hears_two_to_each_of_two_creatures_once` — both red on the old engine (3 vs 1).
+- ✅ **Ghyrson Starn (6 seats) — per recipient.** It rode the recipient-agnostic `DealsDamage` (once per dealer per
+  batch), so a permanent's 1 to each of two opponents answered only the first (the census below found it), and its
+  any-target slot was re-picked by the engine. Now `DealsDamageToPlayer` + `DealsDamageToCreature` with an `Any` slot
+  (an `Any` slot binds the recipient; an "any target" one is the controller's pick, CR 115.4). A planeswalker / battle
+  recipient isn't heard (INCOMPLETE). `ghyrson_answers_each_recipient_of_one_noncombat_event`.
+- ✅ **Cover of Winter — X in total per creature per damage step** (2006-07-15 ruling):
+  `ResolutionScratch.combat_counter_shield_used`, cleared (guarded) at each damage step. Greedy across recipients
+  (the ruling lets you divide; the bot's division is processing order).
+- ✅ **Chira hears Grip of Chaos's random reselection** (`DidAtRandom` per Grip controller, queued in
+  `pending_cost_events`). `Selector::RandomAmong` (Goblin Test Pilot, unseated) stays unheard: a `&self` selector.
+- 🔎 **Census, closed:** every `DealsDamage` (agnostic) listener whose oracle names its recipient ("to a creature or
+  player", "to that permanent or player"): Ghyrson (fixed), Crovax (Vanguard avatar, unseated — same shape, left),
+  Hooded Blightfang (one planeswalker recipient in practice). The rest are "deals damage, gain / lose / mill that
+  much" — per event, summed by `add_to_dealer_fire`: right.
+- Left: the hidden face-down piles (the bot probe simulates the cards; a pile-local flag fixes only the UI prompt).
+- Pod outliers, all legal: 31447 / 5 / 174 (Krark + Veyran + Prismari storm, stack 1,617), 31450 / 8 / 262 (Second
+  Harvest copying every token under three Anointed Processions: 19 Processions, 73 Moldervines, 902 Treasures —
+  `dropped_riders::ondu_copies_of_anointed_procession_double_once_per_procession` pins the Ondu half), three
+  Cadira / Battle for Bretagard token boards past 960.
+- Sweeps: 16,100 games, 0 panics, 0 action caps, 0.07 % undecided (PERF ninety-eighth row). Seeds 31451-31456
+  released. **Next seed 31457.**
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-seventh, `01WRuXc4pE`) — the ninety-fifth's M+ rows, two counter-lock classes
 

@@ -3195,6 +3195,20 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-eighth `01WRuXc3xH`) — guardrail; spell-damage batch, Cover of Winter budget
+
+`release`, 4-core box, base `6fb68edad` vs tip `b7800c814`:
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok, byte-identical; two A/B pairs
+                 base 188,946 / 208,560 vs tip 199,810 / 212,507 dec/s (noise, tip not slower)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,732 / 463,898 /
+                 1,066,484 decisions — identical base vs tip
+pods             release --pod-random x 2..8: 31447 x 300 (base), 31448 x 1,000, 31449 x 500 CONCEDE=20, 31450 x 500
+                 FUZZ=1000 — 16,100 games, 0 panics, 0 action caps, 12 undecided (0.07 %: 7 CR 104.4a draws, 5
+                 legal-growth board caps). Turns/game (31448) 18.83 / 28.89 / 38.93 / 49.07 / 59.28 / 69.68 / 80.32
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-sixth `01WRuXc5mi`) — guardrail; growth-loop windows, exert subject
 
 `release`, 4-core box, tip `75ae2a165` (loop watch + exert subject; the later card commits touch no pool):
