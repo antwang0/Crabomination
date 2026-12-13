@@ -39,6 +39,13 @@ impl GameState {
         if self.turn.next_combat_damage_redirect.iter().any(|(c, to)| names(*c, Some(*to))) {
             self.turn.next_combat_damage_redirect.retain(|(c, to)| !names(*c, Some(*to)));
         }
+        // A player's damage redirected onto it (Gideon's Sacrifice, Turn the Tables).
+        if self.damage_redirect_this_turn.iter().any(|(_, to, _)| *to == id) {
+            self.damage_redirect_this_turn.retain(|(_, to, _)| *to != id);
+        }
+        if self.combat_damage_redirect_this_turn.iter().any(|(_, to)| *to == id) {
+            self.combat_damage_redirect_this_turn.retain(|(_, to)| *to != id);
+        }
     }
 
     /// A once-each-turn trigger an earlier object of card `id` spent is unspent
