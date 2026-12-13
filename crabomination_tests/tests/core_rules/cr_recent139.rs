@@ -120,3 +120,22 @@ fn cr_603_10a_a_flicker_all_exiles_its_permanents_together() {
     cast_free(&mut g, catalog::ghostway());
     assert_eq!((g.players[0].life, g.players[1].life), (22, 18));
 }
+
+/// CR 603.10a / 704.3 — the same look-back off one state-based sweep: Sweltering
+/// Suns' damage kills Nadier's Nightblade and two tokens together; it drains
+/// once per token, not again on a later dispatch of the same deaths.
+#[test]
+fn cr_603_10a_nightblade_sees_the_tokens_one_sweep_kills_with_it() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::nadiers_nightblade());
+    for _ in 0..2 {
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::spirit_token());
+    }
+    let suns = g.add_card_to_hand(0, catalog::sweltering_suns());
+    g.players[0].mana_pool.add(Color::Red, 3);
+    g.perform_action(GameAction::CastSpell { card_id: suns, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield.is_empty());
+    assert_eq!((g.players[0].life, g.players[1].life), (22, 18));
+}
