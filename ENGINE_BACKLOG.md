@@ -701,6 +701,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
+## CLAIMED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3BpKq`)
+
+Claimed: the hundred-first's next census rows — "can't be countered" vs the copy / redirect / change-target paths,
+"can't be blocked except by" vs forced-block requirements, the bot damage pickers' CR 615.12 gate; pod seeds
+31477-31486.
+
 ## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-first, `01WRuXc3BpKq`) — guard-bypass census: "can't transform", "damage can't be prevented"
 
 Claimed: the ninety-eighth's next census rows — `transform_prohibited` and the CR 615.12 unpreventable gates vs their
