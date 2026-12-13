@@ -723,7 +723,13 @@ pass a blinked return). Every fix below has a test proven red on the old code.
 - ✅ **This-turn per-object registries** (Vines' shield, Autumn Willow's waiver, Interdict's lock, exert, face-down
   peek, gained-a-counter, damage redirects from/onto it) end on the leave (`game/leave_registries.rs`); a spent
   once-each-turn trigger resets at the NEW object's entry (the departed look-back, CR 603.10a, keeps its budget —
-  `cr_603_3d_a_departed_once_each_turn_listener_respects_the_spent_fire` caught the first cut).
+  `cr_603_3d_a_departed_once_each_turn_listener_respects_the_spent_fire` caught the first cut). Later the same run:
+  a player's damage redirect onto it (Gideon's Sacrifice, Turn the Tables) and a prevention shield on it or on its
+  damage (CR 615.7) end on the leave; counters put on it, a fight, a face-up turn, "can't block", Wilt in the Heat's
+  exile-instead, Desperate Gambit, Blood of the Martyr, Biomancer's waiver, Sokrates's draws reset at the new
+  object's entry (`forget_prior_object_turn_state` — not on the leave, where the death replacement still reads them).
+  Left, read: the damage tallies (`damage_by_source_this_turn` & co.) are per-player records too; attack / block
+  locks and cast caps name cards, not permanents.
 - ✅ **Eureka family "may"**: `EachPlayerMayPutPermanentFromHand` asks each seat (turn order from the controller), a
   suspended ask resumes at its seat (`step` / `put_this_round`); Show and Tell, Eureka, Tempting Wurm, Hunted Wumpus,
   Charmed Griffin; Hypergenesis moved onto it. `eureka_asks_each_seat_and_repeats_while_anyone_puts`.
@@ -731,10 +737,13 @@ pass a blinked return). Every fix below has a test proven red on the old code.
   `audit_decision_plumbing.py` class (a pod seat gets the AutoDecider default); `LibraryPosition::OwnerChoice` can't
   suspend in `place_card_in_dest` (Tolarian Contempt row); Chancellor of the Annex's tax approximation is pinned by
   CR-citing tests.
-- Gates: full suite **30,771 / 0 / 15** strict at the merge with the ninety-third (`9aad25adb`); workspace clippy
+- Gates: full suite **30,774 / 0 / 15** strict at `9164eca5b` (30,771 at the merge `9aad25adb`); workspace clippy
   (client excluded, `--all-targets`) **0**, cold 78 min; `--bench` and the four pools identical at both tips
   (`8b5de11e7`, `5100b4687`); release pods 31387-31390 / 31394-31396: **34,300 games, 0 panics, 0 action caps**;
-  debug-assertions audit sweeps 31391-31393 over every deck: 10,041 games, 0 panics (PERF ninety-second row).
+  debug-assertions audit sweeps 31391-31393 over every deck: 10,041 games, 0 panics (PERF ninety-second row); at
+  `9164eca5b` 31394 / 31395 (CONCEDE) x 300 again: 4,200 games, 0 panics, all decided. ⚠ **cube moved 467.5 → 467.6
+  dec/game at the merge with the ninety-third** (its CR 603.10a movers; bisected — this run's later commits are
+  decision-identical): the ninety-third should own that row.
   `recent177::turn_inside_out_*` (a death with no LKI snapshot) went red at `9ce81f919`; fixed twice concurrently —
   the ninety-third snapshots in the destroy funnel (`f928ed2c7`, keeps counter clauses), `5100b4687` reads the dead
   card's kept stamp on any other unsnapshotted path. **Next seed 31407** (the ninety-third claimed 31397-31406).
