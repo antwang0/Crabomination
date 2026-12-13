@@ -10119,7 +10119,7 @@ pub fn despark() -> CardDefinition {
 }
 
 /// Crumble to Dust — {3}{R} Sorcery. Exile target nonbasic land, then
-/// search its owner's library, graveyard, and hand for any number of cards
+/// search its controller's library, graveyard, and hand for any number of cards
 /// with the same name and exile them; that player shuffles. Wired via
 /// `Effect::ExileSameNameAsTarget` — the full same-name sweep.
 pub fn crumble_to_dust() -> CardDefinition {
