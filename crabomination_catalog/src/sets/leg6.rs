@@ -425,6 +425,8 @@ pub fn eureka() -> CardDefinition {
             filter: R::Any,
             others_only: false,
             repeat: true,
+            step: 0,
+            put_this_round: false,
         },
         ..Default::default()
     }

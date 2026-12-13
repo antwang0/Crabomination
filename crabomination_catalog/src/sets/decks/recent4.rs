@@ -376,6 +376,8 @@ pub fn show_and_tell() -> CardDefinition {
                 .or(SelectionRequirement::Land),
             others_only: false,
             repeat: false,
+            step: 0,
+            put_this_round: false,
         },
         ..Default::default()
     }

@@ -131,9 +131,9 @@ pub fn wheel_of_fate() -> CardDefinition {
     }
 }
 
-/// Hypergenesis — Sorcery, no mana cost. Suspend 3—{1}{G}{G}. Each player
-/// puts artifact/creature/enchantment/land cards from hand onto the
-/// battlefield (the alternating one-at-a-time loop collapses to "all").
+/// Hypergenesis — Sorcery, no mana cost. Suspend 3—{1}{G}{G}. Starting with
+/// you, each player may put an artifact, creature, enchantment or land card from
+/// hand onto the battlefield, repeated until no one does.
 pub fn hypergenesis() -> CardDefinition {
     CardDefinition {
         name: "Hypergenesis",
@@ -141,25 +141,15 @@ pub fn hypergenesis() -> CardDefinition {
         no_mana_cost: true,
         card_types: vec![CardType::Sorcery],
         keywords: vec![Keyword::Suspend(3, cost(&[generic(1), g(), g()]))],
-        effect: Effect::Move {
-            what: Selector::CardsInZone {
-                who: PlayerRef::EachPlayer,
-                zone: crate::card::Zone::Hand,
-                filter: SelectionRequirement::Or(
-                    Box::new(SelectionRequirement::Or(
-                        Box::new(SelectionRequirement::Artifact),
-                        Box::new(SelectionRequirement::Creature),
-                    )),
-                    Box::new(SelectionRequirement::Or(
-                        Box::new(SelectionRequirement::Enchantment),
-                        Box::new(SelectionRequirement::Land),
-                    )),
-                ),
-            },
-            to: ZoneDest::Battlefield {
-                controller: PlayerRef::OwnerOfMoved,
-                tapped: false,
-            },
+        effect: Effect::EachPlayerMayPutPermanentFromHand {
+            filter: SelectionRequirement::Artifact
+                .or(SelectionRequirement::Creature)
+                .or(SelectionRequirement::Enchantment)
+                .or(SelectionRequirement::Land),
+            others_only: false,
+            repeat: true,
+            step: 0,
+            put_this_round: false,
         },
         ..Default::default()
     }

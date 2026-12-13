@@ -26436,48 +26436,72 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::EachPlayerMayPutPermanentFromHand { filter, others_only, repeat } => {
-                // APNAP order (active player first). Eureka repeats the whole
-                // pass while any seat played (capped at the total hand size,
-                // which is the most cards the loop can consume).
-                let order = self.apnap_sort(self.living_seats().collect());
-                let rounds = if *repeat {
-                    self.players.iter().map(|p| p.hand.len()).sum::<usize>().max(1)
-                } else {
-                    1
-                };
-                for _ in 0..rounds {
-                let mut played_any = false;
-                for p in order.clone() {
-                    if *others_only && p == ctx.controller {
+            Effect::EachPlayerMayPutPermanentFromHand { filter, others_only, repeat, step, put_this_round } => {
+                // "Starting with you, each player may put …": one ask per seat in
+                // turn order (all seats, so a resume index survives a leave, CR
+                // 800.4a). Eureka repeats the pass while anyone put a card. A
+                // suspended ask resumes from its own seat via `step`, so the cards
+                // already put aren't put again.
+                let order = self.all_seats_in_turn_order_from(ctx.controller);
+                let source = ctx.source.unwrap_or(CardId(0));
+                let mut step = *step as usize;
+                let mut put_round = *put_this_round;
+                // Each put empties a hand slot, so the loop ends; the cap only
+                // bounds a card that returns itself to hand.
+                let mut budget = self.players.iter().map(|p| p.hand.len()).sum::<usize>() * order.len() + order.len();
+                loop {
+                    if step >= order.len() {
+                        if !*repeat || !put_round {
+                            break;
+                        }
+                        step = 0;
+                        put_round = false;
+                    }
+                    if budget == 0 {
+                        break;
+                    }
+                    budget -= 1;
+                    let p = order[step];
+                    if (*others_only && p == ctx.controller) || !self.players[p].is_alive() {
+                        step += 1;
                         continue;
                     }
-                    let candidates: Vec<CardId> = self.players[p]
+                    let mut candidates: Vec<(CardId, String, u32)> = self.players[p]
                         .hand
                         .iter()
-                        .filter(|c| {
-                            c.definition.is_permanent()
-                                && self.evaluate_requirement_on_card(filter, c, p)
-                        })
-                        .map(|c| c.id)
+                        .filter(|c| c.definition.is_permanent() && self.evaluate_requirement_on_card(filter, c, p))
+                        .map(|c| (c.id, c.definition.name.to_string(), c.definition.cost.cmc()))
                         .collect();
                     if candidates.is_empty() {
+                        step += 1;
                         continue;
                     }
-                    // Auto-pick the highest-mana matching card (bots/tests); a
-                    // `wants_ui` seat keeps the same auto-pick for now.
-                    let pick = candidates
-                        .iter()
-                        .copied()
-                        .max_by_key(|id| {
-                            self.players[p]
-                                .hand
-                                .iter()
-                                .find(|c| c.id == *id)
-                                .map(|c| c.definition.cost.cmc())
-                                .unwrap_or(0)
-                        })
-                        .unwrap();
+                    // Headless default: the priciest card (a free deploy).
+                    candidates.sort_by_key(|(_, _, mv)| std::cmp::Reverse(*mv));
+                    let auto_default = vec![candidates[0].0];
+                    let resume = Effect::EachPlayerMayPutPermanentFromHand {
+                        filter: filter.clone(),
+                        others_only: *others_only,
+                        repeat: *repeat,
+                        step: step as u8,
+                        put_this_round: put_round,
+                    };
+                    let Some(chosen) = self.choose_up_to_cards(
+                        p,
+                        "Put a card from your hand onto the battlefield?".to_string(),
+                        source,
+                        candidates.into_iter().map(|(id, name, _)| (id, name)).collect(),
+                        1,
+                        PickValue::Gain,
+                        &resume,
+                        auto_default,
+                    ) else {
+                        return Ok(());
+                    };
+                    step += 1;
+                    let Some(pick) = chosen.into_iter().find(|id| self.players[p].hand.iter().any(|c| c.id == *id)) else {
+                        continue;
+                    };
                     let octx = EffectContext::for_ability(pick, p, None);
                     self.move_card_to(
                         pick,
@@ -26488,11 +26512,7 @@ impl GameState {
                         &octx,
                         events,
                     );
-                    played_any = true;
-                }
-                if !played_any {
-                    break;
-                }
+                    put_round = true;
                 }
                 Ok(())
             }

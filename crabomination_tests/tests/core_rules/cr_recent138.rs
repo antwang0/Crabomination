@@ -306,3 +306,44 @@ fn cr_400_7_an_on_battlefield_delayed_exile_binds_the_object() {
     assert!(g.battlefield_find(blinked).is_some(), "blinked: a new object");
     assert!(g.battlefield_find(reanimated).is_some(), "reanimated: a new object");
 }
+
+/// Eureka — "Starting with you, each player MAY put a permanent card … Repeat
+/// this process until no one puts a card onto the battlefield." Each seat is
+/// asked once per pass (a UI seat suspends and the pass resumes at its own
+/// seat, putting nothing twice); a pass where nobody puts ends it. Bug fix
+/// (ninety-second run): every seat auto-put its priciest card, unasked.
+#[test]
+fn eureka_asks_each_seat_and_repeats_while_anyone_puts() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.players[0].wants_ui = true;
+    g.players[1].wants_ui = true;
+    let eureka = g.add_card_to_hand(0, catalog::eureka());
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let island = g.add_card_to_hand(0, catalog::island());
+    let forest = g.add_card_to_hand(1, catalog::forest());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell { card_id: eureka, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Eureka");
+    drain_stack(&mut g);
+    // Seat 0 puts the bear; seat 1 declines; the second pass: seat 0 declines
+    // (seat 1 is asked again and declines) — nobody put, so it ends.
+    let mut answers = vec![vec![bear], vec![], vec![], vec![]].into_iter();
+    let mut asks = 0;
+    while let Some(pd) = g.pending_decision.clone() {
+        let Decision::ChooseCards { min, max, .. } = pd.decision else { panic!("unexpected ask: {:?}", pd.decision) };
+        assert_eq!((min, max), (0, 1), "a may, one card");
+        asks += 1;
+        let a = answers.next().expect("at most four asks");
+        g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(a))).expect("answer");
+        drain_stack(&mut g);
+    }
+    assert_eq!(asks, 4, "two passes of two seats");
+    assert!(g.battlefield_find(bear).is_some(), "seat 0 put the bear");
+    assert!(g.players[0].hand.iter().any(|c| c.id == island), "seat 0 kept the Island");
+    assert!(g.players[1].hand.iter().any(|c| c.id == forest), "seat 1 declined");
+}

@@ -9669,18 +9669,23 @@ pub enum Effect {
     /// Bringer of the Last Gift: everyone sacrifices their other creatures, then
     /// returns the creature cards already in their graveyard.
     SacrificeOthersThenReanimate,
-    /// Show and Tell: each player (APNAP) may put a `filter` permanent card from
-    /// hand onto the battlefield; `others_only` skips the controller (Hunted
-    /// Wumpus). Every seat auto-picks its priciest; the "may" isn't prompted yet
-    /// (TODO.md).
+    /// Show and Tell: starting with the controller, each player may put a
+    /// `filter` permanent card from hand onto the battlefield (each seat is
+    /// asked); `others_only` skips the controller (Hunted Wumpus).
     EachPlayerMayPutPermanentFromHand {
         filter: SelectionRequirement,
         #[serde(default)]
         others_only: bool,
         /// Eureka — "repeat this process until no one puts a card onto the
-        /// battlefield". Loops the whole APNAP pass while any seat played.
+        /// battlefield". Loops the whole pass while any seat played.
         #[serde(default)]
         repeat: bool,
+        /// Resume point of a suspended pass: the seat index (turn order from
+        /// the controller) asked next, and whether this pass put a card yet.
+        #[serde(default)]
+        step: u8,
+        #[serde(default)]
+        put_this_round: bool,
     },
     /// "`who` exiles `count` permanents of their choice" — exile Annihilator
     /// (Bane of Bala Ged). UI prompts on a real choice; else the weakest.

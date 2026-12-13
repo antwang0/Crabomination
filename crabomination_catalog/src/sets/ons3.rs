@@ -633,6 +633,8 @@ pub fn tempting_wurm() -> CardDefinition {
             filter: R::Artifact.or(R::Creature).or(R::Enchantment).or(R::Land),
             others_only: true,
             repeat: true,
+            step: 0,
+            put_this_round: false,
         })],
         ..creature("Tempting Wurm", cost(&[generic(1), g()]), vec![CreatureType::Wurm], 5, 5)
     }

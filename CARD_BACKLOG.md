@@ -5442,8 +5442,9 @@ Residuals in what shipped:
 
 Carried over, still open:
 
-- **A real prompt for `EachPlayerMayPutPermanentFromHand`** — the last
-  auto-picked "may" on a Show and Tell-shaped effect.
+- ~~**A real prompt for `EachPlayerMayPutPermanentFromHand`**~~ — fixed at the
+  ninety-second Commander run: each seat is asked, a suspended pass resumes at
+  its own seat (`step` / `put_this_round`); Hypergenesis moved onto it.
 - **Wave of Reckoning is a sequential `ForEach`**, not simultaneous.
 - **The Rebel/Mercenary tutor filters read `PermanentCard + HasCreatureType`.**
 - **`Effect::Search` auto-declines under AutoDecider** (bot policy, not a card

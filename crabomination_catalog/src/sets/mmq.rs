@@ -1526,6 +1526,8 @@ pub fn hunted_wumpus() -> CardDefinition {
             filter: R::Creature,
             others_only: true,
             repeat: false,
+            step: 0,
+            put_this_round: false,
         })],
         ..creature("Hunted Wumpus", cost(&[generic(3), g()]), vec![CreatureType::Beast], 6, 6)
     }
@@ -1539,6 +1541,8 @@ pub fn charmed_griffin() -> CardDefinition {
             filter: R::Artifact.or(R::Enchantment),
             others_only: true,
             repeat: false,
+            step: 0,
+            put_this_round: false,
         })],
         ..creature("Charmed Griffin", cost(&[generic(3), w()]), vec![CreatureType::Griffin], 3, 3)
     }
