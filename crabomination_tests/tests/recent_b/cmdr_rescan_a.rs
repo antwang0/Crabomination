@@ -966,6 +966,30 @@ fn boros_strike_captain_card_wakes_on_three_attacker_turns() {
     assert!(live(&g), "woken by a later three-attacker turn");
 }
 
+/// CR 611.3a — Pick Up the Pace's "cards exiled with this enchantment" is the
+/// enchantment's static grant: it ends as the enchantment leaves, even on a
+/// turn its controller attacked.
+#[test]
+fn pick_up_the_pace_cards_die_with_the_enchantment() {
+    let mut g = pod(2);
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let pace = ready(&mut g, 0, catalog::pick_up_the_pace());
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().entered_turn = Some(g.turn_number);
+    declare(&mut g, vec![(bear, 1)]);
+    let card = g.exile.iter().find(|c| c.owner == 0).map(|c| c.id).expect("exiled");
+    let live = |g: &GameState| {
+        g.exile.iter().find(|c| c.id == card).and_then(|c| c.may_play_until).is_some_and(|p| p.player == 0)
+    };
+    assert!(live(&g), "playable on the turn you attacked");
+    let mut evs = Vec::new();
+    g.sacrifice_one(pace, 0, &mut evs);
+    g.dispatch_triggers_for_events(&evs);
+    assert!(!live(&g), "the grant leaves with Pick Up the Pace");
+}
+
 /// Ayesha Tanaka, Armorer deploys artifacts up to her power from the top four
 /// — a 2-drop artifact comes, a 3-drop doesn't.
 #[test]
