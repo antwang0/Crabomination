@@ -3238,6 +3238,8 @@ pods             release --pod-random x 2..8: 31437 x 500, 31438 x 500 CONCEDE=2
                  caps, 7 undecided (0.04 %: 6 CR 104.4a draws, 1 legal-growth board cap — 31439 / 6 / 569, populate
                  copying ~970 token Mondraks under Sakashima). Turns/game (31439) 18.77 / 28.74 / 39.32 / 49.35 /
                  59.42 / 69.91 / 80.15
+final tip        `91548c387` (+ the ninety-eighth's first three commits, + Touch of Moonglove): --bench and pools
+                 unchanged from `6fb68edad`; 31442 x 500 x 2..8 — 3,500 games, 0 panics, 1 draw
 ```
 
 ### 2026-12-13 (Commander run, `modern_decks` ninety-fifth `01WRuXcEH8`) — guardrail; one SpendRestriction variant

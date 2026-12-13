@@ -764,9 +764,12 @@ Magma Pummeler, Sacred Boon, Touch of Moonglove.
   (`PreventDamageByRemovingCounters.deal_removed`: a reflexive trigger of the prevention, shared with Phyrexian
   Vindicator's `queue_prevention_reflexive_damage`), Sacred Boon (`PreventNextDamageWithCounters.at_end_step`: one
   next-end-step delayed `AddCounter` per source and creature).
-- Left: Snowblind (a layer-7 read of the host's toughness excluding its own -Y — recursion risk in the gather), Touch of
-  Moonglove (CR 603.10a look-back for a granted trigger); Cover of Winter / Matoc / Chira went to the ninety-eighth.
-- Gates: full suite 30,794 / 0 / 15 strict (precon long pole excluded; the two new audit gates run in it); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` 0; `--bench` 194,086 / 606.5 and pools fixed / sos / sealed decision-identical, cube 747,732 (−374, intended: Solemnity's scope), `determinism ok`; release pods 31437-31441: 19,600 games, 0 panics, 0 action caps, undecided 0.04 % (6 draws, 1 legal-growth board cap) (PERF ninety-seventh row). Seeds 31442-31446 released.
+- ✅ Touch of Moonglove: its death watch is the spell's delayed trigger (CR 603.7) —
+  `Effect::WheneverCreatureDamagedByDiesThisTurn { by }` (a `MatchingCreatureDiesThisTurn` watch sourced at the watched
+  creature); a trade used to lose the granted trigger with the creature.
+- Left: Snowblind (a layer-7 read of the host's toughness excluding its own -Y — recursion risk in the gather); Cover of
+  Winter / Matoc / Chira went to the ninety-eighth.
+- Gates: full suite 30,794 / 0 / 15 strict (precon long pole excluded; the two new audit gates run in it); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` 0; `--bench` 194,086 / 606.5 and pools fixed / sos / sealed decision-identical, cube 747,732 (−374, intended: Solemnity's scope), `determinism ok`; release pods 31437-31441: 19,600 games, 0 panics, 0 action caps, undecided 0.04 % (6 draws, 1 legal-growth board cap) (PERF ninety-seventh row). 31442 x 500 at `91548c387` (Touch of Moonglove): 3,500 games, 0 panics, 1 draw; suite there 30,800 / 0 / 15. Seeds 31443-31446 released.
 - 🔎 `cant_become_untapped` census: dry — the untap steps precompute it; the other `tapped = false` writes are
   zone-change resets or cost refunds.
 
