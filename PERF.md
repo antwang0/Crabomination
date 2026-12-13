@@ -3195,6 +3195,23 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-fourth `01WRuXc3dB`) — guardrail; produced-mana reads
+
+Engine: `GameState::event_amount_in` sets `COLORLESS_PRODUCED` on a `TappedForMana` amount; `AnyTypeTriggerSourceProduces`
+and `AnyTypeSacrificedLandProduces` read produced / could-produce mana. `release`, 4-core box; base = run start
+(`b37128726`, the claim), tip `77d44adf9` (pre-merge):
+
+```
+--bench          194,086 / 27.74 turns base and tip, 0 stalls, determinism ok: workload byte-identical
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,106 / 463,898 /
+                 1,066,484 — identical
+pods             release --pod-random x 2..8: 31407 x 1,000, 31408 x 1,000 CONCEDE=20, 31409 x 2,000, 31410 x 2,000
+                 CONCEDE=20, 31412 x 2,000, 31413 x 2,000 CONCEDE=20 — 42,000 games, 0 panics, 0 action caps, ~40
+                 undecided (0.1 %: CR 104.4a draws, legal-growth board caps). Turns/game (31412) 18.79 / 28.65 / 39.05 /
+                 48.95 / 59.57 / 69.69 / 80.78. Audit sweep 31411 (debug-assertions, every deck, 4 + 6 seats): 2,657
+                 games, 0 panics. Slow: 31409 / 6 / 622 at 152 s (candidates, ninety-fourth)
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-third `01WRuXc5ZZ`) — guardrail; CR 603.10a leaves look-back
 
 Engine: `co_departed_listener_candidates` (one scan of the batch per dispatch; returns before allocating unless two
@@ -22764,6 +22781,17 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-13 (`modern_decks` ninety-fourth) — the main-phase sink sweep settles a deep trigger stack per candidate, 152 s (Commander only)
+
+`bot_ladder --commander --pod-random --seats 6 --seed 31409 --first 622 --games 1 --threads 1`: 3,567 actions in
+**152-159 s** (`release`, `b37128726`, reproducible). The cost is ~35 p3 `PassPriority` decisions at 4.6-7.2 s
+each on turn 52, with 7-13 Lonis, Cryptozoologist investigate triggers on the stack (a pile of Lonis copies, each
+entry fanned out). 6 / 6 gdb samples: `main_phase_sinks` → `evaluate_action_sequence` → `settle_to_quiescence` →
+resolving the whole stack (SBA `compute_battlefield_creatures`, `mint_token_with_counters`) or `eval_material` → layers
+(`compute_permanent_pass`, `affected_includes_gated`). The bot then passes. Lever: don't price instant-speed sinks
+while the seat's own triggers are still on the stack (a 2-player decision change — gate and measure), or settle the
+stack once per decision and score sinks from the settled clone.
 
 ### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
 

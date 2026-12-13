@@ -695,10 +695,40 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-fourth, `01WRuXc8aor`) — pods 31407-31416, bare-decider asks
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-fourth, `01WRuXc3dB`) — pods 31407-31413, produced-mana reads
 
-Claimed: pod seeds 31407-31416 and whatever they find; the ninety-second's open lead "`audit_decision_plumbing.py`'s
-bare `decider.decide` sites (a pod seat gets the AutoDecider default)".
+Claimed: pod seeds 31407-31416 and the ninety-second's open lead (bare `decider.decide` sites).
+
+- ✅ **CR 106.7 — "add one mana of any type that land / permanent produced" read the type line**
+  (`ManaPayload::AnyTypeTriggerSourceProduces`: Kinnan 64 seats, Zendikar Resurgent 29, Extraplanar Lens 29, Roxanne
+  26, Overabundance, Barbflare Gremlin). Kinnan's extra mana off a dork or a coloured rock was always {C}; a Breeding
+  Pool tapped for {U} made {G}; a typeless nonbasic (Command Tower, Bojuka Bog) made {C}. The firing `TappedForMana`'s
+  event amount already carried the colours the tap made (C.A.M.P.); it now carries `COLORLESS_PRODUCED` (bit 5) too,
+  and the payload reads it (two or more types: the controller's colour pick; none: no mana). Squandered Resources'
+  "could produce" (3 seats) now reads the sacrificed land's mana abilities beside its basic types. Tests
+  `ogw::zendikar_resurgent_mirrors_the_mana_a_nonbasic_produced`, `cmdr_esika::kinnan_mirrors_a_mana_creatures_color`,
+  `vis::squandered_resources_reads_a_typeless_lands_mana` — red on the old engine. Census of other printed
+  basic-type → colour maps: dry (bot `land_color_output`, `types_lands_could_produce` add mana abilities).
+  `ExtraManaKind::Mirror` (Heartbeat of Spring, Dictate of Karametra, Mirari's Wake) already read the batch.
+- 🔎 **Bare `decider.decide` lead: read, near-dry.** The headless-default sites that matter in pods are plumbed;
+  `multimode_menu` is a false positive (its `ask` parameter gates `seat_prompts`). The rest are niche cards with sane
+  defaults (Sector Block, Vodalian Mystic, Frankenstein's Monster, Corrupted Shapeshifter, Tarkir Sieges, Mystic
+  Barrier) or pre-game (`choose_commander_colors` reads the deck first). Routing a `ChooseMode` through
+  `ask_entering` gains nothing: the bot's mode scorer needs a live pending decision (`decide_mode_by_outcome`,
+  `eval_modes`), so off-stack it falls back to mode 0 as AutoDecider does. Plumbing them is a UI job, not a pod one.
+- 🔎 **Pod outliers, all legal:** 31409 / 6 / 622 (152 s — p3's sink sweep simulates each candidate through a 7-13
+  deep Lonis, Cryptozoologist trigger stack, then passes; PERF candidate (T)); 31412 / 6 / 183 (29,272 actions —
+  Kodama of the East Tree lands under ~5,700 Scute Swarm copies, decided); board caps 31407 / 8 / 48 (Bitterblossom +
+  Parallel Lives), 31407 / 8 / 746, 31408 / 6 / 638 (Helm of the Host + Mirror Box on Adrix and Nev), 31407 / 4 / 425
+  (saturated life). Undecided otherwise CR 104.4a draws.
+- Gates: full suite **30,780 / 0 / 15** strict; clippy `-p crabomination --all-targets` **0**; release pods 31407-31413 (2..8 seats; 31408 / 31410 / 31413 `CRAB_POD_CONCEDE=20`): **42,000 games, 0 panics,
+  0 action caps**, undecided 0.1 %; debug-assertions audit sweep 31411 over every deck (4, 6 seats): 2,657 games,
+  0 panics, 1 draw; `--bench` and the four pools decision-identical base vs tip (PERF ninety-fourth row). **Next seed
+  31417** (31414-31416 unused).
+
+### The Commander NEXT's line 3 as `01WRuXc3dB` found it (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-third `01WRuXc5ZZ`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run closed the ninetieth's **CR 603.10a** half — **a leaves listener removed with its peers sees them leave**: `co_departed_listener_candidates` (`simultaneous_deaths.rs`; Evacuation / Wrath / one SBA sweep), `open_exile_batch` / `close_exile_batch` on every per-object exile loop (Ghostway, ExileLinked, Mass Polymorph, Sothera …), `mark_death_step` closes a step after any departure, a bounced returned-to-hand listener reads to its step's end (Stormfront Riders); **CR 603.2c** `CreatureLeavesBattlefieldNotDying` fans out (Imperial Cosmographer, Syr Vondam). ⚠ **`cube` moved +106 decisions (Luminous Phantom's look-back, intended)** — ENGINE_BACKLOG ninety-third. 💡 Open: departures in an EARLIER step than the departed listener's (no printed case found); `audit_decision_plumbing.py`'s bare `decider.decide` sites (a pod seat gets the AutoDecider default). Ninety-second `01WRuXc3SY` (concurrent): CR 400.7 — a blinked permanent is a new object to every delayed body, watch and this-turn registry; Eureka family asks. Earlier: ENGINE_BACKLOG sixty-ninth..ninety-second. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-third, `01WRuXc5ZZ`) — pods 31397-31406, CR 603.10a movers
 
