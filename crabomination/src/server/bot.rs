@@ -22743,7 +22743,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
     let mut extra_land_mana = !state.extra_mana_on_land_tap_this_turn.is_empty();
     for p in state.battlefield.iter() {
         if relax_reachable && !extra_land_mana {
-            extra_land_mana = p.definition.static_abilities.iter().any(|sa| {
+            extra_land_mana = state.live_statics(p).iter().any(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::ExtraManaOnLandTap { .. })
             });
         }

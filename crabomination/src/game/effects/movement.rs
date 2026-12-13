@@ -735,7 +735,7 @@ impl GameState {
         {
             let ctrl = src.controller;
             let unpreventable = self.battlefield.iter().any(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::CombatDamageCantBePrevented)
                         || (c.controller == ctrl
                             && matches!(
@@ -753,7 +753,7 @@ impl GameState {
         if statics & prevent_static::SOURCE_UNPREVENTABLE != 0
             && let Some(src_id) = source
             && self.battlefield_find(src_id).is_some_and(|src| {
-                src.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(src).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::SourceDamageCantBePrevented)
                 })
             })

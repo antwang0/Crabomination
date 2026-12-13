@@ -5960,7 +5960,7 @@ impl GameState {
                 cast_card.is_some_and(|c| c.definition.card_types.contains(&CardType::Artifact));
             let blocked = locks & cast_lock::ONE_SPELL != 0
                 && self.battlefield.iter().any(|c| {
-                    c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                    self.live_statics(c).iter().any(|sa| match sa.effect {
                         StaticEffect::OneSpellPerTurn => pl.spells_cast_this_game_turn >= 1,
                         StaticEffect::ControllerOneSpellPerTurn => {
                             c.controller == caster && pl.spells_cast_this_game_turn >= 1
@@ -6054,8 +6054,7 @@ impl GameState {
             let locked = self.battlefield.iter().any(|c| {
                 !self.same_team(c.controller, caster)
                     && c.chosen_color.is_some_and(|col| cast_colors.contains(&col))
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantCastChosenColor))
             });
@@ -6083,8 +6082,7 @@ impl GameState {
             if even_mv {
                 let locked = self.battlefield.iter().any(|c| {
                     !self.same_team(c.controller, caster)
-                        && c.definition
-                            .static_abilities
+                        && self.live_statics(c)
                             .iter()
                             .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantCastEvenMv))
                 });
@@ -6109,7 +6107,7 @@ impl GameState {
             if over_land_count {
                 let locked = self.battlefield.iter().any(|c| {
                     !self.same_team(c.controller, caster)
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(
                                 sa.effect,
                                 StaticEffect::OpponentsCantCastNoncreatureAboveLandCount
@@ -6200,8 +6198,7 @@ impl GameState {
         if is_cast && caster != active {
             if locks & cast_lock::OWN_TURN_CAST != 0
                 && self.battlefield.iter().any(|c| {
-                    c.definition
-                        .static_abilities
+                    self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::PlayersCastOnlyOnOwnTurn))
                 })
@@ -6212,7 +6209,7 @@ impl GameState {
                 && !self.same_team(caster, active)
                 && self.battlefield.iter().any(|c| {
                     c.controller == active
-                        && c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                        && self.live_statics(c).iter().any(|sa| match sa.effect {
                             StaticEffect::OpponentsCantCastDuringYourTurn
                             | StaticEffect::OpponentsCantActDuringYourTurn => true,
                             StaticEffect::OpponentsCantCastDuringYourTurnWhileAttached => {
@@ -11210,7 +11207,7 @@ impl GameState {
         }
         let (mut doublers, mut extra) = (0usize, 0usize);
         for c in self.battlefield.iter().filter(|c| !self.same_team(c.controller, p)) {
-            for sa in &c.definition.static_abilities {
+            for sa in self.live_statics(c) {
                 match sa.effect {
                     StaticEffect::OpponentMillDoubled => doublers += 1,
                     StaticEffect::OpponentMillExtra { count } => extra += count as usize,
@@ -11230,7 +11227,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| !self.same_team(c.controller, seat))
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match sa.effect {
                 StaticEffect::OpponentsSearchTopN { count } => Some(count as usize),
                 _ => None,
@@ -11250,7 +11247,7 @@ impl GameState {
         let tax: u32 = self
             .battlefield
             .iter()
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .map(|sa| match sa.effect {
                 StaticEffect::SearchTax { amount } => amount,
                 _ => 0,
@@ -11434,8 +11431,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.graveyard_library_locked()
             || self.battlefield.iter().any(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::GraveyardLockdown))
             })
@@ -11458,8 +11454,7 @@ impl GameState {
     pub(crate) fn graveyard_exile_locked(&self) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::GraveyardExileLockdown))
         })
@@ -11677,7 +11672,7 @@ impl GameState {
             // casting from any zone but the hand.
             || (!matches!(zone, Zone::Hand)
                 && self.battlefield.iter().any(|c| {
-                    c.definition.static_abilities.iter().any(|sa| {
+                    self.live_statics(c).iter().any(|sa| {
                         matches!(
                             sa.effect,
                             crate::effect::StaticEffect::OpponentsCantCastFromAnywhereButHand
@@ -20780,8 +20775,8 @@ impl GameState {
         caster == self.active_player_idx
             && self.battlefield.iter().any(|c| {
                 !c.definition.static_abilities.is_empty()
-                    && c.definition
-                        .static_abilities
+                    && self
+                        .live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::OpponentsWhoAttackedYouCantCast))
                     && !self.same_team(c.controller, caster)
@@ -20805,6 +20800,7 @@ impl GameState {
         self.battlefield.iter().any(|c| {
             !c.definition.static_abilities.is_empty()
                 && c.definition.static_abilities.iter().any(|sa| pred(&sa.effect))
+                && !self.lost_all_abilities(c.id)
                 && !self.same_team(c.controller, seat)
         })
     }
@@ -27574,7 +27570,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == controller)
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .filter(|sa| {
                 matches!(
                     sa.effect,
@@ -27603,7 +27599,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == controller)
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::DoubleControllerDrawTriggers))
             .count()
     }

@@ -4010,9 +4010,7 @@ impl GameState {
         }
         debug_assert!(
             statics & attack_static::CANT_ATTACK_CONTROLLER != 0
-                || !self.battlefield.iter().any(|c| c
-                    .definition
-                    .static_abilities
+                || !self.battlefield.iter().any(|c| self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(
                         sa.effect,
@@ -4950,8 +4948,7 @@ impl GameState {
         let combat_unpreventable = !self.scratch.damage_unpreventable_in_effect
             && self.battlefield.has_prevent_static()
             && self.battlefield.iter().any(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CombatDamageCantBePrevented))
             });
@@ -6723,7 +6720,7 @@ impl GameState {
             return (mana, life);
         }
         for c in &self.battlefield {
-            for sa in &c.definition.static_abilities {
+            for sa in self.live_statics(c) {
                 if let crate::effect::StaticEffect::BlockTaxToController {
                     amount,
                     only_while_attacking,
@@ -6848,7 +6845,7 @@ impl GameState {
         if blocker.printed_cmc().is_multiple_of(2)
             && self.block_even_mv_lock_in_scope()
             && self.battlefield.iter().any(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::OpponentsCantBlockWithEvenMv)
                 }) && !self.same_team(c.controller, owner)
             })
@@ -7195,9 +7192,7 @@ impl GameState {
     ) -> u32 {
         debug_assert!(
             statics & attack_static::ATTACK_TAX != 0
-                || !self.battlefield.iter().any(|c| c
-                    .definition
-                    .static_abilities
+                || !self.battlefield.iter().any(|c| self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(
                         sa.effect,
@@ -7238,7 +7233,7 @@ impl GameState {
                 if c.controller != d {
                     continue;
                 }
-                for sa in &c.definition.static_abilities {
+                for sa in self.live_statics(c) {
                     if let crate::effect::StaticEffect::AttackTaxToController {
                         amount,
                         protect_planeswalkers,

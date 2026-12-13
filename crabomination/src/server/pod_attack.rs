@@ -260,8 +260,7 @@ fn cant_be_spilled_at(state: &GameState, seat: usize, d: usize) -> bool {
         || state.no_damage_reaches(d, seat)
         || state.battlefield.iter().any(|c| {
         c.controller == d
-            && c.definition
-                .static_abilities
+            && state.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect.ungated(), StaticEffect::CreaturesCantAttackController { .. }))
     })

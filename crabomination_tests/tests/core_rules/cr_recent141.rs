@@ -113,3 +113,45 @@ fn cr_113_10b_a_stripped_kalitas_exiles_nothing() {
         assert_eq!(g.players[1].graveyard.iter().any(|c| c.id == bear), stripped, "stripped: {stripped}");
     }
 }
+
+/// CR 113.10b — a frogged Grand Abolisher locks no opponent's cast on your
+/// turn (the cast-lock walk read the printed list).
+#[test]
+fn cr_113_10b_a_stripped_grand_abolisher_locks_nothing() {
+    use crabomination::game::types::GameAction;
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let abolisher = g.add_card_to_battlefield(0, catalog::grand_abolisher());
+        if stripped {
+            frog(&mut g, abolisher);
+        }
+        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+        g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.priority.player_with_priority = 1;
+        let r = g.perform_action(GameAction::CastSpell {
+            card_id: bolt, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
+        });
+        assert_eq!(r.is_ok(), stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 113.10b — a frogged Linvala, Keeper of Silence locks no opponent's
+/// creature abilities.
+#[test]
+fn cr_113_10b_a_stripped_linvala_locks_nothing() {
+    use crabomination::game::types::GameAction;
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let linvala = g.add_card_to_battlefield(0, catalog::linvala_keeper_of_silence());
+        if stripped {
+            frog(&mut g, linvala);
+        }
+        let elf = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+        g.clear_sickness(elf);
+        g.priority.player_with_priority = 1;
+        let r = g.perform_action(GameAction::ActivateAbility {
+            card_id: elf, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+        });
+        assert_eq!(r.is_ok(), stripped, "stripped: {stripped}");
+    }
+}

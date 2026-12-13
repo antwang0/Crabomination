@@ -32,7 +32,7 @@ impl GameState {
             c.named_card
                 .as_deref()
                 .is_some_and(|n| crate::card::name_has(name, n))
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::NamedSpellCantBeCast)
                 })
         }) {
@@ -46,7 +46,7 @@ impl GameState {
             c.named_card
                 .as_deref()
                 .is_some_and(|n| crate::card::name_has(name, n))
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         crate::effect::StaticEffect::OpponentsCantCastNamed
