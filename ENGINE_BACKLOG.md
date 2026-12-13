@@ -740,7 +740,10 @@ eighty-ninth's open read "`Effect::Exile` exiles a `Permanent` ref that already 
   (run start) vs tip, `thread_determinism ok`, paired A/B +2.65 % (noise); release pods 31377-31386: **40,600 games,
   0 panics, 0 action caps**; audit sweeps over every deck: 10,041 games on the `overflow` build (overflow checks
   only — ⚠ NOT debug assertions; NEXT's audit build needs `RUSTFLAGS="-C debug-assertions=yes"`) + the
-  debug-assertions build at the tip (below), 0 panics. PERF ninety-first row. **Next seed 31387.**
+  debug-assertions build at the tip: 31384 (4,6; CONCEDE) 2,657 + 31385 (3,5,8; FUZZ=2000) 4,197 games, 0 panics,
+  0 assertions (undecided: CR 104.4a draws, legal-growth board caps, and one real CR 104.4b loop — Altar of the Brood
+  + Zellix + a library holding only Vigor, which shuffles itself back). Workspace clippy (client excluded,
+  `--all-targets`, cold 81 min) **0**. PERF ninety-first row. **Next seed 31387.**
 - Slow, not stuck: 31386 / 4 / game 242 under `CRAB_POD_FUZZ=1000` (Tippy-Toe token board, Essence Warden /
   Prosperous Innkeeper lifegain on every entry) takes 206 s for 12,911 actions — PERF's slow-game layers candidate.
 

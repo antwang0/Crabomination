@@ -3214,7 +3214,8 @@ pods             release --pod-random x 2..8: 31377 x 300, 31378 x 2,000, 31379 
 audit build      overflow profile (overflow checks only) at c0fc728bb, pod_sweep.py over every deck + SWEEP_PROBE +
                  strict: 31381 (4,6) 2,657, 31382 (3,5; CONCEDE=20) 3,400, 31383 (8,2; FUZZ=1000) 3,984 — 0 panics,
                  5 CR 104.4a draws. RUSTFLAGS=-C debug-assertions=yes overflow at 42e927cdc: 31384 (4,6; CONCEDE=20)
-                 2,657 games, 0 bad
+                 2,657 games, 0 bad; 31385 (3,5,8; FUZZ=2000) 4,197 games, 0 panics, 5 undecided (draws incl. one
+                 CR 104.4b loop, board caps)
 slow game        31386 / 4 seats / --first 242, FUZZ=1000: 206 s, 12,911 actions (Tippy-Toe token board) — candidate
                  "slow-game layers cost"
 ```
