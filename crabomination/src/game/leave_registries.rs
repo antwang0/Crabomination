@@ -39,6 +39,13 @@ impl GameState {
         if self.turn.next_combat_damage_redirect.iter().any(|(c, to)| names(*c, Some(*to))) {
             self.turn.next_combat_damage_redirect.retain(|(c, to)| !names(*c, Some(*to)));
         }
+        // A prevention shield on it, or soaking only its damage (CR 615.7).
+        let shield_names = |sh: &crate::game::types::PreventionShield| {
+            sh.target == crate::game::types::PreventionTarget::Permanent(id) || sh.source == Some(id)
+        };
+        if self.turn.prevention_shields.iter().any(shield_names) {
+            self.turn.prevention_shields.retain(|sh| !shield_names(sh));
+        }
         // A player's damage redirected onto it (Gideon's Sacrifice, Turn the Tables).
         if self.damage_redirect_this_turn.iter().any(|(_, to, _)| *to == id) {
             self.damage_redirect_this_turn.retain(|(_, to, _)| *to != id);

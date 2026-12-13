@@ -520,3 +520,37 @@ fn cr_400_7_a_damage_redirect_does_not_follow_a_blinked_permanent() {
     g.resolve_effect(&ping, &EffectContext::for_spell(1, None, 0, 0)).expect("ping");
     assert_eq!(g.players[0].life, life - 1, "the blinked bear is a new object: the player is hit");
 }
+
+/// CR 400.7 / 615.7 — "prevent the next 3 damage that would be dealt to target
+/// creature this turn" shields that object: blinked, the new creature takes the
+/// damage. Bug fix (ninety-second run): the shield named the card id.
+#[test]
+fn cr_400_7_a_prevention_shield_does_not_follow_a_blink() {
+    use crabomination::effect::{Effect, Selector, Value};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(&Effect::PreventNextDamage { target: Selector::ExactObjects(vec![bear]), amount: Value::Const(3) }, &ctx)
+        .expect("shield");
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Cloudshift");
+    drain_stack(&mut g);
+    let bolt = Effect::DealDamage { to: Selector::ExactObjects(vec![bear]), amount: Value::Const(2) };
+    let events = g.resolve_effect(&bolt, &EffectContext::for_spell(1, None, 0, 0)).expect("damage");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "the new object wasn't shielded");
+}
