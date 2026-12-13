@@ -4221,3 +4221,28 @@ fn cr_702_18a_quicksmith_spy_cannot_target_a_shrouded_artifact() {
     cast(&mut g, spy, None);
     assert!(activate(&mut g, ring, 1).is_err(), "no grant on a shrouded artifact");
 }
+
+/// Blessed Alliance's second mode untaps up to TWO target creatures (it owns
+/// two slots after the life mode's one; was one creature).
+#[test]
+fn blessed_alliance_untaps_two_creatures() {
+    let mut g = pod(2);
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for id in [a, b] {
+        g.battlefield_find_mut(id).unwrap().tapped = true;
+    }
+    let spell = g.add_card_to_hand(0, catalog::blessed_alliance());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpellSpree {
+        card_id: spell,
+        spree_modes: vec![0, 1],
+        target: Some(Target::Player(0)),
+        additional_targets: vec![Target::Permanent(a), Target::Permanent(b)],
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, g.players[0].starting_life + 4);
+    assert!(!g.battlefield_find(a).unwrap().tapped && !g.battlefield_find(b).unwrap().tapped, "both untapped");
+}
