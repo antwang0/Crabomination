@@ -3195,6 +3195,27 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-12 (Commander run, `modern_decks` eighty-ninth, second session `01WRuXc5Bt`) — guardrail; CR 400.7 delayed bodies
+
+Engine: `ExileAtNextEndStep(Unless)` / `ReturnToOwnersHandAtNextEndStep` gated on `SourceOnBattlefield`; `EndOfCombat`
+keyword grants moved from the EOT bag to a layer-6 effect; the bot's optional-loop stop also reads stack depth.
+`release`, 4-core box; base `bl0` = `75ffcb750` (run start), `bl1` = `0ea2d45a6`, tip `96b5fe41d`:
+
+```
+--bench          201,375 (bl0) / 197,168 (bl1) / 228,143 (tip, quiet box) dec/s — 27.74 turns / 606.5 dec/game at all
+                 three, 0 stalls, determinism ok: workload byte-identical
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 (turns / dec per game):
+                 28.52/624.2, 19.74/467.5, 19.17/463.9, 18.58/444.4 — identical bl1 vs 653b092ec-era vs tip
+pods             release --pod-random x 2..8: 31357 x 300 (bl0 and tip), 31358 x 300 CONCEDE=20 (bl0 and tip), 31359 x
+                 300 FUZZ=3000, 31362 x 400, 31363 x 400 CONCEDE, 31364 x 400 FUZZ=1000: 18,900 games, 0 panics,
+                 0 stalls; undecided 14 (8 CR 104.4a draws, 6 board/action caps: The Ooze's Mutagens, Ondu
+                 Spiritdancer under fuzz, Nick Valentine + March of the Machines). Turns/game (31357, tip) 18.91 /
+                 28.03 / 39.20 / 49.76 / 62.09 / 69.99 / 80.34
+audit build      RUSTFLAGS=-C debug-assertions=yes overflow at 2a23668a9, scripts/pod_sweep.py over every deck +
+                 CRAB_POD_SWEEP_PROBE=1: 31365 (4,6; CONCEDE=20) 2,657 games, 31366 (3,5,8; FUZZ=2000) 4,197 games —
+                 0 panics, 0 assertions, 4 undecided (3 CR 104.4a draws, 1 fuzz Ondu fan-out)
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-ninth) — guardrail; the lethal-damage survivor gate
 
 Engine: both gated CR 704.3 sweeps also run while `lethal_damage_survivor_in_scope()` (a battlefield walk for a
