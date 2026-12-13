@@ -2188,12 +2188,17 @@ fn main() {
     );
     std::fs::create_dir_all(&args.out).expect("create --out dir");
     // x28: the fixed teacher ensemble, if any, and a read of it on the holdout.
+    // The teachers share one device (not the student's), so a packed batch
+    // feeds all of them (`predict_win_shared`) and their forwards run on
+    // their own stream beside the learner's.
+    let teacher_dev = (!args.teacher.is_empty()).then(|| Trainer::new_device().expect("teacher device"));
     let teachers: Vec<Trainer> = args
         .teacher
         .iter()
         .map(|p| {
             let c = file_net_config(p, vocab.size()).unwrap_or_else(|| panic!("--teacher: cannot read {}", p.display()));
-            let mut t = Trainer::new(&c, 0.0).expect("teacher init");
+            let dev = teacher_dev.clone().expect("a teacher device");
+            let mut t = Trainer::new_on(&c, 0.0, dev).expect("teacher init");
             t.load(p).unwrap_or_else(|e| panic!("--teacher {}: {e}", p.display()));
             t
         })
@@ -2203,8 +2208,8 @@ fn main() {
         "--teacher needs --relabel-mode new, --lambda < 1 and plain sampling"
     );
     let teach_rows = |rows: &[&TrainRow]| -> Option<(Vec<f32>, Vec<f32>)> {
-        let preds: Vec<Vec<f32>> =
-            teachers.iter().map(|t| t.predict_win_batch(rows, 512)).collect::<Result<_, _>>().ok()?;
+        let nets: Vec<&Trainer> = teachers.iter().collect();
+        let preds = crabomination_ml::predict_win_shared(&nets, rows, 512).ok()?;
         let n = teachers.len() as f32;
         let mean: Vec<f32> = (0..rows.len()).map(|i| preds.iter().map(|p| p[i]).sum::<f32>() / n).collect();
         let sd: Vec<f32> = (0..rows.len())
@@ -2495,7 +2500,30 @@ fn main() {
     let judge_r = deck_judge.as_ref();
     // Owned outside the scope so the prefetch worker can borrow it.
     let prefetch_stop_cell = AtomicBool::new(false);
+    // 2026-12-13: the teacher forwards run on a thread of their own
+    // (`SampleWindow::teach_new_rows_chunked`) and the learner's relabel runs
+    // only the student (`relabel_taught_new_rows_chunked`); they were 4 of
+    // the relabel's 5 forwards, on the learner thread (x44).
+    // `CRAB_TEACH_INLINE=1` keeps them inline (the A/B arm).
+    let teach_inline = teachers.is_empty() || std::env::var_os("CRAB_TEACH_INLINE").is_some();
+    let teacher_stop = std::sync::atomic::AtomicBool::new(false);
+    let teach_pairs = |rows: &[&TrainRow]| -> Vec<(f32, f32)> {
+        teach_rows(rows).map(|(m, sd)| m.into_iter().zip(sd).collect()).unwrap_or_default()
+    };
     std::thread::scope(|scope| {
+        if !teach_inline {
+            let (window, stop, teach) = (&shared.window, &teacher_stop, &teach_pairs);
+            std::thread::Builder::new()
+                .name("teacher".into())
+                .spawn_scoped(scope, move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        if crabomination_ml::SampleWindow::teach_new_rows_chunked(window, 8192, teach) == 0 {
+                            std::thread::sleep(std::time::Duration::from_millis(20));
+                        }
+                    }
+                })
+                .expect("spawn teacher");
+        }
         for i in 0..args.actors {
             let mcts_thread = mcts_all && (!fleet_split || i < args.mcts_fleet);
             // SOS games overflow the default stack — match the ladder's
@@ -2664,7 +2692,16 @@ fn main() {
                         let _g = hold.then(|| shared.window.lock().unwrap());
                         value_raw(rows)
                     };
-                    if !teachers.is_empty() {
+                    if !teach_inline {
+                        // The teacher thread's (mean, spread), read here.
+                        crabomination_ml::SampleWindow::relabel_taught_new_rows_chunked(
+                            &shared.window,
+                            args.lambda,
+                            args.teacher_alpha,
+                            8192,
+                            value,
+                        );
+                    } else if !teachers.is_empty() {
                         // x28: distill (alpha 1: the teacher mean) or the
                         // student's λ-return; the spread rides as hardness.
                         let alpha = args.teacher_alpha;
@@ -2942,6 +2979,7 @@ fn main() {
             );
         }
         shared.learner_done.store(true, Ordering::Relaxed);
+        teacher_stop.store(true, Ordering::Relaxed);
         eprintln!(
             "learner done: {} steps, {} rows consumed; waiting for actors...",
             step, consumed

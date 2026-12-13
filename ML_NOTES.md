@@ -11636,3 +11636,61 @@ baseline, not the shipped arm), and the posterior-collapse hypothesis.
 x40's six price cells (honesty FREE iff mean >= 49.5, no cell < 48.0;
 x40 read 47.90). Stage 2, `P-fp-ea` vs P on x39's three cells (KEEP /
 PROPOSE as x39; x39 read 50.3 on the flawed version).
+
+**Results (2026-12-13).** Stage 1: `P+evid` vs P 47.7 / 49.6 / 49.2 /
+50.0 / 48.9 / 47.7, mean 48.85, min 47.7: NOT free by the bar (x40 read
+47.90 / min 44.7 before the fixes), so honesty still costs about 1.2 points
+against a pilot that peeks. Stage 2: `P-fp-ea` vs P FRA 49.9 / 50.8, SOS
+50.3, mean 50.33: KEEP, not PROPOSE.
+
+## x44 + adoptions: the honest pilot ships; the speed audit's first fixes measured (2026-12-13)
+
+**Adopted (the user's call, 2026-12-13, on x43's numbers).** The client
+and lobby pilots now carry `-fp-ea` (`MctsConfig::with_review_fixes`) and
+the evidence redeal (`with_evidence_redeal` = `EvalWeights::evidence()`):
+the bot no longer reads the opponent's hidden cards, at x43's measured
+price of ~1.2 points against a pilot that does. `CRAB_BOT_EVID=0` restores
+the peeking pilot in the client. The x41 half budget (125k games, the
+same score as 250k) is the default of `scripts/train_fra_leaf.sh`, the
+recipe-H trainer command written down once.
+
+**x44 (trainer A/B on the speed audit's T1/T5/T6, 30k games, seeds 43/97).**
+Actor throughput 140.8 -> 141.3 and 136.7 -> 139.3 games/s (1.00x /
+1.02x), AUC unchanged (0.8181/0.8178, 0.8119/0.8112). Relabel only 5-7 %
+faster from the size sort: padding was not the cost, the five forwards
+(four teachers and the student) per row are. Hence step 2's T2/T3: the
+teachers forward once per new row on their own thread, sharing one device,
+and the relabel pass forwards the student alone (`CRAB_TEACH_INLINE=1`
+keeps the old path for the A/B).
+
+## x45: the teacher thread measured; menu parallelism costs no instructions; the rollout combat census (2026-12-13)
+
+Box shared and loaded (load average 30-50 from other jobs), so wall-clock
+arms ran at once and the bot side was read in instructions too
+(.ladder/x45/run.sh, cgab.sh, census.sh).
+
+**Trainer (T2/T3; x42 recipe H, 30k games, old = c2c93b04f's st).**
+Wall 329 -> 298 s (s43) and 386 -> 350 s (s97), 0.91x both; actor pin
+wait 105.7 -> 0.0 s and 164.4 -> 7.1 s; the learner's relabel 153 -> 60 s
+and 162 -> 92 s; AUC at the last common checkpoint 0.8174 -> 0.8179 and
+0.8122 -> 0.8125. KEEP. The actors no longer wait on the learner; the run
+is now actor-bound.
+
+**Bot (R3/R4, P-mt4, 4 menu workers as the client).** Wall clock, both
+arms at once beside a callgrind run: searched p50 0.074 -> 0.066 s, mean
+0.092 -> 0.109 s, p99 0.37 -> 1.26 s, but the untouched leaf forward also
+rose and rollout sim per rollout +37 %: contention, unreadable. Callgrind
+(P-it64-mt4, SOS sealed, 2 games, threads serialized): instructions per
+rollout 8.26M -> 7.06M, per simulated action 125k -> 109k. R3/R4 add no
+work; their latency gain (the point of them) still wants a quiet-box read.
+
+**Census (step 3; P-it64, SOS sealed, 2 games, callgrind).** Rollouts are
+96.7 % of instructions; the heuristic rollout policy
+(`HeuristicBot::next_action_inner`) 69 %. `pick_attacks_scored` alone is
+40.6 % (bar 25 %): 1.06M instructions per attack decision, 2.2 simulated
+combats each (`simulate_attack_leaf`, ~30 `sim_step`s on a clone,
+470k instructions per sim); `pick_blocks_scored` 10.2 %,
+`attack_chain_candidates` 9.5 %. Lead: a cheaper attack pick inside
+rollouts (fewer or cheaper sims, a cache by board). It changes play, so it
+needs a ladder gate (speed bought vs strength lost); up to ~40 % of
+rollout cost is on the table.

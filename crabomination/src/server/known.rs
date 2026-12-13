@@ -331,4 +331,39 @@ mod tests {
             assert_eq!(found.known_to == KNOWN_ALL, revealed, "{}", found.definition.name);
         }
     }
+
+    /// 2026-12-12 audit: a resolution's target snapshot
+    /// (`target_lki_this_resolution`) outlived the resolution and kept
+    /// answering `target_lki`. Swords to Plowshares still reads the exiled
+    /// creature's power while it resolves; once it has, nothing is kept.
+    #[test]
+    fn a_targets_last_known_information_ends_with_its_resolution() {
+        use crate::game::{GameAction, Target, TurnStep};
+        use crate::mana::Color;
+        let mut g = headless(13);
+        let bear = g.add_card_to_battlefield(1, crate::catalog::grizzly_bears());
+        let swords = g.add_card_to_hand(0, crate::catalog::swords_to_plowshares());
+        g.players[0].mana_pool.add(Color::White, 1);
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let life = g.players[1].life;
+        g.perform_action(GameAction::CastSpell {
+            card_id: swords,
+            target: Some(Target::Permanent(bear)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        for _ in 0..4 {
+            if g.stack.is_empty() {
+                break;
+            }
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        assert!(g.battlefield_find(bear).is_none(), "the bear was exiled");
+        assert_eq!(g.players[1].life, life + 2, "its power was read as it left");
+        assert!(g.target_lki(bear).is_none(), "the snapshot ended with the resolution");
+    }
 }

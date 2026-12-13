@@ -270,7 +270,7 @@ fn rollout_board(g: &GameState) -> String {
 }
 
 /// The next seed off the pinned search stream, when there is one.
-fn search_draw() -> Option<u64> {
+pub(super) fn search_draw() -> Option<u64> {
     SEARCH.with(|s| s.borrow_mut().as_mut().map(|r| r.random()))
 }
 
@@ -740,6 +740,27 @@ impl MctsConfig {
     /// is left out: it alone loses a real-board counter item.
     pub fn with_audit_fixes(self) -> Self {
         Self { hold_all_casts: true, menu_survivor_pick: true, rollout_reseed: true, menu_side_keys: true, ..self }
+    }
+
+    /// The face pump and the evader aim (ladder `-fp-ea`,
+    /// [`super::bot::RF_FACE_PUMP`] / [`super::bot::RF_EVADER_AIM`]) as fixed
+    /// by the 2026-12-12 review, adopted 2026-12-13 on top of
+    /// [`Self::with_audit_fixes`] (ML_NOTES x43: FRA 49.9 / 50.8, SOS 50.3,
+    /// mean 50.33: no loss, under the 50.5 propose bar; the user's call).
+    pub fn with_review_fixes(self) -> Self {
+        let both = super::bot::RF_FACE_PUMP | super::bot::RF_EVADER_AIM;
+        Self { weights: EvalWeights { rating_fixes: self.weights.rating_fixes | both, ..self.weights }, ..self }
+    }
+
+    /// The honest redeal (ladder `+evid`, [`EvalWeights::evidence`]): the
+    /// opponent's hidden cards dealt from the deck posterior with the hand
+    /// evidence, known cards pinned, never from the real unseen cards.
+    /// Adopted 2026-12-13 for the client's and the lobby's duels (ML_NOTES
+    /// x43: 48.85 vs the leaking redeal, the price of honesty; the user's
+    /// call). A game with no deck universe (constructed) stands the
+    /// posterior down (`posterior::universe_for`) and redeals as before.
+    pub fn with_evidence_redeal(self) -> Self {
+        Self { weights: self.weights.evidence(), ..self }
     }
 }
 
@@ -2541,7 +2562,8 @@ impl MctsBot {
         search_census::add(3, u64::from(cut_menu.is_some()));
         let full = m.moves.len();
         let m = cut_menu.as_ref().unwrap_or(m);
-        let mut scored = super::policy_pilot::scored_moves(state, seat, m, self.cfg.policy_slot);
+        let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
+        let mut scored = super::policy_pilot::scored_moves_on(state, seat, m, self.cfg.policy_slot, threads);
         search_census::add(0, 1);
         search_census::add(1, full as u64);
         search_census::add(2, scored.len() as u64);
@@ -2708,11 +2730,15 @@ impl MctsBot {
     }
 
     /// One rollout per entry of `jobs` (an arm index), `None` where the
-    /// engine refused the arm; serial at `search_threads` 1, else split in
-    /// contiguous chunks across scoped workers, each on its own pinned
-    /// stream when the decision is pinned (as `parallel_iterations` does).
-    /// Each job additionally under its own pinned seed when `seeds` (one
-    /// per job) is given — the common-random-numbers path.
+    /// engine refused the arm, in job order. Workers (`menu_threads`, else
+    /// `search_threads`) pull jobs one at a time off a shared counter, so a
+    /// round lasts about as long as its average rollout, not as long as its
+    /// slowest fixed chunk (2026-12-12 audit: rollout lengths vary with early
+    /// game-overs). Each job runs under its own pinned seed: `seeds[j]` (one
+    /// per job, the common-random-numbers path), else, when the decision is
+    /// pinned, one draw off the search stream split per job (`crn_seed`), so
+    /// a pinned reply no longer depends on the worker count. Unpinned, jobs
+    /// draw from their thread's own streams.
     #[allow(clippy::too_many_arguments)]
     fn arm_rollouts_seeded(
         &self,
@@ -2723,38 +2749,44 @@ impl MctsBot {
         jobs: &[usize],
         seeds: Option<&[u64]>,
     ) -> Vec<(usize, Option<f64>)> {
-        let one = |j: usize, i: usize| {
-            let _pin = seeds.map(|s| PinnedStreams::install(s[j]));
+        let base = if seeds.is_none() { search_draw() } else { None };
+        let one = |j: usize| {
+            let i = jobs[j];
+            let pin = seeds.map(|s| s[j]).or_else(|| base.map(|b| crn_seed(b, j as u32)));
+            let _pin = pin.map(PinnedStreams::install);
             (i, self.arm_rollout(state, seat, &arms[i], hold == Some(i)))
         };
         let threads = if self.cfg.menu_threads > 0 { self.cfg.menu_threads } else { self.cfg.search_threads };
         let workers = threads.min(jobs.len()).max(1);
         if workers == 1 {
-            return jobs.iter().enumerate().map(|(j, &i)| one(j, i)).collect();
+            return (0..jobs.len()).map(one).collect();
         }
-        let chunk = jobs.len().div_ceil(workers);
-        let indexed: Vec<(usize, usize)> = jobs.iter().copied().enumerate().collect();
-        std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers);
-            let mut inline = Vec::new();
-            for part in indexed.chunks(chunk) {
-                let pin = search_draw();
-                let one = &one;
-                let run = move || {
-                    let _pin = pin.map(PinnedStreams::install);
-                    part.iter().map(|&(j, i)| one(j, i)).collect::<Vec<_>>()
-                };
-                match std::thread::Builder::new().stack_size(WORKER_STACK_BYTES).spawn_scoped(scope, run) {
-                    Ok(h) => handles.push(h),
-                    Err(_) => inline.extend(run()),
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let mut done: Vec<(usize, (usize, Option<f64>))> = std::thread::scope(|scope| {
+            let (one, next) = (&one, &next);
+            let pull = move || {
+                let mut out = Vec::new();
+                loop {
+                    let j = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if j >= jobs.len() {
+                        return out;
+                    }
+                    out.push((j, one(j)));
                 }
-            }
+            };
+            let handles: Vec<_> = (0..workers)
+                .filter_map(|_| std::thread::Builder::new().stack_size(WORKER_STACK_BYTES).spawn_scoped(scope, pull).ok())
+                .collect();
+            // No worker could start: run every job here.
+            let inline = if handles.is_empty() { pull() } else { Vec::new() };
             handles
                 .into_iter()
                 .flat_map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
                 .chain(inline)
                 .collect()
-        })
+        });
+        done.sort_unstable_by_key(|x| x.0);
+        done.into_iter().map(|x| x.1).collect()
     }
 
     /// One rollout of `arm`: the hidden zones redealt *before* the arm is
@@ -3565,6 +3597,12 @@ mod tests {
         let audited = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx").expect("the 2026-11-25 gate's A");
         assert_eq!(format!("{audited:?}"), format!("{:?}", built.with_hold_arm().with_audit_fixes()), "the builder is the profile gated");
         assert!(!built.with_hold_arm().with_audit_fixes().rollout_prompts, "-rp was not adopted");
+        // 2026-12-13: x43's arms, `P-fp-ea` and `P+evid` (the ladder's suffix
+        // applies `EvalWeights::evidence` to the parsed profile).
+        let reviewed = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx-fp-ea").expect("x43's fpea A");
+        let reviewed = MctsConfig { weights: reviewed.weights.evidence(), ..reviewed };
+        let client = built.with_hold_arm().with_audit_fixes().with_review_fixes().with_evidence_redeal();
+        assert_eq!(format!("{reviewed:?}"), format!("{client:?}"), "the builder is the profiles gated");
         assert!(menu_profile("mcts-net67-menu-mc-bogus").is_none());
         assert!(menu_profile("mcts-net67-256").is_none());
     }

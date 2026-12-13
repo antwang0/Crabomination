@@ -132,7 +132,18 @@ pub(crate) fn local_bot(n_seats: usize, fra: bool, limited: bool) -> Box<dyn cra
         policy_slot,
         ..crabomination::server::MctsConfig::default()
     };
-    Box::new(crabomination::server::MctsBot::new(if menu { cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes() } else { cfg }))
+    // 2026-12-13 (ML_NOTES x43, the user's call): the review's face pump and
+    // evader aim, and the honest redeal: the bot deals your hidden cards from
+    // what it has seen, not from your real hand and library
+    // (`CRAB_BOT_EVID=0` turns that off; the table-net `CRAB_HONEST` redeal,
+    // when on, keeps its place).
+    let evid = std::env::var_os("CRAB_BOT_EVID").is_none_or(|v| v != "0") && !(limited && HONEST.load(std::sync::atomic::Ordering::Relaxed));
+    Box::new(crabomination::server::MctsBot::new(if menu {
+        let cfg = cfg.with_combat_fix().with_search_fixes().with_hold_arm().with_audit_fixes().with_review_fixes();
+        if evid { cfg.with_evidence_redeal() } else { cfg }
+    } else {
+        cfg
+    }))
 }
 
 /// The bot a Hint asks (`server::hint`): the local pilot for the state's

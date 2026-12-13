@@ -3595,6 +3595,15 @@ impl GameState {
             self.clear_answer_log();
             clear_opt_scratch!(self.stashed_resolution_answer);
         }
+        // CR 608.2h / 113.7a — a target's last-known information is this
+        // resolution's: an outermost resolution that did not suspend drops it
+        // at its end, not at the next one's start. Left in place it answered
+        // `target_lki` (a removed target's power) outside any resolution, and
+        // every probe clone's scratch unshare deep-copied it (2026-12-12
+        // audit).
+        if self.resolution_depth == 0 && self.suspend_signal.is_none() {
+            clear_scratch!(self.target_lki_this_resolution);
+        }
         if let Err(e) = ran {
             events.truncate(mark);
             *out = events;

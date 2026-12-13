@@ -717,6 +717,16 @@ pub fn ranked_arms(g: &GameState, seat: usize, m: &decision_menu::Menu, slot: u8
 /// unranked form of [`ranked_arms`], for a caller that samples its arms
 /// or records the states (phase 5's search targets). Empty with no policy.
 pub fn scored_moves(g: &GameState, seat: usize, m: &decision_menu::Menu, slot: u8) -> Vec<(GameAction, f64, GameState)> {
+    scored_moves_on(g, seat, m, slot, 1)
+}
+
+/// [`scored_moves`] with the successors built and scored on up to `threads`
+/// workers (the menu search's, `MctsConfig::menu_threads`): the list was
+/// scored on one thread ahead of rollouts split twelve ways (2026-12-12
+/// audit). Each move's successor reads only the shared decision base and
+/// draws from no pinned stream (`scoring_draws_from_no_pinned_stream`), so
+/// the result is the serial one, in list order.
+pub fn scored_moves_on(g: &GameState, seat: usize, m: &decision_menu::Menu, slot: u8, threads: usize) -> Vec<(GameAction, f64, GameState)> {
     if slot == 0 || !super::net_eval::slot_has_policy(slot) {
         return Vec::new();
     }
@@ -728,15 +738,38 @@ pub fn scored_moves(g: &GameState, seat: usize, m: &decision_menu::Menu, slot: u
         let Some(t) = super::net_eval::policy_action_terms(&root, slot, m.kind.index(), &refs) else { return Vec::new() };
         return m.moves.iter().zip(t).map(|(a, l)| (a.clone(), l as f64, base.clone())).collect();
     }
-    let mut out: Vec<(GameAction, f64, GameState)> = m
-        .moves
-        .iter()
-        .filter_map(|a| {
-            let st = candidate_state(&base, seat, m.kind, a)?;
-            let l = super::net_eval::policy_logit_kind(&st, seat, slot, m.kind.index())?;
-            Some((a.clone(), l as f64, st))
+    let score = |a: &GameAction| {
+        let st = candidate_state(&base, seat, m.kind, a)?;
+        let l = super::net_eval::policy_logit_kind(&st, seat, slot, m.kind.index())?;
+        Some((a.clone(), l as f64, st))
+    };
+    let workers = threads.min(m.moves.len() / 2).max(1);
+    let mut out: Vec<(GameAction, f64, GameState)> = if workers == 1 {
+        m.moves.iter().filter_map(score).collect()
+    } else {
+        let chunk = m.moves.len().div_ceil(workers);
+        std::thread::scope(|scope| {
+            let score = &score;
+            let parts: Vec<_> = m
+                .moves
+                .chunks(chunk)
+                .map(|part| {
+                    let run = move || part.iter().filter_map(score).collect::<Vec<_>>();
+                    std::thread::Builder::new()
+                        .stack_size(crate::server::ENGINE_STACK_BYTES)
+                        .spawn_scoped(scope, run)
+                        .map_err(|_| part)
+                })
+                .collect();
+            parts
+                .into_iter()
+                .flat_map(|h| match h {
+                    Ok(h) => h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)),
+                    Err(part) => part.iter().filter_map(score).collect(),
+                })
+                .collect()
         })
-        .collect();
+    };
     if super::net_eval::slot_has_action(slot) {
         let moves: Vec<GameAction> = out.iter().map(|x| x.0.clone()).collect();
         let (root, refs) = action_inputs(&base, seat, &moves);
@@ -1040,6 +1073,55 @@ fn record_declaration(g: &GameState, seat: usize, kind: Kind, target: &[Member],
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `scored_moves_on` builds successors on worker threads; that matches
+    /// the serial scoring only if building one (`candidate_state`: the move,
+    /// the settled stack, the defender's blocks, combat) draws nothing from
+    /// the pinned jitter and search streams. Checked at every decision of two
+    /// heuristic sealed games, under the client pilot's weights.
+    #[test]
+    fn scoring_draws_from_no_pinned_stream() {
+        use super::super::mcts::{PinnedStreams, menu_profile, search_draw};
+        let w = menu_profile("mcts-net67-menu-mc-df-anm10-wd2-nn-ks-hr-ho-hc-sv-rs-kx").expect("parses").weights;
+        let firsts = |seed: u64| {
+            let _pin = PinnedStreams::install(seed);
+            (super::super::bot::jitter_below(1 << 30), search_draw())
+        };
+        let mut built = 0;
+        for seed in [5u64, 21] {
+            let template = sealed_template(seed);
+            let mut g = super::super::action_gap::start_game(&template, &w, seed);
+            let mut bots = [super::super::HeuristicBot::new(), super::super::HeuristicBot::new()];
+            for _ in 0..1500 {
+                if g.is_game_over() {
+                    break;
+                }
+                for seat in 0..2 {
+                    let Some(m) = decision_menu::menu_with(&g, seat, &w, decision_menu::Keying::PLAIN) else { continue };
+                    let _pin = PinnedStreams::install(seed ^ 0x5C0);
+                    for a in &m.moves {
+                        built += usize::from(candidate_state(&g, seat, m.kind, a).is_some());
+                    }
+                    let after = (super::super::bot::jitter_below(1 << 30), search_draw());
+                    drop(_pin);
+                    assert_eq!(after, firsts(seed ^ 0x5C0), "building a successor drew from a pinned stream ({:?})", m.kind);
+                }
+                let mut acted = false;
+                for (seat, bot) in bots.iter_mut().enumerate() {
+                    if let Some(a) = super::super::Bot::next_action(bot, &g, seat)
+                        && g.perform_action(a).is_ok()
+                    {
+                        acted = true;
+                        break;
+                    }
+                }
+                if !acted && g.perform_action(GameAction::PassPriority).is_err() {
+                    break;
+                }
+            }
+        }
+        assert!(built > 200, "only {built} successors built");
+    }
 
     #[test]
     fn kind_indices_are_distinct_and_in_range() {
@@ -1527,6 +1609,7 @@ mod tests {
                 let _ = g.perform_action(GameAction::PassPriority);
             }
         };
+        let mut picks = Vec::new();
         for threads in [1, 2] {
             let cfg = MctsConfig {
                 iterations: 12,
@@ -1545,7 +1628,11 @@ mod tests {
             let first = pick();
             assert!(first.is_some());
             assert_eq!(first, pick(), "threads {threads}");
+            picks.push(first);
         }
+        // Since 2026-12-13 each rollout is seeded per job, not per worker
+        // chunk: the pinned reply is the machine's core count's no longer.
+        assert_eq!(picks[0], picks[1], "serial and split pick alike");
         super::super::net_eval::set_slot(slot, None);
     }
 
