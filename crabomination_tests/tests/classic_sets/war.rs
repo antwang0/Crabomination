@@ -2606,6 +2606,34 @@ fn ilharg_deploys_attacker_then_returns_it() {
     assert!(g.players[0].hand.iter().any(|c| c.id == bear), "bear returned to hand");
 }
 
+/// CR 400.7 — "return that creature to your hand" names the deployed
+/// permanent: one that died in the combat stays in the graveyard.
+#[test]
+fn ilharg_leaves_a_deployed_creature_that_died_in_the_graveyard() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    fn advance_to(g: &mut GameState, step: TurnStep) {
+        while g.step != step { g.perform_action(GameAction::PassPriority).expect("pass"); }
+    }
+    let mut g = two_player_game();
+    let ilharg = g.add_card_to_battlefield(0, catalog::ilharg_the_raze_boar());
+    g.clear_sickness(ilharg);
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.active_player_idx = 0;
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![bear])]));
+    advance_to(&mut g, TurnStep::DeclareAttackers);
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: ilharg, target: AttackTarget::Player(1) }])).expect("attack");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "deployed");
+    let ctx = EffectContext::for_spell(1, None, 0, 0);
+    g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![bear]) }, &ctx).expect("destroy");
+    advance_to(&mut g, TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "stays dead");
+    assert!(!g.players[0].hand.iter().any(|c| c.id == bear), "not pulled back to hand");
+}
+
 /// Single Combat leaves each player one creature/planeswalker and then locks
 /// creature and planeswalker casts.
 #[test]

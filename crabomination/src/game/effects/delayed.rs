@@ -108,3 +108,21 @@ impl crate::game::GameState {
         }
     }
 }
+
+impl crate::game::GameState {
+    /// [`Self::only_while_same_object`] for a delayed body naming the permanent
+    /// `id` through its `target` slot rather than as its source.
+    pub(crate) fn only_while_captured_object(&self, id: crate::card::CardId, body: crate::effect::Effect) -> crate::effect::Effect {
+        use crate::effect::{Effect, Predicate, UNBOUND_OBJECT_STAMP};
+        let battlefield_timestamp = match self.battlefield_find(id).map(|c| c.battlefield_timestamp) {
+            Some(0) => UNBOUND_OBJECT_STAMP,
+            Some(ts) => ts,
+            None => return Effect::Noop,
+        };
+        Effect::If {
+            cond: Predicate::TargetIsCapturedObject { battlefield_timestamp },
+            then: Box::new(body),
+            else_: Box::new(Effect::Noop),
+        }
+    }
+}

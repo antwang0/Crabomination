@@ -12544,7 +12544,7 @@ impl GameState {
                         controller: p,
                         source: ctx.source.unwrap_or(cid),
                         kind: crate::game::types::DelayedKind::NextEndStep,
-                        effect: Effect::SacrificePermanent { what: Selector::Target(0) },
+                        effect: self.only_while_captured_object(cid, Effect::SacrificePermanent { what: Selector::Target(0) }),
                         target: Some(Target::Permanent(cid)),
                         bound_token: None,
                         bound_subject: None,
@@ -27674,10 +27674,10 @@ impl GameState {
                         controller: ctx.controller,
                         source: cid,
                         kind: crate::game::types::DelayedKind::NextEndStep,
-                        effect: Effect::Move {
+                        effect: self.only_while_same_object(cid, Effect::Move {
                             what: Selector::This,
                             to: ZoneDest::Hand(PlayerRef::OwnerOf(Box::new(Selector::This))),
-                        },
+                        }),
                         target: None,
                         bound_token: None,
                         bound_subject: None,
@@ -30883,12 +30883,10 @@ impl GameState {
                         controller: ctx.controller,
                         source: id,
                         kind: crate::game::types::DelayedKind::NextEndStep,
-                        effect: Effect::Move {
+                        effect: self.only_while_same_object(id, Effect::Move {
                             what: Selector::This,
-                            to: ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(Box::new(
-                                Selector::This,
-                            ))),
-                        },
+                            to: ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(Box::new(Selector::This))),
+                        }),
                         target: None,
                         bound_token: None,
                         bound_subject: None,
@@ -38859,7 +38857,7 @@ impl GameState {
                         controller: p,
                         source: aid,
                         kind: crate::game::types::DelayedKind::NextEndStep,
-                        effect: Effect::Exile { what: Selector::This },
+                        effect: self.only_while_same_object(aid, Effect::Exile { what: Selector::This }),
                         target: None,
                         bound_token: None,
                         bound_subject: None,
