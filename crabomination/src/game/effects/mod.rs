@@ -36849,6 +36849,17 @@ impl GameState {
                         })
                 });
                 let source = ctx.source.unwrap_or(crate::card::CardId(0));
+                // CR 400.7 — "if it's still on the battlefield" means that object:
+                // a blinked one is new (Thawing Glaciers, Postmortem Lunge).
+                let effect = match (delayed::object_bound_body(body), &target) {
+                    (Some(true), _) if self.battlefield_find(source).is_some() => {
+                        self.only_while_same_object(source, (**body).clone())
+                    }
+                    (Some(false), Some(Target::Permanent(cid))) if self.battlefield_find(*cid).is_some() => {
+                        self.only_while_captured_object(*cid, (**body).clone())
+                    }
+                    _ => (**body).clone(),
+                };
                 self.delayed_triggers.push(DelayedTrigger {
                     controller: ctx.controller,
                     source,
@@ -36863,7 +36874,7 @@ impl GameState {
                         ctx.controller,
                         self.turn_number,
                     ),
-                    effect: (**body).clone(),
+                    effect,
                     target,
                     // Bind a token minted earlier in this resolution so the
                     // delayed body's `LastCreatedToken` still finds it.
@@ -36914,15 +36925,40 @@ impl GameState {
                         Some(Target::Player(p)) => Some(p),
                         _ => None,
                     };
-                    // CR 400.7 — a card captured OFF the battlefield (a dies
-                    // trigger's graveyard card) is that object only until it next
-                    // enters the battlefield: the body runs only while its entry
-                    // stamp is the captured one. A permanent captured on the
-                    // battlefield is often one this resolution just put there, and
-                    // its entry stamp is drawn after this point, so it is left
-                    // unstamped (Gift of Immortality, Nahiri's return).
+                    // CR 603.7c — an X fixed now (a `WithX` snapshot: Ochre Jelly's
+                    // counter count as it died) is the X the delayed body reads.
+                    let inner = if ctx.x_value > 0 {
+                        Effect::WithX { x: crate::effect::Value::Const(ctx.x_value as i32), body: body.clone() }
+                    } else {
+                        (**body).clone()
+                    };
+                    // CR 603.7c — so is an opponent chosen now (Endless Whispers'
+                    // "choose target opponent … at the next end step").
+                    let inner = match self.scratch.chosen_opponent_scratch {
+                        Some(seat) => Effect::BindScratch {
+                            scratch: crate::effect::ScratchBinding::ChosenOpponent(seat),
+                            body: Box::new(inner),
+                        },
+                        None => inner,
+                    };
+                    // CR 400.7 — the captured object is that object only until it
+                    // next changes zones: the body runs only while its entry stamp
+                    // is the captured one. The guard is outermost so an entry
+                    // dispatch can rebind it (`rebind_object_stamp`).
                     let effect = match target {
-                        Some(Target::Permanent(cid)) if self.battlefield_find(cid).is_none() => match self.find_card_anywhere(cid) {
+                        // On the battlefield: a blink returns a new object (Unexpected
+                        // Request's Equipment, Systems Override's Spacecraft). A copy
+                        // body keeps the captured object's last-known information.
+                        Some(Target::Permanent(cid)) if self.battlefield_find(cid).is_some() => {
+                            if matches!(**body, Effect::CreateTokenCopyOf { .. }) {
+                                inner
+                            } else {
+                                self.only_while_captured_object(cid, inner)
+                            }
+                        }
+                        // Off the battlefield (a dies trigger's graveyard card): only
+                        // until it next enters the battlefield.
+                        Some(Target::Permanent(cid)) => match self.find_card_anywhere(cid) {
                             Some(c) => Effect::If {
                                 // An object whose entry is still undispatched in
                                 // this resolution gets its entry stamp later: wait
@@ -36937,7 +36973,7 @@ impl GameState {
                                         c.battlefield_timestamp
                                     },
                                 },
-                                then: body.clone(),
+                                then: Box::new(inner),
                                 else_: Box::new(Effect::Noop),
                             },
                             None => {
@@ -36955,26 +36991,10 @@ impl GameState {
                                 {
                                     self.captured_token_lki.push(lki);
                                 }
-                                (**body).clone()
+                                inner
                             }
                         },
-                        _ => (**body).clone(),
-                    };
-                    // CR 603.7c — an X fixed now (a `WithX` snapshot: Ochre Jelly's
-                    // counter count as it died) is the X the delayed body reads.
-                    let effect = if ctx.x_value > 0 {
-                        Effect::WithX { x: crate::effect::Value::Const(ctx.x_value as i32), body: Box::new(effect) }
-                    } else {
-                        effect
-                    };
-                    // CR 603.7c — so is an opponent chosen now (Endless Whispers'
-                    // "choose target opponent … at the next end step").
-                    let effect = match self.scratch.chosen_opponent_scratch {
-                        Some(seat) => Effect::BindScratch {
-                            scratch: crate::effect::ScratchBinding::ChosenOpponent(seat),
-                            body: Box::new(effect),
-                        },
-                        None => effect,
+                        _ => inner,
                     };
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,

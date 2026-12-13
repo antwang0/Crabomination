@@ -206,3 +206,103 @@ fn cr_400_7_a_delayed_exile_skips_a_blinked_creature() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_some(), "a new object: not exiled");
 }
+
+/// CR 400.7 — a delayed body bound to a captured permanent ("destroy that
+/// creature at the beginning of the next end step") follows the object, not
+/// the card: a blinked creature is a new object and survives; one left alone
+/// is destroyed. Bug fix (ninety-second run): a battlefield capture was
+/// unstamped, so the body found the blinked card by id.
+#[test]
+fn cr_400_7_a_captured_permanent_that_blinked_is_a_new_object() {
+    use crabomination::effect::{DelayedTriggerKind, Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let blinked = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let stays = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    for id in [blinked, stays] {
+        let delay = Effect::DelayUntilWithCapture {
+            kind: DelayedTriggerKind::NextEndStep,
+            capture: Selector::ExactObjects(vec![id]),
+            body: Box::new(Effect::Destroy { what: Selector::Target(0) }),
+        };
+        g.resolve_effect(&delay, &ctx).expect("delay");
+    }
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    // Cloudshift says "you control": hand the bear over first.
+    g.battlefield_find_mut(blinked).expect("bear").controller = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(blinked)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Cloudshift");
+    drain_stack(&mut g);
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(blinked).is_some(), "a new object: not destroyed");
+    assert!(g.battlefield_find(stays).is_none(), "the same object: destroyed");
+}
+
+/// CR 400.7 — a plain delayed "exile it if it's still on the battlefield"
+/// (Postmortem Lunge, Moira and Teshar, Coalstoke Gearhulk) skips a blinked
+/// creature; and a binding made before a creature died doesn't follow it back
+/// when it's reanimated. Bug fix (ninety-second run).
+#[test]
+fn cr_400_7_an_on_battlefield_delayed_exile_binds_the_object() {
+    use crabomination::card::SelectionRequirement as R;
+    use crabomination::effect::{DelayedTriggerKind, Effect, Selector, ZoneDest, PlayerRef};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let blinked = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let reanimated = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for id in [blinked, reanimated] {
+        let ctx = EffectContext::for_spell(0, Some(Target::Permanent(id)), 0, 0);
+        let delay = Effect::DelayUntil {
+            kind: DelayedTriggerKind::NextEndStep,
+            body: Box::new(Effect::Exile {
+                what: Selector::MatchingAmong { inner: Box::new(Selector::Target(0)), filter: R::OnBattlefield },
+            }),
+        };
+        g.resolve_effect(&delay, &ctx).expect("delay");
+    }
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![reanimated]) }, &ctx).expect("destroy");
+    g.resolve_effect(
+        &Effect::Move {
+            what: Selector::ExactObjects(vec![reanimated]),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+        },
+        &ctx,
+    )
+    .expect("reanimate");
+    assert!(g.battlefield_find(reanimated).is_some());
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(blinked)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Cloudshift");
+    drain_stack(&mut g);
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(blinked).is_some(), "blinked: a new object");
+    assert!(g.battlefield_find(reanimated).is_some(), "reanimated: a new object");
+}

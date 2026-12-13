@@ -126,3 +126,29 @@ impl crate::game::GameState {
         }
     }
 }
+
+/// The object a plain delayed body takes off the battlefield — `Some(true)`
+/// the source, `Some(false)` slot 0 — when it names one (sacrifice, destroy,
+/// exile or move it elsewhere; "if it's still on the battlefield" included).
+pub(crate) fn object_bound_body(body: &crate::effect::Effect) -> Option<bool> {
+    use crate::card::SelectionRequirement as R;
+    use crate::effect::{Effect, Selector, ZoneDest};
+    let what = match body {
+        Effect::Move { to: ZoneDest::Battlefield { .. }, .. } => return None,
+        Effect::Move { what, .. }
+        | Effect::Exile { what }
+        | Effect::Destroy { what }
+        | Effect::SacrificePermanent { what }
+        | Effect::SacrificeSelected { what } => what,
+        _ => return None,
+    };
+    let what = match what {
+        Selector::MatchingAmong { inner, filter: R::OnBattlefield } => &**inner,
+        other => other,
+    };
+    match what {
+        Selector::This => Some(true),
+        Selector::Target(0) => Some(false),
+        _ => None,
+    }
+}
