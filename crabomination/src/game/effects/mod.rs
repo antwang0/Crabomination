@@ -2207,7 +2207,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == caster)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpellCopiesPlusOne))
                 .count()
         } else {

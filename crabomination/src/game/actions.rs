@@ -13810,7 +13810,7 @@ impl GameState {
             && (next_storm
                 || self.battlefield.iter().any(|c| {
                     c.controller == p
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(sa.effect, crate::effect::StaticEffect::GrantStormToISSpells)
                         })
                 }));
@@ -13896,7 +13896,7 @@ impl GameState {
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == p)
-                    .flat_map(|c| c.definition.static_abilities.iter())
+                    .flat_map(|c| self.live_statics(c).iter())
                     .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpellCopiesPlusOne))
                     .count() as u32
             } else {
