@@ -120,3 +120,56 @@ fn cr_603_10a_a_flicker_all_exiles_its_permanents_together() {
     cast_free(&mut g, catalog::ghostway());
     assert_eq!((g.players[0].life, g.players[1].life), (22, 18));
 }
+
+/// CR 603.10a / 704.3 — the same look-back off one state-based sweep: Sweltering
+/// Suns' damage kills Nadier's Nightblade and two tokens together; it drains
+/// once per token, not again on a later dispatch of the same deaths.
+#[test]
+fn cr_603_10a_nightblade_sees_the_tokens_one_sweep_kills_with_it() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::nadiers_nightblade());
+    for _ in 0..2 {
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::spirit_token());
+    }
+    let suns = g.add_card_to_hand(0, catalog::sweltering_suns());
+    g.players[0].mana_pool.add(Color::Red, 3);
+    g.perform_action(GameAction::CastSpell { card_id: suns, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield.is_empty());
+    assert_eq!((g.players[0].life, g.players[1].life), (22, 18));
+}
+
+/// CR 603.10a — Stormfront Riders bounced by Evacuation ahead of a Bear sees
+/// both returns (its own and the Bear's): two Soldiers.
+#[test]
+fn cr_603_10a_stormfront_riders_sees_the_creature_bounced_after_it() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::stormfront_riders());
+    g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    cast_free(&mut g, catalog::evacuation());
+    assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 2);
+}
+
+/// CR 101.4 — Sothera, the Supervoid: every opponent chooses, then each chosen
+/// creature is exiled (one per opponent of a three-seat pod).
+#[test]
+fn sothera_each_opponent_exiles_one_creature() {
+    let mut g = multi_player_game(3);
+    stock_libraries(&mut g, 5);
+    g.add_card_to_battlefield(0, catalog::sothera_the_supervoid());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs: Vec<_> = (1..3).map(|p| g.add_card_to_battlefield(p, catalog::grizzly_bears())).collect();
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(crabomination::game::types::Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert!(theirs.iter().all(|id| g.exile.iter().any(|c| c.id == *id)));
+}
