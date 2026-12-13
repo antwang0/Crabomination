@@ -1049,3 +1049,19 @@ fn thassas_devourer_constellation_mills_a_targeted_player() {
         "and the second enchantment mills again",
     );
 }
+
+/// Deicide searches only when the exiled card is a God card: a plain
+/// enchantment goes alone; a God takes its copies from its controller's zones.
+#[test]
+fn deicide_sweeps_only_for_a_god() {
+    let mut g = main_phase();
+    let anthem = g.add_card_to_battlefield(1, catalog::glorious_anthem());
+    let spare = g.add_card_to_hand(1, catalog::glorious_anthem());
+    cast(&mut g, catalog::deicide(), Some(Target::Permanent(anthem)), 1, &[(Color::White, 1)]);
+    assert!(g.exile.iter().any(|c| c.id == anthem));
+    assert!(g.players[1].hand.iter().any(|c| c.id == spare), "not a God: no search");
+    let god = g.add_card_to_battlefield(1, catalog::heliod_god_of_the_sun());
+    let copy = g.add_card_to_graveyard(1, catalog::heliod_god_of_the_sun());
+    cast(&mut g, catalog::deicide(), Some(Target::Permanent(god)), 1, &[(Color::White, 1)]);
+    assert!(g.exile.iter().any(|c| c.id == god) && g.exile.iter().any(|c| c.id == copy), "the God and its copy");
+}

@@ -2866,10 +2866,11 @@ impl GameState {
         self.face_down_onto_battlefield(cid, crate::card::CardInstance::turn_face_down, &dest, ctx, events);
     }
 
-    /// Exile `anchor_id` and every same-named card in its owner's graveyard,
-    /// hand, and library, then shuffle that library (CR 701.19c). Shared by
-    /// Crumble to Dust / Surgical Extraction / Reap Intellect.
-    /// Returns the anchor's owner and how many cards left their hand.
+    /// Exile `anchor_id` and every same-named card in the searched player's
+    /// graveyard, hand, and library, then shuffle that library (CR 701.19c):
+    /// a permanent's (or a just-exiled target's, CR 608.2h) controller —
+    /// Crumble to Dust, The End — else the card's owner (Surgical Extraction).
+    /// Returns the searched seat and how many cards left their hand.
     pub(crate) fn exile_all_copies_of(&mut self, anchor_id: CardId, events: &mut Vec<GameEvent>) -> (Option<usize>, usize) {
         let Some((name, owner)) = self
             .find_card_anywhere(anchor_id)
@@ -2877,6 +2878,10 @@ impl GameState {
         else {
             return (None, 0);
         };
+        let owner = self
+            .battlefield_find(anchor_id)
+            .or_else(|| self.target_lki(anchor_id))
+            .map_or(owner, |c| c.controller);
         let mut from_hand = 0usize;
         if self.battlefield_find(anchor_id).is_some() {
             self.remove_from_battlefield_to_exile(anchor_id);

@@ -16951,8 +16951,8 @@ impl GameState {
             Effect::ExileSameNameAsTarget { what, draw_for_hand_exiles } => {
                 // Crumble to Dust / Surgical Extraction: exile the anchor
                 // (battlefield permanent or graveyard card), then exile every
-                // same-named card from its owner's graveyard, hand, and
-                // library, and shuffle that library. Several anchors are legal
+                // same-named card from its controller's (a card's: owner's)
+                // graveyard, hand, and library, and shuffle that library. Several anchors are legal
                 // (Reap Intellect exiles up to X); each name is swept in turn.
                 let anchors: Vec<CardId> = self
                     .resolve_selector(what, ctx)

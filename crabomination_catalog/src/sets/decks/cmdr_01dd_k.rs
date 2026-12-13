@@ -1065,11 +1065,9 @@ pub fn dash_hopes() -> CardDefinition {
 
 /// The End — {2}{B}{B} instant, {2} less while your life total is 5 or less.
 /// Exile target creature or planeswalker, then every card with its name from
-/// its owner's graveyard, hand and library; that player shuffles and draws a
-/// card per card exiled from their hand. (The sweep reads the owner's zones:
-/// for a stolen permanent the printed "its controller's" differs.)
+/// its controller's graveyard, hand and library; that player shuffles and
+/// draws a card per card exiled from their hand.
 pub fn the_end() -> CardDefinition {
-    let owner = || PlayerRef::OwnerOf(Box::new(Selector::Target(0)));
     CardDefinition {
         static_abilities: vec![StaticAbility {
             description: "This spell costs {2} less to cast if your life total is 5 or less.",
@@ -1082,13 +1080,7 @@ pub fn the_end() -> CardDefinition {
             "The End",
             cost(&[generic(2), b(), b()]),
             CardType::Instant,
-            Effect::WithX {
-                x: Value::CardsInHandMatching { who: owner(), filter: R::SameNameAsTarget },
-                body: Box::new(Effect::Seq(vec![
-                    Effect::ExileSameNameAsTarget { what: target_filtered(R::Creature.or(R::Planeswalker)), draw_for_hand_exiles: false },
-                    Effect::Draw { who: Selector::Player(owner()), amount: Value::XFromCost },
-                ])),
-            },
+            Effect::ExileSameNameAsTarget { what: target_filtered(R::Creature.or(R::Planeswalker)), draw_for_hand_exiles: true },
         )
     }
 }

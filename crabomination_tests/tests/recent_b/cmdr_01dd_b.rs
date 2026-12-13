@@ -965,6 +965,24 @@ fn the_end_sweeps_the_name_and_refunds_hand_cards() {
     assert_eq!(g.players[1].hand.len(), hand - 2 + 2, "two exiled from hand, two drawn");
 }
 
+/// The End searches the exiled permanent's controller's zones, not its owner's,
+/// and that player draws (a stolen creature, three seats).
+#[test]
+fn the_end_searches_a_stolen_creatures_controller() {
+    let mut g = pod(3);
+    let target = g.add_card_to_battlefield(1, catalog::dinosaur_hunter());
+    g.battlefield_find_mut(target).unwrap().controller = 2;
+    let owners = g.add_card_to_hand(1, catalog::dinosaur_hunter());
+    let thiefs = g.add_card_to_hand(2, catalog::dinosaur_hunter());
+    g.add_card_to_library(2, catalog::island());
+    let hand = g.players[2].hand.len();
+    let end = g.add_card_to_hand(0, catalog::the_end());
+    cast(&mut g, end, Some(Target::Permanent(target)));
+    assert!(g.exile.iter().any(|c| c.id == thiefs), "the controller's copy");
+    assert!(g.players[1].hand.iter().any(|c| c.id == owners), "the owner's copy stays");
+    assert_eq!(g.players[2].hand.len(), hand, "one exiled from hand, one drawn");
+}
+
 /// Sengir Nosferatu turns into a Bat and back.
 #[test]
 fn sengir_nosferatu_becomes_a_bat_and_returns() {

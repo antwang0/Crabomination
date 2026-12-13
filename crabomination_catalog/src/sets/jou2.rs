@@ -1534,20 +1534,23 @@ pub fn pull_from_the_deep() -> CardDefinition {
     }
 }
 
-/// Deicide — {1}{W} Instant. Exile target enchantment; if it's a God card,
-/// exile every copy from its controller's graveyard, hand, and library.
+/// Deicide — {1}{W} Instant. Exile target enchantment; if the exiled card is
+/// a God card, exile every copy from its controller's graveyard, hand, and
+/// library.
 pub fn deicide() -> CardDefinition {
     spell(
         "Deicide",
         cost(&[generic(1), w()]),
         CardType::Instant,
         Effect::Seq(vec![
-            Effect::ExileSameNameAsTarget {
-                what: target_filtered(R::Enchantment),
-                draw_for_hand_exiles: false,
-            },
-            Effect::Exile {
-                what: Selector::Target(0),
+            Effect::Exile { what: target_filtered(R::Enchantment) },
+            Effect::If {
+                cond: Predicate::EntityMatches {
+                    what: Selector::Target(0),
+                    filter: R::InExile.and(R::HasCreatureType(CreatureType::God)),
+                },
+                then: Box::new(Effect::ExileSameNameAsTarget { what: Selector::Target(0), draw_for_hand_exiles: false }),
+                else_: Box::new(Effect::Noop),
             },
         ]),
     )
