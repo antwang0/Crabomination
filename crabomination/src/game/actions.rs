@@ -3810,9 +3810,9 @@ pub(crate) fn apply_etb_trigger_tax(
     false
 }
 
-/// Cast-time "can't be countered" checks (printed keyword, turn-scoped
-/// grants, Banefire X gates). Cavern of Souls rides mana provenance
-/// instead — see `note_cast_payment_riders`.
+/// "Can't be countered" checks: the spell's own riders (stamped at cast) and
+/// the continuous grants (asked as a counter resolves). Cavern of Souls rides
+/// mana provenance instead — see `note_cast_payment_riders`.
 impl crate::game::GameState {
     /// Legacy entrypoint kept for symmetry; new call sites should use
     /// `caster_grants_uncounterable_with_x` to thread the cast's X
@@ -3835,20 +3835,21 @@ impl crate::game::GameState {
         card: &crate::card::CardInstance,
         x_value: u32,
     ) -> bool {
+        self.spell_intrinsically_uncounterable(caster, card, x_value) || self.spell_uncounterable_now(caster, card)
+    }
+
+    /// The spell's own "can't be countered" riders, fixed as it's cast:
+    /// printed keyword, Banefire's X gate, a cast condition, Insist's grant.
+    /// The cast stamps these on `StackItem::Spell::uncounterable`.
+    pub(crate) fn spell_intrinsically_uncounterable(
+        &self,
+        caster: usize,
+        card: &crate::card::CardInstance,
+        x_value: u32,
+    ) -> bool {
         // The card itself is uncounterable (Dovin's Veto, Stubborn Denial,
         // etc. — `Keyword::CantBeCountered`).
         if card.definition.keywords.has_kw(&Keyword::CantBeCountered) {
-            return true;
-        }
-        // Turn-scoped grant — Veil of Summer's "spells your opponents
-        // control can't counter spells you control this turn."
-        if self.players[caster].spells_uncounterable_this_turn {
-            return true;
-        }
-        // Creature-spell-only grant (Domri, Anarch of Bolas's +1).
-        if self.players[caster].creature_spells_uncounterable_this_turn
-            && self.computed_is_creature(card)
-        {
             return true;
         }
         // "The next [filter] spell you cast this turn can't be countered"
@@ -3878,14 +3879,30 @@ impl crate::game::GameState {
         {
             return true;
         }
-        if card.cast_condition_held && card.definition.keywords.has_kw(&Keyword::CantBeCounteredIfCastCondition) {
+        card.cast_condition_held && card.definition.keywords.has_kw(&Keyword::CantBeCounteredIfCastCondition)
+    }
+
+    /// CR 611.3a / 611.2c — continuous "can't be countered" effects apply to
+    /// spells already on the stack, so a counter asks them as it resolves
+    /// (Veil of Summer in response; Destiny Spinner leaving unlocks the spell).
+    pub(crate) fn spell_uncounterable_now(&self, caster: usize, card: &crate::card::CardInstance) -> bool {
+        let Some(pl) = self.players.get(caster) else { return false };
+        // Turn-scoped grant — Veil of Summer's "spells your opponents
+        // control can't counter spells you control this turn."
+        if pl.spells_uncounterable_this_turn {
+            return true;
+        }
+        // Creature-spell-only grant (Domri, Anarch of Bolas's +1).
+        if pl.creature_spells_uncounterable_this_turn
+            && self.computed_is_creature(card)
+        {
             return true;
         }
         // The three remaining routes are battlefield statics, answered in one
         // pass (the filter tests are pure, so board order can't change the
         // answer):
         // * `SpellsUncounterable` — the caster's own permanents (Destiny
-        //   Spinner); the card is mid-cast, so the filter matches it directly.
+        //   Spinner); the filter matches the spell card directly.
         // * `CreatureSpellsCantBeCountered` — symmetric (Leyline of Lifeforce).
         // * `SpellsCantBeCounteredMatching` — filtered symmetric (Root Sliver).
         let card_is_creature = self.computed_is_creature(card);
@@ -13750,7 +13767,7 @@ impl GameState {
         } else {
             collect_self_cast_triggers(&card)
         };
-        let uncounterable = self.caster_grants_uncounterable_with_x(p, &card, x_value)
+        let uncounterable = self.spell_intrinsically_uncounterable(p, &card, x_value)
             || std::mem::take(&mut self.cast_paid_uncounterable)
             || next_spell_grant;
         // Written only when set: `card` is a CoW handle and the write unshares.

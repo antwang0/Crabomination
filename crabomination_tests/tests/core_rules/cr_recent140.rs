@@ -1,0 +1,85 @@
+//! The hundred-second Commander run: guard-bypass censuses — continuous
+//! "can't be countered" asked as the counter resolves (CR 611.3a).
+
+use crabomination::catalog;
+use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::game::*;
+use crabomination::mana::Color;
+
+fn cast(g: &mut GameState, seat: usize, id: crabomination::card::CardId, target: Option<Target>) {
+    g.priority.player_with_priority = seat;
+    g.perform_action(GameAction::CastSpell {
+        card_id: id, target, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast");
+}
+
+/// Grizzly Bears on the stack under an opponent's Counterspell.
+fn bear_under_counterspell(g: &mut GameState) -> crabomination::card::CardId {
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    stock_libraries(g, 5);
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    cast(g, 0, bear, None);
+    let cs = g.add_card_to_hand(1, catalog::counterspell());
+    g.players[1].mana_pool.add(Color::Blue, 2);
+    cast(g, 1, cs, Some(Target::Permanent(bear)));
+    bear
+}
+
+/// CR 611.3a + Veil of Summer ruling (2019-07-12: "When that spell or ability
+/// resolves, your spell won't be countered") — Veil cast in response to a
+/// counterspell saves the spell already on the stack. The grant was read only
+/// as a spell was cast.
+#[test]
+fn veil_of_summer_in_response_saves_the_spell_on_the_stack() {
+    let mut g = two_player_game();
+    let bear = bear_under_counterspell(&mut g);
+    let veil = g.add_card_to_hand(0, catalog::veil_of_summer());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    cast(&mut g, 0, veil, None);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "the Bears resolved");
+}
+
+/// CR 611.3a — Destiny Spinner's "can't be countered" applies only while it's
+/// on the battlefield (its ruling): killed in response, the creature spell it
+/// covered at cast is counterable again. The flag was frozen at cast.
+#[test]
+fn destiny_spinner_killed_in_response_unlocks_the_counter() {
+    let mut g = two_player_game();
+    let spinner = g.add_card_to_battlefield(0, catalog::destiny_spinner());
+    let bear = bear_under_counterspell(&mut g);
+    let murder = g.add_card_to_hand(1, catalog::murder());
+    g.players[1].mana_pool.add(Color::Black, 3);
+    cast(&mut g, 1, murder, Some(Target::Permanent(spinner)));
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(spinner).is_none());
+    assert!(g.battlefield_find(bear).is_none(), "the Bears were countered");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear));
+}
+
+/// Autumn's Veil ("spells you control can't be countered by blue or black
+/// spells this turn") also stops a counter that sends the spell elsewhere —
+/// Memory Lapse put the Bears on top of the library (CR 701.6a: still a
+/// counter). The to-zone arm skipped the colour shield.
+#[test]
+fn autumns_veil_stops_memory_lapse() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    stock_libraries(&mut g, 5);
+    let veil = g.add_card_to_hand(0, catalog::autumns_veil());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    cast(&mut g, 0, veil, None);
+    drain_stack(&mut g);
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Green, 2);
+    cast(&mut g, 0, bear, None);
+    let lapse = g.add_card_to_hand(1, catalog::memory_lapse());
+    g.players[1].mana_pool.add(Color::Blue, 2);
+    cast(&mut g, 1, lapse, Some(Target::Permanent(bear)));
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "the Bears resolved");
+}

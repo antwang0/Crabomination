@@ -5653,7 +5653,7 @@ fn pick_stack_response(state: &GameState, seat: usize, w: &EvalWeights) -> Optio
         let StackItem::Spell { card, caster, target, uncounterable, .. } = si else {
             return None;
         };
-        if *caster == seat || *uncounterable {
+        if *caster == seat || *uncounterable || state.spell_uncounterable_now(*caster, card) {
             return None;
         }
         // Score the spell like a candidate play of the caster's: mana
@@ -27206,7 +27206,9 @@ fn pick_defensive_removal_any(state: &GameState, seat: usize, w: &EvalWeights) -
 fn pick_stack_response_scored(state: &GameState, seat: usize, w: &EvalWeights) -> Option<Picked> {
     use crate::game::types::StackItem;
     let spell_id = state.stack.iter().rev().find_map(|si| match si {
-        StackItem::Spell { card, caster, uncounterable, .. } if *caster != seat && !*uncounterable => {
+        StackItem::Spell { card, caster, uncounterable, .. }
+            if *caster != seat && !*uncounterable && !state.spell_uncounterable_now(*caster, card) =>
+        {
             Some(card.id)
         }
         _ => None,

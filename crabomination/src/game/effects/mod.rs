@@ -18231,8 +18231,8 @@ impl GameState {
                     .iter()
                     .enumerate()
                     .filter(|(_, si)| {
-                        matches!(si, StackItem::Spell { card, caster, uncounterable: false, .. }
-                            if !self.counter_color_shielded(*caster, ctx) && Some(card.id) != src)
+                        matches!(si, StackItem::Spell { card, caster, uncounterable, .. }
+                            if !self.counter_proof(card, *caster, *uncounterable, ctx) && Some(card.id) != src)
                     })
                     .map(|(i, _)| i)
                     .collect();
@@ -22154,8 +22154,8 @@ impl GameState {
                     self.resolve_selector(what, ctx).iter().filter_map(|t| t.as_card_id()).collect();
                 for cid in ids {
                     let Some(pos) = self.stack.iter().position(|si| {
-                        matches!(si, StackItem::Spell { card, caster, uncounterable: false, .. }
-                            if !self.counter_color_shielded(*caster, ctx) && card.id == cid)
+                        matches!(si, StackItem::Spell { card, caster, uncounterable, .. }
+                            if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid)
                     }) else {
                         continue;
                     };
@@ -25468,15 +25468,16 @@ impl GameState {
                     let Some(cid) = t.as_card_id() else { continue };
                     // "That spell's mana value" reads the target even when it
                     // can't be countered (Spell Swindle / Access Denied rulings).
-                    if let Some(StackItem::Spell { card, x_value, uncounterable: true, .. }) =
+                    if let Some(StackItem::Spell { card, x_value, caster, uncounterable, .. }) =
                         self.stack.iter().find(|si| matches!(si, StackItem::Spell { card, .. } if card.id == cid))
+                        && self.counter_proof(card, *caster, *uncounterable, ctx)
                     {
                         self.countered_spell_mana_value = Self::spell_mana_value(card, *x_value);
                     }
                     if let Some(pos) = self.stack.iter().position(|si| matches!(
                         si,
-                        StackItem::Spell { card, caster, uncounterable: false, .. }
-                            if !self.counter_color_shielded(*caster, ctx) && card.id == cid
+                        StackItem::Spell { card, caster, uncounterable, .. }
+                            if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid
                     )) {
                         to_remove.push(pos);
                     }
@@ -25510,8 +25511,8 @@ impl GameState {
                     if let Some(cid) = t.as_card_id()
                         && let Some(pos) = self.stack.iter().position(|si| matches!(
                             si,
-                            StackItem::Spell { card, caster, uncounterable: false, .. }
-                                if !self.counter_color_shielded(*caster, ctx) && card.id == cid
+                            StackItem::Spell { card, caster, uncounterable, .. }
+                                if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid
                         ))
                     {
                         to_remove.push(pos);
@@ -25575,7 +25576,7 @@ impl GameState {
                     if let Some(cid) = t.as_card_id()
                         && let Some(pos) = self.stack.iter().position(|si| matches!(
                             si,
-                            StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
+                            StackItem::Spell { card, caster, uncounterable, .. } if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid
                         ))
                     {
                         let underpaid = matches!(&self.stack[pos],
@@ -25613,8 +25614,8 @@ impl GameState {
                     if let Some(cid) = t.as_card_id()
                         && let Some(pos) = self.stack.iter().position(|si| matches!(
                             si,
-                            StackItem::Spell { card, uncounterable, .. }
-                                if card.id == cid && !(is_counter && *uncounterable)
+                            StackItem::Spell { card, caster, uncounterable, .. }
+                                if card.id == cid && !(is_counter && self.counter_proof(card, *caster, *uncounterable, ctx))
                         ))
                     {
                         to_remove.push(pos);
@@ -25800,7 +25801,7 @@ impl GameState {
                 let Some(cid) = target_id else { return Ok(()); };
                 let Some(pos) = self.stack.iter().position(|si| matches!(
                     si,
-                    StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
+                    StackItem::Spell { card, caster, uncounterable, .. } if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid
                 )) else { return Ok(()); };
                 if let StackItem::Spell { card, .. } = self.stack.remove(pos) {
                     let name = card.definition.name.to_string();
@@ -25837,7 +25838,7 @@ impl GameState {
                 let Some(cid) = target_id else { return Ok(()); };
                 let pos = self.stack.iter().position(|si| matches!(
                     si,
-                    StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
+                    StackItem::Spell { card, caster, uncounterable, .. } if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid
                 ));
                 let Some(pos) = pos else { return Ok(()); };
                 let StackItem::Spell { caster: spell_caster, .. } = &self.stack[pos]
@@ -25940,8 +25941,8 @@ impl GameState {
                 };
                 for (i, si) in self.stack.iter().enumerate().rev() {
                     match si {
-                        StackItem::Spell { card, caster, uncounterable: false, .. }
-                            if !self.counter_color_shielded(*caster, ctx) && card.id == cid && spell_pos.is_none() =>
+                        StackItem::Spell { card, caster, uncounterable, .. }
+                            if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid && spell_pos.is_none() =>
                         {
                             spell_pos = Some(i);
                         }
@@ -26284,7 +26285,7 @@ impl GameState {
                     };
                     if let Some(pos) = self.stack.iter().position(|si| matches!(
                         si,
-                        StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
+                        StackItem::Spell { card, caster, uncounterable, .. } if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid
                     )) {
                         if let StackItem::Spell { card, mana_spent, caster, x_value, .. } = self.stack.remove(pos) {
                             self.countered_spell_mana_spent = mana_spent;
@@ -31619,8 +31620,8 @@ impl GameState {
                 };
                 let Some(spell_id) = spell_id else { return Ok(()) };
                 let info = self.stack.iter().find_map(|si| match si {
-                    StackItem::Spell { card, caster, uncounterable: false, .. }
-                        if !self.counter_color_shielded(*caster, ctx) && card.id == spell_id => {
+                    StackItem::Spell { card, caster, uncounterable, .. }
+                        if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == spell_id => {
                         Some((*caster, card.definition.cost.cmc()))
                     }
                     _ => None,
@@ -32961,7 +32962,7 @@ impl GameState {
                     let Some(cid) = t.as_card_id() else { continue };
                     if let Some(pos) = self.stack.iter().position(|si| matches!(
                         si,
-                        StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid
+                        StackItem::Spell { card, caster, uncounterable, .. } if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid
                     )) && let StackItem::Spell { card, caster, .. } = self.stack.remove(pos)
                     {
                         hits.push((caster, card.spliced_names.clone()));
@@ -34172,7 +34173,7 @@ impl GameState {
                 for t in &targets {
                     if let Some(cid) = t.as_card_id()
                         && let Some(pos) = self.stack.iter().position(|si| {
-                            matches!(si, StackItem::Spell { card, caster, uncounterable: false, .. } if !self.counter_color_shielded(*caster, ctx) && card.id == cid)
+                            matches!(si, StackItem::Spell { card, caster, uncounterable, .. } if !self.counter_proof(card, *caster, *uncounterable, ctx) && card.id == cid)
                         })
                     {
                         to_remove.push(pos);
@@ -51186,6 +51187,19 @@ impl GameState {
 }
 
 impl GameState {
+    /// Whether the counter resolving in `ctx` can't counter a spell: its
+    /// cast-time flag, Autumn's Veil, or a continuous grant in effect now
+    /// (CR 611.3a — Veil of Summer cast in response still saves it).
+    pub(crate) fn counter_proof(
+        &self,
+        card: &crate::card::CardInstance,
+        caster: usize,
+        flagged: bool,
+        ctx: &EffectContext,
+    ) -> bool {
+        flagged || self.counter_color_shielded(caster, ctx) || self.spell_uncounterable_now(caster, card)
+    }
+
     /// Autumn's Veil — the resolving counterspell in `ctx` is a spell of a
     /// colour `caster`'s spells are shielded from this turn, so it can't
     /// counter them (abilities are unaffected).
