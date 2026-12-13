@@ -701,11 +701,41 @@ Claimed: pod seeds 31447-31456 and whatever they find; from the ninety-fifth's "
 neither the ninety-sixth nor the ninety-seventh took: Matoc, Cover of Winter, Chira, and the hidden face-down piles
 (Fortune's Favor / Celestial Toymaker / Phyrexian Portal).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-seventh, `01WRuXc4pE`) — pods 31437-31446, the ninety-fifth's M+ rows
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-seventh, `01WRuXc4pE`) — the ninety-fifth's M+ rows, two counter-lock classes
 
 Claimed: pod seeds 31437-31446 and whatever they find; from the ninety-fifth's "left with a named gap" list (minus the
 ninety-sixth's Rohirrim Chargers): Blessed Alliance, Snowblind, Suncleanser, Pick Up the Pace, Glava, Alhammarret,
 Magma Pummeler, Sacred Boon, Touch of Moonglove.
+
+- ✅ **Class: CR 122.1 — Solemnity read as "no counters anywhere".** Its oracle locks players and *artifacts, creatures,
+  enchantments, lands*; planeswalkers lost loyalty from effects and proliferate, battles and exiled cards (voyage,
+  `AddCounter` on an exiled card) got nothing. `counters_locked()` → `solemnity_in_force()`; the object half
+  `solemnity_locks(cid)` (computed types) folds into `counters_locked_on(cid)`, which `scaled_counter_count_on` asks.
+  ~25 global early-outs became per-target reads. Keyword counters never asked any lock (`AddKeywordCounter`, the
+  move-all arm, `AddRandomMissingCounter`); Ormos' empty-draw counters skipped the scaling. Gate:
+  `scripts/audit_counter_lock.py` (every battlefield `add_counters` / `keyword_counters.add` within 40 lines of a guard;
+  off-battlefield writes reviewed). Test `altars_flips_artifacts::solemnity_spares_planeswalkers_but_not_creatures`.
+- ✅ **Class: player counters bypassed Solemnity** — only poison asked; energy, experience, rad, tickets, proliferate's
+  player half, "one more of each kind" and Aetheric Amplifier's doubling didn't. One guard,
+  `player_counters_locked(seat)` (Solemnity, or `CantHaveCountersPutOn { Player(ChosenPlayerOfSource) }`), gate
+  `scripts/audit_player_counter_lock.py`. Suncleanser's second mode now locks the opponent while it remains.
+- ✅ Pick Up the Pace (`TurnsHolderAttacks { source }`, CR 611.3a; landed beside the ninety-sixth's identical claim),
+  Blessed Alliance (an `ApplyToTargets` mode — the ninety-sixth landed the same fix concurrently; one test kept),
+  Glava (`SetXOfTriggering`: X becomes exactly 5; the bot declines on X ≥ 5), Alhammarret
+  (`Effect::NameCardAmongOpponentsHands`, `effects/name_revealed.rs`; `NameCardPending.among`), Magma Pummeler
+  (`PreventDamageByRemovingCounters.deal_removed`: a reflexive trigger of the prevention, shared with Phyrexian
+  Vindicator's `queue_prevention_reflexive_damage`), Sacred Boon (`PreventNextDamageWithCounters.at_end_step`: one
+  next-end-step delayed `AddCounter` per source and creature).
+- Left: Snowblind (a layer-7 read of the host's toughness excluding its own -Y — recursion risk in the gather), Touch of
+  Moonglove (CR 603.10a look-back for a granted trigger); Cover of Winter / Matoc / Chira went to the ninety-eighth.
+- Gates: full suite 30,794 / 0 / 15 strict (precon long pole excluded; the two new audit gates run in it); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` 0; `--bench` 194,086 / 606.5 and pools fixed / sos / sealed decision-identical, cube 747,732 (−374, intended: Solemnity's scope), `determinism ok`; release pods 31437-31441: 19,600 games, 0 panics, 0 action caps, undecided 0.04 % (6 draws, 1 legal-growth board cap) (PERF ninety-seventh row). Seeds 31442-31446 released.
+- 🔎 `cant_become_untapped` census: dry — the untap steps precompute it; the other `tapped = false` writes are
+  zone-change resets or cost refunds.
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc4pE` (ninety-seventh) found them (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-sixth `01WRuXc5mi`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 104.4b — the growth-loop watch draws a loop that dips under a terminal sibling** (Life and Limb + Sporemound + Sapling Nursery, the ninety-fifth's two board caps; per-32-resolution reach windows in `growth_loop.rs`); **CR 701.43 — "whenever you exert a creature" binds the exerted creature** (Rohirrim Chargers, `RevealUntilPutAttachedElseHand { onto }`, CR 301.5e); Pick Up the Pace's permission ends with it (CR 611.3a); Blessed Alliance untaps two. 💡 Open: hidden face-down piles (the bot probe reads simulated cards — a pile-local fix doesn't help). The ninety-fifth's M+ rows (Glava, Snowblind, Suncleanser …) are the concurrent ninety-seventh `01WRuXc4pE`'s claim — re-fetch ENGINE_BACKLOG's claims before picking a row. Earlier: ENGINE_BACKLOG sixty-ninth..ninety-fifth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
+5. **Gates (ninety-sixth):** clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; full suite **30,788 / 0 / 15** strict (precon long pole excluded); `release-fast` typecheck clean; `--bench` 194,086 / 606.5 and the four pools (499,324 / 748,106 / 463,898 / 1,066,484) decision-identical to the ninety-fifth, `determinism ok`; release pods 31427-31430: 24,500 games, 0 panics, 0 action caps, undecided 0.09 % (17 draws, 5 legal-growth board caps — no loops). **Next seed 31437** (31431-31436 unused). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth.
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-sixth, `01WRuXc5mi`) — pods 31427-31430, CR 104.4b dips, exert subjects
 

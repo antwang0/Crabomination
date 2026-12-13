@@ -3209,6 +3209,23 @@ pods             release --pod-random x 2..8: 31427 x 500, 31428 x 500 CONCEDE=2
                  legal-growth board caps). Turns/game (31429) 18.87 / 28.98 / 39.00 / 49.59 / 59.77 / 69.75 / 80.69
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-seventh `01WRuXc4pE`) — guardrail; counter locks
+
+`release`, 4-core Xeon, tip `6fb68edad` (rates not filed: read beside clippy):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — workload identical to the
+                 ninety-sixth
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,732 / 463,898 /
+                 1,066,484 decisions — cube -374 intended (Solemnity, a cube card, now locks only artifacts /
+                 creatures / enchantments / lands: CR 122.1; 748,106 at the pre-Solemnity tip `bd8d100b6`)
+pods             release --pod-random x 2..8: 31437 x 500, 31438 x 500 CONCEDE=20 (at `bd8d100b6`); 31439 x 1,000,
+                 31440 x 500 CONCEDE=20, 31441 x 300 FUZZ=1000 (at `6fb68edad`) — 19,600 games, 0 panics, 0 action
+                 caps, 7 undecided (0.04 %: 6 CR 104.4a draws, 1 legal-growth board cap — 31439 / 6 / 569, populate
+                 copying ~970 token Mondraks under Sakashima). Turns/game (31439) 18.77 / 28.74 / 39.32 / 49.35 /
+                 59.42 / 69.91 / 80.15
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-fifth `01WRuXcEH8`) — guardrail; one SpendRestriction variant
 
 `release`, 4-core box, tip `325a400f7`:
