@@ -11080,6 +11080,10 @@ pub enum Effect {
         #[serde(default)]
         restrict_to: Option<SelectionRequirement>,
     },
+    /// CR 201.3 — "each opponent reveals their hand; you choose the name of a
+    /// `restrict_to` card revealed this way" (Alhammarret, High Arbiter),
+    /// stamped on `what`'s `named_card`; nothing revealed names nothing.
+    NameCardAmongOpponentsHands { what: Selector, restrict_to: SelectionRequirement },
     /// Keep the name `what` just named in its list of chosen names, so
     /// `SelectionRequirement::NameChosenForSource` still matches it after the
     /// next `NameCard` (Day of the Moon's three chapters).

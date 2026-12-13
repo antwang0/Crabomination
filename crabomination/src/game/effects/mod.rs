@@ -9,6 +9,7 @@
 // Values over a selector's cards (Occult Epiphany, Sudden Salvation).
 mod distinct_mv_return;
 mod fog_scope;
+mod name_revealed;
 mod waterbend_ward;
 mod mill_until;
 mod all_but_one;
@@ -40468,6 +40469,7 @@ impl GameState {
                 let pending = PendingEffectState::NameCardPending {
                     target_id,
                     restrict_to: restrict_to.clone(),
+                    among: Vec::new(),
                 };
                 let chooser = ctx.controller;
                 if self.seat_prompts(chooser) {
@@ -40478,6 +40480,10 @@ impl GameState {
                 let mut applied = self.apply_pending_effect_answer(pending, &answer)?;
                 events.append(&mut applied);
                 Ok(())
+            }
+
+            Effect::NameCardAmongOpponentsHands { what, restrict_to } => {
+                self.name_card_among_opponents_hands(what, restrict_to, ctx, events)
             }
 
             Effect::SetSourceChosenNumber(n) => {

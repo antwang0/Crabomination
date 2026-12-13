@@ -31768,7 +31768,7 @@ impl GameState {
                 self.apply_chosen_pair_answer(target_id, &pairs, answer);
                 Ok(Vec::new())
             }
-            PendingEffectState::NameCardPending { target_id, restrict_to } => {
+            PendingEffectState::NameCardPending { target_id, restrict_to, among } => {
                 let DecisionAnswer::NamedCard(name) = answer else {
                     return Err(GameError::DecisionAnswerMismatch);
                 };
@@ -31778,7 +31778,7 @@ impl GameState {
                     crate::card_registry::lookup_by_name(name)
                         .is_some_and(|d| self.definition_matches_requirement(d, f, 0))
                 });
-                if !name.is_empty() && legal {
+                if !name.is_empty() && legal && (among.is_empty() || among.contains(name)) {
                     if let Some(card) = self.find_card_anywhere_mut(target_id) {
                         card.named_card = Some(name.clone());
                     }

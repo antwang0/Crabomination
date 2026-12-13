@@ -1234,6 +1234,41 @@ fn alhammarret_locks_the_name_for_opponents() {
         .is_err());
 }
 
+/// CR 201.3 — Alhammarret names a nonland card its opponents revealed: the
+/// headless pick is the most-copied, then priciest revealed name; a name not
+/// revealed (or an empty reveal, 2015-06-22 ruling) names nothing.
+#[test]
+fn alhammarret_names_from_the_revealed_hands() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let named = |g: &mut GameState, script: Option<&str>| {
+        if let Some(n) = script {
+            g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::NamedCard(n.into())]));
+        }
+        let al = g.add_card_to_hand(0, catalog::alhammarret_high_arbiter());
+        g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 2);
+        g.players[0].mana_pool.add_colorless(5);
+        cast(g, al);
+        g.battlefield_find(al).unwrap().named_card.clone()
+    };
+    let mut g = pod(3);
+    g.players[1].hand.clear();
+    g.players[2].hand.clear();
+    g.add_card_to_hand(1, catalog::shock());
+    g.add_card_to_hand(1, catalog::island());
+    g.add_card_to_hand(2, catalog::serra_angel());
+    assert_eq!(named(&mut g, None).as_deref(), Some("Serra Angel"), "the priciest revealed nonland");
+    let mut g = pod(3);
+    g.players[1].hand.clear();
+    g.players[2].hand.clear();
+    g.add_card_to_hand(1, catalog::shock());
+    assert_eq!(named(&mut g, Some("Counterspell")), None, "not revealed");
+    let mut g = pod(3);
+    g.players[1].hand.clear();
+    g.players[2].hand.clear();
+    g.add_card_to_hand(2, catalog::island());
+    assert_eq!(named(&mut g, None), None, "no nonland card revealed");
+}
+
 /// Infinite Coursework taps its host, strips its abilities and keeps it
 /// tapped through its controller's untap step.
 #[test]

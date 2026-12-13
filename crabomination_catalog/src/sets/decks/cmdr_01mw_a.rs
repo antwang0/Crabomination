@@ -2202,8 +2202,8 @@ pub fn countersculpt() -> CardDefinition {
 }
 
 /// Alhammarret, High Arbiter — {5}{U}{U} legendary 5/5 flying Sphinx. As it
-/// enters, name a nonland card; your opponents can't cast spells with that
-/// name while it's on the battlefield.
+/// enters, each opponent reveals their hand and you name a nonland card
+/// revealed; your opponents can't cast spells with that name while it remains.
 pub fn alhammarret_high_arbiter() -> CardDefinition {
     use crate::card::{StaticAbility, StaticEffect};
     CardDefinition {
@@ -2215,7 +2215,7 @@ pub fn alhammarret_high_arbiter() -> CardDefinition {
         power: 5,
         toughness: 5,
         keywords: vec![Keyword::Flying],
-        as_enters_effect: Some(Effect::NameCard { what: Selector::This, restrict_to: Some(R::Nonland) }),
+        as_enters_effect: Some(Effect::NameCardAmongOpponentsHands { what: Selector::This, restrict_to: R::Nonland }),
         static_abilities: vec![StaticAbility {
             description: "Your opponents can't cast spells with the chosen name.",
             effect: StaticEffect::OpponentsCantCastNamed,

@@ -2410,6 +2410,10 @@ pub enum PendingEffectState {
         /// CR 201.4a namespace restriction; an answer outside it is dropped.
         #[serde(default)]
         restrict_to: Option<crate::card::SelectionRequirement>,
+        /// The legal names when the namespace is a revealed set (Alhammarret);
+        /// empty = any. An answer outside it names nothing.
+        #[serde(default)]
+        among: Vec<String>,
     },
     /// Suspended on the seat ballot of `Effect::ChoosePlayerForSource`; the
     /// `Amount(i)` answer stamps `seats[i]` on `target_id.chosen_player`.
