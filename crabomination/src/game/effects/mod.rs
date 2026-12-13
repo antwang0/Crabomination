@@ -2523,24 +2523,28 @@ impl GameState {
         effect: &crate::effect::Effect,
         name: &str,
         chooser: usize,
+        owner: Retargeted,
         original: &Option<crate::game::types::Target>,
     ) -> Option<crate::game::types::Target> {
-        self.retarget_slot(effect, name, chooser, 0, original, &[])
+        self.retarget_slot(effect, name, chooser, owner, 0, original, &[])
     }
 
     /// CR 115.7 — repoint one declared target slot. Slot 0 walks the effect's
     /// own legal-target enumeration; later slots filter the same pool by that
-    /// slot's printed requirement.
+    /// slot's printed requirement. Legality is the retargeted object's
+    /// (`owner`: its controller and source); `chooser` only picks.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn retarget_slot(
         &mut self,
         effect: &crate::effect::Effect,
         name: &str,
         chooser: usize,
+        owner: Retargeted,
         slot: u8,
         original: &Option<crate::game::types::Target>,
         taken: &[crate::game::types::Target],
     ) -> Option<crate::game::types::Target> {
-        self.retarget_slot_matching(effect, name, chooser, slot, original, taken, None)
+        self.retarget_slot_matching(effect, name, chooser, owner, slot, original, taken, None)
     }
 
     /// `retarget_slot` with the new target also matching `only` (Meddle's
@@ -2551,6 +2555,7 @@ impl GameState {
         effect: &crate::effect::Effect,
         name: &str,
         chooser: usize,
+        owner: Retargeted,
         slot: u8,
         original: &Option<crate::game::types::Target>,
         taken: &[crate::game::types::Target],
@@ -2560,16 +2565,19 @@ impl GameState {
         use crate::game::types::Target;
         let slot_filter = effect.target_filter_for_slot(slot).cloned();
         // CR 601.2c — the slots of one spell must name different objects.
+        let Retargeted { controller, source } = owner;
         let mut legal: Vec<Target> = self
-            .enumerate_legal_targets(effect, chooser)
+            .enumerate_legal_targets_with_source(effect, controller, Some(source))
             .into_iter()
             .filter(|t| Some(t) != original.as_ref() && !taken.contains(t))
             .filter(|t| {
                 slot_filter.as_ref().is_none_or(|f| {
-                    self.evaluate_requirement_static(f, t, chooser, None)
+                    self.evaluate_requirement_static(f, t, controller, Some(source))
                 })
             })
-            .filter(|t| only.is_none_or(|f| self.evaluate_requirement_static(f, t, chooser, None)))
+            .filter(|t| self.check_target_legality_with_source(t, controller, Some(source)).is_ok())
+            .filter(|t| !self.retarget_protection_blocks(t, owner))
+            .filter(|t| only.is_none_or(|f| self.evaluate_requirement_static(f, t, controller, Some(source))))
             .collect();
         if legal.is_empty() {
             return original.clone();
@@ -39930,16 +39938,17 @@ impl GameState {
                     return Ok(());
                 };
                 let found = self.stack.iter().enumerate().find_map(|(i, si)| match si {
-                    StackItem::Spell { card, target, additional_targets, .. }
+                    StackItem::Spell { card, caster, target, additional_targets, .. }
                         if card.id == spell_id
                             && target.is_some()
                             && additional_targets.is_empty() =>
                     {
-                        Some((i, card.definition.arc(), target.clone()))
+                        Some((i, card.definition.arc(), target.clone(), *caster))
                     }
                     _ => None,
                 });
-                let Some((idx, def, current)) = found else { return Ok(()) };
+                let Some((idx, def, current, caster)) = found else { return Ok(()) };
+                let owner = Retargeted { controller: caster, source: spell_id };
                 // Meddle — "and that target is a creature".
                 if only.is_some()
                     && !matches!(&current, Some(Target::Permanent(id))
@@ -39952,7 +39961,7 @@ impl GameState {
                 // excludes the original) rather than the copy repointer
                 // (which offers the original first and so never moved it).
                 let chosen =
-                    self.retarget_slot_matching(&def.effect, def.name, ctx.controller, 0, &current, &[], only.as_ref());
+                    self.retarget_slot_matching(&def.effect, def.name, ctx.controller, owner, 0, &current, &[], only.as_ref());
                 if chosen != current
                     && let Some(StackItem::Spell { target, .. }) = self.stack.get_mut(idx)
                 {
@@ -40149,29 +40158,31 @@ impl GameState {
                 }) else {
                     return Ok(());
                 };
-                let (eff, name, orig, extra) = match &self.stack[idx] {
-                    StackItem::Spell { card, target, additional_targets, .. } => (
+                let (eff, name, orig, extra, owner) = match &self.stack[idx] {
+                    StackItem::Spell { card, caster, target, additional_targets, .. } => (
                         card.definition.effect.clone(),
                         card.definition.name.to_string(),
                         target.clone(),
                         additional_targets.clone(),
+                        Retargeted { controller: *caster, source: card.id },
                     ),
-                    StackItem::Trigger { source, effect, target, additional_targets, .. } => (
+                    StackItem::Trigger { source, controller, effect, target, additional_targets, .. } => (
                         (**effect).clone(),
                         self.find_card_anywhere(*source)
                             .map(|c| c.definition.name.to_string())
                             .unwrap_or_default(),
                         target.clone(),
                         additional_targets.clone(),
+                        Retargeted { controller: *controller, source: *source },
                     ),
                 };
                 // CR 115.7c — "the target or targets": every declared slot is
                 // repointed, each against its own filter.
-                let new_target = self.retarget_spell(&eff, &name, who, &orig);
+                let new_target = self.retarget_spell(&eff, &name, who, owner, &orig);
                 let mut taken: Vec<Target> = new_target.iter().cloned().collect();
                 for (i, t) in extra.iter().enumerate() {
                     let pick = self
-                        .retarget_slot(&eff, &name, who, (i + 1) as u8, &Some(t.clone()), &taken)
+                        .retarget_slot(&eff, &name, who, owner, (i + 1) as u8, &Some(t.clone()), &taken)
                         .unwrap_or_else(|| t.clone());
                     taken.push(pick);
                 }
@@ -40213,23 +40224,25 @@ impl GameState {
                         }
                         continue;
                     };
-                    let (def, orig_target, orig_extra) =
+                    let (def, orig_target, orig_extra, caster) =
                         if let crate::game::types::StackItem::Spell {
                             card,
+                            caster,
                             target,
                             additional_targets,
                             ..
                         } = &self.stack[idx]
                         {
-                            (card.definition.arc(), target.clone(), additional_targets.clone())
+                            (card.definition.arc(), target.clone(), additional_targets.clone(), *caster)
                         } else {
                             continue;
                         };
+                    let owner = Retargeted { controller: caster, source: sid };
                     if orig_target.is_none() {
                         continue;
                     }
                     let new_target =
-                        self.retarget_spell(&def.effect, def.name, chooser, &orig_target);
+                        self.retarget_spell(&def.effect, def.name, chooser, owner, &orig_target);
                     let mut taken: Vec<Target> = new_target.iter().cloned().collect();
                     for (i, t) in orig_extra.iter().enumerate() {
                         let pick = self
@@ -40237,6 +40250,7 @@ impl GameState {
                                 &def.effect,
                                 def.name,
                                 chooser,
+                                owner,
                                 (i + 1) as u8,
                                 &Some(t.clone()),
                                 &taken,
@@ -51215,4 +51229,30 @@ impl GameState {
             && self.is_resolving_spell(ctx)
             && ctx.source.is_some_and(|s| self.source_colors(s).iter().any(|c| shield.contains(c)))
     }
+}
+
+impl GameState {
+    /// CR 702.16b / 115.7 — protection on `t` against the retargeted object:
+    /// the spell gates for a spell on the stack, the ability gate otherwise.
+    fn retarget_protection_blocks(&self, t: &Target, owner: Retargeted) -> bool {
+        let spell = self.stack.iter().find_map(|si| match si {
+            StackItem::Spell { card, .. } if card.id == owner.source => Some(card),
+            _ => None,
+        });
+        match spell {
+            Some(card) => {
+                matches!(t, Target::Permanent(c) if self.spell_protection_blocks(card, owner.controller, *c))
+                    || self.spell_color_hexproof_blocks(card, owner.controller, t)
+            }
+            None => self.ability_target_has_protection(t, owner.source),
+        }
+    }
+}
+
+/// CR 115.7 — the object whose target changes: legality is asked as its
+/// controller, with its source (protection, "other than this").
+#[derive(Clone, Copy)]
+pub(crate) struct Retargeted {
+    pub(crate) controller: usize,
+    pub(crate) source: CardId,
 }
