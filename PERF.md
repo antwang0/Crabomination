@@ -3219,13 +3219,17 @@ pods             release --pod-random x 2..8: 31397 x 300, 31398 x 300 CONCEDE=2
 Engine: battlefield captures / object-bound plain delayed bodies wrapped in `TargetIsCapturedObject` /
 `SourceIsSameObjectOnBattlefield`; `WhenCardDies` → stamped `WhenObjectDies`; the leave hook drops id-keyed watchers
 and runs `forget_object_registries` (each a read-guarded scan of a usually empty list); the entry dispatch forgets a
-spent once-each-turn mark. `release`, 4-core box; first tip `8b5de11e7`, final tip `5100b4687`:
+spent once-each-turn mark. `release`, 4-core box; first tip `8b5de11e7`, second `5100b4687`, third `9164eca5b`:
 
 ```
 --bench          216,562 (8b5de11e7) / 217,297 (5100b4687) dec/s — 27.74 turns / 606.5 dec/game, 0 stalls,
                  determinism ok: workload byte-identical to the ninety-first
 pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 (turns / dec per game):
                  28.52/624.2, 19.74/467.5, 19.17/463.9, 18.58/444.4 — identical at both tips
+third tip        9164eca5b (after the merge with the ninety-third): --bench 219,110 dec/s, 27.74 / 606.5,
+                 determinism ok; pools 28.52/624.2, 19.74/467.6, 19.17/463.9, 18.58/444.4 — cube moved
+                 467.5 -> 467.6, bisected to the merge (the ninety-third's CR 603.10a movers: the merge-commit
+                 engine reads 467.6 too); this run's three commits after it are decision-identical
 pods             release --pod-random x 2..8: 31387 x 300, 31388 x 300 CONCEDE=20, 31389 x 300 FUZZ=1000, 31390 x
                  2,000 (8b5de11e7); 31394 x 1,000, 31395 x 500 CONCEDE=20, 31396 x 500 FUZZ=1000 (5100b4687):
                  34,300 games, 0 panics, 0 action caps; undecided ~0.1 % (CR 104.4a draws, 4 legal board caps).

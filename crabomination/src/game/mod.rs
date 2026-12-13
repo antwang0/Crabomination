@@ -25825,7 +25825,7 @@ impl GameState {
                     // sacrifice, registered before this dispatch restamps it).
                     let pushed = if pushed_ts == 0 { crate::effect::UNBOUND_OBJECT_STAMP } else { pushed_ts };
                     self.rebind_object_stamp(*card_id, [crate::effect::UNBOUND_OBJECT_STAMP, pushed], ts);
-                    self.forget_spent_once_triggers(*card_id);
+                    self.forget_prior_object_turn_state(*card_id);
                     // Arboria — "put a nontoken permanent onto the battlefield
                     // during their last turn".
                     if let Some(p) = acted {
