@@ -313,6 +313,33 @@ fn cr_104_4b_a_growing_mandatory_loop_is_a_draw() {
     assert!(g.battlefield.len() < 1_024, "before the simulators' board bound");
 }
 
+/// CR 104.4b — Life and Limb makes each Saproling a Forest, so Sporemound's
+/// landfall token re-triggers it: a mandatory loop, a draw before the
+/// simulators' board bound (pod 31417, ninety-fifth: ran ~40 s to the cap,
+/// the watch reset by the dip under Sapling Nursery's sibling trigger).
+#[test]
+fn cr_104_4b_life_and_limb_sporemound_is_a_draw() {
+    let mut g = multi_player_game(4);
+    g.active_player_idx = 0;
+    g.step = crabomination::game::types::TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.add_card_to_battlefield(0, catalog::life_and_limb());
+    g.add_card_to_battlefield(0, catalog::sporemound());
+    // Sapling Nursery's Treefolk is no Forest: a terminal sibling resolving
+    // above each Sporemound trigger, so the loop dips a level every cycle.
+    g.add_card_to_battlefield(0, catalog::sapling_nursery());
+    let forest = g.add_card_to_hand(0, catalog::forest());
+    g.perform_action(GameAction::PlayLand(forest)).expect("play Forest");
+    for _ in 0..20_000 {
+        if g.is_game_over() {
+            break;
+        }
+        let _ = g.perform_action(GameAction::PassPriority);
+    }
+    assert_eq!(g.game_over, Some(None), "a draw: no winner");
+    assert!(g.battlefield.len() < 1_024, "before the simulators' board bound");
+}
+
 /// CR 104.4b — the same growing loop with a non-growing rider in each cycle
 /// (Doomwake Giant's constellation shrinks the opponents' creatures) is still
 /// a loop: the rider is carried, not a break (pod seed 43039, 6 seats).

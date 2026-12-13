@@ -4,14 +4,15 @@
 //! (Heliod, Sun-Crowned with a lifelinking Shalai and Hallar), invisible to
 //! `stack.rs`'s exact-state watch. This counts consecutive trigger
 //! resolutions that put a permanent onto the battlefield (non-growing riders
-//! carried, not counted) without the stack dropping below the last growing
-//! resolution's depth. Holding depth for [`GROWTH_LOOP_DRAW_RESOLUTIONS`]
-//! means each pushed a successor — a loop, not a draining cascade.
+//! carried, not counted) while the stack's reach per window never falls.
+//! Holding it for [`GROWTH_LOOP_DRAW_RESOLUTIONS`] means the chain keeps
+//! pushing successors — a loop, not a draining cascade.
 
 use super::{GameEvent, GameState};
 
 /// Far above any finite chain; below the simulators' board bound (1,024
 /// permanents), which a one-token-per-cycle loop would otherwise reach first.
+/// Fits `tagged`'s 10-bit count.
 pub const GROWTH_LOOP_DRAW_RESOLUTIONS: u32 = 400;
 
 /// A life total past this is a runaway number: a trigger gaining life above it
@@ -26,49 +27,60 @@ pub const RUNAWAY_LIFE: i32 = 1_000;
 /// this deep drains below the chain's floor on the next resolution.
 pub const STACK_LOOP_DEPTH: usize = crate::recommend::MAX_BATTLEFIELD;
 
+/// Growing resolutions per window of the chain's reach test: a loop's cycle
+/// (the looping trigger plus the terminal siblings it pushes) must fit in one.
+pub const GROWTH_LOOP_WINDOW: u32 = 32;
+
+/// `reach`'s flag: the open window has come back to the chain's reach.
+const REACHED: u32 = 0x8000;
+
 impl GameState {
     /// Called after each top-of-stack resolution with the watch's previous
-    /// `(floor, tagged)` — `floor` the chain's first pre-resolution depth (0
-    /// idle), `tagged` a 10-bit count over a 6-bit turn/step tag — and
-    /// returns the next. A chain is consecutive trigger resolutions in one
-    /// step whose pre-resolution depth never drops below its first (the
-    /// successor may be pushed after this returns); only those that grew the
-    /// battlefield count, a non-growing rider between them is carried. A chain
-    /// that only moves life totals is the exact watch's, unless the life lost
-    /// is a seat's that is still in at 0 or less (the caller counts that).
+    /// `(reach, tagged)` and returns the next. `reach` is the chain's deepest
+    /// pre-resolution depth over its first window (15 bits; 0 idle) plus a
+    /// [`REACHED`] flag; `tagged` is a count over a 6-bit turn/step tag. A
+    /// chain is consecutive trigger resolutions in one step; only those that
+    /// grew the battlefield count, a non-growing rider between them is
+    /// carried. Every later [`GROWTH_LOOP_WINDOW`] growing resolutions must
+    /// come back to that reach: a loop returns to its depth each cycle — even
+    /// one that dips under a terminal sibling resolving above it (Sapling
+    /// Nursery's Treefolk beside Sporemound under Life and Limb) — while a
+    /// cascade one event fanned out drains below it. A chain that only moves
+    /// life totals is the exact watch's, unless the life lost is a seat's that
+    /// is still in at 0 or less (the caller counts that).
     pub(crate) fn note_growth_loop(
         &mut self,
         was_trigger: bool,
         depth_before: usize,
         grew: bool,
-        (floor, tagged): (u32, u32),
+        (reach, tagged): (u32, u32),
         events: &mut Vec<GameEvent>,
     ) -> (u32, u32) {
         if !was_trigger || self.game_over.is_some() {
             return (0, 0);
         }
         let tag = (self.turn_number.wrapping_mul(16).wrapping_add(self.step as u32)) & 0x3F;
-        let depth = (depth_before as u32).clamp(1, 0xFFFF);
+        let depth = (depth_before as u32).clamp(1, REACHED - 1);
         let (count, chain_tag) = (tagged >> 6, tagged & 0x3F);
-        // Depth growth holds the floor where it is: the loop's depth
-        // oscillates (each resolution pops one, every few push several).
+        let floor = reach & !REACHED;
+        // Depth growth counts as growth: the loop's depth oscillates (each
+        // resolution pops one, every few push several).
         let deep_only = !grew && depth_before >= STACK_LOOP_DEPTH;
-        // A deep resolution counts only against a deep floor: a chain that
-        // began near the bottom and was fanned out past the bound is a
-        // cascade draining back toward it, and holding its shallow floor
-        // counted every drained trigger (eight-seat sweep seed 930232: ~1,800
-        // Agate Instigator pings drawn as a loop at depth 1,622, floor 2).
-        if deep_only && floor != 0 && (floor as usize) < STACK_LOOP_DEPTH / 2 {
+        // A deep resolution counts only against a deep reach: a chain that
+        // began near the bottom and was fanned out past the bound is a cascade
+        // draining back toward it (eight-seat sweep seed 930232: ~1,800 Agate
+        // Instigator pings drawn as a loop at depth 1,622, floor 2).
+        if deep_only && reach != 0 && (floor as usize) < STACK_LOOP_DEPTH / 2 {
             return (depth, tag);
         }
         let grew = grew || deep_only;
-        if floor == 0 || chain_tag != tag || depth < floor {
+        if reach == 0 || chain_tag != tag {
             return if grew { (depth, tag) } else { (0, 0) };
         }
         // A rider in the cycle that adds nothing (Doomwake Giant's -1/-1
         // beside a Ghostly Dancers token) keeps the chain without counting.
         if !grew {
-            return (floor, tagged);
+            return (reach, tagged);
         }
         let count = count + 1;
         if count >= GROWTH_LOOP_DRAW_RESOLUTIONS {
@@ -76,12 +88,23 @@ impl GameState {
             events.push(GameEvent::GameOver { winner: None });
             return (0, 0);
         }
-        // The floor ratchets to each growing resolution's depth: a loop
-        // re-pushes at the same depth (or deeper), while a cascade a single
-        // event fanned out drains below it and starts over (a Lumra land
-        // drop under 160 Scute Swarms is 400 growing resolutions, all
-        // above the depth-1 trigger that began them — seed 4100128).
-        (if deep_only { floor } else { floor.max(depth) }, count << 6 | tag)
+        let reach = if count < GROWTH_LOOP_WINDOW {
+            floor.max(depth)
+        } else if depth >= floor {
+            reach | REACHED
+        } else {
+            reach
+        };
+        if count < GROWTH_LOOP_WINDOW || !(count + 1).is_multiple_of(GROWTH_LOOP_WINDOW) {
+            return (reach, count << 6 | tag);
+        }
+        // The window closes. One that never came back is a cascade draining (a
+        // Lumra land drop under 160 Scute Swarms is 400 growing resolutions,
+        // all above the depth-1 trigger that began them — seed 4100128).
+        if reach & REACHED == 0 {
+            return (depth, tag);
+        }
+        (floor, count << 6 | tag)
     }
 }
 
@@ -102,6 +125,16 @@ mod tests {
     fn a_constant_depth_growing_chain_draws() {
         let mut g = crate::game::multi_player_game(2);
         assert!(run(&mut g, std::iter::repeat_n(1, GROWTH_LOOP_DRAW_RESOLUTIONS as usize + 1)));
+        assert_eq!(g.game_over, Some(None));
+    }
+
+    /// CR 104.4b — a loop that dips under a terminal sibling every cycle
+    /// (Sporemound's Saproling-Forest re-triggers it and Sapling Nursery,
+    /// whose Treefolk resolves first) is still a loop (pod 31417).
+    #[test]
+    fn a_loop_dipping_under_a_terminal_sibling_draws() {
+        let mut g = crate::game::multi_player_game(2);
+        assert!(run(&mut g, [2, 1].into_iter().cycle().take(GROWTH_LOOP_DRAW_RESOLUTIONS as usize + 1)));
         assert_eq!(g.game_over, Some(None));
     }
 
