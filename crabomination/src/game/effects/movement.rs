@@ -1771,8 +1771,8 @@ impl GameState {
         // already scaled it once (CR 614.5).
         let combat = self.scratch.in_combat_redirect;
         // CR 615 — Kiora's +1 locks a permanent out of dealing *and* taking
-        // damage until her controller's next turn.
-        if !self.damage_locked_until_turn_of.is_empty() {
+        // damage until her controller's next turn (prevention: CR 615.12).
+        if !self.damage_locked_until_turn_of.is_empty() && !self.prevention_off() {
             let locked = |id: crate::card::CardId| {
                 self.damage_locked_until_turn_of.iter().any(|(c, _)| *c == id)
             };
@@ -1862,8 +1862,9 @@ impl GameState {
             return;
         }
         // CR 702.16e — protection from the source's color prevents the whole
-        // damage event to a permanent (noncombat damage path).
+        // damage event to a permanent (noncombat damage path); off under CR 615.12.
         if let (EntityRef::Permanent(tgt), Some(src)) = (ent, source)
+            && !self.prevention_off()
             && self.damage_prevented_by_protection(src, tgt)
         {
             return;

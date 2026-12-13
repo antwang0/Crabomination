@@ -695,10 +695,29 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` hundred-first, `01WRuXc3BpKq`) — guard-bypass census: "can't transform", "damage can't be prevented"
+## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-first, `01WRuXc3BpKq`) — guard-bypass census: "can't transform", "damage can't be prevented"
 
 Claimed: the ninety-eighth's next census rows — `transform_prohibited` and the CR 615.12 unpreventable gates vs their
 sibling resolvers (combat legs, shield counters); pod seeds 31467-31476.
+
+- ✅ **Class: CR 615.12 — the combat legs asked the source-scoped "can't be prevented" gate on one hit only.** The
+  attacker→blocker hit asked `damage_is_unpreventable_now`; Fog (`combat_damage_prevented_for_dealer` hand-rolled
+  Questing Beast's exception only), dealer-side prevention (`combat_damage_prevented_from`: Azorius Ploy, Kiora,
+  Heart of Light), the attack-target leg (Glacial Chasm, walker / battle seals, Serra's Emissary) and the blocker
+  strike-back (Maze of Ith, Iroas, Emmara, Armored Transport) prevented Excruciator's / Questing Beast's creatures'
+  damage. One gate, `damage_is_unpreventable_now_for`; `prevent_combat_to_target` scopes the
+  `damage_unpreventable_in_effect` flag as `deal_damage_to_from` does.
+- ✅ **CR 122.1c + 615.12 — a shield counter under unpreventable damage** (SNC ruling: "that damage will be dealt and
+  a shield counter will still be removed"). Every leg prevented it; `consume_shield_counter` now takes the source.
+- ✅ **The noncombat funnel's protection (CR 702.16e) and Kiora's lock skipped `prevention_off()`** — Flaring Pain +
+  a burn spell on a pro-red creature was prevented.
+- Tests (`core_rules::cr_recent13`, three fail on the old engine): `cr_615_12_excruciator_ignores_fog_and_dealer_side_prevention`,
+  `cr_615_12_excruciator_beats_glacial_chasm`, `cr_122_1c_unpreventable_damage_is_dealt_and_still_removes_a_shield_counter`,
+  `cr_615_12_flaring_pain_turn_beats_protection_and_kiora`.
+- 🔎 Clean: "can't transform" — every battlefield flip (day/night, `Transform` effects, battle defeat) goes through
+  `transform_permanent`, which asks `transform_prohibited`; the other `transformed = true` writers put a card onto
+  the battlefield / stack transformed (CR 712.14-style entries, not a transform). Left: the bot's damage pickers read
+  protection via `is_protected_from` without the CR 615.12 gate (scoring only).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-ninth, `01WRuXc6sq`) — Snowblind, owner-vs-controller sweeps, pods 31457-31460
 

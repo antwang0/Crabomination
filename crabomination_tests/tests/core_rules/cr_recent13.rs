@@ -176,3 +176,32 @@ fn cr_122_1c_unpreventable_damage_is_dealt_and_still_removes_a_shield_counter() 
     g.resolve_combat().unwrap();
     assert!(g.battlefield_find(giant).is_none(), "the blocking Excruciator's 7 got through shield and Fog");
 }
+
+/// CR 615.12 / 702.16e — protection's damage clause and Kiora's "prevent all
+/// damage that would be dealt to and dealt by target permanent" are
+/// prevention: a "damage can't be prevented this turn" (Flaring Pain) switches
+/// both off for a red source's 2 damage (the noncombat funnel skipped the gate).
+#[test]
+fn cr_615_12_flaring_pain_turn_beats_protection_and_kiora() {
+    use crabomination::game::effects::{EffectContext, EntityRef};
+    for kiora in [false, true] {
+        for unpreventable in [false, true] {
+            let mut g = two_player_game();
+            let victim = if kiora {
+                let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+                let k = g.add_card_to_battlefield(0, catalog::kiora_the_crashing_wave());
+                let mut ctx = EffectContext::for_ability(k, 0, None);
+                ctx.targets = vec![Target::Permanent(bear)];
+                g.resolve_effect(&catalog::kiora_the_crashing_wave().loyalty_abilities[0].effect, &ctx).unwrap();
+                bear
+            } else {
+                g.add_card_to_battlefield(1, catalog::silver_knight()) // 2/2, pro red
+            };
+            let red = g.add_card_to_battlefield(0, catalog::goblin_piker()); // a red source
+            g.damage_cant_be_prevented_this_turn = unpreventable;
+            g.deal_damage_to_from(EntityRef::Permanent(victim), 2, Some(red), &mut Vec::new());
+            g.check_state_based_actions();
+            assert_eq!(g.battlefield_find(victim).is_none(), unpreventable, "kiora={kiora} unpreventable={unpreventable}");
+        }
+    }
+}
