@@ -150,3 +150,26 @@ fn cr_603_10a_stormfront_riders_sees_the_creature_bounced_after_it() {
     cast_free(&mut g, catalog::evacuation());
     assert_eq!(g.battlefield.iter().filter(|c| c.is_token).count(), 2);
 }
+
+/// CR 101.4 — Sothera, the Supervoid: every opponent chooses, then each chosen
+/// creature is exiled (one per opponent of a three-seat pod).
+#[test]
+fn sothera_each_opponent_exiles_one_creature() {
+    let mut g = multi_player_game(3);
+    stock_libraries(&mut g, 5);
+    g.add_card_to_battlefield(0, catalog::sothera_the_supervoid());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let theirs: Vec<_> = (1..3).map(|p| g.add_card_to_battlefield(p, catalog::grizzly_bears())).collect();
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(crabomination::game::types::Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert!(theirs.iter().all(|id| g.exile.iter().any(|c| c.id == *id)));
+}

@@ -32442,6 +32442,7 @@ impl GameState {
                 use crate::decision::{Decision, DecisionAnswer};
                 let p = ctx.controller;
                 let source = ctx.source.unwrap_or(CardId(0));
+                let mut picks: Vec<CardId> = Vec::new();
                 for opp in self.opponents_of(p) {
                     let mut cands: Vec<(CardId, String)> = self
                         .battlefield
@@ -32472,14 +32473,19 @@ impl GameState {
                         _ => None,
                     }
                     .or_else(|| cands.first().map(|(id, _)| *id));
-                    if let Some(id) = pick {
-                        self.remove_from_battlefield_to_exile(id);
-                        events.push(GameEvent::PermanentExiled { card_id: id });
-                        if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
-                            c.exiled_with = Some(source);
-                        }
+                    picks.extend(pick);
+                }
+                // CR 101.4 / 603.10a — every opponent chooses, then the chosen
+                // creatures are exiled at once.
+                let batch = self.open_exile_batch(picks.iter().copied());
+                for id in picks {
+                    self.remove_from_battlefield_to_exile(id);
+                    events.push(GameEvent::PermanentExiled { card_id: id });
+                    if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
+                        c.exiled_with = Some(source);
                     }
                 }
+                self.close_exile_batch(batch);
                 Ok(())
             }
 
