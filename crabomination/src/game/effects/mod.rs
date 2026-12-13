@@ -4485,6 +4485,7 @@ impl GameState {
                     .iter()
                     .filter(|c| {
                         c.keywords().has_kw(&crate::card::Keyword::Phasing)
+                            && !c.keywords().has_kw(&crate::card::Keyword::CantPhaseOut)
                             && self.evaluate_requirement_static(
                                 filter,
                                 &Target::Permanent(c.id),

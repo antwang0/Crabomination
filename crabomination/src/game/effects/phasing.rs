@@ -2,7 +2,7 @@
 //! when it leaves (Out of Time) or on its own trigger (The Pandorica's
 //! untap).
 
-use crate::card::CardId;
+use crate::card::{CardId, KeywordSlice};
 use crate::game::GameState;
 use crate::game::types::GameEvent;
 
@@ -36,6 +36,11 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> u32 {
         let mut phased = 0u32;
+        // Spatial Binding — "can't phase out" refuses every phasing, not only
+        // the untap step's (CR 702.26).
+        ids.retain(|id| {
+            !self.computed_permanent(*id).is_some_and(|cp| cp.keywords().has_kw(&crate::card::Keyword::CantPhaseOut))
+        });
         if ids.is_empty() {
             return 0;
         }
@@ -118,6 +123,21 @@ impl GameState {
 #[cfg(test)]
 mod tests {
     use crate::card::Keyword;
+
+    /// CR 702.26 — Spatial Binding's "can't phase out" refuses an effect's
+    /// phase-out (Teferi's Protection), not only the untap step's phasing.
+    #[test]
+    fn cr_702_26_a_permanent_that_cant_phase_out_stays_through_an_effect() {
+        let mut g = crate::game::two_player_game();
+        let mut d = crate::catalog::grizzly_bears();
+        d.keywords.push(Keyword::CantPhaseOut);
+        let pinned = g.add_card_to_battlefield(0, d);
+        let free = g.add_card_to_battlefield(0, crate::catalog::hill_giant());
+        let n = g.phase_out_permanents([pinned, free].into_iter().collect(), None, &mut Vec::new());
+        assert_eq!(n, 1);
+        assert!(g.battlefield_find(pinned).is_some());
+        assert!(g.phased_out.iter().any(|c| c.id == free));
+    }
 
     /// CR 702.26 — a permanent phases in with its counters. A keyword counter
     /// that phased out across a cleanup (which recounts the instance-keyword
