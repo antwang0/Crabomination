@@ -617,6 +617,9 @@ pub(crate) fn event_kind_fans_out(kind: &EventKind) -> bool {
             | EventKind::CreatureSacrificed
             | EventKind::PermanentSacrificed
             | EventKind::PermanentLeavesBattlefield
+            // Per creature, like the dies kinds; "one or more" (Dour Port-Mage,
+            // Aang) carries `once_per_batch` (Imperial Cosmographer, Syr Vondam).
+            | EventKind::CreatureLeavesBattlefieldNotDying
             // The untap step untaps a board at once and one effect taps
             // several; "whenever a permanent becomes untapped / tapped"
             // (Mesmeric Orb, Verity Circle) fires per permanent.

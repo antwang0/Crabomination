@@ -75,6 +75,27 @@ fn cr_603_10a_nightblade_sees_the_tokens_bounced_with_it() {
     assert_eq!((g.players[0].life, g.players[1].life), (22, 18));
 }
 
+/// CR 603.2c / 603.6 — "whenever another creature you control leaves the
+/// battlefield without dying" is per creature, not "one or more": Hibernation
+/// bouncing two Bears grows Imperial Cosmographer twice (four counters).
+/// Bug fix: the kind didn't fan out, so a batch fired once.
+#[test]
+fn cr_603_2c_a_per_creature_leaves_trigger_fires_per_bounced_creature() {
+    let mut g = main_phase();
+    let cosmo = g.add_card_to_battlefield(0, catalog::imperial_cosmographer());
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    }
+    let hib = g.add_card_to_hand(0, catalog::hibernation());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell { card_id: hib, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    drain_stack(&mut g);
+    let c = g.battlefield_find(cosmo).expect("Cosmographer stays");
+    assert_eq!(c.counter_count(crabomination::card::CounterType::PlusOnePlusOne), 4);
+}
+
 /// CR 603.10a — Genku, destroyed by Wrath of God with a Bear, saw the Bear (a
 /// nontoken permanent) leave: one token, made after the Wrath.
 #[test]
