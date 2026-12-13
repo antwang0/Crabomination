@@ -707,7 +707,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3HeZj`) — "can't be countered" is asked as the counter resolves; Spellskite's ability leg
+## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3HeZj`) — "can't be countered" is asked as the counter resolves; retargets ask the object's legality
 
 Claimed: the hundred-first's next census rows — "can't be countered" vs the copy / redirect / change-target paths,
 "can't be blocked except by" vs forced-block requirements, the bot damage pickers' CR 615.12 gate; pod seeds
@@ -725,7 +725,15 @@ Claimed: the hundred-first's next census rows — "can't be countered" vs the co
   the gate's `printed_uncounterable` reads the copy's text and X (a Reverberated Banefire with X = 5).
 - ✅ **CR 115.7 — Spellskite's ability leg checked the new target for Spellskite's controller**, not the ability's: a
   hexproof Spellskite took an opponent's Prodigal Sorcerer ping. (The spell leg was right.)
-- Tests (`core_rules::cr_recent140`, all five fail on the old engine): `veil_of_summer_in_response_saves_the_spell_on_the_stack`,
+- ✅ **Class: CR 115.7 — every retarget leg asked legality as the *chooser*, with no source.** `retarget_slot_matching`
+  (Redirect, Misdirection / Deflection / Meddle, the reveal-greatest retarget, ability retargets) enumerated and
+  filtered the pool as the redirecting player: Redirect moved an opponent's Lightning Bolt onto a pro-red creature,
+  and couldn't move it onto the Bolt caster's own hexproof creature. Legality now reads the object's controller and
+  source (`Retargeted`), plus the spell / ability protection gates (`retarget_protection_blocks`); the chooser only
+  picks. `redirect_obeys_the_spells_own_controller_and_source`.
+- ✅ **CR 615.12 in the bot's block-trade math and the client's lethal hint** — protection read as "takes no damage"
+  from Excruciator; `bot_doesnt_trust_protection_against_unpreventable_damage` (fails on the old bot).
+- Tests (`core_rules::cr_recent140`, every one fails on the old engine): `veil_of_summer_in_response_saves_the_spell_on_the_stack`,
   `destiny_spinner_killed_in_response_unlocks_the_counter`, `autumns_veil_stops_memory_lapse`,
   `a_copy_of_an_uncounterable_banefire_cant_be_countered`, `a_hexproof_spellskite_cant_take_an_opponents_ability`.
 - 🔎 Clean: forced blocks vs "can't be blocked except by" — every requirement loop in `declare_blockers` (Lure,
@@ -734,11 +742,13 @@ Claimed: the hundred-first's next census rows — "can't be countered" vs the co
   `ctx.controller`: the other two are right (Shell Game / The Abyss target as the ability's controller; free casts).
   Life-total writes all route through `adjust_life` (`set_life` is a test helper). Ward counters ride
   `CounterUnlessPaid`, so the new gate covers them.
-- Left: the bot's damage pickers vs CR 615.12 (scoring only, not located this run — no `is_protected_from` caller in
-  `server/`); `abilities_uncounterable` (Spider-Punk) reads printed statics, not `active_static` (no gated card).
-- Gates: see the PERF hundred-second row. Pods 31477 × 300, 31478 × 1,000, 31479 × 1,000 CONCEDE=20 — 16,100 games, 0
-  panics, 0 action caps, 13 undecided (0.08 %: 10 CR 104.4a draws, 3 legal-growth board caps). Seeds 31480-31486
-  released; **next seed 31487**.
+- ✅ **CR 702.16b — Spellskite's redirect (both legs) asked only `check_target_legality_with_source`,** which doesn't
+  read a permanent's protection: a pro-red Spellskite took a Bolt. `a_pro_red_spellskite_cant_take_a_red_spell`.
+  `abilities_uncounterable` (Spider-Punk) now reads `live_statics` (strip ratchet 540 -> 539).
+- Gates: see the PERF hundred-second row. Suite 30,822 / 0 / 15 strict at `1acecd328`. Pods 31477 × 300, 31478 ×
+  1,000, 31479 × 1,000 CONCEDE=20 (tip `03e1b50a2`), 31480 × 500 (`5b0a9d244`), 31481 × 1,000, 31482 × 1,000 CONCEDE=20
+  (`1acecd328`) — 33,600 games, 0 panics, 0 action caps, 19 undecided (0.06 %: 16 CR 104.4a draws, 3 legal-growth
+  board caps). Seeds 31483-31486 released; **next seed 31487**.
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-first, `01WRuXc3BpKq`) — guard-bypass census: "can't transform", "damage can't be prevented"
 
