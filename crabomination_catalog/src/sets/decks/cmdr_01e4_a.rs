@@ -8501,8 +8501,8 @@ pub fn nephalia_moondrakes() -> CardDefinition {
 
 /// Suncleanser — {1}{W} 1/4 Human Cleric. When it enters, choose one: remove
 /// all counters from target creature, which can't have counters put on it
-/// while Suncleanser remains; or target opponent loses all counters (their
-/// "can't get counters" lock is not modelled — INCOMPLETE_CARDS).
+/// while Suncleanser remains; or target opponent loses all counters and can't
+/// get counters while it remains.
 pub fn suncleanser() -> CardDefinition {
     CardDefinition {
         triggered_abilities: vec![etb(Effect::ChooseMode(vec![
@@ -8510,12 +8510,26 @@ pub fn suncleanser() -> CardDefinition {
                 Effect::RemoveAllCounters { what: target_filtered(R::Creature) },
                 Effect::RememberPermanentOnSource { what: Selector::Target(0) },
             ]),
-            Effect::RemoveAllPlayerCounters { who: PlayerRef::ControllerOf(Box::new(target_filtered(R::OpponentPlayer))) },
+            Effect::TargetPlayerThen {
+                filter: R::OpponentPlayer,
+                then: Box::new(Effect::Seq(vec![
+                    Effect::RemoveAllPlayerCounters { who: PlayerRef::Target(0) },
+                    Effect::RememberPlayerOnSource { who: PlayerRef::Target(0) },
+                ])),
+            },
         ]))],
-        static_abilities: vec![StaticAbility {
-            description: "The chosen creature can't have counters put on it.",
-            effect: StaticEffect::CantHaveCountersPutOn { applies_to: Selector::ChosenPermanentOfSource },
-        }],
+        static_abilities: vec![
+            StaticAbility {
+                description: "The chosen creature can't have counters put on it.",
+                effect: StaticEffect::CantHaveCountersPutOn { applies_to: Selector::ChosenPermanentOfSource },
+            },
+            StaticAbility {
+                description: "The chosen player can't get counters.",
+                effect: StaticEffect::CantHaveCountersPutOn {
+                    applies_to: Selector::Player(PlayerRef::ChosenPlayerOfSource),
+                },
+            },
+        ],
         ..creature("Suncleanser", cost(&[generic(1), w()]), vec![CreatureType::Human, CreatureType::Cleric], 1, 4)
     }
 }

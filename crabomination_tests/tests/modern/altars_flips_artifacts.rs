@@ -323,6 +323,21 @@ fn solemnity_blocks_proliferate() {
     assert_eq!(n, 1, "proliferate did not grow the counter under Solemnity");
 }
 
+/// CR 122.1 — "players can't get counters": energy, experience and rad are
+/// counters too (they used to bypass Solemnity; only poison asked).
+#[test]
+fn solemnity_blocks_player_energy_experience_and_rad() {
+    use crabomination::effect::{Effect, Selector, Value};
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::solemnity());
+    let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+    g.resolve_effect(&Effect::AddEnergy(Value::Const(2)), &ctx).unwrap();
+    g.resolve_effect(&Effect::AddExperience(Value::Const(1)), &ctx).unwrap();
+    g.resolve_effect(&Effect::AddRadCounters { who: Selector::You, amount: Value::Const(3) }, &ctx).unwrap();
+    let p = &g.players[0];
+    assert_eq!((p.energy, p.experience, p.rad_counters), (0, 0, 0));
+}
+
 #[test]
 fn solemnity_blocks_enters_with_counters() {
     use crabomination::card::CounterType;

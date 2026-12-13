@@ -132,6 +132,7 @@ impl GameState {
                         self.put_counter_kind(id, &kind, 1, ctx, events);
                     }
                 }
+                EntityRef::Player(p) if self.player_counters_locked(p) => {}
                 EntityRef::Player(p) => {
                     let pl = &mut self.players[p];
                     if pl.energy > 0 {

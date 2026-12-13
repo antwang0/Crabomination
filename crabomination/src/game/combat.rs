@@ -5986,7 +5986,7 @@ impl GameState {
             c.remove_counters(counter, removed);
             events.push(GameEvent::CounterRemoved { card_id: recipient, counter_type: counter, count: removed });
             for p in 0..self.players.len() {
-                if !self.players[p].eliminated {
+                if !self.players[p].eliminated && !self.player_counters_locked(p) {
                     self.players[p].rad_counters = self.players[p].rad_counters.saturating_add(removed);
                 }
             }

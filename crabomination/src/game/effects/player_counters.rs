@@ -11,6 +11,10 @@ impl GameState {
     /// gain for "whenever you get {E}" watchers.
     pub(super) fn double_player_counters(&mut self, who: &PlayerRef, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         let Some(p) = self.resolve_player(who, ctx) else { return };
+        // CR 122.1 / 614.17 — doubling gives counters: Solemnity, Suncleanser.
+        if self.player_counters_locked(p) {
+            return;
+        }
         let energy = self.players[p].energy;
         if energy > 0 {
             self.players[p].energy = energy.saturating_mul(2);

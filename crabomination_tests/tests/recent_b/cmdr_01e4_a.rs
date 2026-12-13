@@ -3595,6 +3595,35 @@ fn suncleanser_strips_an_opponents_counters() {
     assert_eq!(poison[1..].iter().filter(|&&n| n == 0).count(), 1, "one targeted opponent lost its counters");
 }
 
+/// CR 614.17 — Suncleanser's second mode: "that player can't get counters for
+/// as long as this creature remains" — poison and energy are refused until it
+/// leaves.
+#[test]
+fn suncleanser_locks_the_opponents_counters_while_it_remains() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::effect::{Effect, Value};
+    let mut g = pod(3);
+    for p in 1..3 {
+        g.players[p].poison_counters = 3;
+    }
+    let cleanser = g.add_card_to_hand(0, catalog::suncleanser());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: cleanser, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1)]));
+    drain_stack(&mut g);
+    let locked = (1..3).find(|&p| g.players[p].poison_counters == 0).expect("one opponent scrubbed");
+    let other = 3 - locked;
+    let mut evs = Vec::new();
+    assert_eq!(g.add_poison(locked, 2, Some(0), &mut evs), 0, "the scrubbed opponent can't get poison");
+    assert_eq!(g.add_poison(other, 1, Some(0), &mut evs), 1, "the other opponent can");
+    let ctx = crabomination::game::effects::EffectContext::for_ability(cleanser, locked, None);
+    g.resolve_effect(&Effect::AddEnergy(Value::Const(2)), &ctx).unwrap();
+    assert_eq!(g.players[locked].energy, 0, "nor energy");
+    g.sacrifice_one(cleanser, 0, &mut evs);
+    assert_eq!(g.add_poison(locked, 1, Some(0), &mut evs), 1, "the lock leaves with Suncleanser");
+}
+
 /// Profane Procession turns into Tomb of the Dusk Rose on its third exile.
 #[test]
 fn profane_procession_becomes_the_tomb() {
