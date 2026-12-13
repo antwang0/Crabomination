@@ -731,11 +731,21 @@ pass a blinked return). Every fix below has a test proven red on the old code.
   `audit_decision_plumbing.py` class (a pod seat gets the AutoDecider default); `LibraryPosition::OwnerChoice` can't
   suspend in `place_card_in_dest` (Tolarian Contempt row); Chancellor of the Annex's tax approximation is pinned by
   CR-citing tests.
-- GATES_PLACEHOLDER
+- Gates: full suite **30,771 / 0 / 15** strict at the merge with the ninety-third (`9aad25adb`); workspace clippy
+  (client excluded, `--all-targets`) **0**, cold 78 min; `--bench` and the four pools identical at both tips
+  (`8b5de11e7`, `5100b4687`); release pods 31387-31390 / 31394-31396: **34,300 games, 0 panics, 0 action caps**;
+  debug-assertions audit sweeps 31391-31393 over every deck: 10,041 games, 0 panics (PERF ninety-second row).
+  `recent177::turn_inside_out_*` (a death with no LKI snapshot) went red at `9ce81f919`; fixed twice concurrently —
+  the ninety-third snapshots in the destroy funnel (`f928ed2c7`, keeps counter clauses), `5100b4687` reads the dead
+  card's kept stamp on any other unsnapshotted path. **Next seed 31407** (the ninety-third claimed 31397-31406).
 
 ### The Commander NEXT's line 3 as `01WRuXc3SY` found it (moved verbatim, 2026-12-13)
 
 3. **State (2026-12-13, `modern_decks` ninety-first `01WRuXc5ZZ`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 400.7 — a delayed end-step body bound to the OBJECT, not the card** (`only_while_same_object` / `only_while_captured_object` in `game/effects/delayed.rs`; the entry dispatch rebinds the push-time stamp): a blinked Sneak Attack creature was sacrificed, and **dash / Ilharg / Anzrag's Rampage pulled a creature that died back to hand, warp exiled a dead warped creature from the graveyard and granted its recast**; Sword of Kaldra / Pit Spawn exiled a creature the damage killed (Kaldra Compleat → frozen pile). 💡 Open: card-level `MatchingAmong { OnBattlefield }` delayed guards and `DelayUntilWithCapture` battlefield captures still pass a blinked return — census per body (ENGINE_BACKLOG ninety-first). Earlier: ENGINE_BACKLOG sixty-ninth..eighty-ninth. Ninetieth `01WRuXc4U4` (concurrent): **CR 603.10a — a multi-permanent `Effect::Exile` is one event** (`ResolutionScratch::exile_batch`: a leaves listener exiled with others sees them go; bounce-all and the other mass-exile arms are the open half — census next); residuals Book of Vile Darkness, Romulan Bird-of-Prey, Bloodthorn Flail (`equip_or_discard`), Kira Nerys (`enters_attacking_options`, CR 508.4), Sphere of Annihilation; pods 31367-31375 (44,100 games, 0 panics). ⚠ `pod_residuals.py --rank`'s head is now UI-only asks, engine bounds or frozen cards — read the doc-flagged rows further down (`--cards`).
+
+### The Commander NEXT's line 5 as `01WRuXc3SY` found it (moved verbatim, 2026-12-13)
+
+5. **Gates (ninety-first):** full suite **30,752 / 0 / 15** strict; workspace clippy (client excluded, `--all-targets`) **0**; `--bench` and four pools byte-identical base vs tip, `thread_determinism ok`, paired A/B +2.65 % (noise); release pods 31377-31386: 40,600 games, 0 panics, 0 action caps, undecided 0.1 % (CR 104.4a draws, legal-growth board caps); audit sweeps over every deck, 0 panics (PERF ninety-first row). **Next seed 31397** (the ninety-second claimed 31387-31396). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ The audit build can run from a `git worktree` with its own `CARGO_TARGET_DIR` (17 min here), leaving the main tree editable. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. Ninetieth: suite 30,752 / 0 / 15 strict, workspace clippy 0, `--bench` + four pools identical (PERF ninetieth row).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-first, `01WRuXc5ZZ`) — pods 31377-31386, CR 400.7 object binding
 
