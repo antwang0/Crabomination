@@ -3509,7 +3509,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Draugr Necromancer | only the Draugr that exiled a card grants its cast (another seat's Draugr can't cast it); snow mana as any type is modelled since 2026-12-05 (`snow_pays_unreachable_pips`: an unreachable colored pip becomes {S}) | `MayPlayPermission.player` is one seat |
 | 🟡 Grub, Notorious Auntie | the copy's "at the beginning of the end step, sacrifice this token" is a delayed sacrifice, not an ability the token has (a copy of the token lacks it) | `BlightThen` + `SacrificeAtNextEndStep` |
 | 🟡 Wee Champion | the art-sticker counter never comes up — only name stickers exist (CR 123.6) | `KeywordAct::StickerPlaced` |
-| 🟡 Werewolf Ransacker | the 3 damage goes to the destroyed artifact's owner (its last controller in almost every game) | `OwnerOf(Target(0))` |
+| ~~Werewolf Ransacker~~ ✅ | stale row (2026-12-13): the 3 damage reads the artifact's last controller (`ControllerOf(Target(0))`, CR 608.2h) — `werewolf_ransacker_burns_the_stolen_artifacts_controller` | — |
 | 🟡 Noctis, Heir Apparent | warp-strike's return is a delayed trigger read off its activator's next declaration, not its owner's when they differ | `DelayedKind::PlayersNextDeclareAttackers` |
 | 🟡 Magical Hack | the basic-land-type text change can target a permanent only, not a spell on the stack | `Effect::ReplaceBasicLandType` |
 | 🟡 Bloodfeather Phoenix | only an instant or sorcery's damage to an *opponent* returns it — damage to a battle doesn't | `FromYourGraveyardSourceDamagedOpponent` + `dealt_by` |
@@ -3529,11 +3529,11 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Sol'Kanar the Tainted | the donation's opponent is the engine's ranked hostile opponent, not asked | `GainControl { to: HostileOpponent }` |
 | 🟡 Realm Razer | the two printed triggers are one "until it leaves" exile: a Razer gone before its ETB resolves exiles nothing, where the printed wording exiles the lands for good | `ExileUntilSourceLeaves` |
 | ~~Consecrate Land~~ ✅ | fixed 2026-10-27: `EquipBonus.no_other_auras` sheds every other Aura on the land (CR 704.5m; Anti-Magic Aura shares it) | — |
-| 🟡 The End | the name sweep and the refund read the permanent's owner's zones, not "its controller's" (a stolen permanent differs) | an `ExileSameNameAsTarget` keyed on the controller |
+| ~~The End~~ ✅ | fixed 2026-12-13: `exile_all_copies_of` searches a permanent's (or a just-exiled target's) controller, and that player draws (Crumble to Dust and Deicide share it; Deicide now searches only for a God card) — `the_end_searches_a_stolen_creatures_controller` | — |
 | 🟡 The Celestial Toymaker | the attack trigger's face-down pile is face down to no one: a headless defender reads its names when picking | a hidden-pile option in `run_separate_into_piles` |
 | 🟡 Phyrexian Portal | the opponent's two piles are face down, but the headless exile pick reads their names | the same hidden-pile option |
 | 🟡 Immortal Coil | the Coil exiles the graveyard's top cards per point (not a choice); its state trigger, like every `state_trigger`, re-arms only once the graveyard has been non-empty (ruling 2008-10-01: it re-triggers at once under Platinum Angel) | an `ExileChosenFromGraveyard` cost-free pick |
-| 🟡 Moonlit Lamenter / Burdened Stoneback | "remove a counter from this creature" pays only with -1/-1 counters (the kind each enters with); a +1/+1 or other counter can't pay | an any-kind `remove_counter_cost` |
+| ~~Moonlit Lamenter / Burdened Stoneback~~ ✅ | stale row (2026-12-13): `remove_counter_among_filter: (None, ..)` takes any kind — `moonlit_lamenter_pays_with_any_kind_of_counter` | — |
 | 🟡 Graceful Takedown | every enchanted creature you control deals its damage untargeted (the printed "any number of target enchanted creatures" is all of them); the other creature is targeted | an any-number target slot |
 | ~~Turtle Tracks~~ ✅ | fixed 2026-12-03: any number of target players each search (`ApplyToTargets` over players); the bot names only friendly seats | — |
 | 🟡 Sacellum Godspeaker | always reveals every power-5+ creature card in hand | a reveal-count choice |
@@ -3550,7 +3550,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Monitor Monitor | the {1} reroll is never asked: every seat takes the headless rule (a die in the bottom third, one die per turn) inside `roll_one_die` | a seat-routed ask outside an effect |
 | 🟡 Command Performance | {TK}{TK} is state only (no ticket costs exist); the sticker mode puts a name sticker (ability / P-T stickers aren't modelled) | ticket-cost stickers |
 | 🟡 Done for the Day | {TK} is state only, and the all-three sticker is a name sticker (as Command Performance) | ticket-cost stickers |
-| 🟡 Snowblind | Y caps at the host's PRINTED toughness minus 1, not its current toughness (a pumped or shrunk host is read as printed) | a layer-7 read of the host's toughness that excludes this Aura's own -Y |
+| ~~Snowblind~~ ✅ | fixed 2026-12-13: Y reads `ToughnessOf` the host through the gather's CR 613.8 partial set (every effect but the phase-two pumps, its own -Y among them) — `snowblind_caps_y_at_the_pumped_toughness` | — |
 
 ## Seated commanders with a printed gap (`01KabMxS` audit, 2026-10-22)
 

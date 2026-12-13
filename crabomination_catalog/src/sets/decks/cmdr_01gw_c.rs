@@ -191,7 +191,7 @@ pub fn daybreak_ranger() -> CardDefinition {
 
 /// Afflicted Deserter // Werewolf Ransacker — {3}{R} 3/2 Human Werewolf. Night
 /// (red 5/4 Werewolf): transforming into it, you may destroy target artifact;
-/// if it went to a graveyard, 3 damage to its owner.
+/// if it went to a graveyard, 3 damage to its last controller.
 pub fn afflicted_deserter() -> CardDefinition {
     let ransacker = CardDefinition {
         name: "Werewolf Ransacker",

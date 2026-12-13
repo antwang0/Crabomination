@@ -431,3 +431,23 @@ fn cr_702_62_vensers_diffusion_returns_a_suspended_card() {
     cast_as(&mut g, 0, vd, Some(Target::Permanent(watcher))).expect("cast at the suspended card");
     assert!(g.players[1].hand.iter().any(|c| c.id == watcher), "back in its owner's hand");
 }
+
+/// Moonlit Lamenter's "remove a counter" takes any kind, not only the -1/-1
+/// counter it enters with.
+#[test]
+fn moonlit_lamenter_pays_with_any_kind_of_counter() {
+    use crabomination::card::CounterType;
+    let mut g = main_phase(2);
+    let lamenter = g.add_card_to_battlefield(0, catalog::moonlit_lamenter());
+    let card = g.battlefield_find_mut(lamenter).unwrap();
+    card.counters.clear();
+    card.add_counters(CounterType::Oil, 1);
+    g.add_card_to_library(0, catalog::island());
+    flood(&mut g, 0);
+    let hand = g.players[0].hand.len();
+    g.perform_action(GameAction::ActivateAbility { card_id: lamenter, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None })
+        .expect("{1}{W}, remove the oil counter");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), hand + 1);
+    assert_eq!(g.battlefield_find(lamenter).unwrap().counter_count(CounterType::Oil), 0);
+}
