@@ -730,7 +730,8 @@ sibling resolvers (combat legs, shield counters); pod seeds 31467-31476.
   `transform_permanent`, which asks `transform_prohibited`; the other `transformed = true` writers put a card onto
   the battlefield / stack transformed (CR 712.14-style entries, not a transform). Left: the bot's damage pickers read
   protection via `is_protected_from` without the CR 615.12 gate (scoring only).
-- Gates: suite 30,815 / 0 / 15 strict; `--bench` 194,086 byte-identical; pools identical to the ninety-ninth's B;
+- 🔎 Clean: "can't be countered" — every counter site matches `uncounterable: false` and asks `counter_color_shielded`.
+- Gates: suite 30,815 / 0 / 15 strict; clippy (base / catalog / engine / tests, all targets) 0; `--bench` 194,086 byte-identical; pools identical to the ninety-ninth's B;
   release pods 31467 x 300, 31468 x 2,000, 31469 x 1,000 CONCEDE=20 — 23,100 games, 0 panics, 0 action caps, 14
   undecided (11 draws, 3 legal-growth board caps). Seeds 31470-31476 released; **next seed 31477**.
 
