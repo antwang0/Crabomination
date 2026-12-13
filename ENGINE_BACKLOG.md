@@ -695,6 +695,12 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-seventh, `01WRuXc4pE`) — pods 31437-31446, the ninety-fifth's M+ rows
+
+Claimed: pod seeds 31437-31446 and whatever they find; from the ninety-fifth's "left with a named gap" list (minus the
+ninety-sixth's Rohirrim Chargers): Blessed Alliance, Snowblind, Suncleanser, Pick Up the Pace, Glava, Alhammarret,
+Magma Pummeler, Sacred Boon, Touch of Moonglove.
+
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-sixth, `01WRuXc5mi`) — pods 31427-31430, CR 104.4b dips, exert subjects
 
 Claimed: pod seeds 31427-31436 and the ninety-fifth's open leads (a CR 104.4b loop detector for Life and Limb +
@@ -710,12 +716,11 @@ Sporemound; `Exerted` YourControl triggers binding no subject).
 - ✅ **CR 701.43 — "whenever you exert a creature" binds the exerted creature** (`AttackTrigger`'s sixth field, bound
   as `TriggerSource`). Rohirrim Chargers' Equipment attached to the best host (the Chargers itself) and went to hand
   with none: `RevealUntilPutAttachedElseHand { onto }` names the host; CR 301.5e — an illegal one means unattached.
-- ✅ **CR 611.3a — Pick Up the Pace's "cards exiled with this enchantment"** outlived it: `TurnsHolderAttacks` carries
-  its source and joins the source-bound grants (Theater of Horrors'); `wake_may_play_where` wakes every source's.
-- ✅ **Blessed Alliance** untaps up to two (an `ApplyToTargets` mode owns two `ChooseModesCast` slots).
+- Pick Up the Pace (CR 611.3a) and Blessed Alliance (two untap targets) were fixed here AND by the concurrent ninety-seventh
+  (`01WRuXc4pE`) with the same encoding; the merge keeps theirs. ⚠ Two sessions took the same rows — claim rows by name.
 - 🔎 The TODO client line "first-strike commander damage double-counted" is client-only: the engine counts each damage
   step once (`multiplayer::cr_903_10a_first_and_double_strike_commander_damage_count_once_per_step`).
-- Left: Glava (needs a `Value` for the triggering spell's X — a 1-2 seat card), hidden face-down piles (the bot's
+- Left: hidden face-down piles (the bot's
   probe reads every card it simulates; a pile-local fix doesn't change that), the rest of the ninety-fifth's M+ rows.
 - Sweeps (release, `--pod-random`, 2..8 seats): 31427 x 500, 31428 x 500 `CRAB_POD_CONCEDE=20`, 31429 x 2,000,
   31430 x 500 `CRAB_POD_FUZZ=1000` — **24,500 games, 0 panics, 0 action caps**, 22 undecided (0.09 %): 17 CR 104.4a

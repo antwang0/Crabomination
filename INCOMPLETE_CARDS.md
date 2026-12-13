@@ -3545,7 +3545,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Mindlink Mech | "becomes crewed for the first time each turn" is `once_per_turn` on the crew trigger; the copy's Vehicle subtype is an indefinite `SetArtifactSubtypes` (harmless — the Mech is a Vehicle) | a first-time-this-turn crew event |
 | 🟡 Kor Dirge | Kor Dirge's "source of your choice" is the headless first hostile source (`choose_damage_prevention_source`) | a ranked source pick |
 | 🟡 Start // Finish | Finish sacrifices its creature on resolution, not as an additional cost (`SplitHalf` carries no additional cost) | an additional-cost field on `SplitHalf` |
-| 🟡 Suncleanser | the opponent mode removes their counters but not the "can't get counters" lock | a player-scoped counter lock |
 | 🟡 Moonlace | only permanents are offered as targets (not spells) | a spell-color layer |
 | ~~Bound by Moonsilver~~ ✅ | fixed 2026-10-27: `StaticEffect::CantTransform { IsHostOfSource }` | — |
 | 🟡 Sacred Boon | its +0/+1 counters land as the damage is prevented, not at the beginning of the next end step | a delayed per-prevention payout |

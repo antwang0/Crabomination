@@ -3,7 +3,8 @@
 //! and "[it] can't become untapped" (`StaticEffect::CantBecomeUntapped`,
 //! Frozen in Ice, Blossombind). Each reads `This` on the object itself,
 //! `AttachedTo(This)` on an Aura / Equipment attached to it, or
-//! `ChosenPermanentOfSource` for the permanent its source remembered.
+//! `ChosenPermanentOfSource` for the permanent its source remembered;
+//! `Player(ChosenPlayerOfSource)` locks a player ([`GameState::player_counters_locked`]).
 
 use crate::card::CardId;
 use crate::effect::{Selector, StaticEffect};
@@ -36,6 +37,23 @@ impl GameState {
                     self.static_active_is(&sa.effect, c, |e| matches!(e, StaticEffect::CantHaveCountersPutOn { applies_to } if reaches(applies_to, c, cid)))
                 })
         })
+    }
+
+    /// CR 122.1 / 614.17 — player `seat` can't get counters: Solemnity, or a
+    /// lock on the player its source remembered (Suncleanser). Every
+    /// player-counter placement (poison, energy, experience, rad, tickets) asks.
+    pub fn player_counters_locked(&self, seat: usize) -> bool {
+        self.counters_locked()
+            || self.battlefield.iter().any(|c| {
+                c.chosen_player == Some(seat)
+                    && c.definition.static_abilities.iter().any(|sa| {
+                        self.static_active_is(&sa.effect, c, |e| {
+                            matches!(e, StaticEffect::CantHaveCountersPutOn {
+                                applies_to: Selector::Player(crate::effect::PlayerRef::ChosenPlayerOfSource)
+                            })
+                        })
+                    })
+            })
     }
 
     /// CR 702.26 — "permanents can't phase in" is in force.

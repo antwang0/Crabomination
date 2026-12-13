@@ -8498,7 +8498,7 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> u32 {
         // CR 800.4a — as `adjust_life`: a seat that has left the game gets nothing.
-        if self.players.get(seat).is_some_and(|p| !p.is_alive()) {
+        if self.players.get(seat).is_some_and(|p| !p.is_alive()) || self.player_counters_locked(seat) {
             return 0;
         }
         let mut n = self.scaled_player_counter_count(seat, base);
@@ -25477,6 +25477,7 @@ impl GameState {
         for e in events {
             if let GameEvent::SpellCast { player, .. } = e
                 && let Some(n) = self.players.get(*player).map(|pl| pl.rad_per_cast).filter(|n| *n > 0)
+                && !self.player_counters_locked(*player)
             {
                 let pl = &mut self.players[*player];
                 pl.rad_counters = pl.rad_counters.saturating_add(n);

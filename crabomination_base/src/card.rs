@@ -1473,7 +1473,7 @@ pub enum MayPlayDuration {
     TurnsHolderAttacksWithType { holder: usize, creature_type: CreatureType },
     /// "You may play cards exiled with this as long as you attacked this
     /// turn" (Pick Up the Pace): dormant between turns, re-armed as `holder`
-    /// declares any attacker; ended as `source` leaves (CR 611.3a). Printed
+    /// declares any attacker, ended as `source` leaves (CR 611.3a). Printed
     /// with holder 0 and `CardId(0)`.
     TurnsHolderAttacks { holder: usize, source: CardId },
     /// "During any turn you attacked with three or more creatures, you may

@@ -5991,7 +5991,7 @@ impl GameState {
             c.remove_counters(counter, removed);
             events.push(GameEvent::CounterRemoved { card_id: recipient, counter_type: counter, count: removed });
             for p in 0..self.players.len() {
-                if !self.players[p].eliminated {
+                if !self.players[p].eliminated && !self.player_counters_locked(p) {
                     self.players[p].rad_counters = self.players[p].rad_counters.saturating_add(removed);
                 }
             }
@@ -8653,12 +8653,14 @@ impl GameState {
         self.wake_may_play_where(|d| d == duration, p);
     }
 
-    /// [`wake_may_play`](Self::wake_may_play) over every duration `fits`
-    /// accepts (Pick Up the Pace's grants, one per source).
-    fn wake_may_play_where(&mut self, fits: impl Fn(crate::card::MayPlayDuration) -> bool, p: usize) {
+    /// `wake_may_play` over every dormant duration `pick` accepts (Pick Up the
+    /// Pace's grants differ by source).
+    fn wake_may_play_where(&mut self, pick: impl Fn(crate::card::MayPlayDuration) -> bool, p: usize) {
         let wakes = |c: &crate::card::CardInstance| {
             c.cold_any(|k| {
-                k.may_play_until.is_some_and(|perm| perm.player == crate::card::MAY_PLAY_DORMANT && fits(perm.duration))
+                k.may_play_until.is_some_and(|perm| {
+                    perm.player == crate::card::MAY_PLAY_DORMANT && pick(perm.duration)
+                })
             })
         };
         if self.exile.iter().any(wakes) {

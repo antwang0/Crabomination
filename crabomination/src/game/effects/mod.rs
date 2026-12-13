@@ -10553,8 +10553,8 @@ impl GameState {
 
             Effect::AddEnergy(amount) => {
                 let base = self.evaluate_value(amount, ctx).max(0) as u32;
-                if base == 0 { return Ok(()); }
                 let p = ctx.controller;
+                if base == 0 || self.player_counters_locked(p) { return Ok(()); }
                 // CR 122 / 614.16 — Winding Constrictor's player half also boosts
                 // {E} a player gets ("that many plus one"); Izzet Generatorium's
                 // energy-only bonus stacks on top (CR 614).
@@ -10571,8 +10571,8 @@ impl GameState {
 
             Effect::AddExperience(amount) => {
                 let base = self.evaluate_value(amount, ctx).max(0) as u32;
-                if base == 0 { return Ok(()); }
                 let p = ctx.controller;
+                if base == 0 || self.player_counters_locked(p) { return Ok(()); }
                 // CR 122 / 614.16 — Winding Constrictor's player half boosts the
                 // experience counters a player gets, like energy.
                 let amt = base.saturating_add(self.extra_any_kind_adders_for(p));
@@ -25363,6 +25363,9 @@ impl GameState {
             Effect::RollDiceSetBasePt { sides } => self.roll_dice_set_base_pt(*sides, ctx, events),
             Effect::GainTickets { who, amount } => {
                 for p in self.resolve_players(who, ctx) {
+                    if self.player_counters_locked(p) {
+                        continue;
+                    }
                     if let Some(pl) = self.players.get_mut(p) {
                         pl.tickets = pl.tickets.saturating_add(*amount);
                     }
@@ -27338,7 +27341,9 @@ impl GameState {
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 if n == 0 { return Ok(()); }
                 for ent in self.resolve_selector(who, ctx) {
-                    if let EntityRef::Player(p) = ent {
+                    if let EntityRef::Player(p) = ent
+                        && !self.player_counters_locked(p)
+                    {
                         self.players[p].rad_counters =
                             self.players[p].rad_counters.saturating_add(n);
                     }
@@ -49310,7 +49315,7 @@ impl GameState {
         // — poison and rad on an opponent, experience and energy on your side.
         for i in 0..self.players.len() {
             let pl = &self.players[i];
-            if pl.eliminated {
+            if pl.eliminated || self.player_counters_locked(i) {
                 continue;
             }
             let bad = u32::from(pl.poison_counters > 0) + u32::from(pl.rad_counters > 0);
