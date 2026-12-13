@@ -3210,6 +3210,21 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` hundred-second `01WRuXc3HeZj`) — guardrail; counters ask "can't be countered" live
+
+`release`, 4-core Xeon, tip `03e1b50a2` (`--bench` and pools re-run at `5b0a9d244` after the bot block-math commit: identical):
+
+```
+--bench          200,122 dec/s / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — workload identical to the
+                 hundred-first (rate is this box's, not comparable)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,812 / 463,898 /
+                 1,066,484 decisions — identical to the hundred-first
+pods             release --pod-random x 2..8: 31477 x 300, 31478 x 1,000, 31479 x 1,000 CONCEDE=20 — 16,100 games,
+                 0 panics, 0 action caps, 13 undecided (0.08 %: 10 CR 104.4a draws, 3 legal-growth board caps).
+                 Turns/game (31478) 19.00 / 29.04 / 39.12 / 49.77 / 59.96 / 70.63 / 80.60. Seeds 31480-31486
+                 released; next seed 31487
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` hundred-first `01WRuXc3BpKq`) — guardrail; CR 615.12 combat legs, shield counters
 
 `release`, 4-core Xeon, tip `ee8be7a7d` (rates not filed: read beside a suite build):

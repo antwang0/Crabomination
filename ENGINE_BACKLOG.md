@@ -695,17 +695,50 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+### The Commander NEXT's lines 3 and 5 as `01WRuXc3HeZj` (hundred-second) found them (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` hundred-first `01WRuXc3BpKq`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **class: CR 615.12 in every combat leg** — Fog, dealer-side prevention (Azorius Ploy / Kiora / Heart of Light), the attack-target leg (Glacial Chasm, walker / battle seals, Serra's Emissary) and the blocker strike-back (Maze of Ith, Iroas, Emmara) ignored a source-scoped "can't be prevented" (Excruciator, Questing Beast's creatures) — one gate `damage_is_unpreventable_now_for`, `prevent_combat_to_target` scopes the flag; **CR 122.1c shield counters under unpreventable damage** (dealt, counter still removed — SNC ruling); the noncombat funnel's protection and Kiora lock skipped `prevention_off()`. "Can't transform" census clean. 💡 Open: the bot's damage pickers read `is_protected_from` without the CR 615.12 gate (scoring only); the guard-bypass census (seventy-seventh method) is nearly mined — read and closed: stun, phasing, regeneration, transform, prevention, search, sacrifice; next candidates "can't be countered" vs copy/redirect paths, "can't be blocked except by" vs forced-block requirements. Activation costs that remove "a counter" of any kind still don't refuse a locked stun counter at the pre-flight gate (no seated card). Earlier: ENGINE_BACKLOG sixty-ninth..ninety-ninth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
+
+5. **Gates (hundred-first, tip `d97cff060`):** full suite **30,815 / 0 / 15** strict (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0** (85 min cold); `release-fast` typecheck clean; `--bench` 194,086 / 606.5 byte-identical, `determinism ok`; pools 499,324 / 747,812 / 463,898 / 1,066,484 identical to the ninety-ninth's B (⚠ commit `ee8be7a7d`'s "cube +80" claim is wrong — the +80 is the ninety-ninth's Get Lost); release pods 31467-31469: 23,100 games, 0 panics, 0 action caps, undecided 0.06 % (PERF hundred-first row). **Next seed 31487** (the hundred-second holds 31477-31486). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
+
 ### The Commander NEXT's lines 3 and 5 as `01WRuXc3BpKq` (hundred-first) found them (moved verbatim, 2026-12-13)
 
 3. **State (2026-12-13, `modern_decks` ninety-ninth `01WRuXc6sq`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **Snowblind** (Y reads `ToughnessOf` through the gather's CR 613.8 partial set — `gather_partial` already bounds a phase-two read to one ply); **class: a name sweep searched the anchor's owner** (`exile_all_copies_of` now names a permanent's / just-exiled target's controller: Crumble to Dust, The End; **Deicide swept any enchantment's copies** — now only a God's); **Get Lost, Sip of Hemlock** read `OwnerOf` for "its controller" (18 seats). Five censuses closed (owner-vs-controller both ways, `Battlefield { You }` vs owner's control, `Base*Of` vs oracle, conditional riders with no conditional) — ENGINE_BACKLOG ninety-ninth. 💡 Open: the deep-stack sink outliers (PERF candidate head, two instances now — a perf project, not a bug); the INCOMPLETE 🟡 rows left are UI-only asks, frozen-pool cards or engine bounds (a staleness pass over all 90 found nothing more). Earlier: ENGINE_BACKLOG sixty-ninth..ninety-eighth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3BpKq`)
+## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3HeZj`) — "can't be countered" is asked as the counter resolves; Spellskite's ability leg
 
 Claimed: the hundred-first's next census rows — "can't be countered" vs the copy / redirect / change-target paths,
 "can't be blocked except by" vs forced-block requirements, the bot damage pickers' CR 615.12 gate; pod seeds
 31477-31486.
+
+- ✅ **Class: CR 611.3a — continuous "can't be countered" was frozen onto the spell at cast.** Veil of Summer cast in
+  response to a counterspell didn't save the spell already on the stack (its ruling: "your spell won't be countered");
+  Destiny Spinner / Leyline of Lifeforce / Root Sliver / Allosaurus Shepherd killed in response left the spell
+  uncounterable. The cast now stamps only the spell's own riders (`spell_intrinsically_uncounterable`: printed text,
+  cast condition, Insist, Cavern); every counter resolver (14 `Effect::Counter*` arms, Glen Elendra's Answer,
+  Dovescape, Delay) asks one gate, `counter_proof` = flag + `printed_uncounterable` + Autumn's Veil +
+  `spell_uncounterable_now`. The bot's two counter pickers ask the live gate.
+- ✅ **`CounterSpellToZone` (Memory Lapse, Remand, Force of Negation) skipped Autumn's Veil's colour shield.**
+- ✅ **CR 707.2 — copies of an uncounterable spell were counterable** (every copy site stamps `uncounterable: false`);
+  the gate's `printed_uncounterable` reads the copy's text and X (a Reverberated Banefire with X = 5).
+- ✅ **CR 115.7 — Spellskite's ability leg checked the new target for Spellskite's controller**, not the ability's: a
+  hexproof Spellskite took an opponent's Prodigal Sorcerer ping. (The spell leg was right.)
+- Tests (`core_rules::cr_recent140`, all five fail on the old engine): `veil_of_summer_in_response_saves_the_spell_on_the_stack`,
+  `destiny_spinner_killed_in_response_unlocks_the_counter`, `autumns_veil_stops_memory_lapse`,
+  `a_copy_of_an_uncounterable_banefire_cant_be_countered`, `a_hexproof_spellskite_cant_take_an_opponents_ability`.
+- 🔎 Clean: forced blocks vs "can't be blocked except by" — every requirement loop in `declare_blockers` (Lure,
+  `MustBeBlocked`, Ace's Bat, Provoke, `MustBlock`) asks `block_requirement_able` → `blocker_pair_block` (where the
+  filter restrictions live) and `block_requirement_binds` (counts, caps). `check_target_legality*` callers that pass
+  `ctx.controller`: the other two are right (Shell Game / The Abyss target as the ability's controller; free casts).
+  Life-total writes all route through `adjust_life` (`set_life` is a test helper). Ward counters ride
+  `CounterUnlessPaid`, so the new gate covers them.
+- Left: the bot's damage pickers vs CR 615.12 (scoring only, not located this run — no `is_protected_from` caller in
+  `server/`); `abilities_uncounterable` (Spider-Punk) reads printed statics, not `active_static` (no gated card).
+- Gates: see the PERF hundred-second row. Pods 31477 × 300, 31478 × 1,000, 31479 × 1,000 CONCEDE=20 — 16,100 games, 0
+  panics, 0 action caps, 13 undecided (0.08 %: 10 CR 104.4a draws, 3 legal-growth board caps). Seeds 31480-31486
+  released; **next seed 31487**.
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-first, `01WRuXc3BpKq`) — guard-bypass census: "can't transform", "damage can't be prevented"
 
@@ -730,7 +763,9 @@ sibling resolvers (combat legs, shield counters); pod seeds 31467-31476.
   `transform_permanent`, which asks `transform_prohibited`; the other `transformed = true` writers put a card onto
   the battlefield / stack transformed (CR 712.14-style entries, not a transform). Left: the bot's damage pickers read
   protection via `is_protected_from` without the CR 615.12 gate (scoring only).
-- 🔎 Clean: "can't be countered" — every counter site matches `uncounterable: false` and asks `counter_color_shielded`.
+- 🔎 ~~Clean: "can't be countered" — every counter site matches `uncounterable: false` and asks `counter_color_shielded`.~~
+  Wrong — the flag froze continuous grants at cast, the to-zone arm skipped the shield, and copies were stamped
+  counterable; fixed by the hundred-second (above).
 - Gates: suite 30,815 / 0 / 15 strict; clippy (base / catalog / engine / tests, all targets) 0; `--bench` 194,086 byte-identical; pools identical to the ninety-ninth's B;
   release pods 31467 x 300, 31468 x 2,000, 31469 x 1,000 CONCEDE=20 — 23,100 games, 0 panics, 0 action caps, 14
   undecided (11 draws, 3 legal-growth board caps). Seeds 31470-31476 released; **next seed 31477**.
