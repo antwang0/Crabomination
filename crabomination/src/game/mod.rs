@@ -7949,8 +7949,7 @@ impl GameState {
             self.battlefield
                 .iter()
                 .map(|c| {
-                    c.definition
-                        .static_abilities
+                    self.live_statics(c)
                         .iter()
                         .filter(|sa| match sa.effect {
                             StaticEffect::DoubleTokens => c.controller == seat,
@@ -10090,7 +10089,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == src_ctrl)
-            .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c.id, sa)))
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, sa)))
             .filter(|(cid, sa)| match &sa.effect {
                 StaticEffect::DoubleNoncombatDamageToOpponents => hits_opponent,
                 // The Rollercrusher Ride — any permanent or player, gated on a
@@ -10141,8 +10140,7 @@ impl GameState {
                     return 0;
                 }
                 let hits_opponent = !self.same_team(src_ctrl, target_player);
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .filter_map(|sa| match sa.effect {
                         StaticEffect::NoncombatDamageFromOtherSourcesBonus { amount } => {
@@ -10182,8 +10180,7 @@ impl GameState {
         self.battlefield
             .iter()
             .map(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .filter(|sa| matches!(sa.effect, StaticEffect::HalveDamageDealt))
                     .count() as u32
@@ -11045,7 +11042,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == ctrl)
-                .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c.id, sa)))
+                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, sa)))
                 .filter(|(host, sa)| match &sa.effect {
                     StaticEffect::DoubleDamageFromControlledMatching { filter } => self
                         .evaluate_requirement_static(filter, &Target::Permanent(src), ctrl, Some(*host)),
@@ -11161,7 +11158,7 @@ impl GameState {
         // and almost no board carries the static (PERF `(-203)`).
         let board_walk = if self.board_redirects_deaths() { usize::MAX } else { 0 };
         for c in self.battlefield.iter().take(board_walk) {
-            for sa in &c.definition.static_abilities {
+            for sa in self.live_statics(c) {
                 if let StaticEffect::ExileCardsBoundForGraveyard {
                     opponents_only,
                     own_only,
@@ -12404,7 +12401,7 @@ impl GameState {
             return true;
         }
         self.battlefield.has_life_static() && self.battlefield.iter().any(|src| {
-            src.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(src).iter().any(|sa| {
                 if let StaticEffect::PlayerCannotGainLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
@@ -12427,8 +12424,7 @@ impl GameState {
     pub fn damage_cant_be_prevented_now(&self) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|src| {
-            src.definition
-                .static_abilities
+            self.live_statics(src)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::DamageCantBePrevented))
         })
@@ -12467,7 +12463,7 @@ impl GameState {
             return true;
         }
         self.battlefield.has_life_static() && self.battlefield.iter().any(|src| {
-            src.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(src).iter().any(|sa| {
                 if let StaticEffect::PlayerCannotLoseLife { target } = &sa.effect {
                     match target {
                         PlayerStaticTarget::Controller => src.controller == seat,
@@ -12494,7 +12490,7 @@ impl GameState {
             return true;
         }
         self.battlefield.iter().any(|src| {
-            src.definition.static_abilities.iter().any(|sa| match sa.effect {
+            self.live_statics(src).iter().any(|sa| match sa.effect {
                 StaticEffect::ControllerCantLoseGame => src.controller == seat,
                 StaticEffect::ControllerCantWinGame => !self.same_team(src.controller, seat),
                 _ => false,
@@ -12822,7 +12818,7 @@ impl GameState {
             return true;
         }
         self.battlefield.iter().any(|src| {
-            src.definition.static_abilities.iter().any(|sa| match sa.effect {
+            self.live_statics(src).iter().any(|sa| match sa.effect {
                 StaticEffect::ControllerCantWinGame => src.controller == seat,
                 StaticEffect::ControllerCantLoseGame => !self.same_team(src.controller, seat),
                 _ => false,
@@ -12984,7 +12980,7 @@ impl GameState {
         self.battlefield
             .iter()
             .flat_map(|src| {
-                src.definition.static_abilities.iter().filter_map(move |sa| {
+                self.live_statics(src).iter().filter_map(move |sa| {
                     if let StaticEffect::LifeGainBonus { target, amount } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,
@@ -13014,7 +13010,7 @@ impl GameState {
         self.battlefield
             .iter()
             .flat_map(|src| {
-                src.definition.static_abilities.iter().filter_map(move |sa| {
+                self.live_statics(src).iter().filter_map(move |sa| {
                     if let StaticEffect::ControllerLifeGainDoubledAtOrBelow { life } = &sa.effect {
                         return (src.controller == seat && self.players[seat].life <= *life).then_some(2);
                     }
@@ -13082,7 +13078,7 @@ impl GameState {
         self.battlefield
             .iter()
             .flat_map(|src| {
-                src.definition.static_abilities.iter().filter_map(move |sa| {
+                self.live_statics(src).iter().filter_map(move |sa| {
                     if let StaticEffect::CapDrawsPerTurn { target, max } = &sa.effect {
                         let hits = match target {
                             PlayerStaticTarget::Controller => src.controller == seat,

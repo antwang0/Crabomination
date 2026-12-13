@@ -4301,7 +4301,7 @@ impl GameState {
             return true;
         }
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+            self.live_statics(c).iter().any(|sa| match &sa.effect {
                 StaticEffect::PreventUntap { applies_to: Selector::This } => c.id == card_id,
                 StaticEffect::PreventUntap { applies_to: Selector::AttachedTo(inner) }
                     if matches!(**inner, Selector::This) =>
@@ -4627,7 +4627,7 @@ impl GameState {
             let prevent_scan: &[crate::card::CardInstance] =
                 if any_static { &self.battlefield } else { &[] };
             for c in prevent_scan {
-                for sa in &c.definition.static_abilities {
+                for sa in self.live_statics(c) {
                     match &sa.effect {
                         StaticEffect::PreventUntap {
                             applies_to: crate::effect::Selector::This,
@@ -9282,7 +9282,7 @@ impl GameState {
                 && was_creature
             {
                 self.battlefield.iter().find_map(|src| {
-                    src.definition.static_abilities.iter().find_map(|sa| {
+                    self.live_statics(src).iter().find_map(|sa| {
                         if let crate::effect::StaticEffect::ExileDyingOpponentCreatures { when_you_do, tokens_too } =
                             &sa.effect
                             && src.controller != card.controller

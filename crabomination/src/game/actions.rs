@@ -3494,7 +3494,7 @@ pub fn etb_trigger_multiplier(
             .find_by_id(id)
             .is_some_and(|c| state.computed_has_card_type(c, crate::card::CardType::Artifact))
         && state.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            state.live_statics(c).iter().any(|sa| {
                 matches!(
                     sa.effect,
                     StaticEffect::SuppressCreatureEtbTriggers { also_artifacts: true, .. }
@@ -3512,15 +3512,11 @@ pub fn etb_trigger_multiplier(
     let entrant = entering.and_then(|id| state.battlefield.find_by_id(id));
     let gates = crate::game::effects::PrintedGates::default();
     for c in &state.battlefield {
-        let count_spotlight = c
-            .definition
-            .static_abilities
+        let count_spotlight = state.live_statics(c)
             .iter()
             .filter(|sa| matches!(sa.effect, StaticEffect::EtbTriggerSpotlight))
             .count();
-        let count_doubler = c
-            .definition
-            .static_abilities
+        let count_doubler = state.live_statics(c)
             .iter()
             .filter(|sa| match &sa.effect {
                 StaticEffect::DoubleControllerEtbTriggers { entering: crate::card::SelectionRequirement::Any } => true,
@@ -3586,8 +3582,7 @@ pub(crate) fn entering_trigger_copiers(
 pub(crate) fn creature_etb_triggers_suppressed(state: &crate::game::GameState) -> bool {
     use crate::effect::StaticEffect;
     state.battlefield.iter().any(|c| {
-        c.definition
-            .static_abilities
+        state.live_statics(c)
             .iter()
             .any(|sa| matches!(sa.effect, StaticEffect::SuppressCreatureEtbTriggers { .. }))
     })
@@ -3900,7 +3895,7 @@ impl crate::game::GameState {
         let card_is_creature = self.computed_is_creature(card);
         for src in self.battlefield.iter() {
             let own = src.controller == caster;
-            for sa in &src.definition.static_abilities {
+            for sa in self.live_statics(src) {
                 match &sa.effect {
                     crate::effect::StaticEffect::SpellsUncounterable { filter }
                         if own && self.evaluate_requirement_on_card(filter, card, caster) =>
@@ -4378,7 +4373,7 @@ impl crate::game::GameState {
             return self.players[player].max_hand_size;
         }
         let no_max = self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+            self.live_statics(c).iter().any(|sa| match sa.effect {
                 StaticEffect::NoMaximumHandSize => c.controller == player,
                 StaticEffect::HostControllerNoMaximumHandSize => {
                     c.attached_to.and_then(|h| self.battlefield_find(h)).is_some_and(|h| h.controller == player)
@@ -4968,7 +4963,7 @@ impl crate::game::GameState {
         let grants: Vec<(crate::card::CardId, ExtraManaKind)> = self
             .battlefield
             .iter()
-            .flat_map(|src| src.definition.static_abilities.iter().map(move |sa| (src, sa)))
+            .flat_map(|src| self.live_statics(src).iter().map(move |sa| (src, sa)))
             .filter_map(|(src, sa)| {
                 let StaticEffect::ExtraManaOnLandTap { enchanted_only, filter, extra, while_monarch } =
                     &sa.effect

@@ -77,3 +77,39 @@ fn cr_113_10b_a_stripped_melira_lets_poison_through() {
         assert_eq!(g.players[0].poison_counters, if stripped { 2 } else { 0 }, "stripped: {stripped}");
     }
 }
+
+/// CR 113.10b — a frogged Platinum Angel no longer stops its controller
+/// losing at 0 life (the can't-lose funnel read the printed list).
+#[test]
+fn cr_113_10b_a_stripped_platinum_angel_lets_you_lose() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let angel = g.add_card_to_battlefield(0, catalog::platinum_angel());
+        if stripped {
+            frog(&mut g, angel);
+        }
+        g.players[0].life = 0;
+        g.check_state_based_actions();
+        assert_eq!(g.is_game_over(), stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 614.1 + 113.10b — a frogged Kalitas exiles no dying opponent's
+/// creature: it goes to the graveyard.
+#[test]
+fn cr_113_10b_a_stripped_kalitas_exiles_nothing() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let kalitas = g.add_card_to_battlefield(0, catalog::kalitas_traitor_of_ghet());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        if stripped {
+            frog(&mut g, kalitas);
+        }
+        g.resolve_effect(
+            &Effect::Destroy { what: Selector::Target(0) },
+            &EffectContext::for_ability(kalitas, 0, Some(Target::Permanent(bear))),
+        )
+        .expect("destroy");
+        assert_eq!(g.players[1].graveyard.iter().any(|c| c.id == bear), stripped, "stripped: {stripped}");
+    }
+}
