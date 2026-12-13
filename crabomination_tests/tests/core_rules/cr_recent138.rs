@@ -554,3 +554,37 @@ fn cr_400_7_a_prevention_shield_does_not_follow_a_blink() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_none(), "the new object wasn't shielded");
 }
+
+/// CR 400.7 — Wilt in the Heat's "if that creature would die this turn, exile
+/// it instead" is about that object: blinked, the new creature dies normally.
+/// Bug fix (ninety-second run): the mark named the card until cleanup.
+#[test]
+fn cr_400_7_an_exile_instead_of_dying_mark_does_not_follow_a_blink() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(1, Some(Target::Permanent(bear)), 0, 0);
+    g.resolve_effect(&Effect::ExileIfWouldDieThisTurn { what: Selector::Target(0) }, &ctx).expect("mark");
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Cloudshift");
+    drain_stack(&mut g);
+    let events = g
+        .resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![bear]) }, &EffectContext::for_spell(1, None, 0, 0))
+        .expect("destroy");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "the new object dies to the graveyard");
+}

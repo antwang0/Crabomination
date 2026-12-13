@@ -55,12 +55,40 @@ impl GameState {
         }
     }
 
-    /// A once-each-turn trigger an earlier object of card `id` spent is unspent
-    /// for the one entering now. Kept through the leave itself: the departed
-    /// object's look-back (CR 603.10a) still answers to its own budget.
-    pub(crate) fn forget_spent_once_triggers(&mut self, id: CardId) {
+    /// What an earlier object of card `id` did or had this turn, forgotten as
+    /// the new one enters: a once-each-turn trigger spent, counters put on it,
+    /// a fight, a face-up turn, "can't block", Wilt in the Heat's "exile it
+    /// instead", Desperate Gambit's doubling, Blood of the Martyr's spent
+    /// redirect. Kept through the leave itself: the departed object's
+    /// look-back (CR 603.10a) and its own death replacement still read them.
+    pub(crate) fn forget_prior_object_turn_state(&mut self, id: CardId) {
         if self.triggered_once_per_turn_used.iter().any(|(c, _)| *c == id) {
             self.triggered_once_per_turn_used.retain(|(c, _)| *c != id);
         }
+        let t = &self.turn;
+        let stale = t.p1p1_put_this_turn.iter().any(|(c, _)| *c == id)
+            || t.counter_put_this_turn.iter().any(|(c, _)| *c == id)
+            || t.adapt_waivers.contains(&id)
+            || t.dies_to_exile_eot.contains(&id)
+            || t.cant_block_this_turn.contains(&id)
+            || t.turned_face_up_this_turn.contains(&id)
+            || t.fought_this_turn.contains(&id)
+            || t.combat_damage_becomes_draws.contains(&id)
+            || t.double_next_damage_from.contains(&id)
+            || t.martyr_redirects_spent.contains(&id);
+        if !stale {
+            return;
+        }
+        let t = &mut self.turn;
+        t.p1p1_put_this_turn.retain(|(c, _)| *c != id);
+        t.counter_put_this_turn.retain(|(c, _)| *c != id);
+        t.adapt_waivers.retain(|c| *c != id);
+        t.dies_to_exile_eot.remove(&id);
+        t.cant_block_this_turn.retain(|c| *c != id);
+        t.turned_face_up_this_turn.remove(&id);
+        t.fought_this_turn.remove(&id);
+        t.combat_damage_becomes_draws.retain(|c| *c != id);
+        t.double_next_damage_from.retain(|c| *c != id);
+        t.martyr_redirects_spent.retain(|c| *c != id);
     }
 }
