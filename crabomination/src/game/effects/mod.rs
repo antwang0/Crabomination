@@ -16022,9 +16022,10 @@ impl GameState {
                 for ent in self.resolve_selector(what, ctx) {
                     match ent {
                         // A `Permanent` ref whose object already left the
-                        // battlefield (died mid-trigger — Kaldra Compleat's
-                        // "exile that creature") is exiled from wherever it
-                        // went instead of silently no-oping.
+                        // battlefield is exiled from wherever it went — what a
+                        // leaves trigger's "exile it" (`This`) needs. A body
+                        // naming a battlefield object by CR 400.7 wraps its
+                        // selector in `MatchingAmong { OnBattlefield }`.
                         EntityRef::Permanent(cid)
                             if self.battlefield.find_by_id(cid).is_none() =>
                         {

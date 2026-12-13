@@ -1428,6 +1428,32 @@ fn sword_of_kaldra_exiles_what_it_damages() {
     assert!(g.exile.iter().any(|c| c.id == myr), "exiled, not just damaged");
 }
 
+/// CR 400.7 — "Exile it only if it's still on the battlefield": a blocker the
+/// Sword's damage killed stays in its owner's graveyard. Pit Spawn shares the body.
+#[test]
+fn sword_of_kaldra_leaves_a_creature_its_damage_killed_in_the_graveyard() {
+    for pit in [false, true] {
+        let mut g = pod(2);
+        let attacker = if pit {
+            ready(&mut g, 0, catalog::pit_spawn())
+        } else {
+            let bear = ready(&mut g, 0, catalog::grizzly_bears());
+            let sword = g.add_card_to_battlefield(0, catalog::sword_of_kaldra());
+            g.battlefield_find_mut(sword).unwrap().attached_to = Some(bear);
+            bear
+        };
+        let blocker = ready(&mut g, 1, catalog::grizzly_bears());
+        attack(&mut g, &[(attacker, 1)]);
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        g.perform_action(GameAction::DeclareBlockers(vec![(blocker, attacker)])).expect("block");
+        drain_stack(&mut g);
+        to_combat_damage(&mut g);
+        assert!(g.players[1].graveyard.iter().any(|c| c.id == blocker), "pit={pit}: died, stays dead");
+        assert!(!g.exile.iter().any(|c| c.id == blocker), "pit={pit}: not exiled from the graveyard");
+    }
+}
+
 /// CR 725.1 — Glorious End ends the turn (the stack is exiled with it) and you
 /// lose at the beginning of your next end step, not an opponent's.
 #[test]

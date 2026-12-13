@@ -2654,7 +2654,14 @@ pub fn sword_of_kaldra() -> CardDefinition {
             toughness: 5,
             triggered_abilities: vec![TriggeredAbility {
                 event: EventSpec::new(EventKind::DealsDamageToCreature, EventScope::SelfSource),
-                effect: Effect::Exile { what: Selector::Target(0) },
+                // CR 400.7 — "Exile it only if it's still on the battlefield": a creature
+                // the damage killed is a new object in the graveyard.
+                effect: Effect::Exile {
+                    what: Selector::MatchingAmong {
+                        inner: Box::new(Selector::Target(0)),
+                        filter: crate::card::SelectionRequirement::OnBattlefield,
+                    },
+                },
             }],
             ..Default::default()
         }),
