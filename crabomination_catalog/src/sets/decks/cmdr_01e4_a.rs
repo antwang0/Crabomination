@@ -10172,7 +10172,7 @@ pub fn storm_elemental() -> CardDefinition {
 /// Snowblind — {3}{G} Aura. Enchanted creature gets -X/-Y: X is the number of
 /// snow lands defending player controls if it's attacking, else the number its
 /// controller controls; Y is X or its toughness minus 1, whichever is smaller
-/// (its printed toughness — 🟡 in INCOMPLETE_CARDS).
+/// — its toughness under every other effect (the gather's CR 613.8 partial set).
 pub fn snowblind() -> CardDefinition {
     let host = || Selector::attached_to(Selector::This);
     let snow_of = |who: PlayerRef| Value::CountOf(Box::new(Selector::ControlledBy { who, filter: snow_land() }));
@@ -10184,7 +10184,7 @@ pub fn snowblind() -> CardDefinition {
     };
     let y = Value::Min(
         Box::new(x()),
-        Box::new(Value::Diff(Box::new(Value::BaseToughnessOf(Box::new(host()))), Box::new(Value::ONE))),
+        Box::new(Value::Diff(Box::new(Value::ToughnessOf(Box::new(host()))), Box::new(Value::ONE))),
     );
     CardDefinition {
         static_abilities: vec![StaticAbility {

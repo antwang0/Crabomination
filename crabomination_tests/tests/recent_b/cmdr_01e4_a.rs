@@ -4077,6 +4077,21 @@ fn snowblind_shrinks_by_snow_lands_and_never_kills() {
     assert!(g.battlefield_find(giant).is_some());
 }
 
+/// Snowblind's "its toughness minus 1" is the current toughness under every
+/// other effect, not the printed one (CR 613.8; the gather's partial set).
+#[test]
+fn snowblind_caps_y_at_the_pumped_toughness() {
+    let mut g = pod(2);
+    let giant = g.add_card_to_battlefield(1, catalog::hill_giant()); // 3/3
+    g.add_card_to_battlefield(1, catalog::glorious_anthem()); // 4/4
+    for _ in 0..4 {
+        g.add_card_to_battlefield(1, catalog::snow_covered_forest());
+    }
+    let aura = g.add_card_to_hand(0, catalog::snowblind());
+    cast(&mut g, aura, Some(Target::Permanent(giant)));
+    assert_eq!(pt(&g, giant), (0, 1), "X = 4; Y = min(4, 4 - 1) = 3 (printed would be 2)");
+}
+
 #[test]
 fn storm_elemental_reads_the_card_it_exiled_and_weathervane_makes_snow() {
     let mut g = pod(2);
