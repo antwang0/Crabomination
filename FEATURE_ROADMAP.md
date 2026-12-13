@@ -937,6 +937,9 @@ rule; `git log -p -- FEATURE_ROADMAP.md` is the record. What closed, terse:
 - **Abilities**: CR 113.10b over every battlefield trigger walk — a stripped
   permanent fires no step, attack or combat-damage trigger
   (`GameState::stripped_permanents`).
+- **Abilities**: CR 113.10b over the non-layer static readers — `active_static`,
+  `live_statics` / `statics_live`, the static-source iterators (2026-12-13;
+  ratchet `audit_strip_reads.py`). CR 115.7 retargets ask the item's controller.
 
 Open work lives in the tiers above; residual per-set approximations live in
 `CARD_BACKLOG.md`.

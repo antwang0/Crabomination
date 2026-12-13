@@ -3210,6 +3210,23 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` hundred-third `01WRuXc66eMZ`) — guardrail; CR 113.10b strip asked by the static funnels
+
+`release`, 4-core Xeon, A = `3c2238605` (session base) vs B = `c54498cff` (strip batches 1-3); final tip `37c4a71fe`:
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — workload identical (A, B, final)
+bench_ab         16 pairs A/B: median -0.39 %, mean +0.34 %, sd 5.49 (noise); A median 320.4 / B 324.5 games/s
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,812 / 463,898 /
+                 1,066,484 decisions — identical to the hundred-second (B and final)
+pod rate         4 seats x 1,500, seed 31488, 3 threads, A/final interleaved: A 47.9 / 55.4 / 55.0, final 53.9 /
+                 52.1 / 55.4 games/s (noise); actions/game moves (31487: 1964.1 -> 1967.1) — pod decks hold strips
+pods             release final --pod-random x 2..8: 31489 x 500, 31490 x 500 CONCEDE=20 — 7,000 games, 0 panics,
+                 0 action caps, 1 undecided (0.01 %: a legal-growth board cap, 31489 / 5 / 132, Scute Swarm x753
+                 under Adrix and Nev). Turns/game (31489) 18.92 / 29.16 / 39.25 / 49.84 / 59.17 / 69.66 / 80.10.
+                 Seeds 31487-31490 used, 31491-31496 released; next seed 31491
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` hundred-second `01WRuXc3HeZj`) — guardrail; counters ask "can't be countered" live
 
 `release`, 4-core Xeon, tip `03e1b50a2` (`--bench` and pools re-run at `5b0a9d244` after the bot block-math commit: identical):
