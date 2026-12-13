@@ -6,7 +6,7 @@ use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
 use crabomination::effect::{Effect, PlayerRef, Selector, Value};
 use crabomination::game::effects::EffectContext;
-use crabomination::game::types::Target;
+use crabomination::game::types::{StackItem, Target};
 use crabomination::game::*;
 
 /// Turn `victim` into a 1/1 Frog with no abilities (Turn to Frog, seat 1's).
@@ -154,4 +154,62 @@ fn cr_113_10b_a_stripped_linvala_locks_nothing() {
         });
         assert_eq!(r.is_ok(), stripped, "stripped: {stripped}");
     }
+}
+
+/// Seat 1's Lightning Bolt at seat 0's `plain` bear, with seat 0's hexproof
+/// bear beside it; seat 0's script answers every target ask with the hexproof
+/// bear. Returns (state, bolt, hexproof bear).
+fn bolt_beside_hexproof_bear() -> (GameState, CardId, CardId) {
+    use crabomination::card::Keyword;
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::game::types::GameAction;
+    let mut g = two_player_game();
+    let plain = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let mut def = catalog::grizzly_bears();
+    def.keywords.push(Keyword::Hexproof);
+    let warded = g.add_card_to_battlefield(0, def);
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Permanent(plain)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("bolt");
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Permanent(warded))]));
+    (g, bolt, warded)
+}
+
+fn bolt_target(g: &GameState, bolt: CardId) -> Option<Target> {
+    g.stack.iter().find_map(|s| match s {
+        StackItem::Spell { card, target, .. } if card.id == bolt => target.clone(),
+        _ => None,
+    })
+}
+
+/// CR 115.7 + 702.11b — Misdirection can't move an opponent's Bolt onto the
+/// chooser's own hexproof creature: the new target must be legal for the
+/// *spell's* controller. The retarget walk asked the chooser.
+#[test]
+fn cr_115_7_misdirection_cant_aim_an_opponents_spell_at_your_hexproof_creature() {
+    let (mut g, bolt, warded) = bolt_beside_hexproof_bear();
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.resolve_effect(
+        &Effect::ChangeSpellTarget { what: Selector::Target(0) },
+        &EffectContext::for_ability(src, 0, Some(Target::Permanent(bolt))),
+    )
+    .expect("misdirect");
+    assert_ne!(bolt_target(&g, bolt), Some(Target::Permanent(warded)));
+}
+
+/// CR 115.7d — the same through Redirect's "choose new targets" walk.
+#[test]
+fn cr_115_7d_redirect_cant_aim_an_opponents_spell_at_your_hexproof_creature() {
+    let (mut g, bolt, warded) = bolt_beside_hexproof_bear();
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.resolve_effect(
+        &Effect::ChooseNewTargetsForSpell { what: Selector::Target(0) },
+        &EffectContext::for_ability(src, 0, Some(Target::Permanent(bolt))),
+    )
+    .expect("redirect");
+    assert_ne!(bolt_target(&g, bolt), Some(Target::Permanent(warded)));
 }
