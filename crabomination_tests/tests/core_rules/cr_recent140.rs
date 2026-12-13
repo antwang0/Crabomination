@@ -115,3 +115,34 @@ fn a_copy_of_an_uncounterable_banefire_cant_be_countered() {
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, 10, "both Banefires dealt 5");
 }
+
+/// CR 115.7 + 702.11b — Spellskite can't move an opponent's ability onto
+/// itself while it has hexproof: the new target must be legal for the
+/// *ability's* controller. The ability branch asked Spellskite's controller.
+#[test]
+fn a_hexproof_spellskite_cant_take_an_opponents_ability() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let mut def = catalog::spellskite();
+    def.keywords.push(Keyword::Hexproof);
+    let skite = g.add_card_to_battlefield(0, def);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let tim = g.add_card_to_battlefield(1, catalog::prodigal_sorcerer());
+    g.clear_sickness(tim);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: tim, ability_index: 0,
+        target: Some(Target::Permanent(bear)), additional_targets: Vec::new(), x_value: None, mode: None,
+    })
+    .expect("ping the bear");
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: skite, ability_index: 0,
+        target: Some(Target::Permanent(g.top_ability_of(tim).expect("an ability on the stack"))),
+        additional_targets: Vec::new(), x_value: None, mode: None,
+    })
+    .expect("activate Spellskite at the ability");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(skite).unwrap().damage, 0, "Spellskite untouched");
+    assert_eq!(g.battlefield_find(bear).unwrap().damage, 1, "the ping stayed on the bear");
+}

@@ -29087,7 +29087,7 @@ impl GameState {
                                 && self
                                     .check_target_legality_with_source(
                                         &Target::Permanent(src),
-                                        ctx.controller,
+                                        *controller,
                                         Some(*from),
                                     )
                                     .is_ok()
