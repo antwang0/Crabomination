@@ -695,10 +695,54 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-first, `01WRuXc5ZZ`) — pods 31377-31386
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-first, `01WRuXc5ZZ`) — pods 31377-31386, CR 400.7 object binding
 
 Claimed: pod seeds 31377-31386 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`) and whatever they find; the
-eighty-ninth's open read "`Effect::Exile` exiles a `Permanent` ref that already left the battlefield" (caller census).
+eighty-ninth's open read "`Effect::Exile` exiles a `Permanent` ref that already left the battlefield".
+
+- ✅ **The `Effect::Exile` fallback, read:** it is what a leaves trigger's "exile it" (`Selector::This`) needs, so the
+  funnel stays; its comment no longer cites Kaldra Compleat. The cards that leaned on it wrongly are the event-bound
+  "deals damage to a creature, exile that creature" bodies — Sword of Kaldra ("Exile it only if it's still on the
+  battlefield"), Pit Spawn → `MatchingAmong { Target(0), OnBattlefield }`
+  (`sword_of_kaldra_leaves_a_creature_its_damage_killed_in_the_graveyard`); **Kaldra Compleat is cube-frozen → the
+  frozen pile**. Census of event-bound `Exile { Target(0) }` (every other hit is a declared target): these three.
+- ✅ **CR 400.7 — the eighty-ninth's open half: a delayed end-step body followed the CARD back onto the battlefield.**
+  A Sneak Attack creature blinked by Cloudshift was still sacrificed; `ExileAtNextEndStep` exiled a blinked creature.
+  `GameState::only_while_same_object` / `only_while_captured_object` (`game/effects/delayed.rs`) wrap a delayed body in
+  `SourceIsSameObjectOnBattlefield` / `TargetIsCapturedObject` bound to the permanent's entry stamp; the
+  `PermanentEntered` dispatch now carries a stamp bound at push time (`battlefield_timestamp` drawn as the card is
+  pushed) to the dispatched one, in the same delayed-list pass as the `UNBOUND` rebind (`rebind_object_stamp` takes
+  `[u64; 2]`). Applied at every engine `NextEndStep` site that names a card: Sacrifice/DestroyAtNextEndStep,
+  ExileAtNextEndStep(Unless), ReturnToOwnersHandAtNextEndStep, `PutFromHandOntoBattlefield` / `ReturnAllMatching…`
+  sacrifice riders, the cast riders (`resolve_riders`), **dash** (CR 702.109a — a dashed creature that died was
+  pulled from the graveyard back to hand), **warp** (CR 702.185 — a dead warped creature was exiled from the
+  graveyard and granted its recast), blitz, Ilharg / Anzrag's Rampage's deploy returns (same graveyard-to-hand bug),
+  the attach-from-zone exile, the library-put sacrifice. Token sites are left (a token that leaves can't return).
+  Tests: `cr_400_7_a_blinked_sneak_attack_creature_is_not_sacrificed`,
+  `cr_400_7_a_delayed_exile_skips_a_blinked_creature`, `ilharg_leaves_a_deployed_creature_that_died_in_the_graveyard`,
+  `a_dashed_creature_that_died_stays_in_the_graveyard`, `a_warped_creature_that_died_is_not_exiled_at_end_step` —
+  each proven red on the old code.
+- 💡 **Open lead: card-level delayed bodies.** The eighty-ninth's ~30 `MatchingAmong { This / Target(0), OnBattlefield }`
+  guards still pass a blinked return (same id). `DelayUntilWithCapture` leaves a battlefield capture unstamped
+  because its entry stamp used to be drawn later; the push→dispatch rebind now makes a stamp safe there — but
+  `TargetIsCapturedObject` reads `find_card_anywhere` (a dead card keeps its stamp) and some bodies act on the
+  source, not the capture (Gift of Immortality), so it wants a per-body census first, not a blanket guard.
+- Undecided, read: Ojer Taq ×997 (Irenicus's Vile Duplication + Ocelot Pride's city's-blessing copies, each Ojer
+  tripling), Myrel + Roaming Throne + Ojer Taq Soldiers, Scute Swarm landfall, Nuka-Cola Vending Machine + Gourmand's
+  Talent (every Treasure a Food on its owner's turn) + Doubling Season + Parallel Lives + Tippy-Toe — legal unbounded
+  growth the board cap ends; the draws are CR 104.4a simultaneous losses (Descent into Avernus drains).
+- Gates: full suite **30,752 / 0 / 15** strict (at `42e927cdc`); `--bench` and the four pools byte-identical base
+  (run start) vs tip, `thread_determinism ok`, paired A/B +2.65 % (noise); release pods 31377-31386: **40,600 games,
+  0 panics, 0 action caps**; audit sweeps over every deck: 10,041 games on the `overflow` build (overflow checks
+  only — ⚠ NOT debug assertions; NEXT's audit build needs `RUSTFLAGS="-C debug-assertions=yes"`) + the
+  debug-assertions build at the tip (below), 0 panics. PERF ninety-first row. **Next seed 31387.**
+- Slow, not stuck: 31386 / 4 / game 242 under `CRAB_POD_FUZZ=1000` (Tippy-Toe token board, Essence Warden /
+  Prosperous Innkeeper lifegain on every entry) takes 206 s for 12,911 actions — PERF's slow-game layers candidate.
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc5ZZ` found them (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-12, `modern_decks` eighty-ninth, two sessions): 6,374 seats, no new seats** (Scryfall: no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. Residual-free decks **6,139 → 6,161** (`pod_residuals.py --summary`). `01WRuXc6`: **the lethal-damage survivor gate (CR 704.3)** (`lethal_damage_survivor_in_scope()`), `RememberPermanentOnSource` in the slot-filter walkers, Portal Manipulator & co. `01WRuXc5Bt`: **CR 400.7 — delayed bodies followed the card** (an end-step / end-of-combat exile or bounce of a creature that died first pulled it out of the graveyard; a graveyard card's end-step return pulled it out of exile): engine `ExileAtNextEndStep` / `ReturnToOwnersHandAtNextEndStep` gated, ~30 card bodies guarded by `MatchingAmong { OnBattlefield / InGraveyard }`; **CR 509.3c** combat punishers (basilisks, Dread Specter, 14 cards) kept one of a multi-block; "until end of combat" keyword grants lasted the turn; bot declines a "may" on a 256-deep stack (CR 733.2). Duration census (next end step vs YOUR next end step, until your next turn): Puppeteer Clique, Enter the Infinite, Hungry for More, Manaform Hellkite. Detail: ENGINE_BACKLOG eighty-ninth (both). Earlier: ENGINE_BACKLOG sixty-ninth..eighty-ninth.
+5. **Gates (eighty-ninth):** full suite **30,738 / 0 / 15** strict; clippy 0; `--bench` 194,086 identical, four pools identical, `thread_determinism ok`, paired A/B -0.17 % (noise); audit-build sweeps 31359-31360 over every deck (6,057 games, CONCEDE / FUZZ / SWEEP_PROBE) → 1 panic, fixed; release smokes 31357 / 31361 × 2..8 × 300 + 31358 × 1,000 concede: 0 panics, 1 CR 104.4a draw (PERF eighty-ninth row). `01WRuXc5Bt`: suite **30,746 / 0 / 15** strict at `96b5fe41d`; workspace clippy (client excluded, `--all-targets`) 0, cold 80 min; four pools decision-identical across its commits; release smokes 31357-31359 / 31362-31364 (14,700 games) + audit sweeps 31365 (4,6 CONCEDE) / 31366 (3,5,8 FUZZ) over every deck (6,854 games, SWEEP_PROBE): 0 panics (PERF eighty-ninth second row). **Next seed: 31377** (the ninetieth `01WRuXc4U4` claimed 31367-31376). ⚠ Compare rates only within one box. ⚠ Run a debug test build and a sweep one at a time. ⚠ The audit build can run from a `git worktree` with its own `CARGO_TARGET_DIR` (15 min here), leaving the main tree editable. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast.
 
 ## CLAIMED 2026-12-12 (Commander run, `modern_decks` ninetieth, `01WRuXc4U4`) — pods 31367-31376, residuals
 

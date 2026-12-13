@@ -3195,6 +3195,30 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-first `01WRuXc5ZZ`) — guardrail; CR 400.7 object-bound end-step bodies
+
+Engine: next-end-step delayed bodies wrapped in `SourceIsSameObjectOnBattlefield` / `TargetIsCapturedObject`
+(`only_while_same_object`); the `PermanentEntered` dispatch rebinds a push-time stamp in the same delayed-list pass
+as the `UNBOUND` rebind (no second walk). `release`, 4-core box; base = run start (`118812b0a`), tip `42e927cdc`:
+
+```
+--bench          27.74 turns / 606.5 dec/game base and tip, 0 stalls, determinism ok, thread_determinism ok (3 vs 1):
+                 workload byte-identical; bench_ab.py 8 pairs: paired B/A median +2.65 % (noise, a build running)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 (turns / dec per game):
+                 28.52/624.2, 19.74/467.5, 19.17/463.9, 18.58/444.4 — identical base vs tip
+pods             release --pod-random x 2..8: 31377 x 300, 31378 x 2,000, 31379 x 1,000 CONCEDE=20, 31380 x 1,000
+                 FUZZ=1000 (base), 31384 x 500, 31385 x 500 CONCEDE=20, 31386 x 500 FUZZ=1000 (tip): 40,600 games,
+                 0 panics, 0 action caps; undecided 0.1 % (CR 104.4a draws; board caps: Ojer Taq copies, Myrel +
+                 Roaming Throne, Scute Swarm, Nuka-Cola + Gourmand's Talent). Turns/game (31384, tip) 18.93 / 28.57 /
+                 38.95 / 50.53 / 59.55 / 70.63 / 78.77
+audit build      overflow profile (overflow checks only) at c0fc728bb, pod_sweep.py over every deck + SWEEP_PROBE +
+                 strict: 31381 (4,6) 2,657, 31382 (3,5; CONCEDE=20) 3,400, 31383 (8,2; FUZZ=1000) 3,984 — 0 panics,
+                 5 CR 104.4a draws. RUSTFLAGS=-C debug-assertions=yes overflow at 42e927cdc: 31384 (4,6; CONCEDE=20)
+                 2,657 games, 0 bad
+slow game        31386 / 4 seats / --first 242, FUZZ=1000: 206 s, 12,911 actions (Tippy-Toe token board) — candidate
+                 "slow-game layers cost"
+```
+
 ### 2026-12-12 (Commander run, `modern_decks` eighty-ninth, second session `01WRuXc5Bt`) — guardrail; CR 400.7 delayed bodies
 
 Engine: `ExileAtNextEndStep(Unless)` / `ReturnToOwnersHandAtNextEndStep` gated on `SourceOnBattlefield`; `EndOfCombat`
@@ -22674,6 +22698,12 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
+
+`CRAB_POD_FUZZ=1000 bot_ladder --commander --seats 4 --pod-decks 4642,1297,2678,5091 --first 242 --games 1 --seed
+31386 --threads 1`: 12,911 actions / 34 turns in **206-209 s** (`release`, `42e927cdc`, reproducible). Tippy-Toe's
+token board with Essence Warden / Prosperous Innkeeper / Tigra / Honored Dreyleader triggering per entry; not profiled.
 
 ### 2026-12-10 (`modern_decks` sixty-second) — a 7-seat game in `loop_hazard::primed`, 343 s (Commander only)
 
