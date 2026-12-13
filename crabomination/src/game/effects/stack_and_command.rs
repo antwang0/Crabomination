@@ -20,8 +20,7 @@ impl GameState {
     /// (Spider-Punk): no counter path removes an ability from the stack.
     pub(crate) fn abilities_uncounterable(&self) -> bool {
         self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::SpellsAndAbilitiesCantBeCountered))
         })
