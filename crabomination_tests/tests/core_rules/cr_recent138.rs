@@ -434,3 +434,51 @@ fn cr_400_7_a_damage_watch_ends_when_its_creature_leaves() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].life, life + 2, "the watched object dealt 2");
 }
+
+/// CR 400.7 — a this-turn registry on a permanent (Vines of Vastwood's "can't
+/// be the target of spells or abilities your opponents control this turn")
+/// belongs to the object: blinked, the new creature is targetable again; the
+/// one left alone stays shielded. Bug fix (ninety-second run): the registries
+/// were keyed on the card id until cleanup.
+#[test]
+fn cr_400_7_a_vines_shield_does_not_follow_a_blink() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let blinked = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let stays = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for id in [blinked, stays] {
+        let ctx = EffectContext::for_spell(0, Some(Target::Permanent(id)), 0, 0);
+        g.resolve_effect(&Effect::UntargetableByYourOpponentsThisTurn { what: Selector::Target(0) }, &ctx)
+            .expect("shield");
+    }
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(blinked)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Cloudshift");
+    drain_stack(&mut g);
+    g.priority.player_with_priority = 1;
+    let bolt_at = |g: &mut GameState, id: CardId| {
+        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+        g.players[1].mana_pool.add(Color::Red, 1);
+        g.perform_action(GameAction::CastSpell {
+            card_id: bolt,
+            target: Some(Target::Permanent(id)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+    };
+    assert!(bolt_at(&mut g, stays).is_err(), "the shielded object can't be targeted");
+    assert!(bolt_at(&mut g, blinked).is_ok(), "the blinked bear is a new object");
+}

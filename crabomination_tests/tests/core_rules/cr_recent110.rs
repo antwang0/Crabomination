@@ -1173,6 +1173,29 @@ fn cr_603_3d_a_departed_once_each_turn_listener_respects_the_spent_fire() {
     assert_eq!(g.players[0].life, 20);
 }
 
+/// CR 400.7 / 603.3d — a once-each-turn listener blinked after its fire is a new
+/// object with its own budget: the next entry this turn fires it again. Bug fix
+/// (ninety-second run): the spent mark was keyed on the card until cleanup.
+#[test]
+fn cr_400_7_a_blinked_once_each_turn_listener_fires_again() {
+    let mut g = main_phase();
+    let w = g.add_card_to_battlefield(0, once_each_turn_watcher(crabomination::effect::EventKind::EntersBattlefield));
+    g.triggered_once_per_turn_used.insert((w, 0));
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::CastSpell { card_id: shift, target: Some(Target::Permanent(w)), additional_targets: vec![], mode: None, x_value: None })
+        .expect("Cloudshift");
+    drain_stack(&mut g);
+    let life = g.players[0].life;
+    let bear = g.add_card_to_hand(0, catalog::grizzly_bears());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell { card_id: bear, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast the bear");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].life, life + 1, "the new object's first fire this turn");
+}
+
 /// CR 603.10a / 603.3d — creatures that die together see each other die, but a
 /// once-each-turn death listener whose fire is spent stays quiet (the look-back
 /// pass ignored the turn's budget).

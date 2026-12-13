@@ -140,6 +140,7 @@ mod jace_instant_loyalty;
 mod explore;
 mod same_defender;
 mod source_scoped_effects;
+mod leave_registries;
 mod blight_cost;
 mod object_locks;
 mod linked_exile_counter_cast;
@@ -25799,6 +25800,7 @@ impl GameState {
                     // sacrifice, registered before this dispatch restamps it).
                     let pushed = if pushed_ts == 0 { crate::effect::UNBOUND_OBJECT_STAMP } else { pushed_ts };
                     self.rebind_object_stamp(*card_id, [crate::effect::UNBOUND_OBJECT_STAMP, pushed], ts);
+                    self.forget_spent_once_triggers(*card_id);
                     // Arboria — "put a nontoken permanent onto the battlefield
                     // during their last turn".
                     if let Some(p) = acted {
