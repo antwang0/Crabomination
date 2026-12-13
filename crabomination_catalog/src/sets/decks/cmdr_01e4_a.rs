@@ -8890,9 +8890,8 @@ pub fn destructive_tampering() -> CardDefinition {
 }
 
 /// Sacred Boon — {1}{W} instant. Prevent the next 3 damage that would be dealt
-/// to target creature this turn; it gets a +0/+1 counter for each 1 damage
-/// prevented (placed as it's prevented, not at the next end step —
-/// INCOMPLETE_CARDS).
+/// to target creature this turn; at the beginning of the next end step it
+/// gets a +0/+1 counter for each 1 damage prevented this way.
 pub fn sacred_boon() -> CardDefinition {
     spell(
         "Sacred Boon",
@@ -8902,6 +8901,7 @@ pub fn sacred_boon() -> CardDefinition {
             target: target_filtered(R::Creature),
             amount: Value::Const(3),
             counter: Some(CounterType::PlusZeroPlusOne),
+            at_end_step: true,
         },
     )
 }

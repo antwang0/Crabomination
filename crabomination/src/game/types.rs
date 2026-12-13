@@ -2609,6 +2609,10 @@ pub struct PreventionShield {
     /// +0/+1).
     #[serde(default)]
     pub counter_kind: Option<crate::card::CounterType>,
+    /// Sacred Boon — the counters wait for "the beginning of the next end
+    /// step": `(controller, source)` of the delayed trigger that places them.
+    #[serde(default)]
+    pub counters_at_end_step: Option<(usize, CardId)>,
     /// Kill-Suit Cultist — "destroy that creature instead": the shielded
     /// permanent is destroyed after the shield pass. Pairs with `one_event`.
     #[serde(default)]

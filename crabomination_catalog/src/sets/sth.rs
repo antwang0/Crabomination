@@ -1006,6 +1006,7 @@ pub fn temper() -> CardDefinition {
             target: target_filtered(R::Creature),
             amount: Value::XFromCost,
             counter: None,
+            at_end_step: false,
         },
         ..Default::default()
     }

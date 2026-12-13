@@ -11796,6 +11796,10 @@ pub enum Effect {
         amount: Value,
         #[serde(default)]
         counter: Option<crate::card::CounterType>,
+        /// "At the beginning of the next end step, put …" (Sacred Boon):
+        /// the counters come by delayed trigger, not as damage is prevented.
+        #[serde(default)]
+        at_end_step: bool,
     },
     /// CR 615.7 — Barbed Wire: prevent the next N damage this permanent deals
     /// this turn, a shield keyed to the source.

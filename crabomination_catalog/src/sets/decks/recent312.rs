@@ -657,6 +657,7 @@ pub fn test_of_faith() -> CardDefinition {
             target: target_filtered(R::Creature),
             amount: Value::Const(3),
             counter: None,
+            at_end_step: false,
         },
     )
 }

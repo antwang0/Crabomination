@@ -151,6 +151,39 @@ pub(crate) fn prevent_static_scan(state: &GameState) -> u32 {
 }
 
 impl GameState {
+    /// Sacred Boon's payout: one next-end-step delayed trigger per shield
+    /// source and creature, its count raised by each later soak.
+    fn defer_prevention_counters(&mut self, controller: usize, source: CardId, cid: CardId, kind: CounterType, n: u32) {
+        use crate::effect::{Effect, Selector, Value};
+        let pending = self.delayed_triggers.iter_mut().find_map(|d| match &mut d.effect {
+            Effect::AddCounter { what: Selector::ExactObjects(ids), kind: k, amount: Value::Const(c) }
+                if d.source == source
+                    && d.controller == controller
+                    && matches!(d.kind, crate::game::types::DelayedKind::NextEndStep)
+                    && *k == kind
+                    && ids.as_slice() == [cid] =>
+            {
+                Some(c)
+            }
+            _ => None,
+        });
+        if let Some(c) = pending {
+            *c = c.saturating_add(n as i32);
+            return;
+        }
+        self.delayed_triggers.push(crate::game::types::DelayedTrigger {
+            controller,
+            source,
+            kind: crate::game::types::DelayedKind::NextEndStep,
+            effect: Effect::AddCounter { what: Selector::ExactObjects(vec![cid]), kind, amount: Value::Const(n as i32) },
+            target: None,
+            bound_token: None,
+            bound_subject: None,
+            fires_once: true,
+            expires_after_turn: None,
+        });
+    }
+
     /// CR 603.12 — a prevention static's "when damage is prevented / counters
     /// are removed this way, this deals that much damage to any [other]
     /// target" (Phyrexian Vindicator, Magma Pummeler), put on the stack now.
@@ -1382,6 +1415,7 @@ impl GameState {
         let mut exile_tolls: Vec<(usize, u32)> = Vec::new();
         let mut life_gain_to: Option<usize> = None;
         let mut counters_for_target: u32 = 0;
+        let mut deferred_counters: Vec<((usize, CardId), CardId, CounterType, u32)> = Vec::new();
         let mut counter_kind = CounterType::PlusOnePlusOne;
         // Kill-Suit Cultist — the permanent to destroy after the shield pass
         // when a `destroy` shield soaks this event.
@@ -1454,8 +1488,15 @@ impl GameState {
                 mite_mints.push((seat, soak));
             }
             if soak > 0 && shield.counters_on_target {
-                counters_for_target += soak;
-                counter_kind = shield.counter_kind.unwrap_or(CounterType::PlusOnePlusOne);
+                match (shield.counters_at_end_step, to_card) {
+                    (Some(by), Some(cid)) => {
+                        deferred_counters.push((by, cid, shield.counter_kind.unwrap_or(CounterType::PlusOnePlusOne), soak));
+                    }
+                    _ => {
+                        counters_for_target += soak;
+                        counter_kind = shield.counter_kind.unwrap_or(CounterType::PlusOnePlusOne);
+                    }
+                }
             }
             if soak > 0 && let Some(seat) = shield.exile_top_for {
                 exile_tolls.push((seat, soak));
@@ -1513,6 +1554,11 @@ impl GameState {
                     count: n, placer: self.resolution_causer,
                 });
             }
+        }
+        // Sacred Boon — "at the beginning of the next end step, put a +0/+1
+        // counter on that creature for each 1 damage prevented this way".
+        for ((controller, source), cid, kind, n) in deferred_counters {
+            self.defer_prevention_counters(controller, source, cid, kind, n);
         }
         if life_gain > 0 && let Some(p) = life_gain_to.or(to_player) {
             self.adjust_life_emit(p, crate::game::life_amount(life_gain), events);

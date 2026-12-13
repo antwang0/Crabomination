@@ -43305,10 +43305,12 @@ impl GameState {
                 // shield consumed by `apply_prevention_shields`.
                 let counters =
                     matches!(effect, Effect::PreventNextDamageWithCounters { .. });
-                let counter_kind = match effect {
-                    Effect::PreventNextDamageWithCounters { counter, .. } => *counter,
-                    _ => None,
+                let (counter_kind, at_end_step) = match effect {
+                    Effect::PreventNextDamageWithCounters { counter, at_end_step, .. } => (*counter, *at_end_step),
+                    _ => (None, false),
                 };
+                let counters_at_end_step =
+                    at_end_step.then(|| (ctx.controller, ctx.source.unwrap_or(crate::card::CardId(0))));
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 if n > 0 {
                     for s in self.prevention_targets(target, ctx) {
@@ -43317,6 +43319,7 @@ impl GameState {
                             remaining: Some(n),
                             counters_on_target: counters,
                             counter_kind,
+                            counters_at_end_step,
                             ..Default::default()
                         });
                     }

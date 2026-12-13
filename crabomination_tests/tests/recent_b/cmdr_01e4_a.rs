@@ -3699,17 +3699,26 @@ fn nimbus_champion_and_frostfist_strider() {
     assert!(bear.tapped && bear.counter_count(CounterType::Stun) == 1);
 }
 
-/// Sacred Boon turns prevented damage into +0/+1 counters.
+/// Sacred Boon turns prevented damage into +0/+1 counters — "at the beginning
+/// of the next end step", one payout for every point its shield soaked.
 #[test]
 fn sacred_boon_banks_toughness() {
     let mut g = pod(2);
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let boon = g.add_card_to_hand(0, catalog::sacred_boon());
     cast(&mut g, boon, Some(Target::Permanent(bear)));
-    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
-    cast(&mut g, bolt, Some(Target::Permanent(bear)));
+    for _ in 0..2 {
+        let shock = g.add_card_to_hand(0, catalog::shock());
+        cast(&mut g, shock, Some(Target::Permanent(bear)));
+    }
+    assert_eq!(g.battlefield_find(bear).unwrap().damage, 1, "3 of 4 prevented");
+    assert_eq!(pt(&g, bear), (2, 2), "no counters until the end step");
+    while g.step != TurnStep::End {
+        let evs = g.advance_step(Vec::new()).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+    }
     assert_eq!(pt(&g, bear), (2, 5), "three prevented, three +0/+1 counters");
-    assert_eq!(g.battlefield_find(bear).unwrap().damage, 0);
 }
 
 /// Merchant's Dockhand digs as deep as the artifacts it taps.
