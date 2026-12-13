@@ -288,7 +288,8 @@ fn combat_preview(state: &GameState) -> Option<crate::net::CombatPreview> {
             && !kw(defender, &Keyword::Indestructible)
             // CR 702.16e — combat damage from a color the defender has
             // protection from is prevented, so it never dies to that source.
-            && !state.damage_prevented_by_protection(attacker.id, defender.id)
+            && (!state.damage_prevented_by_protection(attacker.id, defender.id)
+                || state.damage_is_unpreventable_now_for(Some(attacker.id), true))
             && (p >= defender.toughness || kw(attacker, &Keyword::Deathtouch))
     };
 

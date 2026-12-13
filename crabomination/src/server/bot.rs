@@ -22120,14 +22120,17 @@ fn pick_blocks_inner(state: &GameState, seat: usize, clean_first: bool) -> Vec<(
             // none (won't be killed). Factor both into the trade math.
             // Both views are in hand, so the `_views` form: the by-id form
             // re-asks the scope memo for each, twice a pair.
+            // CR 615.12 — unless that source's damage can't be prevented
+            // (Excruciator, Questing Beast's creatures).
             let blocker_takes_no_dmg = blk_protected
-                && state.protection_prevents_views(*a_id, a.cp.as_deref(), blk_view);
+                && state.protection_prevents_views(*a_id, a.cp.as_deref(), blk_view)
+                && !state.damage_is_unpreventable_now_for(Some(*a_id), true);
             let attacker_takes_no_dmg = match a.cp.as_deref() {
                 Some(acp) => {
                     a.protected && state.protection_prevents_views(b_id, Some(blk_view), acp)
                 }
                 None => state.damage_prevented_by_protection(b_id, *a_id),
-            };
+            } && !state.damage_is_unpreventable_now_for(Some(b_id), true);
             // CR 702.12 — an indestructible permanent isn't destroyed by lethal
             // damage (or deathtouch), so it never dies in a trade and can't be
             // killed by a blocker. Block freely behind an indestructible body.
@@ -32713,6 +32716,41 @@ mod tests {
         g.attacking = vec![Attack { attacker: atk, target: AttackTarget::Player(1) }];
         let blocks = pick_blocks_for_test(&g, 1);
         assert_eq!(blocks, vec![(blk, atk)], "protected 3/3 kills the red 3/3 and takes no damage");
+    }
+
+    /// CR 615.12 — protection doesn't save a blocker from an attacker whose
+    /// damage can't be prevented (Excruciator): against first strike the
+    /// "free kill" is a chump, which the bot at full life declines.
+    #[test]
+    fn bot_doesnt_trust_protection_against_unpreventable_damage() {
+        use crate::card::{CardDefinition, CardType, Keyword};
+        use crate::effect::{StaticAbility, StaticEffect};
+        use crate::game::types::{Attack, AttackTarget};
+        use crate::mana::{cost, r, Color};
+        let mut g = two_player_game();
+        let atk = g.add_card_to_battlefield(0, CardDefinition {
+            name: "Red Excruciator",
+            card_types: vec![CardType::Creature],
+            cost: cost(&[r()]),
+            power: 3,
+            toughness: 3,
+            keywords: vec![Keyword::FirstStrike],
+            static_abilities: vec![StaticAbility {
+                description: "Damage that would be dealt by this can't be prevented.",
+                effect: StaticEffect::SourceDamageCantBePrevented,
+            }],
+            ..Default::default()
+        });
+        g.add_card_to_battlefield(1, CardDefinition {
+            name: "Warded Blocker",
+            card_types: vec![CardType::Creature],
+            power: 3,
+            toughness: 3,
+            keywords: vec![Keyword::Protection(Color::Red)],
+            ..Default::default()
+        });
+        g.attacking = vec![Attack { attacker: atk, target: AttackTarget::Player(1) }];
+        assert!(pick_blocks_for_test(&g, 1).is_empty(), "a chump at 20 life is declined");
     }
 
     /// The bot won't throw a much bigger creature into an even trade with a
