@@ -695,10 +695,28 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-fifth, `01WRuXcEH8`) — pods 31417-31426, INCOMPLETE OPEN rows at 2 seats
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-fifth, `01WRuXcEH8`) — pods 31417-31426, INCOMPLETE OPEN rows at 1-2 seats
 
 Claimed: pod seeds 31417-31426 and whatever they find; the INCOMPLETE_CARDS OPEN rows (seated, non-frozen) at exactly
 2 seats (the eighty-third took >= 4, the eighty-fourth 3).
+
+- ✅ **Chandra's Embercat** (2 seats): its {R} refused Chandra planeswalker spells —
+  `SpendRestriction::ElementalOrChandraPlaneswalker` (name-keyed: every Chandra walker is "Chandra…").
+- Triage of all 71 seated non-frozen OPEN rows at 1-2 seats (a read-only agent, each REAL claim re-checked):
+  stale and dropped — Thelon of Havenwood (`any_controller`), Chandra Pyromaster, Arc Spitter, The Lady of Otaria,
+  Norritt, Dominion Infiltration. ⚠ The agent's top "REAL" (Vaevictis: the bot fill spares its own permanent) was
+  wrong — a test proved the fill already names the controller's cheapest permanent; kept as a CR 601.2c guard
+  (`cmdr_edhrec23`). Treat that triage's other REAL claims as leads, not findings. Left with a named gap, each M+:
+  Rohirrim Chargers ("that creature" — `Exerted` YourControl triggers bind no subject, `combat.rs` `for _ in
+  &exerted`), hidden piles (Fortune's Favor / Celestial Toymaker / Phyrexian Portal: headless picks read face-down
+  names), Alhammarret (no hand reveal), Glava (no Value for the triggering spell's X), Blessed Alliance (multi-slot
+  mode), Matoc, Suncleanser, Magma Pummeler, Pick Up the Pace (permission outlives the enchantment), Snowblind
+  (layer-7 self-read), Cover of Winter, Sacred Boon, Touch of Moonglove, Chira. The rest are UI-only asks.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31417 x 2,000, 31418 x 1,000 `CRAB_POD_CONCEDE=20`, 31419 x 500
+  `CRAB_POD_FUZZ=1000` — 24,500 games, 0 panics, 0 action caps; 12 CR 104.4a draws, 2 board caps, both the same
+  mandatory loop (Life and Limb makes Saprolings Forests → Sporemound / Sapling Nursery landfall; CR 104.4b — a
+  draw in print; 💡 a loop detector could end it as one instead of burning ~40 s to the cap). Seeds 31420-31426
+  released. `--bench` and the four pools decision-identical (PERF ninety-fifth row).
 
 ## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-fourth, `01WRuXc8aor`) — pods 31407-31416, bare-decider asks
 
