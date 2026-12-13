@@ -22853,7 +22853,11 @@ entry fanned out). 6 / 6 gdb samples: `main_phase_sinks` → `evaluate_action_se
 resolving the whole stack (SBA `compute_battlefield_creatures`, `mint_token_with_counters`) or `eval_material` → layers
 (`compute_permanent_pass`, `affected_includes_gated`). The bot then passes. Lever: don't price instant-speed sinks
 while the seat's own triggers are still on the stack (a 2-player decision change — gate and measure), or settle the
-stack once per decision and score sinks from the settled clone.
+stack once per decision and score sinks from the settled clone. Second instance (ninety-ninth): `--seats 6 --seed
+31457 --pod-decks 5572,4176,3741,5628,2678,5587 --first 117 --games 1`, 3,586 actions in **37.7-38.7 s** (`release`,
+`0c521c340`); 34 s of it is p1's turn 44 (325 decisions, ~100 ms each, stack ~28 Honored Dreyleader triggers over a
+Second Harvest / Academy Manufactor token board). 3 / 3 gdb samples: the same `main_phase_sinks` →
+`settle_to_quiescence` → `compute_permanent_*` path.
 
 ### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
 

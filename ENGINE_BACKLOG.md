@@ -695,12 +695,35 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-ninth `01WRuXc6sq`)
-⚠ (ninety-seventh, `01WRuXc4pE`): Touch of Moonglove landed as `61d87db13` (`WheneverCreatureDamagedByDiesThisTurn`, CR 603.7)
-before this claim reached its session — skip it.
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-ninth, `01WRuXc6sq`) — Snowblind, owner-vs-controller sweeps, pods 31457-31460
 
-Claimed: pod seeds 31457-31466 and whatever they find; the ninety-seventh's two leftovers, Snowblind (layer-7
-self-excluding toughness read) and Touch of Moonglove (CR 603.10a look-back for a granted trigger).
+Claimed: pod seeds 31457-31466; Snowblind and Touch of Moonglove (Touch landed first as the ninety-seventh's
+`61d87db13` — this run's duplicate was dropped at the rebase).
+
+- ✅ **Snowblind — Y caps at the host's current toughness minus 1.** `ToughnessOf` the host reads through the gather's
+  CR 613.8 partial set (`gather_partial`: every effect but the phase-two pumps, its own -Y among them), so the
+  ninety-seventh's "recursion risk" was already bounded. `snowblind_caps_y_at_the_pumped_toughness`.
+- ✅ **Class: a name sweep searched the anchor's owner** (`exile_all_copies_of`). Crumble to Dust, Deicide and The End
+  print "its controller's": a battlefield anchor, or a target this resolution just exiled (`target_lki`), now names its
+  controller; a card anchor its owner (Surgical Extraction, Reap Intellect, Kotose). The End draws through
+  `draw_for_hand_exiles` for that seat. **Deicide swept every copy of any enchantment** — it now exiles first and
+  searches only if the exiled card is a God card. Tests `the_end_searches_a_stolen_creatures_controller`,
+  `deicide_sweeps_only_for_a_god`.
+- ✅ **Get Lost, Sip of Hemlock (18 seats, cube)** read `OwnerOf(Target(0))` for "its controller" — now
+  `ControllerOf` (the target's LKI, CR 608.2h). `get_lost_and_sip_of_hemlock_answer_a_stolen_creatures_controller`.
+- 🔎 **Censuses, closed:** every `PlayerRef::OwnerOf` joined with oracle (the other hits are graveyard cards — owner by
+  definition — or print "owner"); `ZoneDest::{Hand,Library,Graveyard}(ControllerOf ..)` (1 hit, the searcher's own
+  card); `Battlefield { controller: You }` vs "under its owner's control" (2 hits, own graveyard / library cards);
+  `BasePowerOf` / `BaseToughnessOf` without "base" in oracle (0); a conditional rider ("if the exiled card / it / that
+  card is …") with no conditional in the definition (7 hits: Enduring and Sin gate inside their effect arms, two
+  kicker ETBs and two unseated). Stale INCOMPLETE rows closed with tests: Werewolf Ransacker, Moonlit Lamenter.
+  A staleness check over the 90 open 🟡 rows (does the named encoding still appear in the definition?) found no more.
+- Pods (release, `bl_A` = tip before the Get Lost commit): 31457 × 300, 31458 × 2,000, 31459 × 1,000
+  `CRAB_POD_CONCEDE=20`, 31460 × 500 `CRAB_POD_FUZZ=1000` — 26,600 games, 0 panics, 0 action caps, 26 undecided
+  (0.10 %: 21 CR 104.4a draws, 5 legal-growth board caps — Peregrin Took + Academy Manufactor + Nuka-Cola Vending
+  Machine, Doubling Season + Scute Swarm). Slow outlier 31457 / 6 / 117 (38.7 s): a legal token turn (Second Harvest
+  + two Honored Dreyleaders + Essence Warden, stack ~28) at ~100 ms a decision — PERF candidate. Seeds 31461-31466
+  released. **Next seed 31467.**
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-eighth `01WRuXc3xH`, second claim) — guard-bypass census
 
