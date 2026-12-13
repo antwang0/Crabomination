@@ -276,6 +276,28 @@ fn vaevictis_sacrifices_and_redeploys() {
     assert_eq!(g.players[2].library.len(), 1, "the Bolt stays on top");
 }
 
+/// CR 601.2c — Vaevictis's "for each player, choose target permanent that
+/// player controls" has no "up to": the picker's fill names one of its own
+/// permanents too (its cheapest here).
+#[test]
+fn cr_601_2c_vaevictis_targets_its_controllers_permanent_too() {
+    let mut g = pod(3);
+    let vae = ready(&mut g, 0, catalog::vaevictis_asmadi_the_dire());
+    let forest = ready(&mut g, 0, catalog::forest());
+    let bear = ready(&mut g, 1, catalog::grizzly_bears());
+    let giant = ready(&mut g, 2, catalog::hill_giant());
+    for p in 0..3 {
+        g.add_card_to_library(p, catalog::island());
+    }
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: vae, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none() && g.battlefield_find(giant).is_none(), "one per opponent");
+    assert!(g.battlefield_find(forest).is_none(), "the cheapest of its own");
+    assert!(g.battlefield_find(vae).is_some());
+}
+
 /// Desert Were-Worm grows per Mountain; a 12-power attack untaps the
 /// attackers and banks an extra combat, once a turn.
 #[test]
