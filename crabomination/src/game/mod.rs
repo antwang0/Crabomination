@@ -19352,6 +19352,14 @@ impl GameState {
     fn rebind_object_stamp(&mut self, card: CardId, from: [u64; 2], to: u64) {
         use crate::effect::{Effect, Predicate};
         for d in self.delayed_triggers.iter_mut() {
+            // A death watch on the object (blitz's "when this creature dies").
+            if let crate::game::types::DelayedKind::WhenObjectDies(c, ts, _) = &mut d.kind
+                && *c == card
+                && from.contains(ts)
+            {
+                *ts = to;
+                continue;
+            }
             let bound = match &mut d.effect {
                 Effect::If { cond: Predicate::SourceIsSameObjectOnBattlefield { battlefield_timestamp }, .. }
                     if d.source == card =>
@@ -24925,7 +24933,7 @@ impl GameState {
         self.fire_opponent_permanent_damage_watchers(events);
         self.fire_combat_prevention_watchers(events);
         // Event-keyed delayed triggers ("when [card] dies this turn, …"): fire any
-        // `WhenCardDies(cid)` whose card is in this batch's `CreatureDied`, with
+        // `WhenObjectDies` whose object is in this batch's `CreatureDied`, with
         // its captured target. `PermanentDied` covers non-creature deaths (Melira's
         // return rider); a creature listed twice is harmless, since a fired watcher
         // is removed. Ask the batch mask first: most dispatches carry no death, and
@@ -24956,8 +24964,7 @@ impl GameState {
             self.delayed_triggers.retain(|dt| {
                 let watched_id = match dt.kind {
                     // CR 702.55 — Haunt's death-watch fires any turn.
-                    DelayedKind::WhenCardDies(cid)
-                    | DelayedKind::WhenTokenDies(cid)
+                    DelayedKind::WhenTokenDies(cid)
                     | DelayedKind::WhenHauntedCreatureDies(cid) => Some(cid),
                     // CR 603.4 — the "if it had a [kind] counter" half is
                     // checked against the death's last-known counters here,

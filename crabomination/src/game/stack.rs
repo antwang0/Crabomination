@@ -3379,12 +3379,17 @@ impl GameState {
                     // "When this creature dies, draw a card," and is sacrificed
                     // at the beginning of the next end step. Grant haste on the
                     // entering instance and arm the two delayed triggers.
-                    if self.battlefield.find_by_id(card_id).is_some_and(|c| c.blitzed) {
+                    if self.battlefield.find_by_id(card_id).is_some_and(|c| c.blitzed)
+                        && let Some(dies) = self.dies_this_turn_watch(card_id)
+                    {
                         self.grant_keyword_eot(card_id, Keyword::Haste);
+                        // CR 400.7 — the object's, not the card's: a blinked
+                        // blitzed creature has no "when this dies" (and the watch
+                        // lasts while the object does, CR 702.152a).
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: caster,
                             source: card_id,
-                            kind: crate::game::types::DelayedKind::WhenCardDies(card_id),
+                            kind: dies,
                             effect: Effect::Draw {
                                 who: crate::effect::Selector::You,
                                 amount: crate::effect::Value::Const(1),
@@ -5964,8 +5969,7 @@ impl GameState {
             dt.expires_after_turn.is_some()
                 || !matches!(
                     dt.kind,
-                    crate::game::types::DelayedKind::WhenCardDies(_)
-                        | crate::game::types::DelayedKind::WhenCardLeavesBattlefieldThisTurn(_)
+                    crate::game::types::DelayedKind::WhenCardLeavesBattlefieldThisTurn(_)
                         | crate::game::types::DelayedKind::CreatureYouControlEntersThisTurn
                         | crate::game::types::DelayedKind::MatchingCreatureEntersThisTurn(_)
                         | crate::game::types::DelayedKind::CreatureYouControlDiesThisTurn

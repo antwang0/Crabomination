@@ -152,3 +152,16 @@ pub(crate) fn object_bound_body(body: &crate::effect::Effect) -> Option<bool> {
         _ => None,
     }
 }
+
+impl crate::game::GameState {
+    /// CR 400.7 — a "when this / that creature dies this turn" watch on the
+    /// permanent `id` as the object it is now (a blinked one is new), lapsing at
+    /// this turn's cleanup. `None` when `id` isn't on the battlefield.
+    pub(crate) fn dies_this_turn_watch(&self, id: crate::card::CardId) -> Option<crate::game::types::DelayedKind> {
+        let ts = match self.battlefield_find(id)?.battlefield_timestamp {
+            0 => crate::effect::UNBOUND_OBJECT_STAMP,
+            ts => ts,
+        };
+        Some(crate::game::types::DelayedKind::WhenObjectDies(id, ts, None))
+    }
+}

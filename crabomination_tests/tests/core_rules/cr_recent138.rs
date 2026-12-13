@@ -347,3 +347,50 @@ fn eureka_asks_each_seat_and_repeats_while_anyone_puts() {
     assert!(g.players[0].hand.iter().any(|c| c.id == island), "seat 0 kept the Island");
     assert!(g.players[1].hand.iter().any(|c| c.id == forest), "seat 1 declined");
 }
+
+/// CR 400.7 — "when that creature dies this turn" (Searing Blood) watches the
+/// object: blinked, it's a new object whose later death triggers nothing; the
+/// one left alone still triggers. Bug fix (ninety-second run): the watch was
+/// keyed on the card id.
+#[test]
+fn cr_400_7_a_dies_this_turn_watch_does_not_follow_a_blink() {
+    use crabomination::effect::{Effect, PlayerRef, Selector, Value};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let blinked = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let stays = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for id in [blinked, stays] {
+        let ctx = EffectContext::for_spell(1, Some(Target::Permanent(id)), 0, 0);
+        let watch = Effect::WhenTargetDiesThisTurn {
+            body: Box::new(Effect::GainLife { who: Selector::Player(PlayerRef::Seat(1)), amount: Value::Const(5) }),
+            slot: 0,
+            filter: None,
+        };
+        g.resolve_effect(&watch, &ctx).expect("watch");
+    }
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(blinked)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Cloudshift");
+    drain_stack(&mut g);
+    let life = g.players[1].life;
+    let ctx = EffectContext::for_spell(1, None, 0, 0);
+    let events = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![blinked]) }, &ctx).expect("destroy");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life, "the blinked bear is a new object: no trigger");
+    let events = g.resolve_effect(&Effect::Destroy { what: Selector::ExactObjects(vec![stays]) }, &ctx).expect("destroy");
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, life + 5, "the watched object died");
+}

@@ -37169,17 +37169,19 @@ impl GameState {
             }
 
             Effect::WhenSourceDiesThisTurn { body } => {
-                if let Some(source) = ctx.source.filter(|s| self.battlefield_find(*s).is_some()) {
+                if let Some(source) = ctx.source
+                    && let Some(kind) = self.dies_this_turn_watch(source)
+                {
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
-                        kind: crate::game::types::DelayedKind::WhenCardDies(source),
+                        kind,
                         effect: (**body).clone(),
                         target: None,
                         bound_token: None,
                         bound_subject: None,
                         fires_once: true,
-                        expires_after_turn: None,
+                        expires_after_turn: Some(self.turn_number),
                     });
                 }
                 Ok(())
@@ -37191,6 +37193,7 @@ impl GameState {
                 // already left, or none was chosen).
                 if let Some(crate::game::Target::Permanent(cid)) = ctx.targets.get(*slot).cloned()
                     && let Some(controller) = self.battlefield_find(cid).map(|c| c.controller)
+                    && let Some(kind) = self.dies_this_turn_watch(cid)
                 {
                     let source = ctx.source.unwrap_or(crate::card::CardId(0));
                     // CR 603.7c — a body whose own slot 0 can't be that player
@@ -37203,13 +37206,13 @@ impl GameState {
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
-                        kind: crate::game::types::DelayedKind::WhenCardDies(cid),
+                        kind,
                         effect: (**body).clone(),
                         target: bind.then_some(who),
                         bound_token: None,
                         bound_subject: None,
                         fires_once: true,
-                        expires_after_turn: None,
+                        expires_after_turn: Some(self.turn_number),
                     });
                 }
                 Ok(())

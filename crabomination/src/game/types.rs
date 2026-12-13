@@ -1259,15 +1259,12 @@ pub enum DelayedKind {
     /// controller's next main phase to begin (CR 505.1). Mana Drain
     /// countering on your own turn banks for this turn's second main phase.
     YourNextMainPhaseAny,
-    /// "When [card] dies this turn, …" (CR 603.4) — fires on the watched
-    /// card's `CreatureDied`; registered by `Effect::WhenTargetDiesThisTurn`,
-    /// swept at cleanup (Searing Blood).
-    WhenCardDies(crate::card::CardId),
     /// "… when that token dies" with no turn window (Tatsumasa, the Dragon's
-    /// Fang). Same shape as `WhenCardDies` but survives cleanup.
+    /// Fang). A token can't come back, so the id is the object.
     WhenTokenDies(crate::card::CardId),
-    /// "When that creature dies" with no turn window (Xira, the Golden
-    /// Sting): watches the card at that battlefield timestamp, so the card
+    /// "When that creature dies" (Xira, the Golden Sting; with an
+    /// `expires_after_turn`, "… this turn": Searing Blood, blitz's draw):
+    /// watches the card at that battlefield timestamp, so the card
     /// returning is a new object it ignores (CR 400.7); dropped once that
     /// object is gone. With a counter kind, fires only if it died with one
     /// on it (CR 603.4).
