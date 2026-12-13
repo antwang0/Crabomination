@@ -104,9 +104,6 @@ impl GameState {
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
-        if self.counters_locked() {
-            return Ok(());
-        }
         let me = ctx.controller;
         let picks: Vec<(CardId, CounterType)> = self
             .battlefield

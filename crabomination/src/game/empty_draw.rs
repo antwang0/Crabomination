@@ -21,8 +21,11 @@ impl GameState {
         }) else {
             return false;
         };
+        // CR 614.16 / 122.1 — a placement: scaled, and nothing under a lock
+        // (the draw is still replaced — Solemnity's 2017-07-14 ruling).
+        let n = self.scaled_counter_count_on(id, kind, amount);
         if let Some(c) = self.battlefield_find_mut(id) {
-            c.add_counters(kind, amount);
+            c.add_counters(kind, n);
         }
         true
     }

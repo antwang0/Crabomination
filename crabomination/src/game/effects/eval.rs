@@ -4582,8 +4582,7 @@ impl GameState {
                 ctx.cast_collected_evidence
             }
             Predicate::CounterWouldLand { what, kind } => {
-                !self.counters_locked()
-                    && self
+                self
                         .resolve_selector(what, ctx)
                         .into_iter()
                         .filter_map(|e| e.as_permanent_id())

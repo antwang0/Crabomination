@@ -35,14 +35,14 @@ impl GameState {
                 })
                 .collect()
         });
-        if !own.is_empty() && !self.counters_locked() {
+        if !own.is_empty() && !self.counters_locked_on(entering) {
             let ctx = EffectContext::for_ability(entering, controller, None);
             for keyword in own {
                 let add = Effect::AddKeywordCounter { what: Selector::ExactObjects(vec![entering]), keyword, amount: Value::ONE };
                 let _ = self.run_effect(&add, &ctx, events);
             }
         }
-        if !self.battlefield.has_etb_counter_static() || self.counters_locked() {
+        if !self.battlefield.has_etb_counter_static() || self.counters_locked_on(entering) {
             return;
         }
         let mut riders: Vec<(CardId, Keyword)> = Vec::new();

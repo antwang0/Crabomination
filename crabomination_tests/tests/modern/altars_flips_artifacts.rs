@@ -338,6 +338,41 @@ fn solemnity_blocks_player_energy_experience_and_rad() {
     assert_eq!((p.energy, p.experience, p.rad_counters), (0, 0, 0));
 }
 
+/// CR 122.1 / Solemnity's 2017-07-14 rulings — "counters can't be put on
+/// artifacts, creatures, enchantments, or lands": a planeswalker still gets
+/// loyalty (by effect and by proliferate), a creature gets nothing — not even
+/// a keyword counter.
+#[test]
+fn solemnity_spares_planeswalkers_but_not_creatures() {
+    use crabomination::card::{CounterType, Keyword};
+    use crabomination::effect::{Effect, Selector, Value};
+    let mut g = two_player_game();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let lili = g.add_card_to_battlefield(0, catalog::liliana_of_the_veil());
+    g.battlefield.iter_mut().find(|c| c.id == bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.add_card_to_battlefield(1, catalog::solemnity());
+    let loyalty = |g: &GameState| g.battlefield_find(lili).unwrap().counter_count(CounterType::Loyalty);
+    let start = loyalty(&g);
+    let ctx = crabomination::game::effects::EffectContext::for_ability(crabomination::card::CardId(0), 0, None);
+    g.resolve_effect(
+        &Effect::AddCounter { what: Selector::ExactObjects(vec![lili, bear]), kind: CounterType::Loyalty, amount: Value::ONE },
+        &ctx,
+    )
+    .unwrap();
+    assert_eq!(loyalty(&g), start + 1, "a planeswalker isn't locked");
+    g.resolve_effect(&Effect::Proliferate, &ctx).unwrap();
+    assert_eq!(loyalty(&g), start + 2, "proliferate reaches it too");
+    let bear_card = g.battlefield_find(bear).unwrap();
+    assert_eq!(bear_card.counter_count(CounterType::PlusOnePlusOne), 1, "the creature got nothing");
+    assert_eq!(bear_card.counter_count(CounterType::Loyalty), 0);
+    g.resolve_effect(
+        &Effect::AddKeywordCounter { what: Selector::ExactObjects(vec![bear]), keyword: Keyword::Flying, amount: Value::ONE },
+        &ctx,
+    )
+    .unwrap();
+    assert!(!g.permanent_has_keyword(bear, &Keyword::Flying), "nor a keyword counter");
+}
+
 #[test]
 fn solemnity_blocks_enters_with_counters() {
     use crabomination::card::CounterType;

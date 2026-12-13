@@ -5401,7 +5401,7 @@ impl GameState {
                         self.push_excess_damage_event(hit, excess, true, events);
                         // CR 614.16 / 122.1 — infect/wither counters are a
                         // placement, scaled before the mutable borrow.
-                        let infect_n = if infect && !self.counters_locked() {
+                        let infect_n = if infect {
                             self.scaled_counter_count_on(hit, crate::card::CounterType::MinusOneMinusOne, dmg)
                         } else {
                             0

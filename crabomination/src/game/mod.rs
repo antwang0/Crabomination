@@ -8389,8 +8389,8 @@ impl GameState {
         use crate::card::CounterType;
         use crate::effect::StaticEffect;
         let Some(c) = self.battlefield_find(cid) else { return base };
-        // CR 122.1 / 614.17 — "can't have counters put on it" (Melira's Keepers).
-        if base > 0 && self.counters_locked_on_object(cid) {
+        // CR 122.1 / 614.17 — Solemnity, "can't have counters put on it" (Melira's Keepers).
+        if base > 0 && self.counters_locked_on(cid) {
             return 0;
         }
         let ctrl = c.controller;
@@ -8456,7 +8456,7 @@ impl GameState {
     /// locked, gone or scaled away). The caller pushes its own event. For a
     /// site with no rider of its own between the scaling and the add.
     pub(crate) fn place_counters(&mut self, cid: CardId, kind: crate::card::CounterType, base: u32) -> u32 {
-        if base == 0 || self.counters_locked() {
+        if base == 0 {
             return 0;
         }
         let n = self.scaled_counter_count_on(cid, kind, base);
@@ -8978,7 +8978,7 @@ impl GameState {
         let Some(card) = self.battlefield_find(cid) else { return };
         let Some((kind, value)) = card.definition.enters_with_counters.clone() else { return };
         let controller = card.controller;
-        if self.counters_locked() {
+        if self.counters_locked_on(cid) {
             return;
         }
         let ctx = crate::game::effects::EffectContext::for_ability(cid, controller, None);
@@ -9052,7 +9052,7 @@ impl GameState {
         use crate::card::CounterType;
         let Some(card) = self.battlefield_find(cid) else { return };
         let controller = card.controller;
-        if self.counters_locked() {
+        if self.counters_locked_on(cid) {
             return;
         }
         let ctx = crate::game::effects::EffectContext::for_ability(cid, controller, None);
@@ -11100,10 +11100,12 @@ impl GameState {
             .unwrap_or(amount)
     }
 
-    /// CR 122.1 — true if any active `StaticEffect::CountersCantBePlaced`
-    /// (Solemnity) is on the battlefield. While set, every counter-placement
-    /// site drops the counters instead of adding them.
-    pub fn counters_locked(&self) -> bool {
+    /// CR 122.1 — an active `StaticEffect::CountersCantBePlaced` (Solemnity)
+    /// is on the battlefield: players can't get counters, and neither can
+    /// artifacts, creatures, enchantments or lands
+    /// ([`Self::counters_locked_on`]). Planeswalkers, battles and cards in
+    /// other zones still can (2017-07-14 rulings).
+    pub fn solemnity_in_force(&self) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             c.definition
@@ -11866,7 +11868,7 @@ impl GameState {
         // Skipped while counters are locked (Solemnity).
         self.apply_etb_type_riders(id, ctrl);
         self.apply_etb_keyword_counters(id, ctrl, events);
-        if !self.counters_locked() {
+        if !self.counters_locked_on(id) {
             let minted = counters.and_then(|(kind, value, ctx)| {
                 let n = self.evaluate_value(value, ctx).max(0) as u32;
                 (n > 0).then_some((kind, n))
@@ -19792,7 +19794,7 @@ impl GameState {
             let ctx = crate::game::effects::EffectContext::for_ability(id, player_idx, None);
             let n = self.evaluate_value(&value, &ctx).max(0) as u32;
             if n > 0
-                && !self.counters_locked()
+                && !self.counters_locked_on(id)
                 && let Some(c) = self.battlefield_find_mut(id)
             {
                 c.add_counters(kind, n);

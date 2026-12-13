@@ -2902,7 +2902,7 @@ impl GameState {
                 .battlefield_find(copied)
                 .map(|c| c.keyword_counters.iter().map(|(k, n)| (k.clone(), *n)).collect())
                 .unwrap_or_default();
-            if !kws.is_empty() && !self.counters_locked() {
+            if !kws.is_empty() && !self.counters_locked_on(card_id) {
                 let doublers = self.counter_doublers_for(controller);
                 self.board_instance_keywords = true;
                 let ts = self.next_timestamp();
@@ -5172,10 +5172,6 @@ impl GameState {
 
             Effect::DistributeCountersFromSource { kind, filter } => {
                 let Some(source) = ctx.source else { return Ok(()) };
-                // CR 122.5 — a move needs both halves; locked, nothing moves.
-                if self.counters_locked() {
-                    return Ok(());
-                }
                 let available =
                     self.battlefield_find(source).map(|c| c.counter_count(*kind)).unwrap_or(0);
                 if available == 0 {
@@ -5186,6 +5182,8 @@ impl GameState {
                     .into_iter()
                     .filter_map(|e| e.as_permanent_id())
                     .filter(|id| *id != source)
+                    // CR 122.5 — a move needs both halves: a locked recipient gets no share.
+                    .filter(|id| !self.counters_locked_on(*id))
                     .collect();
                 if targets.is_empty() {
                     return Ok(());
@@ -7457,10 +7455,6 @@ impl GameState {
             }
 
             Effect::MoveCounters { from, to, counter, amount } => {
-                // CR 122.5 — a move needs both halves; locked, nothing moves.
-                if self.counters_locked() {
-                    return Ok(());
-                }
                 let n = self.evaluate_value(amount, ctx).max(0) as u32;
                 let from_id = self
                     .resolve_selector(from, ctx)
@@ -7470,8 +7464,11 @@ impl GameState {
                     .resolve_selector(to, ctx)
                     .iter()
                     .find_map(|e| e.as_permanent_id());
+                // CR 122.5 — a move needs both halves; a locked recipient
+                // (Solemnity, Melira's Keepers) moves nothing.
                 if let (Some(fid), Some(tid)) = (from_id, to_id)
                     && fid != tid
+                    && !self.counters_locked_on(tid)
                     && !(*counter == crate::card::CounterType::Stun && self.stun_locked_on(fid)) {
                         let avail = self
                             .battlefield_find(fid)
@@ -21017,7 +21014,6 @@ impl GameState {
             Effect::AddCounterCapped { what, kind, amount, cap } => {
                 // Clamp per target: the cap is on the resulting pool, not on
                 // the amount, so a target already at the cap gets nothing.
-                if self.counters_locked() { return Ok(()); }
                 let want = self.evaluate_value(amount, ctx).max(0) as u32;
                 let cap = self.evaluate_value(cap, ctx).max(0) as u32;
                 for ent in self.resolve_selector(what, ctx) {
@@ -21027,7 +21023,7 @@ impl GameState {
                         .map(|c| c.counter_count(*kind))
                         .unwrap_or(0);
                     let n = want.min(cap.saturating_sub(have));
-                    if n == 0 || self.counters_locked_on_object(cid) { continue; }
+                    if n == 0 || self.counters_locked_on(cid) { continue; }
                     if let Some(c) = self.battlefield_find_mut(cid) {
                         c.add_counters(*kind, n);
                         events.push(GameEvent::CounterAdded {
@@ -21042,7 +21038,6 @@ impl GameState {
                 Ok(())
             }
             Effect::AddCountersUpTo { what, kind, max, filter } => {
-                if self.counters_locked() { return Ok(()); }
                 let targets: Vec<CardId> = self
                     .resolve_selector(what, ctx)
                     .into_iter()
@@ -21105,8 +21100,8 @@ impl GameState {
             Effect::AddCounter { what, kind, amount } => {
                 let base = self.evaluate_value(amount, ctx).max(0) as u32;
                 if base == 0 { return Ok(()); }
-                // CR 122.1 — Solemnity: counters can't be put on anything.
-                if self.counters_locked() { return Ok(()); }
+                // CR 122.1 — a locked permanent (Solemnity, Melira's Keepers)
+                // scales to 0; a card in exile can still get counters.
                 for ent in self.resolve_selector(what, ctx) {
                     match ent {
                         EntityRef::Permanent(cid) => {
@@ -21125,7 +21120,7 @@ impl GameState {
                                 // the designation is a count-1 flag, so
                                 // clamp instead of stacking (you never
                                 // get a second copy of the spell).
-                                let n = if *kind == CounterType::Prepared {
+                                let n = if *kind == CounterType::Prepared && n > 0 {
                                     1u32.saturating_sub(c.counter_count(CounterType::Prepared))
                                 } else {
                                     n
@@ -21209,7 +21204,6 @@ impl GameState {
 
             Effect::AddCountersForPowerOverBase { filter } => {
                 // CR 122.1 — Solemnity locks counter placement entirely.
-                if self.counters_locked() { return Ok(()); }
                 let ids: Vec<CardId> = self
                     .resolve_selector(&Selector::EachPermanent(filter.clone()), ctx)
                     .into_iter()
@@ -21236,7 +21230,6 @@ impl GameState {
 
             Effect::DoubleCountersOnEach { what, kind } => {
                 // CR 122.1 — Solemnity locks counter placement entirely.
-                if self.counters_locked() { return Ok(()); }
                 // Snapshot the (permanent, current-count) pairs first so the
                 // additions don't compound across the fan-out.
                 let targets: Vec<(CardId, u32)> = self
@@ -21265,7 +21258,6 @@ impl GameState {
 
             Effect::DoubleAllCountersOn { what } => {
                 // CR 122.1 — Solemnity locks counter placement entirely.
-                if self.counters_locked() { return Ok(()); }
                 // Snapshot each permanent's full counter map so additions don't
                 // compound across kinds or the fan-out.
                 let targets: Vec<(CardId, Vec<(CounterType, u32)>)> = self
@@ -21298,9 +21290,6 @@ impl GameState {
             // counts distinct recipients.
             Effect::CounterOnMatchingOfEachColor { filter, kind, win_at } => {
                 use crate::mana::Color;
-                if self.counters_locked() {
-                    return Ok(());
-                }
                 let me = ctx.controller;
                 let src = ctx.source.unwrap_or(CardId(0));
                 // Every pick before any counter: the arm is re-run from the
@@ -21581,7 +21570,6 @@ impl GameState {
             }
 
             Effect::DoubleP1P1CountersFromYourCreatures => {
-                if self.counters_locked() { return Ok(()); }
                 let ctrl = ctx.controller;
                 let src = ctx.source;
                 let ids: Vec<crate::card::CardId> = self
@@ -21740,6 +21728,10 @@ impl GameState {
                 // battlefield doubles the count.
                 for ent in self.resolve_selector(what, ctx) {
                     if let Some(cid) = ent.as_permanent_id() {
+                        // CR 122.1b — keyword counters are counters (Solemnity, Melira's Keepers).
+                        if self.counters_locked_on(cid) {
+                            continue;
+                        }
                         let target_ctrl = self.battlefield_find(cid).map(|c| c.controller);
                         let n = if let Some(ctrl) = target_ctrl {
                             let doublers = self.counter_doublers_for(ctrl);
@@ -21773,10 +21765,10 @@ impl GameState {
 
             Effect::AddRandomMissingCounter { what, keyword_options, plus_one_plus_one } => {
                 use crate::card::CounterType;
-                if self.counters_locked() { return Ok(()); } // CR 122.1 — Solemnity
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(cid) = ent.as_permanent_id() else { continue };
                     let Some(c) = self.battlefield_find(cid) else { continue };
+                    if self.counters_locked_on(cid) { continue; }
                     // Counter kinds this permanent doesn't already have on it.
                     let mut missing_kw: Vec<crate::card::Keyword> = keyword_options
                         .iter()
@@ -21876,7 +21868,7 @@ impl GameState {
                     // CR 122.5 / 614.16 — the moved counters are put onto
                     // `dst`, so the replacement chain scales each kind
                     // (Bioshift's 2013-01-24 ruling).
-                    let locked = self.counters_locked();
+                    let locked = self.counters_locked_on(dst);
                     let taken: Vec<(crate::card::CounterType, u32)> = taken
                         .into_iter()
                         .map(|(kind, n)| {
@@ -21896,7 +21888,7 @@ impl GameState {
                             }
                         }
                         for (kw, n) in taken_kw {
-                            if n > 0 {
+                            if n > 0 && !locked {
                                 d.keyword_counters.add(kw, n);
                             }
                         }
@@ -21920,7 +21912,6 @@ impl GameState {
                 // the second object, so the CR 614.16 chain applies there
                 // (Bioshift's 2013-01-24 ruling); locked, nothing moves. The
                 // actual move is clamped at the source's current pool.
-                if self.counters_locked() { return Ok(()); }
                 let request = self.evaluate_value(amount, ctx).max(0) as u32;
                 if request == 0 { return Ok(()); }
                 // Pick the source (singular — moves typically target one
@@ -21932,6 +21923,15 @@ impl GameState {
                 let Some(src_cid) = source_cids.first().copied() else { return Ok(()); };
                 // Fear of Sleep Paralysis — its stun counters can't be moved off.
                 if *kind == crate::card::CounterType::Stun && self.stun_locked_on(src_cid) {
+                    return Ok(());
+                }
+                // A locked destination (Solemnity, Melira's Keepers): nothing moves.
+                let dst = self
+                    .resolve_selector(to, ctx)
+                    .into_iter()
+                    .filter_map(|e| e.as_permanent_id())
+                    .find(|cid| self.battlefield_find(*cid).is_some());
+                if dst.is_none_or(|d| self.counters_locked_on(d)) {
                     return Ok(());
                 }
                 let removed = if let Some(s) = self.battlefield_find_mut(src_cid) {
@@ -45018,7 +45018,7 @@ impl GameState {
                 let mut cursor = 0;
                 for ent in self.resolve_selector(what, ctx) {
                     if let EntityRef::Player(p) = ent {
-                        if self.counters_locked() {
+                        if self.player_counters_locked(p) {
                             continue;
                         }
                         let friendly = p == ctx.controller || self.same_team(p, ctx.controller);
@@ -49272,13 +49272,9 @@ impl GameState {
     ///  - players likewise, per player: poison / rad wanted on an opponent,
     ///    experience / energy on the proliferator's side.
     /// Emits `GameEvent::Proliferated` even under Solemnity — proliferating
-    /// still happened (CR 701.34), it just adds nothing.
+    /// still happened (CR 701.34); a locked permanent or player gets nothing.
     pub(crate) fn do_proliferate(&mut self, proliferating: usize, events: &mut Vec<GameEvent>) {
         events.push(GameEvent::Proliferated { player: proliferating });
-        // CR 122.1 — Solemnity locks out all counter placement.
-        if self.counters_locked() {
-            return;
-        }
         let updates: Vec<(CardId, Vec<CounterType>)> = self
             .battlefield
             .iter()

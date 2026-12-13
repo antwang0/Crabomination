@@ -1905,6 +1905,9 @@ impl GameState {
             crate::decision::DecisionAnswer::Amount(n) => n.clamp(1, final_ch),
             _ => 1,
         };
+        if self.counters_locked_on(card_id) {
+            return;
+        }
         if let Some(card) = self.battlefield.find_by_id_mut(card_id) {
             card.add_counters(crate::card::CounterType::Lore, chosen);
         }
@@ -1949,7 +1952,7 @@ impl GameState {
         let Some(card) = self.battlefield.find_by_id(card_id) else {
             return;
         };
-        if card.definition.saga_chapters.is_empty() || self.counters_locked() {
+        if card.definition.saga_chapters.is_empty() || self.counters_locked_on(card_id) {
             return;
         }
         let before = card.counter_count(Lore);
@@ -3168,7 +3171,7 @@ impl GameState {
                             .push((kind, crate::effect::Value::Const(converged_value as i32)));
                     }
                     // CR 122.1 — Solemnity drops enters-with-counters.
-                    if self.counters_locked() { counter_specs.clear(); }
+                    if self.counters_locked_on(card_id) { counter_specs.clear(); }
                     for (kind, value) in counter_specs {
                         let mut etb_ctx = crate::game::effects::EffectContext::for_spell_with_source(
                             card_id,

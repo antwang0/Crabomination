@@ -23,10 +23,25 @@ fn reaches(applies_to: &Selector, src: &crate::card::CardInstance, cid: CardId) 
 
 impl GameState {
     /// CR 122.1 / 614.17 — counters can't be put on permanent `cid`: Solemnity
-    /// or a per-object lock. Every counter placement on a known permanent goes
-    /// through `scaled_counter_count_on`, which answers 0 for a locked one.
+    /// (on its four types) or a per-object lock. Every counter placement on a
+    /// known permanent goes through `scaled_counter_count_on`, which answers 0
+    /// for a locked one (`scripts/audit_counter_lock.py`).
     pub fn counters_locked_on(&self, cid: CardId) -> bool {
-        self.counters_locked() || self.counters_locked_on_object(cid)
+        self.solemnity_locks(cid) || self.counters_locked_on_object(cid)
+    }
+
+    /// CR 122.1 — Solemnity's object half: "counters can't be put on artifacts,
+    /// creatures, enchantments, or lands" — battlefield permanents of those
+    /// (computed) types. Planeswalkers, battles and cards in other zones still
+    /// get counters (2017-07-14 rulings).
+    pub(crate) fn solemnity_locks(&self, cid: CardId) -> bool {
+        use crate::card::CardType as T;
+        self.solemnity_in_force()
+            && self.battlefield.find_by_id(cid).is_some_and(|c| {
+                let types = self.computed_permanent_on(c).map(|cp| cp.card_types().to_vec());
+                let types = types.as_deref().unwrap_or(&c.definition.card_types);
+                types.iter().any(|t| matches!(t, T::Artifact | T::Creature | T::Enchantment | T::Land))
+            })
     }
 
     /// The per-object half of [`Self::counters_locked_on`].
@@ -43,7 +58,7 @@ impl GameState {
     /// lock on the player its source remembered (Suncleanser). Every
     /// player-counter placement (poison, energy, experience, rad, tickets) asks.
     pub fn player_counters_locked(&self, seat: usize) -> bool {
-        self.counters_locked()
+        self.solemnity_in_force()
             || self.battlefield.iter().any(|c| {
                 c.chosen_player == Some(seat)
                     && c.definition.static_abilities.iter().any(|sa| {

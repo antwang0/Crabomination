@@ -2470,7 +2470,7 @@ impl GameState {
                     // CR 614.16 / 122.1 — wither's counters are a placement:
                     // scaled (Vizier, doublers) and locked (Solemnity), read
                     // before the mutable borrow.
-                    let wither_n = if (source_has_wither || victim_converts) && !self.counters_locked() {
+                    let wither_n = if source_has_wither || victim_converts {
                         self.scaled_counter_count_on(cid, CounterType::MinusOneMinusOne, amount)
                     } else {
                         0
@@ -3775,7 +3775,7 @@ impl GameState {
                 self.apply_etb_type_riders(cid, p);
                 self.refresh_fetch_grants_for(cid);
                 self.apply_etb_keyword_counters(cid, p, events);
-                if self.counters_locked() { counter_specs.clear(); }
+                if self.counters_locked_on(cid) { counter_specs.clear(); }
                 for (kind, value) in counter_specs {
                     let mut etb_ctx = crate::game::effects::EffectContext::for_ability(cid, p, None);
                     etb_ctx.cast_from_hand = entered_from_hand;

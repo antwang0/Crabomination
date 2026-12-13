@@ -20,20 +20,18 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
         let Some(src) = ctx.source else { return Ok(()) };
-        let locked = self.counters_locked();
         let Some(card) = self.exile.iter_mut().find(|c| c.id == src && c.exiled_with == Some(src)) else {
             return Ok(());
         };
+        // A card in exile isn't Solemnity's to lock (its 2017-07-14 ruling).
         if !home {
-            if !locked {
-                card.add_counters(CounterType::Voyage, 1);
-                events.push(GameEvent::CounterAdded {
-                    card_id: src,
-                    counter_type: CounterType::Voyage,
-                    count: 1,
-                    placer: self.resolution_causer,
-                });
-            }
+            card.add_counters(CounterType::Voyage, 1);
+            events.push(GameEvent::CounterAdded {
+                card_id: src,
+                counter_type: CounterType::Voyage,
+                count: 1,
+                placer: self.resolution_causer,
+            });
             return Ok(());
         }
         let x = card.counter_count(CounterType::Voyage);
