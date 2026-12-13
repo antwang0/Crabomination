@@ -479,7 +479,6 @@ Open 🟡 rows (each card plays; the clause named is approximated):
 | --- | --- |
 | 🟡 Cheering Fanatic | "Choose a card name" offers only the nonland cards in its controller's hand (the names its discount can pay off for them); an arbitrary name — an opponent's card — can't be chosen. |
 | 🟡 Animate Artifact | "As long as enchanted artifact isn't a creature" reads the host's **printed** card; an artifact animated by another effect (a crewed Vehicle) still gets MV/MV (the CR 613.8 dependency is not modeled). |
-| 🟡 Sphere of Annihilation | Exiles the creatures, planeswalkers and graveyard cards one at a time, then itself — not simultaneously. |
 
 ## Commander additions of session `015BCEt5` (2026-09-26) — the approximations named
 

@@ -4240,6 +4240,9 @@ pub enum SelectionRequirement {
     /// Its "less than" sibling, read live (target legality included): "mana
     /// value less than Nahiri's loyalty" (Nahiri, the Unforgiving).
     ManaValueLessThanCountersOnSource(CounterType),
+    /// Its "at most" sibling: "mana value less than or equal to the number of
+    /// void counters on it" (Sphere of Annihilation).
+    ManaValueAtMostCountersOnSource(CounterType),
     /// True when the card's mana value has the given parity — odd when
     /// `odd: true`, even (incl. 0) otherwise. Extinction Event's "exile each
     /// creature with mana value of the chosen parity".

@@ -7391,6 +7391,10 @@ impl GameState {
                         self.find_card_anywhere(s)
                             .is_some_and(|src| card.definition.cost.cmc() < src.counter_count(*kind))
                     }),
+                    R::ManaValueAtMostCountersOnSource(kind) => source.is_some_and(|s| {
+                        self.find_card_anywhere(s)
+                            .is_some_and(|src| card.definition.cost.cmc() <= src.counter_count(*kind))
+                    }),
                     R::ManaValueParity { odd } => (card.definition.cost.cmc() % 2 == 1) == *odd,
                     R::ManaValueEqualsSacrificedPlus(off) => {
                         card.definition.cost.cmc()
@@ -8025,6 +8029,7 @@ impl GameState {
             // which only `evaluate_requirement_static` carries.
             R::ManaValueEqualsCountersOnSource(_)
             | R::ManaValueLessThanCountersOnSource(_)
+            | R::ManaValueAtMostCountersOnSource(_)
             | R::PowerAtMostSourceCounters(_) => false,
             R::Player
             | R::OpponentPlayer

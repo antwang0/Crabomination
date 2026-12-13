@@ -256,7 +256,7 @@ fn sphere_of_annihilation_exiles_by_void_counters() {
 }
 
 /// CR 603.10a — Sphere of Annihilation exiles everything at once: Nikara,
-/// exiled ahead of the Bears, still sees the Bears leave (draw 1, lose 1).
+/// exiled ahead of the Bears, still sees the (countered) Bears leave.
 #[test]
 fn sphere_of_annihilation_exiles_simultaneously() {
     let mut g = pod(2);
@@ -264,6 +264,7 @@ fn sphere_of_annihilation_exiles_simultaneously() {
     cast_with(&mut g, sphere, None, vec![], Some(3), None);
     let nikara = g.add_card_to_battlefield(1, catalog::nikara_lair_scavenger());
     let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(bears).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
     let (hand, life) = (g.players[1].hand.len(), g.players[1].life);
     g.active_player_idx = 0;
     g.step = TurnStep::Untap;

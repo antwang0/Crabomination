@@ -261,9 +261,11 @@ pub fn dichotomancy() -> CardDefinition {
 /// with mana value at most its void counters, and every such card in a
 /// graveyard.
 pub fn sphere_of_annihilation() -> CardDefinition {
-    // Per object, against the live counter count (the Sphere goes last).
-    let exile_small = |zone: Selector| Effect::ForEach {
-        selector: zone,
+    // CR 603.10a — one exile of every such creature and planeswalker; the
+    // graveyard cards and the Sphere itself go after (no listener cares).
+    let doomed = || R::Creature.or(R::Planeswalker);
+    let small_card = Effect::ForEach {
+        selector: Selector::EachMatching { zone: ZoneRef::Graveyard(PlayerRef::EachPlayer), filter: doomed() },
         body: Box::new(Effect::If {
             cond: Predicate::ValueAtMost(
                 Value::ManaValueOf(Box::new(Selector::TriggerSource)),
@@ -273,7 +275,6 @@ pub fn sphere_of_annihilation() -> CardDefinition {
             else_: Box::new(Effect::Noop),
         }),
     };
-    let doomed = || R::Creature.or(R::Planeswalker);
     CardDefinition {
         name: "Sphere of Annihilation",
         cost: cost(&[x(), b()]),
@@ -282,8 +283,10 @@ pub fn sphere_of_annihilation() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::Seq(vec![
-                exile_small(Selector::EachPermanent(doomed())),
-                exile_small(Selector::EachMatching { zone: ZoneRef::Graveyard(PlayerRef::EachPlayer), filter: doomed() }),
+                Effect::Exile {
+                    what: Selector::EachPermanent(doomed().and(R::ManaValueAtMostCountersOnSource(CounterType::Void))),
+                },
+                small_card,
                 Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
             ]),
         }],
