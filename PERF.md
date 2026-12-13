@@ -3195,6 +3195,20 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-sixth `01WRuXc5mi`) — guardrail; growth-loop windows, exert subject
+
+`release`, 4-core box, tip `75ae2a165` (loop watch + exert subject; the later card commits touch no pool):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok: workload byte-identical to the
+                 ninety-fifth (rates not filed: read beside a running pod sweep)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,106 / 463,898 /
+                 1,066,484 decisions — identical
+pods             release --pod-random x 2..8: 31427 x 500, 31428 x 500 CONCEDE=20, 31429 x 2,000, 31430 x 500
+                 FUZZ=1000 — 24,500 games, 0 panics, 0 action caps, 22 undecided (0.09 %: 17 CR 104.4a draws, 5
+                 legal-growth board caps). Turns/game (31429) 18.87 / 28.98 / 39.00 / 49.59 / 59.77 / 69.75 / 80.69
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-fifth `01WRuXcEH8`) — guardrail; one SpendRestriction variant
 
 `release`, 4-core box, tip `325a400f7`:

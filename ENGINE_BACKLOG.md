@@ -695,11 +695,40 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-sixth, `01WRuXc5mi`) — pods 31427-31436, CR 104.4b loops, exert subjects
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-sixth, `01WRuXc5mi`) — pods 31427-31430, CR 104.4b dips, exert subjects
 
-Claimed: pod seeds 31427-31436 and whatever they find; the ninety-fifth's open leads — a CR 104.4b mandatory-loop
-detector (Life and Limb + Sporemound / Sapling Nursery), `Exerted` YourControl triggers binding no subject (Rohirrim
-Chargers' "that creature").
+Claimed: pod seeds 31427-31436 and the ninety-fifth's open leads (a CR 104.4b loop detector for Life and Limb +
+Sporemound; `Exerted` YourControl triggers binding no subject).
+
+- ✅ **CR 104.4b — the growth-loop watch missed a loop that dips under a terminal sibling.** The ninety-fifth's two
+  board caps were Life and Limb + Sporemound **+ Sapling Nursery**: the Treefolk trigger resolves above each Sporemound
+  trigger, so the chain's depth goes 2,1,2,1 and the old ratcheting floor restarted it every cycle (a plain Sporemound
+  loop was already drawn). `growth_loop.rs` now takes the chain's reach over its first 32 growing resolutions and
+  requires every later 32-resolution window to come back to it (one 15-bit depth + a flag in the same 16-bit slot); a
+  draining cascade never does. Tests `cr_recent76::cr_104_4b_life_and_limb_sporemound_is_a_draw` (red: 1,025
+  permanents, no draw), `growth_loop::tests::a_loop_dipping_under_a_terminal_sibling_draws`.
+- ✅ **CR 701.43 — "whenever you exert a creature" binds the exerted creature** (`AttackTrigger`'s sixth field, bound
+  as `TriggerSource`). Rohirrim Chargers' Equipment attached to the best host (the Chargers itself) and went to hand
+  with none: `RevealUntilPutAttachedElseHand { onto }` names the host; CR 301.5e — an illegal one means unattached.
+- ✅ **CR 611.3a — Pick Up the Pace's "cards exiled with this enchantment"** outlived it: `TurnsHolderAttacks` carries
+  its source and joins the source-bound grants (Theater of Horrors'); `wake_may_play_where` wakes every source's.
+- ✅ **Blessed Alliance** untaps up to two (an `ApplyToTargets` mode owns two `ChooseModesCast` slots).
+- 🔎 The TODO client line "first-strike commander damage double-counted" is client-only: the engine counts each damage
+  step once (`multiplayer::cr_903_10a_first_and_double_strike_commander_damage_count_once_per_step`).
+- Left: Glava (needs a `Value` for the triggering spell's X — a 1-2 seat card), hidden face-down piles (the bot's
+  probe reads every card it simulates; a pile-local fix doesn't change that), the rest of the ninety-fifth's M+ rows.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31427 x 500, 31428 x 500 `CRAB_POD_CONCEDE=20`, 31429 x 2,000,
+  31430 x 500 `CRAB_POD_FUZZ=1000` — **24,500 games, 0 panics, 0 action caps**, 22 undecided (0.09 %): 17 CR 104.4a
+  draws, 5 legal-growth board caps (31427 / 3 / 22 Food-Treasure-Clue under Doubling Season + Parallel Lives, 276 s;
+  31429 / 4 / 607 Thousand-Year Storm at the 512-spell bound; 31429 / 5 / 1900, 6 / 114, 7 / 1248 tokens past 960 with
+  a seat alive). Seeds 31431-31436 released. **Next seed 31437.**
+- Gates: clippy (base / catalog / engine / tests, `--all-targets`) **0**; full suite **30,788 / 0 / 15** strict; `--bench`
+  and the four pools decision-identical to the ninety-fifth (PERF ninety-sixth row).
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc5mi` (ninety-sixth) found them (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-fifth `01WRuXcEH8`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: Chandra's Embercat's mana funds Chandra walkers (`SpendRestriction::ElementalOrChandraPlaneswalker`); a triage of all 71 seated non-frozen INCOMPLETE OPEN rows at 1-2 seats — 6 stale rows dropped, the rest UI-only asks or M+ gaps listed in ENGINE_BACKLOG ninety-fifth (⚠ the triage agent's top "REAL" — Vaevictis — was wrong; re-check every agent claim with a red test first). 💡 Open: a CR 104.4b mandatory-loop detector (Life and Limb + Sporemound: both of this run's board caps, ~40 s each); `Exerted` YourControl triggers bind no subject (Rohirrim Chargers' "that creature"); hidden face-down piles read by headless picks (3 cards). Ninety-fourth `01WRuXc3dB` (concurrent): CR 106.7 produced-mana reads (Kinnan 64 seats). Earlier: ENGINE_BACKLOG sixty-ninth..ninety-fourth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards; the INCOMPLETE OPEN rows are now mined at every seat count.
+5. **Gates (ninety-fifth, merged tip):** full suite **30,782 / 0 / 15** strict; clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` running at hand-off (see the next commit); `--bench` 194,086 / 606.5 and the four pools decision-identical, `determinism ok`; release pods 31417-31419: 24,500 games, 0 panics, 0 action caps, undecided 0.06 % (draws, 2 loop board caps) (PERF ninety-fifth row). **Next seed 31427** (31420-31426 unused). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ The audit build can run from a `git worktree` with its own `CARGO_TARGET_DIR` (17 min here), leaving the main tree editable. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. Ninety-fourth: suite 30,780 / 0 / 15 strict, clippy 0 (PERF ninety-fourth row).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-fifth, `01WRuXcEH8`) — pods 31417-31426, INCOMPLETE OPEN rows at 1-2 seats
 
