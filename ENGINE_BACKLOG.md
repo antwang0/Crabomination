@@ -695,6 +695,11 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
+## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-ninth `01WRuXc6sq`)
+
+Claimed: pod seeds 31457-31466 and whatever they find; the ninety-seventh's two leftovers, Snowblind (layer-7
+self-excluding toughness read) and Touch of Moonglove (CR 603.10a look-back for a granted trigger).
+
 ## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-eighth `01WRuXc3xH`, second claim) — guard-bypass census
 
 Claimed: the ninety-seventh's next census — `stun_locked_on` and the phasing / "can't phase in" locks vs their
