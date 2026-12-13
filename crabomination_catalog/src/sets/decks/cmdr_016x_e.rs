@@ -140,7 +140,7 @@ fn elemental() -> R {
 }
 
 /// Chandra's Embercat — {1}{R} 2/2 Elemental Cat. {T}: {R} to spend on an
-/// Elemental spell (the Chandra-planeswalker half isn't modelled).
+/// Elemental spell or a Chandra planeswalker spell.
 pub fn chandras_embercat() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
@@ -149,7 +149,7 @@ pub fn chandras_embercat() -> CardDefinition {
                 who: PlayerRef::You,
                 pool: ManaPayload::Restricted(
                     Box::new(ManaPayload::Colors(vec![Color::Red])),
-                    SpendRestriction::CreatureOfType(CreatureType::Elemental),
+                    SpendRestriction::ElementalOrChandraPlaneswalker,
                 ),
             },
             ..Default::default()

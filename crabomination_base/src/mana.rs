@@ -995,6 +995,9 @@ pub enum SpendRestriction {
     /// "…only to cast creature spells with mana value 4 or greater or creature
     /// spells with {X} in their mana costs" (Helga, Skittish Seer).
     CreatureSpellMv4OrX,
+    /// "…only to cast an Elemental spell or a Chandra planeswalker spell"
+    /// (Chandra's Embercat). Every Chandra planeswalker is named "Chandra…".
+    ElementalOrChandraPlaneswalker,
 }
 
 impl SpendRestriction {
@@ -1012,6 +1015,7 @@ impl SpendRestriction {
             SpendRestriction::SpellsNotFromHand => "only spells cast from outside your hand",
             SpendRestriction::ArtifactOrCreatureSpells => "only artifact or creature spells",
             SpendRestriction::CreatureSpellMv4OrX => "only creature spells with MV 4+ or {X}",
+            SpendRestriction::ElementalOrChandraPlaneswalker => "only Elemental or Chandra planeswalker spells",
             SpendRestriction::ArtifactOnly => "only artifacts",
             SpendRestriction::ArtifactSpellsOnly => "only artifact spells",
             SpendRestriction::ArtifactAbilitiesOnly => "only abilities of artifacts",
@@ -1142,6 +1146,12 @@ impl SpendRestriction {
             }
             SpendRestriction::CreatureSpellMv4OrX => {
                 !kind.activating_ability && kind.creature && (kind.mana_value >= 4 || kind.has_x)
+            }
+            SpendRestriction::ElementalOrChandraPlaneswalker => {
+                !kind.activating_ability
+                    && (kind.changeling
+                        || kind.creature_types.contains(&crate::card::CreatureType::Elemental)
+                        || kind.planeswalker && kind.name.is_some_and(|n| n.starts_with("Chandra")))
             }
             SpendRestriction::ArtifactOnly => kind.artifact,
             SpendRestriction::ArtifactSpellsOnly => kind.artifact && !kind.activating_ability,

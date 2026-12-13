@@ -499,6 +499,19 @@ fn planeswalker_restricted_mana_funds_only_walkers() {
     assert!(pool.pay_for_spell(&cost(&[g()]), &bear_kind).is_err());
 }
 
+/// Chandra's Embercat: "only to cast an Elemental spell or a Chandra
+/// planeswalker spell" (bug fix 2026-12-13: Chandra walkers were refused).
+#[test]
+fn embercat_mana_funds_elementals_and_chandra_walkers() {
+    let r = SpendRestriction::ElementalOrChandraPlaneswalker;
+    let elemental = SpellKind { creature: true, creature_types: smallvec::smallvec![CreatureType::Elemental], ..Default::default() };
+    let chandra = SpellKind { planeswalker: true, name: Some("Chandra, Torch of Defiance"), ..Default::default() };
+    let jace = SpellKind { planeswalker: true, name: Some("Jace, the Mind Sculptor"), ..Default::default() };
+    let bear = SpellKind { creature: true, name: Some("Grizzly Bears"), ..Default::default() };
+    assert!(r.allows(&elemental) && r.allows(&chandra));
+    assert!(!r.allows(&jace) && !r.allows(&bear));
+}
+
 /// Converge (`SpellKind::wants_converge`): the generic drain spreads
 /// one-per-distinct-color before going deep into any bucket, so a
 /// converge cast counts every color the pool can give it. The default
