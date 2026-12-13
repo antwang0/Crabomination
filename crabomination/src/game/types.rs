@@ -3241,7 +3241,9 @@ pub enum StackItem {
         /// `Predicate::ManaSpentAtLeast` (SOS Increment / Opus).
         #[serde(default)]
         mana_spent: u32,
-        /// Can't be countered (Cavern of Souls); `Effect::CounterSpell` skips it.
+        /// The spell's own "can't be countered" riders, stamped at cast
+        /// (Cavern of Souls, Insist); counters ask `counter_proof`, which adds
+        /// the printed text and the continuous grants in effect then.
         uncounterable: bool,
     },
     /// A triggered/loyalty ability waiting to resolve.
