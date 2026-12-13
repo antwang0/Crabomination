@@ -5095,8 +5095,7 @@ pub enum Effect {
     /// card from your hand on top of your library."
     PutCardFromHandOnTopOfLibrary { who: Selector },
     /// "Put `count` cards from your hand on the bottom" (Sawtooth Loon), after a
-    /// `Draw`. Auto-picked like [`Effect::PutCardFromHandOnTopOfLibrary`]; a UI
-    /// seat isn't prompted.
+    /// `Draw`. Each player picks their own, as [`Effect::PutCardFromHandOnTopOfLibrary`].
     PutCardsFromHandOnBottom { who: Selector, count: Value },
     /// CR 701.19 — "Look at [who]'s hand." The resolving controller sees the
     /// hand for the rest of the game (`GameState.hands_revealed_to`), so the
