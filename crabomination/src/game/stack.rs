@@ -10067,8 +10067,9 @@ impl GameState {
         // battlefield" trigger resolves after the permanent is gone, so cache
         // its pre-removal state for selectors that read it (e.g. an Aura's
         // `AttachedTo(This)` → enchanted creature — Parallax Dementia).
-        // CR 400.7 — a `WhenObjectDies` watch matches the object by the
-        // snapshot's stamp (Turn Inside Out on a vanilla Bear).
+        // CR 400.7 / 603.4 — a `WhenObjectDies` watch with an "if it had a
+        // counter" clause reads the counters off this snapshot (a plain watch
+        // falls back on the dead card's kept stamp).
         let watched = || {
             self.delayed_triggers
                 .iter()
