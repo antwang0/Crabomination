@@ -4239,6 +4239,12 @@ impl GameState {
         self.battlefield_find(id).is_some_and(|c| self.stun_counters_stay(c.controller))
     }
 
+    /// Whether an effect may remove `kind` counters from permanent `id`: every
+    /// "remove counters" resolver asks this, so the stun lock has one gate.
+    pub(crate) fn counter_removable(&self, id: crate::card::CardId, kind: crate::card::CounterType) -> bool {
+        kind != crate::card::CounterType::Stun || !self.stun_locked_on(id)
+    }
+
     /// Fear of Sleep Paralysis — "stun counters can't be removed from
     /// permanents your opponents control": true when an opponent of `seat`
     /// controls the static.

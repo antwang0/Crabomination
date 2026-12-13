@@ -195,6 +195,35 @@ fn fear_of_sleep_paralysis_stuns_for_good() {
     assert_eq!(g.battlefield_find(other).unwrap().counter_count(CounterType::Stun), 0);
 }
 
+/// Fear of Sleep Paralysis — "stun counters can't be removed": the any-kind
+/// removers (Thrull Parasite's one counter, "up to N", Vampire Hexmage's
+/// "remove all counters") take the other counters and leave the stun one.
+#[test]
+fn fear_of_sleep_paralysis_survives_any_kind_counter_removal() {
+    use crabomination::effect::{Effect, Selector};
+    let mut g = main_phase(2);
+    g.add_card_to_battlefield(0, catalog::fear_of_sleep_paralysis());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let ctx = EffectContext::for_ability(bear, 1, None);
+    let one = || Selector::ExactObjects(vec![bear]);
+    for e in [
+        Effect::RemoveAnyCounter { what: one() },
+        Effect::RemoveCountersUpTo { what: one(), amount: crabomination::card::Value::Const(5), only_helpful: false },
+        Effect::RemoveAllCounters { what: one() },
+    ] {
+        let c = g.battlefield_find_mut(bear).unwrap();
+        c.add_counters(CounterType::Stun, 1);
+        c.add_counters(CounterType::PlusOnePlusOne, 1);
+        g.resolve_effect(&e, &ctx).expect("remove");
+        let c = g.battlefield_find(bear).unwrap();
+        assert!(c.counter_count(CounterType::Stun) >= 1, "{e:?} took the stun counter");
+        if !matches!(e, Effect::RemoveAnyCounter { .. }) {
+            assert_eq!(c.counter_count(CounterType::PlusOnePlusOne), 0, "{e:?} still takes the rest");
+        }
+        g.battlefield_find_mut(bear).unwrap().counters.clear();
+    }
+}
+
 /// Mirrormade enters as a copy of an artifact.
 #[test]
 fn mirrormade_copies_an_artifact() {

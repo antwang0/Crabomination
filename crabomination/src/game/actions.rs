@@ -27280,7 +27280,7 @@ impl GameState {
     /// when `cid` is gone or bare.
     pub(crate) fn remove_one_counter_from(&mut self, cid: CardId, events: &mut Vec<GameEvent>) -> bool {
         let Some(kind) = self.battlefield_find(cid).and_then(|c| {
-            let live = || c.counters.iter().filter(|(_, n)| **n > 0);
+            let live = || c.counters.iter().filter(|(k, n)| **n > 0 && self.counter_removable(cid, **k));
             live()
                 .filter(|(k, _)| **k != crate::card::CounterType::Loyalty)
                 .max_by_key(|(_, n)| **n)

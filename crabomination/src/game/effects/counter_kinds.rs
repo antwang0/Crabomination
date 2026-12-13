@@ -399,6 +399,9 @@ impl GameState {
         let mut removals: Vec<(CardId, CounterKind, u32)> = Vec::new();
         for id in self.permanents_of(what, ctx) {
             for kind in self.counter_kinds_on(id) {
+                if matches!(kind, CounterKind::Plain(k) if !self.counter_removable(id, k)) {
+                    continue;
+                }
                 let Some(c) = self.battlefield_find(id) else { continue };
                 let have = match &kind {
                     CounterKind::Plain(k) => c.counter_count(*k),

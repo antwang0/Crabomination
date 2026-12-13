@@ -21424,11 +21424,16 @@ impl GameState {
                 // Remove one counter of any one kind (auto-pick the first
                 // present kind). Thrull Parasite.
                 for ent in self.resolve_selector(what, ctx) {
+                    let keep_stun = ent.as_permanent_id().is_some_and(|cid| self.stun_locked_on(cid));
                     if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid)
                     {
                         let ctrl = c.controller;
-                        let first = c.counters.iter().find(|(k, n)| **n > 0 && !k.is_designation()).map(|(k, _)| *k);
+                        let first = c
+                            .counters
+                            .iter()
+                            .find(|(k, n)| **n > 0 && !k.is_designation() && !(keep_stun && **k == CounterType::Stun))
+                            .map(|(k, _)| *k);
                         if let Some(kind) = first {
                             let removed = c.remove_counters(kind, 1);
                             if removed > 0 {
@@ -21453,6 +21458,7 @@ impl GameState {
                         EntityRef::Permanent(cid) | EntityRef::Card(cid) => {
                             let Some(ctrl) = self.battlefield_find(cid).map(|c| c.controller) else { continue };
                             let friendly = self.same_team(ctrl, ctx.controller);
+                            let keep_stun = self.stun_locked_on(cid);
                             let Some(c) = self.battlefield_find_mut(cid) else { continue };
                             let mut left = budget;
                             let mut oil_removed = false;
@@ -21463,6 +21469,9 @@ impl GameState {
                             kinds.sort_by_key(|k| k.is_harmful() != friendly);
                             if *only_helpful {
                                 kinds.retain(|k| k.is_harmful() == friendly);
+                            }
+                            if keep_stun {
+                                kinds.retain(|k| *k != CounterType::Stun);
                             }
                             for kind in kinds {
                                 if left == 0 { break; }
@@ -21628,6 +21637,7 @@ impl GameState {
                     .iter()
                     .filter(|c| c.counter_count(*kind) > 0)
                     .filter(|c| self.evaluate_requirement_static(filter, &crate::game::Target::Permanent(c.id), ctx.controller, ctx.source))
+                    .filter(|c| self.counter_removable(c.id, *kind))
                     .map(|c| (c.controller != ctx.controller, c.id))
                     .collect();
                 holders.sort();
@@ -21649,16 +21659,26 @@ impl GameState {
 
             Effect::RemoveAllCounters { what } => {
                 for ent in self.resolve_selector(what, ctx) {
+                    let keep_stun = ent.as_permanent_id().is_some_and(|cid| self.stun_locked_on(cid));
                     if let Some(cid) = ent.as_permanent_id()
                         && let Some(c) = self.battlefield_find_mut(cid)
                     {
-                        let kinds: Vec<(crate::card::CounterType, u32)> =
-                            c.counters.iter().filter(|(k, _)| !k.is_designation()).map(|(k, v)| (*k, *v)).collect();
-                        // Prepared is a designation, not a counter (CR 723).
+                        let kinds: Vec<(crate::card::CounterType, u32)> = c
+                            .counters
+                            .iter()
+                            .filter(|(k, _)| !k.is_designation() && !(keep_stun && **k == CounterType::Stun))
+                            .map(|(k, v)| (*k, *v))
+                            .collect();
+                        // Prepared is a designation, not a counter (CR 723);
+                        // Fear of Sleep Paralysis keeps stun counters.
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
+                        let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
                         c.counters.clear();
                         if let Some(n) = prepared {
                             c.counters.insert(crate::card::CounterType::Prepared, n);
+                        }
+                        if let Some(n) = stun {
+                            c.counters.insert(CounterType::Stun, n);
                         }
                         // CR 122.1b — keyword counters are counters too.
                         c.keyword_counters.clear();
@@ -29807,13 +29827,19 @@ impl GameState {
                         continue;
                     }
                     let Some(cid) = ent.as_permanent_id() else { continue };
+                    let keep_stun = self.stun_locked_on(cid);
                     if let Some(c) = self.battlefield_find_mut(cid) {
                         removed += c.counter_sum();
                         removed += c.keyword_counters.len() as u32;
                         let prepared = c.counters.remove(&crate::card::CounterType::Prepared);
+                        let stun = c.counters.remove(&CounterType::Stun).filter(|_| keep_stun);
+                        removed -= stun.unwrap_or(0);
                         c.counters.clear();
                         if let Some(n) = prepared {
                             c.counters.insert(crate::card::CounterType::Prepared, n);
+                        }
+                        if let Some(n) = stun {
+                            c.counters.insert(CounterType::Stun, n);
                         }
                         c.keyword_counters.clear();
                     }
@@ -38306,7 +38332,7 @@ impl GameState {
                         Some(c) => c
                             .counters
                             .iter()
-                            .filter(|(_, n)| **n > 0)
+                            .filter(|(k, n)| **n > 0 && self.counter_removable(id, **k))
                             .map(|(k, n)| (*k, *n, c.definition.name.to_string()))
                             .collect(),
                         None => continue,
@@ -42378,7 +42404,7 @@ impl GameState {
                 let mut picks: Vec<(CardId, i32, u32)> = self
                     .battlefield
                     .iter()
-                    .filter(|c| c.controller == p && c.counter_count(*kind) > 0)
+                    .filter(|c| c.controller == p && c.counter_count(*kind) > 0 && self.counter_removable(c.id, *kind))
                     .filter(|c| self.evaluate_requirement_static_on(filter, c, p, ctx.source))
                     .map(|c| (c.id, c.power(), c.counter_count(*kind)))
                     .collect();
@@ -42410,13 +42436,17 @@ impl GameState {
                     CounterType::Loyalty => 4,
                     _ => 2,
                 };
-                let mut options: Vec<(u8, i32, CardId, CounterType)> = self
+                let st: &Self = self;
+                let mut options: Vec<(u8, i32, CardId, CounterType)> = st
                     .battlefield
                     .iter()
                     .filter(|c| c.controller == p && c.total_counters() > 0)
                     .filter(|c| self.evaluate_requirement_static_on(filter, c, p, ctx.source))
                     .flat_map(|c| {
-                        c.counters.iter().filter(|(k, n)| **n > 0 && !k.is_designation()).map(move |(k, _)| (rank(*k), c.power(), c.id, *k))
+                        c.counters
+                            .iter()
+                            .filter(move |(k, n)| **n > 0 && !k.is_designation() && st.counter_removable(c.id, **k))
+                            .map(move |(k, _)| (rank(*k), c.power(), c.id, *k))
                     })
                     .collect();
                 // Stable: the headless pick (option 0) is the least-wanted
