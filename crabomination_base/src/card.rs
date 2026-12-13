@@ -1473,8 +1473,9 @@ pub enum MayPlayDuration {
     TurnsHolderAttacksWithType { holder: usize, creature_type: CreatureType },
     /// "You may play cards exiled with this as long as you attacked this
     /// turn" (Pick Up the Pace): dormant between turns, re-armed as `holder`
-    /// declares any attacker.
-    TurnsHolderAttacks { holder: usize },
+    /// declares any attacker; ended as `source` leaves (CR 611.3a). Printed
+    /// with holder 0 and `CardId(0)`.
+    TurnsHolderAttacks { holder: usize, source: CardId },
     /// "During any turn you attacked with three or more creatures, you may
     /// play that card" (Boros Strike-Captain's battalion): re-armed as
     /// `holder` declares three or more attackers at once.
@@ -1587,7 +1588,7 @@ impl MayPlayDuration {
             Self::TurnsHolderAttacksWithType { creature_type, .. } => {
                 Self::TurnsHolderAttacksWithType { holder: seat, creature_type }
             }
-            Self::TurnsHolderAttacks { .. } => Self::TurnsHolderAttacks { holder: seat },
+            Self::TurnsHolderAttacks { source, .. } => Self::TurnsHolderAttacks { holder: seat, source },
             Self::TurnsHolderAttacksWithThreeOrMore { .. } => Self::TurnsHolderAttacksWithThreeOrMore { holder: seat },
             Self::HolderTurnsAfterOpponentLostLife { source, .. } => {
                 Self::HolderTurnsAfterOpponentLostLife { holder: seat, source }
@@ -1623,6 +1624,7 @@ impl MayPlayDuration {
             (Self::HolderTurnsAfterNontokenSacrifice { holder, .. }, Some(source)) => {
                 Self::HolderTurnsAfterNontokenSacrifice { holder, source }
             }
+            (Self::TurnsHolderAttacks { holder, .. }, Some(source)) => Self::TurnsHolderAttacks { holder, source },
             (Self::HolderTurnsAfterOpponentLostLife { holder, .. }, Some(source)) => {
                 Self::HolderTurnsAfterOpponentLostLife { holder, source }
             }

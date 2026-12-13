@@ -2128,7 +2128,7 @@ impl GameState {
         // Strike-Captain's "attacked with three or more creatures" grants wake
         // for this seat (CR 508.1: declared attackers).
         if !attacks.is_empty() {
-            self.wake_may_play(crate::card::MayPlayDuration::TurnsHolderAttacks { holder: p }, p);
+            self.wake_may_play_where(|d| matches!(d, crate::card::MayPlayDuration::TurnsHolderAttacks { holder, .. } if holder == p), p);
             if attacks.len() >= 3 {
                 self.wake_may_play(crate::card::MayPlayDuration::TurnsHolderAttacksWithThreeOrMore { holder: p }, p);
             }
@@ -8650,11 +8650,15 @@ impl GameState {
     /// Re-arm every dormant exile permission of exactly `duration` for `p`
     /// (Neyali's token attacks, Neriv's commander attacks).
     fn wake_may_play(&mut self, duration: crate::card::MayPlayDuration, p: usize) {
+        self.wake_may_play_where(|d| d == duration, p);
+    }
+
+    /// [`wake_may_play`](Self::wake_may_play) over every duration `fits`
+    /// accepts (Pick Up the Pace's grants, one per source).
+    fn wake_may_play_where(&mut self, fits: impl Fn(crate::card::MayPlayDuration) -> bool, p: usize) {
         let wakes = |c: &crate::card::CardInstance| {
             c.cold_any(|k| {
-                k.may_play_until.is_some_and(|perm| {
-                    perm.player == crate::card::MAY_PLAY_DORMANT && perm.duration == duration
-                })
+                k.may_play_until.is_some_and(|perm| perm.player == crate::card::MAY_PLAY_DORMANT && fits(perm.duration))
             })
         };
         if self.exile.iter().any(wakes) {

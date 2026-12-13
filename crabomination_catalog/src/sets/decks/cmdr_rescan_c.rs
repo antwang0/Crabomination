@@ -534,7 +534,7 @@ pub fn pick_up_the_pace() -> CardDefinition {
                 what: Selector::TriggerSource,
                 filter: R::EnteredThisTurn,
             }),
-            effect: exile_top_playable(crate::card::MayPlayDuration::TurnsHolderAttacks { holder: 0 }),
+            effect: exile_top_playable(crate::card::MayPlayDuration::TurnsHolderAttacks { holder: 0, source: crate::card::CardId(0) }),
         }],
         ..Default::default()
     }

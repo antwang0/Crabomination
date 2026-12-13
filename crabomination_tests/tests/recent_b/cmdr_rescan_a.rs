@@ -966,6 +966,28 @@ fn boros_strike_captain_card_wakes_on_three_attacker_turns() {
     assert!(live(&g), "woken by a later three-attacker turn");
 }
 
+/// CR 611.3a — "cards exiled with this enchantment": Pick Up the Pace's play
+/// permission ends as it leaves (was: the card stayed playable forever).
+#[test]
+fn pick_up_the_pace_cards_close_when_it_leaves() {
+    let mut g = pod(2);
+    for _ in 0..4 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let pace = g.add_card_to_battlefield(0, catalog::pick_up_the_pace());
+    let bears = ready(&mut g, 0, catalog::grizzly_bears());
+    let turn = g.turn_number;
+    g.battlefield_find_mut(bears).unwrap().entered_turn = Some(turn);
+    declare(&mut g, vec![(bears, 1)]);
+    let card = g.exile.iter().find(|c| c.owner == 0).map(|c| c.id).expect("exiled");
+    let live = |g: &GameState| g.exile.iter().any(|c| c.id == card && c.may_play_until.is_some_and(|p| p.player == 0));
+    assert!(live(&g), "playable: you attacked this turn");
+    let disenchant = g.add_card_to_hand(0, catalog::disenchant());
+    cast_with(&mut g, disenchant, Some(Target::Permanent(pace)), vec![], None);
+    assert!(g.battlefield_find(pace).is_none());
+    assert!(!g.exile.iter().any(|c| c.id == card && c.may_play_until.is_some()), "closed with it");
+}
+
 /// Ayesha Tanaka, Armorer deploys artifacts up to her power from the top four
 /// — a 2-drop artifact comes, a 3-drop doesn't.
 #[test]
