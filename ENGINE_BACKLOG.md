@@ -702,10 +702,25 @@ before this claim reached its session — skip it.
 Claimed: pod seeds 31457-31466 and whatever they find; the ninety-seventh's two leftovers, Snowblind (layer-7
 self-excluding toughness read) and Touch of Moonglove (CR 603.10a look-back for a granted trigger).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-eighth `01WRuXc3xH`, second claim) — guard-bypass census
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-eighth `01WRuXc3xH`, second claim) — guard-bypass census
 
 Claimed: the ninety-seventh's next census — `stun_locked_on` and the phasing / "can't phase in" locks vs their
 sibling writers (seventy-seventh method).
+
+- ✅ **Class: Fear of Sleep Paralysis (18 seats) — the any-kind counter removers skipped the stun lock.** The
+  stun-only `RemoveCounter`, the counter moves and the untap steps asked it; `RemoveAnyCounter` (Thrull Parasite),
+  `RemoveCountersUpTo`, `RemoveAllCounters` (Vampire Hexmage) and `RemoveAllCountersDiscountNextSpell`,
+  `RemoveAnyNumberOfCounters`, `RemoveCountersOfKindAmongUpTo`, the two "from among … then" picks,
+  `RemoveCountersFromAmongDrawAndLoseLife` and ward's remove-a-counter cost did not. One gate,
+  `GameState::counter_removable`; gate `scripts/audit_stun_lock.py` (every removal of a non-literal kind within 40
+  lines of a guard; reviewed rows: costs, zone changes, printed kinds, off-battlefield cards). Test
+  `cmdr_veilpiercer::fear_of_sleep_paralysis_survives_any_kind_counter_removal`. Left: activation costs that remove
+  "a counter" of any kind don't refuse a stun counter at the pre-flight gate (no seated card pays one with a stun).
+- ✅ **CR 702.26 — `CantPhaseOut` (Spatial Binding, 1 seat) was read only by the untap step.** `phase_out_permanents`
+  (Teferi's Protection, Out of Time, the keep-N wraths) and Time and Tide's swap now refuse it.
+  `phasing::tests::cr_702_26_a_permanent_that_cant_phase_out_stays_through_an_effect`.
+- 🔎 Clean: the phase-in writers (`do_phasing`, `phase_in_held_by`, `SwapPhasedState`) all ask `phase_in_locked`;
+  life gain funnels through `adjust_life` (`player_cannot_gain_life_now`).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-eighth, `01WRuXc3xH`) — pods 31447-31450, the ninety-fifth's last M+ rows
 
