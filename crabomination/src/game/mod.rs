@@ -7655,7 +7655,7 @@ impl GameState {
     ) -> impl Iterator<Item = &CardInstance> {
         self.battlefield
             .iter()
-            .filter(move |c| c.controller == seat && !self.lost_all_abilities(c.id))
+            .filter(move |c| c.controller == seat && self.statics_live(c))
             .chain(self.players[seat].command.iter().filter(|c| c.command_zone_statics_active()))
     }
 
@@ -7663,7 +7663,7 @@ impl GameState {
     /// the battlefield plus every face-up command-zone conspiracy. A
     /// command-zone card's `controller` is its owner (CR 315.6).
     pub(crate) fn all_static_sources(&self) -> impl Iterator<Item = &CardInstance> {
-        self.battlefield.iter().filter(|c| !self.lost_all_abilities(c.id)).chain(
+        self.battlefield.iter().filter(|c| self.statics_live(c)).chain(
             self.players
                 .iter()
                 .flat_map(|p| p.command.iter().filter(|c| c.command_zone_statics_active())),
@@ -8167,12 +8167,18 @@ impl GameState {
         self.active_static(effect, card)
     }
 
+    /// `c` prints no static, or kept its abilities (CR 113.10b): the strip
+    /// query only for a permanent it could change.
+    #[inline]
+    pub(crate) fn statics_live(&self, c: &CardInstance) -> bool {
+        c.definition.static_abilities.is_empty() || !self.lost_all_abilities(c.id)
+    }
+
     /// CR 113.10b / 613.1f — `c`'s static abilities, or none once a layer-6
     /// strip took them: the raw-list read for a funnel that walks the board.
     #[inline]
     pub(crate) fn live_statics<'a>(&self, c: &'a CardInstance) -> &'a [crate::effect::StaticAbility] {
-        let s = &c.definition.static_abilities;
-        if s.is_empty() || !self.lost_all_abilities(c.id) { s } else { &[] }
+        if self.statics_live(c) { &c.definition.static_abilities } else { &[] }
     }
 
     /// [`Self::active_static_where`] as a yes/no.
