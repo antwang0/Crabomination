@@ -695,10 +695,42 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-third, `01WRuXc5ZZ`) — pods 31397-31406, CR 603.10a movers
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-third, `01WRuXc5ZZ`) — pods 31397-31406, CR 603.10a movers
 
-Claimed: pod seeds 31397-31406 and whatever they find; the ninetieth's open half "bounce-all (`ReturnAllToHand` and
-kin) and the other per-object exile arms (`ExileLinked`, `ExileAll*`) don't open a leaves batch" (CR 603.10a census).
+Claimed: pod seeds 31397-31406 and the ninetieth's open half (bounce-all and the other per-object exile arms).
+
+- ✅ **CR 603.10a — a leaves listener removed with its peers saw none of them** (Evacuation, Wrath of God, any one-batch
+  mover: the dispatch walk reads the battlefield; `departed_listeners` and `simultaneous_deaths` serve other kinds).
+  `co_departed_listener_candidates` (`simultaneous_deaths.rs`): one candidate per (departed listener, other departure
+  of its resolution step), from the death / leave snapshot; `mark_death_step` now closes a step after any departure,
+  so a bounce in one step and a death in the next stay sequential. Tests `cr_recent139` (Nadier's Nightblade under
+  Wrath / Evacuation, Dour Port-Mage either order, Genku under Wrath) — each red before.
+- ✅ **Per-object exile loops** (`open_exile_batch` / `close_exile_batch`): `Effect::Exile` (refactored), `ExileLinked`,
+  `ExileReturnNextEndStep`, `ExileReturnAtYourNextUpkeep`, `ExileReturnToOwnerNextEndStep`, `ExileTaggedWithSource`,
+  `ExileUntilOpponentMonarch`, `exile_linked_until_leaves`, `EachPlayerExilesChosenUntilSourceLeaves`,
+  `ExileAnyNumberUntilSourceLeaves`, Mass Polymorph, `ExileEachMatchingThenControllerDraws`. Test: Ghostway +
+  Nightblade + two tokens, 0 -> 2 drains. `EachOpponentExilesOwnCreature` (Sothera) now asks every opponent first.
+- ✅ **CR 603.2c — `CreatureLeavesBattlefieldNotDying` didn't fan out:** Imperial Cosmographer / Syr Vondam / Three Tree
+  Scribe / Reyhan fired once for a batch of bounces (Hibernation + two Bears: 2 -> 4 counters).
+- ✅ **CR 400.7 — the ninety-second's `WhenObjectDies` matched a snapshot `remove_to_graveyard_with_triggers` takes
+  only for a permanent with its own leave triggers** (recent177 Turn Inside Out red since `9ce81f919`); the funnel now
+  snapshots a watched object.
+- ✅ **CR 603.10a — a bounced "returned to your hand" listener stopped looking at its own return:** Stormfront Riders
+  bounced by Evacuation ahead of a Bear made one Soldier; `departed_listener_candidates` now reads to the end of the
+  listener's resolution step.
+- ⚠ **`cube` moved, intended:** `--bench --decks cube --games 200 --seed 30710` 748,000 -> 748,106 decisions at
+  `f52b4ef79` — Luminous Phantom (Lunarch Veteran's back) sees the creatures that die with it (394 look-back fires in
+  1,600 games, bisected by env-gating each change on a debug `bot_ladder`). `--bench`, `fixed`, `sos`, `sealed`
+  byte-identical. No encoding change; a behaviour change in a frozen pool, recorded for the next net comparison.
+- Read, left: "put into exile from the battlefield" listeners exiled with their peers (`EventKind::CardExiled` —
+  Soulherder, Gravecrawler-style) only grow themselves, so their look-back is unobservable.
+- 💡 Open, same class: a departed leaves listener and departures in an EARLIER step of its resolution (it was there;
+  the walk misses it) — `departed_listener_candidates` would take the leave kinds if a test shows a printed case.
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc5ZZ` (ninety-third) found them (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-second `01WRuXc3SY`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run closed the ninety-first's CR 400.7 lead and its siblings — **a blinked permanent is a new object to every delayed body, watch and this-turn registry**: battlefield captures bind (`only_while_captured_object`), plain delayed bodies that take This / Target(0) off the battlefield bind (`delayed::object_bound_body`), "dies this turn" and blitz watch the stamped object (`dies_this_turn_watch`; `WhenCardDies` removed), damage / attack watchers and the per-object registries end on the leave (`game/leave_registries.rs`), a spent once-each-turn trigger resets at the new object's entry. **Eureka family**: `EachPlayerMayPutPermanentFromHand` asks each seat and resumes a suspended pass at its seat (Show and Tell, Eureka, Hypergenesis …). 💡 Open: the ninetieth's CR 603.10a half (bounce-all / mass-exile arms); `audit_decision_plumbing.py`'s bare `decider.decide` sites (a pod seat gets the AutoDecider default). Ninetieth `01WRuXc4U4` (concurrent): CR 603.10a multi-permanent `Effect::Exile`; Book of Vile Darkness, Romulan Bird-of-Prey, Bloodthorn Flail, Kira Nerys, Sphere of Annihilation. Earlier: ENGINE_BACKLOG sixty-ninth..ninety-first. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
+5. **Gates (ninety-second):** full suite **30,771 / 0 / 15** strict; workspace clippy (client excluded, `--all-targets`) **0**; `--bench` and four pools byte-identical, `determinism ok`; release pods 31387-31396: 34,300 games, 0 panics, 0 action caps, undecided ~0.1 % (CR 104.4a draws, legal board caps); audit sweeps over every deck 10,041 games, 0 panics (PERF ninety-second row). **Next seed 31407** (the ninety-third claimed 31397-31406). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ The audit build can run from a `git worktree` with its own `CARGO_TARGET_DIR` (17 min here), leaving the main tree editable. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. Ninetieth: suite 30,752 / 0 / 15 strict, workspace clippy 0, `--bench` + four pools identical (PERF ninetieth row).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-second, `01WRuXc3SY`) — pods 31387-31396, CR 400.7 object binding (rest)
 

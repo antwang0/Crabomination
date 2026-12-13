@@ -3195,6 +3195,25 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-third `01WRuXc5ZZ`) — guardrail; CR 603.10a leaves look-back
+
+Engine: `co_departed_listener_candidates` (one scan of the batch per dispatch; returns before allocating unless two
+different permanents left), `open_exile_batch` on every per-object exile loop, `CreatureLeavesBattlefieldNotDying`
+fans out, the returned-to-hand look-back reads to its step's end. `release`, 4-core box; base = run start
+(`aaa0f7f73`, worktree + own target dir), tip `a5069d66e` (pre-merge):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game base and tip, 0 stalls, determinism ok, thread_determinism ok
+                 (3 vs 1): workload byte-identical; bench_ab.py 8 pairs: paired B/A median +0.24 % (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: fixed 499,324, sos 463,898, sealed
+                 1,066,484 identical; cube 748,000 -> 748,106 (467.5 -> 467.6 dec/game) at f52b4ef79 — Luminous
+                 Phantom's look-back (ENGINE_BACKLOG ninety-third), intended
+pods             release --pod-random x 2..8: 31397 x 300, 31398 x 300 CONCEDE=20, 31399 x 200 FUZZ=1000, 31400 x 2,000,
+                 31401 x 1,000 CONCEDE=20, 31402 x 500 FUZZ=1000 — 30,100 games, 0 panics, 0 action caps, 27 undecided
+                 (0.09 %: CR 104.4a draws, board caps). Turns/game (31400) 18.86 / 28.94 / 39.06 / 49.73 / 60.16 /
+                 69.63 / 80.66
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-second `01WRuXc3SY`) — guardrail; CR 400.7 captures, watches, registries; Eureka asks
 
 Engine: battlefield captures / object-bound plain delayed bodies wrapped in `TargetIsCapturedObject` /
