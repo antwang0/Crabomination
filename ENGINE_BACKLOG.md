@@ -729,7 +729,7 @@ Claimed: pod seeds 31407-31416 and the ninety-second's open lead (bare `decider.
 - Gates: full suite **30,780 / 0 / 15** strict; clippy `-p crabomination --all-targets` **0**; release pods 31407-31413 (2..8 seats; 31408 / 31410 / 31413 `CRAB_POD_CONCEDE=20`): **42,000 games, 0 panics,
   0 action caps**, undecided 0.1 %; debug-assertions audit sweep 31411 over every deck (4, 6 seats): 2,657 games,
   0 panics, 1 draw; `--bench` and the four pools decision-identical base vs tip (PERF ninety-fourth row). **Next seed
-  31417** (31414-31416 unused).
+  31427** (31414-31416 unused; the ninety-fifth claimed 31417-31426).
 
 ### The Commander NEXT's line 3 as `01WRuXc3dB` found it (moved verbatim, 2026-12-13)
 
