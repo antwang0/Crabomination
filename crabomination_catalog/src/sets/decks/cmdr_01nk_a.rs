@@ -261,9 +261,11 @@ pub fn dichotomancy() -> CardDefinition {
 /// with mana value at most its void counters, and every such card in a
 /// graveyard.
 pub fn sphere_of_annihilation() -> CardDefinition {
-    // Per object, against the live counter count (the Sphere goes last).
-    let exile_small = |zone: Selector| Effect::ForEach {
-        selector: zone,
+    // CR 603.10a — one exile of every such creature and planeswalker; the
+    // graveyard cards and the Sphere itself go after (no listener cares).
+    let doomed = || R::Creature.or(R::Planeswalker);
+    let small_card = Effect::ForEach {
+        selector: Selector::EachMatching { zone: ZoneRef::Graveyard(PlayerRef::EachPlayer), filter: doomed() },
         body: Box::new(Effect::If {
             cond: Predicate::ValueAtMost(
                 Value::ManaValueOf(Box::new(Selector::TriggerSource)),
@@ -273,7 +275,6 @@ pub fn sphere_of_annihilation() -> CardDefinition {
             else_: Box::new(Effect::Noop),
         }),
     };
-    let doomed = || R::Creature.or(R::Planeswalker);
     CardDefinition {
         name: "Sphere of Annihilation",
         cost: cost(&[x(), b()]),
@@ -282,8 +283,10 @@ pub fn sphere_of_annihilation() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::StepBegins(TurnStep::Upkeep), EventScope::YourControl),
             effect: Effect::Seq(vec![
-                exile_small(Selector::EachPermanent(doomed())),
-                exile_small(Selector::EachMatching { zone: ZoneRef::Graveyard(PlayerRef::EachPlayer), filter: doomed() }),
+                Effect::Exile {
+                    what: Selector::EachPermanent(doomed().and(R::ManaValueAtMostCountersOnSource(CounterType::Void))),
+                },
+                small_card,
                 Effect::If { cond: crate::card::Predicate::SourceOnBattlefield, then: Box::new(Effect::Exile { what: Selector::This }), else_: Box::new(Effect::Noop) },
             ]),
         }],
@@ -1096,9 +1099,7 @@ fn vile_darkness_zombie_trigger() -> TriggeredAbility {
 /// 2/2 black Zombie. {T}, exile it and artifacts you control named Eye of
 /// Vecna and Hand of Vecna: create Vecna, a legendary 8/8 black Zombie God
 /// token with indestructible and all triggered abilities of the exiled cards
-/// (their printed ones; Hand of Vecna's pump reads Vecna itself). The Eye and
-/// the Hand are exiled as the ability resolves, gated on both being there —
-/// a battlefield exile cost exists only for graveyard cards.
+/// (their printed ones; Hand of Vecna's pump reads Vecna itself).
 pub fn the_book_of_vile_darkness() -> CardDefinition {
     let mut triggers = vec![vile_darkness_zombie_trigger()];
     triggers.extend(super::eye_of_vecna().triggered_abilities);
@@ -1138,10 +1139,10 @@ pub fn the_book_of_vile_darkness() -> CardDefinition {
                 Predicate::SelectorExists(Selector::EachPermanent(piece("Eye of Vecna"))),
                 Predicate::SelectorExists(Selector::EachPermanent(piece("Hand of Vecna"))),
             ])),
-            effect: Effect::Seq(vec![
-                Effect::Exile { what: Selector::EachPermanent(piece("Eye of Vecna").or(piece("Hand of Vecna"))) },
-                Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(vecna) },
-            ]),
+            // CR 602.2b — the Eye and the Hand are exiled as the cost; the
+            // condition makes the two picks one of each (both are legendary).
+            exile_permanent_cost: Some((piece("Eye of Vecna").or(piece("Hand of Vecna")), 2)),
+            effect: Effect::CreateToken { who: PlayerRef::You, count: Value::ONE, definition: Arc::new(vecna) },
             ..Default::default()
         }],
         ..Default::default()

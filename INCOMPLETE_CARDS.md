@@ -479,9 +479,6 @@ Open 🟡 rows (each card plays; the clause named is approximated):
 | --- | --- |
 | 🟡 Cheering Fanatic | "Choose a card name" offers only the nonland cards in its controller's hand (the names its discount can pay off for them); an arbitrary name — an opponent's card — can't be chosen. |
 | 🟡 Animate Artifact | "As long as enchanted artifact isn't a creature" reads the host's **printed** card; an artifact animated by another effect (a crewed Vehicle) still gets MV/MV (the CR 613.8 dependency is not modeled). |
-| 🟡 Nephalia Academy | The "may reveal" is always taken, and no reveal event is emitted. |
-| 🟡 Sphere of Annihilation | Exiles the creatures, planeswalkers and graveyard cards one at a time, then itself — not simultaneously. |
-| 🟡 The Book of Vile Darkness | Eye of Vecna and Hand of Vecna are exiled as the ability resolves (gated on both being there), not paid as part of the cost. |
 
 ## Commander additions of session `015BCEt5` (2026-09-26) — the approximations named
 
@@ -3657,7 +3654,7 @@ The three TRC precons (seats 6094-6096, `decks::trek_federation` / `trek_klingon
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Kira Nerys, Firebrand | the entering creature attacks a defender its controller chooses (CR 508.4) | it attacks the defender of that seat's first attack still in combat (`apply_enters_attacking_replacement`), never asked |
+| 🟡 Kira Nerys, Firebrand | the entering creature attacks a defender its controller chooses (CR 508.4) | scripted / bot seats choose since 2026-12-12 (`enters_attacking_options`); a live UI seat takes the headless pick (the first attack of that seat still in combat) — the replacement can't suspend |
 | 🟡 Deep Space Scan / Enter the Infinite | no maximum hand size "until your next turn" | the limit is set back to seven at your next upkeep — differs only if another effect had changed it |
 
 ## Star Trek EDHREC closers, fourth to seventh batches (2026-11-01, `01WRuXc4Bu`)
@@ -3698,7 +3695,7 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Romulan Bird-of-Prey | "as long as this Spacecraft isn't a creature" (hexproof; the charge trigger's intervening if) | read as "fewer than eight charge counters" (its creature band): an effect that animates it below 8 keeps the hexproof |
+| 🟡 Romulan Bird-of-Prey | "as long as this Spacecraft isn't a creature, it has hexproof" | read as "fewer than eight charge counters" (its creature band): an effect that animates it below 8 keeps the hexproof (a `WhileCondition` reads printed types mid-gather); the charge trigger's intervening if reads computed types since 2026-12-12 |
 
 `decks::cmdr_nov27`:
 

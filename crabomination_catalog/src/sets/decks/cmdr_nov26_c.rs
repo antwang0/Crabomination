@@ -51,7 +51,8 @@ pub fn romulan_bird_of_prey() -> CardDefinition {
         triggered_abilities: vec![TriggeredAbility {
             event: noncreature_cast().with_filter(Predicate::All(vec![
                 Predicate::CastSpellMatches(R::Noncreature),
-                below_band(8),
+                // CR 603.4 — "if it isn't a creature", by computed types.
+                Predicate::Not(Box::new(Predicate::SourceIsCreature)),
             ])),
             effect: Effect::AddCounter { what: Selector::This, kind: CounterType::Charge, amount: Value::Const(2) },
         }],

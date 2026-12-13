@@ -3214,9 +3214,31 @@ pods             release --pod-random x 2..8: 31377 x 300, 31378 x 2,000, 31379 
 audit build      overflow profile (overflow checks only) at c0fc728bb, pod_sweep.py over every deck + SWEEP_PROBE +
                  strict: 31381 (4,6) 2,657, 31382 (3,5; CONCEDE=20) 3,400, 31383 (8,2; FUZZ=1000) 3,984 — 0 panics,
                  5 CR 104.4a draws. RUSTFLAGS=-C debug-assertions=yes overflow at 42e927cdc: 31384 (4,6; CONCEDE=20)
-                 2,657 games, 0 bad
+                 2,657 games, 0 bad; 31385 (3,5,8; FUZZ=2000) 4,197 games, 0 panics, 5 undecided (draws incl. one
+                 CR 104.4b loop, board caps)
 slow game        31386 / 4 seats / --first 242, FUZZ=1000: 206 s, 12,911 actions (Tippy-Toe token board) — candidate
                  "slow-game layers cost"
+```
+
+### 2026-12-13 (Commander run, `modern_decks` ninetieth, `01WRuXc4U4`) — guardrail; the exile batch
+
+Engine: a multi-permanent `Effect::Exile` opens `ResolutionScratch::exile_batch` (snapshots, written only inside such an exile; `None` otherwise, one
+`Option` read per dispatch); `equip` tries `equip_or_discard` only after a failed mana payment;
+`enters_attacking_options` shared by both enters-attacking paths. `release`, 4-core box (`host_calib_ms` 45), base
+= this run's first binary (pre-rebase), tip `3e5ce89f6`:
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game at base and tip — identical, 0 stalls, determinism ok;
+                 143,948 (base) / 170,475 (tip) dec/s, one run each on a slower host (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 748,000 / 463,898 /
+                 1,066,484 decisions (28.52/624.2, 19.74/467.5, 19.17/463.9, 18.58/444.4) — identical to the
+                 eighty-ninth
+pods             release --pod-random x 2..8 (base): 31367 x 1,000, 31370 x 2,000 plain; 31368 x 1,000, 31371 x 1,000
+                 CONCEDE=20; 31369 x 500, 31372 x 500 FUZZ=3000 — 38,500 games, 0 panics, 36 undecided (all read:
+                 ENGINE_BACKLOG ninetieth). Tip: 31373 x 300, 31374 x 300 CONCEDE, 31375 x 200 FUZZ — 5,600 games,
+                 0 panics, 2 fuzz undecided. Turns/game (31373, tip) 18.60 / 28.67 / 38.75 / 49.29 / 60.01 / 70.61 /
+                 80.34
+clippy           workspace --all-targets (client excluded) 0 warnings, cold at -j2: 114 min
 ```
 
 ### 2026-12-12 (Commander run, `modern_decks` eighty-ninth, second session `01WRuXc5Bt`) — guardrail; CR 400.7 delayed bodies

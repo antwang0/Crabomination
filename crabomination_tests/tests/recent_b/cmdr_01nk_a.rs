@@ -255,6 +255,27 @@ fn sphere_of_annihilation_exiles_by_void_counters() {
     assert!(g.battlefield_find(giant).is_some(), "mana value 4 survives");
 }
 
+/// CR 603.10a — Sphere of Annihilation exiles everything at once: Nikara,
+/// exiled ahead of the Bears, still sees the (countered) Bears leave.
+#[test]
+fn sphere_of_annihilation_exiles_simultaneously() {
+    let mut g = pod(2);
+    let sphere = g.add_card_to_hand(0, catalog::sphere_of_annihilation());
+    cast_with(&mut g, sphere, None, vec![], Some(3), None);
+    let nikara = g.add_card_to_battlefield(1, catalog::nikara_lair_scavenger());
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.battlefield_find_mut(bears).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    let (hand, life) = (g.players[1].hand.len(), g.players[1].life);
+    g.active_player_idx = 0;
+    g.step = TurnStep::Untap;
+    while g.step != TurnStep::Upkeep {
+        let _ = g.advance_step(Vec::new());
+    }
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == nikara) && g.exile.iter().any(|c| c.id == bears));
+    assert_eq!((g.players[1].hand.len(), g.players[1].life), (hand + 1, life - 1), "Nikara saw the Bears leave");
+}
+
 /// Tarnation Vista's second ability adds one mana per colour among
 /// monocolored permanents only.
 #[test]
@@ -392,6 +413,20 @@ fn nephalia_academy_saves_an_opponents_discard() {
     cast(&mut g, duress, Some(Target::Player(1)));
     assert_eq!(g.players[1].library[0].id, card, "back on top");
     assert!(g.players[1].graveyard.iter().all(|c| c.id != card));
+}
+
+/// Nephalia Academy's "you may" is asked: declined, the card is binned.
+#[test]
+fn nephalia_academy_may_be_declined() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(1, catalog::nephalia_academy());
+    let card = g.add_card_to_hand(1, catalog::grizzly_bears());
+    let rot = g.add_card_to_hand(0, catalog::mind_rot());
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    // The discard pick, then the Academy's ask.
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Discard(vec![card]), DecisionAnswer::Bool(false)]));
+    cast(&mut g, rot, Some(Target::Player(1)));
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == card), "declined: binned");
 }
 
 /// Smoldering Egg banks the mana spent on instants and sorceries as ember
@@ -765,6 +800,9 @@ fn the_book_of_vile_darkness_assembles_vecna() {
     let (life, cards) = (g.players[0].life, g.players[0].hand.len());
     g.perform_action(GameAction::ActivateAbility { card_id: book, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None })
         .expect("assemble");
+    // CR 602.2b — the Eye and the Hand are exiled as the cost, before the
+    // ability resolves.
+    assert!(g.exile.iter().any(|c| c.id == eye) && g.exile.iter().any(|c| c.id == hand), "paid as the cost");
     drain_stack(&mut g);
     for id in [book, eye, hand] {
         assert!(g.exile.iter().any(|c| c.id == id));

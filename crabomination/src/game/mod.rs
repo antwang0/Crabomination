@@ -2521,6 +2521,12 @@ fn serde_true() -> bool {
 /// +2.15 % on `fixed`, `(-143)`).
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct ResolutionScratch {
+    /// CR 603.10a — permanents one `Effect::Exile` of several objects has
+    /// already exiled (snapshots): one simultaneous event, so a leaves listener
+    /// among them sees the later ones leave. `None` outside such an exile;
+    /// written only inside one.
+    #[serde(skip)]
+    pub(crate) exile_batch: Option<Vec<CardInstance>>,
     /// Cards surveils left on top within the current resolution
     /// (`Value::SurveilKeptOnTopThisEffect`). Here rather than on
     /// `GameState`, whose size is capped (`cow::tests::game_state_stays_small`);
@@ -24201,7 +24207,21 @@ impl GameState {
         // cost auto-taps like reconfigure's and cycling's. Paid from the floated
         // pool alone, bots (which don't pre-tap) cast Equipment and almost never
         // equipped it (FRA census, 2026-11-22).
-        let mut events = self.pay_action_mana(p, &equip_cost)?;
+        let or_discard = fortify.is_none() && self.battlefield[equip_pos].definition.equip_or_discard;
+        let mut events = match self.pay_action_mana(p, &equip_cost) {
+            Ok(evs) => evs,
+            // CR 118.3 / 602.2b — "Pay {3} or discard a card": the payment
+            // is atomic on failure, so the card pays instead (cheapest first).
+            Err(_) if or_discard && !self.players[p].hand.is_empty() => {
+                let pick = self.players[p].hand.iter().min_by_key(|c| (c.definition.cost.cmc(), c.id)).map(|c| c.id);
+                let mut evs = Vec::new();
+                if let Some(id) = pick {
+                    self.discard_card_not_effect(p, id, &mut evs);
+                }
+                evs
+            }
+            Err(e) => return Err(e),
+        };
         if hojo_first {
             self.players[p].own_creature_ability_this_turn = true;
         }
@@ -25965,6 +25985,9 @@ impl GameState {
         // CR 603.2 — a listener this batch removed saw what happened while it
         // was still there (Soul Warden under Martial Coup).
         candidates.extend(self.departed_listener_candidates(events, &mut once_spent));
+        if self.scratch.exile_batch.as_ref().is_some_and(|b| !b.is_empty()) {
+            candidates.extend(self.co_exiled_listener_candidates(events, &mut once_spent));
+        }
         // Which permanents have lost their abilities (Turn to Frog,
         // Mercurial Transformation, Lignify) — printed triggered abilities
         // are skipped while a strip-abilities effect is in scope per CR
