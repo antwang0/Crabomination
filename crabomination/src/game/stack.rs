@@ -2959,11 +2959,12 @@ impl GameState {
                             self.grant_keyword_eot(card_id, crate::card::Keyword::Haste);
                         }
                         if sacrifice_eot {
+                            let effect = self.only_while_same_object(card_id, Effect::SacrificeSource);
                             self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                                 controller: caster,
                                 source: card_id,
                                 kind: crate::game::types::DelayedKind::NextEndStep,
-                                effect: Effect::SacrificeSource,
+                                effect,
                                 target: None,
                                 bound_token: None,
                                 bound_subject: None,
@@ -3359,14 +3360,13 @@ impl GameState {
                             controller: caster,
                             source: card_id,
                             kind: crate::game::types::DelayedKind::NextEndStep,
-                            effect: Effect::Move {
+                            // CR 400.7 — a dashed creature that died stays dead.
+                            effect: self.only_while_same_object(card_id, Effect::Move {
                                 what: crate::effect::Selector::This,
-                                to: crate::effect::ZoneDest::Hand(
-                                    crate::effect::PlayerRef::OwnerOf(Box::new(
-                                        crate::effect::Selector::This,
-                                    )),
-                                ),
-                            },
+                                to: crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::OwnerOf(Box::new(
+                                    crate::effect::Selector::This,
+                                ))),
+                            }),
                             target: None,
                             bound_token: None,
                             bound_subject: None,
@@ -3399,7 +3399,7 @@ impl GameState {
                             controller: caster,
                             source: card_id,
                             kind: crate::game::types::DelayedKind::NextEndStep,
-                            effect: Effect::SacrificeSource,
+                            effect: self.only_while_same_object(card_id, Effect::SacrificeSource),
                             target: None,
                             bound_token: None,
                             bound_subject: None,
@@ -3420,7 +3420,8 @@ impl GameState {
                             controller: caster,
                             source: card_id,
                             kind: crate::game::types::DelayedKind::NextEndStep,
-                            effect: Effect::Seq(vec![
+                            // CR 400.7 — a warped permanent that died stays dead.
+                            effect: self.only_while_same_object(card_id, Effect::Seq(vec![
                                 Effect::Move {
                                     what: crate::effect::Selector::This,
                                     to: crate::effect::ZoneDest::Exile,
@@ -3433,7 +3434,7 @@ impl GameState {
                                     pay_own_cost: true,
                                     any_color: false,
                                 },
-                            ]),
+                            ])),
                             target: None,
                             bound_token: None,
                             bound_subject: None,

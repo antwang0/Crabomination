@@ -64,6 +64,27 @@ fn warp_casts_cheap_then_exiles_at_end_step_and_grants_recast() {
     assert!(exiled.may_play_until.is_some(), "recastable from exile");
 }
 
+/// CR 400.7 / 702.185a — warp's end-step exile names the permanent: a warped
+/// creature that died stays in the graveyard, with no recast from exile.
+#[test]
+fn a_warped_creature_that_died_is_not_exiled_at_end_step() {
+    let mut g = two_player_game();
+    let colossus = g.add_card_to_hand(0, catalog::bygone_colossus());
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpellAlternative {
+        card_id: colossus, pitch_card: None, target: None,
+        additional_targets: vec![], mode: None, x_value: None,
+    }).expect("warp-cast");
+    drain_stack(&mut g);
+    kill(&mut g, colossus);
+    advance_to(&mut g, TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == colossus), "stays dead");
+    assert!(!g.exile.iter().any(|c| c.id == colossus), "not exiled from the graveyard");
+}
+
 /// Void inactive: Decode Transmissions draws two and you lose 2 life.
 #[test]
 fn void_inactive_decode_transmissions_self_loses_life() {

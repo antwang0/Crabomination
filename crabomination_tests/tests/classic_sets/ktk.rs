@@ -245,3 +245,24 @@ fn raid_etb_burns_when_you_attacked_this_turn() {
     drain_stack(&mut g);
     assert_eq!(g.players[1].life, life_before - 2, "raid satisfied → 2 damage");
 }
+
+/// CR 400.7 / 702.109a — dash's end-step return names the permanent: a dashed
+/// creature that died stays in the graveyard.
+#[test]
+fn a_dashed_creature_that_died_stays_in_the_graveyard() {
+    let mut g = two_player_game();
+    let id = g.add_card_to_hand(0, catalog::screamreach_brawler());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    dash(&mut g, id);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    g.resolve_effect(
+        &crabomination::effect::Effect::Destroy { what: crabomination::effect::Selector::ExactObjects(vec![id]) },
+        &ctx,
+    )
+    .expect("destroy");
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "stays dead");
+    assert!(!g.players[0].hand.iter().any(|c| c.id == id), "not returned to hand");
+}
