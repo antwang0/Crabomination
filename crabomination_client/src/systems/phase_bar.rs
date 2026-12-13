@@ -7,7 +7,8 @@
 //!
 //! - **Auto** (default) — `auto_advance_p0`'s built-in behavior: pass
 //!   bookkeeping windows, hold when you could act or an opponent spell is
-//!   on the stack.
+//!   on the stack. On an opponent's turn "could act" holds only at their
+//!   attack and end step (`opponent_window_worth_a_stop`): Stop the others.
 //! - **Stop** — always hold priority at this step, even with nothing to do
 //!   (e.g. "always stop at my opponent's end step").
 //! - **Skip** — pass this window even when you could act (e.g. never stop

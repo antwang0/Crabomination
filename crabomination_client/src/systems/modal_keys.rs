@@ -139,3 +139,29 @@ mod tests {
         assert_eq!(step(&[], None, 1), None);
     }
 }
+
+/// Hold [`PeekBoard`](crate::keybinds::Action::PeekBoard) (J) to see the
+/// table under a decision prompt: every [`DecisionModal`] hides while the
+/// key is down and comes back on release. A scry, search or order modal
+/// covers both creature rows, and the answer can hang on what is there
+/// (2026-11-27 backlog read). Hidden nodes don't take the pointer, so the
+/// modal can't be clicked blind; its keyboard focus waits underneath.
+///
+/// [`DecisionModal`]: crate::systems::decision_ui::DecisionModal
+pub fn peek_under_decision_modals(
+    keyboard: Res<ButtonInput<KeyCode>>,
+    binds: Res<crate::keybinds::Keybinds>,
+    text_input: crate::systems::input_guard::TextInputGuard,
+    mut modals: Query<&mut Visibility, With<crate::systems::decision_ui::DecisionModal>>,
+    mut peeking: Local<bool>,
+) {
+    let held = !text_input.typing() && keyboard.pressed(binds.key(crate::keybinds::Action::PeekBoard));
+    if !held && !*peeking {
+        return;
+    }
+    *peeking = held;
+    let want = if held { Visibility::Hidden } else { Visibility::Inherited };
+    for mut visibility in &mut modals {
+        visibility.set_if_neq(want);
+    }
+}

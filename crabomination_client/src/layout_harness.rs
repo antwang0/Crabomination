@@ -101,6 +101,9 @@ pub struct HarnessArgs {
     pub mana_gallery: bool,
     /// `--hover-card NAME`: that card of the viewer's is hovered.
     pub hover_card: Option<String>,
+    /// `--hover-tip TEXT`: the pointer rests on the HUD chip whose tip
+    /// (`systems::hover_tip`) contains TEXT.
+    pub hover_tip: Option<String>,
     /// `--alt`: Alt is held, for the large peek and its notes.
     pub alt: bool,
     /// `--take-back play|undo`: the viewer plays a Forest from hand through
@@ -192,6 +195,7 @@ impl HarnessArgs {
                 .or(args.iter().any(|a| a == "--stack").then_some(2)),
             mana_gallery: args.iter().any(|a| a == "--mana-gallery"),
             hover_card: value("--hover-card"),
+            hover_tip: value("--hover-tip"),
             alt: args.iter().any(|a| a == "--alt"),
             take_back: value("--take-back").and_then(|v| match v.as_str() {
                 "play" => Some(TakeBackScene::Play),
@@ -689,6 +693,22 @@ pub fn spawn_mana_gallery(
         "Kitesail Freebooter — pay {2} for ward, or the spell is countered",
         &options,
     );
+}
+
+/// `--hover-tip TEXT`: put the window's cursor on the chip whose tip
+/// contains TEXT, every frame (the chip rows are rebuilt on each view).
+pub fn hover_tip_for_screenshot(
+    args: Res<HarnessArgs>,
+    mut windows: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
+    tips: Query<(&crate::systems::hover_tip::HoverTip, &bevy::ui::UiGlobalTransform, &bevy::ui::ComputedNode)>,
+) {
+    let Some(text) = args.hover_tip.as_deref() else { return };
+    let Some((_, at, _)) = tips.iter().find(|(tip, _, node)| tip.0.contains(text) && node.size().x > 0.0) else { return };
+    let Ok(mut window) = windows.single_mut() else { return };
+    let pos = at.translation / window.scale_factor();
+    if window.cursor_position() != Some(pos) {
+        window.bypass_change_detection().set_cursor_position(Some(pos));
+    }
 }
 
 /// `--hover-card NAME`: hover that card as the pointer would
@@ -1189,6 +1209,9 @@ pub fn stage_decision_for_screenshot(
             _ => None,
         })
         .collect();
+    // The header's "asked by" card (`decision_ui::add_decision_source_header`):
+    // a stand-in from the graveyard, whose art is on disk.
+    let source_name = cv.players[player].graveyard.first().map(|c| c.name.clone());
     let decision = match kind {
         HarnessDecision::Scry => DecisionWire::Scry { player, cards: cards.into_iter().take(3).collect(), mode: Default::default() },
         HarnessDecision::Search => DecisionWire::SearchLibrary {
@@ -1217,7 +1240,7 @@ pub fn stage_decision_for_screenshot(
             }
         }
     };
-    cv.pending_decision = Some(PendingDecisionView { acting_player: player, decision: Some(decision), cancellable: false });
+    cv.pending_decision = Some(PendingDecisionView { acting_player: player, decision: Some(decision), cancellable: false, source_name });
     view.set_changed();
 }
 

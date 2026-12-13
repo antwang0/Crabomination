@@ -271,16 +271,65 @@ pub fn auto_advance_p0(
     // cycle up to the viewer's next main phase. The stack-of-own-triggers
     // case is pure bookkeeping (ETBs, investigate, attack triggers) and
     // always advances so those don't strand the player.
+    //
+    // On an opponent's turn a play in hand isn't reason enough on its own:
+    // only the windows [`opponent_window_worth_a_stop`] keeps hold (the
+    // phase chart's Always still stops anywhere; it returned above).
+    let opponent_turn_pass = cv.active_player != your_seat
+        && stop_mode == StopMode::Auto
+        && !opponent_window_worth_a_stop(cv.step, cv.battlefield.iter().any(|c| c.attacking), cv.stack.is_empty());
     let should_advance = ff.end_turn
         || ff.next_turn
         || passing_until
         || cv.step == TurnStep::Untap
         || stack_is_own_triggers_only
         || stop_mode == StopMode::Skip
+        || opponent_turn_pass
         || ((bookkeeping_step || cv.active_player != your_seat) && !has_instant_play);
 
     if should_advance {
         outbox.submit_auto(GameAction::PassPriority);
+    }
+}
+
+/// Whether a window on an opponent's turn is worth stopping in when the
+/// viewer holds an instant-speed play and nothing of the opponent's is on
+/// the stack (their spells and triggers always stop: `stack_has_opp_spell`
+/// in [`auto_advance_p0`]). One castable instant or a fetch land on the
+/// table used to stop the game at every window of their turn — upkeep,
+/// draw, both main phases, the edges of combat — up to ten presses of Space
+/// a turn (2026-11-27 backlog read). Kept: their attack (the combat-trick
+/// windows), their end step, and any window with the viewer's own spell on
+/// the stack. The phase chart overrides per step (Always / Skip).
+pub(crate) fn opponent_window_worth_a_stop(step: TurnStep, attacking: bool, stack_empty: bool) -> bool {
+    !stack_empty
+        || step == TurnStep::End
+        || (attacking && matches!(step, TurnStep::DeclareAttackers | TurnStep::DeclareBlockers | TurnStep::FirstStrikeDamage))
+}
+
+#[cfg(test)]
+mod opponent_stop_tests {
+    use super::*;
+
+    #[test]
+    fn an_opponents_turn_stops_for_their_attack_and_end_step_only() {
+        let stops: Vec<TurnStep> = [
+            TurnStep::Upkeep,
+            TurnStep::Draw,
+            TurnStep::PreCombatMain,
+            TurnStep::BeginCombat,
+            TurnStep::DeclareAttackers,
+            TurnStep::EndCombat,
+            TurnStep::PostCombatMain,
+            TurnStep::End,
+            TurnStep::Cleanup,
+        ]
+        .into_iter()
+        .filter(|s| opponent_window_worth_a_stop(*s, false, true))
+        .collect();
+        assert_eq!(stops, [TurnStep::End], "no attack, empty stack");
+        assert!(opponent_window_worth_a_stop(TurnStep::DeclareBlockers, true, true), "a combat trick");
+        assert!(opponent_window_worth_a_stop(TurnStep::Upkeep, false, false), "the viewer's spell on the stack");
     }
 }
 

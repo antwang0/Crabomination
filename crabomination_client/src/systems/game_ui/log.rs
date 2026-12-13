@@ -145,11 +145,18 @@ pub fn update_log_text(
     ui_fonts: Res<UiFonts>,
     panel_q: Query<Entity, With<GameLogPanel>>,
     mut rows: Query<(Entity, &LogRow, &mut Text, &mut TextColor)>,
+    mut empty_hint: Query<&mut Node, With<LogEmptyHint>>,
 ) {
     if !log.is_changed() {
         return;
     }
     let Ok(panel) = panel_q.single() else { return };
+    let hint = if log.entries.is_empty() { Display::Flex } else { Display::None };
+    for mut node in &mut empty_hint {
+        if node.display != hint {
+            node.display = hint;
+        }
+    }
     // Rows are keyed by the entry's push order and only touched where the log
     // moved: a new entry adds a row at the top, an evicted or cleared one
     // loses its row, and a coalesced repeat rewrites its own text. The log

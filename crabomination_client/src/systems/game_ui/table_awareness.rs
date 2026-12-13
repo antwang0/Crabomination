@@ -259,7 +259,7 @@ fn spawn_text_chip(
     size: f32,
     bg: Color,
     fg: Color,
-) {
+) -> Entity {
     parent
         .spawn((
             Node {
@@ -274,7 +274,8 @@ fn spawn_text_chip(
         ))
         .with_children(|chip| {
             chip.spawn((Text::new(text), ui_fonts.tf(size), TextColor(fg), Pickable::IGNORE));
-        });
+        })
+        .id()
 }
 
 /// "Team A", "Team B", … for `seat` in a team format (Two-Headed Giant,
@@ -332,9 +333,9 @@ fn spawn_zone_chip(
     zone: ZoneKind,
     count: usize,
 ) {
-    let (glyph, bg) = match zone {
-        ZoneKind::Graveyard => ("✟", Color::srgba(0.16, 0.16, 0.16, 1.0)),
-        ZoneKind::Exile => ("⌧", Color::srgba(0.20, 0.16, 0.26, 1.0)),
+    let (glyph, bg, tip) = match zone {
+        ZoneKind::Graveyard => ("✟", Color::srgba(0.16, 0.16, 0.16, 1.0), "Graveyard: click to look through it"),
+        ZoneKind::Exile => ("⌧", Color::srgba(0.20, 0.16, 0.26, 1.0), "Exile: click to look through it"),
     };
     parent
         .spawn((
@@ -345,6 +346,7 @@ fn spawn_zone_chip(
                 ..default()
             },
             BackgroundColor(bg),
+            crate::systems::hover_tip::HoverTip::new(tip),
             theme::HoverTint::new(bg),
             Button,
             OpponentZoneChip { seat, zone },
@@ -425,6 +427,7 @@ pub(super) fn spawn_opponent_summary(
         },
         BackgroundColor(life_bg),
         Pickable::IGNORE,
+        crate::systems::hover_tip::HoverTip(format!("Life {} (started at {})", p.life, p.starting_life)),
     ))
     .with_children(|chip| {
         chip.spawn(super::life_ticker::readout_text(ticker, readout, p.life, ui_fonts, 22.0));
@@ -434,7 +437,7 @@ pub(super) fn spawn_opponent_summary(
     } else {
         Color::srgba(0.18, 0.24, 0.20, 1.0)
     };
-    spawn_text_chip(
+    let vitals = spawn_text_chip(
         row,
         ui_fonts,
         vitals_label(p.hand.len(), p.max_hand_size, p.library.size),
@@ -442,6 +445,9 @@ pub(super) fn spawn_opponent_summary(
         vitals_bg,
         theme::TEXT_PRIMARY,
     );
+    row.commands().entity(vitals).insert(crate::systems::hover_tip::HoverTip::new(
+        "Cards in hand (/ maximum hand size) · cards left in library",
+    ));
     spawn_zone_chip(row, ui_fonts, p.seat, ZoneKind::Graveyard, p.graveyard.len());
     let exiled = cv.exile.iter().filter(|c| c.owner == p.seat).count();
     spawn_zone_chip(row, ui_fonts, p.seat, ZoneKind::Exile, exiled);

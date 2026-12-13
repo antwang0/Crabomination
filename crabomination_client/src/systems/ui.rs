@@ -779,18 +779,8 @@ pub fn peek_popup(
             GlobalZIndex(theme::layer::CARD_PEEK),
         ))
         .with_children(|parent| {
-            parent.spawn((
-                ImageNode {
-                    image: texture,
-                    ..default()
-                },
-                Node {
-                    width: Val::Px(POPUP_WIDTH),
-                    height: Val::Px(POPUP_HEIGHT),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ));
+            let sideways = name.as_deref().is_some_and(crate::card::oracle::reads_sideways);
+            spawn_card_image(parent, texture, Node::default(), (POPUP_WIDTH, POPUP_HEIGHT, 0.0), sideways, ());
             // Double-faced card: show the other face alongside, so the
             // battlefield/opponent side of a DFC is finally readable.
             if let Some(back_path) = back_path {
@@ -839,6 +829,47 @@ pub struct HoverCardPreview {
     /// The inspector's lines under them: what the permanent is now
     /// (`inspector::now_lines`).
     now: Vec<NowLine>,
+}
+
+/// A card image `w`×`h` UI px as printed (portrait), its box `node` (whose
+/// width and height this sets) carrying `extra`. A card that
+/// [`reads_sideways`](crate::card::oracle::reads_sideways) — a split card, a
+/// Room, a battle — takes the landscape box `h`×`w` and lies in it turned a
+/// quarter clockwise, so its text reads left to right. `border` is the box's
+/// border width, which the turned image fits inside.
+pub(crate) fn spawn_card_image(
+    parent: &mut ChildSpawnerCommands,
+    texture: Handle<Image>,
+    mut node: Node,
+    (w, h, border): (f32, f32, f32),
+    sideways: bool,
+    extra: impl Bundle,
+) {
+    if !sideways {
+        node.width = Val::Px(w);
+        node.height = Val::Px(h);
+        parent.spawn((node, ImageNode { image: texture, ..default() }, Pickable::IGNORE, extra));
+        return;
+    }
+    node.width = Val::Px(h);
+    node.height = Val::Px(w);
+    parent.spawn((node, Pickable::IGNORE, extra)).with_children(|card| {
+        // Laid out portrait, centred in the landscape box, then turned.
+        let (iw, ih) = (w - 2.0 * border, h - 2.0 * border);
+        card.spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: Val::Px(iw),
+                height: Val::Px(ih),
+                left: Val::Px((ih - iw) / 2.0),
+                top: Val::Px((iw - ih) / 2.0),
+                ..default()
+            },
+            ImageNode { image: texture, ..default() },
+            UiTransform { rotation: Rot2::degrees(90.0), ..UiTransform::IDENTITY },
+            Pickable::IGNORE,
+        ));
+    });
 }
 
 pub(crate) const HOVER_PREVIEW_WIDTH: f32 = 230.0;
@@ -1285,7 +1316,8 @@ pub fn hover_card_preview(
         && !card_names.is_changed()
     {
         let (info, now) = (notes.info.clone(), notes.now.clone());
-        place_hover_preview(&mut commands, &mut existing, &asset_server, &ui_fonts, &ui_scale, window, target, path, info, now, fade_from);
+        let sideways = notes.name.as_deref().is_some_and(crate::card::oracle::reads_sideways);
+        place_hover_preview(&mut commands, &mut existing, &asset_server, &ui_fonts, &ui_scale, window, target, path, sideways, info, now, fade_from);
         return;
     }
     let permanent = card_id.zip(view.0.as_ref()).and_then(|(id, cv)| cv.battlefield.iter().find(|p| p.id == id));
@@ -1306,8 +1338,9 @@ pub fn hover_card_preview(
     }
     // What a permanent is now, and what the viewer can do with it.
     let now = permanent.zip(view.0.as_ref()).map(|(pv, cv)| crate::systems::inspector::now_lines(cv, pv)).unwrap_or_default();
+    let sideways = name.as_deref().is_some_and(crate::card::oracle::reads_sideways);
     *info_cache = Some(PreviewNotes { path: path.clone(), name, card_id, info: info.clone(), now: now.clone() });
-    place_hover_preview(&mut commands, &mut existing, &asset_server, &ui_fonts, &ui_scale, window, target, path, info, now, fade_from);
+    place_hover_preview(&mut commands, &mut existing, &asset_server, &ui_fonts, &ui_scale, window, target, path, sideways, info, now, fade_from);
 }
 
 /// The notes last built for the hover preview, and the card they were built
@@ -1334,28 +1367,36 @@ fn place_hover_preview(
     window: &Window,
     target: Rect,
     path: String,
+    sideways: bool,
     info: Vec<(String, bool)>,
     now: Vec<NowLine>,
     fade_from: Option<f32>,
 ) {
     let shown = existing.single_mut().ok();
     let same = shown.as_ref().is_some_and(|(_, _, marker, _)| marker.path == path && marker.info == info && marker.now == now);
+    // A split card, Room or battle previews landscape (`spawn_card_image`).
+    let (width, art_h) = if sideways {
+        (HOVER_PREVIEW_HEIGHT, HOVER_PREVIEW_WIDTH)
+    } else {
+        (HOVER_PREVIEW_WIDTH, HOVER_PREVIEW_HEIGHT)
+    };
     // The column's height, so the anchor keeps all of it on screen: measured
     // once it has been laid out, estimated the frame it is built (a line
     // wraps about every 30 characters at this width).
     let height = match &shown {
         Some((.., computed)) if same && computed.size().y > 0.0 => computed.size().y * computed.inverse_scale_factor(),
-        _ if info.is_empty() && now.is_empty() => HOVER_PREVIEW_HEIGHT,
+        _ if info.is_empty() && now.is_empty() => art_h,
         _ => {
-            let rows = |text: &str| (text.chars().count() as f32 / 30.0).ceil().max(1.0);
+            let per_row = 30.0 * width / HOVER_PREVIEW_WIDTH;
+            let rows = |text: &str| (text.chars().count() as f32 / per_row).ceil().max(1.0);
             let texts = info.iter().map(|(text, _)| text).chain(now.iter().map(|l| &l.text));
-            HOVER_PREVIEW_HEIGHT + 16.0 + texts.map(|text| rows(text) * 15.0 + 3.0).sum::<f32>()
+            art_h + 16.0 + texts.map(|text| rows(text) * 15.0 + 3.0).sum::<f32>()
         }
     };
 
     // The window in the UI px the preview is laid out in.
     let win = Vec2::new(window.width(), window.height()) / ui_scale.0;
-    let (x, y) = preview_beside(target, win, HOVER_PREVIEW_WIDTH, height, HOVER_PREVIEW_MARGIN);
+    let (x, y) = preview_beside(target, win, width, height, HOVER_PREVIEW_MARGIN);
 
     if let Some((entity, mut node, ..)) = shown {
         if node.left != Val::Px(x) || node.top != Val::Px(y) {
@@ -1377,7 +1418,7 @@ fn place_hover_preview(
             position_type: PositionType::Absolute,
             left: Val::Px(x),
             top: Val::Px(y),
-            width: Val::Px(HOVER_PREVIEW_WIDTH),
+            width: Val::Px(width),
             flex_direction: FlexDirection::Column,
             ..default()
         },
@@ -1392,20 +1433,15 @@ fn place_hover_preview(
     }
     preview
         .with_children(|col| {
-            col.spawn((
-                Node {
-                    width: Val::Px(HOVER_PREVIEW_WIDTH),
-                    height: Val::Px(HOVER_PREVIEW_HEIGHT),
-                    border: UiRect::all(Val::Px(2.0)),
-                    border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
-                    ..default()
-                },
-                BorderColor::all(theme::ACCENT_GOLD),
-                ImageNode { image: texture, ..default() },
-                Pickable::IGNORE,
-            ));
+            let frame = Node {
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::all(theme::RADIUS_BUTTON),
+                ..default()
+            };
+            let size = (HOVER_PREVIEW_WIDTH, HOVER_PREVIEW_HEIGHT, 2.0);
+            spawn_card_image(col, texture, frame, size, sideways, BorderColor::all(theme::ACCENT_GOLD));
             let panel = Node {
-                width: Val::Px(HOVER_PREVIEW_WIDTH),
+                width: Val::Px(width),
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(Val::Px(8.0)),
                 row_gap: Val::Px(3.0),

@@ -52,6 +52,26 @@ pub fn printed(name: &str) -> Option<&'static [OracleFace]> {
     INDEX.get_or_init(|| parse(TABLE)).get(name).map(Vec::as_slice)
 }
 
+/// Whether the card shown as `name` is printed to be read turned a quarter
+/// clockwise: a split card (two instant / sorcery halves, fused or not), a
+/// Room, a battle. Its image is portrait with the text running up the left
+/// edge, so a preview of it shows half its words sideways (Trouble // Toil
+/// in a draft pack, 2026-12-13 screenshot read). Not an aftermath card,
+/// whose top half reads upright, nor an adventure.
+pub fn reads_sideways(name: &str) -> bool {
+    let Some(faces) = printed(name) else { return false };
+    if faces.iter().any(|f| f.type_line.starts_with("Battle")) {
+        return true;
+    }
+    let [a, b] = faces else { return false };
+    let spell = |f: &OracleFace| {
+        (f.type_line.starts_with("Instant") || f.type_line.starts_with("Sorcery")) && !f.type_line.contains("Adventure")
+    };
+    let room = |f: &OracleFace| f.type_line.contains("Room");
+    let aftermath = b.paragraphs().any(|p| p.starts_with("Aftermath"));
+    (room(a) && room(b)) || (spell(a) && spell(b) && !aftermath)
+}
+
 fn parse(table: &'static str) -> HashMap<&'static str, Vec<OracleFace>> {
     table
         .lines()
@@ -79,6 +99,17 @@ fn parse(table: &'static str) -> HashMap<&'static str, Vec<OracleFace>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_cards_rooms_and_battles_read_sideways() {
+        for name in ["Assault // Battery", "Bottomless Pool // Locker Room", "Invasion of Zendikar"] {
+            assert!(reads_sideways(name), "{name}");
+        }
+        // Aftermath reads its top half upright; an adventure is a creature.
+        for name in ["Mouth // Feed", "Bonecrusher Giant", "Lightning Bolt", "no such card"] {
+            assert!(!reads_sideways(name), "{name}");
+        }
+    }
     use serde_json::Value;
     use std::collections::BTreeSet;
     use std::fmt::Write as _;

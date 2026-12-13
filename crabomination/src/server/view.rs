@@ -136,6 +136,7 @@ fn project_for_inner(state: &GameState, viewer: Option<usize>) -> ClientView {
                 // see that someone is deciding but not the private contents.
                 decision: (viewer == Some(acting)).then(|| (&pd.decision).into()),
                 cancellable: pd.resume.is_action_replay(),
+                source_name: (viewer == Some(acting)).then(|| pd.source_card_name(state)).flatten(),
             }
         }),
         exile: state

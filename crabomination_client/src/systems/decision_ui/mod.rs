@@ -2359,3 +2359,69 @@ mod repeat_prompt_tests {
         assert!(!already_showing(None, &key, 0, 0, false), "nothing shown yet");
     }
 }
+
+/// On a [`DecisionModal`] root once its "asked by" header is in, or it was
+/// found to need none.
+#[derive(Component)]
+pub struct SourceHeaderChecked;
+
+/// The "asked by" header row ([`add_decision_source_header`]).
+#[derive(Component)]
+pub struct DecisionSourceHeader;
+
+/// The card named over the current prompt, if any: the view's
+/// `source_name`, except on a target prompt, whose own title already reads
+/// "<name> — <what it targets>".
+pub(crate) fn decision_source_header_name(cv: &crabomination::net::ClientView) -> Option<String> {
+    let pd = cv.pending_decision.as_ref()?;
+    if matches!(pd.decision, Some(DecisionWire::ChooseTarget { .. })) {
+        return None;
+    }
+    pd.source_name.clone()
+}
+
+/// Over every decision prompt, the card whose spell or ability asks: its
+/// thumbnail and name, which preview the card on hover. "Scry 3", "Choose a
+/// color" and "Discard 1 card" never said which card asked (2026-11-27
+/// backlog read); the engine knows (`PendingDecision::source_card_name`).
+/// Every prompt's root has its panel as first child (`spawn_modal_panel`
+/// and the bespoke modals alike), so one pass covers them all; the turn's
+/// own asks (mulligan, cleanup discard) name no card and get no header.
+pub fn add_decision_source_header(
+    mut commands: Commands,
+    view: Res<CurrentView>,
+    ui_fonts: Res<UiFonts>,
+    asset_server: Res<AssetServer>,
+    roots: Query<(Entity, &Children), (With<DecisionModal>, Without<SourceHeaderChecked>)>,
+) {
+    for (root, children) in &roots {
+        commands.entity(root).try_insert(SourceHeaderChecked);
+        let Some(&panel) = children.first() else { continue };
+        let Some(name) = view.0.as_ref().and_then(decision_source_header_name) else { continue };
+        let texture: Handle<Image> = asset_server.load(scryfall::card_asset_path(&name));
+        let header = commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Row,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                },
+                // Hover previews the card; an `Interaction` without
+                // `Button`, so keyboard focus doesn't stop on it.
+                Interaction::default(),
+                crate::systems::ui_card_hover::UiCardHover::card(&name, None),
+                DecisionSourceHeader,
+            ))
+            .with_children(|h| {
+                h.spawn((
+                    ImageNode { image: texture, ..default() },
+                    Node { width: Val::Px(34.0), height: Val::Px(34.0 * 88.0 / 63.0), ..default() },
+                    Pickable::IGNORE,
+                ));
+                h.spawn((Text::new(name), ui_fonts.tf(15.0), TextColor(theme::ACCENT_GOLD), Pickable::IGNORE));
+            })
+            .id();
+        commands.entity(panel).insert_children(0, &[header]);
+    }
+}

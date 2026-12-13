@@ -47,6 +47,7 @@ pub enum Action {
     SerumPowder,
     PlanarDie,
     RevealAgenda,
+    PeekBoard,
 }
 
 /// The overlay's groups, in the order it lists them.
@@ -127,6 +128,8 @@ pub const BINDINGS: &[Binding] = {
         b(SerumPowder, OpeningHand, KeyCode::KeyP, "Serum Powder"),
         b(PlanarDie, Variants, KeyCode::KeyP, "Roll the planar die"),
         b(RevealAgenda, Variants, KeyCode::KeyR, "Reveal your hidden agenda"),
+        // Not B: a colour prompt reads W U B R G.
+        b(PeekBoard, Choices, KeyCode::KeyJ, "Hold: see the board under a prompt"),
     ]
 };
 
@@ -321,14 +324,14 @@ mod tests {
             ToggleHelp, ToggleLog, DebugConsole, ExportState, Graveyard, Exile, LifeGraph, Chat, AnimSlower,
             AnimFaster, AnimReset, Pass, EndTurn, NextTurn, Attack, HoldPriority, TakeBack, Hint, Flip,
             AltCost, AbilityMenu, Cycle, Equip, Keep, Mulligan, SerumPowder, PlanarDie,
-            RevealAgenda,
+            RevealAgenda, PeekBoard,
         ];
         for a in all {
             match a {
                 ToggleHelp | ToggleLog | DebugConsole | ExportState | Graveyard | Exile | LifeGraph | Chat
                 | AnimSlower | AnimFaster | AnimReset | Pass | EndTurn | NextTurn | Attack
                 | HoldPriority | TakeBack | Hint | Flip | AltCost | AbilityMenu | Cycle | Equip | Keep
-                | Mulligan | SerumPowder | PlanarDie | RevealAgenda => {}
+                | Mulligan | SerumPowder | PlanarDie | RevealAgenda | PeekBoard => {}
             }
         }
         all.to_vec()

@@ -15,6 +15,12 @@
 //! — the P/T badge, keyword strip, counter labels and chips, pile count —
 //! fade with it ([`fade_card_overlays`]): left bright, they held the eye on
 //! the very cards that weren't choices.
+//!
+//! One exception: while the viewer picks attackers, the creatures that could
+//! block are what the choice is about ([`context`]). They aren't choices, so
+//! they dim, but only half way, and their P/T and keyword chips stay at full
+//! strength: faded with the rest, "3/4" read grey on grey at the moment it
+//! mattered most (2026-12-13 screenshot read).
 
 use std::collections::HashSet;
 
@@ -34,6 +40,9 @@ const DIMMED: f32 = 0.38;
 const OVERLAY_DIMMED: f32 = 0.35;
 /// Seconds a card takes to dim or come back.
 const FADE_SECS: f32 = 0.18;
+/// How far a [`context`] card dims, as a share of a full dim: its face
+/// steps back from the choices; its overlays don't fade at all.
+const CONTEXT_DIM: f32 = 0.5;
 
 /// The cards the viewer may choose from right now, or `None` when they
 /// aren't choosing (or there's no telling what's legal).
@@ -74,9 +83,36 @@ pub fn choices(cv: &ClientView, targeting: &TargetingState, legal: &LegalTargets
     None
 }
 
+/// The cards that aren't choices but are what the choice is about: while
+/// the viewer picks attackers, the untapped creatures of the other seats,
+/// i.e. the possible blockers. Empty whenever [`choices`] would not dim
+/// anything for an attack.
+pub fn context(cv: &ClientView, targeting: &TargetingState, focus: Option<&HashSet<CardId>>) -> HashSet<CardId> {
+    let Some(lit) = focus else { return HashSet::new() };
+    let picking_attackers =
+        !targeting.active && cv.step == TurnStep::DeclareAttackers && cv.declares_attacks(cv.your_seat);
+    if !picking_attackers {
+        return HashSet::new();
+    }
+    cv.battlefield
+        .iter()
+        .filter(|p| {
+            p.controller != cv.active_player
+                && !p.tapped
+                && p.card_types.contains(&crabomination::card::CardType::Creature)
+                && !lit.contains(&p.id)
+        })
+        .map(|p| p.id)
+        .collect()
+}
+
 /// How far (0-1) a card has dimmed.
 #[derive(Component, Default)]
 pub struct FocusDim(f32);
+
+/// On a dimmed card that is [`context`]: its overlays keep their opacity.
+#[derive(Component)]
+pub struct FocusContext;
 
 /// The colour a fully dimmed card's face and chips are multiplied by.
 pub fn dimmed_tint() -> Color {
@@ -126,7 +162,7 @@ pub fn apply_focus_dim(
     (targeting, legal, blocking): (Res<TargetingState>, Res<LegalTargets>, Res<BlockingState>),
     card_assets: Option<Res<CardMeshAssets>>,
     mut cards: Query<
-        (Entity, &GameCardId, &Children, Option<&mut FocusDim>),
+        (Entity, &GameCardId, &Children, Option<&mut FocusDim>, Has<FocusContext>),
         Or<(With<BattlefieldCard>, With<StackCard>)>,
     >,
     faces: Query<
@@ -137,10 +173,22 @@ pub fn apply_focus_dim(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let focus = view.0.as_ref().and_then(|cv| choices(cv, &targeting, &legal, &blocking));
+    let context = view.0.as_ref().map(|cv| context(cv, &targeting, focus.as_ref())).unwrap_or_default();
     let step = crate::systems::animate::anim_dt(&time) / FADE_SECS;
     let card_back = card_assets.as_ref().map(|a| a.back_material.id());
-    for (entity, gid, children, dim) in &mut cards {
-        let want = if focus.as_ref().is_some_and(|choices| !choices.contains(&gid.0)) { 1.0 } else { 0.0 };
+    for (entity, gid, children, dim, was_context) in &mut cards {
+        let is_context = context.contains(&gid.0);
+        if is_context != was_context {
+            if is_context {
+                commands.entity(entity).try_insert(FocusContext);
+            } else {
+                commands.entity(entity).try_remove::<FocusContext>();
+            }
+        }
+        let want = match &focus {
+            Some(choices) if !choices.contains(&gid.0) => if is_context { CONTEXT_DIM } else { 1.0 },
+            _ => 0.0,
+        };
         let level = match dim {
             Some(mut dim) => {
                 if dim.0 == want {
@@ -166,7 +214,7 @@ pub fn apply_focus_dim(
             // A counter chip: the shared material or its darkened twin.
             if !is_face {
                 if let Some(assets) = &coin_assets {
-                    let want = assets.material(level >= 0.5);
+                    let want = assets.material(level >= 0.5 && !is_context);
                     if face.0 != *want {
                         commands.entity(child).try_insert(MeshMaterial3d(want.clone()));
                     }
@@ -198,12 +246,14 @@ fn overlay_factor(level: f32) -> f32 {
 /// card brightens.
 pub fn fade_card_overlays(
     mut commands: Commands,
-    cards: Query<(&GameCardId, &FocusDim)>,
+    cards: Query<(&GameCardId, &FocusDim, Has<FocusContext>)>,
     overlays: Query<(Entity, &CardOverlay)>,
     children: Query<&Children>,
     mut paint: Query<FadePaint>,
 ) {
-    let dims: std::collections::HashMap<CardId, f32> = cards.iter().map(|(g, d)| (g.0, d.0)).collect();
+    // A context card's overlays stay at full strength (`context`).
+    let dims: std::collections::HashMap<CardId, f32> =
+        cards.iter().map(|(g, d, context)| (g.0, if context { 0.0 } else { d.0 })).collect();
     for (root, overlay) in &overlays {
         let factor = overlay_factor(dims.get(&overlay.0).copied().unwrap_or(0.0));
         fade_subtree(&mut commands, root, factor, &children, &mut paint);
@@ -322,6 +372,52 @@ mod tests {
         // Once the blocks are in, the table comes back.
         let declared = BlockingState { declared: true, ..Default::default() };
         assert!(choices(&cv, &TargetingState::default(), &LegalTargets::default(), &declared).is_none());
+    }
+
+    /// Picking attackers: the untapped creatures that could block are
+    /// context (dim half way, chips at full strength); a tapped one, a land
+    /// and the attacker's own side are not.
+    #[test]
+    fn picking_attackers_keeps_the_possible_blockers_as_context() {
+        let creature = |id, controller, tapped| {
+            let mut p = permanent(id, controller);
+            p.card_types = vec![crabomination::card::CardType::Creature];
+            p.tapped = tapped;
+            p
+        };
+        let mut land = permanent(5, 1);
+        land.card_types = vec![crabomination::card::CardType::Land];
+        let cv = ClientView {
+            your_seat: 0,
+            active_player: 0,
+            priority: 0,
+            step: TurnStep::DeclareAttackers,
+            battlefield: vec![creature(1, 0, false), creature(2, 1, false), creature(3, 1, true), creature(4, 0, false), land],
+            legal_attackers: vec![CardId(1)],
+            ..Default::default()
+        };
+        let lit = choices(&cv, &TargetingState::default(), &LegalTargets::default(), &BlockingState::default());
+        assert_eq!(lit, Some(HashSet::from([CardId(1)])));
+        assert_eq!(context(&cv, &TargetingState::default(), lit.as_ref()), HashSet::from([CardId(2)]));
+        // Not choosing: no context either.
+        assert!(context(&cv, &TargetingState::default(), None).is_empty());
+        // Aiming a spell in the attack step: its targets are the choice.
+        let aiming = TargetingState { active: true, ..Default::default() };
+        assert!(context(&cv, &aiming, lit.as_ref()).is_empty());
+        // The opponent's turn, blocking: nothing is context.
+        let blocking = ClientView { active_player: 1, step: TurnStep::DeclareBlockers, ..cv };
+        assert!(context(&blocking, &TargetingState::default(), lit.as_ref()).is_empty());
+    }
+
+    /// A context card's chips keep their opacity however far its face dims.
+    #[test]
+    fn a_context_cards_overlays_do_not_fade() {
+        let mut app = App::new();
+        app.add_systems(Update, fade_card_overlays);
+        app.world_mut().spawn((GameCardId(CardId(7)), FocusDim(CONTEXT_DIM), FocusContext));
+        let badge = app.world_mut().spawn((CardOverlay(CardId(7)), TextColor(Color::BLACK))).id();
+        app.update();
+        assert_eq!(app.world().entity(badge).get::<TextColor>().unwrap().0.alpha(), 1.0);
     }
 
     #[test]

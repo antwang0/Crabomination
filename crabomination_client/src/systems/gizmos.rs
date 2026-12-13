@@ -440,18 +440,55 @@ pub fn draw_block_arrows(
     }
 }
 
+/// How a stack item's arrows are drawn (`draw_stack_arrows`): the item
+/// that resolves next at full strength, the rest stepped back; with an item
+/// hovered (its stack card or its stack-panel row), that item's arrows
+/// alone.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum StackArrowEmphasis {
+    Full,
+    Faded,
+    Hidden,
+}
+
+/// The emphasis for the item at `index` of a stack of `len` (the last
+/// resolves next), given the source of a hovered item, if any. Three
+/// identical orange arrows across the board didn't say which spell was
+/// which (2026-12-13 screenshot read).
+pub(crate) fn stack_arrow_emphasis(index: usize, len: usize, source: CardId, hovered: Option<CardId>) -> StackArrowEmphasis {
+    match hovered {
+        Some(h) if h == source => StackArrowEmphasis::Full,
+        Some(_) => StackArrowEmphasis::Hidden,
+        None if index + 1 == len => StackArrowEmphasis::Full,
+        None => StackArrowEmphasis::Faded,
+    }
+}
+
 /// Arrows from each spell or ability on the stack to its targets. A spell
 /// hangs in the stack lane beside the table (`framing::stack_lane`), facing
 /// the camera; its arrow leaves from the card's bottom edge, in front of the
-/// face, so the card doesn't hide where the arrow starts.
+/// face, so the card doesn't hide where the arrow starts. Emphasis:
+/// [`stack_arrow_emphasis`].
 pub fn draw_stack_arrows(
     view: Res<CurrentView>,
     stack_cards: Query<(&Transform, &GameCardId), With<StackCard>>,
+    hovered_stack_card: Query<&GameCardId, (With<crate::card::CardHovered>, With<StackCard>)>,
+    ui_cards: crate::systems::ui_card_hover::UiCardSources,
     board: BoardSpots,
     mut arrows: ResMut<Arrows>,
 ) {
     let Some(cv) = &view.0 else { return };
     if cv.stack.is_empty() { return; }
+
+    let is_stack_source = |id: CardId| {
+        cv.stack.iter().any(|item| matches!(item, StackItemView::Known(k) if k.source == id))
+    };
+    let hovered = hovered_stack_card
+        .iter()
+        .next()
+        .map(|g| g.0)
+        .or_else(|| ui_cards.hovered().and_then(|(card, _)| card.id))
+        .filter(|id| is_stack_source(*id));
 
     // (where an arrow from it starts, where one at it ends)
     let mut stack_pos: HashMap<CardId, (Vec3, Vec3)> = HashMap::new();
@@ -466,9 +503,15 @@ pub fn draw_stack_arrows(
     let n_seats = cv.players.len();
     let orange = Color::srgb(1.0, 0.6, 0.05);
 
-    for item in &cv.stack {
+    let len = cv.stack.len();
+    for (index, item) in cv.stack.iter().enumerate() {
         let StackItemView::Known(known) = item else { continue };
         let source_id = known.source;
+        let (alpha, weight) = match stack_arrow_emphasis(index, len, source_id, hovered) {
+            StackArrowEmphasis::Full => (1.0, 1.0),
+            StackArrowEmphasis::Faded => (0.3, 0.7),
+            StackArrowEmphasis::Hidden => continue,
+        };
 
         let from = stack_pos.get(&source_id).map(|p| p.0).or_else(|| spots.centre(source_id, 0.2));
         // A target can be a battlefield permanent, a player zone, or
@@ -488,7 +531,7 @@ pub fn draw_stack_arrows(
         let Some(from) = from else { continue };
         let source = End::Card(source_id);
         if let Some((end, to)) = known.target.as_ref().and_then(resolve) {
-            arrows.arrow(ArrowKey::new(Cue::Stack, source, end), from, to, orange, 1.0);
+            arrows.arrow(ArrowKey::new(Cue::Stack, source, end), from, to, orange.with_alpha(alpha), weight);
         }
         // Slots 1+ — every extra target of a multi-target spell, a little
         // thinner so the primary stays legible when a spell fans out
@@ -496,7 +539,7 @@ pub fn draw_stack_arrows(
         for t in &known.additional_targets {
             if let Some((end, to)) = resolve(t) {
                 let key = ArrowKey::new(Cue::StackExtra, source, end);
-                arrows.arrow(key, from, to, Color::srgba(1.0, 0.45, 0.05, 0.8), 0.75);
+                arrows.arrow(key, from, to, Color::srgba(1.0, 0.45, 0.05, 0.8 * alpha), 0.75 * weight);
             }
         }
     }
@@ -674,5 +717,19 @@ pub fn draw_auto_tap_preview(
         let Some((at, normal, scale)) = spots.face(*source, 0.15) else { continue };
         let key = ArrowKey::new(Cue::AutoTap, End::Card(card.0), End::Card(*source));
         arrows.ring(key, at, 1.2 * scale, normal, Color::srgba(0.55, 0.95, 1.0, 0.95));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_next_stack_item_leads_and_a_hovered_one_stands_alone() {
+        use StackArrowEmphasis::*;
+        // Three items, the last resolves next.
+        let emphasis = |hovered| (0..3).map(|i| stack_arrow_emphasis(i, 3, CardId(i as u32), hovered)).collect::<Vec<_>>();
+        assert_eq!(emphasis(None), [Faded, Faded, Full]);
+        assert_eq!(emphasis(Some(CardId(0))), [Full, Hidden, Hidden]);
     }
 }

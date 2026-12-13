@@ -536,6 +536,7 @@ impl Plugin for DraftPlugin {
                     handle_play_match,
                     handle_back_to_menu,
                     update_draft_alt_tooltip,
+                    update_draft_sideways_zoom,
                 )
                     .run_if(in_state(AppState::Drafting)),
             );
@@ -627,7 +628,7 @@ fn enter_drafting(
 fn exit_drafting(
     mut commands: Commands,
     root: Query<Entity, With<DraftRoot>>,
-    tooltip: Query<Entity, With<DraftAltTooltip>>,
+    tooltip: Query<Entity, Or<(With<DraftAltTooltip>, With<DraftSidewaysZoom>)>>,
 ) {
     commands.remove_resource::<DraftSession>();
     for e in &root {
@@ -1932,6 +1933,58 @@ fn update_draft_alt_tooltip(
             node.display = Display::None;
         }
     }
+}
+
+/// The landscape zoom of a hovered draft tile that reads sideways, naming
+/// the card it shows.
+#[derive(Component)]
+struct DraftSidewaysZoom(String);
+
+/// The zoom's card, as printed (portrait) UI px; it shows landscape.
+const SIDEWAYS_ZOOM_W: f32 = 300.0;
+
+/// Hovering a split card, Room or battle in the draft shows it turned to
+/// read, beside the tile (`card::oracle::reads_sideways`): in the pack
+/// Trouble // Toil showed both halves' text running up the card. Other
+/// cards read off the tile itself.
+fn update_draft_sideways_zoom(
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+    windows: Query<&Window>,
+    ui_scale: Res<UiScale>,
+    tiles: Query<(&Interaction, &DraftCardName, &bevy::ui::UiGlobalTransform, &ComputedNode)>,
+    zooms: Query<(Entity, &DraftSidewaysZoom)>,
+) {
+    let hovered = tiles
+        .iter()
+        .find(|(i, ..)| matches!(**i, Interaction::Hovered | Interaction::Pressed))
+        .filter(|(_, name, ..)| crate::card::oracle::reads_sideways(&name.0));
+    if let Some((_, name, ..)) = hovered
+        && zooms.iter().any(|(_, z)| z.0 == name.0)
+    {
+        return;
+    }
+    for (e, _) in &zooms {
+        commands.entity(e).despawn();
+    }
+    let (Some((_, name, at, node)), Ok(window)) = (hovered, windows.single()) else { return };
+    let scale = node.inverse_scale_factor();
+    let target = Rect::from_center_size(at.translation * scale, node.size() * scale);
+    let (w, h) = (SIDEWAYS_ZOOM_W, SIDEWAYS_ZOOM_W * CARD_ASPECT_H_OVER_W);
+    let win = Vec2::new(window.width(), window.height()) / ui_scale.0;
+    // Landscape: the preview box is h wide and w tall.
+    let (x, y) = crate::systems::ui::preview_beside(target, win, h, w, 16.0);
+    let texture: Handle<Image> = asset_server.load(scryfall::card_asset_path(&name.0));
+    commands
+        .spawn((
+            DraftSidewaysZoom(name.0.clone()),
+            Node { position_type: PositionType::Absolute, left: Val::Px(x), top: Val::Px(y), ..default() },
+            Pickable::IGNORE,
+            GlobalZIndex(crate::theme::layer::SCREEN_FLASH),
+        ))
+        .with_children(|zoom| {
+            crate::systems::ui::spawn_card_image(zoom, texture, Node::default(), (w, h, 0.0), true, ());
+        });
 }
 
 fn format_label(format: MatchFormat) -> &'static str {

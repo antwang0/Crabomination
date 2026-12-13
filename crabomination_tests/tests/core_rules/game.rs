@@ -659,6 +659,38 @@ fn auto_tap_preview_names_the_sources_a_cast_would_spend() {
     assert!(view.auto_tap_preview.iter().any(|(id, s)| *id == bears && s.len() == 2));
 }
 
+/// A pending decision's view names the card that asks, for the acting
+/// player only: Opt's scry carries "Opt", so the client's prompt says which
+/// card asked (it read a bare "Scry 1"). The opponent sees neither the ask
+/// nor its source.
+#[test]
+fn a_pending_decisions_view_names_the_card_that_asks() {
+    let mut g = two_player_game();
+    g.priority.player_with_priority = 0;
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.players[0].wants_ui = true;
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let opt = g.add_card_to_hand(0, catalog::opt());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.perform_action(GameAction::CastSpell { card_id: opt, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast Opt");
+    for _ in 0..4 {
+        if g.pending_decision.is_some() {
+            break;
+        }
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    let pd = g.pending_decision.as_ref().expect("Opt's scry asks seat 0");
+    assert!(matches!(pd.decision, crabomination::decision::Decision::Scry { .. }), "{:?}", pd.decision);
+    let mine = crabomination::server::view::project(&g, 0).pending_decision.expect("seat 0 is asked");
+    assert_eq!(mine.source_name.as_deref(), Some("Opt"));
+    let theirs = crabomination::server::view::project(&g, 1).pending_decision.expect("seat 1 sees someone deciding");
+    assert_eq!((theirs.decision.is_none(), theirs.source_name), (true, None));
+}
+
 /// `compute_hand_affordances` (the consolidated single-template sweep used by
 /// the per-seat view projection) must return exactly what the individual
 /// `*_hand_cards` / `activatable_permanents` methods return — it's just those

@@ -2459,6 +2459,15 @@ pub struct PendingDecisionView {
     /// back out with `DecisionAnswer::CancelAction`.
     #[serde(default)]
     pub cancellable: bool,
+    /// The card whose spell or ability is asking (a resolving spell, a
+    /// trigger, an activated ability), for the acting player only: a prompt
+    /// read "Scry 3" or "Choose a color" without saying which card asked.
+    /// `None` for the turn's own asks (mulligan, cleanup discard, legend
+    /// rule) and for a face-down spell. [`PendingDecision::source_card_name`].
+    ///
+    /// [`PendingDecision::source_card_name`]: crate::game::PendingDecision::source_card_name
+    #[serde(default)]
+    pub source_name: Option<String>,
 }
 
 // ── Wire-side mirrors of engine types with static-string fields ─────────────

@@ -357,7 +357,7 @@ mod tests {
         let mut g = crabomination::game::two_player_game();
         g.priority.player_with_priority = 0;
         let mut cv = crabomination::server::view::project(&g, 0);
-        cv.pending_decision = Some(PendingDecisionView { acting_player: 0, decision: Some(decision), cancellable: false });
+        cv.pending_decision = Some(PendingDecisionView { acting_player: 0, decision: Some(decision), cancellable: false, source_name: None });
         let (tx, rx) = std::sync::mpsc::channel();
         let mut app = App::new();
         app.insert_resource(CurrentView(Some(cv)))

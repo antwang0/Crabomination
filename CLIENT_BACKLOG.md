@@ -20,10 +20,62 @@ crabomination_client` afterwards.) So client code and its unit tests compile
 and test here; what still can't happen headlessly is *running* the GUI (no
 GPU, no display — see the `verifier-client` skill). Without those libs the
 crate silently rots: it had been broken since `CounterType::Fungus` landed,
-because two exhaustive counter-label matches were never updated.
+because two exhaustive counter-label matches were never updated. (It
+happened again with `CounterType::Task`, fixed 2026-12-13: a new counter
+kind needs arms in `counter_coins.rs` and `counter_tooltip.rs`.)
 
 Shipped rows were dropped in the same pass unless they carried an open
 residual; bodies are otherwise verbatim.
+
+## UI ideas from a third screenshot read (2026-12-13) — open (five shipped)
+
+12 harness screens at 1920x1080 (duel, pod, stack, scry, triggers, attack
+plan, hover, settings, puzzle, menu, deck picker, draft), read against this
+file and TODO; each idea was grepped for in both and in
+`crabomination_client/src` first, and none was there. Nothing was played by
+hand. The shipped ones were checked in after-screenshots of the same
+fixtures (`scripts/client_shot.sh`), not in a played game.
+
+- ✅ **Attack planning hides the blockers' stats.** Focus dimming faded the
+  opponent's creatures with their overlays, so "3/4", "11/11" were grey on
+  grey while you picked attackers. Now `focus::context` marks the other
+  side's untapped creatures while you declare attackers: their faces dim to
+  50 % (not 38 %) and their overlays don't fade (`FocusContext`). Not done:
+  the mirror case (your creatures while you declare blockers are already
+  the lit choices).
+- ✅ **Stack arrows say which spell is which.** `gizmos::
+  stack_arrow_emphasis`: the item that resolves next draws at full
+  strength, the rest at 30 % alpha and thinner; hovering a stack card or
+  its stack-panel row shows only its arrows.
+- ✅ **Untapped mana at a glance.** An "open N {U}{R}{G}" chip per player
+  (`player_stats::open_mana_label`): untapped permanents with a {T} mana
+  ability, summoning-sick creatures without haste left out, colours from
+  the ability text, "+any" for any-colour sources. Counts sources, not
+  mana (a Sol Ring is one), and doesn't know a source's other costs.
+- ✅ **Split, room and battle cards on their side.** `oracle::
+  reads_sideways` (a Battle, a Room pair, or two instant/sorcery faces
+  that aren't an adventure or aftermath) turns the hover preview, the Alt
+  peek and a draft-pack zoom (`draft::update_draft_sideways_zoom`, beside
+  the hovered tile) to landscape (`ui::spawn_card_image`). Aftermath cards
+  stay upright: their first half reads that way.
+- **The draft pack's empty bands are geometry, not scaling.** First filed
+  as "uses half the screen"; read: `compute_pack_card_width` already sizes
+  the tiles to the window, and at 8 columns the width binds, so the
+  ~200 px above and below is what's left. The fix is the D list's "picks
+  column beside the pack" (fewer columns, taller cards), not a scale.
+- ✅ **An empty game log is a blank dark bar.** It now reads "Game log:
+  nothing yet" (`LogEmptyHint`) until the first entry.
+- **A two-digit count on a counter coin doesn't read at 1080p.** Seen:
+  Walking Ballista's eleven +1/+1 counters show as a smudge on the coin
+  (`count_font_size` bottoms out at 10 px; the ink is the kind's colour
+  at 20 %). The tag beside it could carry the count once the coin is too
+  small for it. (First filed as "keyword strips run under P/T chips": a
+  full-size crop shows a gap, it was the downscale.)
+- **The hand sits on the land row.** Seen: in a duel at 1080p the fan covers
+  the lower third of the viewer's land / artifact row. Sink the hand below
+  the edge until hovered (rises on hover), which also frees room for the
+  camera fit. Not taken in the 12-13 batch: it moves the camera fit, which
+  wants a played game to judge.
 
 ## UI ideas from a second screenshot read (2026-11-27) — open
 
@@ -33,7 +85,11 @@ grepped for in both and in `crabomination_client/src` first. "Seen" = in a
 screenshot, "read" = in the code; nothing here was played by hand.
 
 **One crash, found on the way**
-- **A directly launched debug client overflows its match thread's stack.**
+- ✅ **A directly launched debug client overflows its match thread's stack.**
+  Fixed 2026-12-13: every local match thread starts through
+  `menu::spawn_match_thread` (named `crab-match`, `ENGINE_STACK_BYTES`);
+  `--layout-fixture 4 --viewer-out` captures without `RUST_MIN_STACK`.
+  The report as filed:
   `--layout-fixture 4 --viewer-out` aborts 3/3 (`thread '<unknown>' has
   overflowed its stack`, exit 134) and captures fine with
   `RUST_MIN_STACK=33554432`. The client starts every local match with a plain
@@ -54,7 +110,12 @@ screenshot, "read" = in the code; nothing here was played by hand.
   {U}{U} open the client stops at every window (next entry).
 
 **A. Flow of play**
-- **Opponent-turn stops.** Read (`auto_advance.rs`): a window auto-passes only
+- ✅ **Opponent-turn stops** (2026-12-13; the second key is still open). On
+  the opponent's turn an Auto step now stops, play or no play, only for
+  `auto_advance::opponent_window_worth_a_stop`: something on the stack,
+  their end step, or declare-attackers / blockers / first-strike damage
+  with a creature attacking (in a pod, attacking anyone). Always / Skip in
+  the phase chart still win. As filed: a window auto-passes only
   when `!has_instant_play`, so one castable instant or payable ability stops
   the game at every priority window of the opponent's turn — up to ten
   Spaces a turn with a Bolt and a Mountain. `N` passes through their spells
@@ -62,12 +123,20 @@ screenshot, "read" = in the code; nothing here was played by hand.
   available = something on the stack, attackers declared at you, their end
   step (the phase chart still overrides); and a "pass until something
   happens" key that keeps stopping for their spells.
-- **Every prompt names the card that asks.** Seen: "Scry 3", "Choose a
+- ✅ **Every prompt names the card that asks** (2026-12-13).
+  `PendingDecisionView::source_name` (engine: `PendingDecision::
+  source_card_name`, the actor's view only, `None` face down) and a header
+  row over every decision modal (`decision_ui::add_decision_source_header`):
+  thumbnail + name, hover previews the card. Target prompts skip it (their
+  title already names the card). As filed: "Scry 3", "Choose a
   color", "Discard 1 card" with no source. Read: `DecisionWire::ChooseColor`
   has a `source` the modal doesn't print; `Scry` / `Discard` /
   `SearchLibrary` carry none. A source on `PendingDecisionView` + its
   thumbnail in the modal header.
-- **Look at the board under a prompt.** Seen: the scry / search / order
+- ✅ **Look at the board under a prompt** (2026-12-13; the banner dock is
+  still open). Hold J (`Action::PeekBoard`; B is taken by colour prompts'
+  WUBRG keys) and every decision modal hides until release
+  (`modal_keys::peek_under_decision_modals`). As filed: the scry / search / order
   modals cover both creature rows; nothing hides them (no hold-to-peek key in
   `decision_ui` / `modal_keys`). Hold a key to fade the modal. Same family:
   the discard / put-back banner sits over the viewer's creature row while the
@@ -84,7 +153,11 @@ screenshot, "read" = in the code; nothing here was played by hand.
   says it is your move (the YourTurn sound cue is the only signal).
 
 **B. Reading the table**
-- **HUD chips explain themselves on hover.** Seen: "⬯7/7 ▤60 ↟4 ⌧2 ☣3/10";
+- ✅ **HUD chips explain themselves on hover** (2026-12-13). A generic
+  `HoverTip(String)` (`systems::hover_tip`, 0.3 s dwell, popup under the
+  chip) on every stat chip (`player_stats::stat_chip_tip`, exhaustive over
+  `StatChipKind`), the life / poison / commander chips, and the pod table's
+  zone, life and vitals chips. Harness: `--hover-tip TEXT`. As filed: "⬯7/7 ▤60 ↟4 ⌧2 ☣3/10";
   F1 legends the six colours, not the glyphs. `player_stats.rs` has no
   tooltip. One line each ("Hand 7, maximum 7").
 - **"Why not?" on a hand card with no ring.** Hover says what the card is,

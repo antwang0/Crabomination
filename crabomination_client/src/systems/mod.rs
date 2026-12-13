@@ -27,6 +27,7 @@ pub mod gizmos;
 pub mod glow;
 pub mod graveyard_casts;
 pub mod hint_button;
+pub mod hover_tip;
 pub mod frame_pacing;
 pub mod perf_hud;
 pub mod shadows;

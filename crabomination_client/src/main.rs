@@ -407,6 +407,7 @@ fn main() {
                 layout_harness::capture_screenshot,
                 layout_harness::spawn_mana_gallery.run_if(in_state(AppState::InGame)),
                 layout_harness::hover_card_for_screenshot.run_if(in_state(AppState::InGame)),
+                layout_harness::hover_tip_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::hold_alt_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::take_back_for_screenshot.run_if(in_state(AppState::InGame)),
                 layout_harness::zoom_on_card_for_screenshot
@@ -1016,6 +1017,19 @@ fn main() {
             Update,
             (systems::intro::show_intro_once, systems::intro::close_intro).run_if(in_state(AppState::InGame)),
         )
+        // One-line tips on HUD chips (`systems::hover_tip`); none outlives
+        // the match. Holding J hides a decision prompt to show the board; a
+        // prompt names the card that asks.
+        .add_systems(
+            Update,
+            (
+                systems::hover_tip::show_hover_tips,
+                systems::modal_keys::peek_under_decision_modals,
+                systems::decision_ui::add_decision_source_header,
+            )
+                .run_if(in_state(AppState::InGame)),
+        )
+        .add_systems(OnExit(AppState::InGame), systems::hover_tip::clear_hover_tips)
         .add_systems(
             Update,
             (

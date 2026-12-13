@@ -1998,12 +1998,29 @@ fn spawn_inprocess_bot(world: &mut World, format: MatchFormat) {
     honest_for(format, &state);
     crate::scryfall::want_match_art(&state);
     let occupants = local_occupants(server_seat, &state, format.is_limited());
-    std::thread::spawn(move || {
+    spawn_match_thread(move || {
         run_match_full(state, occupants, vec![], Some(sink_for_match));
     });
     world.insert_resource(NetOutbox::new(tx));
     world.insert_resource(NetInbox(Mutex::new(rx)));
     world.insert_resource(LatestSnapshot(sink));
+}
+
+/// Start the thread that drives a local match (or waits for a LAN peer and
+/// then drives one). It resolves effects, so it gets the engine's stack
+/// ([`crabomination::server::ENGINE_STACK_BYTES`]): a plain
+/// `std::thread::spawn` is 2 MB, which a debug build's resolution overflows
+/// (`--layout-fixture 4 --viewer-out` aborted 3/3 launched directly;
+/// `cargo run` hid it, as `.cargo/config.toml`'s `RUST_MIN_STACK` only
+/// reaches processes cargo starts).
+pub(crate) fn spawn_match_thread(body: impl FnOnce() + Send + 'static) {
+    if let Err(e) = std::thread::Builder::new()
+        .name("crab-match".into())
+        .stack_size(crabomination::server::ENGINE_STACK_BYTES)
+        .spawn(body)
+    {
+        eprintln!("could not start the match thread: {e}");
+    }
 }
 
 /// The human's seat 0 plus one local bot for every other seat of the state.
@@ -2139,7 +2156,7 @@ fn spawn_spectate_bots(world: &mut World, format: MatchFormat) {
     let occupants: Vec<SeatOccupant> = (0..n_seats)
         .map(|_| SeatOccupant::Bot(Box::new(HeuristicBot::new())))
         .collect();
-    std::thread::spawn(move || {
+    spawn_match_thread(move || {
         run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
     });
     world.insert_resource(NetOutbox::new(tx));
@@ -2181,7 +2198,7 @@ fn spawn_host_lan(world: &mut World, port: u16, format: MatchFormat) -> std::io:
     let (server_seat0, ClientChannel { tx, rx }) = seat_pair();
     let host_name = menu_player_name(world);
 
-    std::thread::spawn(move || {
+    spawn_match_thread(move || {
         let (stream, peer) = match listener.accept() {
             Ok(p) => p,
             Err(e) => {
@@ -2228,6 +2245,19 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
     if args.viewer_out {
         crate::layout_harness::knock_out_viewer(&mut state);
     }
+    // `--hover-card` naming a card the fixture doesn't hold deals it into
+    // the viewer's hand, so any card's preview can be captured (a split
+    // card's, a battle's).
+    if let Some(name) = &args.hover_card {
+        let held = |p: &crabomination::player::Player| p.hand.iter().any(|c| c.definition.name == name.as_str());
+        let on_board = state.battlefield.iter().any(|c| c.controller == 0 && c.definition.name == name.as_str());
+        if !on_board
+            && !held(&state.players[0])
+            && let Some(def) = crabomination::catalog::lookup_by_name(name)
+        {
+            state.add_card_to_hand(0, def);
+        }
+    }
     let Some(held) = args.hold_seat.filter(|s| *s != 0 && *s < state.players.len()) else {
         spawn_restored_state(world, state, 0);
         return;
@@ -2245,7 +2275,7 @@ fn spawn_layout_fixture(world: &mut World, seats: usize) {
             _ => SeatOccupant::Bot(Box::new(HeuristicBot::new())),
         })
         .collect();
-    std::thread::spawn(move || {
+    spawn_match_thread(move || {
         run_match_full(state, occupants, vec![], None);
     });
     world.insert_resource(NetOutbox::new(tx));
@@ -2266,7 +2296,7 @@ fn spawn_restored_state(world: &mut World, state: GameState, viewer_seat: usize)
             None => SeatOccupant::Bot(Box::new(HeuristicBot::new())),
         })
         .collect();
-    std::thread::spawn(move || {
+    spawn_match_thread(move || {
         run_match_full(state, occupants, vec![], Some(sink_for_match));
     });
     world.insert_resource(NetOutbox::new(tx));

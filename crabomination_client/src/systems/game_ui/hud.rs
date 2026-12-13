@@ -41,6 +41,12 @@ pub struct OpponentStatusPanel;
 #[derive(Component)]
 pub struct GameLogPanel;
 
+/// The line an empty game log shows (`update_log_text` hides it once there
+/// is an entry): empty, the log was a bare dark bar under the opponent's
+/// chips that read as a broken widget (2026-12-13 screenshot read).
+#[derive(Component)]
+pub struct LogEmptyHint;
+
 /// Outer chrome node of the game log. `position_log_below_opponents` keeps its
 /// `top` just under the opponent status panel so a tall (multi-opponent,
 /// wrapped) panel never overlaps the log.
@@ -461,7 +467,16 @@ pub fn setup_game_hud(mut commands: Commands, ui_fonts: Res<UiFonts>, binds: Res
                     ..default()
                 },
                 GameLogPanel,
-            ));
+            ))
+            .with_children(|log| {
+                log.spawn((
+                    Text::new("Game log: nothing yet"),
+                    ui_fonts.tf(12.0),
+                    TextColor(theme::TEXT_MUTED),
+                    Pickable::IGNORE,
+                    LogEmptyHint,
+                ));
+            });
         });
 
     // The collapsed log's stub (`toggle_game_log`): hidden while the log is

@@ -670,7 +670,7 @@ fn rematch_in_place(
             crate::menu::honest_for(chosen, &state);
             crate::scryfall::want_match_art(&state);
             let occupants = crate::menu::local_occupants(server_seat, &state, chosen.is_limited());
-            std::thread::spawn(move || {
+            crate::menu::spawn_match_thread(move || {
                 run_match_full(state, occupants, vec![], Some(sink_for_match));
             });
         }
@@ -683,7 +683,7 @@ fn rematch_in_place(
             let occupants: Vec<SeatOccupant> = (0..state.players.len())
                 .map(|_| SeatOccupant::Bot(Box::new(HeuristicBot::new())))
                 .collect();
-            std::thread::spawn(move || {
+            crate::menu::spawn_match_thread(move || {
                 run_match_full(state, occupants, vec![server_seat], Some(sink_for_match));
             });
         }

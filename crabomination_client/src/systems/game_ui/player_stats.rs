@@ -114,7 +114,7 @@ impl StatChipKind {
             K::Name | K::Team | K::WinChance | K::Hand | K::Deck | K::Grave | K::Devotion | K::TopCard | K::RevealedHand
             | K::PhasedOut | K::Ante | K::Planar | K::Dungeon | K::AbilityWord => F::Info,
             K::Energy | K::Experience | K::Storm | K::Speed | K::Coven | K::Void | K::Descend
-            | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring => F::Resource,
+            | K::MazesEnd | K::LandDrop | K::Loyalty | K::AnyColorMana | K::Summon | K::Ring | K::OpenMana => F::Resource,
             K::DeckLow | K::Rad | K::Controlled | K::Cursed | K::Crime => F::Threat,
             K::DrawCap | K::CombatCap | K::SpellLock | K::SkipCombat | K::Fog | K::NoLifegain => F::Lock,
             K::Shield | K::PlayerHexproof | K::Uncounterable | K::Redirect => F::Ward,
@@ -221,6 +221,113 @@ pub(super) enum StatChipKind {
     /// CR 407 — cards this seat owns in the ante zone. Open information, and
     /// the only place the zone shows up.
     Ante,
+    /// The untapped mana sources a seat controls, and the colours they make
+    /// ([`open_mana_label`]): what an opponent holds up for a trick.
+    OpenMana,
+}
+
+/// What a chip of `kind` means, for its hover tip (`systems::hover_tip`).
+/// The row reads "✋7/7 ▤60 ✟4 ☠3/10" and nothing said what the glyphs
+/// were (2026-11-27 backlog read). `None` where the chip names itself.
+pub(super) fn stat_chip_tip(kind: StatChipKind) -> Option<&'static str> {
+    use StatChipKind as K;
+    Some(match kind {
+        K::Name => return None,
+        K::Team => "This player's team",
+        K::WinChance => "The value net's estimate of your chance to win (Settings: Win-chance meter)",
+        K::Hand => "Cards in hand / maximum hand size",
+        K::Deck => "Cards left in library",
+        K::DeckLow => "Cards left in library: running low (drawing from an empty library loses)",
+        K::Grave => "Cards in graveyard",
+        K::Emblem => "Emblems this player has",
+        K::Devotion => "Devotion: coloured mana symbols among the mana costs of this player's permanents",
+        K::Energy => "Energy counters",
+        K::Experience => "Experience counters",
+        K::Rad => "Rad counters: at their precombat main phase, mill that many; each nonland card milled costs 1 life and a rad counter",
+        K::DamageBonus => "Noncombat damage this player deals is increased this turn",
+        K::DrawCap => "A limit on the cards this player can draw this turn",
+        K::Storm => "Spells cast this turn (the storm count)",
+        K::Monarch => "The monarch draws a card at the end of their turn; combat damage to them takes it",
+        K::Initiative => "The initiative: venture into the Undercity at upkeep; combat damage to its holder takes it",
+        K::Blessing => "The city's blessing (ascend): kept for the rest of the game",
+        K::Day => "Day: becomes night after a turn whose player cast no spells",
+        K::Night => "Night: becomes day after a turn whose player cast two or more spells",
+        K::NoLifegain => "This player can't gain life",
+        K::Fog => "Combat damage is prevented this turn",
+        K::CombatCap => "A limit on how many creatures can attack or block each combat",
+        K::Planar => "Planechase: the face-up plane and what the next planar die roll costs",
+        K::TopCard => "The top card of this library is revealed",
+        K::RevealedHand => "This player's hand is revealed",
+        K::Controlled => "Another player controls this player's turn",
+        K::Speed => "Speed: rises by 1, once each turn, when an opponent loses life during this player's turn (max 4)",
+        K::Coven => "Coven: three or more creatures with different powers",
+        K::Dungeon => "The dungeon room this player's venture marker is in",
+        K::SpellLock => "A restriction on the spells or abilities this player can use",
+        K::Uncounterable => "This player's next spells of this kind can't be countered",
+        K::Ring => "The Ring has tempted this player: their Ring-bearer's abilities so far",
+        K::Crime => "This player committed a crime this turn (targeted an opponent or something of theirs)",
+        K::Void => "Void: a nonland permanent left the battlefield or a spell was warp-cast this turn",
+        K::Descend => "Descend: permanent cards in this player's graveyard",
+        K::SkipCombat => "This player skips a combat, step or turn",
+        K::Shield => "Damage to this player is prevented",
+        K::PlayerHexproof => "This player can't be the target of opponents' spells or abilities",
+        K::AbilityWord => "An ability-word condition this player meets",
+        K::TurnEffect => "An effect that lasts for this turn",
+        K::Summon => "This player's next creature spell gets a bonus",
+        K::PhasedOut => "This player's phased-out permanents: treated as though they don't exist until they phase in",
+        K::MazesEnd => "Maze's End: differently named Gates controlled; ten wins the game",
+        K::Cursed => "Auras enchanting this player (curses)",
+        K::LandDrop => "Land plays left this turn",
+        K::Loyalty => "Extra loyalty activations available this turn",
+        K::Redirect => "Damage to this player is dealt to a permanent instead",
+        K::AnyColorMana => "Mana can be spent as though it were mana of any colour",
+        K::Ante => "Cards this player has in the ante",
+        K::OpenMana => "Untapped mana sources and the colours they can make (\"+any\" = a source of any colour): what this player holds up",
+    })
+}
+
+/// "open 4 {U}{R}": the untapped mana sources `seat` controls and the
+/// colours they make — what an opponent holds up for a trick, counted
+/// before by eye off their lands (2026-12-13 screenshot read). A source is
+/// an untapped permanent with a {T} mana ability; a creature only once it
+/// can tap (not summoning sick, or hasty). An "add one mana of any colour"
+/// source shows as "+any" (the UI font has no ✱). `None` with nothing open.
+pub(super) fn open_mana_label(cv: &crabomination::net::ClientView, seat: usize) -> Option<String> {
+    use crabomination::card::{CardType, Keyword};
+    const SYMBOLS: [&str; 6] = ["{W}", "{U}", "{B}", "{R}", "{G}", "{C}"];
+    let mut sources = 0;
+    let mut makes = [false; SYMBOLS.len()];
+    let mut any_colour = false;
+    for p in cv.battlefield.iter().filter(|p| p.controller == seat && !p.tapped) {
+        if p.card_types.contains(&CardType::Creature) && p.summoning_sick && !p.keywords.contains(&Keyword::Haste) {
+            continue;
+        }
+        let mut mana = p
+            .abilities
+            .iter()
+            .filter(|a| (a.is_mana || a.effect_label.starts_with("Add ")) && a.cost_label.contains("{T}"))
+            .peekable();
+        if mana.peek().is_none() {
+            continue;
+        }
+        sources += 1;
+        for a in mana {
+            let mut named = false;
+            for (i, sym) in SYMBOLS.iter().enumerate() {
+                if a.effect_label.contains(sym) {
+                    makes[i] = true;
+                    named = true;
+                }
+            }
+            any_colour |= !named;
+        }
+    }
+    if sources == 0 {
+        return None;
+    }
+    let pips: String = SYMBOLS.iter().zip(makes).filter(|(_, on)| *on).map(|(sym, _)| *sym).collect();
+    let any = if any_colour { " +any" } else { "" };
+    Some(format!("open {sources} {pips}{any}").trim_end().to_string())
 }
 
 /// Label for the land-drop chip (CR 305.2). `None` on the ordinary
@@ -463,21 +570,25 @@ pub(super) fn spawn_stat_chip(
     text: String,
 ) {
     let (bg, fg) = stat_chip_style(kind);
-    parent
-        .spawn((
-            Node {
-                padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(Val::Px(3.0)),
-                ..default()
-            },
-            BackgroundColor(bg),
-            // Chip itself is non-interactive — clicks fall through to
-            // the enclosing `PlayerHudPanel` Button so the whole row
-            // acts as a single targeting hit-region.
-            Pickable::IGNORE,
-        ))
+    let mut chip = parent.spawn((
+        Node {
+            padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            border_radius: BorderRadius::all(Val::Px(3.0)),
+            ..default()
+        },
+        BackgroundColor(bg),
+        // Chip itself is non-interactive — clicks fall through to
+        // the enclosing `PlayerHudPanel` Button so the whole row
+        // acts as a single targeting hit-region. Its tip is found by
+        // rect (`systems::hover_tip`), not by picking.
+        Pickable::IGNORE,
+    ));
+    if let Some(tip) = stat_chip_tip(kind) {
+        chip.insert(crate::systems::hover_tip::HoverTip::new(tip));
+    }
+    chip
         .with_children(|chip| {
             // A chip with a mana symbol in it (devotion) draws it as a pip.
             if crate::mana_text::has_pips(&text) {
@@ -578,6 +689,7 @@ fn spawn_life_badge(
             },
             BackgroundColor(bg),
             Pickable::IGNORE,
+            crate::systems::hover_tip::HoverTip(format!("Life {life} (started at {starting_life})")),
         ))
         .with_children(|chip| {
             chip.spawn(super::life_ticker::readout_text(ticker, readout, life, ui_fonts, 18.0));
@@ -645,6 +757,10 @@ fn spawn_commander_damage_chip(
             },
             BackgroundColor(bg),
             Pickable::IGNORE,
+            crate::systems::hover_tip::HoverTip(format!(
+                "Combat damage from {}: 21 from one commander loses the game",
+                entry.source_name
+            )),
             // Lets `commander_ui::pulse_commander_damage_chips` flash the chip
             // whose tally just rose.
             crate::systems::commander_ui::CommanderDamageChip::new(entry, bg),
@@ -695,6 +811,10 @@ fn spawn_commander_tax_chips(
                 },
                 BackgroundColor(Color::srgba(0.24, 0.22, 0.12, 1.0)),
                 Pickable::IGNORE,
+                crate::systems::hover_tip::HoverTip(format!(
+                    "Commander tax: casting {name} from the command zone costs {{{}}} more",
+                    2 * casts
+                )),
             ))
             .with_children(|chip| {
                 chip.spawn((
@@ -743,6 +863,7 @@ fn spawn_poison_chip(
             },
             BackgroundColor(bg),
             Pickable::IGNORE,
+            crate::systems::hover_tip::HoverTip(format!("Poison counters: {threshold} loses the game")),
         ))
         .with_children(|chip| {
             chip.spawn((
@@ -956,6 +1077,9 @@ pub fn update_player_stats_chips(
         // CR 903.8 - the running commander tax, once it's nonzero.
         spawn_commander_tax_chips(row, &ui_fonts, &p.commander_casts);
         spawn_stat_chip(row, &ui_fonts, StatChipKind::Hand, hand_chip_label(p.hand.len(), p.max_hand_size));
+        if let Some(open) = open_mana_label(cv, p.seat) {
+            spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
+        }
         if let Some(by) = p.controlled_by {
             spawn_stat_chip(row, &ui_fonts, StatChipKind::Controlled, format!("⛓ seat {by}"));
         }
@@ -1693,6 +1817,9 @@ pub fn update_opponent_stats_rows(
                 if super::table_awareness::spawn_opponent_summary(row, &ui_fonts, &ticker, p, cv) {
                     return;
                 }
+                if let Some(open) = open_mana_label(cv, p.seat) {
+                    spawn_stat_chip(row, &ui_fonts, StatChipKind::OpenMana, open);
+                }
                 // CR 903.10a commander damage taken — see the viewer row.
                 for entry in &p.commander_damage_taken {
                     spawn_commander_damage_chip(row, &ui_fonts, entry);
@@ -1803,6 +1930,52 @@ pub fn update_opponent_stats_rows(
 
 #[cfg(test)]
 mod tests {
+    /// Untapped {T} mana sources count, by colour; a tapped land, a
+    /// summoning-sick dork and a non-mana ability don't. An any-colour
+    /// source is "+any".
+    #[test]
+    fn open_mana_counts_untapped_sources_by_colour() {
+        use crabomination::card::{CardId, CardType};
+        use crabomination::net::{AbilityView, ClientView};
+        let ability = |cost: &str, effect: &str, is_mana: bool| AbilityView {
+            index: 0,
+            cost_label: cost.into(),
+            effect_label: effect.into(),
+            needs_target: false,
+            is_mana,
+            once_per_turn_used: false,
+            spent: false,
+            gate_label: String::new(),
+            gate_blocked: false,
+            opponents_only: false,
+            any_player: false,
+            modes: Vec::new(),
+        };
+        let permanent = |id, kind, tapped, sick, abilities: Vec<AbilityView>| {
+            let mut p = crate::systems::counter_tooltip::tests::make_permanent_view(0, 1);
+            p.id = CardId(id);
+            p.controller = 1;
+            p.card_types = vec![kind];
+            p.tapped = tapped;
+            p.summoning_sick = sick;
+            p.abilities = abilities;
+            p
+        };
+        let cv = ClientView {
+            battlefield: vec![
+                permanent(1, CardType::Land, false, false, vec![ability("{T}", "Add {U}", true)]),
+                permanent(2, CardType::Land, false, false, vec![ability("{T}", "Add {R} or {G}", true)]),
+                permanent(3, CardType::Land, true, false, vec![ability("{T}", "Add {W}", true)]),
+                permanent(4, CardType::Creature, false, true, vec![ability("{T}", "Add {B}", true)]),
+                permanent(5, CardType::Creature, false, false, vec![ability("{T}", "Add mana", false)]),
+                permanent(6, CardType::Land, false, false, vec![ability("{T}, Pay 1 life, Sacrifice", "Search library", false)]),
+            ],
+            ..Default::default()
+        };
+        assert_eq!(super::open_mana_label(&cv, 1).as_deref(), Some("open 3 {U}{R}{G} +any"));
+        assert_eq!(super::open_mana_label(&cv, 0), None);
+    }
+
     use super::{ante_chip_body, commander_damage_style, commander_short_name, commander_tax_label, deck_chip_kind, hand_chip_label, land_drop_chip_body, poison_chip_style, revealed_hand_body, storm_chip_visible, StatChipKind};
 
     fn ante_card(name: &str) -> crabomination::net::GraveyardCardView {

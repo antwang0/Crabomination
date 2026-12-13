@@ -1457,6 +1457,27 @@ impl PendingDecision {
         }
     }
 
+    /// The name of the card whose spell or ability this decision belongs to:
+    /// the resolving spell, the trigger's or the activated ability's source,
+    /// a trigger being aimed or given its mode. `None` for asks of the turn
+    /// itself (mulligan, cleanup discard, legend rule, trigger order, ...)
+    /// and for a face-down spell, whose name the acting player may not know.
+    /// View-only: shown over the prompt (`PendingDecisionView::source_name`).
+    pub fn source_card_name(&self, state: &crate::game::GameState) -> Option<String> {
+        let source = match &self.resume {
+            ResumeContext::Spell { card, .. } => {
+                return (!card.face_down).then(|| card.definition.name.to_string());
+            }
+            ResumeContext::Trigger { source, .. } | ResumeContext::Ability { source, .. } => *source,
+            ResumeContext::TriggerTargetPick { pending, .. } | ResumeContext::TriggerModePick { pending, .. } => {
+                pending.source
+            }
+            _ => return None,
+        };
+        let card = state.find_card_anywhere(source)?;
+        (!card.face_down).then(|| card.definition.name.to_string())
+    }
+
     pub fn acting_player(&self) -> usize {
         // A library search is answered by the seat the decision names — the
         // searching player (CR 701.19a), which for an opponent-owned search
