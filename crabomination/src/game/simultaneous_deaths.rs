@@ -153,6 +153,26 @@ impl GameState {
     }
 }
 
+/// What `open_exile_batch` hands `close_exile_batch`: `Some(outer)` when it opened one.
+pub(crate) type ExileBatchToken = Option<Option<Vec<crate::card::CardInstance>>>;
+
+impl GameState {
+    /// CR 603.10a — permanents one effect exiles leave together: opens
+    /// `ResolutionScratch::exile_batch` when two or more of `ids` are on the
+    /// battlefield. Every per-object exile loop brackets itself with this and
+    /// [`close_exile_batch`](Self::close_exile_batch).
+    pub(crate) fn open_exile_batch(&mut self, ids: impl IntoIterator<Item = CardId>) -> ExileBatchToken {
+        let n = ids.into_iter().filter(|id| self.battlefield_find(*id).is_some()).take(2).count();
+        (n > 1).then(|| self.scratch.exile_batch.replace(Vec::new()))
+    }
+
+    pub(crate) fn close_exile_batch(&mut self, token: ExileBatchToken) {
+        if let Some(outer) = token {
+            self.scratch.exile_batch = outer;
+        }
+    }
+}
+
 impl GameState {
     /// CR 603.10a — a leaves-the-battlefield listener an `Effect::Exile` of
     /// several permanents already exiled (`ResolutionScratch::exile_batch`) sees the later ones in

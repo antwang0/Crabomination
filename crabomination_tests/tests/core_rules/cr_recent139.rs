@@ -107,3 +107,16 @@ fn cr_603_10a_genku_sees_the_bear_a_wrath_kills_with_it() {
     assert_eq!(g.battlefield.len(), 1, "one Genku token");
     assert!(g.battlefield[0].is_token);
 }
+
+/// CR 603.10a — every per-object exile loop opens the leaves batch: Ghostway
+/// exiles Nadier's Nightblade ahead of two tokens, and it still sees both go.
+#[test]
+fn cr_603_10a_a_flicker_all_exiles_its_permanents_together() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::nadiers_nightblade());
+    for _ in 0..2 {
+        g.add_token_to_battlefield(0, &crabomination_base::tokens::spirit_token());
+    }
+    cast_free(&mut g, catalog::ghostway());
+    assert_eq!((g.players[0].life, g.players[1].life), (22, 18));
+}
