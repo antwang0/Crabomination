@@ -24982,6 +24982,11 @@ impl GameState {
             use crate::game::types::DelayedKind;
             let mut fire: Vec<crate::game::types::DelayedTrigger> = Vec::new();
             let mut watched: Vec<CardId> = Vec::new();
+            let unsnapped: Vec<(CardId, u64)> = died
+                .iter()
+                .filter(|c| !self.died_card_snapshots.contains_key(c))
+                .filter_map(|&c| self.find_card_anywhere(c).map(|card| (c, card.battlefield_timestamp)))
+                .collect();
             self.delayed_triggers.retain(|dt| {
                 let watched_id = match dt.kind {
                     // CR 702.55 — Haunt's death-watch fires any turn.
@@ -24990,12 +24995,12 @@ impl GameState {
                     // CR 603.4 — the "if it had a [kind] counter" half is
                     // checked against the death's last-known counters here,
                     // while they still exist.
-                    DelayedKind::WhenObjectDies(cid, ts, had) => self
-                        .died_card_snapshots
-                        .get(&cid)
-                        .filter(|c| c.battlefield_timestamp == ts)
-                        .filter(|c| had.is_none_or(|k| c.counter_count(k) > 0))
-                        .map(|_| cid),
+                    DelayedKind::WhenObjectDies(cid, ts, had) => match self.died_card_snapshots.get(&cid) {
+                        Some(c) => (c.battlefield_timestamp == ts && had.is_none_or(|k| c.counter_count(k) > 0))
+                            .then_some(cid),
+                        // No snapshot taken: the dead card keeps its stamp.
+                        None => unsnapped.iter().any(|&(c, s)| c == cid && s == ts && had.is_none()).then_some(cid),
+                    },
                     _ => None,
                 };
                 if let Some(cid) = watched_id
