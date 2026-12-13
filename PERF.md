@@ -3195,6 +3195,21 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-ninth `01WRuXc6sq`) — guardrail; Snowblind, name sweeps, Get Lost
+
+`release`, 4-core box, A = `0c521c340` (Snowblind + name sweeps) vs B = `176560feb` (+ Get Lost / Sip of Hemlock):
+
+```
+--bench          606.5 dec/game, 0 stalls, determinism ok, byte-identical A vs B; A 166,057 / 190,344 vs B 185,622 /
+                 181,281 dec/s interleaved (noise)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 747,732 / 463,898 /
+                 1,066,484 (identical to the ninety-eighth); B cube 747,812 (+80, intended: Get Lost / Sip of Hemlock
+                 pay a stolen creature's controller), the other three identical
+pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 31459 x 1,000 CONCEDE=20, 31460 x 500
+                 FUZZ=1000 — 26,600 games, 0 panics, 0 action caps, 26 undecided (0.10 %: 21 CR 104.4a draws, 5
+                 legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-eighth `01WRuXc3xH`) — guardrail; spell-damage batch, Cover of Winter budget
 
 `release`, 4-core box, base `6fb68edad` vs tip `b7800c814`:
