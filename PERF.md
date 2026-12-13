@@ -3195,6 +3195,27 @@ pods             --pod-random x 2..8: 31116 x 500, 31117 x 1,000, 31118 x 1,000 
                  60.16 / 70.98 / 79.16 at 2..8 seats (31116). Next seed 31122 (31119-31121: fifty-ninth)
 ```
 
+### 2026-12-13 (Commander run, `modern_decks` ninety-second `01WRuXc3SY`) — guardrail; CR 400.7 captures, watches, registries; Eureka asks
+
+Engine: battlefield captures / object-bound plain delayed bodies wrapped in `TargetIsCapturedObject` /
+`SourceIsSameObjectOnBattlefield`; `WhenCardDies` → stamped `WhenObjectDies`; the leave hook drops id-keyed watchers
+and runs `forget_object_registries` (each a read-guarded scan of a usually empty list); the entry dispatch forgets a
+spent once-each-turn mark. `release`, 4-core box; first tip `8b5de11e7`, final tip `5100b4687`:
+
+```
+--bench          216,562 (8b5de11e7) / 217,297 (5100b4687) dec/s — 27.74 turns / 606.5 dec/game, 0 stalls,
+                 determinism ok: workload byte-identical to the ninety-first
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710 (turns / dec per game):
+                 28.52/624.2, 19.74/467.5, 19.17/463.9, 18.58/444.4 — identical at both tips
+pods             release --pod-random x 2..8: 31387 x 300, 31388 x 300 CONCEDE=20, 31389 x 300 FUZZ=1000, 31390 x
+                 2,000 (8b5de11e7); 31394 x 1,000, 31395 x 500 CONCEDE=20, 31396 x 500 FUZZ=1000 (5100b4687):
+                 34,300 games, 0 panics, 0 action caps; undecided ~0.1 % (CR 104.4a draws, 4 legal board caps).
+                 Turns/game (31394, tip) 18.63 / 29.17 / 38.93 / 48.53 / 59.60 / 70.42 / 80.61
+audit build      RUSTFLAGS=-C debug-assertions=yes overflow at 28af17e5e, pod_sweep.py over every deck +
+                 SWEEP_PROBE + strict: 31391 (4,6) 2,657, 31392 (3,5; CONCEDE=20) 3,400, 31393 (8,2; FUZZ=1000)
+                 3,984 — 10,041 games, 0 panics, 3 CR 104.4a draws
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` ninety-first `01WRuXc5ZZ`) — guardrail; CR 400.7 object-bound end-step bodies
 
 Engine: next-end-step delayed bodies wrapped in `SourceIsSameObjectOnBattlefield` / `TargetIsCapturedObject`

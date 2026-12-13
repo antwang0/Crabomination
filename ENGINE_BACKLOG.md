@@ -695,10 +695,42 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 10. **"No seat can win" locks are bounded** (`pod::no_win`: every living seat can't lose for 30 turns → ActionCap; seed 30530 / 4 / 538, two Heralds, was 756 s). 💡 Other no-progress locks still run to the cap: 30370 / 8 / 145 (Omen Machine + empty libraries — seats *can* lose, nothing makes them) and the twenty-fourth's Platinum Angel; slow-game layers cost is PERF's fifteenth candidate.
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
-## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-second, `01WRuXc3SY`) — pods 31387-31396, captured-object binding
+## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-second, `01WRuXc3SY`) — pods 31387-31396, CR 400.7 object binding (rest)
 
-Claimed: pod seeds 31387-31396 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`) and whatever they find; the ninety-first's
-open lead "card-level delayed bodies / `DelayUntilWithCapture` battlefield captures pass a blinked return".
+Claimed: pod seeds 31387-31396 and the ninety-first's open lead (battlefield captures / card-level delayed bodies
+pass a blinked return). Every fix below has a test proven red on the old code.
+
+- ✅ **`DelayUntilWithCapture` on a permanent captured ON the battlefield** binds it (`only_while_captured_object`,
+  stamp-only: a dead or exiled card keeps its stamp, so "return it" bodies — Noctis, Gift of Immortality — still
+  work); the guard is outermost so the entry dispatch rebinds it (`WithX` / `BindScratch` now inside). Copy bodies
+  (`CreateTokenCopyOf`) keep LKI. Unexpected Request, Systems Override, Kumano Faces Kakkazan, Winter's Chill, Jaya,
+  Wings of Hubris, Merieke … `cr_400_7_a_captured_permanent_that_blinked_is_a_new_object`.
+- ✅ **Plain `DelayUntil` bodies that take This / Target(0) off the battlefield** (sacrifice / destroy / exile / move
+  elsewhere, "if it's still on the battlefield") bind the object (`delayed::object_bound_body`): Thawing Glaciers,
+  Postmortem Lunge, Moira and Teshar, Coalstoke Gearhulk, Come Back Wrong, Kami of Industry, Stoic Ephemera, Goryo's
+  (frozen pool; `fixed` decision-identical). `cr_400_7_an_on_battlefield_delayed_exile_binds_the_object` (also: a
+  binding made before a death doesn't follow the reanimated card).
+- ✅ **"When it dies this turn" / blitz's draw** were `WhenCardDies(card id)` — now the stamped `WhenObjectDies` with
+  a this-turn expiry (`dies_this_turn_watch`); `rebind_object_stamp` carries a `WhenObjectDies` stamp across the
+  entry restamp. `WhenCardDies` removed (no constructor left).
+- ✅ **Damage / attack watchers keyed on a card** (Tamiyo, Field Researcher; Paladin of Prahv; Captain Howler; the
+  attacks-this-turn watches) end in the leave hook.
+- ✅ **This-turn per-object registries** (Vines' shield, Autumn Willow's waiver, Interdict's lock, exert, face-down
+  peek, gained-a-counter, damage redirects from/onto it) end on the leave (`game/leave_registries.rs`); a spent
+  once-each-turn trigger resets at the NEW object's entry (the departed look-back, CR 603.10a, keeps its budget —
+  `cr_603_3d_a_departed_once_each_turn_listener_respects_the_spent_fire` caught the first cut).
+- ✅ **Eureka family "may"**: `EachPlayerMayPutPermanentFromHand` asks each seat (turn order from the controller), a
+  suspended ask resumes at its seat (`step` / `put_this_round`); Show and Tell, Eureka, Tempting Wurm, Hunted Wumpus,
+  Charmed Griffin; Hypergenesis moved onto it. `eureka_asks_each_seat_and_repeats_while_anyone_puts`.
+- 🔎 Read, left: the 52 bare `self.decider.decide` sites a crude window-scan finds are the known
+  `audit_decision_plumbing.py` class (a pod seat gets the AutoDecider default); `LibraryPosition::OwnerChoice` can't
+  suspend in `place_card_in_dest` (Tolarian Contempt row); Chancellor of the Annex's tax approximation is pinned by
+  CR-citing tests.
+- GATES_PLACEHOLDER
+
+### The Commander NEXT's line 3 as `01WRuXc3SY` found it (moved verbatim, 2026-12-13)
+
+3. **State (2026-12-13, `modern_decks` ninety-first `01WRuXc5ZZ`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 400.7 — a delayed end-step body bound to the OBJECT, not the card** (`only_while_same_object` / `only_while_captured_object` in `game/effects/delayed.rs`; the entry dispatch rebinds the push-time stamp): a blinked Sneak Attack creature was sacrificed, and **dash / Ilharg / Anzrag's Rampage pulled a creature that died back to hand, warp exiled a dead warped creature from the graveyard and granted its recast**; Sword of Kaldra / Pit Spawn exiled a creature the damage killed (Kaldra Compleat → frozen pile). 💡 Open: card-level `MatchingAmong { OnBattlefield }` delayed guards and `DelayUntilWithCapture` battlefield captures still pass a blinked return — census per body (ENGINE_BACKLOG ninety-first). Earlier: ENGINE_BACKLOG sixty-ninth..eighty-ninth. Ninetieth `01WRuXc4U4` (concurrent): **CR 603.10a — a multi-permanent `Effect::Exile` is one event** (`ResolutionScratch::exile_batch`: a leaves listener exiled with others sees them go; bounce-all and the other mass-exile arms are the open half — census next); residuals Book of Vile Darkness, Romulan Bird-of-Prey, Bloodthorn Flail (`equip_or_discard`), Kira Nerys (`enters_attacking_options`, CR 508.4), Sphere of Annihilation; pods 31367-31375 (44,100 games, 0 panics). ⚠ `pod_residuals.py --rank`'s head is now UI-only asks, engine bounds or frozen cards — read the doc-flagged rows further down (`--cards`).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninety-first, `01WRuXc5ZZ`) — pods 31377-31386, CR 400.7 object binding
 
