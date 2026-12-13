@@ -3687,6 +3687,7 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
+| 🟡 Ghyrson Starn, Kelermorph (`decks::cmdr_swarmlord`) | "deals exactly 1 damage to a permanent or player" | per recipient since 2026-12-13 (`DealsDamageToPlayer` + `DealsDamageToCreature`; it rode the once-per-dealer `DealsDamage` and answered only the first opponent); a noncreature planeswalker / battle recipient isn't heard — no per-recipient noncombat kind for them (`EventKind` is full), as Vraska, Swarm's Eminence |
 | ~~Matoc, Lavamancer~~ ✅ | fixed 2026-12-13 (`01WRuXc3xH`): `once_per_batch` — a spell's simultaneous damage (Pyroclasm) is one event (CR 603.2c; `fire_spell_damage_listeners` merges later recipients, The Red Terror too), a permanent's combat / noncombat batch already was — `matoc_hears_two_to_each_of_two_creatures_once` | — |
 | 🟡 Itazura, Lingering Wick | "each opponent secretly chooses a number 0 or greater" | the ask's maximum is the best exiled spell's mana value (a higher bid buys nothing a bot can see); bots bid as a life payment |
 | 🟡 Chira, All In | "select one or more targets at random" | heard for Grip of Chaos's reselection (2026-12-13, `01WRuXc3xH`); still not heard: `Selector::RandomAmong` "any target chosen at random" (Goblin Test Pilot, unseated) — a `&self` selector with no event path |

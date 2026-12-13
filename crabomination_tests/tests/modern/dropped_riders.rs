@@ -1133,6 +1133,35 @@ fn ondu_spiritdancer_copies_the_entering_enchantment_once_a_turn() {
     assert_eq!(count("Soaring Lightbringer"), 3, "two cast, one copy");
 }
 
+/// CR 614.1a / 616.1 — Ondu Spiritdancer copying Anointed Procession: the one
+/// creation event is doubled by the Processions on the battlefield as it
+/// happens (2 tokens, 3 Processions), not by the tokens it is making; the
+/// next turn's copy is doubled by those 3 (8 Moldervines, 9 in all).
+#[test]
+fn ondu_copies_of_anointed_procession_double_once_per_procession() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = main_phase();
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    g.add_card_to_battlefield(0, catalog::ondu_spiritdancer());
+    let count = |g: &GameState, n: &str| g.battlefield.iter().filter(|c| c.definition.name == n).count();
+    let ap = g.add_card_to_hand(0, catalog::anointed_procession());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    cast(&mut g, ap, None).expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(count(&g, "Anointed Procession"), 3);
+    g.triggered_once_per_turn_used.clear();
+    for p in g.players.iter_mut() {
+        p.mana_pool.add(Color::Black, 1);
+        p.mana_pool.add(Color::Green, 1);
+        p.mana_pool.add_colorless(3);
+    }
+    let mr = g.add_card_to_hand(0, catalog::moldervine_reclamation());
+    cast(&mut g, mr, None).expect("cast");
+    drain_stack(&mut g);
+    assert_eq!(count(&g, "Moldervine Reclamation"), 9);
+}
+
 /// Speed, Young Avenger — "target creature with haste can't be blocked this
 /// turn except by creatures with haste": a haste blocker still can, so it is
 /// not plain unblockability.
