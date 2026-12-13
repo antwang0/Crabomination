@@ -407,18 +407,24 @@ pub fn genestealer_patriarch() -> CardDefinition {
 }
 
 /// Ghyrson Starn, Kelermorph — ward {2}; another source of yours dealing
-/// exactly 1 damage has Ghyrson deal 2 more to the same recipient — a
-/// spell's damage too (`fire_spell_damage_listeners`).
+/// exactly 1 damage to a player or creature has Ghyrson deal 2 more to it — a
+/// spell's damage too (`fire_spell_damage_listeners`). A planeswalker or
+/// battle recipient isn't heard (no noncombat per-permanent kind).
 pub fn ghyrson_starn_kelermorph() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Ward(WardCost::generic(2))],
-        triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::DealsDamage, EventScope::YourControl).with_filter(Predicate::All(vec![
-                Predicate::ValueEquals(Value::TriggerEventAmount, Value::ONE),
-                Predicate::Not(Box::new(Predicate::TriggerSourceIsSelf)),
-            ])),
-            effect: Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(2) },
-        }],
+        // Per recipient (it names "that permanent or player"), so not the
+        // recipient-agnostic `DealsDamage`, which fires once per dealer per batch.
+        triggered_abilities: [EventKind::DealsDamageToPlayer, EventKind::DealsDamageToCreature]
+            .map(|kind| TriggeredAbility {
+                event: EventSpec::new(kind, EventScope::YourControl).with_filter(Predicate::All(vec![
+                    Predicate::ValueEquals(Value::TriggerEventAmount, Value::ONE),
+                    Predicate::Not(Box::new(Predicate::TriggerSourceIsSelf)),
+                ])),
+                // `Any` binds the recipient; an "any target" slot would be re-picked.
+                effect: Effect::DealDamage { to: target_filtered(R::Any), amount: Value::Const(2) },
+            })
+            .to_vec(),
         ..legend(creature(
             "Ghyrson Starn, Kelermorph",
             cost(&[generic(1), u(), r()]),

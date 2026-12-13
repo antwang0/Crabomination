@@ -343,6 +343,49 @@ fn spell_damage_reaches_ghyrson_and_the_red_terror() {
     assert_eq!(counters(&g, terror), 2, "the red spell, then red Ghyrson");
 }
 
+/// CR 603.2c — Pyroclasm's 2 to each creature is one damage event: The Red
+/// Terror grows once, not once per creature dealt damage.
+#[test]
+fn the_red_terror_grows_once_per_red_spell_not_per_recipient() {
+    let mut g = pod(2);
+    let terror = g.add_card_to_battlefield(0, catalog::the_red_terror());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let pyro = g.add_card_to_hand(0, catalog::pyroclasm());
+    flood(&mut g, 0);
+    cast_x(&mut g, 0, pyro, None, None).expect("pyroclasm");
+    assert_eq!(counters(&g, terror), 1);
+}
+
+/// Ghyrson names its recipient ("deals exactly 1 damage to a permanent or
+/// player … to that permanent or player"): a permanent's 1 to each of two
+/// opponents is two triggers, 2 more to each.
+#[test]
+fn ghyrson_answers_each_recipient_of_one_noncombat_event() {
+    let mut g = pod(3);
+    g.add_card_to_battlefield(0, catalog::ghyrson_starn_kelermorph());
+    let pinger = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let life = g.players[1].life;
+    let ctx = EffectContext::for_ability(pinger, 0, None);
+    let ping = Effect::DealDamage {
+        to: Selector::Player(crabomination::effect::PlayerRef::EachOpponent),
+        amount: crabomination::effect::Value::ONE,
+    };
+    let ev = g.resolve_effect(&ping, &ctx).expect("ping");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!((g.players[1].life, g.players[2].life), (life - 3, life - 3));
+    // A creature recipient is "that permanent" too, not a re-picked target.
+    let maw = g.add_card_to_battlefield(1, catalog::colossal_dreadmaw());
+    let ping = Effect::DealDamage { to: Selector::EachPermanent(crabomination::card::SelectionRequirement::Creature.and(
+        crabomination::card::SelectionRequirement::ControlledByOpponent)), amount: crabomination::effect::Value::ONE };
+    let ev = g.resolve_effect(&ping, &ctx).expect("ping");
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(maw).unwrap().damage, 3);
+    assert_eq!((g.players[1].life, g.players[2].life), (life - 3, life - 3));
+}
+
 /// CR 614.1c — The First Tyrannic War I: an {X} creature put onto the
 /// battlefield from hand ENTERS with a +1/+1 counter per land you control, so
 /// Walking Ballista (0/0) lives with three.
