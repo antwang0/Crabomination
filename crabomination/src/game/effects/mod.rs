@@ -18454,11 +18454,12 @@ impl GameState {
                     // Wake the Past's "they gain haste" reads them back.
                     self.scratch.last_moved_cards.push(cid);
                     if *sacrifice_eot {
+                        let effect = self.only_while_same_object(cid, Effect::SacrificeSource);
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: ctx.controller,
                             source: cid,
                             kind: crate::game::types::DelayedKind::NextEndStep,
-                            effect: Effect::SacrificeSource,
+                            effect,
                             target: None,
                             bound_token: None,
                             bound_subject: None,
@@ -27525,18 +27526,17 @@ impl GameState {
                         self.grant_keyword_eot(cid, Keyword::Haste);
                     }
                     if *sacrifice_eot || *return_eot {
+                        let body = if *return_eot {
+                            Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) }
+                        } else {
+                            Effect::SacrificeSource
+                        };
+                        let effect = self.only_while_same_object(cid, body);
                         self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                             controller: ctx.controller,
                             source: cid,
                             kind: crate::game::types::DelayedKind::NextEndStep,
-                            effect: if *return_eot {
-                                Effect::Move {
-                                    what: Selector::This,
-                                    to: ZoneDest::Hand(PlayerRef::OwnerOfMoved),
-                                }
-                            } else {
-                                Effect::SacrificeSource
-                            },
+                            effect,
                             target: None,
                             bound_token: None,
                             bound_subject: None,
@@ -44455,14 +44455,10 @@ impl GameState {
                     let back = Effect::Move { what: Selector::This, to: ZoneDest::Hand(PlayerRef::OwnerOfMoved) };
                     // A card that died (Liesa, Forgotten Archangel) comes back
                     // only from the graveyard it went to (CR 400.7).
-                    // CR 400.7 — likewise a permanent that dies before the end
-                    // step stays in the graveyard (Greasefang's Vehicle).
+                    // CR 400.7 — likewise a permanent that dies (or leaves and
+                    // returns) before the end step stays put (Greasefang's Vehicle).
                     let effect = if self.battlefield_find(id).is_some() {
-                        Effect::If {
-                            cond: crate::effect::Predicate::SourceOnBattlefield,
-                            then: Box::new(back),
-                            else_: Box::new(Effect::Noop),
-                        }
+                        self.only_while_same_object(id, back)
                     } else {
                         Effect::If {
                             cond: crate::effect::Predicate::EntityMatches {
@@ -44496,11 +44492,12 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(id) = ent.as_permanent_id() else { continue };
+                    let effect = self.only_while_same_object(id, delayed.clone());
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: ctx.controller,
                         source: id,
                         kind: crate::game::types::DelayedKind::NextEndStep,
-                        effect: delayed.clone(),
+                        effect,
                         target: None,
                         bound_token: None,
                         bound_subject: None,
@@ -44557,13 +44554,9 @@ impl GameState {
             }
 
             Effect::ExileAtNextEndStep { what } | Effect::ExileAtNextEndStepUnless { what, .. } => {
-                // CR 400.7 — "exile it" names the permanent: one that died
-                // meanwhile is a new object in the graveyard and stays there.
-                let exile = Effect::If {
-                    cond: crate::effect::Predicate::SourceOnBattlefield,
-                    then: Box::new(Effect::Exile { what: crate::effect::Selector::This }),
-                    else_: Box::new(Effect::Noop),
-                };
+                // CR 400.7 — "exile it" names the permanent: one that died, or
+                // left and returned, meanwhile is a new object and stays put.
+                let exile = Effect::Exile { what: crate::effect::Selector::This };
                 let body = match effect {
                     Effect::ExileAtNextEndStepUnless { unless, .. } => Effect::If {
                         cond: unless.clone(),
@@ -44574,11 +44567,12 @@ impl GameState {
                 };
                 for ent in self.resolve_selector(what, ctx) {
                     let Some(id) = ent.as_permanent_id() else { continue };
+                    let effect = self.only_while_same_object(id, body.clone());
                     self.delayed_triggers.push(crate::game::types::DelayedTrigger {
                         controller: ctx.controller,
                         source: id,
                         kind: crate::game::types::DelayedKind::NextEndStep,
-                        effect: body.clone(),
+                        effect,
                         target: None,
                         bound_token: None,
                         bound_subject: None,

@@ -87,3 +87,24 @@ pub(crate) fn delayed_expiry(k: DelayedTriggerKind, turn: u32) -> Option<u32> {
 pub(crate) fn delayed_fires_once(k: DelayedTriggerKind) -> bool {
     !matches!(k, DelayedTriggerKind::EachAttackThisTurn)
 }
+
+impl crate::game::GameState {
+    /// CR 400.7 — `body`, a delayed trigger sourced at the permanent `id`, runs
+    /// only on the object on the battlefield now: one that died, or left and
+    /// came back (a blink, persist), is a new object. Bound to its entry stamp;
+    /// the entry dispatch carries a push-time stamp to the dispatched one.
+    pub(crate) fn only_while_same_object(&self, id: crate::card::CardId, body: crate::effect::Effect) -> crate::effect::Effect {
+        use crate::effect::{Effect, Predicate, UNBOUND_OBJECT_STAMP};
+        let battlefield_timestamp = match self.battlefield_find(id).map(|c| c.battlefield_timestamp) {
+            Some(0) => UNBOUND_OBJECT_STAMP,
+            Some(ts) => ts,
+            // Gone already: nothing on the battlefield is this object.
+            None => return Effect::Noop,
+        };
+        Effect::If {
+            cond: Predicate::SourceIsSameObjectOnBattlefield { battlefield_timestamp },
+            then: Box::new(body),
+            else_: Box::new(Effect::Noop),
+        }
+    }
+}

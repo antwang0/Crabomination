@@ -19349,7 +19349,7 @@ impl GameState {
     /// a re-stamp keeping the object (attach, transform, turn face up) carries a
     /// bound one along. A card that leaves and returns gets a fresh stamp
     /// nothing is bound to.
-    fn rebind_object_stamp(&mut self, card: CardId, from: u64, to: u64) {
+    fn rebind_object_stamp(&mut self, card: CardId, from: [u64; 2], to: u64) {
         use crate::effect::{Effect, Predicate};
         for d in self.delayed_triggers.iter_mut() {
             let bound = match &mut d.effect {
@@ -19368,7 +19368,7 @@ impl GameState {
                 }
                 _ => continue,
             };
-            if *bound == from {
+            if from.contains(bound) {
                 *bound = to;
             }
         }
@@ -25744,6 +25744,7 @@ impl GameState {
                     let mut acted = None;
                     let mut land_ctrl = None;
                     let mut creature_ctrl = None;
+                    let mut pushed_ts = 0;
                     // CR 613.1d — the entering object's types are its computed ones (an
                     // enchantment under Opalescence enters as a creature).
                     let (is_creature, is_pw, is_land) = self.battlefield_find(*card_id).map_or((false, false, false), |c| {
@@ -25770,6 +25771,7 @@ impl GameState {
                         if is_creature {
                             creature_ctrl = Some(c.controller);
                         }
+                        pushed_ts = c.battlefield_timestamp;
                         c.battlefield_timestamp = ts;
                         if c.face_down {
                             face_down_ctrl = Some(c.controller);
@@ -25786,7 +25788,10 @@ impl GameState {
                     }
                     // CR 400.7 — a delayed "return it" scheduled as this
                     // object entered is bound to the stamp it just got.
-                    self.rebind_object_stamp(*card_id, crate::effect::UNBOUND_OBJECT_STAMP, ts);
+                    // So is one bound to the stamp its push drew (Sneak Attack's
+                    // sacrifice, registered before this dispatch restamps it).
+                    let pushed = if pushed_ts == 0 { crate::effect::UNBOUND_OBJECT_STAMP } else { pushed_ts };
+                    self.rebind_object_stamp(*card_id, [crate::effect::UNBOUND_OBJECT_STAMP, pushed], ts);
                     // Arboria — "put a nontoken permanent onto the battlefield
                     // during their last turn".
                     if let Some(p) = acted {
@@ -25830,7 +25835,7 @@ impl GameState {
                     }
                     // Same object, new timestamp (CR 400.7 doesn't apply).
                     if let Some(old) = old {
-                        self.rebind_object_stamp(*attachment, old, ts);
+                        self.rebind_object_stamp(*attachment, [old, old], ts);
                     }
                 }
                 GameEvent::Transformed { card_id } | GameEvent::TurnedFaceUp { card_id } => {
@@ -25847,7 +25852,7 @@ impl GameState {
                     // Transform / turn face up keep the object (CR 400.7
                     // doesn't apply), so a bound "same object" check follows.
                     if let Some(old) = old {
-                        self.rebind_object_stamp(*card_id, old, ts);
+                        self.rebind_object_stamp(*card_id, [old, old], ts);
                     }
                     // CR 708 — "you turned a permanent face up this turn".
                     if let Some(p) = face_up_ctrl {

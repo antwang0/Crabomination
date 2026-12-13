@@ -131,3 +131,78 @@ fn cr_400_7_a_delayed_exile_leaves_a_dead_creature_in_the_graveyard() {
     drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == bear), "still in the graveyard");
 }
+
+/// CR 400.7 — Sneak Attack's "sacrifice the creature at the beginning of the
+/// next end step" names the object it put onto the battlefield: blinked by
+/// Cloudshift, the returned creature is a new object and stays. Unblinked, the
+/// sacrifice still fires (the stamp drawn at its push carries to the dispatch's).
+#[test]
+fn cr_400_7_a_blinked_sneak_attack_creature_is_not_sacrificed() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::game::types::Target;
+    for blink in [false, true] {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::PreCombatMain;
+        let sneak = g.add_card_to_battlefield(0, catalog::sneak_attack());
+        let dragon = g.add_card_to_hand(0, catalog::shivan_dragon());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![dragon])]));
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: sneak, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
+        })
+        .expect("Sneak Attack");
+        drain_stack(&mut g);
+        assert!(g.battlefield_find(dragon).is_some());
+        if blink {
+            let shift = g.add_card_to_hand(0, catalog::cloudshift());
+            g.players[0].mana_pool.add(Color::White, 1);
+            g.perform_action(GameAction::CastSpell {
+                card_id: shift,
+                target: Some(Target::Permanent(dragon)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("Cloudshift");
+            drain_stack(&mut g);
+            assert!(g.battlefield_find(dragon).is_some(), "blinked back");
+        }
+        g.step = TurnStep::End;
+        g.fire_step_triggers(TurnStep::End);
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(dragon).is_some(), blink, "blink={blink}");
+    }
+}
+
+/// CR 400.7 — a delayed "exile it at the next end step" doesn't follow the
+/// card back onto the battlefield after a blink.
+#[test]
+fn cr_400_7_a_delayed_exile_skips_a_blinked_creature() {
+    use crabomination::effect::{Effect, Selector};
+    use crabomination::game::effects::EffectContext;
+    use crabomination::game::types::Target;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let ctx = EffectContext::for_spell(0, None, 0, 0);
+    g.resolve_effect(&Effect::ExileAtNextEndStep { what: Selector::ExactObjects(vec![bear]) }, &ctx).expect("delay");
+    let shift = g.add_card_to_hand(0, catalog::cloudshift());
+    g.players[0].mana_pool.add(Color::White, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shift,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Cloudshift");
+    drain_stack(&mut g);
+    g.step = TurnStep::End;
+    g.fire_step_triggers(TurnStep::End);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_some(), "a new object: not exiled");
+}
