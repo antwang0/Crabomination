@@ -331,6 +331,35 @@ fn savage_alliance_pings_one_opponents_creatures() {
     assert!(g.battlefield_find(theirs).is_some(), "seat 1 was not targeted");
 }
 
+/// CR 700.2 / 702.120a — escalated Blessed Alliance untaps up to two target
+/// creatures, and its opponent mode keeps its own slot after them.
+#[test]
+fn blessed_alliance_untaps_two_and_edicts_an_attacker() {
+    let mut g = pod(3);
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    for id in [a, b] {
+        g.battlefield_find_mut(id).unwrap().tapped = true;
+    }
+    let raider = g.add_card_to_battlefield(2, catalog::grizzly_bears());
+    g.attacking.push(Attack { attacker: raider, target: AttackTarget::Player(0) });
+    let spell = g.add_card_to_hand(0, catalog::blessed_alliance());
+    flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpellSpree {
+        card_id: spell,
+        spree_modes: vec![1, 2],
+        target: Some(Target::Permanent(a)),
+        additional_targets: vec![Target::Permanent(b), Target::Player(2)],
+        x_value: None,
+    })
+    .expect("escalated once");
+    drain_stack(&mut g);
+    for id in [a, b] {
+        assert!(!g.battlefield_find(id).unwrap().tapped, "both untapped");
+    }
+    assert!(g.battlefield_find(raider).is_none(), "seat 2 sacrificed its attacker");
+}
+
 /// CR 711.2 — Caravan Escort at level 5 is a 5/5 first striker.
 #[test]
 fn cr_711_2_caravan_escort_levels_into_a_first_striker() {

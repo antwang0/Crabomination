@@ -6909,7 +6909,12 @@ pub fn blessed_alliance() -> CardDefinition {
                 allow_repeats: false,
                 modes: vec![
                     Effect::GainLife { who: target_filtered(R::Player), amount: Value::Const(4) },
-                    Effect::Untap { what: target_filtered(R::Creature), up_to: None },
+                    Effect::ApplyToTargets {
+                        max_targets: 2,
+                        min_targets: 0,
+                        filter: R::Creature,
+                        effect: Box::new(Effect::Untap { what: Selector::Target(0), up_to: None }),
+                    },
                     Effect::Sacrifice {
                         who: target_filtered(R::OpponentPlayer),
                         count: Value::ONE,
