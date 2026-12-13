@@ -751,7 +751,7 @@ eighty-ninth's open read "`Effect::Exile` exiles a `Permanent` ref that already 
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` ninetieth, `01WRuXc4U4`) — pods 31367-31375, residuals, CR 603.10a exile batch
 
-Seeds 31367-31375 used (31376 unused; the ninety-first holds 31377-31386 — next free seed **31387**). Tip smoke after the exile batch: 31373-31375 (5,600 games, 0 panics). Release `--pod-random` 2..8 seats:
+Seeds 31367-31375 used (31376 unused; the ninety-first holds 31377-31386, the ninety-second 31387-31396 — next free seed **31397**). Tip smoke after the exile batch: 31373-31375 (5,600 games, 0 panics). Release `--pod-random` 2..8 seats:
 31367 × 1,000 plain, 31368 × 1,000 `CRAB_POD_CONCEDE=20`, 31369 × 500 `CRAB_POD_FUZZ=3000`, 31370 × 2,000 plain,
 31371 × 1,000 concede, 31372 × 500 fuzz — **38,500 games, 0 panics**. Undecided 36 (0.09 %), every one replayed
 with `CRAB_CAP_DIAG=1`: CR 104.4a simultaneous losses; token engines at the board cap (Scute Swarm ×2, Mutagen under
