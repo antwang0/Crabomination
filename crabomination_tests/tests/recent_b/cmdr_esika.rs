@@ -246,6 +246,29 @@ fn kinnan_doubles_up_mana_rocks() {
     assert_eq!(g.players[0].mana_pool.total(), 3, "two colorless and one more");
 }
 
+/// Kinnan adds a type the permanent produced: Llanowar Elves' {G} makes a
+/// second {G}, not the {C} a printed-land-type read gave a creature.
+#[test]
+fn kinnan_mirrors_a_mana_creatures_color() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::kinnan_bonder_prodigy());
+    let elves = g.add_card_to_battlefield(0, catalog::llanowar_elves());
+    g.battlefield_find_mut(elves).unwrap().summoning_sick = false;
+    g.players[0].mana_pool = Default::default();
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: elves,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("tap Llanowar Elves");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.amount(Color::Green), 2);
+    assert_eq!(g.players[0].mana_pool.total(), 2);
+}
+
 /// Voldaren Pariah sacrifices three others to become the Abolisher, which
 /// makes an opponent sacrifice three creatures.
 #[test]

@@ -33219,22 +33219,26 @@ impl GameState {
     /// [`Self::event_amount_for`] for a trigger dispatched from `events`: a
     /// `TappedForMana` event carries the colors that permanent's tap produced
     /// in this batch, as a `ColorSet` mask in the low byte (C.A.M.P., CR
-    /// 106.8), and the mana's amount above it (`Value::TriggerManaProduced`).
+    /// 106.8), [`COLORLESS_PRODUCED`] when it made {C}, and the mana's amount
+    /// above it (`Value::TriggerManaProduced`).
     pub(crate) fn event_amount_in(&self, ev: &GameEvent, events: &[GameEvent]) -> u32 {
         let GameEvent::TappedForMana { card_id, .. } = ev else { return self.event_amount_for(ev) };
         let mut set = crate::mana::ColorSet::empty();
-        let mut amount = 0u32;
+        let (mut amount, mut colorless) = (0u32, 0u32);
         for e in events {
             match e {
                 GameEvent::ManaAdded { color, source: Some(s), .. } if s == card_id => {
                     set.insert(*color);
                     amount += 1;
                 }
-                GameEvent::ColorlessManaAdded { source: Some(s), .. } if s == card_id => amount += 1,
+                GameEvent::ColorlessManaAdded { source: Some(s), .. } if s == card_id => {
+                    amount += 1;
+                    colorless = COLORLESS_PRODUCED;
+                }
                 _ => {}
             }
         }
-        u32::from(set.0) | (amount << 8)
+        u32::from(set.0) | colorless | (amount << 8)
     }
 
     /// The firing event's magnitude for `Value::TriggerEventAmount` /
@@ -37926,3 +37930,7 @@ pub fn draw_log_take() -> Vec<(GameState, usize)> {
     DRAW_LOG_ON.with(|f| f.set(false));
     DRAW_LOG.with(|l| std::mem::take(&mut *l.borrow_mut()))
 }
+
+/// A `TappedForMana` event amount's bit for "the tap produced {C}" — above
+/// `ColorSet`'s five color bits (`GameState::event_amount_in`).
+pub(crate) const COLORLESS_PRODUCED: u32 = 1 << 5;

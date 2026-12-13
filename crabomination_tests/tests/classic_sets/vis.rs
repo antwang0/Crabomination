@@ -994,6 +994,19 @@ fn squandered_resources_reads_the_sacrificed_land() {
     assert_eq!(g.players[0].mana_pool.amount(Color::Black), 1);
 }
 
+/// Squandered Resources: "any type the sacrificed land could produce" reads
+/// its mana abilities, not only its basic types — a Bojuka Bog makes {B}.
+#[test]
+fn squandered_resources_reads_a_typeless_lands_mana() {
+    let mut g = two_player_game();
+    let res = ready(&mut g, 0, catalog::squandered_resources());
+    g.add_card_to_battlefield(0, catalog::bojuka_bog());
+    activate(&mut g, res, 0, None).expect("sac the Bog");
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].mana_pool.amount(Color::Black), 1);
+    assert_eq!(g.players[0].mana_pool.total(), 1);
+}
+
 /// Desertion steals the creature it counters.
 #[test]
 fn desertion_steals_a_creature_spell() {

@@ -2671,6 +2671,29 @@ fn zendikar_resurgent_doubles_land_mana() {
     assert_eq!(g.players[0].mana_pool.amount(Color::Green), 2, "the trigger added a second green");
 }
 
+/// Zendikar Resurgent adds a type the land PRODUCED, not one its type line
+/// names: a Breeding Pool tapped for {U} adds {U}, and a typeless Bojuka Bog
+/// tapped for {B} adds {B} (CR 106.7 — the types of mana are WUBRG and {C}).
+#[test]
+fn zendikar_resurgent_mirrors_the_mana_a_nonbasic_produced() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::zendikar_resurgent());
+    let pool = g.add_card_to_battlefield(0, catalog::breeding_pool());
+    let bog = g.add_card_to_battlefield(0, catalog::bojuka_bog());
+    for (land, index) in [(pool, 1), (bog, 0)] {
+        g.perform_action(GameAction::ActivateAbility {
+            card_id: land, ability_index: index, target: None,
+            additional_targets: vec![], x_value: None, mode: None,
+        })
+        .expect("tap the land");
+        drain_stack(&mut g);
+    }
+    let m = &g.players[0].mana_pool;
+    assert_eq!(m.amount(Color::Blue), 2, "the Pool was tapped for blue, not its first type's green");
+    assert_eq!(m.amount(Color::Black), 2, "the Bog has no basic type and still produced black");
+    assert_eq!(m.total(), 4);
+}
+
 /// Baloth Pup only has trample while it carries a +1/+1 counter.
 #[test]
 fn baloth_pup_needs_a_counter_for_trample() {

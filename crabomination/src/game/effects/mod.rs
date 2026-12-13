@@ -15335,6 +15335,18 @@ impl GameState {
                                     legal.push(c);
                                 }
                             }
+                            // "Could produce" reads its mana abilities too, so
+                            // a typeless land (Bojuka Bog) isn't colorless.
+                            for c in Color::ALL {
+                                if !legal.contains(&c)
+                                    && card.definition.activated_abilities.iter().any(|a| {
+                                        crate::game::actions::is_mana_ability(&a.effect)
+                                            && crate::game::actions::effect_produces_color(&a.effect, c)
+                                    })
+                                {
+                                    legal.push(c);
+                                }
+                            }
                         }
                         if legal.is_empty() {
                             self.players[p].mana_pool.add_colorless(mult);
@@ -15348,49 +15360,26 @@ impl GameState {
                             events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
                         }
                     }
-                    // Extraplanar Lens — "one mana of any type that land
-                    // produced": read the trigger subject's own basic types.
+                    // "Add one mana of any type that land / permanent produced"
+                    // (Zendikar Resurgent, Kinnan, Extraplanar Lens): the
+                    // types this tap made (CR 106.7, 605.1b), off the firing
+                    // `TappedForMana`'s amount (`GameState::event_amount_in`) —
+                    // not the type line, which a typeless land or a mana
+                    // creature doesn't have. A tap that made no mana adds none.
                     ManaPayload::AnyTypeTriggerSourceProduces => {
-                        use crate::card::LandType;
-                        let subject = match ctx.trigger_source {
-                            Some(EntityRef::Card(c)) | Some(EntityRef::Permanent(c)) => {
-                                self.battlefield_find(c)
-                            }
-                            _ => None,
-                        };
-                        let legal: Vec<Color> = subject
-                            .map(|land| {
-                                land.definition
-                                    .subtypes
-                                    .land_types
-                                    .iter()
-                                    .filter_map(|lt| match lt {
-                                        LandType::Plains => Some(Color::White),
-                                        LandType::Island => Some(Color::Blue),
-                                        LandType::Swamp => Some(Color::Black),
-                                        LandType::Mountain => Some(Color::Red),
-                                        LandType::Forest => Some(Color::Green),
-                                        _ => None,
-                                    })
-                                    .collect()
-                            })
-                            .unwrap_or_default();
-                        match legal.first() {
-                            Some(&c) => {
-                                add_one(self, p, c);
-                                events.push(GameEvent::ManaAdded {
-                                    player: p,
-                                    color: c,
-                                    source: ctx.source,
-                                });
-                            }
-                            None => {
-                                self.players[p].mana_pool.add_colorless(mult);
-                                events.push(GameEvent::ColorlessManaAdded {
-                                    player: p,
-                                    source: ctx.source,
-                                });
-                            }
+                        let made = crate::mana::ColorSet((ctx.event_amount & 0x1f) as u8);
+                        let legal: Vec<Color> = made.iter().collect();
+                        if !legal.is_empty() {
+                            let color = if legal.len() == 1 {
+                                legal[0]
+                            } else {
+                                self.chosen_mana_color(p, &legal, ctx.source)
+                            };
+                            add_one(self, p, color);
+                            events.push(GameEvent::ManaAdded { player: p, color, source: ctx.source });
+                        } else if ctx.event_amount & crate::game::COLORLESS_PRODUCED != 0 {
+                            self.players[p].mana_pool.add_colorless(mult);
+                            events.push(GameEvent::ColorlessManaAdded { player: p, source: ctx.source });
                         }
                     }
                     ManaPayload::AnyColors(v) | ManaPayload::DifferentColors(v) => {
