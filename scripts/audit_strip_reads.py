@@ -1,0 +1,60 @@
+#!/usr/bin/env python3
+"""Engine reads of a permanent's PRINTED static list that skip the strip gate.
+
+CR 113.10b / 613.1f: a permanent that lost all abilities (Humility, Turn to
+Frog, Dress Down) has no static abilities left. The layer gather drops a
+stripped source's layer-6+ effects itself, but a rules-modifying static read
+at a funnel (`matches!(sa.effect, StaticEffect::X)` over
+`c.definition.static_abilities`) sees the printed list. The hundred-third run
+found a frogged Corpsejack Menace still doubling counters, Melira still
+stopping poison, Platinum Angel still saving its controller, Kalitas still
+exiling. The safe reads: `GameState::active_static` / `static_active_is` /
+`active_static_where` (gates peeled, strip asked), `live_statics(c)` (the raw
+list, empty once stripped), `seat_static_sources` / `all_static_sources`, and
+`player_has_static`.
+
+A site here is a line naming `static_abilities` with a `StaticEffect::` match
+within five lines and none of those safe reads. Many are fine (a card-shape
+predicate, a self-static read from hand, the layer gather), so this is a
+ratchet, not a list of bugs: a NEW raw read fails the gate; convert it, or
+raise FLOOR in the same commit with the reason.
+
+Run: `python3 scripts/audit_strip_reads.py [--gate] [--list]`
+"""
+
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SAFE = re.compile(r"active_static|static_active_is|live_statics|lost_all_abilities|player_has_static")
+
+
+def sites():
+    for p in sorted((ROOT / "crabomination/src").rglob("*.rs")):
+        lines = p.read_text(encoding="utf-8").split("\n")
+        for i, line in enumerate(lines):
+            if "static_abilities" not in line or SAFE.search(line):
+                continue
+            win = "\n".join(lines[i : i + 6])
+            if SAFE.search(win) or "StaticEffect::" not in win:
+                continue
+            yield f"{p.relative_to(ROOT)}:{i + 1}"
+
+
+FLOOR = 540
+
+
+def main():
+    found = list(sites())
+    if "--list" in sys.argv:
+        print("\n".join(found))
+    n = len(found)
+    if n > FLOOR:
+        print(f"FAIL: {n} raw static reads > floor {FLOOR} — a new read skips the CR 113.10b strip; use live_statics / active_static")
+        sys.exit(1 if "--gate" in sys.argv else 0)
+    print(f"ok: {n} raw static reads (floor {FLOOR}){' — lower FLOOR' if n < FLOOR else ''}")
+
+
+if __name__ == "__main__":
+    main()
