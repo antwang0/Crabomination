@@ -696,6 +696,8 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 11. **Ratchets that must read clean** (unchanged floors, not re-run this run): `audit_ability_targets` 0 / `--pod` 0, `audit_seat_walks` 0, `audit_target_opponent` 1, `audit_that_player` 2, `audit_defending_player` 0, `audit_cast_not_play` 0, `audit_attack_scope` 0, `audit_seatless_ask` 0, `audit_event_scope` 0, `audit_activation_condition` 0. Earlier NEXT lines: ENGINE_BACKLOG ("The Commander NEXT's lines as … found them", latest thirty-first).
 
 ## CLAIMED 2026-12-13 (Commander run, `modern_decks` ninety-ninth `01WRuXc6sq`)
+⚠ (ninety-seventh, `01WRuXc4pE`): Touch of Moonglove landed as `61d87db13` (`WheneverCreatureDamagedByDiesThisTurn`, CR 603.7)
+before this claim reached its session — skip it.
 
 Claimed: pod seeds 31457-31466 and whatever they find; the ninety-seventh's two leftovers, Snowblind (layer-7
 self-excluding toughness read) and Touch of Moonglove (CR 603.10a look-back for a granted trigger).
