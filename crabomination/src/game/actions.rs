@@ -3839,7 +3839,7 @@ impl crate::game::GameState {
     }
 
     /// The spell's own "can't be countered" riders, fixed as it's cast:
-    /// printed keyword, Banefire's X gate, a cast condition, Insist's grant.
+    /// printed text, a cast condition, Insist's grant.
     /// The cast stamps these on `StackItem::Spell::uncounterable`.
     pub(crate) fn spell_intrinsically_uncounterable(
         &self,
@@ -3847,9 +3847,7 @@ impl crate::game::GameState {
         card: &crate::card::CardInstance,
         x_value: u32,
     ) -> bool {
-        // The card itself is uncounterable (Dovin's Veto, Stubborn Denial,
-        // etc. — `Keyword::CantBeCountered`).
-        if card.definition.keywords.has_kw(&Keyword::CantBeCountered) {
+        if Self::printed_uncounterable(card, x_value) {
             return true;
         }
         // "The next [filter] spell you cast this turn can't be countered"
@@ -3862,24 +3860,18 @@ impl crate::game::GameState {
         {
             return true;
         }
-        // Conditional "if X is N or more, this spell can't be countered"
-        // rider (Banefire-style). Threshold lives on the card's printed
-        // keywords as `CantBeCounteredIfXAtLeast(threshold)`; checked
-        // against the actual paid X. Any future card with the same
-        // shape plugs in by carrying the keyword — no engine change.
-        let xcc_threshold = card.definition.keywords.iter().find_map(|kw| {
-            if let Keyword::CantBeCounteredIfXAtLeast(n) = kw {
-                Some(*n)
-            } else {
-                None
-            }
-        });
-        if let Some(n) = xcc_threshold
-            && x_value >= n
-        {
-            return true;
-        }
         card.cast_condition_held && card.definition.keywords.has_kw(&Keyword::CantBeCounteredIfCastCondition)
+    }
+
+    /// The spell's printed "can't be countered" text: the keyword (Dovin's
+    /// Veto), or Banefire's "if X is N or more" against `x_value`. A copy
+    /// carries both (CR 707.2, 707.10), so the counter gate asks this too.
+    pub(crate) fn printed_uncounterable(card: &crate::card::CardInstance, x_value: u32) -> bool {
+        card.definition.keywords.iter().any(|kw| match kw {
+            Keyword::CantBeCountered => true,
+            Keyword::CantBeCounteredIfXAtLeast(n) => x_value >= *n,
+            _ => false,
+        })
     }
 
     /// CR 611.3a / 611.2c — continuous "can't be countered" effects apply to

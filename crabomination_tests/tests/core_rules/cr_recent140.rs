@@ -83,3 +83,35 @@ fn autumns_veil_stops_memory_lapse() {
     drain_stack(&mut g);
     assert!(g.battlefield_find(bear).is_some(), "the Bears resolved");
 }
+
+/// CR 707.2 / 707.10 — a copy copies the spell's text and its X, so a copy of
+/// Banefire with X = 5 can't be countered either. Copies were stamped
+/// counterable whatever their text said.
+#[test]
+fn a_copy_of_an_uncounterable_banefire_cant_be_countered() {
+    use crabomination::game::types::StackItem;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    stock_libraries(&mut g, 5);
+    let fire = g.add_card_to_hand(0, catalog::banefire());
+    g.players[0].mana_pool.add(Color::Red, 3);
+    g.players[0].mana_pool.add_colorless(5);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: fire, target: Some(Target::Player(1)), additional_targets: vec![], mode: None, x_value: Some(5),
+    })
+    .expect("Banefire");
+    let rev = g.add_card_to_hand(0, catalog::reverberate());
+    cast(&mut g, 0, rev, Some(Target::Permanent(fire)));
+    g.resolve_top_of_stack().expect("copy Banefire");
+    let copy = g.stack.iter().rev().find_map(|s| match s {
+        StackItem::Spell { card, .. } if card.is_token => Some(card.id),
+        _ => None,
+    });
+    let cs = g.add_card_to_hand(1, catalog::counterspell());
+    g.players[1].mana_pool.add(Color::Blue, 2);
+    cast(&mut g, 1, cs, Some(Target::Permanent(copy.expect("a copy on the stack"))));
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 10, "both Banefires dealt 5");
+}
