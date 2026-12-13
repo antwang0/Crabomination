@@ -1715,7 +1715,7 @@ pub fn resolute_survivors() -> CardDefinition {
 
 /// Rohirrim Chargers — {2}{R}{W} 4/4 Human Knight with exert; whenever you
 /// exert a creature, reveal until an Equipment and put it onto the
-/// battlefield attached.
+/// battlefield attached to that creature.
 pub fn rohirrim_chargers() -> CardDefinition {
     exert_payoff(
         "Rohirrim Chargers",
@@ -1723,7 +1723,10 @@ pub fn rohirrim_chargers() -> CardDefinition {
         vec![CreatureType::Human, CreatureType::Knight],
         4,
         4,
-        Effect::RevealUntilPutAttachedElseHand { filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment) },
+        Effect::RevealUntilPutAttachedElseHand {
+            filter: R::HasArtifactSubtype(crate::card::ArtifactSubtype::Equipment),
+            onto: Some(Selector::TriggerSource),
+        },
     )
 }
 

@@ -586,6 +586,28 @@ fn trueheart_twins_pump_the_team_on_exert() {
     assert_eq!(g.computed_permanent(twins).unwrap().power, 5);
 }
 
+/// Rohirrim Chargers: "attached to that creature" is the exerted creature,
+/// not the best host on the board (CR 701.43; the `Exerted` YourControl
+/// trigger binds the exerted attacker as its subject). Was the Chargers.
+#[test]
+fn rohirrim_chargers_equips_the_exerted_creature() {
+    let mut g = pod(2);
+    let chargers = ready(&mut g, 0, catalog::rohirrim_chargers());
+    let scavenger = ready(&mut g, 0, catalog::battlefield_scavenger());
+    let bears = g.add_card_to_library(0, catalog::grizzly_bears());
+    let splitter = g.add_card_to_library(0, catalog::bonesplitter());
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackersExerting {
+        attacks: vec![Attack { attacker: scavenger, target: AttackTarget::Player(1) }],
+        exert: vec![scavenger],
+    })
+    .expect("attack");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(splitter).and_then(|c| c.attached_to), Some(scavenger));
+    assert_ne!(g.battlefield_find(splitter).and_then(|c| c.attached_to), Some(chargers));
+    assert!(g.players[0].library.iter().any(|c| c.id == bears), "the miss goes to the bottom");
+}
+
 /// Raphael, Most Attitude: alliance exiles a card under him; attacking makes
 /// it playable this turn.
 #[test]

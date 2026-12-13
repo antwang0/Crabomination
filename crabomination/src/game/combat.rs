@@ -107,8 +107,10 @@ impl BatchSubject {
 /// One SelfSource Attacks trigger `declare_attackers_banded` pushes itself,
 /// before its filter runs post-batch: `(source, effect, controller, filter,
 /// once)` — `once` as in `DamageTrigger`, the CR 603.3d key of an "attacks
-/// for the first time each turn" trigger (Aurelia, Godo).
-type AttackTrigger = (CardId, Effect, usize, Option<crate::effect::Predicate>, Option<(usize, bool)>);
+/// for the first time each turn" trigger (Aurelia, Godo). The last field is
+/// the event's subject when it isn't the source ("whenever you exert a
+/// creature": the exerted creature, bound as `TriggerSource`).
+type AttackTrigger = (CardId, Effect, usize, Option<crate::effect::Predicate>, Option<(usize, bool)>, Option<CardId>);
 
 /// The `once` key of a printed trigger at index `idx`: `Some` only when the
 /// ability says "only once each turn" (a granted trigger passes `None`, as
@@ -2282,14 +2284,14 @@ impl GameState {
                     && t.event.scope == crate::effect::EventScope::SelfSource
                     && exerted_now
                 {
-                    triggers.push((src, t.effect.clone(), ctrl, t.event.filter.clone(), once_key(idx, t)));
+                    triggers.push((src, t.effect.clone(), ctrl, t.event.filter.clone(), once_key(idx, t), None));
                 }
                 if t.event.kind == EventKind::Attacks
                     && t.event.scope == crate::effect::EventScope::SelfSource
                 {
                     // Keep the filter to re-evaluate after the whole batch is
                     // declared (CR 506.5 "attacking alone" needs that view).
-                    triggers.push((src, t.effect.clone(), ctrl, t.event.filter.clone(), once_key(idx, t)));
+                    triggers.push((src, t.effect.clone(), ctrl, t.event.filter.clone(), once_key(idx, t), None));
                 }
             }
             // CR 702.147 — Decayed. "When it attacks, sacrifice it at end of
@@ -2312,7 +2314,7 @@ impl GameState {
                     count: Value::Const(n as i32),
                     filter: crate::card::SelectionRequirement::Permanent,
                 };
-                triggers.push((id, sac_effect, p, None, None));
+                triggers.push((id, sac_effect, p, None, None, None));
             }
             // CR 702.189a — Firebending N: "whenever this creature attacks, add
             // N {R}", a stack trigger (CR 605.1b, 2025 ruling). The amount is
@@ -2328,7 +2330,7 @@ impl GameState {
                     ))),
                     FirebendKind::Experience => Value::ControllerExperience,
                 };
-                triggers.push((id, Effect::Firebend { amount }, p, None, None));
+                triggers.push((id, Effect::Firebend { amount }, p, None, None, None));
             }
             // ControllerAttackedByOpponent (CR 508.1g listeners): the defender's
             // "when a creature an opponent controls attacks me" permanents
@@ -2651,13 +2653,14 @@ impl GameState {
 
         // CR 701.43 — "whenever you exert a creature" (Trueheart Twins,
         // Battlefield Scavenger): once per exerted attacker, off each
-        // permanent of the attacking player's that listens.
-        for _ in &exerted {
+        // permanent of the attacking player's that listens; "that creature"
+        // is the exerted one (Rohirrim Chargers).
+        for &ex in &exerted {
             let p = self.active_player_idx;
             for c in self.battlefield.iter().filter(|c| c.controller == p) {
                 for (i, t) in c.definition.triggered_abilities.iter().enumerate() {
                     if t.event.kind == EventKind::Exerted && t.event.scope == crate::effect::EventScope::YourControl {
-                        triggers.push((c.id, t.effect.clone(), p, t.event.filter.clone(), once_key(Some(i), t)));
+                        triggers.push((c.id, t.effect.clone(), p, t.event.filter.clone(), once_key(Some(i), t), Some(ex)));
                     }
                 }
             }
@@ -2675,7 +2678,8 @@ impl GameState {
                 .map(|c| (c.id, c.controller))
                 .collect()
         };
-        for (source, effect, controller, filter, once) in triggers {
+        for (source, effect, controller, filter, once, subject) in triggers {
+            let subject = subject.map(crate::game::effects::EntityRef::Permanent);
             // CR 603.2 + CR 506.5: evaluate the trigger's optional filter
             // predicate at fire-time, which for Attacks is "after the
             // entire declare attackers step batch is resolved".
@@ -2687,7 +2691,7 @@ impl GameState {
                     // The attacker is a battlefield permanent — bind it as such
                     // so `ToughnessOf(TriggerSource)`-style gates (Young Hero
                     // Role) resolve its P/T (CR 506.5 post-batch view).
-                    trigger_source: Some(crate::game::effects::EntityRef::Permanent(source)),
+                    trigger_source: subject.or(Some(crate::game::effects::EntityRef::Permanent(source))),
                     mode: 0,
                     x_value: 0,
                     converged_value: 0,
@@ -2747,7 +2751,7 @@ impl GameState {
                         source,
                         controller,
                         effect: effect.clone(),
-                        subject: None,
+                        subject,
                         event_amount: 0,
                         mode,
                         intervening_if: None,
@@ -2783,6 +2787,7 @@ impl GameState {
                         .target(auto_target)
                         .additional_targets(additional)
                         .mode(mode)
+                        .trigger_source(subject)
                         .build(),
                 );
                 self.push_quest_copy_triggers(&questers, source, controller, false);

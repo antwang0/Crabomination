@@ -11934,8 +11934,14 @@ pub enum Effect {
     RevealTopPutAttached { count: Value, filter: SelectionRequirement },
     /// Reveal until a `filter` card; put it onto the battlefield attached to
     /// its best legal host, else into your hand; the rest go to the bottom in
-    /// a random order (Songbirds' Blessing).
-    RevealUntilPutAttachedElseHand { filter: SelectionRequirement },
+    /// a random order (Songbirds' Blessing). `onto`: "attached to that
+    /// creature" — the named host only; an illegal or gone host means it enters
+    /// unattached, never the hand (CR 301.5e; Rohirrim Chargers).
+    RevealUntilPutAttachedElseHand {
+        filter: SelectionRequirement,
+        #[serde(default)]
+        onto: Option<Selector>,
+    },
     /// "The next spell you cast this turn has convoke" (CR 702.51 — Wand of
     /// the Worldsoul, Flockchaser Phantom).
     NextSpellGainsConvokeThisTurn,

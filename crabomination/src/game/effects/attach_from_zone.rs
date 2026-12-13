@@ -397,10 +397,12 @@ impl GameState {
     /// `Effect::RevealUntilPutAttachedElseHand` — reveal until a `filter`
     /// card; it goes onto the battlefield attached to its best legal host, or
     /// into the hand with none; the rest go to the bottom in a random order
-    /// (Songbirds' Blessing).
+    /// (Songbirds' Blessing). `onto` names the host: a gone or illegal one
+    /// means the card enters unattached (CR 301.5e), never the hand.
     pub(super) fn reveal_until_put_attached_else_hand(
         &mut self,
         filter: &SelectionRequirement,
+        onto: Option<&Selector>,
         ctx: &EffectContext,
         events: &mut Vec<GameEvent>,
         effect: &Effect,
@@ -417,6 +419,19 @@ impl GameState {
         };
         let rest: Vec<CardId> = self.players[p].library.iter().take(pos).map(|c| c.id).collect();
         let hit = self.players[p].library[pos].id;
+        if let Some(onto) = onto {
+            let named = self.resolve_selector(onto, ctx).into_iter().find_map(|e| e.as_permanent_id());
+            let host = named.and_then(|h| self.attach_hosts_for(hit, Some(h), true, p).into_iter().next());
+            match host {
+                Some(h) => self.put_attached(hit, h, ctx, events),
+                None => {
+                    let dest = ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false };
+                    self.move_card_to(hit, &dest, ctx, events);
+                }
+            }
+            self.bottom_in_random_order(p, &rest);
+            return;
+        }
         let mut cursor = 0;
         let Some(host) = self.choose_attach_host(&mut cursor, hit, None, false, p, effect, true) else { return };
         self.clear_answer_log();

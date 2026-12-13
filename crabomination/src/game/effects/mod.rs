@@ -43838,8 +43838,8 @@ impl GameState {
                 }
                 Ok(())
             }
-            Effect::RevealUntilPutAttachedElseHand { filter } => {
-                self.reveal_until_put_attached_else_hand(filter, ctx, events, effect);
+            Effect::RevealUntilPutAttachedElseHand { filter, onto } => {
+                self.reveal_until_put_attached_else_hand(filter, onto.as_ref(), ctx, events, effect);
                 Ok(())
             }
             Effect::SearchAuraAttachToSourceCappedBy { cap } => {
