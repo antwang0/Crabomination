@@ -255,6 +255,26 @@ fn sphere_of_annihilation_exiles_by_void_counters() {
     assert!(g.battlefield_find(giant).is_some(), "mana value 4 survives");
 }
 
+/// CR 603.10a — Sphere of Annihilation exiles everything at once: Nikara,
+/// exiled ahead of the Bears, still sees the Bears leave (draw 1, lose 1).
+#[test]
+fn sphere_of_annihilation_exiles_simultaneously() {
+    let mut g = pod(2);
+    let sphere = g.add_card_to_hand(0, catalog::sphere_of_annihilation());
+    cast_with(&mut g, sphere, None, vec![], Some(3), None);
+    let nikara = g.add_card_to_battlefield(1, catalog::nikara_lair_scavenger());
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let (hand, life) = (g.players[1].hand.len(), g.players[1].life);
+    g.active_player_idx = 0;
+    g.step = TurnStep::Untap;
+    while g.step != TurnStep::Upkeep {
+        let _ = g.advance_step(Vec::new());
+    }
+    drain_stack(&mut g);
+    assert!(g.exile.iter().any(|c| c.id == nikara) && g.exile.iter().any(|c| c.id == bears));
+    assert_eq!((g.players[1].hand.len(), g.players[1].life), (hand + 1, life - 1), "Nikara saw the Bears leave");
+}
+
 /// Tarnation Vista's second ability adds one mana per colour among
 /// monocolored permanents only.
 #[test]

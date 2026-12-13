@@ -3849,6 +3849,11 @@ pub struct GameState {
     /// transient.
     #[serde(skip)]
     pub died_card_snapshots: crate::game::types::IdMap<CardId, CardInstance>,
+    /// CR 603.10a — permanents one `Effect::Exile` of several objects has
+    /// already exiled (snapshots): one simultaneous event, so a leaves listener
+    /// among them sees the later ones leave. `None` outside such an exile.
+    #[serde(skip)]
+    pub(crate) exile_batch: Option<Vec<CardInstance>>,
     /// CR 603.10 / 608.2h — last-known-information snapshots for
     /// leaves-the-battlefield triggers that read the object as it last existed
     /// on the battlefield ("deals damage equal to its power", counters and pumps
@@ -4594,6 +4599,7 @@ impl Clone for GameState {
             pending_permanent_deaths: self.pending_permanent_deaths.clone(),
             controlled_by: self.controlled_by.clone(),
             died_card_snapshots: clone_map(&self.died_card_snapshots),
+            exile_batch: self.exile_batch.clone(),
             leaves_bf_lki: clone_map(&self.leaves_bf_lki),
             scratch: self.scratch.clone(),
             deaths: self.deaths.clone(),
@@ -4965,6 +4971,7 @@ impl GameState {
             controlled_by: Vec::new(),
             next_replacement_id: 1,
             died_card_snapshots: Default::default(),
+            exile_batch: None,
             leaves_bf_lki: Default::default(),
             resolving_lki_source: None,
             resolving_lki_subject: None,
@@ -25977,6 +25984,9 @@ impl GameState {
         // CR 603.2 — a listener this batch removed saw what happened while it
         // was still there (Soul Warden under Martial Coup).
         candidates.extend(self.departed_listener_candidates(events, &mut once_spent));
+        if self.exile_batch.as_ref().is_some_and(|b| !b.is_empty()) {
+            candidates.extend(self.co_exiled_listener_candidates(events, &mut once_spent));
+        }
         // Which permanents have lost their abilities (Turn to Frog,
         // Mercurial Transformation, Lignify) — printed triggered abilities
         // are skipped while a strip-abilities effect is in scope per CR

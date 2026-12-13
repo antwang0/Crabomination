@@ -9677,7 +9677,11 @@ impl GameState {
             if let Some((card_id, controller)) = leaver {
                 events.push(GameEvent::CreatureLeftWithoutDying { card_id, controller });
             }
+            let snap = if self.exile_batch.is_some() { self.died_card_snapshots.get(&id).cloned() } else { None };
             self.dispatch_triggers_for_events(&events);
+            if let (Some(batch), Some(snap)) = (self.exile_batch.as_mut(), snap) {
+                batch.push(snap);
+            }
         }
     }
 

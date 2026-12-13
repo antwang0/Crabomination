@@ -16019,7 +16019,12 @@ impl GameState {
                 // remove-from-battlefield path so leaves-the-battlefield
                 // hooks fire; non-battlefield zones (graveyards, hand,
                 // exile→exile re-routes) just relocate via `move_card_to`.
-                for ent in self.resolve_selector(what, ctx) {
+                let ents = self.resolve_selector(what, ctx);
+                // CR 603.10a — several permanents one effect exiles leave
+                // together (`GameState::exile_batch`).
+                let batch = ents.iter().filter(|e| matches!(e, EntityRef::Permanent(_))).count() > 1;
+                let outer = if batch { self.exile_batch.replace(Vec::new()) } else { None };
+                for ent in ents {
                     match ent {
                         // A `Permanent` ref whose object already left the
                         // battlefield is exiled from wherever it went — what a
@@ -16054,6 +16059,9 @@ impl GameState {
                         }
                         _ => {}
                     }
+                }
+                if batch {
+                    self.exile_batch = outer;
                 }
                 Ok(())
             }

@@ -749,11 +749,34 @@ eighty-ninth's open read "`Effect::Exile` exiles a `Permanent` ref that already 
 3. **State (2026-12-12, `modern_decks` eighty-ninth, two sessions): 6,374 seats, no new seats** (Scryfall: no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. Residual-free decks **6,139 → 6,161** (`pod_residuals.py --summary`). `01WRuXc6`: **the lethal-damage survivor gate (CR 704.3)** (`lethal_damage_survivor_in_scope()`), `RememberPermanentOnSource` in the slot-filter walkers, Portal Manipulator & co. `01WRuXc5Bt`: **CR 400.7 — delayed bodies followed the card** (an end-step / end-of-combat exile or bounce of a creature that died first pulled it out of the graveyard; a graveyard card's end-step return pulled it out of exile): engine `ExileAtNextEndStep` / `ReturnToOwnersHandAtNextEndStep` gated, ~30 card bodies guarded by `MatchingAmong { OnBattlefield / InGraveyard }`; **CR 509.3c** combat punishers (basilisks, Dread Specter, 14 cards) kept one of a multi-block; "until end of combat" keyword grants lasted the turn; bot declines a "may" on a 256-deep stack (CR 733.2). Duration census (next end step vs YOUR next end step, until your next turn): Puppeteer Clique, Enter the Infinite, Hungry for More, Manaform Hellkite. Detail: ENGINE_BACKLOG eighty-ninth (both). Earlier: ENGINE_BACKLOG sixty-ninth..eighty-ninth.
 5. **Gates (eighty-ninth):** full suite **30,738 / 0 / 15** strict; clippy 0; `--bench` 194,086 identical, four pools identical, `thread_determinism ok`, paired A/B -0.17 % (noise); audit-build sweeps 31359-31360 over every deck (6,057 games, CONCEDE / FUZZ / SWEEP_PROBE) → 1 panic, fixed; release smokes 31357 / 31361 × 2..8 × 300 + 31358 × 1,000 concede: 0 panics, 1 CR 104.4a draw (PERF eighty-ninth row). `01WRuXc5Bt`: suite **30,746 / 0 / 15** strict at `96b5fe41d`; workspace clippy (client excluded, `--all-targets`) 0, cold 80 min; four pools decision-identical across its commits; release smokes 31357-31359 / 31362-31364 (14,700 games) + audit sweeps 31365 (4,6 CONCEDE) / 31366 (3,5,8 FUZZ) over every deck (6,854 games, SWEEP_PROBE): 0 panics (PERF eighty-ninth second row). **Next seed: 31377** (the ninetieth `01WRuXc4U4` claimed 31367-31376). ⚠ Compare rates only within one box. ⚠ Run a debug test build and a sweep one at a time. ⚠ The audit build can run from a `git worktree` with its own `CARGO_TARGET_DIR` (15 min here), leaving the main tree editable. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast.
 
-## CLAIMED 2026-12-12 (Commander run, `modern_decks` ninetieth, `01WRuXc4U4`) — pods 31367-31376, residuals
+## LANDED 2026-12-12 (Commander run, `modern_decks` ninetieth, `01WRuXc4U4`) — pods 31367-31372, residuals
 
-Claimed: pod seeds 31367-31376 (plain, `CRAB_POD_CONCEDE`, `CRAB_POD_FUZZ`) and whatever they find;
-`pod_residuals.py --rank` rows Romulan Bird-of-Prey, Sheltering Ancient, Sphere of Annihilation, Nephalia Academy,
-The Book of Vile Darkness.
+Seeds 31367-31372 used (31373-31376 claimed, unused; the ninety-first holds 31377-31386 — next free seed **31387**). Release `--pod-random` 2..8 seats:
+31367 × 1,000 plain, 31368 × 1,000 `CRAB_POD_CONCEDE=20`, 31369 × 500 `CRAB_POD_FUZZ=3000`, 31370 × 2,000 plain,
+31371 × 1,000 concede, 31372 × 500 fuzz — **38,500 games, 0 panics**. Undecided 36 (0.09 %), every one replayed
+with `CRAB_CAP_DIAG=1`: CR 104.4a simultaneous losses; token engines at the board cap (Scute Swarm ×2, Mutagen under
+Parallel Lives + Branching Evolution, Koma's Coils, Shapeshifter ×915, Mondrak, Slimefoot); the saturated-life
+Thune / Hierophant / Exemplar board; fuzz-only loops (Ganax + Dragon's Hoard, Guilty Conscience + Boros Reckoner
+under Pariah — the same decks decide unfuzzed at four seeds, Sengir, Zellix + Undead Alchemist); one no-progress draw
+(31370 / 6 / 1475: a 368-turn prison — Island Sanctuary, Ghostly Prison, Kismet, Meekstone — opposite a seat at one
+library card; not read further).
+
+- ✅ **The Book of Vile Darkness** exiles the Eye and the Hand as the cost (`exile_permanent_cost`, count 2 over the
+  two names; both are legendary so the picks are one of each). Test asserts they are gone before resolution.
+- ✅ **Romulan Bird-of-Prey**: the charge trigger's intervening if is `Not(SourceIsCreature)` (computed types; an
+  animated Bird below its band stops charging). The hexproof half stays on the band — a `WhileCondition` evaluates
+  mid-gather and reads printed types, so `SourceIsCreature` there would always be false.
+- ✅ **Nephalia Academy** (stale row): the may was already asked of a scripted seat; a decline test pins it.
+- ✅ **Bloodthorn Flail**: "Equip—Pay {3} or discard a card" (`CardDefinition::equip_or_discard`): the cheapest card
+  pays when the (atomic) mana payment fails. Only card printing it.
+- ✅ **Kira Nerys** (CR 508.4): `enters_attacking_options` is now the one defender list for
+  `JoinCombatAttackingChosen` and Kira's replacement; scripted / bot seats choose, a live UI seat keeps the headless
+  pick (the replacement can't suspend).
+- ✅ **Sphere of Annihilation** (stale row): `sphere_of_annihilation_exiles_simultaneously` — Nikara, exiled ahead of
+  the Bears, still sees them leave (CR 603.10a); the one-at-a-time exile is one resolution's batch.
+- Read, left: Sheltering Ancient (an at-once ballot would reach only scripted seats; bots answer index 0 = today's
+  pick); Honest Work's Humble Merchant rename (no non-copy name layer; matters only to the legend rule);
+  Doomsday Excruciator's face-down exile (cube-frozen); Mikey & Don (needs a granting source on library-top casts).
 
 ## LANDED 2026-12-12 (Commander run, `modern_decks` eighty-ninth, `01WRuXc6`) — pods 31357-31361, residual triage
 
