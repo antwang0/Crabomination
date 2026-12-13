@@ -3418,7 +3418,7 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | ~~Court of Locthwain~~ ✅ | fixed 2026-10-24: the monarch's free cast is `MayCastExiledWithSource` during the resolution, so no exiled card's lasting permission is replaced | — |
 | 🟡 Night Shift of the Living Dead | a UI seat isn't asked: it takes the headless shift (+1 when that reaches a later results arm or a die-trigger threshold) | the shift is offered inside `RollDie`'s resolver after the dice land; it can't park there and resume with the same faces |
 | ~~Animation Module~~ ✅ | fixed 2026-10-24: `AddCounterOfPresentKind` takes a player target (an opponent's poison, your experience / energy) | — |
-| 🟡 Cover of Winter | "prevent X of that damage" is X from each combat damage *event*, so a creature damaging two of your creatures (or a blocker and you, trample) at once has X prevented from each rather than X in total | `StaticEffect::ReduceCreatureCombatDamageToYouAndYoursByCounters` shaves in the per-recipient prevention funnel; there is no per-source combat damage total to split X over |
+| ~~Cover of Winter~~ ✅ | fixed 2026-12-13 (`01WRuXc3xH`): X is a per-creature budget per combat damage step (`ResolutionScratch.combat_counter_shield_used`), spent greedily across that creature's recipients (2006-07-15 ruling) — `cover_of_winter_prevents_x_in_total_from_a_trampler` | — |
 | 🟡 Nael, Avizoa Aeronaut; Voda Sea Scavenger | "put up to one of them on top" / "you may put one … on top" always keeps one card on top (the seat picks which) | `LookTopKeepOneRestToGraveyard { rest_bottom_random }` has no keep-none answer |
 | 🟡 Chandra, Heart of Fire | −9's "any number" exiles every red instant and sorcery, and the library half is a move, not a search (no search triggers or taxes) | `Move` over `Selector::Both(graveyard, library)` |
 | 🟡 Chandra, the Firebrand | −6's "each of up to six targets" past the first is the loyalty auto-fill (the Jeska row) | `ActivateLoyaltyAbility` carries one target |
@@ -3687,9 +3687,9 @@ approximated):
 
 | Card | Printed | Approximation |
 |---|---|---|
-| 🟡 Matoc, Lavamancer | "whenever a source you control deals damage, if at least one permanent or player was dealt exactly 2 of that damage" | `DealsDamage` per damaged recipient with amount 2: a combat hit on two blockers for 2 each triggers twice, and a noncombat batch reads its total (2 to each of two creatures is 4, no trigger) |
+| ~~Matoc, Lavamancer~~ ✅ | fixed 2026-12-13 (`01WRuXc3xH`): `once_per_batch` — a spell's simultaneous damage (Pyroclasm) is one event (CR 603.2c; `fire_spell_damage_listeners` merges later recipients, The Red Terror too), a permanent's combat / noncombat batch already was — `matoc_hears_two_to_each_of_two_creatures_once` | — |
 | 🟡 Itazura, Lingering Wick | "each opponent secretly chooses a number 0 or greater" | the ask's maximum is the best exiled spell's mana value (a higher bid buys nothing a bot can see); bots bid as a life payment |
-| 🟡 Chira, All In | "select one or more targets at random" | not heard: random selectors (`RandomOf`, `RandomAmong`, `TakeRandom`) resolve without an event path; discards, modes, coins and dice are, once per kind per resolution |
+| 🟡 Chira, All In | "select one or more targets at random" | heard for Grip of Chaos's reselection (2026-12-13, `01WRuXc3xH`); still not heard: `Selector::RandomAmong` "any target chosen at random" (Goblin Test Pilot, unseated) — a `&self` selector with no event path |
 | ~~Sulu, Space Swashbuckler~~ ✅ | fixed 2026-11-28: read off `Player.equipment_spacecraft_entered_this_turn`, so one that entered and left counts — `sulu_draws_on_tap_after_a_spacecraft_entered` | — |
 
 `sets::drk2` (2026-11-30, `modern_decks` twelfth — read while wiring its combat half):

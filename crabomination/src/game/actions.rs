@@ -14264,6 +14264,22 @@ impl GameState {
         let choices =
             self.enumerate_legal_targets_with_source(&effect, controller, source);
         let Some(pick) = choices.into_iter().choose(&mut self.rng.draw()) else { return };
+        // Each Grip's controller selected a target at random (Chira, All In).
+        let mut seats: SmallVec<[usize; 2]> = SmallVec::new();
+        for c in self.battlefield.iter() {
+            if !seats.contains(&c.controller)
+                && c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::RandomizeSingleTargets))
+            {
+                seats.push(c.controller);
+            }
+        }
+        let mut noted = Vec::new();
+        for seat in seats {
+            self.note_did_at_random(seat, &mut noted);
+        }
+        if !noted.is_empty() {
+            self.scratch.pending_cost_events.extend(noted);
+        }
         match self.stack.last_mut() {
             Some(StackItem::Spell { target, .. }) | Some(StackItem::Trigger { target, .. }) => {
                 *target = Some(pick);

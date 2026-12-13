@@ -862,6 +862,44 @@ fn chira_grows_on_random_acts_once_each() {
     assert_eq!(plus_ones(&g, chira), 2);
 }
 
+/// Chira: Grip of Chaos reselecting a single target at random is "select one
+/// or more targets at random" by Grip's controller — a counter and a Treasure.
+#[test]
+fn chira_grows_when_your_grip_of_chaos_reselects_a_target() {
+    let mut g = pod(2);
+    let chira = g.add_card_to_battlefield(0, catalog::chira_all_in());
+    g.add_card_to_battlefield(0, catalog::grip_of_chaos());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(Target::Player(1)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("bolt");
+    drain_stack(&mut g);
+    assert!(plus_ones(&g, chira) >= 1, "Grip reselected at random");
+    assert!(treasures(&g, 0) >= 1);
+}
+
+/// Matoc: one noncombat event dealing exactly 2 to each of two creatures is
+/// "at least one permanent was dealt exactly 2" — Pyroclasm (2 to each, Matoc
+/// included) is one trigger, one exile.
+#[test]
+fn matoc_hears_two_to_each_of_two_creatures_once() {
+    let mut g = pod(2);
+    g.add_card_to_battlefield(0, catalog::matoc_lavamancer());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let exiled = g.exile.len();
+    let pyro = g.add_card_to_hand(0, catalog::pyroclasm());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    cast(&mut g, pyro);
+    assert_eq!(g.exile.len(), exiled + 1, "one trigger for the one damage event");
+}
+
 /// Yume, Chronicler of Valor: the first spell of your turn has assist; an
 /// opponent pays {1} of it and you each draw. The second spell has no assist.
 #[test]

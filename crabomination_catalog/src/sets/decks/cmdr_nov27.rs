@@ -195,7 +195,8 @@ pub fn matoc_lavamancer() -> CardDefinition {
         toughness: 3,
         triggered_abilities: vec![TriggeredAbility {
             event: EventSpec::new(EventKind::DealsDamage, EventScope::YourControl)
-                .with_filter(Predicate::ValueEquals(Value::TriggerEventAmount, Value::Const(2))),
+                .with_filter(Predicate::ValueEquals(Value::TriggerEventAmount, Value::Const(2)))
+                .once_per_batch(),
             effect: Effect::ExileTopAndGrantMayPlay {
                 who: PlayerRef::You,
                 count: Value::ONE,

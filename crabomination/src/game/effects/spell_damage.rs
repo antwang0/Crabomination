@@ -72,7 +72,7 @@ impl GameState {
             Target::Player(_) => true,
         };
         let stripped = self.stripped_permanents();
-        let mut fires: Vec<(CardId, Effect)> = Vec::new();
+        let mut fires: Vec<(CardId, Effect, bool)> = Vec::new();
         for c in self.battlefield.iter().filter(|c| c.controller == caster && !stripped.contains(&c.id)) {
             for ta in &c.definition.triggered_abilities {
                 if ta.event.scope != EventScope::YourControl {
@@ -86,7 +86,7 @@ impl GameState {
                 ctx.trigger_source = Some(EntityRef::Card(src));
                 ctx.event_amount = amount;
                 if ta.event.filter.as_ref().is_none_or(|f| self.evaluate_predicate(f, &ctx)) {
-                    fires.push((c.id, ta.effect.clone()));
+                    fires.push((c.id, ta.effect.clone(), ta.event.once_per_batch));
                 }
             }
         }
@@ -135,7 +135,20 @@ impl GameState {
                     .build(),
             );
         }
-        for (listener, effect) in fires {
+        for (listener, effect, once_per_batch) in fires {
+            // CR 603.2c — one spell's simultaneous damage is one event: a
+            // "whenever a source you control deals damage" listener (The Red
+            // Terror, Matoc) fires once per spell; later recipients add.
+            if once_per_batch
+                && let Some(crate::game::types::StackItem::Trigger { event_amount, .. }) =
+                    self.stack.iter_mut().rev().find(|si| {
+                        matches!(si, crate::game::types::StackItem::Trigger { source, trigger_source, .. }
+                            if *source == listener && *trigger_source == Some(EntityRef::Card(src)))
+                    })
+            {
+                *event_amount += amount;
+                continue;
+            }
             self.push_stack(
                 crate::game::TriggerPush::new(listener, caster, effect)
                     .target(Some(to.clone()))
