@@ -29099,6 +29099,10 @@ impl GameState {
                                         Some(*from),
                                     )
                                     .is_ok()
+                                && !self.retarget_protection_blocks(
+                                    &Target::Permanent(src),
+                                    Retargeted { controller: *controller, source: *from },
+                                )
                         } else {
                             false
                         };
@@ -29133,7 +29137,11 @@ impl GameState {
                                     *caster,
                                     Some(card.id),
                                 )
-                                .is_ok(),
+                                .is_ok()
+                            && !self.retarget_protection_blocks(
+                                &Target::Permanent(src),
+                                Retargeted { controller: *caster, source: card.id },
+                            ),
                         *caster,
                     )
                 } else {
