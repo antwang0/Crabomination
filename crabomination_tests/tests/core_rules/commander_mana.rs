@@ -702,7 +702,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
                 | AuraOrEquipmentSpells | KnightOrEquipmentSpells | DwarfEquipmentOrSagaSpells | CreatureSpellWithNoAbilities | MountOrVehicleSpells | PilotOrVehicleSpells | CreatureCastCounter | NonHumanCreatureCastCounter | MulticoloredCreatureCastCounter | CreatureGainsRiot
                 | CreatureOfEitherTypeOrItsAbility(..) | CreatureOfTypeOrLegendaryCreature(_)
                 | SpellsOnly | TypeSpellOrItsAbility(_) | ColorlessTypeSpellOrItsAbility(_) | KickedSpellsOnly | PowerUpOnly | NotSpellsFromHand
-                | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX => {}
+                | SpellsNotFromHand | ArtifactOrCreatureSpells | CreatureSpellMv4OrX | ElementalOrChandraPlaneswalker => {}
             }
         }
         use SpendRestriction::*;
@@ -716,6 +716,7 @@ fn cr_106_6_every_rider_allows_every_payment() {
             SpellsNotFromHand,
             ArtifactOrCreatureSpells,
             CreatureSpellMv4OrX,
+            ElementalOrChandraPlaneswalker,
             ArtifactOnly,
             ArtifactSpellsOnly,
             ArtifactAbilitiesOnly,
