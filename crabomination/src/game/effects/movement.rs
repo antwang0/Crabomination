@@ -3936,8 +3936,19 @@ impl GameState {
                 false
             } else {
                 // A "when you lose control of it" watcher has nothing left
-                // to watch once the permanent is gone.
-                !matches!(dt.kind, DelayedKind::WhenPlayerLosesControlOf { card, .. } if card == id)
+                // to watch once the permanent is gone; nor (CR 400.7) does a
+                // watch on what that object does — the card back is a new one
+                // (Tamiyo's "until your next turn" draw, Paladin of Prahv). A
+                // damage watch has fired by now: it fires as damage is dealt.
+                !matches!(dt.kind,
+                    DelayedKind::WhenPlayerLosesControlOf { card, .. }
+                    | DelayedKind::SourceDealsDamageThisTurn(card)
+                    | DelayedKind::SourceDealsCombatDamageToPlayerThisTurn(card)
+                    | DelayedKind::SourceDealsCombatDamageUntilYourNextTurn(card)
+                    | DelayedKind::SourceDealsCombatDamageToPlayerUntilYourNextTurn(card)
+                    | DelayedKind::WhenCardAttacksOpponentThisTurn(card)
+                    | DelayedKind::WhenCardAttacksUnblockedThisTurn(card)
+                    if card == id)
             }
         });
         for dt in fire {
