@@ -4397,6 +4397,33 @@ fn touch_of_moonglove_drains_on_a_kill() {
     assert_eq!(g.players[1].life, 18);
 }
 
+/// CR 603.7 — Touch of Moonglove's "whenever a creature dealt damage by that
+/// creature dies this turn" is the spell's delayed trigger: a trade (the
+/// pumped creature dying beside its victim) still costs the victim's
+/// controller 2.
+#[test]
+fn touch_of_moonglove_drains_on_a_trade() {
+    let mut g = pod(2);
+    let bear = ready(&mut g, 0, catalog::grizzly_bears());
+    let giant = ready(&mut g, 1, catalog::hill_giant());
+    let t = g.add_card_to_hand(0, catalog::touch_of_moonglove());
+    flood(&mut g);
+    g.perform_action(GameAction::CastSpell { card_id: t, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None }).expect("cast");
+    drain_stack(&mut g);
+    declare(&mut g, vec![(bear, 1)]);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::DeclareBlockers(vec![(giant, bear)])).expect("block");
+    drain_stack(&mut g);
+    while g.step != TurnStep::EndCombat {
+        let evs = g.advance_step(Vec::new()).unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        drain_stack(&mut g);
+    }
+    assert!(g.battlefield_find(giant).is_none() && g.battlefield_find(bear).is_none(), "traded");
+    assert_eq!(g.players[1].life, 18, "the Giant's controller pays");
+}
+
 /// Greatbow Doyen: an Archer's damage to a creature is echoed at its controller.
 #[test]
 fn greatbow_doyen_echoes_archer_damage_to_the_controller() {

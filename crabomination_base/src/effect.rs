@@ -10790,6 +10790,11 @@ pub enum Effect {
         body: Box<Effect>,
     },
 
+    /// CR 603.7 — "whenever a creature dealt damage by [`by`] this turn dies
+    /// this turn": a delayed trigger of the resolving spell, watching for the
+    /// turn whether or not `by` is still around (Touch of Moonglove). Dead one
+    /// = `TriggerSource`.
+    WheneverCreatureDamagedByDiesThisTurn { by: Selector, body: Box<Effect> },
     /// CR 603.4 — until end of turn, `body` per dying creature (anyone's) whose
     /// LKI matches `filter`; dead one = `TriggerSource`. Massacre Girl.
     WheneverCreatureDiesThisTurn {

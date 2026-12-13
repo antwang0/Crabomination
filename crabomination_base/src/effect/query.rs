@@ -507,6 +507,7 @@ impl Effect {
             | Effect::WhenTargetDealsCombatDamageToPlayerThisTurn { body, .. }
             | Effect::CreaturesYouControlDyingThisTurn { body, .. }
             | Effect::WheneverCreatureDiesThisTurn { body, .. }
+            | Effect::WheneverCreatureDamagedByDiesThisTurn { body, .. }
             | Effect::WheneverCreatureEntersThisTurn { body, .. }
             | Effect::WheneverCreatureEntersUntilYourNextTurn { body, .. }
             | Effect::CreaturesYouControlDealingCombatDamageThisTurn { body, .. }
@@ -2513,6 +2514,8 @@ impl Effect {
             Effect::CreaturesYouControlEnteringThisTurn { .. } => false,
             Effect::EachPlayerReanimateCreatureMaxMv { .. } => false,
             Effect::CreaturesYouControlDyingThisTurn { .. } => false,
+            // The watched creature is a target a sibling declares (Touch of Moonglove's pump).
+            Effect::WheneverCreatureDamagedByDiesThisTurn { .. } => false,
             Effect::WheneverCreatureDiesThisTurn { .. }
             | Effect::WheneverCreatureEntersThisTurn { .. }
             | Effect::WheneverCreatureEntersUntilYourNextTurn { .. }

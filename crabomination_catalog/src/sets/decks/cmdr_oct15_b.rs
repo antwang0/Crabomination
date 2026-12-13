@@ -470,17 +470,12 @@ pub fn crush_underfoot() -> CardDefinition {
 
 /// Touch of Moonglove — {B} instant. Target creature you control gets +1/+0
 /// and deathtouch until end of turn; whenever a creature it dealt damage to
-/// dies this turn, that creature's controller loses 2 life. Residual: the
-/// granted trigger doesn't look back (CR 603.10a) when the pumped creature
-/// dies in the same event as its victim.
+/// dies this turn, that creature's controller loses 2 life — the spell's
+/// delayed trigger (CR 603.7), so it outlives the pumped creature.
 pub fn touch_of_moonglove() -> CardDefinition {
-    let toll = TriggeredAbility {
-        event: EventSpec::new(EventKind::PermanentDied, EventScope::AnyPlayer)
-            .with_filter(trigger_is(R::Creature.and(R::DamagedBySourceThisTurn))),
-        effect: Effect::LoseLife {
-            who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
-            amount: Value::Const(2),
-        },
+    let toll = Effect::LoseLife {
+        who: Selector::Player(PlayerRef::ControllerOf(Box::new(Selector::TriggerSource))),
+        amount: Value::Const(2),
     };
     CardDefinition {
         name: "Touch of Moonglove",
@@ -494,7 +489,7 @@ pub fn touch_of_moonglove() -> CardDefinition {
                 duration: Duration::EndOfTurn,
             },
             Effect::GrantKeyword { what: Selector::Target(0), keyword: Keyword::Deathtouch, duration: Duration::EndOfTurn },
-            Effect::GrantTriggeredAbility { what: Selector::Target(0), trigger: Box::new(toll), duration: Duration::EndOfTurn },
+            Effect::WheneverCreatureDamagedByDiesThisTurn { by: Selector::Target(0), body: Box::new(toll) },
         ]),
         ..Default::default()
     }

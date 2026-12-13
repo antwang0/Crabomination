@@ -37414,6 +37414,28 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::WheneverCreatureDamagedByDiesThisTurn { by, body } => {
+                // The watch keys "dealt damage by" on the delayed trigger's
+                // source, so the watched creature stands in as it.
+                for by in self.resolve_selector(by, ctx).into_iter().filter_map(|e| e.as_card_id()) {
+                    self.delayed_triggers.push(DelayedTrigger {
+                        controller: ctx.controller,
+                        source: by,
+                        kind: crate::game::types::DelayedKind::MatchingCreatureDiesThisTurn(
+                            crate::card::SelectionRequirement::Creature
+                                .and(crate::card::SelectionRequirement::DamagedBySourceThisTurn),
+                        ),
+                        effect: (**body).clone(),
+                        target: None,
+                        bound_token: None,
+                        bound_subject: None,
+                        fires_once: false,
+                        expires_after_turn: None,
+                    });
+                }
+                Ok(())
+            }
+
             Effect::WheneverCreatureDiesThisTurn { filter, body } => {
                 let source = ctx.source.unwrap_or(crate::card::CardId(0));
                 self.delayed_triggers.push(DelayedTrigger {
