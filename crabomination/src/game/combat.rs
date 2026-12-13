@@ -4854,6 +4854,10 @@ impl GameState {
         // damage are separate sub-steps): reset the "one or more creatures
         // you control deal combat damage" graveyard-trigger dedupe.
         clear_cold!(self.combat_trigger_fired_this_step);
+        // Cover of Winter's X is per creature per damage step.
+        if !self.scratch.combat_counter_shield_used.is_empty() {
+            self.scratch.combat_counter_shield_used.clear();
+        }
         // Weeping Angel's prevented-and-shuffled recipients, moved once every
         // assignment is dealt.
         let mut shuffled: Vec<(CardId, CardId)> = Vec::new();

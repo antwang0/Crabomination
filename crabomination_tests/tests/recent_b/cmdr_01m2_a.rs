@@ -152,6 +152,37 @@ fn cover_of_winter_shaves_creature_combat_damage() {
     assert_eq!(g.players[0].life, life - 1, "2 power, 1 prevented");
 }
 
+/// CR 615 / Cover of Winter's 2006-07-15 ruling — a trampler's damage split
+/// between a blocker and you has X prevented in total, not X from each part.
+#[test]
+fn cover_of_winter_prevents_x_in_total_from_a_trampler() {
+    let mut g = pod(2);
+    let cover = g.add_card_to_battlefield(0, catalog::cover_of_winter());
+    g.battlefield_find_mut(cover).unwrap().add_counters(CounterType::Age, 2);
+    let blocker = ready(&mut g, 0, catalog::grizzly_bears());
+    let attacker = ready(&mut g, 1, catalog::colossal_dreadmaw());
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker, target: AttackTarget::Player(0) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    g.step = TurnStep::DeclareBlockers;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::DeclareBlockers(vec![(blocker, attacker)])).expect("block");
+    drain_stack(&mut g);
+    g.step = TurnStep::CombatDamage;
+    let ev = g.resolve_combat().expect("damage");
+    let prevented: u32 = ev
+        .iter()
+        .map(|e| match e {
+            crabomination::game::types::GameEvent::DamagePrevented { amount, .. } => *amount,
+            _ => 0,
+        })
+        .sum();
+    assert_eq!(prevented, 2, "X = 2 across the Dreadmaw's blocker and player damage");
+}
+
 fn flood(g: &mut GameState, seat: usize) {
     for c in [Color::White, Color::Blue, Color::Black, Color::Red, Color::Green] {
         g.players[seat].mana_pool.add(c, 3);

@@ -2566,6 +2566,11 @@ pub struct ResolutionScratch {
     /// each resolution's start (CR 614.1a, "that many" share one choice).
     #[serde(skip)]
     pub(crate) token_replacement_pick: Option<(usize, usize, u8)>,
+    /// Cover of Winter's per-step budget: (creature source, protected seat, damage
+    /// already prevented from it this combat damage step). CR 615 / the
+    /// 2006-07-15 ruling: X in total per creature, not per recipient.
+    #[serde(skip)]
+    pub(crate) combat_counter_shield_used: Vec<(CardId, usize, u32)>,
     /// The Mirrormind Crown whose first-batch replacement this resolution is
     /// applying (`mirrormind_copy`). Reset between resolutions.
     #[serde(skip)]

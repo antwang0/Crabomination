@@ -1027,7 +1027,8 @@ impl GameState {
             }
         }
         // CR 615 — Cover of Winter: X of a creature's combat damage to the
-        // static's controller or a creature they control, X its counters.
+        // static's controller or a creature they control, X its counters —
+        // X in total across that creature's recipients this damage step.
         if combat
             && statics & prevent_static::COMBAT_FROM_CREATURES != 0
             && amount > 0
@@ -1054,8 +1055,19 @@ impl GameState {
                     })
                 })
                 .sum();
-            let soaked = shaved.min(amount);
+            let used = self
+                .scratch
+                .combat_counter_shield_used
+                .iter()
+                .find(|e| e.0 == src && e.1 == owner)
+                .map_or(0, |e| e.2);
+            let soaked = shaved.saturating_sub(used).min(amount);
             if soaked > 0 {
+                let budget = &mut self.scratch.combat_counter_shield_used;
+                match budget.iter_mut().find(|e| e.0 == src && e.1 == owner) {
+                    Some(e) => e.2 += soaked,
+                    None => budget.push((src, owner, soaked)),
+                }
                 let (to_player, to_card) = match ent {
                     EntityRef::Player(p) => (Some(p), None),
                     EntityRef::Permanent(id) | EntityRef::Card(id) => (None, Some(id)),
