@@ -73,3 +73,22 @@ fn a_player_protected_from_red_isnt_listed_for_a_red_sources_ability() {
     assert!(!list.contains(&Target::Player(1)), "a pro-red player was offered to a red ability");
     assert!(list.contains(&Target::Player(0)));
 }
+
+/// CR 702.16b — activating a red pinger at a player protected from red is
+/// refused (the activation gate asked the sourceless legality check only).
+#[test]
+fn a_red_pinger_cant_be_activated_at_a_player_protected_from_red() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let pyro = g.add_card_to_battlefield(0, catalog::prodigal_pyromancer());
+    g.battlefield.iter_mut().find(|c| c.id == pyro).unwrap().summoning_sick = false;
+    g.players[1].protection_colors_eot.insert(Color::Red);
+    let r = g.perform_action(GameAction::ActivateAbility {
+        card_id: pyro, ability_index: 0, target: Some(Target::Player(1)), additional_targets: Vec::new(),
+        x_value: None, mode: None,
+    });
+    assert!(r.is_err(), "a pro-red player was pinged by a red source");
+    assert_eq!(g.players[1].life, 20);
+}
