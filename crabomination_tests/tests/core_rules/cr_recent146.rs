@@ -128,3 +128,22 @@ fn cr_601_2c_a_granted_cast_needs_its_required_target() {
     g.perform_action(cast(Some(Target::Player(1)))).expect("aimed at a player");
     assert_eq!(g.stack.len(), 1);
 }
+
+/// CR 303.4a + 601.2c — an Aura spell requires a target: Pacifism cast with
+/// none announced is refused (it used to resolve unattached and die to CR
+/// 704.5m); naming the creature casts it.
+#[test]
+fn cr_303_4a_an_aura_spell_needs_its_target() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let pacifism = g.add_card_to_hand(0, catalog::pacifism());
+    g.players[0].mana_pool.add(Color::White, 2);
+    let cast = |target| GameAction::CastSpell { card_id: pacifism, target, additional_targets: vec![], mode: None, x_value: None };
+    assert!(g.perform_action(cast(None)).is_err());
+    assert!(g.players[0].hand.iter().any(|c| c.id == pacifism) && g.stack.is_empty());
+    g.perform_action(cast(Some(Target::Permanent(bear)))).expect("aimed at the bear");
+    assert_eq!(g.stack.len(), 1);
+}

@@ -8,8 +8,8 @@ use crate::card::CardInstance;
 use crate::effect::Effect;
 
 impl GameState {
-    /// Whether an instant or sorcery cast with **no** targets requires a slot-0
-    /// target. Slots the card marks optional ("up to one") never count, nor
+    /// Whether an instant, sorcery or Aura (CR 303.4a) cast with **no** targets
+    /// requires a slot-0 target. Slots the card marks optional ("up to one") never count, nor
     /// do stack-object filters (the board walk can't see spells or
     /// abilities) or a filter only a kicker or mode it wasn't cast with asks
     /// for.
@@ -22,7 +22,7 @@ impl GameState {
         x: u32,
     ) -> bool {
         let def = &card.definition;
-        (def.is_instant() || def.is_sorcery()) && slot0_required(effect, mode, kicked, x)
+        (def.is_instant() || def.is_sorcery() || def.is_aura()) && slot0_required(effect, mode, kicked, x)
     }
 
     /// The gate every player cast path asks after its own slot prompts: a cast
