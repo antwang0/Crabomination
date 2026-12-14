@@ -38,30 +38,6 @@ impl GameState {
         self.ask_seat_target_maybe_logged(cursor, p, format!("Attach {name} to"), card, hosts, effect, may)
     }
 
-    /// CR 701.3b — can't battlefield attachment `cid` legally move onto `host`
-    /// or player `seat`? Then it stays where it is. The SBA's shed tests (CR
-    /// 704.5m / 704.5n — itself, protection, the enchant filter, an Equipment
-    /// onto a noncreature, a Curse's player protection), asked before the move.
-    pub(crate) fn attach_is_illegal(&self, cid: CardId, host: Option<CardId>, seat: Option<usize>) -> bool {
-        let Some(c) = self.battlefield_find(cid) else { return false };
-        let aura = c.definition.is_aura() && !c.bestowed;
-        let filter = if aura { c.definition.aura_enchant_filter() } else { None };
-        if let Some(h) = host {
-            let Some(target) = self.battlefield_find(h) else { return false };
-            return h == cid
-                || self.protection_bars_attaching(c, c.controller, h)
-                || filter.is_some_and(|f| !self.evaluate_requirement_static(f, &Target::Permanent(h), c.controller, Some(cid)))
-                || (!aura && c.definition.is_equipment() && !self.computed_is_creature(target));
-        }
-        let Some(p) = seat else { return false };
-        let Some(pl) = self.players.get(p) else { return true };
-        !pl.is_alive()
-            || pl.protected_from_everything
-            || pl.protected_from_seat(c.controller)
-            || c.definition.printed_colors().iter().any(|col| pl.protection_colors_eot.contains(col))
-            || filter.is_some_and(|f| !self.evaluate_requirement_static(f, &Target::Player(p), c.controller, Some(cid)))
-    }
-
     /// The legal hosts for [`choose_attach_host`](Self::choose_attach_host),
     /// the headless pick first: permanents (yours first, then the greatest
     /// power), then living players an "enchant player" Aura can enchant (CR

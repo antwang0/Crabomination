@@ -3210,6 +3210,29 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-14 (Commander run, `modern_decks` hundred-seventh) — guardrail; protected players, copy re-aims, CR 701.3b
+
+`release`, 4-core Xeon, A = `3eede6933` (session base) vs B = `653d95755` (player skip + mode screens) vs C =
+`8b6bd94ad`-era tip (+ copy guard, uncast attach hosts, the strip-aware fused scan) vs D = `020618945` (+ CR 701.3b
+walker):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — byte-identical A / B / C / D
+bench_ab         16 pairs A/C: median +6.36 %, mean +3.76 %, sd 11.03 (noise; workload identical)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,986 / 463,898 /
+                 1,066,484 — identical A / C / D
+pods             --pod-random x 2..8: 31517 x 300 (A), 31518 x 1,000 (B), 31519 x 500 CONCEDE=20 (B), 31521 x 1,000
+                 (C), 31522 x 500 CONCEDE=20 (C), 31526 x 1,000 (D) — 30,100 games, 0 panics, 0 action caps,
+                 21 undecided (0.07 %: 18 CR 104.4a draws, 3 legal-growth board caps — Rite of Replication on Jiang
+                 Yanggu under six Adrix and Nevs, 31519 / 6 / 143). 31521's 5- and 6-seat undecided games are
+                 identical on A. Turns/game (31526) 18.56 / 28.62 / 39.13 / 49.55 / 59.22 / 69.28 / 80.74
+audit sweeps     overflow + debug-assertions, CRAB_ANSWER_LOG=strict, pod_sweep.py: 31520 every deck at 4 + 6 seats
+                 2,657 games — 2 aborts (available_mana's fused relax drift under a sung Chromatic Orrery; fixed,
+                 both replays finish), 1 draw; 31523 at 3 + 7 seats 3,036 games, 0 bad; 31524 at 5 + 8 seats
+                 CONCEDE=20 2,072 games, 0 bad; 31525 --a dflt at 4 seats over decks 1-2400, 600 games, 1 board cap
+                 (966 Mondrak copies under Ratadrabik + Drivnod — legal growth). Seeds 31517-31526 used
+```
+
 ### 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — guardrail; the target walker asks a spell source
 
 `release`, 4-core Xeon, A = `469074f68` (session base) vs B = A + the spell-source half vs C = `3d67fa1cc` (+ the

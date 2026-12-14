@@ -15,9 +15,13 @@ impl GameState {
     /// CR 701.3b — can `att` become attached to `host`? An Equipment only to
     /// a creature (CR 301.5c), a Fortification only to a land (CR 301.6), an
     /// Aura only to what its enchant ability allows (CR 303.4a, a player for
-    /// "enchant player"); nothing to itself.
+    /// "enchant player"); nothing to itself, nor to a host protected from it
+    /// (CR 702.16c / 702.16d).
     pub(crate) fn can_become_attached(&self, att: CardId, host: &Target) -> bool {
         let Some(a) = self.battlefield_find(att) else { return false };
+        if self.attach_protection_bars(a, host) {
+            return false;
+        }
         let def = &a.definition;
         let enchant_ok = |host: &Target| {
             def.aura_enchant_filter()
@@ -39,6 +43,45 @@ impl GameState {
             Target::Player(_) => def.is_aura() && enchant_ok(host),
             _ => false,
         }
+    }
+
+    /// The protection half of [`can_become_attached`](Self::can_become_attached):
+    /// the SBA's shed test (CR 704.5m / 704.5n) for a permanent host, and a
+    /// Curse's for a player (gone, protected from everything, from its
+    /// controller or its colour).
+    fn attach_protection_bars(&self, a: &crate::card::CardInstance, host: &Target) -> bool {
+        match *host {
+            Target::Permanent(h) => self.protection_bars_attaching(a, a.controller, h),
+            Target::Player(p) => self.players.get(p).is_none_or(|pl| {
+                !pl.is_alive()
+                    || pl.protected_from_everything
+                    || pl.protected_from_seat(a.controller)
+                    || a.definition.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c))
+            }),
+        }
+    }
+
+    /// CR 701.3b — can't battlefield attachment `cid` legally move onto `host`
+    /// or player `seat`? Then it stays where it is. An Aura with a readable
+    /// enchant filter, an Equipment or a Fortification asks
+    /// [`can_become_attached`](Self::can_become_attached); anything else (an
+    /// enchantment becoming an Aura as it attaches — Necromancy — or a
+    /// trigger-attached Aura with no recoverable filter) only refuses itself
+    /// and protection, as the SBA does.
+    pub(crate) fn attach_is_illegal(&self, cid: CardId, host: Option<CardId>, seat: Option<usize>) -> bool {
+        let Some(c) = self.battlefield_find(cid) else { return false };
+        let Some(target) = host.map(Target::Permanent).or(seat.map(Target::Player)) else { return false };
+        let def = &c.definition;
+        let aura = def.is_aura() && !c.bestowed;
+        let kind_known = if aura {
+            def.aura_enchant_filter().is_some()
+        } else {
+            def.is_equipment() || def.subtypes.artifact_subtypes.contains(&crate::card::ArtifactSubtype::Fortification)
+        };
+        if kind_known {
+            return !self.can_become_attached(cid, &target);
+        }
+        host == Some(cid) || self.attach_protection_bars(c, &target)
     }
 
     /// `Effect::AttachAnyNumberTo` — offer every permanent `what` resolves to

@@ -842,6 +842,15 @@ spelling.)
   lost it. `attach_is_illegal` (the SBA's shed tests asked before the move — itself, protection, the enchant
   filter, an Equipment onto a noncreature, a Curse's player protection) leaves it where it is. Equip and other
   targeted attaches were already refused by the target check; this is the untargeted / second-target half.
+  **One walker:** `attach_is_illegal` defers to `can_become_attached` (`attach_choice.rs`, which
+  `AttachAnyNumberTo` — Bruna, Heavenly Blademaster — already used and which never asked protection) for every
+  attachment whose kind it can read; the protection half is `attach_protection_bars`. `ReattachTargetAura`
+  (Enchantment Alteration — a third hand-rolled check: enchant filter only, read as the caster) and
+  `AttachSourceTo` (Hook Swords, Citizen's Crowbar, Hidden Blade — no check) ask it too. 💡 **Open census:** ~19
+  more direct `attached_to = Some(..)` writes in `effects/mod.rs` (Glimpse of Tomorrow, Coffin Return,
+  `CreateTokenAttachedToEach`, `ReturnVictimAndAttachSelf`, `PutAuraFromHandAttachedTo`, the Aura reanimators,
+  `SearchAuraAttachToSource`, `AuraSwapFromHand`, `resolve_create_token_attached_to` …) — each an
+  entering-attached or swap path; read which already pick through `attach_hosts_for` before converting.
 - ✅ **CR 113.10b — `bot::available_mana`'s fused relax scan read printed statics**; the two engine walks it fuses
   ask `live_statics`, so a sung Chromatic Orrery tripped the debug drift assert — **the every-deck audit sweep
   (seed 31520) aborted on it twice** (`--pod-decks 792,235,2368,2550` and `1865,5516,4763,3796,5094,1480`; both
@@ -850,8 +859,13 @@ spelling.)
   (`view.rs:291`) both ask `damage_is_unpreventable_now_for`; no other server site reads protection.
   Free-cast picks (`cast_card_for_free` re-picks through the spell gate), Zada / Radiate copies.
 - Tests (`core_rules::cr_recent145`, each fails on the old engine): Words of War, the modal trigger, Phyrexian
-  Vindicator, the Reverberated Bolt, Retether, the Curse onto a pro-red seat, Crown of the Ages; `server::bot::tests::
+  Vindicator, the Reverberated Bolt, Retether, the Curse onto a pro-red seat, Crown of the Ages, Enchantment
+  Alteration; `server::bot::tests::
   available_mana_reads_a_stripped_permanents_statics_as_gone`.
+
+### The Commander NEXT's line 5 as the hundred-eighth left it (moved verbatim, 2026-12-14)
+
+5. **Gates (hundred-eighth, tip after `37b09d7a3`):** full suite **30,870 / 0 / 15** strict (precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); clippy `-p crabomination -p crabomination_catalog -p crabomination_tests --all-targets` (pending at push — see the next tracker commit); `--bench` 606.5 decisions/game byte-identical, `determinism ok`, `thread_determinism ok`; audit sweeps (`overflow` + debug-assertions, strict, fuzz 50): every deck at 4 and 6 seats (31531) 2,657 games, `--a dflt` over seats 5800-6374 (31532) 240 games, 0 aborts; release pods 31527-31530 (fuzz / concede): 25,200 games, 0 panics, 0 action caps, 1 board cap (fixed), 16 draws. **Next seed 31537** (31513-31516, 31533-31536 released; the hundred-seventh holds 31517-31526). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite). ⚠ A new counterspell arm asks `counter_proof(card, caster, flag, x, ctx)`, never the `uncounterable` field alone. ⚠ A new cast path asks `spell_targets_legal(&card, p, target, &additional)`; a new trigger push with a source picks through `auto_target_for_trigger_xc`. ⚠ **A new battlefield static read asks `live_statics(c)` / `stripped_permanents()`** (the ratchet is in the suite).
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — the target walker asks a spell source and a player's protection
 
