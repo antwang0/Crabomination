@@ -18,11 +18,11 @@ impl GameState {
         if self.players[p].city_blessing {
             return;
         }
-        let has_ascend = |c: &crate::card::CardInstance| {
-            c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::Ascend))
+        let has_ascend = |g: &GameState, c: &crate::card::CardInstance| {
+            g.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::Ascend))
         };
         if !self.players[p].ascend_armed {
-            if !has_ascend(c) {
+            if !has_ascend(self, c) {
                 return;
             }
             self.players[p].ascend_armed = true;
@@ -31,7 +31,7 @@ impl GameState {
         let mut ascend = false;
         for c in self.battlefield.iter().filter(|c| c.controller == p) {
             count += 1;
-            ascend |= has_ascend(c);
+            ascend |= has_ascend(self, c);
         }
         if ascend && count >= 10 {
             self.players[p].city_blessing = true;

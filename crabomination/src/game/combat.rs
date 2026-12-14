@@ -427,7 +427,7 @@ impl GameState {
         }
         self.battlefield
             .iter()
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match (&sa.effect, blocking) {
                 (StaticEffect::MaxAttackersPerCombat(n), false) => Some(*n),
                 (StaticEffect::MaxBlockersPerCombat(n), true) => Some(*n),
@@ -447,7 +447,7 @@ impl GameState {
         let per_equipment = self
             .battlefield_find(blocker)
             .filter(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         StaticEffect::SelfCanBlockAdditionalPerAttachedEquipment
@@ -475,8 +475,7 @@ impl GameState {
     /// attacked its controller during their last turn (that player's
     /// `attacked_players_this_turn` lasts until their next turn begins).
     pub(crate) fn defender_waived_only_vs_last_turn_attackers(&self, card: &CardInstance) -> bool {
-        card.definition
-            .static_abilities
+        self.live_statics(card)
             .iter()
             .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CanAttackPlayersWhoAttackedYouLastTurn))
             && !self.ignores_defender_against_anyone(card)
@@ -488,8 +487,7 @@ impl GameState {
     /// player (no planeswalker or battle).
     pub(crate) fn sentinel_bound(&self, attacker: CardId) -> bool {
         let Some(card) = self.battlefield_find(attacker) else { return false };
-        card.definition
-            .static_abilities
+        self.live_statics(card)
             .iter()
             .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CanAttackPlayersWhoAttackedYouLastTurn))
             && self
@@ -518,7 +516,7 @@ impl GameState {
         // control can attack as though they didn't have defender".
         if self.battlefield.iter().any(|c| {
             c.controller == card.controller
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::YourCreaturesCanAttackAsThoughNoDefender)
                 })
         }) {
@@ -529,7 +527,7 @@ impl GameState {
         // CR 702.32 — the gate may be "if this creature was kicked" (Prison
         // Barricade), which reads the permanent's own cast-time flag.
         ctx.kicked = card.kicked;
-        card.definition.static_abilities.iter().any(|sa| {
+        self.live_statics(card).iter().any(|sa| {
             if let StaticEffect::CanAttackIgnoringDefenderWhile { condition } = &sa.effect {
                 self.evaluate_predicate(condition, &ctx)
             } else {
@@ -549,8 +547,7 @@ impl GameState {
         self.tapped_block_static_in_scope()
             && self.battlefield.iter().any(|c| {
                 c.controller == controller
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::TappedCreaturesCanBlock))
             })
@@ -575,7 +572,7 @@ impl GameState {
         self.battlefield
             .iter()
             .any(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         crate::effect::StaticEffect::AttackingPlayerChoosesBlocks
@@ -983,7 +980,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         crate::effect::StaticEffect::AttackPowerCapByControllerHand
@@ -1025,7 +1022,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == d)
             .filter_map(|c| {
-                c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+                self.live_statics(c).iter().find_map(|sa| match sa.effect {
                     crate::effect::StaticEffect::AttackerCapAgainstController { n } => Some(n),
                     crate::effect::StaticEffect::AttackerCapAgainstControllerWhileTapped { n } if c.tapped => {
                         Some(n)
@@ -1040,7 +1037,7 @@ impl GameState {
     /// Tomik cap and its own (The Eternal Wanderer), the smaller.
     pub(crate) fn attacker_cap_at_planeswalker(&self, pw: crate::card::CardId) -> Option<usize> {
         let c = self.battlefield_find(pw)?;
-        let own = c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+        let own = self.live_statics(c).iter().find_map(|sa| match sa.effect {
             crate::effect::StaticEffect::SelfAttackerCap { n } => Some(n),
             _ => None,
         });
@@ -1056,7 +1053,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == d)
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .filter_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::YourPlaneswalkersAttackerCap { n } => Some(n),
                 _ => None,
@@ -1436,9 +1433,7 @@ impl GameState {
         // who controls an `AttackerCapAgainstController` permanent.
         debug_assert!(
             statics & attack_static::ATTACKER_CAP != 0
-                || !self.battlefield.iter().any(|c| c
-                    .definition
-                    .static_abilities
+                || !self.battlefield.iter().any(|c| self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(
                         sa.effect,
@@ -1803,9 +1798,7 @@ impl GameState {
         {
             debug_assert!(
                 statics & attack_static::POWER_CAP != 0
-                    || !self.battlefield.iter().any(|c| c
-                        .definition
-                        .static_abilities
+                    || !self.battlefield.iter().any(|c| self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(
                             sa.effect,
@@ -4230,7 +4223,7 @@ impl GameState {
     pub(crate) fn landwalk_ignored(&self, lt: crate::card::LandType) -> bool {
         self.battlefield
             .iter()
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::LandwalkIgnored(t) if t == lt))
     }
 
@@ -4459,7 +4452,7 @@ impl GameState {
             let defender_assigner = match defending_seat {
                 Some(d) if self.battlefield.iter().any(|c| {
                     c.controller == d
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(
                                 sa.effect,
                                 crate::effect::StaticEffect::ControllerAssignsAttackersCombatDamage
@@ -5834,8 +5827,7 @@ impl GameState {
     /// shuffles them away instead.
     fn combat_damage_shuffles_creatures(&self, src: CardId) -> bool {
         self.battlefield_find(src).is_some_and(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::CombatDamageToCreatureShufflesIt))
         })
@@ -5881,7 +5873,7 @@ impl GameState {
         self.battlefield.iter().any(|c| {
             c.controller != p
                 && !self.same_team(p, c.controller)
-                && c.definition.static_abilities.iter().any(|s| {
+                && self.live_statics(c).iter().any(|s| {
                     matches!(
                         s.effect,
                         crate::effect::StaticEffect::OpponentsMustAttackWithAtLeastOne
@@ -5900,7 +5892,7 @@ impl GameState {
                 && !self.same_team(p, c.controller)
                 && self.players.get(c.controller).is_some_and(|q| q.is_alive())
                 && !out.contains(&c.controller)
-                && c.definition.static_abilities.iter().any(|s| {
+                && self.live_statics(c).iter().any(|s| {
                     matches!(s.effect, crate::effect::StaticEffect::OpponentsMustAttackYouWithAtLeastOne)
                 })
             {
@@ -5928,8 +5920,7 @@ impl GameState {
         // damage can't be prevented: its controller sacrifices that many
         // permanents, others first, instead.
         if let Some(controller) = self.battlefield_find(recipient).and_then(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|s| matches!(s.effect, crate::effect::StaticEffect::ReplaceDamageToSelfWithSacrifices))
                 .then_some(c.controller)
@@ -5946,8 +5937,7 @@ impl GameState {
         // Swans of Bryn Argoll — prevent it; the source's controller draws
         // that many (CR 615.5: a sourceless or vanished source draws none).
         if self.battlefield_find(recipient).is_some_and(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|s| matches!(s.effect, crate::effect::StaticEffect::PreventDamageToSelfSourceControllerDraws))
         }) {
@@ -5959,8 +5949,7 @@ impl GameState {
         // Khârn the Betrayer — prevent it, and it changes hands (CR 800.4:
         // never to a player who has left the game).
         let betrayed = self.battlefield_find(recipient).and_then(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|s| matches!(s.effect, crate::effect::StaticEffect::PreventDamageToSelfOpponentGainsControl))
                 .then_some(c.controller)
@@ -5975,7 +5964,7 @@ impl GameState {
         // Bloatfly Swarm — only while a counter remains; each removed counter
         // is a rad counter for every player.
         let rad = self.battlefield_find(recipient).and_then(|c| {
-            c.definition.static_abilities.iter().find_map(|s| match s.effect {
+            self.live_statics(c).iter().find_map(|s| match s.effect {
                 crate::effect::StaticEffect::PreventDamageToSelfWhileCountersForRad { counter }
                     if c.counter_count(counter) > 0 =>
                 {
@@ -5997,7 +5986,7 @@ impl GameState {
             return true;
         }
         let Some((counter, token)) = self.battlefield_find(recipient).and_then(|c| {
-            c.definition.static_abilities.iter().find_map(|s| match &s.effect {
+            self.live_statics(c).iter().find_map(|s| match &s.effect {
                 crate::effect::StaticEffect::PreventDamageToSelfTradingCounters {
                     counter,
                     token,
@@ -6063,7 +6052,7 @@ impl GameState {
         }
         let ctrl = c.controller;
         self.battlefield.iter().filter(|s| s.controller == ctrl && s.id != id).find_map(|s| {
-            s.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+            self.live_statics(s).iter().find_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::ReplaceDamageToOtherCreaturesYouControlWithCounters { kind, how } => {
                     Some((kind, how, s.controller))
                 }
@@ -6078,7 +6067,7 @@ impl GameState {
         id: CardId,
     ) -> Option<(crate::card::CounterType, crate::effect::DamageToCounters, usize)> {
         self.battlefield.iter().filter(|a| a.attached_to == Some(id)).find_map(|a| {
-            a.definition.static_abilities.iter().find_map(|s| match s.effect {
+            self.live_statics(a).iter().find_map(|s| match s.effect {
                 crate::effect::StaticEffect::ReplaceDamageToAttachedWithCounters { kind, how } => {
                     Some((kind, how, a.controller))
                 }
@@ -6240,7 +6229,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == p && !c.tapped)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|s| match s.effect {
                 crate::effect::StaticEffect::ReduceCombatDamageToControllerWhileUntapped(n) => {
                     Some(n)
@@ -6260,7 +6249,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == p && !c.tapped && !c.face_down)
             .find(|c| {
-                c.definition.static_abilities.iter().any(|s| {
+                self.live_statics(c).iter().any(|s| {
                     matches!(s.effect, crate::effect::StaticEffect::AbsorbUnblockedCombatDamageWhileUntapped)
                 })
             })
@@ -6317,7 +6306,7 @@ impl GameState {
                 // that many instead of losing life.
                 if amount > 0
                     && self.battlefield_find(atk.id).is_some_and(|c| {
-                        c.definition.static_abilities.iter().any(|s| {
+                        self.live_statics(c).iter().any(|s| {
                             matches!(
                                 s.effect,
                                 crate::effect::StaticEffect::CombatDamageToPlayerBecomesCountersAndMill
@@ -6762,7 +6751,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == ctrl && c.id != attacker)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::OtherFlankersHaveFlanking))
             .count() as i32
     }
@@ -6776,7 +6765,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|a| a.attached_to == Some(attacker))
-            .flat_map(|a| a.definition.static_abilities.iter())
+            .flat_map(|a| self.live_statics(a).iter())
             .map(|sa| match sa.effect {
                 crate::effect::StaticEffect::BlockTaxForEnchantedAttacker { amount } => amount,
                 _ => 0,
@@ -6856,7 +6845,7 @@ impl GameState {
         // presence gate; the goad walk runs only on a board that plays it.
         if self.block_even_mv_lock_in_scope()
             && self.battlefield.iter().any(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::OpponentsGoadedCreaturesCantBlock)
                 }) && !self.same_team(c.controller, owner)
             })
@@ -7159,7 +7148,7 @@ impl GameState {
             };
             let Some(d) = defender else { continue };
             for c in self.battlefield.iter().filter(|c| c.controller == d) {
-                for sa in &c.definition.static_abilities {
+                for sa in self.live_statics(c) {
                     if let crate::effect::StaticEffect::AttackTaxPhyrexianToController { color } = sa.effect {
                         pips.push(color);
                     }
@@ -8424,7 +8413,7 @@ impl GameState {
                 self.battlefield
                     .iter()
                     .filter(|c| c.controller == controller)
-                    .flat_map(|c| &c.definition.static_abilities)
+                    .flat_map(|c| self.live_statics(c))
                     .filter(|sa| {
                         matches!(
                             sa.effect,

@@ -76,7 +76,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller != p && !self.same_team(p, c.controller))
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::OpponentsFaceVillainousChoicesTwice))
             .count()
     }
@@ -101,7 +101,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .find_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::FirstNonlegendaryArtifactSpellHasCasualty(n) => Some(n),
                 _ => None,

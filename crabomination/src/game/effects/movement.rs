@@ -253,7 +253,7 @@ impl GameState {
         // exiling that many cards off their library instead.
         if damage_statics
             && self.battlefield.iter().any(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         crate::effect::StaticEffect::PlayerDamageBecomesExileFromLibrary
@@ -279,7 +279,7 @@ impl GameState {
         if damage_statics
             && let Some(shield) = self.battlefield.iter().find_map(|c| {
             (c.controller == p).then(|| {
-                c.definition.static_abilities.iter().find_map(|sa| {
+                self.live_statics(c).iter().find_map(|sa| {
                     match &sa.effect {
                         crate::effect::StaticEffect::
                             ReplaceDamageToYouWithCountersOnSource { kind, one } =>
@@ -323,7 +323,7 @@ impl GameState {
         if amount > 0
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::PreventDamageToYouMillTwice)
                     })
             })
@@ -348,7 +348,7 @@ impl GameState {
         if amount > 0
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::PreventDamageToYouExileFromGraveyard)
                     })
             })
@@ -368,7 +368,7 @@ impl GameState {
         if damage_statics
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(
                             sa.effect,
                             crate::effect::StaticEffect::
@@ -405,7 +405,7 @@ impl GameState {
         !self.same_team(dealer, p)
             && self.battlefield.iter().any(|c| {
                 c.controller == dealer
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::YourDamageToOpponentsBecomesMill)
                     })
             })
@@ -482,7 +482,7 @@ impl GameState {
             && let EntityRef::Player(p) = ent
             && let Some(cid) = self.battlefield.iter().find_map(|c| {
                 (c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(
                             sa.effect,
                             StaticEffect::RedirectControllerDamageToEquippedCreature
@@ -498,8 +498,7 @@ impl GameState {
             && let Some(cid) = self.battlefield.iter().find_map(|c| {
                 (c.controller == protected
                     && Some(c.id) != aimed_at
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::RedirectDamageToSelf)))
                 .then_some(c.id)
@@ -602,8 +601,7 @@ impl GameState {
         }
         if self.battlefield_find(cid).is_some_and(|c| {
             c.damage > 0
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::NewDamageHealsOldDamage))
         }) && let Some(c) = self.battlefield_find_mut(cid)
@@ -831,7 +829,7 @@ impl GameState {
             let shielded = self.targeting_damage_prevented_this_turn.contains(&tgt)
                 || (statics & prevent_static::TARGETING_SHIELD != 0
                     && self.battlefield_find(tgt).is_some_and(|c| {
-                    c.definition.static_abilities.iter().any(|sa| {
+                    self.live_statics(c).iter().any(|sa| {
                         matches!(
                             sa.effect,
                             crate::effect::StaticEffect::PreventTargetingDamageWhileYouControlAnotherCreature
@@ -974,7 +972,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == p)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .filter_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::ReduceDamageToControllerFromSource {
                         filter,
@@ -1048,7 +1046,7 @@ impl GameState {
                 .iter()
                 .filter(|c| c.controller == owner)
                 .flat_map(|c| {
-                    c.definition.static_abilities.iter().filter_map(move |sa| match sa.effect {
+                    self.live_statics(c).iter().filter_map(move |sa| match sa.effect {
                         crate::effect::StaticEffect::ReduceCreatureCombatDamageToYouAndYoursByCounters {
                             counter,
                         } => Some(c.counter_count(counter)),
@@ -1086,7 +1084,7 @@ impl GameState {
             && let EntityRef::Permanent(cid) = ent
             && amount > 0
             && self.battlefield_find(cid).is_some_and(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect,
                         crate::effect::StaticEffect::PreventSmallDamageToThis { max } if amount <= max)
                 })
@@ -1145,7 +1143,7 @@ impl GameState {
                 .iter()
                 .filter(|c| c.attached_to == Some(cid))
                 .flat_map(|c| {
-                    c.definition.static_abilities.iter().filter_map(move |sa| match &sa.effect {
+                    self.live_statics(c).iter().filter_map(move |sa| match &sa.effect {
                         crate::effect::StaticEffect::PreventDamageToAttachedPerPermanent {
                             filter,
                         } => Some((c.controller, filter.clone())),
@@ -1212,7 +1210,7 @@ impl GameState {
                 .filter(|&seat| {
                     self.battlefield.iter().any(|c| {
                         c.controller == seat
-                            && c.definition.static_abilities.iter().any(|sa| {
+                            && self.live_statics(c).iter().any(|sa| {
                                 matches!(sa.effect, crate::effect::StaticEffect::PreventAllButOneDamageToYouAndYourHeroes)
                             })
                     })
@@ -1246,7 +1244,7 @@ impl GameState {
             && let EntityRef::Permanent(cid) = ent
             && amount > 0
             && let Some((kind, single, deal_removed)) = self.battlefield_find(cid).and_then(|c| {
-                c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+                self.live_statics(c).iter().find_map(|sa| match sa.effect {
                     crate::effect::StaticEffect::PreventDamageByRemovingCounters {
                         kind,
                         single,
@@ -1287,7 +1285,7 @@ impl GameState {
             && let EntityRef::Permanent(cid) = ent
             && amount > 0
             && self.battlefield_find(cid).is_some_and(|c| {
-                c.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(c).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         crate::effect::StaticEffect::PreventDamageToThisRedirect
@@ -1312,7 +1310,7 @@ impl GameState {
             && amount > 0
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(
                             sa.effect,
                             crate::effect::StaticEffect::PreventAllDamageToControllerFromOthersSources
@@ -1356,7 +1354,7 @@ impl GameState {
                 self.battlefield.iter().any(|c| {
                     c.controller == p
                         && Some(c.id) != this
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(
                                 sa.effect,
                                 crate::effect::StaticEffect::PreventSpellDamageToYouAndYourOtherPermanents
@@ -1686,7 +1684,7 @@ impl GameState {
             .iter()
             .filter(|c| {
                 c.controller == seat
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::RaiseRedNoncombatDamageToOpponentsToPower)
                     })
             })
@@ -2126,7 +2124,7 @@ impl GameState {
             && let EntityRef::Permanent(tgt) = ent
             && self
                 .battlefield_find(tgt)
-                .is_some_and(|c| c.definition.static_abilities.iter().any(|sa| {
+                .is_some_and(|c| self.live_statics(c).iter().any(|sa| {
                     matches!(
                         sa.effect,
                         crate::effect::StaticEffect::PreventNoncombatDamageToSelfAddCounters
@@ -2792,7 +2790,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             c.controller == seat
-                && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                && self.live_statics(c).iter().any(|sa| match &sa.effect {
                     StaticEffect::YourInstantSorcerySpellsHaveLifelink => true,
                     StaticEffect::YourMatchingInstantSorcerySpellsHaveLifelink { filter } => {
                         self.evaluate_requirement_on_card(filter, spell, seat)
@@ -2808,7 +2806,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             c.controller == seat
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::YourISSpellsHaveDeathtouch)
                 })
         })

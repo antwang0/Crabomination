@@ -71,7 +71,7 @@ impl GameState {
     /// Any board-wide goad static on the battlefield (the presence half of
     /// `board_goads`).
     fn board_goad_present(&self, a: &CardInstance) -> bool {
-        a.definition.static_abilities.iter().any(|sa| {
+        self.live_statics(a).iter().any(|sa| {
             matches!(
                 sa.effect,
                 StaticEffect::OpponentCreaturesWithLesserPowerAreGoaded

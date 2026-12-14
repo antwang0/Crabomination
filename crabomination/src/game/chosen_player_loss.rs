@@ -19,8 +19,7 @@ impl GameState {
             .filter(|c| c.chosen_player.is_some_and(|p| lost.contains(&p)))
             .filter(|c| !lost.contains(&c.controller) && !self.players[c.controller].eliminated)
             .filter(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::YouWinWhenChosenPlayerLoses))
             })

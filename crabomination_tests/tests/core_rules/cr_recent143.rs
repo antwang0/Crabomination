@@ -1,0 +1,168 @@
+//! The hundred-fifth Commander run: CR 113.10b / 613.1f — the hundred-third's
+//! strip residuals. A permanent that lost all abilities has no static
+//! abilities, including the rules-modifying ones read straight off a
+//! battlefield walk (replacements, draw / loss funnels, cleanup).
+
+use crabomination::card::CardId;
+use crabomination::catalog;
+use crabomination::effect::{Effect, PlayerRef, Selector, ZoneDest};
+use crabomination::game::effects::EffectContext;
+use crabomination::game::types::Target;
+use crabomination::game::*;
+
+/// Turn `victim` into a 1/1 Frog with no abilities (Turn to Frog, seat 1's).
+fn frog(g: &mut GameState, victim: CardId) {
+    let frog = catalog::turn_to_frog();
+    let fx = frog.effect.clone();
+    let src = g.add_card_to_battlefield(1, frog);
+    g.resolve_effect(&fx, &EffectContext::for_ability(src, 1, Some(Target::Permanent(victim)))).expect("frog");
+}
+
+/// CR 614.1 + 113.10b — a frogged Containment Priest exiles no reanimated
+/// creature (`nontoken_creature_etb_exile_active` read the printed list).
+#[test]
+fn cr_113_10b_a_stripped_containment_priest_lets_a_reanimation_through() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let priest = g.add_card_to_battlefield(1, catalog::containment_priest());
+        if stripped {
+            frog(&mut g, priest);
+        }
+        let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        let body = Effect::Move {
+            what: Selector::Target(0),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+        };
+        g.resolve_effect(&body, &EffectContext::for_ability(bear, 0, Some(Target::Permanent(bear)))).expect("move");
+        assert_eq!(g.battlefield_find(bear).is_some(), stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 104.3c + 113.10b — a frogged Laboratory Maniac wins nothing: the empty
+/// draw loses as usual (`lose_to_empty_draw` read the printed list).
+#[test]
+fn cr_104_3c_a_stripped_laboratory_maniac_loses_to_the_empty_draw() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let maniac = g.add_card_to_battlefield(0, catalog::laboratory_maniac());
+        if stripped {
+            frog(&mut g, maniac);
+        }
+        g.players[0].library.clear();
+        g.draw_one_or_deck(0, &mut Vec::new());
+        g.check_state_based_actions();
+        assert_eq!(g.players[0].eliminated, stripped, "stripped: {stripped}");
+        assert_eq!(g.players[1].eliminated, !stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 614.1 + 113.10b — a frogged Notion Thief steals no extra draw.
+#[test]
+fn cr_113_10b_a_stripped_notion_thief_steals_nothing() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let thief = g.add_card_to_battlefield(1, catalog::notion_thief());
+        if stripped {
+            frog(&mut g, thief);
+        }
+        g.add_card_to_library(0, catalog::grizzly_bears());
+        g.add_card_to_library(1, catalog::grizzly_bears());
+        let (h0, h1) = (g.players[0].hand.len(), g.players[1].hand.len());
+        g.draw_one(0, &mut Vec::new());
+        assert_eq!(g.players[0].hand.len(), h0 + usize::from(stripped), "stripped: {stripped}");
+        assert_eq!(g.players[1].hand.len(), h1 + usize::from(!stripped), "stripped: {stripped}");
+    }
+}
+
+/// CR 701.34 + 113.10b — a frogged Tekuthal doubles no proliferate.
+#[test]
+fn cr_701_34_a_stripped_tekuthal_proliferates_once() {
+    use crabomination::card::CounterType;
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let tek = g.add_card_to_battlefield(0, catalog::tekuthal_inquiry_dominus());
+        if stripped {
+            frog(&mut g, tek);
+        }
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.battlefield_find_mut(bear).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+        g.resolve_effect(&Effect::Proliferate, &EffectContext::for_ability(bear, 0, None)).expect("proliferate");
+        let n = g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne);
+        assert_eq!(n, if stripped { 2 } else { 3 }, "stripped: {stripped}");
+    }
+}
+
+/// CR 514.2 + 113.10b — a stripped Ancient Adamantoise loses its marked damage
+/// at cleanup like any creature.
+#[test]
+fn cr_514_2_a_stripped_adamantoise_heals_at_cleanup() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let toise = g.add_card_to_battlefield(0, catalog::ancient_adamantoise());
+        if stripped {
+            // A lasting strip (a Turn to Frog would end in this very cleanup).
+            g.add_card_to_battlefield(1, catalog::humility());
+        }
+        g.battlefield_find_mut(toise).unwrap().damage = 7;
+        g.do_cleanup(&mut vec![]);
+        // Read the mark before any SBA pass (Humility's 1/1 would die).
+        assert_eq!(g.battlefield_find(toise).unwrap().damage, if stripped { 0 } else { 7 }, "stripped: {stripped}");
+    }
+}
+
+/// Seat 0 casts Song of the Dryads on `victim`: a Forest with no other
+/// abilities (CR 305.7-style "loses all other card types and abilities").
+fn sing(g: &mut GameState, victim: CardId) {
+    use crabomination::game::types::GameAction;
+    use crabomination::mana::Color;
+    let aura = g.add_card_to_hand(0, catalog::song_of_the_dryads());
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.perform_action(GameAction::CastSpell {
+        card_id: aura,
+        target: Some(Target::Permanent(victim)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("song");
+    drain_stack(g);
+}
+
+/// CR 113.10b — a sung Grafdigger's Cage (any nonland permanent, not only a
+/// creature, can be stripped) locks no reanimation.
+#[test]
+fn cr_113_10b_a_sung_grafdiggers_cage_lets_a_reanimation_through() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let cage = g.add_card_to_battlefield(1, catalog::grafdiggers_cage());
+        if stripped {
+            sing(&mut g, cage);
+        }
+        let bear = g.add_card_to_graveyard(0, catalog::grizzly_bears());
+        let body = Effect::Move {
+            what: Selector::Target(0),
+            to: ZoneDest::Battlefield { controller: PlayerRef::You, tapped: false },
+        };
+        g.resolve_effect(&body, &EffectContext::for_ability(bear, 0, Some(Target::Permanent(bear)))).expect("move");
+        assert_eq!(g.battlefield_find(bear).is_some(), stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 704.5j + 113.10b — a sung Mirror Box no longer turns off the legend
+/// rule for its controller.
+#[test]
+fn cr_704_5j_a_sung_mirror_box_restores_the_legend_rule() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let mbox = g.add_card_to_battlefield(0, catalog::mirror_box());
+        if stripped {
+            sing(&mut g, mbox);
+        }
+        g.add_card_to_battlefield(0, catalog::kalitas_traitor_of_ghet());
+        g.add_card_to_battlefield(0, catalog::kalitas_traitor_of_ghet());
+        g.check_state_based_actions();
+        let n = g.battlefield.iter().filter(|c| c.definition.name.starts_with("Kalitas")).count();
+        assert_eq!(n, if stripped { 1 } else { 2 }, "stripped: {stripped}");
+    }
+}

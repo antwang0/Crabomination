@@ -20,7 +20,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == p)
             .flat_map(|c| {
-                c.definition.static_abilities.iter().filter_map(move |sa| match &sa.effect {
+                self.live_statics(c).iter().filter_map(move |sa| match &sa.effect {
                     StaticEffect::ControllerMaySkipDrawStepDrawForAttackShield { attackers } => {
                         Some((c.id, c.definition.name, attackers.clone()))
                     }

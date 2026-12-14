@@ -16,7 +16,7 @@ impl GameState {
         }
         let Some(card) = self.battlefield_find(tgt) else { return false };
         self.battlefield.iter().any(|s| {
-            s.definition.static_abilities.iter().any(|sa| match &sa.effect {
+            self.live_statics(s).iter().any(|sa| match &sa.effect {
                 StaticEffect::PreventAllDamageToAttackingMatching { filter } => {
                     self.evaluate_requirement_static_on(filter, card, s.controller, Some(s.id))
                 }

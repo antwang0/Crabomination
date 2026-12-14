@@ -17,8 +17,7 @@ impl GameState {
     pub(crate) fn has_token_shield(&self, seat: usize) -> bool {
         self.battlefield.iter().any(|c| {
             c.controller == seat
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::YourTriggersCantRemoveYourCreatureTokens))
         })

@@ -604,7 +604,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == active)
             .flat_map(|c| {
-                c.definition.static_abilities.iter().filter_map(move |sa| {
+                self.live_statics(c).iter().filter_map(move |sa| {
                     match sa.effect {
                         crate::effect::StaticEffect::ControllerMaySkipDrawStepForLife { life } => {
                             Some((c.id, c.definition.name, life))
@@ -965,7 +965,7 @@ impl GameState {
                 // past turn 1 (every test fixture) robbed the wrong seat.
                 let skips_draw_step = self.battlefield.iter().any(|c| {
                     c.controller == self.active_player_idx
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             sa.effect == crate::effect::StaticEffect::ControllerSkipsDrawStep
                         })
                 });
@@ -1878,8 +1878,7 @@ impl GameState {
             let ctrl = card.controller;
             self.battlefield.iter().any(|c| {
                 c.controller == ctrl
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::YourSagasHaveReadAhead))
             })
@@ -3059,7 +3058,7 @@ impl GameState {
                             if src.controller != caster {
                                 continue;
                             }
-                            for sa in &src.definition.static_abilities {
+                            for sa in self.live_statics(src) {
                                 if let crate::effect::StaticEffect::ExtraEtbCountersForCreatureCasts {
                                     kind,
                                     value,
@@ -4017,7 +4016,7 @@ impl GameState {
                 // Strong, the Brutish Thespian — the radiation heals instead.
                 let heals = self.battlefield.iter().any(|c| {
                     c.controller == p
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(sa.effect, crate::effect::StaticEffect::GainLifeFromRadiation)
                         })
                 });
@@ -4245,7 +4244,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             !self.same_team(c.controller, seat)
-                && c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::OpponentsStunCountersStay))
+                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::OpponentsStunCountersStay))
         })
     }
 
@@ -4435,8 +4434,7 @@ impl GameState {
                 .filter(|&seat| {
                     self.battlefield.iter().any(|c| {
                         !self.same_team(c.controller, seat)
-                            && c.definition
-                                .static_abilities
+                            && self.live_statics(c)
                                 .iter()
                                 .any(|sa| matches!(sa.effect, StaticEffect::OpponentsStunCountersStay))
                     })
@@ -4467,8 +4465,7 @@ impl GameState {
         );
         // CR 502.4 — Mist of Stagnation: nothing untaps during any untap step.
         if any_static && self.battlefield.iter().chain(self.command_zone_sources()).any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::PermanentsDontUntap))
         }) {
@@ -4539,8 +4536,7 @@ impl GameState {
             // Endbringer — "untap this during each other player's untap step".
             for c in &self.battlefield {
                 if c.controller != p
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::UntapSelfEachOtherUntapStep))
                 {
@@ -4569,7 +4565,7 @@ impl GameState {
             let live = any_static
                 && self.battlefield.iter().any(|c| {
                     !c.tapped
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(sa.effect, StaticEffect::UntapOnlyChosenTypeWhileUntapped)
                         })
                 });
@@ -4991,13 +4987,12 @@ impl GameState {
         // Summoning sickness is untouched. Behind `any_static` like the walks
         // above (PERF `(-226)`); the `&mut` iteration is no second unshare.
         if any_static {
+            let stripped = self.stripped_permanents();
             for card in self.battlefield.iter_mut() {
-                if untappers.contains(&card.controller) {
+                if untappers.contains(&card.controller) || stripped.contains(&card.id) {
                     continue;
                 }
-                if !card
-                    .definition
-                    .static_abilities
+                if !card.definition.static_abilities
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::UntapSelfEachUntapStep))
                 {
@@ -5023,7 +5018,7 @@ impl GameState {
             self.battlefield
                 .iter()
                 .filter(|src| {
-                    src.definition.static_abilities.iter().any(|sa| {
+                    self.live_statics(src).iter().any(|sa| {
                         matches!(sa.effect, StaticEffect::UntapAttachedEachUntapStep)
                     })
                 })
@@ -5887,9 +5882,10 @@ impl GameState {
         // write deep-copies a `CardData` that already held 0, and most turns
         // end with nothing marked anywhere.
         if self.battlefield.iter().chain(self.phased_out.iter()).any(|c| c.damage != 0) {
+            let stripped = self.stripped_permanents();
             let keeps = |c: &CardInstance| {
-                c.definition
-                    .static_abilities
+                !stripped.contains(&c.id)
+                    && c.definition.static_abilities
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::KeepsDamageThroughCleanup))
             };
@@ -6487,8 +6483,7 @@ impl GameState {
     pub(crate) fn planeswalkers_survive_zero_loyalty(&self, seat: usize) -> bool {
         self.battlefield.iter().any(|s| {
             s.controller == seat
-                && s.definition
-                    .static_abilities
+                && self.live_statics(s)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::YourPlaneswalkersSurviveZeroLoyalty))
         })
@@ -6571,9 +6566,7 @@ impl GameState {
         // A phased-out permanent is still on the battlefield (CR 702.26a) and
         // leaves it with its owner: its "until this leaves" exile ends too.
         for c in self.battlefield.iter().chain(self.phased_out.iter()).filter(|c| c.owner == p) {
-            let trigger = c
-                .definition
-                .static_abilities
+            let trigger = self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ExileReturnIsLeaveTrigger));
             if trigger {
@@ -7117,8 +7110,7 @@ impl GameState {
         if crate::card::static_grant_seen()
             && self.battlefield.iter().any(|c| {
                 c.gather_scan_bits() & crate::card::gather_spec::HAS_STATICS != 0
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::GrantStaticAbility { .. }))
             })
@@ -8042,7 +8034,7 @@ impl GameState {
                 let mut matching: SmallVec<[(usize, &crate::card::SelectionRequirement); 2]> =
                     SmallVec::new();
                 for c in self.battlefield.iter() {
-                    for sa in &c.definition.static_abilities {
+                    for sa in self.live_statics(c) {
                         match &sa.effect {
                             StaticEffect::LegendRuleDoesntApply => global = true,
                             StaticEffect::LegendRuleDoesntApplyToYourPermanents
@@ -9231,7 +9223,7 @@ impl GameState {
         // the Warlock type Lorcan's own effect gave it is on its type line.
         let exile_instead = self.board_redirects_deaths()
             && self.battlefield.iter().any(|src| {
-                src.definition.static_abilities.iter().any(|sa| {
+                self.live_statics(src).iter().any(|sa| {
                     matches!(&sa.effect, crate::effect::StaticEffect::DiesToExileInstead { filter }
                         if self.evaluate_requirement_static(
                             filter,
@@ -9299,7 +9291,7 @@ impl GameState {
                 self.battlefield.iter().find_map(|src| {
                     (src.controller != card.controller
                         && !self.same_team(src.controller, card.controller)
-                        && src.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(src).iter().any(|sa| {
                             matches!(sa.effect, crate::effect::StaticEffect::ExileDyingOpponentCreaturesGrowingThis)
                         }))
                     .then_some(src.id)
@@ -9319,7 +9311,7 @@ impl GameState {
                     src.controller != card.controller && !self.same_team(src.controller, card.controller)
                 };
                 self.battlefield.iter().find_map(|src| {
-                    src.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+                    self.live_statics(src).iter().find_map(|sa| match sa.effect {
                         crate::effect::StaticEffect::ExileDyingNontokenCreaturesWithCounter { counter }
                             if !card.is_token =>
                         {
@@ -9359,6 +9351,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .take(board_walk)
+                .filter(|src| self.statics_live(src))
                 .map(|src| (&src.definition, src.controller))
                 .chain(self_statics)
                 .any(|(def, ctrl)| {
@@ -9375,7 +9368,7 @@ impl GameState {
                 .iter()
                 .take(board_walk)
                 .filter_map(|src| {
-                    src.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+                    self.live_statics(src).iter().find_map(|sa| match &sa.effect {
                         crate::effect::StaticEffect::DiesToOwnersHandInstead { filter } => {
                             Some((filter.clone(), src.controller))
                         }

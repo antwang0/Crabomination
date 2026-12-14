@@ -82,7 +82,7 @@ impl GameState {
     /// search arm, ahead of its own stashed pick).
     pub(super) fn offer_casts_while_searching(&mut self, p: usize, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
         let castable = |c: &crate::card::CardInstance| {
-            c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::CastFromLibraryWhileSearching))
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::CastFromLibraryWhileSearching))
         };
         if !self.players[p].library.iter().any(castable) || self.seat_prompts(p) {
             return;

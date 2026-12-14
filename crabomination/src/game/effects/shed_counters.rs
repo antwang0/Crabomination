@@ -31,7 +31,7 @@ impl GameState {
         let offered = self.battlefield.iter().any(|s| {
             s.id != cid
                 && s.controller == ctrl
-                && s.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(s).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::OtherCounteredCreaturesShedCountersInsteadOfDestroyed)
                 })
         });

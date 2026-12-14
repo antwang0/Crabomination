@@ -23,7 +23,7 @@ impl GameState {
             return None;
         }
         let s = self.battlefield.find_by_id(src).filter(|s| s.controller == p)?;
-        let need = s.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+        let need = self.live_statics(s).iter().find_map(|sa| match sa.effect {
             StaticEffect::CastLinkedExiledCreaturesForCounters { counters } => Some(counters),
             _ => None,
         })?;

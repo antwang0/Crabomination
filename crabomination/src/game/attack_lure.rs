@@ -53,7 +53,7 @@ impl GameState {
         let mut out = smallvec::SmallVec::new();
         for c in self.battlefield.iter() {
             let Some(host) = c.attached_to else { continue };
-            if !c.definition.static_abilities.iter().any(|sa| {
+            if !self.live_statics(c).iter().any(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::AllCreaturesAttackEnchantedController)
             }) {
                 continue;

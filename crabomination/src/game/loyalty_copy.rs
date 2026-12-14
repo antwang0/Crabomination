@@ -16,8 +16,7 @@ impl GameState {
     pub(crate) fn loyalty_twice_each_turn_for(&self, p: usize) -> bool {
         self.loyalty_twice_granted_this_turn(p) || self.battlefield.iter().any(|c| {
             c.controller == p
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::LoyaltyAbilitiesTwiceEachTurn))
         })
@@ -69,7 +68,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == p && c.attached_to == Some(source))
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::CopyAttachedPlaneswalkerLoyaltyAbilities))
             .count();
         if auras > 0

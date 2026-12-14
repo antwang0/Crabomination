@@ -58,7 +58,7 @@ impl GameState {
             if c.controller != seat || !live {
                 return None;
             }
-            c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
                 StaticEffect::ReplaceDamageToYouRemovingStampedCounters { kind } => Some((c.id, kind)),
                 _ => None,
             })

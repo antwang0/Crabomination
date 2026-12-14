@@ -868,7 +868,7 @@ impl GameState {
         // too; one board walk decides whether any hand creature can have one.
         let grants_offspring = self.battlefield.iter().any(|c| {
             c.controller == caster
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::CreatureSpellsGainOffspring { .. })
                 })
         });

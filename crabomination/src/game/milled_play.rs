@@ -18,7 +18,7 @@ impl GameState {
     fn milled_static(&self, p: usize, want: fn(&StaticEffect) -> bool) -> bool {
         self.active_player_idx == p
             && self.battlefield.iter().any(|c| {
-                c.controller == p && c.definition.static_abilities.iter().any(|sa| want(&sa.effect))
+                c.controller == p && self.live_statics(c).iter().any(|sa| want(&sa.effect))
             })
     }
 

@@ -32,7 +32,7 @@ impl GameState {
             return false;
         }
         let Some((holder, token)) = self.battlefield.iter().filter(|c| c.controller == caster).find_map(|c| {
-            c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                 StaticEffect::SpellDamageToOpponentsBecomesTokens { token } => Some((c.id, token.clone())),
                 _ => None,
             })

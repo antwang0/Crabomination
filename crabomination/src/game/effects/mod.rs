@@ -1429,7 +1429,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match sa.effect {
                 StaticEffect::AdditionalVotes(n) => Some(n),
                 _ => None,
@@ -3678,7 +3678,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == p)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .filter_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::TokenCreationAddsToken { definition } => {
                         Some((definition.clone(), 1, true))
@@ -7541,7 +7541,7 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == ctrl)
-                        .flat_map(|c| c.definition.static_abilities.iter())
+                        .flat_map(|c| self.live_statics(c).iter())
                         .filter_map(|sa| match sa.effect {
                             crate::effect::StaticEffect::ModularBonusCounters(n) => Some(n),
                             _ => None,
@@ -22006,7 +22006,7 @@ impl GameState {
                     .iter()
                     .filter(|c| {
                         c.controller == ctx.controller
-                            && c.definition.static_abilities.iter().any(|sa| {
+                            && self.live_statics(c).iter().any(|sa| {
                                 matches!(sa.effect, crate::effect::StaticEffect::ProliferateTwice)
                             })
                     })
@@ -51033,7 +51033,7 @@ impl GameState {
             .iter()
             .find(|c| {
                 !self.same_team(c.controller, p)
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::OpponentMultiDrawBecomesOneEach)
                     })
             })

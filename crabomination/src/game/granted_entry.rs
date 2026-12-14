@@ -14,7 +14,7 @@ impl GameState {
     pub(crate) fn granted_bloodthirst(&self, cid: CardId) -> u32 {
         let mut n = 0;
         for src in self.battlefield.iter().filter(|c| c.id != cid) {
-            for sa in &src.definition.static_abilities {
+            for sa in self.live_statics(src) {
                 if let StaticEffect::GrantKeyword { applies_to: Selector::EachPermanent(filter), keyword: Keyword::Bloodthirst(k) } =
                     &sa.effect
                     && self.evaluate_requirement_static(filter, &Target::Permanent(cid), src.controller, Some(src.id))

@@ -19,7 +19,7 @@ impl GameState {
             .iter()
             .find_map(|c| {
                 (c.controller == p).then_some(())?;
-                c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+                self.live_statics(c).iter().find_map(|sa| match sa.effect {
                     StaticEffect::ReplaceControllerLossWithExileSelf => Some((c.id, 1)),
                     StaticEffect::ReplaceControllerLossWithExileSelfAtStartingLife => {
                         Some((c.id, self.players[p].starting_life))

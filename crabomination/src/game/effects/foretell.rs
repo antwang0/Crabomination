@@ -29,7 +29,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|p| p.controller == seat)
-            .flat_map(|p| p.definition.static_abilities.iter())
+            .flat_map(|p| self.live_statics(p).iter())
             .filter_map(|sa| match sa.effect {
                 StaticEffect::HandNonlandCardsHaveForetell { reduce } => Some(reduce),
                 _ => None,
@@ -63,8 +63,7 @@ impl GameState {
     pub(crate) fn foretell_action_cost(&self, seat: usize) -> ManaCost {
         let free = self.battlefield.iter().any(|c| {
             c.controller == seat
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::FirstForetellEachTurnFree))
         }) && !self.foretold_this_turn.iter().any(|id| {
@@ -81,7 +80,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| matches!(sa.effect, StaticEffect::ForetellCostsLessAnyTurn))
             .count()
     }

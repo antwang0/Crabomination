@@ -17,7 +17,7 @@ impl GameState {
             // attach, `stack.rs`); only the copy reads it.
             if let GameEvent::AuraAttached { aura, attached_to } = *ev {
                 if self.battlefield_find(aura).is_some_and(|c| {
-                    c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen))
+                    self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen))
                 }) {
                     self.copy_chosen_onto_host(aura, attached_to);
                 }
@@ -25,17 +25,15 @@ impl GameState {
             }
             let GameEvent::AttachmentMoved { attachment, attached_to: Some(host) } = *ev else { continue };
             let Some(c) = self.battlefield_find(attachment) else { continue };
-            if c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedTakesChosenNameAndType)) {
+            if self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedTakesChosenNameAndType)) {
                 self.rename_attached_host(attachment, host);
                 continue;
             }
-            if c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen)) {
+            if self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::AttachedIsCopyOfChosen)) {
                 self.copy_chosen_onto_host(attachment, host);
                 continue;
             }
-            let chooses = c
-                .definition
-                .static_abilities
+            let chooses = self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::ChooseColorAsAttached));
             if !chooses {

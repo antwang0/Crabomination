@@ -27,7 +27,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SAFE = re.compile(r"active_static|static_active_is|live_statics|lost_all_abilities|player_has_static")
+SAFE = re.compile(r"stripped_permanents|active_static|static_active_is|live_statics|lost_all_abilities|player_has_static")
 
 
 def sites():
@@ -42,7 +42,7 @@ def sites():
             yield f"{p.relative_to(ROOT)}:{i + 1}"
 
 
-FLOOR = 498
+FLOOR = 129
 
 
 def main():

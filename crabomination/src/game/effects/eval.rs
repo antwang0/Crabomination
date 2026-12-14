@@ -326,7 +326,7 @@ impl GameState {
                 .iter()
                 .filter(|card| card.controller == player)
                 .filter(|card| {
-                    card.definition.static_abilities.iter().any(|s| {
+                    self.live_statics(card).iter().any(|s| {
                         matches!(s.effect, crate::effect::StaticEffect::DevotionBonus)
                     })
                 })

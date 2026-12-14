@@ -247,7 +247,7 @@ impl GameState {
         }
         let mine = || self.battlefield.iter().filter(|c| c.controller == seat);
         if !mine().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::PayLifeToShiftDieOnceEachTurn))
+            self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::PayLifeToShiftDieOnceEachTurn))
         }) {
             return;
         }
@@ -328,7 +328,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat)
             .flat_map(|c| {
-                c.definition.static_abilities.iter().filter_map(move |sa| match sa.effect {
+                self.live_statics(c).iter().filter_map(move |sa| match sa.effect {
                     StaticEffect::RemoveCounterToShiftDie(kind) if c.counter_count(kind) > 0 => Some((c.id, kind)),
                     _ => None,
                 })

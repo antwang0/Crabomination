@@ -72,7 +72,7 @@ impl GameState {
         let target = crate::game::Target::Permanent(pw);
         let covered = self.battlefield.iter().any(|src| {
             src.controller == ctrl
-                && src.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                && self.live_statics(src).iter().any(|sa| match &sa.effect {
                     StaticEffect::DamageLeavesYourPlaneswalkersAtOneLoyalty { filter, requires_creature } => {
                         (!requires_creature
                             || self.battlefield.iter().any(|c| c.controller == ctrl && self.computed_is_creature(c)))
@@ -108,8 +108,7 @@ impl GameState {
         let Some(name) = self.find_card_anywhere(src).map(|c| c.definition.name) else { return false };
         self.battlefield.iter().any(|c| {
             c.controller == side
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::PreventDamageToYouAndYoursFromNamed))
                 && c.named_card.as_deref().is_some_and(|n| n == name)

@@ -473,7 +473,7 @@ impl GameState {
             return None;
         }
         let cost = self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-            c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::GrantProwlToSpells { filter, cost }
                     if self.evaluate_requirement_on_card(filter, card, p) =>
                 {
@@ -498,7 +498,7 @@ impl GameState {
         }
         let card = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)?;
         let cost = self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-            c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::GrantEvokeToSpells { filter, cost }
                     if self.evaluate_requirement_on_card(filter, card, p) =>
                 {
@@ -520,7 +520,7 @@ impl GameState {
     ) -> Option<crate::card::AlternativeCost> {
         let card = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)?;
         let granted = self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+            self.live_statics(c).iter().any(|sa| match &sa.effect {
                 crate::effect::StaticEffect::GrantEmergeToSpells { filter } => {
                     self.evaluate_requirement_on_card(filter, card, p)
                 }
@@ -540,7 +540,7 @@ impl GameState {
     ) -> Option<crate::card::AlternativeCost> {
         let card = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)?;
         let granted = self.battlefield.iter().filter(|c| c.controller == p).any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+            self.live_statics(c).iter().any(|sa| match &sa.effect {
                 crate::effect::StaticEffect::GrantBlitzToSpells { filter } => {
                     self.evaluate_requirement_on_card(filter, card, p)
                 }
@@ -562,7 +562,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == p)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| matches!(sa.effect, crate::effect::StaticEffect::BlitzCostLessPerCommanderCast))
             .count() as u32;
         if statics == 0 {
@@ -581,7 +581,7 @@ impl GameState {
     /// under the card's own `CommanderTaxPaidInLife` (Liesa, Shroud of Dusk).
     pub(crate) fn commander_tax_for(&self, card: &crate::card::CardInstance) -> (u32, u32) {
         let tax = self.commander_cast_count.get(&card.id).copied().unwrap_or(0).saturating_mul(2);
-        let in_life = card.definition.static_abilities.iter().any(|sa| {
+        let in_life = self.live_statics(card).iter().any(|sa| {
             matches!(sa.effect, crate::effect::StaticEffect::CommanderTaxPaidInLife)
         });
         if in_life { (0, tax) } else { (tax, 0) }
@@ -663,7 +663,7 @@ impl GameState {
         // CR 702.173 — Ezio: "Assassin spells you cast have freerunning {B}{B}".
         if let Some(card) = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)
             && let Some(cost) = self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-                c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+                self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::GrantFreerunningToSpells { filter, cost }
                         if self.evaluate_requirement_on_card(filter, card, p) =>
                     {
@@ -679,7 +679,7 @@ impl GameState {
         // that's one or more colors has web-slinging {G}{W}{U}".
         if let Some(card) = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)
             && let Some(cost) = self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-                c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+                self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::GrantWebSlingingToSpells { filter, cost }
                         if self.evaluate_requirement_on_card(filter, card, p) =>
                     {
@@ -701,8 +701,7 @@ impl GameState {
         }
         let five_color = self.battlefield.iter().any(|c| {
             c.controller == p
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::FiveColorAlternativeCost)
@@ -725,7 +724,7 @@ impl GameState {
         let card = self.alt_cast_source(p, zone).iter().find(|c| c.id == card_id)?;
         let generic_alt = self.battlefield.iter().any(|c| {
             c.controller == p
-                && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                && self.live_statics(c).iter().any(|sa| match &sa.effect {
                     crate::effect::StaticEffect::GenericAlternativeCostForFilter { filter } => {
                         self.evaluate_requirement_on_card(filter, card, p)
                     }
@@ -742,7 +741,7 @@ impl GameState {
         // [cost]".
         if zone == AltCastZone::Hand
             && let Some(warp) = self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-                c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+                self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::GrantWarpToHandCards { filter, cost }
                         if self.evaluate_requirement_on_card(filter, card, p) =>
                     {
@@ -761,7 +760,7 @@ impl GameState {
         if zone == AltCastZone::Command
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                    && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::CastFilteredSpellsFree { filter } => {
                             self.evaluate_requirement_on_card(filter, card, p)
                         }
@@ -774,7 +773,7 @@ impl GameState {
         // Nissa, Worldsoul Speaker — energy rather than mana for [filter]
         // spells (CR 118.9); only offered when the seat has the energy.
         let energy_alt = self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-            c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::EnergyAlternativeCostForFilter { filter, energy, flash }
                     if self.players[p].energy >= *energy && self.evaluate_requirement_on_card(filter, card, p) =>
                 {
@@ -800,7 +799,7 @@ impl GameState {
             && !self.players[p].life_alt_cast_used_this_turn
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                    && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::LifeAlternativeCostOncePerYourTurn {
                             filter,
                         } => self.evaluate_requirement_on_card(filter, card, p),
@@ -820,7 +819,7 @@ impl GameState {
         if !self.players[p].zero_alt_cast_used_this_turn
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                    && self.live_statics(c).iter().any(|sa| match sa.effect {
                         crate::effect::StaticEffect::ZeroCostOncePerTurnMvAtMostSourceCounters(kind) => {
                             card.definition.cost.cmc() <= c.counter_count(kind)
                         }
@@ -838,7 +837,7 @@ impl GameState {
             && !self.players[p].zero_alt_cast_used_this_turn
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                    && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::ZeroAlternativeCostOncePerTurn { filter } => {
                             !from_library_top && self.evaluate_requirement_on_card(filter, card, p)
                         }
@@ -855,7 +854,7 @@ impl GameState {
         // the spell instead of paying for it. Colourless spells share no
         // colour, so they get no discount.
         let dream_halls = self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::DiscardColorSharingCardAlternativeCost
@@ -1853,7 +1852,7 @@ pub fn life_tax_for_spell(
         if state.same_team(src.controller, caster) {
             continue;
         }
-        for sa in &src.definition.static_abilities {
+        for sa in state.live_statics(src) {
             if let crate::effect::StaticEffect::LifeTaxOpponentSpellsTargetingThis { life: n } = sa.effect {
                 life += n;
             }
@@ -2150,7 +2149,7 @@ pub fn colored_cost_reduction_for_spell(
 ) -> crate::mana::ManaCost {
     use crate::effect::StaticEffect;
     let mut out = crate::mana::ManaCost::default();
-    for sa in &card.definition.static_abilities {
+    for sa in state.live_statics(card) {
         match &sa.effect {
             StaticEffect::SelfColoredCostReducedIf { condition, less } => {
                 let ctx = crate::game::effects::EffectContext::for_ability(card.id, caster, None);
@@ -2215,7 +2214,7 @@ pub(crate) fn apply_colored_cost_statics(
         if src.controller != caster {
             continue;
         }
-        for sa in &src.definition.static_abilities {
+        for sa in state.live_statics(src) {
             if let StaticEffect::PhyrexianPipForSpells { filter, color } = &sa.effect
                 && state.evaluate_requirement_on_card(filter, card, caster)
             {
@@ -2254,7 +2253,7 @@ pub(crate) fn colored_spell_tax_for_spell_over<'a>(
         if src.controller != caster {
             continue;
         }
-        for sa in &src.definition.static_abilities {
+        for sa in state.live_statics(src) {
             if let StaticEffect::ColoredSpellTax { filter, more } = &sa.effect
                 && state.evaluate_requirement_on_card(filter, card, caster)
             {
@@ -2284,7 +2283,7 @@ impl crate::game::GameState {
     pub(crate) fn flashback_cost_shift(&self, p: usize, card: &crate::card::CardInstance) -> (u32, u32) {
         use crate::effect::StaticEffect;
         let (mut less, mut more) = (0u32, 0u32);
-        for sa in &card.definition.static_abilities {
+        for sa in self.live_statics(card) {
             if let StaticEffect::SelfFlashbackCostsLess { amount } = &sa.effect {
                 let ctx = crate::game::effects::EffectContext::for_spell(p, None, 0, 0);
                 less += self.evaluate_value(amount, &ctx).max(0) as u32;
@@ -2942,7 +2941,7 @@ fn self_cost_reduction_from_card(
     let mut per_card_type_in_graveyard = false;
     let mut noncreature_artifact_mv = false;
     let mut distinct_land_names = false;
-    for sa in &card.definition.static_abilities {
+    for sa in state.live_statics(card) {
         let handled = match &sa.effect {
             // "costs {X} less, where X is the greatest power among creatures
             // you control" (The Great Henge).
@@ -3282,7 +3281,7 @@ pub(crate) fn spell_cost_floor(state: &crate::game::GameState) -> u32 {
         .battlefield
         .iter()
         .filter(|c| !c.tapped)
-        .flat_map(|c| c.definition.static_abilities.iter())
+        .flat_map(|c| state.live_statics(c).iter())
         .filter_map(|sa| match &sa.effect {
             StaticEffect::SpellCostFloor { amount } => Some(*amount),
             _ => None,
@@ -3337,7 +3336,7 @@ impl crate::game::GameState {
     pub(crate) fn player_casts_filtered_free(&self, player: usize, card: &crate::card::CardInstance) -> bool {
         self.battlefield.iter().any(|c| {
             c.controller == player
-                && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                && self.live_statics(c).iter().any(|sa| match &sa.effect {
                     crate::effect::StaticEffect::CastFilteredSpellsFree { filter } => {
                         self.evaluate_requirement_on_card(filter, card, player)
                     }
@@ -3354,7 +3353,7 @@ impl crate::game::GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == player)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match sa.effect {
                 StaticEffect::CastHandSpellsForCollectEvidence { amount } => Some(amount),
                 _ => None,
@@ -3377,7 +3376,7 @@ impl crate::game::GameState {
         }
         let mv = def.cost.cmc();
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(sa.effect,
                     StaticEffect::AnyoneCastsCheapCreaturesFree { max_mv } if mv <= max_mv)
             })
@@ -3759,7 +3758,7 @@ pub(crate) fn apply_etb_trigger_tax(
     let total_tax: u32 = state
         .battlefield
         .iter()
-        .flat_map(|c| c.definition.static_abilities.iter())
+        .flat_map(|c| state.live_statics(c).iter())
         .filter_map(|sa| {
             if let StaticEffect::EtbTriggerTax { amount } = &sa.effect {
                 Some(*amount)
@@ -4062,8 +4061,7 @@ impl crate::game::GameState {
                 .any(|a| a.exile_self_cost && a.from_graveyard)
             && self.battlefield.iter().any(|c| {
                 c.controller == owner
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::GraveyardCreaturesHaveScavenge))
             })
@@ -4078,7 +4076,7 @@ impl crate::game::GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == owner)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match &sa.effect {
                 StaticEffect::GraveyardCardsHaveEncore { filter, mana_cost }
                     if self.evaluate_requirement_on_card(filter, card, owner) =>
@@ -4102,7 +4100,7 @@ impl crate::game::GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == owner)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .find_map(|sa| match &sa.effect {
                 StaticEffect::GraveyardCardsHaveUnearth { filter, cost }
                     if self.evaluate_requirement_on_card(filter, card, owner) =>
@@ -4233,8 +4231,7 @@ impl crate::game::GameState {
     pub(crate) fn lands_tap_colorless_only_active(&self) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::LandsTapColorlessOnly))
         })
@@ -4345,8 +4342,7 @@ impl crate::game::GameState {
         // with no consumer. `&&` is pure on both sides; same answer.
         let engine = self.battlefield.has_land_play_static()
             && self.battlefield.iter().any(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::MostPermanentsCantPlay))
                     && !self.players[player].statics_ignored_this_turn.contains(&c.id)
@@ -4394,10 +4390,10 @@ impl crate::game::GameState {
             .battlefield
             .iter()
             .filter(|c| {
-                !c.definition.static_abilities.is_empty()
+                !self.live_statics(c).is_empty()
                     && !self.same_team(c.controller, player)
             })
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .map(|sa| match sa.effect {
                 StaticEffect::OpponentsMaxHandSizeReduced(n) => n as usize,
                 _ => 0,
@@ -4408,7 +4404,7 @@ impl crate::game::GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == player)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .map(|sa| match sa.effect {
                     StaticEffect::ControllerMaxHandSizeReduced(n) => n as usize,
                     _ => 0,
@@ -4420,7 +4416,7 @@ impl crate::game::GameState {
         let set_to: Option<usize> = self
             .battlefield
             .iter()
-            .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c, sa)))
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
             .filter_map(|(c, sa)| match sa.effect {
                 StaticEffect::ControllerMaxHandSize(n) if c.controller == player => {
                     Some((c.battlefield_timestamp, n as usize))
@@ -4447,7 +4443,7 @@ impl crate::game::GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == player)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .map(|sa| match sa.effect {
                 StaticEffect::ControllerMaxHandSizeIncreased(n) => n as usize,
                 _ => 0,
@@ -4484,7 +4480,7 @@ impl crate::game::GameState {
         }
         self.battlefield.iter().any(|c| {
             c.controller == player
-                && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                && self.live_statics(c).iter().any(|sa| match &sa.effect {
                     StaticEffect::MayPlayLandsFromGraveyardMatching(f) => {
                         self.evaluate_requirement_on_card(f, card, player)
                     }
@@ -4566,7 +4562,7 @@ impl crate::game::GameState {
         }
         let mut mult: u32 = 1;
         for c in self.battlefield.iter().filter(|c| c.controller == player) {
-            for sa in &c.definition.static_abilities {
+            for sa in self.live_statics(c) {
                 match sa.effect {
                     StaticEffect::ManaProductionDoubled => mult = mult.saturating_mul(2),
                     StaticEffect::ManaProductionTripled => mult = mult.saturating_mul(3),
@@ -4590,7 +4586,7 @@ impl crate::game::GameState {
             .is_some_and(|c| c.definition.is_land() && c.definition.supertypes.contains(&crate::card::Supertype::Basic));
         if basic_land {
             for c in self.battlefield.iter().filter(|c| c.controller == player) {
-                for sa in &c.definition.static_abilities {
+                for sa in self.live_statics(c) {
                     if let StaticEffect::BasicLandManaTripled = sa.effect {
                         mult = mult.saturating_mul(3);
                     }
@@ -5336,7 +5332,7 @@ impl GameState {
             crate::card::MayPlayDuration::WhileExiledIfHolderControlsCounterCaster { counter } => {
                 self.battlefield.iter().any(|c| {
                     c.controller == perm.player
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             sa.effect
                                 == crate::effect::StaticEffect::ExileDyingOpponentCreaturesWithCounterCastable { counter }
                         })
@@ -5596,7 +5592,7 @@ impl GameState {
                 card.is_some_and(|card| {
                     self.battlefield.iter().any(|c| {
                         c.controller == p
-                            && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                            && self.live_statics(c).iter().any(|sa| match &sa.effect {
                                 crate::effect::StaticEffect::MayPlayLandsFromGraveyardMatching(f) => {
                                     self.evaluate_requirement_on_card(f, card, p)
                                 }
@@ -5849,7 +5845,7 @@ impl GameState {
         let own_statics: &[crate::card::StaticAbility] = if self.lost_all_abilities(card_id) {
             &[]
         } else {
-            &self.battlefield[idx].definition.static_abilities
+            self.live_statics(&self.battlefield[idx])
         };
         for sa in own_statics {
             match &sa.effect {
@@ -5900,7 +5896,7 @@ impl GameState {
             if should_tap {
                 break;
             }
-            for sa in &src.definition.static_abilities {
+            for sa in self.live_statics(src) {
                 let StaticEffect::EntersTapped { applies_to } = &sa.effect else {
                     continue;
                 };
@@ -5947,9 +5943,7 @@ impl GameState {
         let (mut up, mut down) = (false, false);
         for src in etb_scan {
             if src.id != card_id
-                && src
-                    .definition
-                    .static_abilities
+                && self.live_statics(src)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::OthersEnterWithSourceTapState))
             {
@@ -5995,7 +5989,7 @@ impl GameState {
         self.battlefield.has_etb_static()
             && self.battlefield.iter().any(|src| {
                 src.controller == seat
-                    && src.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                    && self.live_statics(src).iter().any(|sa| match &sa.effect {
                         StaticEffect::MatchingEnterUntapped { filter } => {
                             self.evaluate_requirement_on_card(filter, card, seat)
                         }
@@ -6013,9 +6007,7 @@ impl GameState {
         self.battlefield.has_etb_static()
             && self.battlefield.iter().any(|src| {
                 src.controller == seat
-                    && src
-                        .definition
-                        .static_abilities
+                    && self.live_statics(src)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::LandsEnterUntapped))
             })
@@ -6101,7 +6093,7 @@ impl GameState {
         use crate::game::layers::{AffectedPermanents, affected_includes};
         let Some(target) = self.battlefield_find(card_id) else { return false };
         for src in &self.battlefield {
-            for sa in &src.definition.static_abilities {
+            for sa in self.live_statics(src) {
                 let StaticEffect::LethalDamageByPower { applies_to } = &sa.effect else {
                     continue;
                 };
@@ -7214,7 +7206,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         let card = self.players[p].graveyard.iter().find(|c| c.id == card_id)?;
         // "You may cast this card from your graveyard" — the card's own (Hogaak).
-        if card.definition.static_abilities.iter().any(|sa| {
+        if self.live_statics(card).iter().any(|sa| {
             matches!(sa.effect, StaticEffect::CastSelfFromGraveyard | StaticEffect::CastSelfFromGraveyardWithCost(_))
         }) {
             return Some(None);
@@ -7238,7 +7230,7 @@ impl GameState {
         }
         if self.battlefield.iter().any(|c| {
             c.controller == p
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::PlayCardsFromGraveyardDuringYourTurn)
                 })
         }) {
@@ -7246,7 +7238,7 @@ impl GameState {
         }
         let permission = self.battlefield.iter().any(|c| {
             c.controller == p
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::MayCastPermanentsFromGraveyard)
                 })
         });
@@ -7394,7 +7386,7 @@ impl GameState {
     /// into your graveyard, exile it instead")?
     fn graveyard_grant_exiles(&self, grant: CardId) -> bool {
         self.battlefield.find_by_id(grant).is_some_and(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::GraveyardCastOncePerTurn { exile_after: true, .. }
@@ -7407,7 +7399,7 @@ impl GameState {
     /// the permanent it lets you cast onto the battlefield tapped?
     fn graveyard_grant_enters_tapped(&self, grant: CardId) -> bool {
         self.battlefield.find_by_id(grant).is_some_and(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::GraveyardCastOncePerTurn { enters_tapped: true, .. }
@@ -7420,7 +7412,7 @@ impl GameState {
     /// finality counter on the permanent it lets you cast?
     fn graveyard_grant_finality(&self, grant: CardId) -> bool {
         self.battlefield.find_by_id(grant).is_some_and(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(
                     sa.effect.ungated(),
                     crate::effect::StaticEffect::GraveyardCastOncePerTurn { finality: true, .. }
@@ -7444,7 +7436,7 @@ impl GameState {
     /// hands out (Serra Paragon, The Eighth Doctor).
     fn graveyard_play_rider_of(&self, grant: CardId) -> Option<crate::effect::GraveyardPlayRider> {
         self.battlefield.find_by_id(grant).and_then(|c| {
-            c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::GraveyardPlayOncePerTurnWithRider { rider, .. } => Some(rider),
                 _ => None,
             })
@@ -7472,7 +7464,7 @@ impl GameState {
             .find(|c| {
                 c.controller == p
                     && !used.contains(&c.id)
-                    && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                    && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::GraveyardPlayOncePerTurnWithRider { land_filter, .. } => {
                             land_filter.as_ref().is_none_or(fits)
                         }
@@ -7588,8 +7580,8 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == p)
             // Festival of Embers' permission is "during your turn".
-            .flat_map(|c| c.definition.static_abilities.iter().filter_map(move |sa| self.active_static(&sa.effect, c)))
-            .chain(card.definition.static_abilities.iter().map(|sa| &sa.effect))
+            .flat_map(|c| self.live_statics(c).iter().filter_map(move |sa| self.active_static(&sa.effect, c)))
+            .chain(self.live_statics(card).iter().map(|sa| &sa.effect))
             .find_map(|e| match e {
                 StaticEffect::GraveyardCastWithLifeSurcharge { filter, life }
                     if self.evaluate_requirement_on_card(filter, card, p)
@@ -7879,7 +7871,7 @@ impl GameState {
         }
         let covered = self.players[p].play_from_top_pay_life_this_turn || self.battlefield.iter().any(|c| {
             c.controller == p
-                && c.definition.static_abilities.iter().any(|sa| matches!(
+                && self.live_statics(c).iter().any(|sa| matches!(
                     &sa.effect,
                     StaticEffect::PlayFromLibraryTopPayLife { filter }
                         if self.evaluate_requirement_on_card(filter, card, p)
@@ -8421,7 +8413,7 @@ impl GameState {
             .iter()
             .find(|c| c.id == card_id)
             .and_then(|c| {
-                c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+                self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                     StaticEffect::SacrificeCostReduction { per } => Some((*per, None)),
                     StaticEffect::ExileFromHandCostReduction { per, filter } => Some((*per, Some(filter.clone()))),
                     _ => None,
@@ -8678,7 +8670,7 @@ impl GameState {
                 .iter()
                 .find(|c| c.id == card_id)
                 .and_then(|c| {
-                    c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+                    self.live_statics(c).iter().find_map(|sa| match sa.effect {
                         StaticEffect::BargainCostReduction { amount } => Some(amount),
                         _ => None,
                     })
@@ -9101,7 +9093,7 @@ impl GameState {
             self.battlefield
                 .iter()
                 .filter(|c| c.controller == seat)
-                .flat_map(|c| &c.definition.static_abilities)
+                .flat_map(|c| self.live_statics(c))
                 .find_map(|sa| match sa.effect {
                     crate::effect::StaticEffect::FirstInstantSorceryHasCasualty(n) => Some(n),
                     _ => None,
@@ -9118,7 +9110,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .flat_map(|c| &c.definition.static_abilities)
+            .flat_map(|c| self.live_statics(c))
             .filter_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::FaceDownSpellsCostLess { amount } => Some(amount),
                 _ => None,
@@ -9134,7 +9126,7 @@ impl GameState {
             self.battlefield
                 .iter()
                 .filter(|c| c.controller == seat)
-                .flat_map(|c| &c.definition.static_abilities)
+                .flat_map(|c| self.live_statics(c))
                 .filter_map(|sa| match sa.effect {
                     crate::effect::StaticEffect::FirstFaceDownSpellEachTurnCostsLess { amount } => Some(amount),
                     _ => None,
@@ -9246,7 +9238,7 @@ impl GameState {
         let morph_tax: u32 = self
             .battlefield
             .iter()
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::MorphCostsMore { amount } => Some(amount),
                 _ => None,
@@ -9356,7 +9348,7 @@ impl GameState {
             return;
         }
         for src in self.battlefield.iter().filter(|c| c.controller == seat) {
-            for sa in &src.definition.static_abilities {
+            for sa in self.live_statics(src) {
                 if let crate::effect::StaticEffect::PhyrexianPipsForAllSpells { color } = sa.effect {
                     cost.phyrexianize_all(color);
                 }
@@ -10011,7 +10003,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|s| s.controller == p)
-            .flat_map(|s| &s.definition.static_abilities)
+            .flat_map(|s| self.live_statics(s))
             .filter_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::PlotCostReduction { amount } => Some(amount),
                 _ => None,
@@ -10122,7 +10114,7 @@ impl GameState {
     pub(crate) fn may_plot_from_library_top(&self, p: usize) -> bool {
         self.battlefield.iter().any(|c| {
             c.controller == p
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::MayPlotFromLibraryTop)
                 })
         })
@@ -10266,7 +10258,7 @@ impl GameState {
         let waterbend = card.exiled_with.is_some_and(|src| {
             self.battlefield_find(src).is_some_and(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::ExiledWithThisCastByWaterbend)
                     })
             })
@@ -10359,7 +10351,7 @@ impl GameState {
             return None;
         }
         self.battlefield.iter().filter(|c| c.controller == p).find_map(|c| {
-            c.definition.static_abilities.iter().find_map(|sa| match &sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::CreatureSpellsGainOffspring { cost } => {
                     Some(cost.clone())
                 }
@@ -10612,7 +10604,7 @@ impl GameState {
         card.definition.keywords.has_kw(&crate::card::Keyword::Conspire)
             || self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| match &sa.effect {
+                    && self.live_statics(c).iter().any(|sa| match &sa.effect {
                         crate::effect::StaticEffect::GrantConspireToSpells { filter, from_exile } => {
                             (!from_exile || in_exile()) && crate::game::layers::requirement_matches_card(filter, card, p)
                         }
@@ -10681,8 +10673,7 @@ impl GameState {
         // A card-intrinsic colored discount (Even the Score) is the casting
         // card's own static, outside the battlefield walk.
         let self_colored = self.players[p].hand.iter().find(|c| c.id == card_id).is_some_and(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| {
                     matches!(
@@ -11556,7 +11547,7 @@ impl GameState {
         }
         // Quilled Greatwurm — its own graveyard cast pays the printed extra.
         if self.casting_hop == Some((card.id, crate::game::HopFrom::Graveyard)) {
-            for sa in &card.definition.static_abilities {
+            for sa in self.live_statics(&card) {
                 if let crate::effect::StaticEffect::CastSelfFromGraveyardWithCost(c) = &sa.effect {
                     additional_costs.push(c.clone());
                 }
@@ -11770,7 +11761,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == p)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .filter_map(|sa| match sa.effect {
                     crate::effect::StaticEffect::BuybackCostsLess { amount } => Some(amount),
                     _ => None,
@@ -12046,7 +12037,7 @@ impl GameState {
         if card.definition.is_creature()
             && self.battlefield.iter().any(|c| {
                 c.controller == p
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(
                             sa.effect,
                             crate::effect::StaticEffect::CreatureSpellsMayPayExtraForCounters
@@ -14160,8 +14151,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         use rand::seq::IteratorRandom;
         if !self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::RandomizeSingleTargets))
         }) {
@@ -14189,7 +14179,7 @@ impl GameState {
         let mut seats: SmallVec<[usize; 2]> = SmallVec::new();
         for c in self.battlefield.iter() {
             if !seats.contains(&c.controller)
-                && c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::RandomizeSingleTargets))
+                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::RandomizeSingleTargets))
             {
                 seats.push(c.controller);
             }
@@ -15776,7 +15766,7 @@ impl GameState {
                 self.battlefield.iter().any(|c| {
                     c.id == src
                         && c.controller == p
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(
                                 sa.effect,
                                 crate::effect::StaticEffect::PlayExiledWithSourceForLife
@@ -17239,8 +17229,7 @@ impl GameState {
     pub(crate) fn lands_cant_enter_the_battlefield(&self) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::LandsCantEnterTheBattlefield))
         })
@@ -17251,8 +17240,7 @@ impl GameState {
     pub(crate) fn graveyard_cards_untargetable(&self) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::GraveyardCardsUntargetable))
         })
@@ -17266,7 +17254,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             !self.same_team(c.controller, player)
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, StaticEffect::LandsUntargetableByOpponents)
                 })
         })
@@ -17279,8 +17267,7 @@ impl GameState {
     pub(crate) fn flagbearer_candidates(&self, actor: usize) -> Vec<CardId> {
         use crate::effect::StaticEffect;
         let restricted = self.battlefield.iter().any(|c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::FlagbearersMustBeTargeted))
                 && !self.same_team(c.controller, actor)
@@ -17351,7 +17338,7 @@ impl GameState {
     pub(crate) fn player_cant_cast_noncreature_spells(&self, player: usize) -> bool {
         use crate::effect::StaticEffect;
         self.seat_static_sources(player).any(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(sa.effect, StaticEffect::ControllerCantCastNoncreatureSpells)
             })
         })
@@ -17362,7 +17349,7 @@ impl GameState {
     pub(crate) fn player_cant_cast_instants_or_sorceries(&self, player: usize) -> bool {
         use crate::effect::StaticEffect;
         self.seat_static_sources(player).any(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(sa.effect, StaticEffect::ControllerCantCastInstantsOrSorceries)
             })
         })
@@ -17413,7 +17400,7 @@ impl GameState {
     pub(crate) fn play_locked_for_all(&self, player: usize, card: &crate::card::CardInstance) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| {
+            self.live_statics(c).iter().any(|sa| {
                 matches!(
                     &sa.effect,
                     StaticEffect::PlayersCantPlayMatching { filter }
@@ -17728,7 +17715,7 @@ impl GameState {
                 continue;
             }
             let Some(t) = c.chosen_card_type.clone() else { continue };
-            if c.definition.static_abilities.iter().any(|sa| {
+            if self.live_statics(c).iter().any(|sa| {
                 matches!(sa.effect, StaticEffect::YouAndCreaturesProtectionFromChosenCardType)
             }) {
                 out.push(t);
@@ -17832,8 +17819,7 @@ impl GameState {
         }
         self.battlefield.iter().any(|c| {
             c.controller == player
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::ControllerHasShroud))
         })
@@ -17848,8 +17834,7 @@ impl GameState {
             || self.ignores_opponent_hexproof_this_turn(player)
             || self.battlefield.iter().any(|c| {
                 c.controller == player
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::IgnoreOpponentsCreatureHexproof))
             })
@@ -17867,7 +17852,7 @@ impl GameState {
     pub(crate) fn search_lock_against(&self, player: usize, any_library: bool) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
-            c.definition.static_abilities.iter().any(|sa| match sa.effect {
+            self.live_statics(c).iter().any(|sa| match sa.effect {
                 StaticEffect::OpponentsCantSearchAnyLibrary => true,
                 StaticEffect::OpponentsCantSearchLibraries => !any_library,
                 _ => false,
@@ -17886,8 +17871,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         let mut seats: Vec<usize> = Vec::new();
         for c in self.battlefield.iter() {
-            if c.definition
-                .static_abilities
+            if self.live_statics(c)
                 .iter()
                 .any(|sa| matches!(sa.effect, StaticEffect::ControlOpponentsSearches))
                 && !self.same_team(c.controller, searcher)
@@ -17947,8 +17931,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             c.controller == player
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::IgnoreOpponentsHexproof))
         })
@@ -17973,8 +17956,7 @@ impl GameState {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|c| {
             c.controller == player
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::OpponentsCantMakeYouDiscard))
         })
@@ -18655,7 +18637,7 @@ impl GameState {
     ) -> bool {
         let Some(t) = target else { return false };
         !self.player_locked_to_sorcery_timing(p)
-            && card.definition.static_abilities.iter().any(|sa| {
+            && self.live_statics(card).iter().any(|sa| {
                 matches!(&sa.effect, crate::effect::StaticEffect::SelfFlashIfTargets { filter }
                     if self.evaluate_requirement_static(filter, t, p, Some(card.id)))
             })
@@ -18723,7 +18705,7 @@ impl GameState {
         x: u32,
     ) -> bool {
         let self_flash = !self.player_locked_to_sorcery_timing(p)
-            && card.definition.static_abilities.iter().any(|sa| {
+            && self.live_statics(card).iter().any(|sa| {
                 if let crate::effect::StaticEffect::SelfFlashIf { condition } = &sa.effect {
                     let ctx = crate::game::effects::EffectContext::for_spell(p, None, 0, x);
                     self.evaluate_predicate(condition, &ctx)
@@ -21147,7 +21129,7 @@ impl GameState {
     fn grants_artifact_mana_split_second(&self, seat: usize) -> bool {
         self.battlefield.iter().any(|c| {
             c.controller == seat
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::YourSpellsHaveSplitSecondIfArtifactManaSpent)
                 })
         })
@@ -21158,7 +21140,7 @@ impl GameState {
     fn grants_is_split_second(&self, seat: usize) -> bool {
         self.battlefield.iter().any(|c| {
             c.controller == seat
-                && c.definition.static_abilities.iter().any(|sa| {
+                && self.live_statics(c).iter().any(|sa| {
                     matches!(sa.effect, crate::effect::StaticEffect::YourISSpellsHaveSplitSecond)
                 })
         })
@@ -21657,7 +21639,7 @@ impl GameState {
         let mut gy_filters: Vec<&crate::card::SelectionRequirement> = Vec::new();
         let mut caged: Option<crate::card::CounterType> = None;
         let mut brained: Option<crate::card::CounterType> = None;
-        for sa in &me.definition.static_abilities {
+        for sa in self.live_statics(me) {
             match sa.effect {
                 StaticEffect::HasActivatedAbilitiesOfExiledWithSelf
                 | StaticEffect::HasActivatedAbilitiesOfExiledWithSelfOnceEachTurn => welder = true,
@@ -21943,7 +21925,7 @@ impl GameState {
         // usable activated abilities (the top card is revealed by the
         // companion `TopOfLibraryRevealed` static).
         if snoop {
-            for sa in &me.definition.static_abilities {
+            for sa in self.live_statics(me) {
                 let StaticEffect::HasActivatedAbilitiesOfLibraryTop { filter } = &sa.effect else {
                     continue;
                 };
@@ -22777,7 +22759,7 @@ impl GameState {
                 let src = &self.battlefield[pos];
                 if !g.once_per_turn
                     && g.max_activations_per_turn.is_none()
-                    && let Some(kind) = src.definition.static_abilities.iter().find_map(|sa| {
+                    && let Some(kind) = self.live_statics(src).iter().find_map(|sa| {
                         match sa.effect {
                             crate::effect::StaticEffect::HasActivatedAbilitiesOfOwnedExiledWithCounter {
                                 counter,
@@ -22797,7 +22779,7 @@ impl GameState {
                 // the cards used to craft it.
                 if !g.once_per_turn
                     && g.max_activations_per_turn.is_none()
-                    && src.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(src).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::HasActivatedAbilitiesOfExiledWithSelfOnceEachTurn)
                     })
                     && self.exile.iter().any(|e| {
@@ -23061,7 +23043,7 @@ impl GameState {
         if !ability_is_mana
             && self.battlefield.iter().any(|c| {
                 c.attached_to_player == Some(p)
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && self.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::EnchantedPlayerCantActivateNonManaAbilities)
                     })
             })
@@ -23078,7 +23060,7 @@ impl GameState {
                 && bf_src!().is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact));
             if src_artifact_on_bf
                 && self.battlefield.iter().any(|c| {
-                    c.definition.static_abilities.iter().any(|sa| {
+                    self.live_statics(c).iter().any(|sa| {
                         matches!(
                             sa.effect,
                             crate::effect::StaticEffect::OpponentsCantActivateArtifactAbilities
@@ -24258,7 +24240,7 @@ impl GameState {
             let taxes: Vec<crate::card::SelectionRequirement> = self
                 .battlefield
                 .iter()
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .filter_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::ActivationAdditionalSacrifice {
                         filter,
@@ -25109,7 +25091,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == p)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .map(|sa| match sa.effect {
                     crate::effect::StaticEffect::ActivationCostReduction { amount } => amount,
                     _ => 0,
@@ -25130,7 +25112,7 @@ impl GameState {
             let total: u32 = self
                 .battlefield
                 .iter()
-                .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c.id, c.controller, sa)))
+                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, c.controller, sa)))
                 .map(|(id, ctl, sa)| match sa.effect {
                     crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount } if ctl == p => amount,
                     crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower if ctl == p => {
@@ -25152,7 +25134,7 @@ impl GameState {
             && let Some(src) = self.battlefield_find(card_id).filter(|c| c.controller == p)
         {
             let (mut total, mut floored) = (0u32, 0u32);
-            for sa in self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| c.definition.static_abilities.iter()) {
+            for sa in self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| self.live_statics(c).iter()) {
                 match &sa.effect {
                     crate::effect::StaticEffect::MatchingActivatedAbilitiesCostLess { filter, amount }
                         if self.evaluate_requirement_on_card(filter, src, p) => total += *amount,
@@ -25224,7 +25206,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == p)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .map(|sa| match sa.effect {
                     crate::effect::StaticEffect::FirstArtifactAbilityEachTurnCostsLess { amount } => amount,
                     _ => 0,
@@ -25241,7 +25223,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.attached_to == Some(card_id))
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .map(|sa| match sa.effect {
                     crate::effect::StaticEffect::AttachedActivatedAbilitiesCostLess { amount } => {
                         amount
@@ -25261,7 +25243,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == p && c.id != card_id)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .map(|sa| match sa.effect {
                     crate::effect::StaticEffect::OtherExhaustActivationCostReduction { amount } => {
                         amount
@@ -25285,7 +25267,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .map(|sa| match sa.effect {
                     crate::effect::StaticEffect::NamedSourcesActivationTax { amount } => amount,
                     _ => 0,
@@ -25307,7 +25289,7 @@ impl GameState {
                 .flat_map(|c| {
                     let opp_your_turn = c.controller != p && c.controller == state.active_player_idx;
                     let attached_here = c.attached_to == Some(card_id);
-                    c.definition.static_abilities.iter().map(move |sa| match &sa.effect {
+                    self.live_statics(c).iter().map(move |sa| match &sa.effect {
                         crate::effect::StaticEffect::ActivationTax { amount } => *amount,
                         crate::effect::StaticEffect::FilteredActivationTax { filter, amount }
                             if state.evaluate_requirement_static(filter, &Target::Permanent(card_id), c.controller, Some(c.id)) =>
@@ -25343,7 +25325,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == tc.controller)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::TaxOpponentAbilitiesTargeting { target_filter, amount }
                         if self.evaluate_requirement_on_card(target_filter, tc, tc.controller) =>
@@ -25369,7 +25351,7 @@ impl GameState {
             effective_mana_cost = effective_mana_cost.colored_payable_by(color);
         }
         if let Some(color) = self.battlefield_find(card_id).and_then(|c| {
-            c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+            self.live_statics(c).iter().find_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::SpendColorAsAnyForOwnAbilities { color } => Some(color),
                 _ => None,
             })
@@ -25380,7 +25362,7 @@ impl GameState {
         // any color; Chromatic Orrery (and Mycosynth Lattice) — any ability.
         if effective_mana_cost.symbols.iter().any(|s| !matches!(s, crate::mana::ManaSymbol::Generic(_)))
             && self.battlefield.iter().any(|c| {
-                c.definition.static_abilities.iter().any(|sa| match sa.effect {
+                self.live_statics(c).iter().any(|sa| match sa.effect {
                     crate::effect::StaticEffect::PlayersMaySpendManaAsAnyColor => true,
                     crate::effect::StaticEffect::YouMaySpendManaAsAnyColor => c.controller == p,
                     crate::effect::StaticEffect::MaySpendManaAsAnyColorForYourCreatureAbilities => {

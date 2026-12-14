@@ -51,7 +51,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == p)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| {
                 matches!(sa.effect, crate::effect::StaticEffect::DrawsPlusOneWithHandAtMost { max } if hand <= max as usize)
             })

@@ -22,8 +22,7 @@ impl GameState {
         }
         // The entering card's own "enters with a [keyword] counter".
         let own: Vec<Keyword> = self.battlefield.find_by_id(entering).map_or_else(Vec::new, |c| {
-            c.definition
-                .static_abilities
+            self.live_statics(c)
                 .iter()
                 .filter_map(|sa| match &sa.effect {
                     StaticEffect::SelfEntersWithKeywordCounter { keyword, if_cast_from_hand }

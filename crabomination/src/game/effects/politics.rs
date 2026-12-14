@@ -24,8 +24,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::MonarchControlsEnchanted))
             })

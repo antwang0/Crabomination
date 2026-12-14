@@ -31,7 +31,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == p)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .map(|sa| match sa.effect {
                 StaticEffect::FirstOwnCreatureTargetingAbilityCostsLess { amount } => amount,
                 _ => 0,

@@ -26,7 +26,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == ctrl)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .find_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::CreatureTokensBecome { into } => Some(into),
                     _ => None,
@@ -40,7 +40,7 @@ impl GameState {
                 .battlefield
                 .iter()
                 .filter(|c| c.controller == ctrl)
-                .flat_map(|c| c.definition.static_abilities.iter())
+                .flat_map(|c| self.live_statics(c).iter())
                 .find_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::ArtifactTokensBecome { into } => Some(into),
                     _ => None,
@@ -51,8 +51,7 @@ impl GameState {
         }
         let offers = |c: &crate::card::CardInstance| {
             c.controller == ctrl
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::TokensMayBecome { .. }))
         };
@@ -61,7 +60,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == ctrl)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::TokensMayBecome { options } => Some(options),
                 _ => None,
@@ -128,7 +127,7 @@ impl GameState {
         self.battlefield
             .iter()
             .filter(|c| c.controller == ctrl)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::TokenNamedAlsoMints { name: n, also } if n == name => Some(also.clone()),
                 _ => None,
@@ -147,7 +146,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == ctrl)
-            .flat_map(|c| c.definition.static_abilities.iter().map(move |sa| (c, sa)))
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c, sa)))
             .filter_map(|(c, sa)| {
                 let eff = match &sa.effect {
                     StaticEffect::WhileClassLevelAtLeast { n, inner } if c.level() >= *n => inner.as_ref(),
@@ -180,8 +179,7 @@ impl GameState {
     fn mirrormind_copy(&mut self, ctrl: usize, def: &CardDefinition) -> Option<Arc<CardDefinition>> {
         let (crown, host) = self.battlefield.iter().find_map(|c| {
             (c.controller == ctrl
-                && c.definition
-                    .static_abilities
+                && self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::FirstTokensEachTurnCopyEquipped)))
             .then_some(c.attached_to)

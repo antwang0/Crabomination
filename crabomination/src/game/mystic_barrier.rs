@@ -23,8 +23,7 @@ impl GameState {
             .iter()
             .rev()
             .find(|c| {
-                c.definition
-                    .static_abilities
+                self.live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, StaticEffect::AttackOnlyNearestOpponentInChosenDirection))
             })

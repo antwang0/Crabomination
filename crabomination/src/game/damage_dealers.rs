@@ -98,7 +98,7 @@ impl GameState {
     pub(crate) fn transform_prohibited(&self, id: crate::card::CardId) -> bool {
         use crate::effect::StaticEffect;
         self.battlefield.iter().any(|src| {
-            src.definition.static_abilities.iter().any(|sa| match &sa.effect {
+            self.live_statics(src).iter().any(|sa| match &sa.effect {
                 StaticEffect::CantTransform { filter } => self.evaluate_requirement_static(
                     filter,
                     &crate::game::types::Target::Permanent(id),

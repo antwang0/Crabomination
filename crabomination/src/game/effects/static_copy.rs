@@ -40,7 +40,7 @@ impl GameState {
             if src.controller != controller || src.id == card_id {
                 continue;
             }
-            for sa in src.definition.static_abilities.iter() {
+            for sa in self.live_statics(src).iter() {
                 if let StaticEffect::CreaturesEnterAsCopyOf { filter, of } = &sa.effect
                     && self.evaluate_requirement_static(
                         filter,

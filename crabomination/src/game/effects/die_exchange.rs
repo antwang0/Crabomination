@@ -59,8 +59,7 @@ impl GameState {
             .iter()
             .filter(|c| {
                 c.controller == player
-                    && c.definition
-                        .static_abilities
+                    && self.live_statics(c)
                         .iter()
                         .any(|sa| matches!(sa.effect, StaticEffect::MayExchangeD6WithSelfBasePt))
             })
@@ -94,7 +93,7 @@ impl GameState {
         let monitor = self.battlefield.iter().find_map(|c| {
             (c.controller == player && !self.triggered_once_per_turn_used.contains(&(c.id, slot)))
                 .then(|| {
-                    c.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+                    self.live_statics(c).iter().find_map(|sa| match sa.effect {
                         StaticEffect::MayPayToRerollDieOncePerTurn { generic } => Some((c.id, generic)),
                         _ => None,
                     })

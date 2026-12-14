@@ -18,11 +18,11 @@ impl GameState {
         if self.players[p].enduring_story {
             return;
         }
-        let storied = |c: &crate::card::CardInstance| {
-            c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::Storied))
+        let storied = |g: &GameState, c: &crate::card::CardInstance| {
+            g.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::Storied))
         };
         if !self.players[p].storied_armed {
-            if !storied(c) {
+            if !storied(self, c) {
                 return;
             }
             self.players[p].storied_armed = true;
@@ -30,7 +30,7 @@ impl GameState {
         let mut count = 0;
         let mut any_storied = false;
         for c in self.battlefield.iter().filter(|c| c.controller == p) {
-            any_storied |= storied(c);
+            any_storied |= storied(self, c);
             let d = &c.definition;
             if self.computed_has_card_type(c, CardType::Artifact)
                 || d.supertypes.contains(&Supertype::Legendary)

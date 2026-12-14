@@ -15,7 +15,7 @@ impl GameState {
             .battlefield
             .iter()
             .filter(|c| c.controller == seat)
-            .flat_map(|c| c.definition.static_abilities.iter())
+            .flat_map(|c| self.live_statics(c).iter())
             .filter(|sa| matches!(sa.effect, StaticEffect::ExtraPlanarDie))
             .count();
         let rank = |f: &PlanarFace| match f {
@@ -36,7 +36,7 @@ impl GameState {
     pub(crate) fn order_top_two_planes(&mut self, seat: usize) {
         let has = self.battlefield.iter().any(|c| {
             c.controller == seat
-                && c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::PlaneswalkSeesTopTwo))
+                && self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::PlaneswalkSeesTopTwo))
         });
         let deck = &self.players[seat].planar_deck;
         if !has || deck.len() < 2 {
@@ -47,7 +47,7 @@ impl GameState {
             .iter()
             .find(|c| {
                 c.controller == seat
-                    && c.definition.static_abilities.iter().any(|sa| matches!(sa.effect, StaticEffect::PlaneswalkSeesTopTwo))
+                    && self.live_statics(c).iter().any(|sa| matches!(sa.effect, StaticEffect::PlaneswalkSeesTopTwo))
             })
             .map_or(deck[0].id, |c| c.id);
         let decision = crate::decision::Decision::ChooseOption {
