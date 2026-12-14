@@ -1392,7 +1392,7 @@ impl Pilot {
         }
     }
 
-    pub(crate) fn build(self) -> Box<dyn Bot> {
+    pub fn build(self) -> Box<dyn Bot> {
         match self {
             Pilot::Scored(w) => Box::new(HeuristicBot::with_weights(w)),
             Pilot::Uniform => Box::new(HeuristicBot::uniform_baseline()),

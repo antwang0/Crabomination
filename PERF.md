@@ -3210,6 +3210,47 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-14 (Commander run, `modern_decks` hundred-twelfth) — guardrail; blind "may" screens, optional-target loop probe
+
+`release`, 4-core Xeon, A = `0a2eb07a6` (session base) vs B = `3ec002f8f` (may screens) vs C = `85a01d585` (+ loop probe):
+
+```
+--bench          A = B = C 194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — identical; rates A
+                 191,302-198,541, B 190,657-201,801, C 201,951 dec/s (noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710, A = B: 499,324 / 747,986 / 463,198 /
+                 1,065,450 — identical (sos / sealed moved at the hundred-eleventh's ed67c73ea, intended)
+pods A vs C      --pod-random seed 31574 x 400, --threads 3, alone: 4 seats 7.7 / 8.1 s, 6 seats 19.0 / 20.5 s,
+                 8 seats 39.2, 40.0, 43.3 / 42.0, 42.0, 42.7 s — noise (+-8 % run to run)
+pods             release A 31574 2..8 x 1,000 fuzz 100: 7,000 games, 0 panics, 8 undecided (5 CR 104.4a draws, 1
+                 CR 104.4b loop draw fixed by C, 3 legal-growth board caps). B 31576 fuzz 100 + concede 20: 7,000,
+                 1 draw. C 31579 fuzz 100: 7,000, 0 panics, 0 caps, 2 draws. Turns/game (31574) 18.93 / 28.99 /
+                 39.09 / 48.96 / 59.55 / 69.54 / 80.72. Slowest: 31574 6 seats game 436, 110.3 s / 9,544 actions
+audit            31571 3+5 fuzz 50 (3,400 games), 31572 4+7 fuzz 100 + concede 20 (2,505), 31573 2+6 fuzz 100
+                 (4,250), 31575 5+8 fuzz 50 + concede 20 (2,072), 31577 3+7 fuzz 100 + concede 20 (3,036; the Arc of
+                 Fortune deck-out draw, fixed by B), C 31578 4+6 fuzz 100 + concede 20 (2,657): 17,920 games, 0
+                 aborts, 7 draws (6 CR 104.4a, 1 fixed)
+build            overflow audit cold 12m44s, warm 3m35s; release bot_ladder 19m15s (contended), 12m58s, 9m21s
+### 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — guardrail; CR 601.2c free-cast gate
+
+`release`, 4-core Xeon, A = session base `6cbfad08c` vs B = `ed67c73ea` (+ targetless free-cast gate and callers):
+
+```
+--bench          A 194,086 / 606.5 dec/game, B 194,086 / 606.5 — byte-identical, 0 stalls, determinism ok
+bench_ab         10 pairs B/A: median -3.38 %, mean -5.63 %, sd 11.19 (noise)
+callgrind        --decks fixed --games 6 --seed 1: A 1,089,870,372 Ir, B 1,089,868,600 Ir (-0.0002 %)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 747,986 / 463,898 /
+                 1,066,484; B 499,324 / 747,986 / 463,198 / 1,065,450 — sos / sealed move (free-cast cards in those
+                 pools now decline a targetless cast; CR 601.2c, intended)
+pods             --pod-random x 2..8 x 1,000: A 31558 fuzz 100, 31560 fuzz 100 + concede 20; B 31565 fuzz 100, 31567
+                 fuzz 100 + concede 20 — 28,000 games, 0 panics, 0 action caps, 6 board caps (legal growth), 8 draws.
+                 Turns/game (31565) 18.91 / 28.95 / 39.26 / 49.55 / 60.51 / 70.24 / 80.64
+build            release bot_ladder 13m21s cold, 13m38s warm-engine; overflow audit build 16m51s cold, 3m53s (pod/mod.rs
+                 only), 15m30s (engine); test build 12m49s cold (-j 2, contended); full suite 8m16s run
+```
+
+C = `696d28dcc` (+ CR 609.7b colour shields read a resolving spell's colours): `--bench` 194,086 / 606.5 byte-identical;
+pools 499,324 / 747,986 / 463,388 / 1,065,450 — `sos` moves (colour-gated prevention in that pool), the rest as B.
+
 ### 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — guardrail; free-cast target gate, commander-damage serde
 
 `release`, 4-core Xeon, at `d04b034ff` (vs the recorded hundred-seventh numbers; no A build):

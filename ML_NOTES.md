@@ -11694,3 +11694,67 @@ combats each (`simulate_attack_leaf`, ~30 `sim_step`s on a clone,
 rollouts (fewer or cheaper sims, a cache by board). It changes play, so it
 needs a ladder gate (speed bought vs strength lost); up to ~40 % of
 rollout cost is on the table.
+
+## x46-x48: deck recommender rerun, a manual game audit, four bot fixes gated (2026-12-14)
+
+- **x46 recommender rerun.** Gauntlet 4-cell means: won2 66.57, V9 66.35,
+  won 66.24, FC 66.14, x25 G4 65.35, v2 46.98. won2 stays the best build.
+- **Audit (4 agents over x46's traces)** found four bot bugs, fixed in
+  862bc378f behind `CRAB_AUDIT46_OFF` (mask; default all on), each with a
+  regression test that fails with its bit off:
+  1 self-kill veto (Cast Away Doubt at 2 life), 2 self-mill counted by the
+  decking guard (prepare spells, ETB mill triggers), 4 trample counted by the
+  lethal block cover, 8 a landcycler's own pips leave the fetch demand.
+  Not fixed: Vigorbloom Charm's `Seq[AddCounter, Fight]` isn't removal to
+  `removal_leaf` (v2 deck only).
+- **Client stall (d96c8cb6f):** two identical `ChooseTarget` prompts in a row
+  (two Massacre Girl triggers) shared a `DecisionKey`, so the second never
+  showed. The UI now re-shows a look-alike prompt after an answer was sent.
+  Engine and bot resolved both triggers in a repro; the bug was UI-only.
+- **x47 gate (pre-registered; client pilot, fixes on vs off peer, 22 games):**
+  FRA s4701 49.2, FRA s4702 53.4, SOS s4703 **47.0**; pooled 49.87. Fails the
+  bar (cell under 48.0) on SOS only.
+- **x48 (pre-registered follow-up):** each fix alone vs all off on SOS s4703:
+  self-kill 49.6, self-mill 52.7, trample 51.1, cycler 49.6; full bundle on a
+  fresh SOS s4704: 51.5. No fix costs on SOS; x47's 47.0 reads as noise.
+  Verdict: KEEP all four (default on).
+
+## x49-x50 + game records: won2's mana, the Vigorbloom Charm hold, every client game replayable (2026-12-14)
+
+- **Game records (`server::game_record`).** The client now keeps every game
+  it plays under `<config dir>/crabomination/games` (newest 100, ~0.45 MB
+  each, mostly the starting state): the starting `GameState`, the RNG
+  position, then one line per `perform_action` call with the RNG position it
+  ran at. The RNG is the one field a serialized state leaves out, so a record
+  replays exactly. A take-back is "back to before line k" (replayed, not
+  restored from JSON); a debug edit writes the whole state. `bot_ladder
+  --replay FILE` lists a game; `--at N` prints the board before line N,
+  `--ask PROFILE` asks a pilot for its move there, `--dump OUT.json` writes
+  the state. `CRAB_GAME_RECORD_DIR` records every match a process runs.
+  Finding on the way: a mid-game state does **not** round-trip through
+  serde exactly (resumed at a turn-8 position, a cube game drifted by 2 life
+  four turns later), so debug exports' `full_state` is not bit-exact as its
+  doc claims.
+- **x49 (pre-registered): won2's land split.** won2 (9 Plains / 7 Swamp) vs
+  the same spells at 8/8 and 7/9 and won; gauntlet, judges V9 + FC, seeds 43
+  97 151 199 (8 runs). Mean diff vs won2: 8/8 +0.02 (ahead 4 of 8), 7/9
+  -0.87 (0 of 8), won -0.47. Keep 9/7: the audit's "short on Swamps" read
+  doesn't move the win rate.
+- **Vigorbloom Charm (`A46_FIGHT_HOLD`, bit 16 of `CRAB_AUDIT46_OFF`).** A
+  fight behind counters or pumps (the Charm's "+1/+1 counter, then fight")
+  counts as removal for `RF_MODE_HOLD`, so the draw mode is held with a full
+  hand. **x50 (pre-registered):** v2 (the deck that plays it) and won2
+  through the gauntlet, fix on vs off, judge V9, 4 seeds: v2 on-off -0.28
+  -0.07 -0.05 -0.27, mean **-0.17** (bar: keep unless under -0.5); won2
+  +0.00 on every seed (the hold never fires without the Charm). KEEP by
+  the bar, but the sign is against it on every seed: holding the Charm buys
+  nothing measurable.
+- **Two audit leads closed without a change.** Gallia's main-phase returns
+  were already ruled out (she enters tapped either way; a hold halved her
+  activations). Massacre Girl attacks: with her out the scored pilot sends
+  creatures into bigger blockers 14 % of attacks vs 5 % (60/419 vs
+  202/3,725), mostly alpha strikes at a low opponent life where each death
+  drains 1. Two of 20 Liliana deaths are lone attacks at 19-20 life (a 2/2
+  into an untapped 3/3): the eval prices the drain and counter but not
+  Liliana's exhaust reanimation. An eval gap (activated-ability value), not
+  a rules bug; not fixed.

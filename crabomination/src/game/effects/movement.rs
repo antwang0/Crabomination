@@ -1434,10 +1434,11 @@ impl GameState {
         // CR 615.7 — colors of the damage source, resolved before the loop
         // borrows the shield list (Avacyn's chosen-color shields).
         let src_colors = source.map(|id| self.card_colors_anywhere(id)).unwrap_or_default();
-        // CR 609.7b — a source that has left every zone (a spell dealing damage
-        // as it resolves) keeps its last known characteristics; with nothing
-        // observable, the colour recheck can't disprove a match.
-        let src_known = source.is_some_and(|id| self.find_card_anywhere(id).is_some());
+        // CR 609.7b — a source that has left every zone keeps its last known
+        // characteristics; with nothing observable, the colour recheck can't
+        // disprove a match. A resolving spell is known (its snapshot).
+        let src_known =
+            source.is_some_and(|id| self.find_card_anywhere(id).is_some() || self.resolving_spell(id).is_some());
         // Comeuppance — the source's controller, read only when a shield
         // filters or reflects on it (almost never).
         let src_ctrl = if self

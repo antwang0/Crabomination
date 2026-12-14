@@ -167,6 +167,14 @@ fn main() {
     // `CardPlaceholderReader`) and hot-swap to real art as downloads land
     // (`reload_completed_images`); the menu shows live progress.
     let image_prefetch = scryfall::ImagePrefetch::default();
+    // Every game you play is kept, replayable action by action, under
+    // `<config dir>/crabomination/games` (the newest 100, ~0.5 MB each):
+    // attach one to a bug report and it replays exactly
+    // (`bot_ladder --replay`, `server::game_record`).
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(dir) = dirs::config_dir() {
+        crabomination::server::game_record::record_games_in(dir.join("crabomination").join("games"), 100);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         let progress = image_prefetch.clone();

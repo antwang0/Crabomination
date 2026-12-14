@@ -227,7 +227,7 @@ fn target_text(state: &GameState, t: &Target) -> String {
 /// Human-readable one-liner for the common action shapes; anything
 /// exotic falls back to a trimmed Debug rendering (the raw JSON is on
 /// the same line for tooling anyway).
-fn describe(state: &GameState, action: &GameAction) -> String {
+pub(super) fn describe(state: &GameState, action: &GameAction) -> String {
     use GameAction::*;
     let with_target = |verb: &str, id: CardId, target: &Option<Target>| match target {
         Some(t) => format!("{verb} {} @ {}", name_of(state, id), target_text(state, t)),

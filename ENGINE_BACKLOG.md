@@ -750,6 +750,34 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fourteenth, `01WRuXc5sM`) — a player's targetless cast; Descent draws; seeds 31593-31602
+
+Claimed: the hundred-eleventh's open lead (a *player* `CastSpell` of a target-requiring spell with `target: None` is
+accepted; `GameError::TargetRequired`), the Descent into Avernus CR 104.4a draw lead (bot side), and pod seeds
+31593-31602 with every panic / cap / stall they find.
+
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
+
+Claimed: the hundred-twelfth's lead — callers of `find_card_anywhere` handed a resolving spell's own id.
+Method: a throwaway debug instrument (`#[track_caller]` + an env-gated print when the lookup misses
+`resolving_spell(id)`), 450 audit-build pod games (diagnostic seeds 7701 / 7702, 4 and 6 seats): 44,697 misses at 16
+call sites.
+
+- ✅ **CR 609.7b — a resolving spell's damage met a colour-gated shield as colourless and "unknown".**
+  `card_colors_anywhere` returned no colours, and the prevention walk (`movement.rs`, `src_known`) then skipped the
+  colour check: Luminesce (black and red sources) prevented a blue Psionic Blast; Shadowbane-style "if that source
+  is black" riders never paid for a black spell. Both read the snapshot now. Test
+  `core_rules::cr_recent111::cr_609_7b_a_resolving_spell_meets_a_colour_shield_with_its_colours` (fails on the old
+  engine).
+- 🔎 Read and left: `offboard_source` (damage funnel; the protection half already asks `resolving_spell_def`), the
+  per-name damage tally (only Blazing Effigy reads it, a permanent), draft notes / `CastOwnNameThisGameAtLeast` (fall
+  back to `ctx.source_name`), the chosen-type / chosen-colour reads (a spell's pick lives in the resolution scratch),
+  `CostTappedPermanentOfSource` (falls back to the snapshot), `names_type_to_protect_from` and the naming feed (bot
+  heuristics), `TriggersThisTurn`'s emblem name (cosmetic: a spell's emblem is unnamed). 💡 Residual:
+  `card_source_off_board` (`targeting.rs`) has no card for a resolving spell, so a resolution-time pick by the spell
+  itself isn't screened for the spell's own protection qualities (CR 702.16b) — needs a `CardInstance` view of the
+  snapshot.
+
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-thirteenth) — loyalty abilities and self death replacements of a stripped permanent; pod seeds 31581-31585
 
 Claimed: pod seeds 31581-31590 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
@@ -777,15 +805,121 @@ the CR 113.10b strip-read ratchet's next rows (`GrantTriggeredAbility` in `accep
   3,400 clean; 31583 7+8 `CRAB_POD_FUZZ=100` 1,708 games, 2 CR 104.4 draws (Descent into Avernus; Exquisite
   Blood + Sanguine Bond).
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-twelfth) — audit + release pod sweeps, seeds 31571-31580
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-twelfth, second half) — `--a dflt` audit sweeps, seeds 31591-31592
+
+Claimed: pod seeds 31591-31592 — audit-build `--a dflt` (production pilot) sweeps over the optional-target loop probe.
+
+- 🔎 `pod_sweep.py <audit bin at 85a01d585> SEED 4 1 --a dflt --jobs 3` (strict): 31591 over decks 1-3200, 800
+  games, 1 CR 104.4a draw (Descent into Avernus); 31592 over 3201-6374, 794 games, clean. No finds.
+
+### The Commander NEXT's lines 3 and 5 as `01WRuXc6jp` (hundred-twelfth) found them (moved verbatim, 2026-12-14)
+
+3. **State (2026-12-14, `modern_decks` hundred-eleventh): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **class: CR 601.2c — an effect-driven free cast of a spell with no legal target went on the stack targetless** (cascade into Flame Slash on an empty board: cast triggers fired) — `cast_target_unreachable` now answers "required slot, none named, no auto pick"; **its ~27 callers read a gated `Ok(empty)` as "cast"** — cascade / discover / ripple / reveal-and-cast now send a hit not cast where the keyword says (CR 702.85a / 701.57a; the Drannith-lock case stranded it in exile too), Anrakyr / energy / Revival bill only a real cast; Face of Boe asks the gate before paying suspend. **Two new debug pod invariants** run in every audit sweep: the state serializes each turn, and a settled board is a CR 704.3 SBA fixed point. ⚠ **`sos` / `sealed` bench workloads moved at `ed67c73ea`** (463,898 → 463,198; 1,066,484 → 1,065,450: free-cast cards in those pools now decline targetless casts) — an in-flight SOS-pool comparison straddling it is void; `fixed` / `cube` identical. 💡 Open: a *player* cast of a targeted spell with `target: None` is accepted (`GameError::TargetRequired` was raised nowhere; unreachable in self-play — ENGINE_BACKLOG hundred-eleventh); `ability_strip_possible` ~7 % of pod Ir (hundred-fifth). Fuzzed pods are near-dry: 16,212 audit + 28,450 release games found no new class — the bugs came from reading the hundred-tenth's fix sideways. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-tenth.
+
+5. **Gates (hundred-eleventh, tip `ed67c73ea` + trackers):** full suite 30,881 / 0 / 15 strict (8.6 min run; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it) + the precon pod test alone green (27.3 min — the two debug pod invariants run in it); workspace clippy 0 (cold ~110 min across two runs — ⚠ a background command dies at 30 min unless given `timeout: 7200000`; cached crates resume); `release-fast` check clean; `--bench` 194,086 / 606.5 byte-identical, Ir −0.0002 % (callgrind, fixed × 6), `determinism ok`; pools fixed / cube 499,324 / 747,986 identical, sos / sealed 463,198 / 1,065,450 (moved, intended); audit sweeps 31559 / 31561 / 31563 / 31564 / 31566 (16,212 games, 0 aborts; from 31564 with the CR 704.3 fixed-point invariant); release 31558 / 31560 / 31565 / 31567 2..8 × 1,000 + 31562 `--a dflt` (28,450 games, 0 panics). **Next seed 31571** (31568-31570: the hundred-tenth's dflt sweeps). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite). ⚠ A new counterspell arm asks `counter_proof(card, caster, flag, x, ctx)`, never the `uncounterable` field alone. ⚠ A new cast path asks `spell_targets_legal(&card, p, target, &additional)`; a new trigger push with a source picks through `auto_target_for_trigger_xc`. ⚠ **A new battlefield static read asks `live_statics(c)` / `stripped_permanents()`** (the ratchet is in the suite).
+
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-twelfth, `01WRuXc6jp`) — blind "may" screens, a blink that restarts a loop
 
 Claimed: pod seeds 31571-31580 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
 they find.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — audit + release pod sweeps, seeds 31558-31567
+- ✅ **CR 704.5b — the bot's "may" screens were blind to a resolving spell and to most wrappers.**
+  `optional_trigger_def` searched every zone but the paused resume that holds a resolving spell off-zone, and
+  `find_maydo_body` / `accept_offer`'s `offer_body` / `stands_down` / `gives_up_spell` were hand-named recursions
+  (`Seq`, `If`, a few wrappers) that missed `EachPlayerDoes` and the rest: every screen behind them (deck-out,
+  self-cost, discard, full-board token, offer, stand-down) fell through to "accept". Two seats of a 7-seat pod took
+  Arc of Fortune wheels into empty libraries — a CR 104.4a draw (audit 31577, `--seats 7 --pod-decks
+  4191,3783,3860,134,5343,2806,868 --seed 3162789`). New `Effect::find_nested` (the shared `for_each_inner`
+  recursion, returning); `optional_trigger_body` also reads activated abilities; the `PlayersMayAccept` screen finds
+  a graveyard / exile source (Ruin Grinder's death trigger) and declines a wheel its library can't cover. Byte-
+  identical `--bench` and pools: no two-player deck reaches the new arms.
+- ✅ **CR 104.4b — an optional target pick that starts a mandatory loop.** `action_starts_loop` passes every
+  `SubmitDecision`, so Brago's "any number of target nonland permanents you control" blinked Ganax beside Draconic
+  Visitor (each Treasure a Dragon) and drew an 8-seat pod (release 31574, `--seats 8 --pod-decks
+  83,4081,4079,2883,274,2512,1187,3694 --first 513`). `loop_hazard::answer_starts_loop` probes an optional
+  `ChooseTarget` answer against declining it; `decide_pending_policy` leaves the slot empty when only the answer
+  loops. Real decisions, `watch` seats (Commander) only.
+- 🔎 Read, not bugs: every other draw is CR 104.4a, nine of eleven from Descent into Avernus (it damages each
+  player); board caps are legal growth (Ganax + Utvara Hellkite, Soul's Attendant under Stolen Identity copies,
+  Inkshield). The hundred-tenth's unprofiled 110.9 s 3-seat game (31551 `--pod-decks 2678,3269,5727 --first 29`)
+  replays at 117 s: its ±1,168,304,xxx life totals are Game of Chaos doubling to its 2^31 bound (legal, bounded),
+  and the time is p2's Food-board cast decisions at t24-t26, ~10 s each (Trail of Crumbs, Toski, Bootleggers'
+  Stash) — bot deliberation on a large board, PERF's territory.
+- 💡 **Lead (uncensused, same class as the first fix): `GameState::find_card_anywhere` (395 callers) misses a
+  resolving spell too** — engine paths that need it ask `resolving_spell_def`; a census of callers handed a
+  resolving spell's id (sources of its own asks, "this spell" reads) is open — claimed by the hundred-eleventh's
+  second half. First hit, read only: the bot's Prismatic Strands `ChooseColor` arm (`bot.rs`, `find_card_anywhere(
+  *source)` + `PreventAllDamageFromChosenColorGlobally`) never matches the resolving instant, so it names the
+  fallback's colour (most pips in hand; White on an empty hand), not the attackers'. 43 callers pass a source.
+- 🔎 Pools moved before this run (not by it): at the session base `0a2eb07a6`, `sos` 463,198 and `sealed`
+  1,065,450 vs the hundred-tenth's 463,898 / 1,066,484 at `d04b034ff` — the move is inside `d04b034ff..0a2eb07a6`
+  (likely `ed67c73ea`'s targetless free-cast gate: cascade / discover hits now bottom). `fixed` / `cube` unmoved.
+- Sweeps (`pod_sweep.py`, audit build, strict, one game per shuffled group over every deck): 31571 3+5 fuzz 50,
+  31572 4+7 fuzz 100 + concede 20, 31573 2+6 fuzz 100, 31575 5+8 fuzz 50 + concede 20, 31577 3+7 fuzz 100 + concede
+  20, 31578 (fixed build) 4+6 fuzz 100 + concede 20: 17,920 games, 0 aborts, 7 draws (one the Arc of Fortune bug).
+  Release `--pod-random` 2..8 x 1,000: 31574 fuzz 100, 31576 fuzz 100 + concede 20, 31579 (fixed build) fuzz 100 —
+  21,000 games, 0 panics, 0 action caps, 3 board caps, 8 draws. 31580 released; next free seed 31591.
+- Tests (each fails on the old engine): `server::bot::tests::an_each_player_wheel_is_declined_on_a_short_library`
+  (each half of the bot.rs fix fails it alone), `server::accept_offer::tests::a_wheel_offer_is_declined_on_a_short_library`,
+  `server::loop_hazard::tests::a_blink_that_restarts_a_dragon_loop_takes_no_targets`.
+
+### The Commander NEXT's lines 3 and 5 as the hundred-twelfth wrote them (moved verbatim at the hundred-eleventh's merge, 2026-12-14)
+
+3. **State (2026-12-14, `modern_decks` hundred-twelfth `01WRuXc6jp`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run (pod sweeps 31571-31579, two bot classes): **CR 704.5b — the bot's "may" screens were blind** to a resolving spell (held off-zone in the paused resume) and to every wrapper but `Seq` / `If` (`EachPlayerDoes`…): Arc of Fortune wheels decked two seats into a draw — new `Effect::find_nested` over the shared `for_each_inner`; **CR 104.4b — an optional target pick that starts a mandatory loop** (Brago blinking Ganax beside Draconic Visitor) — `loop_hazard::answer_starts_loop`. The hundred-tenth's 111 s game is read (ENGINE_BACKLOG hundred-twelfth: Game of Chaos bound + Food-board cast deliberation, ~10 s a cast). 💡 Open: `find_card_anywhere` (395 callers) misses a resolving spell too — census claimed by the hundred-eleventh's second half (first hit: the bot's Prismatic Strands colour pick); **Descent into Avernus is now the top undecided cause** (9 of 11 draws: it damages each player; legal, a bot-side "don't keep the symmetric clock when every seat is low" lead); `ability_strip_possible` ~7 % of pod Ir (hundred-fifth). ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
+5. **Gates (hundred-twelfth, tip `85a01d585` + trackers):** full suite 30,884 / 0 / 15 strict (precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); clippy `-p crabomination_base -p crabomination --all-targets` 0; `--bench` 194,086 / 27.74 / 606.5 byte-identical A/B/C, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,198 / 1,065,450 identical A/B (⚠ sos / sealed moved inside `d04b034ff..0a2eb07a6`, before this run); audit 17,920 games (2 bugs fixed), release 21,000 (0 panics) — PERF hundred-twelfth row. **Next seed 31593** (31580 released; 31581-31590 claimed by the concurrent hundred-thirteenth, 31591-31592 by this run's dflt sweeps). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box; pod timings swing ±8 % run to run. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite). ⚠ A new counterspell arm asks `counter_proof(card, caster, flag, x, ctx)`, never the `uncounterable` field alone. ⚠ A new cast path asks `spell_targets_legal(&card, p, target, &additional)`; a new trigger push with a source picks through `auto_target_for_trigger_xc`. ⚠ **A new battlefield static read asks `live_statics(c)` / `stripped_permanents()`** (the ratchet is in the suite). ⚠ **A new description-keyed bot lookup walks `find_nested` / `any_nested`, never a hand-named `Seq` / `If` recursion**, and a source lookup also asks the paused resume (`optional_trigger_def`).
+
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — a targetless free cast; two pod invariants
 
 Claimed: pod seeds 31558-31567 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
-they find; a census of resolver loops that `?`-return after a partial mutation (the hundred-tenth's Etali shape).
+they find; the hundred-tenth's uncensused sibling (fallible sub-actions with `?` in an effect loop). Used
+31558-31567.
+
+- ✅ **Class: CR 601.2c — an effect-driven free cast of a spell with no legal target went on the stack targetless.**
+  `cast_target_unreachable` answered only a *named* target; with `None` (the auto-picker found nothing) Bloodbraid
+  Elf cascading into Flame Slash on an empty board cast it — cast triggers fired, the card went to the graveyard.
+  It now also answers "non-modal, slot 0 required, no auto pick" (`needs_a_target_none_exists`). 🔎 Census of the
+  ~27 `cast_card_for_free` callers: a gated cast returns `Ok(empty)`, and many read `Ok` as "cast" — fixed: cascade
+  (headless + `CastExiledFreeAsking`, which now carries `to_hand`) bottoms a hit not cast (CR 702.85a; the Drannith
+  lock stranded it in exile too), discover puts it in hand (701.57a), the `MayCastExiledPending` resume declines a
+  gated yes, ripple and both reveal-and-cast arms bottom it with the rest, Anrakyr bills life / the energy
+  exile-cast spends energy / Revival's owners lose life only for a real cast, Knowledge Pool offers the next card,
+  "cast any number" spends no budget, Revival's pick, Blast from the Past, the staged-copy cast, the transformed
+  exile cast, madness and Bolas's Citadel's library-top cast treat it as not cast. Left by design: suspend's last
+  counter (CR 702.62a keeps it exiled), hand / graveyard casts (the card stays put).
+- ✅ **CR 601.2c — The Face of Boe paid a suspend cost before the target gate** (the hundred-tenth's left-small).
+- 🔎 The hundred-tenth's sibling census (`?` after a mutation in an effect loop): every effect leaf's `Err` is
+  `DecisionAnswerMismatch` (resume only) or the cast gate above; the `battlefield_find(..)?` sites are inside
+  `filter_map` closures — closed. Duration census (an arm honouring only EOT / permanent): clean bar Song of
+  Freyalise's documented upkeep revoke.
+- 🧪 **Two debug pod invariants** (`pod/mod.rs`, every audit sweep from now on): the state serializes at each turn
+  boundary (the hundred-tenth's tuple-key class); **CR 704.3 — a settled board with an empty stack is a
+  state-based-action fixed point** (a fresh sweep on a clone removes nothing, ends no seat, leaves no +1/+1 / -1/-1
+  pair: 704.5c/g/h/j/q/s without re-deriving each exemption). Both held over 8,000+ audit games.
+- 💡 Open lead: a *player* cast (`CastSpell`, flashback, grants) of a target-requiring spell with `target: None` is
+  accepted (`spell_targets_legal` checks only named targets; `GameError::TargetRequired` was raised nowhere). Bots
+  and the client always name one, so unreachable in self-play — the fix needs the prompting-seat paths that ask
+  for the target after the action (CR 601.2c) told apart first.
+- Tests (each fails on the old engine): `core_rules::cr_recent111::cr_601_2c_a_cascaded_spell_with_no_legal_target_is_not_cast`,
+  `cr_701_57a_a_discovered_spell_with_no_legal_target_goes_to_hand`, `recent_b::cmdr_tenth::cr_601_2c_the_face_of_boe_pays_nothing_for_a_cast_with_no_target`;
+  `cr_608_2_cascade_through_drannith_magistrate_is_a_no_op` now asserts the bottom.
+- Sweeps: audit (`overflow` + debug-assertions, strict, one game per shuffled group over every deck): 31559 3+5
+  seats fuzz 50 3,400 games, 31561 4+7 fuzz 100 + concede 20 2,505, 31563 2+6 fuzz 100 4,250, 31564 3+5 fuzz 100
+  3,400 (first with the CR 704.3 invariant), 31566 4+6 fuzz 50 + concede 20 2,657 (first with the free-cast gate) —
+  16,212 games, 0 aborts, 9 CR 104.4a draws (every one Descent into Avernus, or a decked seat beside it). Release
+  (`--pod-random`, 2..8 × 1,000): 31558 fuzz 100 and 31560 fuzz 100 + concede 20 (base), 31565 fuzz 100 and 31567
+  fuzz 100 + concede 20 (gate) — 28,000 games, 0 panics, 0 action caps; 31562 `--a dflt` fuzz 50 at 3/4/6 seats ×
+  150 (450 games, all decided). Every board cap is legal growth: Quantum Misalignment's rebound copying an Ojer Taq
+  token under four Ojers (81 more, then Koma's coils), Mycoloth / Doubling Season Saprolings, Innkeeper's Talent
+  Mutagens, Scute Swarm ×2, Sin, Spira's Punishment re-copying Parallel Lives tokens, Citizens under Anointed
+  Procession. One mandatory loop read as a correct CR 104.4b draw: Repercussion vs Pariah on an indestructible
+  Grakk (31558, 3 seats, `--pod-decks 4702,6288,1140 --first 38`).
+- Gates: full suite 30,881 / 0 / 15 strict (8.6 min) + the precon pod test green (27.3 min); workspace clippy
+  `--all-targets` 0; `release-fast` check clean; `--bench` byte-identical, callgrind Ir −0.0002 %; pools: PERF
+  hundred-eleventh row.
+
+### The Commander NEXT's line 3 as the hundred-eleventh found it (moved verbatim, 2026-12-14)
+
+3. **State (2026-12-14, `modern_decks` hundred-tenth): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run (audit + release pod sweeps): **CR 601.2c / 609.3 — a free cast whose target the spell can't reach raised mid-resolution** (Etali's "cast any number" loop took a later cast's target-gate error with `?` after the first cast moved; the paid immediate-cast arm paid, then raised) — `cast_target_unreachable` is asked first by `cast_card_for_free` and the paid arm; **CR 903.10a — `commander_damage` / `per_subject_trigger_uses` were tuple-keyed maps JSON can't write**, so any Commander state with commander damage failed to serialize (undo snapshots; the debug action guard printed "state did not serialize") — `game/serde_pairs.rs`. Fuzzed pods are near-dry: 21,654 audit + 7,000 release games, one engine class; every cap was legal growth (Crusade + Animation Module, Clone Legion under Thousand-Year Storm, Mazirek + Hornbeetle). 💡 Open (carried): `ability_strip_possible` ~7 % of pod Ir (the pod-throughput lever, hundred-fifth); a 3-seat release game at 111 s / 3,731 actions (31551, `--pod-decks 2678,3269,5727 --first 29`) — unprofiled, likely PERF candidate ninety-fourth's shape. 💡 Uncensused sibling of this run's class: other fallible sub-actions taken with `?` inside an effect loop after an earlier iteration mutated. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-ninth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-tenth, second half) — `--a dflt` audit sweeps at 6 and 8 seats, seeds 31568-31570
 
