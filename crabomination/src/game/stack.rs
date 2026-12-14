@@ -8097,7 +8097,7 @@ impl GameState {
                     dups.len() == 2
                         && dups.iter().all(|id| {
                             self.battlefield_find(*id)
-                                .is_some_and(|c| c.definition.legend_pair_exempt)
+                                .is_some_and(|c| c.definition.legend_pair_exempt && !self.lost_all_abilities(*id))
                         })
                 };
                 for (player, name, dups) in groups {
@@ -9241,6 +9241,9 @@ impl GameState {
         // CR 113.10b — its own death replacements, read off the snapshot below,
         // are gone if it had lost all abilities (a frogged Firestorm Phoenix).
         let own_statics_live = self.battlefield.find_by_id(id).is_some_and(|c| self.statics_live(c));
+        // The printed self-replacement flags (Darksteel Colossus, Nissa's
+        // Chosen) are abilities too, on a card that may have no statics.
+        let own_flags_live = !self.lost_all_abilities(id);
         self.note_target_lki(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
@@ -9403,7 +9406,7 @@ impl GameState {
             let initial_to = if card.counter_count(crate::card::CounterType::Finality) > 0
                 || exile_instead_by.is_some()
                 || self.turn.dies_to_exile_eot.contains(&id)
-                || card.definition.dies_to_exile
+                || (own_flags_live && card.definition.dies_to_exile)
                 || valentin_redirect.is_some()
                 || slime_redirect.is_some()
                 || exile_instead
@@ -9411,7 +9414,7 @@ impl GameState {
                 || self_exile_counters.is_some()
             {
                 crate::card::Zone::Exile
-            } else if library_top_redirect || card.definition.dies_to_library_bottom {
+            } else if library_top_redirect || (own_flags_live && card.definition.dies_to_library_bottom) {
                 crate::card::Zone::Library
             } else if hand_redirect {
                 crate::card::Zone::Hand
@@ -9430,7 +9433,7 @@ impl GameState {
             }
             // CR 614.6 — Ugin's Nexus: its own replacement exiles it and the
             // same replacement grants the extra turn (no trigger, no stack).
-            if card.definition.dies_to_exile_extra_turn && resolved == crate::card::Zone::Exile {
+            if own_flags_live && card.definition.dies_to_exile_extra_turn && resolved == crate::card::Zone::Exile {
                 let p = card.controller;
                 if let Some(pl) = self.players.get_mut(p) {
                     pl.extra_turns = pl.extra_turns.saturating_add(1);
@@ -9488,7 +9491,7 @@ impl GameState {
             if card.is_token && resolved != crate::card::Zone::Graveyard {
                 self.token_deaths_replaced.insert(id);
             }
-            self.place_card_at_resolved_zone(card, resolved);
+            self.place_card_at_resolved_zone_from(card, resolved, own_flags_live);
             // Rayami's blood counter goes on the exiled card, after the zone
             // change has dropped its battlefield counters (CR 122.2).
             if let (Some((kind, holder)), crate::card::Zone::Exile) = (rayami_counter, resolved)
@@ -9697,6 +9700,18 @@ impl GameState {
         card: CardInstance,
         zone: crate::card::Zone,
     ) {
+        self.place_card_at_resolved_zone_from(card, zone, true);
+    }
+
+    /// `place_card_at_resolved_zone`; `own_live` false drops the card's own
+    /// printed self-replacements (CR 113.10b: it left having lost all
+    /// abilities — a frogged Darksteel Colossus stays in the graveyard).
+    pub(crate) fn place_card_at_resolved_zone_from(
+        &mut self,
+        card: CardInstance,
+        zone: crate::card::Zone,
+        own_live: bool,
+    ) {
         use crate::card::Zone;
         let owner = card.owner;
         // CR 713.8/712.14 — a melded permanent leaves the battlefield as
@@ -9704,14 +9719,14 @@ impl GameState {
         let mut card = card;
         if !card.meld_parts.is_empty() && zone != Zone::Battlefield {
             for part in std::mem::take(&mut card.meld_parts) {
-                self.place_card_at_resolved_zone(part, zone);
+                self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
         }
         // CR 702.140e — a merged (mutated) permanent leaves as its components.
         if !card.mutate_stack.is_empty() && zone != Zone::Battlefield {
             for part in std::mem::take(&mut card.mutate_stack) {
-                self.place_card_at_resolved_zone(part, zone);
+                self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
         }
@@ -9787,15 +9802,14 @@ impl GameState {
             return;
         }
         // CR 123.5 — stickers are not retained into a hidden zone.
-        if matches!(zone, Zone::Hand | Zone::Library)
-            || (zone == Zone::Graveyard && card.definition.shuffles_into_library_instead)
-        {
+        let shuffles_instead = own_live && card.definition.shuffles_into_library_instead;
+        if matches!(zone, Zone::Hand | Zone::Library) || (zone == Zone::Graveyard && shuffles_instead) {
             card.strip_name_stickers();
         }
         match zone {
             // CR 614.6 — "shuffle into its owner's library instead"
             // (Darksteel Colossus); the card never touches the graveyard.
-            Zone::Graveyard if card.definition.shuffles_into_library_instead => {
+            Zone::Graveyard if shuffles_instead => {
                 self.shuffle_into_library_instead(card);
             }
             // CR 614.6 — Rest in Peace / Leyline of the Void redirect the
@@ -9816,7 +9830,7 @@ impl GameState {
             Zone::Hand => self.players[owner].hand.push(card),
             // CR 614.6 — "put it on the bottom of its owner's library
             // instead" (Nissa's Chosen).
-            Zone::Library if card.definition.dies_to_library_bottom => {
+            Zone::Library if own_live && card.definition.dies_to_library_bottom => {
                 let owner = card.owner;
                 self.players[owner].library.push(card);
             }
