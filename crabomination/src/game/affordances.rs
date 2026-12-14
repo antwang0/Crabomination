@@ -1484,19 +1484,16 @@ impl GameState {
             .collect();
         let mut out = Vec::new();
         for id in candidates {
-            // Bestow needs a creature host; pick any legal creature target.
+            let Some(spell) = self.players[caster].hand.iter().find(|c| c.id == id) else { continue };
+            // Bestow needs a creature host; pick any legal creature target —
+            // through the spell target gate (a pro-white host can't take a
+            // white bestowed Aura, CR 702.16b).
             let host = self
                 .battlefield
                 .iter()
                 .find(|c| {
                     self.computed_is_creature(c)
-                        && self
-                            .check_target_legality_with_source(
-                                &Target::Permanent(c.id),
-                                caster,
-                                Some(id),
-                            )
-                            .is_ok()
+                        && self.spell_target_legal(spell, caster, &Target::Permanent(c.id)).is_ok()
                 })
                 .map(|c| c.id);
             let Some(host) = host else { continue };

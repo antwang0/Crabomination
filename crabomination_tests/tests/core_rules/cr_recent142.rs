@@ -123,3 +123,51 @@ fn a_free_cast_repicks_a_target_its_colour_cant_reach() {
     assert!(g.battlefield_find(wurm).is_some());
     assert!(g.battlefield_find(bear).is_none(), "Flame Slash aimed at the pro-red Wurm");
 }
+
+/// CR 702.16b + 603.3d — a trigger's further slots are offered under the same
+/// protection gate as its first: Capricious Efreet's (red) "up to two target
+/// nonland permanents you don't control" never offers a pro-red Hill Giant.
+#[test]
+fn a_triggers_further_slots_skip_a_permanent_protected_from_its_source() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.add_card_to_battlefield(0, catalog::capricious_efreet());
+    let mine = g.add_card_to_battlefield(0, catalog::llanowar_elves());
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mut giant = catalog::hill_giant();
+    giant.keywords.push(Keyword::Protection(Color::Red));
+    let giant = g.add_card_to_battlefield(1, giant);
+    g.players[0].wants_ui = true;
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Target(Target::Permanent(mine)))).expect("slot 0");
+    let second = g.pending_decision.as_ref().expect("slot 1 ask");
+    let Decision::ChooseTarget { legal, .. } = &second.decision else { panic!("{:?}", second.decision) };
+    assert!(legal.contains(&Target::Permanent(bears)));
+    assert!(!legal.contains(&Target::Permanent(giant)), "the pro-red Giant was offered");
+}
+
+/// CR 702.16b — the engine's own fill for those slots (the lead every ask
+/// offers first, and what a bot answers) skips the protected permanent too: with
+/// the pro-red Giant the only candidate, there's nothing to ask.
+#[test]
+fn a_triggers_engine_fill_skips_a_permanent_protected_from_its_source() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.add_card_to_battlefield(0, catalog::capricious_efreet());
+    let mine = g.add_card_to_battlefield(0, catalog::llanowar_elves());
+    let mut giant = catalog::hill_giant();
+    giant.keywords.push(Keyword::Protection(Color::Red));
+    let giant = g.add_card_to_battlefield(1, giant);
+    g.players[0].wants_ui = true;
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Target(Target::Permanent(mine)))).expect("slot 0");
+    if let Some(pd) = g.pending_decision.as_ref()
+        && let Decision::ChooseTarget { legal, .. } = &pd.decision
+    {
+        assert!(!legal.contains(&Target::Permanent(giant)), "the fill led with the pro-red Giant");
+    }
+}

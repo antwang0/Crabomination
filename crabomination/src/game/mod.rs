@@ -28704,6 +28704,7 @@ impl GameState {
                 .filter(|t| {
                     self.evaluate_requirement_static(filter, t, controller, Some(source))
                         && self.check_target_legality(t, controller).is_ok()
+                        && !self.ability_target_has_protection(t, source)
                 })
                 .take(max - 1)
                 .collect();
@@ -28738,6 +28739,10 @@ impl GameState {
                     // for a different permanent and the loop terminates when the
                     // candidate pool runs out.
                     avoid.push(cid);
+                    // CR 702.16b — protection from the source, as slot 0's pick.
+                    if self.ability_target_has_protection(&t, source) {
+                        continue;
+                    }
                     if distinct_controllers {
                         let Some(k) = self.target_controller_key(&t) else { continue };
                         if claimed.contains(&k) {
@@ -28923,6 +28928,7 @@ impl GameState {
                 self.evaluate_requirement_static(&req, t, controller, Some(source))
                     && self.cross_slot_targets_ok(&req, t, &filled)
                     && self.check_target_legality(t, controller).is_ok()
+                    && !self.ability_target_has_protection(t, source)
             };
             // Player slots: an unclaimed player first, then any legal player.
             // Controller-biased, unless the seat's `hostile_player_targets`

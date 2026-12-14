@@ -3916,15 +3916,9 @@ impl GameState {
             copy.is_token = true;
             let target = match &e.target {
                 Some(t @ Target::Permanent(tid)) => {
-                    let still_legal = self.battlefield_find(*tid).is_some()
-                        && self
-                            .check_target_legality_with_source(t, p, Some(new_id))
-                            .is_ok();
-                    if still_legal {
-                        e.target.clone()
-                    } else {
-                        self.auto_target_for_effect(&def.effect, p)
-                    }
+                    let still_legal =
+                        self.battlefield_find(*tid).is_some() && self.spell_target_legal(&copy, p, t).is_ok();
+                    if still_legal { e.target.clone() } else { self.auto_target_for_spell(&copy, p) }
                 }
                 other => other.clone(),
             };

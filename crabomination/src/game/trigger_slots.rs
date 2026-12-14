@@ -101,6 +101,8 @@ impl GameState {
                     !picked.contains(t)
                         && s.evaluate_requirement_static(&filter, t, pending.controller, Some(pending.source))
                         && s.check_target_legality(t, pending.controller).is_ok()
+                        // CR 702.16b — protection from the trigger's source, as slot 0.
+                        && !s.ability_target_has_protection(t, pending.source)
                 })
                 .collect()
         });
@@ -152,6 +154,8 @@ impl GameState {
                     !picked.contains(t)
                         && s.evaluate_requirement_static(&filter, t, pending.controller, Some(pending.source))
                         && s.check_target_legality(t, pending.controller).is_ok()
+                        // CR 702.16b — protection from the trigger's source, as slot 0.
+                        && !s.ability_target_has_protection(t, pending.source)
                 })
                 .collect()
         });
