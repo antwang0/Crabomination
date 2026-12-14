@@ -29,7 +29,11 @@ impl GameState {
         // The mode is only known now, so a targeted one takes the
         // auto-picker's target as it resolves.
         if mode.requires_target() {
-            let Some(t) = self.auto_target_for_effect_avoiding(mode, ctx.controller, ctx.source) else {
+            let picked = match ctx.source {
+                Some(src) => self.auto_target_for_trigger_xc(mode, ctx.controller, &[src], 0, 0, src),
+                None => self.auto_target_for_effect(mode, ctx.controller),
+            };
+            let Some(t) = picked else {
                 return Ok(());
             };
             let mut c = ctx.clone();

@@ -2470,7 +2470,7 @@ impl GameState {
                 });
                 continue;
             }
-            let target = self.auto_target_for_effect_avoiding(&effect, defender, Some(src));
+            let target = self.auto_target_for_trigger_xc(&effect, defender, &[src], 0, 0, src);
             self.push_stack(
                 TriggerPush::new(src, defender, effect)
                     .target(target)

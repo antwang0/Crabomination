@@ -18475,7 +18475,8 @@ impl GameState {
                     view.primary_target_filter(),
                     Some(crate::game::effects::EntityRef::Card(cast_card)),
                 );
-                self.auto_target_for_effect_avoiding(view, listener_controller, Some(source))
+                // CR 702.16b — a pick protected from the source is passed over.
+                self.auto_target_for_trigger_xc(view, listener_controller, &[source], 0, 0, source)
             };
             // CR 603.3d — a cast trigger with more than one target slot (Ms.
             // Bumbleflower's "target opponent draws … +1/+1 counter on target

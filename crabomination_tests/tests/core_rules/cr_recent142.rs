@@ -242,3 +242,27 @@ fn an_attack_triggers_pick_skips_a_permanent_protected_from_its_source() {
     assert_eq!(g.battlefield_find(wurm).map(|c| c.damage), Some(0));
     assert!(g.battlefield_find(elves).is_none(), "the trigger aimed at the pro-red Wurm");
 }
+
+/// CR 702.16b — a cast trigger's pick: Weaver of Lightning's "1 damage to
+/// target creature an opponent controls" passes over a pro-red Craw Wurm for
+/// the Llanowar Elves beside it.
+#[test]
+fn a_cast_triggers_pick_skips_a_permanent_protected_from_its_source() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    stock_libraries(&mut g, 3);
+    g.add_card_to_battlefield(0, catalog::weaver_of_lightning());
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Red));
+    let wurm = g.add_card_to_battlefield(1, wurm);
+    let elves = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    let opt = g.add_card_to_hand(0, catalog::opt());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.perform_action(GameAction::CastSpell { card_id: opt, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Opt");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(wurm).map(|c| c.damage), Some(0));
+    assert!(g.battlefield_find(elves).is_none(), "the cast trigger aimed at the pro-red Wurm");
+}

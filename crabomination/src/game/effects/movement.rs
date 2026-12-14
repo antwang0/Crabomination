@@ -2738,7 +2738,7 @@ impl GameState {
                 });
                 continue;
             }
-            let auto_target = self.auto_target_for_effect_avoiding(&effect, controller, Some(listener));
+            let auto_target = self.auto_target_for_trigger_xc(&effect, controller, &[listener], 0, 0, listener);
             self.push_stack(
                 TriggerPush::new(listener, controller, effect)
                     .target(auto_target)
