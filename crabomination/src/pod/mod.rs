@@ -39550,6 +39550,11 @@ pub(crate) fn play_pod_game_observed(
                                 c.definition.name, c.id, g.turn_number, g.step,
                             );
                         }
+                        // The state serializes (undo snapshots, the action
+                        // guard's diff): a tuple-keyed map once didn't (CR 903.10a).
+                        if let Err(e) = serde_json::to_string(&g) {
+                            panic!("seed {seed}: the state failed to serialize in turn {} ({e})", g.turn_number);
+                        }
                         // CR 500.4 — and every step change since emptied the
                         // pools, save what a retention static keeps.
                         let keeps = g.battlefield.iter().any(|c| {
