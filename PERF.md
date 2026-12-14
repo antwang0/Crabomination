@@ -3222,7 +3222,15 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
                  1,066,484 — identical A / B / C
 pods             --pod-random x 2..8: 31507 x 300 (B), 31508 x 1,000 (C), 31509 x 500 CONCEDE=20 (C) — 12,600
                  games, 0 panics, 0 action caps, 5 undecided (0.04 %: 4 CR 104.4a draws, 1 legal-growth board cap).
-                 Turns/game (31508) 19.01 / 28.84 / 38.96 / 49.15 / 58.91 / 69.86 / 80.34; next seed 31510
+                 Turns/game (31508) 19.01 / 28.84 / 38.96 / 49.15 / 58.91 / 69.86 / 80.34
+D / E            D = `114b963ee` (raw-picker push sites), E = `1e54e8da0` (storm copy re-aim; built pre-rebase): --bench 194,086
+                 byte-identical, 198,542 / 196,068 dec/s (one run each, noise); pools identical to A
+audit sweep      `overflow` + debug-assertions, `pod_sweep.py` 31510 seats 4,6 x 1 (every deck): 2,657 games, 0
+                 aborts, 2 undecided (both CR 104.4a draws)
+pods E           31511 x 1,000, 31512 x 500 CONCEDE=20 — 10,500 games, 0 panics, 0 action caps, 9 undecided
+                 (0.09 %: 7 draws, 2 legal-growth board caps). Turns/game (31511) 18.83 / 28.82 / 39.42 / 49.79 /
+                 59.95 / 69.94 / 80.03. Seeds 31507-31512 used, 31513-31516 released; next seed 31537
+```
 
 ### 2026-12-14 (Commander run, `modern_decks` hundred-fifth `01WRuXc5ym7J`) — strip residuals; the strip check memoized
 
