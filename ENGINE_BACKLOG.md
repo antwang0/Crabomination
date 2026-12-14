@@ -750,10 +750,29 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-eighth) — fuzzed release pod sweeps and their finds
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eighth) — fuzzed pod sweeps: a myriad doubler, two residuals
 
 Claimed: pod seeds 31527-31536 (release, `CRAB_POD_FUZZ` and `CRAB_POD_CONCEDE` sweeps, 2..8 seats) and every
 panic / cap / stall they find.
+
+- ✅ **CR 614.16 / 111.1 — a grouped token creation scaled each group by the doublers the earlier groups made.**
+  Myriad, encore, copy-attackers-as-blockers (`combat_copies.rs`) and the two attach-to-each mints called
+  `mint_tokens_scaled` once per opponent / attacker / host, so a copied doubler compounded inside one event: a
+  Duke Ulder-myriad Mondrak in a 5-seat pod went 1 → 2 → 8 → 2,048 copies, a board cap at 998 Mondraks (seed 31529,
+  game 264, `--pod-decks 46,890,856,1864,219`). New `mint_tokens_exact`; each site sizes the batch first.
+  🔎 Read: `Effect::ForEach` over a mint already freezes the doublings (`scratch.token_doubler_freeze`); it doesn't
+  freeze `creature_token_triplers_for` — a ForEach copying an Ojer Taq would still compound (unseen, left).
+- ✅ **CR 113.10b — a stripped Thran Portal still paid 1 life for its mana** (`intrinsic_land_mana_abilities_with`
+  read the printed `SelfManaAbilitiesCostLife`; the hundred-fifth's one left-printed read).
+- ✅ **Right of Vengeance heard noncombat damage** in a combat damage step: the combat resolver's "combat damage is
+  dealt to you" walk now hears the damaged player's emblems (`ControllerDealtCombatDamage` on a this-turn emblem).
+- 🔎 Stale row dropped: Martyrs of Korlis's combat half was already read by the combat resolver (`cr_recent125`).
+- Tests (each fails on the old engine): `recent_b::cmdr_etali::cr_614_16_myriad_copies_of_a_doubler_are_sized_once`,
+  `cmdr_edhrec17::cr_113_10b_blood_mooned_thran_portal_taps_free`,
+  `trek_klingon::right_of_vengeance_ignores_noncombat_damage_in_the_damage_step`.
+- Sweeps (release, `--pod-random`, 2..8 seats): 31527 ×300 fuzz 50, 31528 ×300 concede 20, 31529 ×1,500 fuzz 100,
+  31530 ×1,500 fuzz 100 + concede 20 — 25,200 games, 0 panics, 0 action caps, 1 board cap (the Mondrak, fixed),
+  16 draws.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-seventh) — protected players, mode screens, copy re-aims, uncast attachments
 
