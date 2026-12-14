@@ -2412,6 +2412,7 @@ impl GameState {
     /// Slot-aware form of `repoint_copy_target`: slot 0 walks the effect's own
     /// enumeration, later slots filter that pool by the slot's printed
     /// requirement (CR 115.7d — a copy may re-aim *every* declared slot).
+    #[allow(clippy::too_many_arguments)]
     fn repoint_copy_slot(
         &mut self,
         effect: &crate::effect::Effect,
