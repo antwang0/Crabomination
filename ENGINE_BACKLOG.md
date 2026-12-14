@@ -795,6 +795,9 @@ they find; the hundred-tenth's uncensused sibling (fallible sub-actions with `?`
   Mutagens, Scute Swarm ×2, Sin, Spira's Punishment re-copying Parallel Lives tokens, Citizens under Anointed
   Procession. One mandatory loop read as a correct CR 104.4b draw: Repercussion vs Pariah on an indestructible
   Grakk (31558, 3 seats, `--pod-decks 4702,6288,1140 --first 38`).
+- Gates: full suite 30,881 / 0 / 15 strict (8.6 min) + the precon pod test green (27.3 min); workspace clippy
+  `--all-targets` 0; `release-fast` check clean; `--bench` byte-identical, callgrind Ir −0.0002 %; pools: PERF
+  hundred-eleventh row.
 
 ### The Commander NEXT's line 3 as the hundred-eleventh found it (moved verbatim, 2026-12-14)
 
