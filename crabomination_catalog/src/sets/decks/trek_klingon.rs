@@ -278,17 +278,7 @@ pub fn right_of_vengeance() -> CardDefinition {
         card_types: vec![CardType::Instant],
         effect: Effect::TriggersThisTurn {
             triggered: vec![TriggeredAbility {
-                // Combat damage as "a creature's damage in a combat damage step"
-                // (the emblem can't hear the combat path's own event).
-                event: EventSpec::new(EventKind::PlayerDamaged, EventScope::SourceDamagedYou).with_filter(
-                    Predicate::All(vec![
-                        Predicate::Any(vec![
-                            Predicate::CurrentStepIs(TurnStep::CombatDamage),
-                            Predicate::CurrentStepIs(TurnStep::FirstStrikeDamage),
-                        ]),
-                        Predicate::EntityMatches { what: Selector::TriggerSource, filter: R::Creature },
-                    ]),
-                ),
+                event: EventSpec::new(EventKind::ControllerDealtCombatDamage, EventScope::SelfSource),
                 effect: Effect::Seq(vec![Effect::Destroy { what: Selector::TriggerSource }, warriors(Value::ONE)]),
             }],
         },

@@ -7482,6 +7482,14 @@ impl GameState {
                 }
             }
         }
+        // A this-turn emblem's "whenever a creature deals combat damage to
+        // you" (Right of Vengeance) listens for the damaged player too.
+        for em in &self.players[damaged_player].emblems {
+            for ta in em.triggered.iter().filter(|ta| listens(ta)) {
+                let src = em.source.unwrap_or(CardId(0));
+                listeners.push((src, ta.effect.clone(), damaged_player, ta.event.filter.clone(), None));
+            }
+        }
         for (listener, effect, controller, filter, batch) in listeners {
             let dealer = Some(crate::game::effects::EntityRef::Permanent(source));
             if let Some(f) = &filter {

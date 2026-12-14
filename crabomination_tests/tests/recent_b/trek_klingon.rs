@@ -208,6 +208,26 @@ fn right_of_vengeance_punishes_attackers_this_turn() {
     assert_eq!(tokens_named(&g, 0, "Klingon Warrior").len(), 1);
 }
 
+/// Right of Vengeance hears combat damage only: a creature's noncombat ping
+/// during the combat damage step doesn't trigger it.
+#[test]
+fn right_of_vengeance_ignores_noncombat_damage_in_the_damage_step() {
+    use crabomination::game::effects::EntityRef;
+    let mut g = pod(2);
+    let giant = ready(&mut g, 1, catalog::hill_giant());
+    let spell = g.add_card_to_hand(0, catalog::right_of_vengeance());
+    flood(&mut g, 0);
+    cast(&mut g, spell, None);
+    g.active_player_idx = 1;
+    g.step = TurnStep::CombatDamage;
+    let mut ev = Vec::new();
+    g.deal_damage_to_from(EntityRef::Player(0), 1, Some(giant), &mut ev);
+    g.dispatch_triggers_for_events(&ev);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(giant).is_some());
+    assert!(tokens_named(&g, 0, "Klingon Warrior").is_empty());
+}
+
 /// Martok: battlefront caps his counters at the opponents attacked.
 #[test]
 fn martok_counters_are_capped_by_battlefront() {
