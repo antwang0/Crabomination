@@ -213,3 +213,63 @@ fn cr_115_7d_redirect_cant_aim_an_opponents_spell_at_your_hexproof_creature() {
     .expect("redirect");
     assert_ne!(bolt_target(&g, bolt), Some(Target::Permanent(warded)));
 }
+
+/// Activate `walker`'s loyalty ability `idx` for seat 0 (its main phase).
+fn activate_loyalty(g: &mut GameState, walker: CardId, idx: usize) -> bool {
+    use crabomination::game::types::GameAction;
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: walker, ability_index: idx, target: None, x_value: None })
+        .is_ok()
+}
+
+/// CR 113.10b / 606.3 — loyalty abilities are activated abilities: Gideon
+/// Blackblade, a creature on its controller's turn, has none under Humility
+/// (`effective_loyalty_abilities` read the printed list).
+#[test]
+fn cr_113_10b_a_stripped_planeswalker_activates_no_loyalty_ability() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let gideon = g.add_card_to_battlefield(0, catalog::gideon_blackblade());
+        if stripped {
+            g.add_card_to_battlefield(1, catalog::humility());
+        }
+        assert_eq!(activate_loyalty(&mut g, gideon, 0), !stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 113.10b — a frogged Kasmina, Enigma Sage shares no loyalty abilities:
+/// Gideon's index past its two printed ones (Kasmina's +2) is gone.
+#[test]
+fn cr_113_10b_a_stripped_kasmina_shares_no_loyalty_ability() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let kasmina = g.add_card_to_battlefield(0, catalog::kasmina_enigma_sage());
+        let gideon = g.add_card_to_battlefield(0, catalog::gideon_blackblade());
+        if stripped {
+            frog(&mut g, kasmina);
+        }
+        assert_eq!(activate_loyalty(&mut g, gideon, 2), !stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 113.10b / 614.12 — a dying permanent's own death replacement is read off
+/// its snapshot; a frogged Firestorm Phoenix / Gravebane Zombie dies normally.
+#[test]
+fn cr_113_10b_a_stripped_permanent_keeps_no_self_death_replacement() {
+    for (name, def) in [("phoenix", catalog::firestorm_phoenix as fn() -> _), ("zombie", catalog::gravebane_zombie)] {
+        for stripped in [false, true] {
+            let mut g = two_player_game();
+            let it = g.add_card_to_battlefield(0, def());
+            if stripped {
+                frog(&mut g, it);
+            }
+            let src = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            g.resolve_effect(
+                &Effect::Destroy { what: Selector::Target(0) },
+                &EffectContext::for_ability(src, 1, Some(Target::Permanent(it))),
+            )
+            .expect("destroy");
+            assert_eq!(g.players[0].graveyard.iter().any(|c| c.id == it), stripped, "{name} stripped: {stripped}");
+        }
+    }
+}

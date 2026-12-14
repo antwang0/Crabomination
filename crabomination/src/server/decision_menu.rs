@@ -299,7 +299,7 @@ fn base_moves(g: &GameState, seat: usize) -> Vec<GameAction> {
                 });
             }
         }
-        let loyalty = crate::game::effective_loyalty_abilities(c, &g.battlefield);
+        let loyalty = crate::game::effective_loyalty_abilities(g, c);
         let max_x = c.counter_count(crate::card::CounterType::Loyalty).min(8);
         for idx in 0..loyalty.len() {
             for x in std::iter::once(None).chain((1..=max_x).map(Some)) {
@@ -692,7 +692,7 @@ fn effect_of(g: &GameState, seat: usize, a: &GameAction) -> Option<Effect> {
             .and_then(|c| c.definition.activated_abilities.get(*ability_index))
             .map(|ab| ab.effect.clone()),
         GameAction::ActivateLoyaltyAbility { card_id, ability_index, .. } => g.battlefield_find(*card_id).and_then(|c| {
-            crate::game::effective_loyalty_abilities(c, &g.battlefield).get(*ability_index).map(|ab| ab.effect.clone())
+            crate::game::effective_loyalty_abilities(g, c).get(*ability_index).map(|ab| ab.effect.clone())
         }),
         GameAction::SubmitDecision(_) | GameAction::PassPriority => None,
         _ => {

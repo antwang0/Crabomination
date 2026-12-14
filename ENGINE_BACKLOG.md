@@ -750,6 +750,49 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-thirteenth) — audit + release pod sweeps, seeds 31581-31590; the 31551 slow game
+
+Claimed: pod seeds 31581-31590 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
+they find; the hundred-tenth's unprofiled 111 s 3-seat game (31551, `--pod-decks 2678,3269,5727 --first 29`);
+the CR 113.10b strip-read ratchet's next rows (`GrantTriggeredAbility` in `accept_offer.rs`).
+
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-twelfth, `01WRuXc6jp`) — blind "may" screens, a blink that restarts a loop
+
+Claimed: pod seeds 31571-31580 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
+they find.
+
+- ✅ **CR 704.5b — the bot's "may" screens were blind to a resolving spell and to most wrappers.**
+  `optional_trigger_def` searched every zone but the paused resume that holds a resolving spell off-zone, and
+  `find_maydo_body` / `accept_offer`'s `offer_body` / `stands_down` / `gives_up_spell` were hand-named recursions
+  (`Seq`, `If`, a few wrappers) that missed `EachPlayerDoes` and the rest: every screen behind them (deck-out,
+  self-cost, discard, full-board token, offer, stand-down) fell through to "accept". Two seats of a 7-seat pod took
+  Arc of Fortune wheels into empty libraries — a CR 104.4a draw (audit 31577, `--seats 7 --pod-decks
+  4191,3783,3860,134,5343,2806,868 --seed 3162789`). New `Effect::find_nested` (the shared `for_each_inner`
+  recursion, returning); `optional_trigger_body` also reads activated abilities; the `PlayersMayAccept` screen finds
+  a graveyard / exile source (Ruin Grinder's death trigger) and declines a wheel its library can't cover. Byte-
+  identical `--bench` and pools: no two-player deck reaches the new arms.
+- ✅ **CR 104.4b — an optional target pick that starts a mandatory loop.** `action_starts_loop` passes every
+  `SubmitDecision`, so Brago's "any number of target nonland permanents you control" blinked Ganax beside Draconic
+  Visitor (each Treasure a Dragon) and drew an 8-seat pod (release 31574, `--seats 8 --pod-decks
+  83,4081,4079,2883,274,2512,1187,3694 --first 513`). `loop_hazard::answer_starts_loop` probes an optional
+  `ChooseTarget` answer against declining it; `decide_pending_policy` leaves the slot empty when only the answer
+  loops. Real decisions, `watch` seats (Commander) only.
+- 🔎 Read, not bugs: every other draw is CR 104.4a, nine of eleven from Descent into Avernus (it damages each
+  player); board caps are legal growth (Ganax + Utvara Hellkite, Soul's Attendant under Stolen Identity copies,
+  Inkshield). The hundred-tenth's unprofiled 110.9 s 3-seat game (31551 `--pod-decks 2678,3269,5727 --first 29`)
+  replays at 117 s: its ±1,168,304,xxx life totals are Game of Chaos doubling to its 2^31 bound (legal, bounded),
+  and the time is p2's Food-board cast decisions at t24-t26, ~10 s each (Trail of Crumbs, Toski, Bootleggers'
+  Stash) — bot deliberation on a large board, PERF's territory.
+- 💡 **Lead (uncensused, same class as the first fix): `GameState::find_card_anywhere` (395 callers) misses a
+  resolving spell too** — engine paths that need it ask `resolving_spell_def`; a census of callers handed a
+  resolving spell's id (sources of its own asks, "this spell" reads) is open.
+- 🔎 Pools moved before this run (not by it): at the session base `0a2eb07a6`, `sos` 463,198 and `sealed`
+  1,065,450 vs the hundred-tenth's 463,898 / 1,066,484 at `d04b034ff` — the move is inside `d04b034ff..0a2eb07a6`
+  (likely `ed67c73ea`'s targetless free-cast gate: cascade / discover hits now bottom). `fixed` / `cube` unmoved.
+- Tests (each fails on the old engine): `server::bot::tests::an_each_player_wheel_is_declined_on_a_short_library`
+  (each half of the bot.rs fix fails it alone), `server::accept_offer::tests::a_wheel_offer_is_declined_on_a_short_library`,
+  `server::loop_hazard::tests::a_blink_that_restarts_a_dragon_loop_takes_no_targets`.
+
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — a targetless free cast; two pod invariants
 
 Claimed: pod seeds 31558-31567 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall

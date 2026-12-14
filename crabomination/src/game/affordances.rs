@@ -600,7 +600,7 @@ impl GameState {
             .iter()
             .filter(|c| c.controller == seat && self.computed_has_card_type(c, crate::card::CardType::Planeswalker))
             .map(|c| {
-                let abilities = super::effective_loyalty_abilities(c, &self.battlefield)
+                let abilities = super::effective_loyalty_abilities(self, c)
                     .into_iter()
                     .map(|a| (a.effect.requires_target().then_some(a.effect), a.x_cost))
                     .collect();

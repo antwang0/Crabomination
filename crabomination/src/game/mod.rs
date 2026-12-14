@@ -29237,7 +29237,7 @@ impl GameState {
         // Ichormoon Gauntlet's fixed grants) at indices past the printed
         // count — same list the wire view surfaces.
         let abilities =
-            effective_loyalty_abilities(&self.battlefield[pos], &self.battlefield);
+            effective_loyalty_abilities(self, &self.battlefield[pos]);
         let ability = abilities
             .get(ability_index)
             .cloned()
@@ -34279,15 +34279,21 @@ fn is_colorless_by_cost(def: &crate::card::CardDefinition) -> bool {
 /// Sage's sharing; Ichormoon Gauntlet's fixed "[0]: Proliferate" grants) at
 /// indices past the printed count. Shared by `activate_loyalty_ability` and
 /// the server view so networked seats see exactly what they can use.
+/// CR 113.10b — none once `card` lost all abilities; a stripped granter grants
+/// nothing (a grant newer than the strip dies with it, as in the layer path).
 pub(crate) fn effective_loyalty_abilities(
+    state: &GameState,
     card: &CardInstance,
-    battlefield: &[CardInstance],
 ) -> Vec<crate::effect::LoyaltyAbility> {
+    if state.lost_all_abilities(card.id) {
+        return Vec::new();
+    }
+    let battlefield: &[CardInstance] = &state.battlefield;
     let mut abilities = card.definition.loyalty_abilities.clone();
     for c in battlefield {
         if c.id != card.id
             && c.controller == card.controller
-            && c.definition.static_abilities.iter().any(|sa| {
+            && state.live_statics(c).iter().any(|sa| {
                 matches!(
                     sa.effect,
                     crate::effect::StaticEffect::OtherPlaneswalkersHaveSourceLoyaltyAbilities
@@ -34317,7 +34323,7 @@ pub(crate) fn effective_loyalty_abilities(
         if c.controller != card.controller {
             continue;
         }
-        for sa in &c.definition.static_abilities {
+        for sa in state.live_statics(c) {
             if let crate::effect::StaticEffect::PlaneswalkersHaveLoyaltyAbilities {
                 abilities: granted,
             } = &sa.effect
@@ -34327,7 +34333,7 @@ pub(crate) fn effective_loyalty_abilities(
         }
     }
     for c in battlefield.iter().filter(|c| c.attached_to == Some(card.id)) {
-        for sa in &c.definition.static_abilities {
+        for sa in state.live_statics(c) {
             if let crate::effect::StaticEffect::AttachedPlaneswalkerHasLoyaltyAbilities { abilities: granted } =
                 &sa.effect
             {

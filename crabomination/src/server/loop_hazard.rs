@@ -403,6 +403,25 @@ pub(super) fn action_starts_loop(
     starts_loop(state, post, seat) || sets_up_loop(state, post, seat, w)
 }
 
+/// Whether answering an optional target ask with `answer` starts a mandatory
+/// loop that declining it doesn't: Brago's blink returning Ganax beside
+/// Draconic Visitor (each Treasure a Dragon) drew an 8-seat pod (release sweep
+/// 31574, game 513). [`action_starts_loop`] passes every answer through.
+pub(super) fn answer_starts_loop(
+    state: &GameState,
+    seat: usize,
+    answer: &crate::decision::DecisionAnswer,
+    w: &super::bot::EvalWeights,
+) -> bool {
+    if LOOKAHEAD.get() || state.stack.len() >= PRE_STACK_MAX || !watch(state, seat) {
+        return false;
+    }
+    let loops = |a: crate::decision::DecisionAnswer| {
+        GameState::accept_on(state, GameAction::SubmitDecision(a)).is_some_and(|post| sets_up_loop(state, &post, seat, w))
+    };
+    loops(answer.clone()) && !loops(crate::decision::DecisionAnswer::DeclineTarget)
+}
+
 /// Whether taking the action that settled `pre` into `post` starts (or sets
 /// up) a loop `seat` can't stop: the board becomes self-feeding, or already
 /// was and the action brings in another permanent.
@@ -632,6 +651,44 @@ mod tests {
         let cands = vec![(v, "Draconic Visitor".to_string()), (d, "Shivan Dragon".to_string())];
         let answer = crate::server::bot::decide_choose_cards_for_test(&w, &g, 0, crate::decision::PickValue::Gain, &cands, 0, 2);
         assert_eq!(answer, crate::decision::DecisionAnswer::Cards(vec![d]));
+    }
+
+    /// CR 104.4b — Brago's "exile any number of target nonland permanents you
+    /// control, then return them" beside Ganax and Draconic Visitor: a
+    /// returning Dragon makes a Treasure that is a Dragon, which makes another.
+    /// The bot leaves the optional slots empty rather than draw the game
+    /// (release sweep 31574, 8 seats, game 513).
+    #[test]
+    fn a_blink_that_restarts_a_dragon_loop_takes_no_targets() {
+        let (mut g, _) = arcade_game();
+        let w = crate::server::bot::EvalWeights::default();
+        g.players[0].wants_ui = true;
+        g.add_card_to_battlefield(0, crate::catalog::ganax_astral_hunter());
+        g.add_card_to_battlefield(0, crate::catalog::draconic_visitor());
+        let brago = g.add_card_to_battlefield(0, crate::catalog::brago_king_eternal());
+        g.clear_sickness(brago);
+        g.step = TurnStep::DeclareAttackers;
+        let attack = crate::game::types::Attack { attacker: brago, target: crate::game::types::AttackTarget::Player(1) };
+        g.declare_attackers(vec![attack]).expect("attack");
+        let mut asked = false;
+        for _ in 0..400 {
+            if g.is_game_over() || g.step == TurnStep::EndCombat {
+                break;
+            }
+            if let Some(p) = g.pending_decision.as_ref() {
+                let who = p.acting_player();
+                asked |= matches!(p.decision, crate::decision::Decision::ChooseTarget { optional: true, .. });
+                let answer = crate::server::bot::decide_pending_policy(&g, who, &w, &p.decision, true);
+                g.perform_action(GameAction::SubmitDecision(answer)).expect("answer");
+            } else if !g.stack.is_empty() {
+                g.perform_action(GameAction::PassPriority).expect("pass");
+            } else {
+                g.advance_step(Vec::new()).expect("advance");
+            }
+        }
+        assert!(asked, "Brago's slots were offered");
+        assert!(!g.is_game_over(), "no CR 104.4b draw");
+        assert_eq!(g.step, TurnStep::EndCombat, "the trigger resolved without starting the loop");
     }
 
     /// CR 104.4b — unlocking Secret Arcade under a Gremlin Tamer sets the loop

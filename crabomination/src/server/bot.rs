@@ -472,6 +472,21 @@ pub const RF_FACE_PUMP: u32 = 1 << 27;
 /// the 2/2 flier to kill a seat at 2). Blunder set's `kill_the_flier`
 /// (2026-12-10).
 pub const RF_EVADER_AIM: u32 = 1 << 28;
+
+/// `CRAB_AUDIT46_OFF=<mask>`: turns off the x46 deck audit's fixes, for an
+/// A/B (all on by default; read once). [`A46_SELF_KILL`] a cast whose fixed
+/// self-damage is lethal; [`A46_SELF_MILL`] a self-mill (or a mill trigger
+/// it sets off) that empties the library; [`A46_TRAMPLE_COVER`] lethal-block
+/// cover that counts trample; [`A46_CYCLER_DEMAND`] a landcycler's own pips
+/// left out of the colour it fetches.
+pub(crate) fn audit46_on(bit: u32) -> bool {
+    static OFF: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *OFF.get_or_init(|| std::env::var("CRAB_AUDIT46_OFF").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) & bit == 0
+}
+pub(crate) const A46_SELF_KILL: u32 = 1;
+pub(crate) const A46_SELF_MILL: u32 = 2;
+pub(crate) const A46_TRAMPLE_COVER: u32 = 4;
+pub(crate) const A46_CYCLER_DEMAND: u32 = 8;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
 /// game (2026-11-29: 15 bits vs 11 FRA 52.5-53.2; `gang`, `payoffs` on the
@@ -4240,7 +4255,8 @@ pub(super) fn settle_action(state: &GameState, seat: usize, action: &GameAction,
         || (w.rating_fixes & RF_PICKS != 0 && bounces_own_for_nothing(state, seat, &a))
         || (w.rating_fixes & RF_POLARITY != 0 && team_pump_with_no_team(state, seat, &a))
         || (w.rating_fixes & RF_GANG != 0 && team_pump_after_combat(state, seat, &a))
-        || (w.rating_fixes & RF_NO_DECKING == 0 && (decking_misplay(state, seat, &a) || fog_wasted(state, seat, &a)));
+        || (w.rating_fixes & RF_NO_DECKING == 0 && (decking_misplay(state, seat, &a) || fog_wasted(state, seat, &a)))
+        || (audit46_on(A46_SELF_KILL) && kills_self(state, seat, &a));
     (!vetoed).then_some(a)
 }
 
@@ -4256,8 +4272,98 @@ fn action_effect<'s>(state: &'s GameState, seat: usize, a: &GameAction) -> Optio
             let c = state.find_card_anywhere(*card_id)?;
             c.definition.activated_abilities.get(*ability_index).map(|ab| &ab.effect)
         }
+        // A prepared creature's spell (Theorix Metamage's Omit Variables:
+        // mill three) was invisible to every guard here (x46 audit).
+        GameAction::CastPrepareSpell { creature_id, mode, .. } if audit46_on(A46_SELF_MILL) => {
+            let c = state.battlefield_find(*creature_id)?;
+            c.definition.prepare_spell.as_ref().map(|ps| mode_branch(&ps.effect, *mode))
+        }
         _ => None,
     }
+}
+
+/// A cast or activation whose fixed self-damage and life loss
+/// ([`fixed_self_harm`]) is at least `seat`'s life, unless it also takes
+/// every opponent to 0 (a draw at worst). Cast Away Doubt (draw two, 2
+/// damage to each player) at 1-2 life lost 3-4 games in 400 (x46 audit).
+fn kills_self(state: &GameState, seat: usize, a: &GameAction) -> bool {
+    let Some(eff) = action_effect(state, seat, a) else { return false };
+    let harm = fixed_self_harm(eff);
+    if harm <= 0 || harm < state.effective_life(seat) {
+        return false;
+    }
+    let to_each = each_player_damage(eff);
+    !state
+        .players
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| *i != seat && !p.eliminated)
+        .all(|(i, _)| to_each >= state.effective_life(i))
+}
+
+/// [`self_life_loss`] plus constant damage `eff` deals its controller (to
+/// "you" or to each player).
+fn fixed_self_harm(eff: &Effect) -> i32 {
+    use crate::effect::{PlayerRef as P, Selector, Value};
+    let damage = std::cell::Cell::new(0i32);
+    eff.any_nested(&|e| {
+        if let Effect::DealDamage { to: Selector::You | Selector::Player(P::You | P::EachPlayer), amount: Value::Const(n) } = e {
+            damage.set(damage.get() + (*n).max(0));
+        }
+        false
+    });
+    self_life_loss(eff) + damage.get()
+}
+
+/// Constant damage `eff` deals each player.
+fn each_player_damage(eff: &Effect) -> i32 {
+    use crate::effect::{PlayerRef as P, Selector, Value};
+    let damage = std::cell::Cell::new(0i32);
+    eff.any_nested(&|e| {
+        if let Effect::DealDamage { to: Selector::Player(P::EachPlayer), amount: Value::Const(n) } = e {
+            damage.set(damage.get() + (*n).max(0));
+        }
+        false
+    });
+    damage.get()
+}
+
+/// Constant cards `a` mills from `seat`'s own library: the effect's own
+/// mills, plus the mill triggers of `seat`'s permanents a creature or
+/// planeswalker entering under its control sets off (Liliana the
+/// Repentant: mill two), once, when `a` casts one or puts one onto the
+/// battlefield.
+fn own_mills(state: &GameState, seat: usize, a: &GameAction, eff: &Effect) -> u32 {
+    use crate::effect::{EventKind, EventScope, PlayerRef as P, Selector, Value, ZoneDest};
+    let mills_of = |e: &Effect| {
+        let n = std::cell::Cell::new(0u32);
+        e.any_nested(&|x| {
+            if let Effect::Mill { who: Selector::You | Selector::Player(P::You | P::EachPlayer), amount: Value::Const(k) } = x {
+                n.set(n.get() + (*k).max(0) as u32);
+            }
+            false
+        });
+        n.get()
+    };
+    let enters = match a {
+        GameAction::CastSpell { card_id, .. } => state.players[seat].hand.iter().any(|c| {
+            c.id == *card_id && (c.definition.is_creature() || c.definition.is_planeswalker())
+        }),
+        _ => false,
+    } || eff.any_nested(&|e| matches!(e, Effect::Move { to: ZoneDest::Battlefield { controller: P::You, .. }, .. }));
+    let watchers: u32 = if enters {
+        state
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat)
+            .flat_map(|c| c.definition.triggered_abilities.iter())
+            .filter(|t| t.event.kind == EventKind::EntersBattlefield && t.event.scope == EventScope::YourControl)
+            .map(|t| mills_of(&t.effect))
+            .sum()
+    } else {
+        0
+    };
+    mills_of(eff) + watchers
 }
 
 /// `eff` shuffles cards back into `who`'s library (Elixir of Immortality,
@@ -4310,7 +4416,15 @@ fn decking_misplay(state: &GameState, seat: usize, a: &GameAction) -> bool {
     let Some(eff) = action_effect(state, seat, a) else { return false };
     let mine = state.players[seat].library.len();
     let theirs = state.players.iter().enumerate().any(|(i, p)| i != seat && !p.eliminated && p.library.is_empty());
-    let decks_self = !refills_library(eff, true) && own_draws(eff) as usize > mine && !wins_on_empty_draw(state, seat);
+    let draws = own_draws(eff) as usize;
+    let mut decks_self = !refills_library(eff, true) && draws > mine && !wins_on_empty_draw(state, seat);
+    // A self-mill that leaves the library empty loses at the next draw
+    // (x46 audit: Omit Variables at three cards left, Liliana the
+    // Repentant's mill two on a reanimated Gallia at one).
+    if audit46_on(A46_SELF_MILL) && mine > 0 && !decks_self && !refills_library(eff, true) && !wins_on_empty_draw(state, seat) {
+        let mills = own_mills(state, seat, a, eff) as usize;
+        decks_self = mills > 0 && draws + mills >= mine;
+    }
     let saves_them = theirs && mine > 0 && refills_library(eff, false);
     decks_self || saves_them
 }
@@ -4905,7 +5019,18 @@ pub(crate) fn decide_pending_policy(
     // The in-sim convention covers the loop probe too, itself a clone and
     // resolve: an attack sim's gain pick probed every candidate and held a
     // 6-seat strict sweep block past 20 minutes (seed 2943032).
-    if eval_modes { decide() } else { super::loop_hazard::in_lookahead(decide) }
+    if !eval_modes {
+        return super::loop_hazard::in_lookahead(decide);
+    }
+    let answer = decide();
+    // CR 104.4b — an optional target that starts a mandatory loop stays empty.
+    if let crate::decision::Decision::ChooseTarget { optional: true, .. } = decision
+        && matches!(answer, crate::decision::DecisionAnswer::Target(_))
+        && super::loop_hazard::answer_starts_loop(state, seat, &answer, w)
+    {
+        return crate::decision::DecisionAnswer::DeclineTarget;
+    }
+    answer
 }
 
 fn decide_pending_policy_inner(
@@ -8322,9 +8447,7 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
         }
     }
     let Some(def) = optional_trigger_def(state, source) else { return false };
-    let body = find_maydo_body(&def.effect, description)
-        .or_else(|| def.triggered_abilities.iter().find_map(|t| find_maydo_body(&t.effect, description)));
-    body.is_some_and(|b| {
+    optional_trigger_body(def, description).is_some_and(|b| {
         let n = draws(b);
         n > 0 && library < n
     })
@@ -8417,6 +8540,7 @@ fn aura_offer_lifts_it_off_another_seat(state: &GameState, body: &Effect) -> boo
 fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Option<&'a Effect> {
     find_maydo_body(&def.effect, description)
         .or_else(|| def.triggered_abilities.iter().find_map(|t| find_maydo_body(&t.effect, description)))
+        .or_else(|| def.activated_abilities.iter().find_map(|a| find_maydo_body(&a.effect, description)))
         .or_else(|| {
             def.static_abilities.iter().find_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::ExileDyingOpponentCreatures { when_you_do: Some(eff), .. } => {
@@ -8461,6 +8585,14 @@ fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefini
                 _ => None,
             })
         })
+        // A resolving spell is held off-zone in the paused resume (Arc of
+        // Fortune's wheel asked mid-resolution found no body to screen).
+        .or_else(|| match state.pending_decision.as_ref().map(|d| &d.resume) {
+            Some(crate::game::types::ResumeContext::Spell { card, .. }) if card.id == source => {
+                Some(&**card.definition)
+            }
+            _ => None,
+        })
         .or_else(|| state.exile.iter().find(|c| c.id == source).map(|c| &**c.definition))
 }
 
@@ -8470,38 +8602,23 @@ fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefini
 /// pay {2}: each player loses 3 life" body it shouldn't auto-accept) applies to
 /// both shapes.
 fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Effect> {
-    match eff {
-        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. }
-            if description == desc =>
-        {
-            Some(body)
+    // Through every wrapper (`for_each_inner`): a hand-named list missed
+    // `EachPlayerDoes`, so "each player may wheel" (Arc of Fortune) slipped
+    // past the deck-out screen and two seats drew into empty libraries.
+    eff.find_nested(&|e| match e {
+        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. } if description == desc => {
+            Some(&**body)
         }
         // A reflexive tap-cost (Caparocti Sunborn) or discard-cost (Toph,
         // Hardheaded Teacher) trigger surfaces the same `OptionalTrigger`
         // prompt; its `then` payoff is what the bot screens.
-        Effect::MayTap { description, then, .. }
-        | Effect::MayDiscard { description, then, .. }
+        Effect::MayTap { description, then, .. } | Effect::MayDiscard { description, then, .. }
             if description == desc =>
         {
-            Some(then)
-        }
-        Effect::MayDo { body, .. }
-        | Effect::MayPay { body, .. }
-        | Effect::MayTap { then: body, .. }
-        | Effect::MayDiscard { then: body, .. }
-        | Effect::ForEach { body, .. } => find_maydo_body(body, desc),
-        Effect::Seq(v) => v.iter().find_map(|e| find_maydo_body(e, desc)),
-        Effect::ChooseMode(v)
-        | Effect::ChooseN { modes: v, .. }
-        | Effect::Escalate { modes: v, .. }
-        | Effect::EscalatingThisTurn { modes: v } => {
-            v.iter().find_map(|e| find_maydo_body(e, desc))
-        }
-        Effect::If { then, else_, .. } => {
-            find_maydo_body(then, desc).or_else(|| find_maydo_body(else_, desc))
+            Some(&**then)
         }
         _ => None,
-    }
+    })
 }
 
 /// [`RF_PAYOFF`]: "you may sacrifice ...; when you do, each opponent
@@ -9172,9 +9289,22 @@ pub(crate) fn rank_library_search(
             }
         }
     }
+    // The landcycler this search pays for is still in hand while it asks
+    // (the engine poses the pick before the discard), but it is about to
+    // leave: its pips are no demand. Apex Witchstalker's {B}{B} sent 22 of
+    // 50 W/B fetches to a Swamp with white cards stuck (x46 audit).
+    let cycler = match state.pending_decision.as_deref().map(|d| &d.resume) {
+        Some(crate::game::types::ResumeContext::ActionSearchPick { action, .. }) if audit46_on(A46_CYCLER_DEMAND) => {
+            match action.as_ref() {
+                GameAction::Landcycle { card_id } => Some(*card_id),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
     // What our hand is actually asking for, by colored pip.
     let mut demand: crate::fxhash::HashMap<Color, usize> = crate::fxhash::HashMap::default();
-    for c in state.players[seat].hand.iter() {
+    for c in state.players[seat].hand.iter().filter(|c| Some(c.id) != cycler) {
         for sym in c.definition.cost.symbols.iter() {
             if let ManaSymbol::Colored(col) = sym {
                 *demand.entry(*col).or_insert(0) += 1;
@@ -9213,7 +9343,7 @@ pub(crate) fn rank_library_search(
         let stuck = state.players[seat]
             .hand
             .iter()
-            .filter(|c| !c.definition.is_land() && !super::encode::affordable_covered(&c.definition.cost, u32::MAX, &cover))
+            .filter(|c| Some(c.id) != cycler && !c.definition.is_land() && !super::encode::affordable_covered(&c.definition.cost, u32::MAX, &cover))
             .map(|c| &c.definition.cost)
             .collect();
         (ours, stuck)
@@ -16513,7 +16643,7 @@ fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
         // lose to a plus in a duel; a pod takes them (below).
         let current_loyalty =
             card.counter_count(crate::card::CounterType::Loyalty) as i32;
-        let effective = crate::game::effective_loyalty_abilities(card, &state.battlefield);
+        let effective = crate::game::effective_loyalty_abilities(state, card);
         let mut finalists: Vec<Finalist> = Vec::new();
         for (idx, ability) in effective.iter().enumerate() {
             if current_loyalty + ability.loyalty_cost < 0 {
@@ -20771,7 +20901,33 @@ fn lethal_cover_candidates(
     let unblocked = |blocked: &dyn Fn(CardId) -> bool| {
         (0..attackers.len()).filter(|&i| !blocked(attackers[i].0.id)).fold(0i32, |s, i| s.saturating_add(power(i)))
     };
-    if attackers.is_empty() || unblocked(&|a| greedy.iter().any(|(_, g)| *g == a)) < life {
+    // x46 audit: survival counted only unblocked power, so a 5/4 on a 5/5
+    // trampler "survived" at 1 life (10 of 139 losses in one deck's 400
+    // games died to a block plan another legal plan survived). A blocked
+    // trampler deals its power past the blockers' remaining toughness (one
+    // each with deathtouch, CR 702.19c / 702.2c).
+    let trample_fix = audit46_on(A46_TRAMPLE_COVER);
+    let tough_left = |id: CardId| {
+        let marked = state.battlefield_find(id).map_or(0, |c| c.damage as i32);
+        state.computed_permanent(id).map_or(0, |cp| (cp.toughness - marked).max(0))
+    };
+    let tramples = |i: usize| trample_fix && attackers[i].1.keywords().contains(&crate::card::Keyword::Trample);
+    let excess = |i: usize, blockers_of: &[CardId]| {
+        if !tramples(i) {
+            return 0;
+        }
+        let deathtouch = attackers[i].1.keywords().contains(&crate::card::Keyword::Deathtouch);
+        let soak: i32 = blockers_of.iter().map(|&b| if deathtouch { tough_left(b).min(1) } else { tough_left(b) }).sum();
+        (power(i) - soak).max(0)
+    };
+    let through = |plan: &[(CardId, CardId)]| {
+        (0..attackers.len()).fold(0i32, |s, i| {
+            let id = attackers[i].0.id;
+            let on: Vec<CardId> = plan.iter().filter(|(_, a)| *a == id).map(|(b, _)| *b).collect();
+            s.saturating_add(if on.is_empty() { power(i) } else { excess(i, &on) })
+        })
+    };
+    if attackers.is_empty() || through(greedy) < life {
         return Vec::new();
     }
     let blockers = legal_blockers(state, seat);
@@ -20798,9 +20954,14 @@ fn lethal_cover_candidates(
         if picks.len() < need {
             continue;
         }
+        // A trampler takes a blocker that soaks all of it if one is free
+        // (the cheapest such), else the toughest: the cheapest chump let
+        // the excess through.
+        let short = |b: usize| tramples(a) && tough_left(blockers[b].0.id) < power(a);
         picks.sort_by_cached_key(|&b| {
             let elsewhere = order.iter().filter(|&&o| o != a && can[o][b]).count();
-            (elsewhere, permanent_value(state, blockers[b].0.id, w))
+            let toughness = if short(b) { std::cmp::Reverse(tough_left(blockers[b].0.id)) } else { std::cmp::Reverse(0) };
+            (short(b), toughness, elsewhere, permanent_value(state, blockers[b].0.id, w))
         });
         picks.truncate(need);
         for &b in &picks {
@@ -20811,8 +20972,13 @@ fn lethal_cover_candidates(
     let plan = |cover: &[(usize, Vec<usize>)]| -> Vec<(CardId, CardId)> {
         cover.iter().flat_map(|(a, bs)| bs.iter().map(|&b| (blockers[b].0.id, attackers[*a].0.id))).collect()
     };
-    let survives =
-        |cover: &[(usize, Vec<usize>)]| unblocked(&|id| cover.iter().any(|(a, _)| attackers[*a].0.id == id)) < life;
+    let survives = |cover: &[(usize, Vec<usize>)]| {
+        if trample_fix {
+            through(&plan(cover)) < life
+        } else {
+            unblocked(&|id| cover.iter().any(|(a, _)| attackers[*a].0.id == id)) < life
+        }
+    };
     if !survives(&cover) {
         return Vec::new();
     }
@@ -32271,6 +32437,51 @@ mod tests {
         assert!(!may_draw_would_deck(&g, 0, src, "Draw a card?"));
     }
 
+    /// CR 704.5b — "each player may discard their hand and draw seven" asked
+    /// mid-resolution is declined on a short library (bug fix: the screen
+    /// neither found the resolving spell, held in the paused resume, nor
+    /// walked into `EachPlayerDoes`; two seats of a 7-seat pod took Arc of
+    /// Fortune wheels into empty libraries — CR 104.4a draw, audit sweep
+    /// 31577, seed 3162789).
+    #[test]
+    fn an_each_player_wheel_is_declined_on_a_short_library() {
+        use crate::decision::{Decision, DecisionAnswer};
+        use crate::mana::Color;
+        let w = EvalWeights::default();
+        let mut g = two_player_game();
+        g.players[0].wants_ui = true;
+        for _ in 0..3 {
+            g.add_card_to_library(0, catalog::island());
+        }
+        let wheel = g.add_card_to_hand(0, catalog::raphaels_technique());
+        g.players[0].mana_pool.add(Color::Red, 6);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell {
+            card_id: wheel,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        let mut fuel = 40;
+        let d = loop {
+            fuel -= 1;
+            assert!(fuel > 0, "the wheel ask never came");
+            match g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+                Some(d @ Decision::OptionalTrigger { .. }) => break d,
+                Some(d) => {
+                    let answer = decide_pending_policy(&g, 0, &w, &d, true);
+                    g.perform_action(GameAction::SubmitDecision(answer)).expect("answer");
+                }
+                None => {
+                    g.perform_action(GameAction::PassPriority).expect("pass");
+                }
+            }
+        };
+        assert_eq!(decide_pending_policy(&g, 0, &w, &d, true), DecisionAnswer::Bool(false), "3 cards can't fund 7");
+    }
+
     /// CR 702.27 — a buyback cast is a candidate when the extra cost is
     /// affordable (bug fix: no block built `CastSpellBuyback`, so Haze of Rage
     /// was a one-shot for every bot).
@@ -36027,6 +36238,129 @@ mod tests {
         // Greedy already survives at 20 life: the menu is unchanged.
         g.players[1].life = 20;
         assert_eq!(block_candidates_for_mcts(&g, 1, &on), block_candidates_for_mcts(&g, 1, &off));
+    }
+
+    /// x46 deck audit (2026-12-14), the four fixes. Each fails with its
+    /// `CRAB_AUDIT46_OFF` bit set (nextest runs a test per process).
+    ///
+    /// Self-kill: Cast Away Doubt (draw two, 2 damage to each player) is not
+    /// cast at 2 life against an opponent at 20 (it was, 3-4 losses in 400
+    /// games); at 3 life it is, and at 2 against 2 it ends the game no worse
+    /// than a draw.
+    #[test]
+    fn audit46_no_spell_kills_its_caster() {
+        let mut g = two_player_game();
+        let doubt = g.add_card_to_hand(0, catalog::cast_away_doubt());
+        for _ in 0..5 {
+            g.add_card_to_library(0, catalog::swamp());
+        }
+        let cast = GameAction::CastSpell { card_id: doubt, target: None, additional_targets: vec![], mode: None, x_value: None };
+        let w = EvalWeights::default();
+        g.players[0].life = 2;
+        assert_eq!(settle_action(&g, 0, &cast, &w), None, "2 damage at 2 life");
+        g.players[0].life = 3;
+        assert!(settle_action(&g, 0, &cast, &w).is_some(), "3 life survives it");
+        g.players[0].life = 2;
+        g.players[1].life = 2;
+        assert!(settle_action(&g, 0, &cast, &w).is_some(), "it takes the opponent down too");
+    }
+
+    /// Self-mill: Theorix Metamage's Omit Variables (mill three) is not cast
+    /// at three cards left, and no creature is cast into Liliana the
+    /// Repentant's "mill two" at two left (x46: both decked the seat).
+    #[test]
+    fn audit46_no_self_mill_empties_the_library() {
+        let mut g = two_player_game();
+        let theorix = g.add_card_to_battlefield(0, catalog::theorix_metamage());
+        for _ in 0..3 {
+            g.add_card_to_library(0, catalog::swamp());
+        }
+        let omit = GameAction::CastPrepareSpell { creature_id: theorix, target: None, additional_targets: vec![], mode: None, x_value: None };
+        let w = EvalWeights::default();
+        assert_eq!(settle_action(&g, 0, &omit, &w), None, "mill three at three cards");
+        g.add_card_to_library(0, catalog::swamp());
+        assert!(settle_action(&g, 0, &omit, &w).is_some(), "four cards: one is left");
+
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::liliana_the_repentant());
+        let bears = g.add_card_to_hand(0, catalog::grizzly_bears());
+        for _ in 0..2 {
+            g.add_card_to_library(0, catalog::swamp());
+        }
+        let cast = GameAction::CastSpell { card_id: bears, target: None, additional_targets: vec![], mode: None, x_value: None };
+        assert_eq!(settle_action(&g, 0, &cast, &w), None, "the bears' arrival mills the last two");
+        g.add_card_to_library(0, catalog::swamp());
+        assert!(settle_action(&g, 0, &cast, &w).is_some(), "three cards: one is left");
+    }
+
+    /// Cycler demand: basic landcycling Apex Witchstalker ({B}{B} in its
+    /// cost) off three Swamps, Your Fate Ends Here stuck on white beside two
+    /// one-pip black spells, fetches a Plains (black 2 vs white 1 doubled for
+    /// having no source); counting the cycler's own {B}{B} made it 4 vs 2 and
+    /// fetched a Swamp (x46: 22 of 50 W/B fetches).
+    #[test]
+    fn audit46_a_landcycler_fetches_for_the_hand_it_leaves() {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        g.players[0].wants_ui = true;
+        for _ in 0..3 {
+            g.add_card_to_battlefield(0, catalog::swamp());
+        }
+        let apex = g.add_card_to_hand(0, catalog::apex_witchstalker());
+        g.add_card_to_hand(0, catalog::your_fate_ends_here());
+        g.add_card_to_hand(0, catalog::rewrite_regrets());
+        g.add_card_to_hand(0, catalog::massacre_girl_most_wanted());
+        let plains = g.add_card_to_library(0, catalog::plains());
+        let swamp = g.add_card_to_library(0, catalog::swamp());
+        g.perform_action(GameAction::Landcycle { card_id: apex }).expect("cycle");
+        let Some(crate::decision::Decision::SearchLibrary { candidates, .. }) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else {
+            panic!("the cycle asks for its basic")
+        };
+        assert!(candidates.iter().any(|(id, _)| *id == swamp));
+        for w in [EvalWeights::default(), EvalWeights::default().with_fra_fixes()] {
+            assert_eq!(rank_library_search(&g, 0, &candidates, &w).first(), Some(&plains));
+        }
+    }
+
+    /// Trample cover (the x46 trace `02221a313d69773c_1_0_280`: at 1 life a
+    /// 5/4 traded with a 5/5 trampler and let 1 through while a 4/6 was
+    /// free). At 1 life, a 6/5 that kills the 6/6 trampler lets 1 over;
+    /// the 0/8 wall soaks it all and the 6/5 takes the bears. Survival
+    /// counted only unblocked power, so the trade "survived" and no cover
+    /// was offered (x46: 10 of 139 losses in one deck's 400 games).
+    #[test]
+    fn audit46_lethal_cover_counts_trample() {
+        let mut g = two_player_game();
+        let maw = g.add_card_to_battlefield(0, catalog::colossal_dreadmaw());
+        let giant = g.add_card_to_battlefield(0, catalog::hill_giant());
+        let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        for a in [maw, giant, bears] {
+            g.clear_sickness(a);
+        }
+        let big = g.add_card_to_battlefield(1, catalog::goblin_piker());
+        g.battlefield_find_mut(big).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 4);
+        let small = g.add_card_to_battlefield(1, catalog::goblin_piker());
+        g.battlefield_find_mut(small).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 2);
+        let wall = g.add_card_to_battlefield(1, catalog::wall_of_stone());
+        g.battlefield_find_mut(wall).unwrap().add_counters(crate::card::CounterType::PlusOnePlusOne, 5);
+        g.players[1].life = 1;
+        g.step = TurnStep::DeclareAttackers;
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.declare_attackers(
+            [maw, giant, bears].iter().map(|&a| crate::game::Attack { attacker: a, target: crate::game::AttackTarget::Player(1) }).collect(),
+        )
+        .expect("attack");
+        g.step = TurnStep::DeclareBlockers;
+        g.priority.player_with_priority = 1;
+        let w = EvalWeights { rating_fixes: RF_BLOCK_COVER, ..EvalWeights::fra_fixes_pre_rf() };
+        let menu = block_candidates_for_mcts(&g, 1, &w);
+        assert!(menu.iter().any(|p| p.contains(&(wall, maw))), "the soaking block is on the menu: {menu:?}");
+        let picked = pick_blocks_scored(&g, 1, &w);
+        assert!(picked.contains(&(wall, maw)), "the wall takes the trampler: {picked:?}");
+        let _ = (big, small);
     }
 
     /// `RF_TRIGGER_MODE`: Archive Arbiter's ETB ("destroy target noncreature,

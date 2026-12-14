@@ -215,8 +215,7 @@ impl GameState {
     pub(crate) fn rootpath_basic(&self, card: &crate::card::CardInstance) -> bool {
         card.definition.is_land()
             && self.battlefield.iter().any(|s| {
-                s.definition
-                    .static_abilities
+                self.live_statics(s)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::LandsAndLibraryLandsAreBasic))
                     && match self.battlefield_find(card.id) {
