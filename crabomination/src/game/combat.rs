@@ -8378,13 +8378,9 @@ impl GameState {
                 // Concretize any X-from-cost gate against the damage dealt
                 // (Venerable Warsinger's "mana value X or less, where X is
                 // the damage this creature dealt to that player").
-                self.auto_target_for_effect_avoiding_set_x(
-                    view,
-                    controller,
-                    &[trig_source],
-                    damage_amount,
-                )
-                .or(Some(default_target.clone()))
+                // CR 702.16b — a pick protected from the source is passed over.
+                self.auto_target_for_trigger_xc(view, controller, &[trig_source], damage_amount, 0, trig_source)
+                    .or(Some(default_target.clone()))
             } else {
                 Some(default_target.clone())
             };

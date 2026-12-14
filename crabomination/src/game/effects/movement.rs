@@ -210,7 +210,7 @@ impl GameState {
             });
             return;
         }
-        let target = self.auto_target_for_effect_avoiding(&redirect, controller, other.then_some(cid));
+        let target = self.auto_target_for_trigger_xc(&redirect, controller, other.then_some(cid).as_slice(), 0, 0, cid);
         self.push_stack(crate::game::types::TriggerPush::new(cid, controller, redirect).target(target).build());
     }
 

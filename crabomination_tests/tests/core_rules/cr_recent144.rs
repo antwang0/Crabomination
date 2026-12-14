@@ -92,3 +92,30 @@ fn a_red_pinger_cant_be_activated_at_a_player_protected_from_red() {
     assert!(r.is_err(), "a pro-red player was pinged by a red source");
     assert_eq!(g.players[1].life, 20);
 }
+
+/// CR 702.16b — a non-prompting seat's self-ETB pick on a reanimated (not
+/// cast) creature passes over a permanent protected from it: Flametongue
+/// Kavu reanimated kills the Bears, not the pro-red Craw Wurm it fizzled on.
+#[test]
+fn a_reanimated_etb_pick_passes_over_a_creature_protected_from_its_source() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.players[0].wants_ui = false;
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Red));
+    let wurm = g.add_card_to_battlefield(1, wurm);
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let ftk = g.add_card_to_graveyard(0, catalog::flametongue_kavu());
+    let rean = g.add_card_to_hand(0, catalog::reanimate());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: rean, target: Some(Target::Permanent(ftk)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Reanimate");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(ftk).is_some());
+    assert!(g.battlefield_find(wurm).is_some());
+    assert!(g.battlefield_find(bears).is_none(), "the ETB aimed at the pro-red Wurm");
+}

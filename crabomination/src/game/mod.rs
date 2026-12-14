@@ -23014,7 +23014,7 @@ impl GameState {
             // "deals 2 damage to any target").
             let target = body
                 .requires_target()
-                .then(|| self.auto_target_for_effect_avoiding(&body, p, Some(src)))
+                .then(|| self.auto_target_for_trigger_xc(&body, p, &[src], 0, 0, src))
                 .flatten();
             let mut ctx = crate::game::effects::EffectContext::for_ability(src, p, target);
             ctx.x_value = x;

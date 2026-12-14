@@ -6250,7 +6250,8 @@ impl GameState {
             let auto_target = if untargeted_mode {
                 None
             } else {
-                self.auto_target_for_effect_avoiding_set_x(view, controller, &[card_id], cast_x)
+                // CR 702.16b — a pick protected from the entrant is passed over.
+                self.auto_target_for_trigger_xc(view, controller, &[card_id], cast_x, 0, card_id)
             };
             // CR 115.1c — maximize an "up to N target" self-source ETB trigger
             // (Gavony Silversmith) by filling slots 1.. with distinct picks.
