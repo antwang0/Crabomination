@@ -39714,6 +39714,39 @@ pub(crate) fn play_pod_game_observed(
                 }
             }
         }
+        // CR 704.3 — the sweep repeats until no state-based action applies, so
+        // a settled state is a fixed point: a fresh sweep on a clone removes no
+        // permanent, ends no seat, annihilates no counter (704.5c/g/h/j/q/s
+        // without re-deriving each). Debug-only.
+        #[cfg(debug_assertions)]
+        if !g.is_game_over() && g.pending_decision.is_none() && g.suspend_signal.is_none() && g.stack.is_empty() {
+            use crate::card::CounterType::{MinusOneMinusOne, PlusOnePlusOne};
+            let sig = |s: &crate::game::GameState| {
+                let mut b: Vec<_> = s
+                    .battlefield
+                    .iter()
+                    .map(|c| (c.id, c.counter_count(PlusOnePlusOne).min(c.counter_count(MinusOneMinusOne))))
+                    .collect();
+                b.sort_unstable();
+                (b, s.players.iter().map(|p| p.is_alive()).collect::<Vec<_>>())
+            };
+            let mut probe = g.clone();
+            probe.check_state_based_actions();
+            if probe.pending_decision.is_none() && sig(&probe) != sig(&g) {
+                let (before, after) = (sig(&g), sig(&probe));
+                let gone: Vec<_> = before
+                    .0
+                    .iter()
+                    .filter(|e| !after.0.contains(e))
+                    .map(|(id, _)| g.battlefield_find(*id).map_or("?", |c| c.definition.name))
+                    .collect();
+                panic!(
+                    "seed {seed}: a settled state was not a state-based-action fixed point (turn {}, {:?}, after {actions} actions): \
+                     a fresh sweep moves {gone:?}, seats alive {:?} -> {:?}",
+                    g.turn_number, g.step, before.1, after.1,
+                );
+            }
+        }
         // CR 506.4 — an attacker or blocker that left the battlefield, phased
         // out, changed controller or stopped being a creature is removed from
         // combat. Debug-only.
