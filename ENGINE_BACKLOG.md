@@ -750,6 +750,12 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fourteenth, `01WRuXc5sM`) — a player's targetless cast; Descent draws; seeds 31593-31602
+
+Claimed: the hundred-eleventh's open lead (a *player* `CastSpell` of a target-requiring spell with `target: None` is
+accepted; `GameError::TargetRequired`), the Descent into Avernus CR 104.4a draw lead (bot side), and pod seeds
+31593-31602 with every panic / cap / stall they find.
+
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
 
 Claimed: the hundred-twelfth's lead — callers of `find_card_anywhere` handed a resolving spell's own id.
