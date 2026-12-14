@@ -750,10 +750,27 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — spell-source target walker, pods 31507-31516
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — the target walker asks a spell source and a player's protection
 
 Claimed: the hundred-fourth's open lead — `legal_targets_for_filter` with a spell-card source asks no spell
 qualities (prompt lists, Grip of Chaos's reroll, Mirrorwing Dragon's copies); pod seeds 31507-31516.
+
+- ✅ **Class: CR 702.16b — a source with no battlefield / LKI object answered "no protection".**
+  `ability_target_has_protection` read the source's computed permanent or LKI only, so a spell (on the stack or
+  being cast from hand) protected nothing: the walker every prompting seat answers from listed a pro-red creature
+  for Lightning Bolt, **Grip of Chaos rerolled a red spell onto a pro-red creature** (fizzled), Mirrorwing Dragon
+  copied a red spell onto the caster's pro-red creature, and the bot's cast-time slot 1+ fills
+  (`auto_extra_targets_for`) picked targets the cast gate then refused. Now an off-board source
+  (`card_source_off_board`: the stack spell and its caster, else the card when no LKI stands in) asks
+  `spell_quality_rejection` — the cast gate's own half — so the walker, both extra-slot fillers, trigger re-picks
+  and every other caller agree with the cast gate. `ability_protection_on`'s presence gate also lets Autumn's Veil
+  (a keyword-less spell-colour shield) through.
+- ✅ **CR 702.16b — a player's protection was never asked of an ability's source.** The walker's player arm checked
+  Veil of Summer's hexproof only; Seht's Tiger ("you have protection from the color of your choice") and Gor
+  Muldrak's quality statics were checked by `check_target_legality_with_source` alone, which the walker and the
+  trigger pickers don't call — a red "any target" trigger aimed at a pro-red player and fizzled.
+- Tests (`core_rules::cr_recent144`, each fails on the old engine): the spell-in-hand list, Grip of Chaos over 24
+  seeds, the pro-red player.
 
 ## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fifth) — CR 113.10b strip-read residuals, pods 31497-31506
 
