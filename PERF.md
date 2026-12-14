@@ -23091,6 +23091,15 @@ Third instance (hundred-thirteenth): `CRAB_POD_FUZZ=100 --seats 3 --pod-decks 26
 release). Tippy-Toe's token board again; 5 / 5 gdb samples: `main_phase_action_with` → `pick_by_outcome_with_cut` →
 `evaluate_action_sequence` → `settle_to_quiescence` (3), or `loop_hazard::sets_up_loop` → `primed` →
 `resolve_probe` (2), each bottoming in `compute_permanent_pass` / `affected_includes_gated`. No new shape.
+A production-pilot sibling (hundred-thirteenth): `--seats 6 --pod-decks 3307,3036,3733,6285,3976,5921 --games 1 --seed
+3160280 --a dflt --threads 1`, 9,557 actions / 69 turns in **433 s** (`release`, idle; audit build past 1,200 s).
+8 / 8 gdb samples at t≈300 s are engine-side, not bot: a token loop where every `mint_token_with_counters` rebuilds
+the gather — via `apply_static_enters_as_copy`'s `live_statics(src)` over every permanent (4 / 8: the strip query
+on a board with a strip source and a board changed by the previous mint), `computed_has_card_type_slow` (2),
+trigger dispatch and SBA (1 each). **REFUTED:** `live_statics_any(c, pred)` — printed `any` first, strip only on a
+match — at all 181 one-line `live_statics(c).iter().any(` sites plus the enters-as-copy walk: same game 422 s
+(−2.5 %, noise), `--pod-random --seats 4 --games 300 --seed 31589` 32.7 / 32.3 vs 31.8 / 34.8 games/s, `--bench`
+decisions identical. The gather rebuild is paid by the next reader anyway; the lever is not rebuilding per mint.
 
 ### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
 
