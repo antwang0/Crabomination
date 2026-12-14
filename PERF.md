@@ -3210,6 +3210,22 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — guardrail; free-cast target gate, commander-damage serde
+
+`release`, 4-core Xeon, at `d04b034ff` (vs the recorded hundred-seventh numbers; no A build):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 198,948 dec/s, 0 stalls, determinism ok — identical
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,986 / 463,898 /
+                 1,066,484 — identical
+pods             --pod-random x 2..8: 31551 x 1,000 CRAB_POD_FUZZ=100 — 7,000 games, 0 panics, 11 undecided (0.16 %:
+                 9 CR 104.4a draws, 1 legal-growth action cap — Crusade + Animation Module, 22,700 actions; 1
+                 legal-growth board cap — Clone Legion under Thousand-Year Storm). Turns/game 19.07 / 29.07 / 38.79 /
+                 49.24 / 60.38 / 69.59 / 80.35. Slowest: 3 seats game 29, 110.9 s / 3,731 actions (unprofiled)
+build            workspace clippy --all-targets cold 91m09s (contended by two sweeps); overflow audit build 11m10s cold,
+                 3m33s warm; release bot_ladder 15m21s (contended)
+```
+
 ### 2026-12-14 (Commander run, `modern_decks` hundred-seventh) — guardrail; protected players, copy re-aims, CR 701.3b
 
 `release`, 4-core Xeon, A = `3eede6933` (session base) vs B = `653d95755` (player skip + mode screens) vs C =

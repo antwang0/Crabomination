@@ -755,10 +755,47 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 Claimed: pod seeds 31558-31567 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
 they find; a census of resolver loops that `?`-return after a partial mutation (the hundred-tenth's Etali shape).
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — audit + release pod sweeps, seeds 31548-31557
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-tenth, second half) — `--a dflt` audit sweeps at 6 seats, seeds 31568-31570
+
+Claimed: pod seeds 31568-31570 — audit-build `--a dflt` (production pilot) sweeps at 6 seats (the earlier dflt
+passes ran 4 seats) and their finds.
+
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — a free cast raised mid-resolution; commander damage didn't serialize
 
 Claimed: pod seeds 31548-31557 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
-they find.
+they find. Used 31548-31554; 31555-31557 released; next free seed 31568 (the concurrent hundred-eleventh claimed 31558-31567).
+
+- ✅ **CR 601.2c / 609.3 — a free cast whose target the spell can't reach raised mid-resolution.** Etali, Primal
+  Conqueror's "cast any number" loop cast a bear, then took Flame Slash's target-gate error (only a pro-red creature
+  to aim at) with `?`: a partial mutation (audit 31548, `--seats 3 --pod-decks 4188,6063,4854 --seed 3159606`).
+  `cast_target_unreachable` (`spell_target_gate.rs`) is asked by `cast_card_for_free` — every effect caller — and by
+  the paid immediate-cast arm *before it pays* (it paid, then returned the error). 🔎 Census of action-level calls
+  in `game/effects` (21 `cast_card_for_free`, `cast_immediate`, `copy_card_and_cast_*`, `cast_exiled_free*`,
+  `play_land_among_now`, the command-zone casts): each now reaches the gate or takes `if let Ok`. Left small:
+  `cast_from_hand_paying_suspend_cost` (`timey_wimey.rs`) pays the suspend cost before the immediate arm's gate,
+  so an unreachable-target pick spends the mana for no cast.
+- ✅ **CR 903.10a — a Commander state with commander damage didn't serialize.** `commander_damage` and
+  `per_subject_trigger_uses` were tuple-keyed `HashMap`s, which JSON can't write as object keys: undo snapshots
+  failed, and the debug action guard printed "state did not serialize" instead of the divergence. New
+  `game/serde_pairs.rs` (sorted `[key, value]` pairs; an older snapshot's `{}` still loads). 🔎 Census: no other
+  serialized map has a non-scalar key.
+- 🔎 Read, legal growth (not bugs): an action cap — Cathars' Crusade + Animation Module (one "pay {1}: Servo" per
+  permanent given counters) fed by a counter-grown Kami of Whispered Hopes, 318 Module triggers on the stack (31551,
+  6 seats, `--pod-decks 957,3676,860,1159,1789,1861 --first 931`); board caps — Clone Legion under Thousand-Year
+  Storm (31551, 7 seats, `--first 441`), Mazirek + Iridescent Hornbeetle (audit 31554), Avenger of Zendikar under
+  Second Harvest (31554), Quantum Misalignment's rebound copying Adrix and Nev (31548).
+- Tests (each fails on the old engine): `recent_b::cmdr_etali::etali_skips_a_free_cast_whose_target_it_cant_reach`,
+  `core_rules::multiplayer::cr_903_10a_commander_damage_round_trips_through_a_snapshot`.
+- Sweeps: audit (`overflow` + debug-assertions, strict, one game per shuffled group over every deck): 31548 3+5
+  seats fuzz 50 3,400 games (the Etali abort, fixed; 1 draw, 1 board cap), 31549 4+7 fuzz 100 + concede 20 2,505
+  (clean), 31550 2+6 fuzz 100 4,250 (3 draws), 31552 5+8 fuzz 50 + concede 20 2,072 (clean), 31553 3+7 fuzz 100 +
+  concede 20 3,036 (clean), 31554 4+8 fuzz 50 2,391 (3 draws, 2 board caps). Release 31551 (`--pod-random`, 2..8
+  × 1,000, fuzz 100): 7,000 games, 0 panics, 1 action cap, 1 board cap, 9 draws. Every draw is CR 104.4a (Descent
+  into Avernus, Star of Extinction / Balor) — 21,654 audit + 7,000 release games, one bug class.
+
+### The Commander NEXT's line 3 as the hundred-tenth found it (moved verbatim, 2026-12-14)
+
+3. **State (2026-12-14, `modern_decks` hundred-ninth): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run (audit + release pod sweeps): **class: CR 726 / 727 / 732 — the layer gather memo didn't witness game-level designations**, so a `WhileCondition` static on the monarch (Dawnglade Regent's hexproof, Entourage of Trest's extra block) was served stale after the crown moved with no board write — two audit-build panics, silent in release; `gather_key` now folds monarch / initiative / day-night (a census of every `WhileCondition` predicate in the catalog found no other unwitnessed input). **CR 614.16 — a ForEach mint froze doublers but not Ojer Taq's tripler** (the hundred-eighth's "unseen, left": Second Harvest made 82 bears, now 4). Closed stale: the bot's damage pickers vs CR 615.12 (landed as `5b0a9d244`; `damage_pick::unhurt` has no reachable source — no source-scoped unpreventable card has a damage trigger). **Concurrent hundred-seventh:** class CR 702.16 vs the engine's own picks and moves — `auto_target_for_trigger_xc` passes over a protected *player* (`SKIPPED_PLAYERS`), trigger-mode screens ask the source (`trigger_mode_has_target`, CR 603.3c), re-aimed copies ask the copy (`CopyGuard`), uncast Aura / Equipment hosts ask protection; **CR 701.3b** one attach walker (`attach_is_illegal` → `can_become_attached`; `Effect::Attach`, Enchantment Alteration, `AttachSourceTo`); the audit sweep's `available_mana` fused-scan drift (sung Chromatic Orrery). The direct `attached_to` write census is closed (entering-attached picks — Storm Herald, Academy Researchers, Auratouched Mage, Necrotic Plague, Glimpse — fixed; fixed-host paths read and left, ENGINE_BACKLOG hundred-seventh second half). 💡 Open (carried): `ability_strip_possible` ~7 % of pod Ir (the pod-throughput lever, hundred-fifth). Fuzzed pods are near-dry: the stale memo is the only new class in 24,155 games. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-eighth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-ninth) — a stale gather memo, Ojer Taq's freeze
 
