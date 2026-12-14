@@ -155,3 +155,24 @@ fn an_aura_entering_uncast_skips_a_host_protected_from_it() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(bear));
 }
+
+/// CR 303.4f + 702.16c — a Curse returned to the battlefield uncast isn't put
+/// on a player protected from its colour (the SBA sheds it, CR 704.5m): Rise
+/// to Glory's Curse of the Pierced Heart skips a pro-red seat 1 for seat 2.
+#[test]
+fn a_curse_entering_uncast_skips_a_player_protected_from_it() {
+    use crabomination::game::types::Target;
+    let mut g = multi_player_game(3);
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    let curse = g.add_card_to_graveyard(0, catalog::curse_of_the_pierced_heart());
+    g.players[1].protection_colors_eot.insert(Color::Red);
+    let ctx = crabomination::game::effects::EffectContext::for_spell(0, Some(Target::Permanent(curse)), 0, 0);
+    let mode = match &catalog::rise_to_glory().effect {
+        Effect::ChooseModesCast { modes, .. } => modes[1].clone(),
+        other => panic!("{other:?}"),
+    };
+    g.resolve_effect(&mode, &ctx).expect("return");
+    g.check_state_based_actions();
+    assert_eq!(g.battlefield_find(curse).and_then(|c| c.attached_to_player), Some(2));
+}

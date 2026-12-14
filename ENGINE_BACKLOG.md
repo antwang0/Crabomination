@@ -750,11 +750,35 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-seventh) — source-blind redirect / Words picks, pods 31517-31526
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-seventh) — protected players, mode screens, copy re-aims, uncast attachments
 
 Claimed: the hundred-sixth's open leads — `movement.rs`'s redirect pick and the Words cycle's draw replacement
 stay source-blind; the bot's damage pickers read `is_protected_from` without the CR 615.12 gate; pod seeds
-31517-31526.
+31517-31526. (The redirect and Words sites were taken concurrently by the hundred-sixth; the merge kept its
+spelling.)
+
+- ✅ **CR 702.16b — `auto_target_for_trigger_xc` gave up on a protected *player*.** Its retry pushed a protected
+  permanent into the avoid set but returned `None` on a player, so Words of War at a pro-red opponent did nothing
+  instead of hitting their creature. Now a protected seat joins a per-call skip mask (`SKIPPED_PLAYERS`, a
+  thread-local read once per pick by the player walks) and the next pick is asked; `auto_target_for_ability` too.
+- ✅ **CR 603.3c — the trigger-mode screens asked "any target", not one the source may aim at.**
+  `legal_trigger_mode`, `skip_fruitless_auto_mode`, `decline_self_hostile_mode` and the prompting seat's mode list
+  (`mod.rs`) used the raw picker; a red "2 damage to target creature an opponent controls, or gain 3 life" opposite
+  a lone pro-red creature chose the damage mode, then found no target and did nothing. One helper,
+  `trigger_mode_has_target` (the pick `trigger_mode_and_target` then makes).
+- ✅ **CR 707.10c / 702.16b — a re-aimed copy offered targets protected from it.** `repoint_copy_slot` takes a
+  `CopyGuard` (`Spell(probe)` asked through `spell_quality_rejection`; `Ability(source)` for trigger copies);
+  Reverberate on an opponent's Bolt re-aimed at their pro-red face. The copier's default pick and Aboleth
+  Spawn's ask the source too.
+- ✅ **CR 303.4f / 702.16c — an Aura or Equipment entering uncast attached to a host protected from it**, and the
+  SBA shed it (Retether's Rancor onto a pro-green Wurm beside a Bears). `attach_hosts_for` asks
+  `protection_bars_attaching` — the SBA's shed test with the card's printed qualities passed to
+  `protection_prevents_src` — and a Curse skips a seat the SBA would shed it from.
+- 🔎 Read clean: the bot's damage reads — block math (`bot.rs` ~22137) and the view's lethal check
+  (`view.rs:291`) both ask `damage_is_unpreventable_now_for`; no other server site reads protection.
+  Free-cast picks (`cast_card_for_free` re-picks through the spell gate), Zada / Radiate copies.
+- Tests (`core_rules::cr_recent145`, each fails on the old engine): Words of War, the modal trigger, Phyrexian
+  Vindicator, the Reverberated Bolt, Retether, the Curse onto a pro-red seat.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — the target walker asks a spell source and a player's protection
 
