@@ -104,3 +104,33 @@ fn phyrexian_vindicator_passes_over_a_player_protected_from_white() {
     assert!(in_graveyard(&g, 1, bear), "the deflected 3 went past the bear");
     assert_eq!(g.players[0].life, 20);
 }
+
+/// CR 707.10c + 702.16b — a copy's new target is checked against the copy's
+/// colour: Reverberating an opponent's Lightning Bolt while they're protected
+/// from red re-aims the red copy at their creature, not their face.
+#[test]
+fn a_copied_bolt_isnt_reaimed_at_a_player_protected_from_red() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[1].protection_colors_eot.insert(Color::Red);
+    g.priority.player_with_priority = 1;
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(crabomination::game::types::Target::Player(0)),
+        additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("bolt seat 0");
+    let rev = g.add_card_to_hand(0, catalog::reverberate());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: rev, target: Some(crabomination::game::types::Target::Permanent(bolt)),
+        additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("reverberate");
+    drain_stack(&mut g);
+    assert!(in_graveyard(&g, 1, bear), "the red copy went past the bear");
+    assert_eq!(g.players[0].life, 17, "the original still hit seat 0");
+}
+

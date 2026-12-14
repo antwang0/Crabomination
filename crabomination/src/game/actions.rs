@@ -13812,7 +13812,9 @@ impl GameState {
             for _ in 0..n {
                 let copy_target = if target.is_some() {
                     let default = self.storm_copy_default(&def, card_id, p, &target, &aimed, x_value);
-                    let t = self.repoint_copy_target(&def, p, &default);
+                    let probe = crate::card::CardInstance::new(crate::card::CardId(u32::MAX), def.clone(), p);
+                    let guard = crate::game::effects::CopyGuard::Spell(&probe);
+                    let t = self.repoint_copy_target(&def, p, &default, guard);
                     Self::note_copy_aim(&def, x_value, &t, &mut aimed);
                     t
                 } else {

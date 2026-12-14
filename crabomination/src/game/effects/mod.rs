@@ -2219,7 +2219,8 @@ impl GameState {
         // the original first had the new controller keep a Bolt aimed at
         // their own face.
         let default_target = if caster != orig_caster && choose_new_targets {
-            let picked = self.auto_target_for_effect_avoiding(&orig_card_def.effect, caster, None);
+            // CR 702.16b — past a pick protected from the spell (its copy shares its colours).
+            let picked = self.auto_target_for_trigger_xc(&orig_card_def.effect, caster, &[], 0, 0, cid);
             // A copied spell-copier (Hive Mind handing out a Reverberate) aimed
             // at another spell-copier copies copiers for ever; keep the
             // original's target instead (pod seed 97101, game 15).
@@ -2275,7 +2276,9 @@ impl GameState {
             // copy's own effect; the default is offered first so the
             // AutoDecider keeps it.
             let (copy_target, copy_extra) = if choose_new_targets && target.is_some() {
-                let t = self.repoint_copy_target(&orig_card_def, caster, &default_target);
+                let probe = crate::card::CardInstance::new(CardId(u32::MAX), orig_card_def.clone(), caster);
+                let guard = CopyGuard::Spell(&probe);
+                let t = self.repoint_copy_target(&orig_card_def, caster, &default_target, guard);
                 if let Some(Target::Permanent(id)) = t {
                     aimed.push(id);
                 }
@@ -2289,6 +2292,7 @@ impl GameState {
                             (i + 1) as u8,
                             &Some(o.clone()),
                             &taken,
+                            guard,
                         )
                         .unwrap_or_else(|| o.clone());
                     taken.push(pick);
@@ -2335,7 +2339,9 @@ impl GameState {
             return;
         }
         let (copy_target, copy_extra) = if snap.target.is_some() {
-            let t = self.repoint_copy_target(&snap.definition, seat, &snap.target);
+            let probe = crate::card::CardInstance::new(CardId(u32::MAX), snap.definition.clone(), seat);
+            let guard = CopyGuard::Spell(&probe);
+            let t = self.repoint_copy_target(&snap.definition, seat, &snap.target, guard);
             let mut taken: Vec<crate::game::types::Target> = t.iter().cloned().collect();
             for (i, o) in snap.additional_targets.iter().enumerate() {
                 let pick = self
@@ -2346,6 +2352,7 @@ impl GameState {
                         (i + 1) as u8,
                         &Some(o.clone()),
                         &taken,
+                        guard,
                     )
                     .unwrap_or_else(|| o.clone());
                 taken.push(pick);
@@ -2397,8 +2404,9 @@ impl GameState {
         def: &crate::card::CardDefinition,
         caster: usize,
         original: &Option<crate::game::types::Target>,
+        guard: CopyGuard<'_>,
     ) -> Option<crate::game::types::Target> {
-        self.repoint_copy_slot(&def.effect, def.name, caster, 0, original, &[])
+        self.repoint_copy_slot(&def.effect, def.name, caster, 0, original, &[], guard)
     }
 
     /// Slot-aware form of `repoint_copy_target`: slot 0 walks the effect's own
@@ -2412,6 +2420,7 @@ impl GameState {
         slot: u8,
         original: &Option<crate::game::types::Target>,
         taken: &[crate::game::types::Target],
+        guard: CopyGuard<'_>,
     ) -> Option<crate::game::types::Target> {
         use crate::decision::{Decision, DecisionAnswer};
         let slot_filter = effect.target_filter_for_slot(slot).cloned();
@@ -2424,6 +2433,11 @@ impl GameState {
                 slot_filter
                     .as_ref()
                     .is_none_or(|f| self.evaluate_requirement_static(f, t, caster, None))
+            })
+            // CR 702.16b / 707.10c — not one protected from the copy.
+            .filter(|t| match guard {
+                CopyGuard::Spell(spell) => self.spell_quality_rejection(spell, caster, t).is_none(),
+                CopyGuard::Ability(src) => !self.ability_target_has_protection(t, src),
             })
             .collect();
         if legal.is_empty() {
@@ -6584,7 +6598,8 @@ impl GameState {
                         .unwrap_or_default();
                     let orig = target.clone();
                     let extra = additional_targets.clone();
-                    let new_target = self.repoint_copy_slot(&eff, &name, who, 0, &orig, &[]);
+                    let guard = CopyGuard::Ability(owner);
+                    let new_target = self.repoint_copy_slot(&eff, &name, who, 0, &orig, &[], guard);
                     let mut taken: Vec<Target> = new_target.iter().cloned().collect();
                     for (i, o) in extra.iter().enumerate() {
                         let pick = self
@@ -6595,6 +6610,7 @@ impl GameState {
                                 (i + 1) as u8,
                                 &Some(o.clone()),
                                 &taken,
+                                guard,
                             )
                             .unwrap_or_else(|| o.clone());
                         taken.push(pick);
@@ -26334,7 +26350,7 @@ impl GameState {
                             // picked for the copier, not the original's.
                             if *controller != ctx.controller && target.is_some() {
                                 let picked =
-                                    self.auto_target_for_effect_avoiding_set_x(effect, ctx.controller, &[*source], *x_value);
+                                    self.auto_target_for_trigger_xc(effect, ctx.controller, &[*source], *x_value, 0, *source);
                                 if picked.is_some() {
                                     *additional_targets =
                                         self.auto_extra_targets_for(effect, *source, ctx.controller, picked.clone());
@@ -26342,8 +26358,9 @@ impl GameState {
                                 }
                             }
                             *controller = ctx.controller;
+                            let guard = CopyGuard::Ability(*source);
                             if target.is_some() {
-                                *target = self.repoint_copy_slot(effect, name, ctx.controller, 0, target, &[]);
+                                *target = self.repoint_copy_slot(effect, name, ctx.controller, 0, target, &[], guard);
                             }
                             // Every declared slot, each against its own filter.
                             let mut taken: Vec<Target> = target.iter().cloned().collect();
@@ -26355,6 +26372,7 @@ impl GameState {
                                     (i + 1) as u8,
                                     &Some(slot.clone()),
                                     &taken,
+                                    guard,
                                 ) {
                                     *slot = pick;
                                 }
@@ -51258,4 +51276,12 @@ impl GameState {
 pub(crate) struct Retargeted {
     pub(crate) controller: usize,
     pub(crate) source: CardId,
+}
+
+/// Whose protection a re-aimed copy's targets are checked against (CR 702.16b):
+/// a spell copy's own qualities, or a copied ability's source.
+#[derive(Clone, Copy)]
+pub(crate) enum CopyGuard<'a> {
+    Spell(&'a crate::card::CardInstance),
+    Ability(CardId),
 }
