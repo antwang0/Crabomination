@@ -9238,6 +9238,9 @@ impl GameState {
         let (was_creature, was_artifact) = self.battlefield.find_by_id(id).map_or((false, false), |c| {
             (self.computed_is_creature(c), self.computed_has_card_type(c, crate::card::CardType::Artifact))
         });
+        // CR 113.10b — its own death replacements, read off the snapshot below,
+        // are gone if it had lost all abilities (a frogged Firestorm Phoenix).
+        let own_statics_live = self.battlefield.find_by_id(id).is_some_and(|c| self.statics_live(c));
         self.note_target_lki(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
@@ -9335,7 +9338,9 @@ impl GameState {
             };
             let slime_power = card.power().max(0) as u32;
             // Darigaaz Reincarnated replaces its own death.
-            let self_exile_counters = card.definition.static_abilities.iter().find_map(|sa| match sa.effect {
+            let own_statics: &[crate::effect::StaticAbility] =
+                if own_statics_live { &card.definition.static_abilities } else { &[] };
+            let self_exile_counters = own_statics.iter().find_map(|sa| match sa.effect {
                 crate::effect::StaticEffect::SelfDiesToExileWithCounters { counter, count } => Some((counter, count)),
                 _ => None,
             });
@@ -9345,7 +9350,7 @@ impl GameState {
             // The dying permanent is already off the battlefield here, so a
             // card that replaces its OWN death (Gravebane Zombie) has to be
             // read off its snapshot alongside the battlefield grants.
-            let self_statics = std::iter::once((&card.definition, card.controller));
+            let self_statics = std::iter::once((&card.definition, card.controller)).filter(|_| own_statics_live);
             let library_top_redirect = self
                 .battlefield
                 .iter()
@@ -9377,7 +9382,7 @@ impl GameState {
                 // CR 614 — the dying permanent is already off the battlefield
                 // here, so its *own* replacement has to come from its snapshot
                 // (Firestorm Phoenix replaces its own death).
-                .chain(card.definition.static_abilities.iter().filter_map(|sa| match &sa.effect {
+                .chain(own_statics.iter().filter_map(|sa| match &sa.effect {
                     crate::effect::StaticEffect::DiesToOwnersHandInstead { filter } => {
                         Some((filter.clone(), card.controller))
                     }

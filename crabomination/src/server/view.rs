@@ -1676,7 +1676,7 @@ fn project_permanent(
             &state.granted_abilities_for(card.id),
             Some(state),
         ),
-        loyalty_abilities: project_loyalty_abilities(card, battlefield),
+        loyalty_abilities: project_loyalty_abilities(state, card),
         loyalty_uses_remaining: card.definition.is_planeswalker().then(|| {
             let allowed: u8 = if card.definition.loyalty_twice_each_turn
                 || card.loyalty_twice_this_turn
@@ -2309,12 +2309,12 @@ fn cursor_needs_target(effect: &crate::effect::Effect) -> bool {
 }
 
 fn project_loyalty_abilities(
+    state: &GameState,
     card: &CardInstance,
-    battlefield: &[CardInstance],
 ) -> Vec<crate::net::LoyaltyAbilityView> {
     // Printed + statics-granted (Kasmina / Ichormoon) — the same list the
     // activation path accepts, so granted indices are clickable.
-    crate::game::effective_loyalty_abilities(card, battlefield)
+    crate::game::effective_loyalty_abilities(state, card)
         .iter()
         .enumerate()
         .map(|(i, a)| crate::net::LoyaltyAbilityView {

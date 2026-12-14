@@ -16505,7 +16505,7 @@ fn pick_loyalty_ability(state: &GameState, seat: usize, w: &EvalWeights) -> Opti
         // lose to a plus in a duel; a pod takes them (below).
         let current_loyalty =
             card.counter_count(crate::card::CounterType::Loyalty) as i32;
-        let effective = crate::game::effective_loyalty_abilities(card, &state.battlefield);
+        let effective = crate::game::effective_loyalty_abilities(state, card);
         let mut finalists: Vec<Finalist> = Vec::new();
         for (idx, ability) in effective.iter().enumerate() {
             if current_loyalty + ability.loyalty_cost < 0 {

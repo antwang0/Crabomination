@@ -319,7 +319,7 @@ pub fn legal_actions(state: &GameState, seat: usize) -> Enumeration {
             // Loyalty abilities, printed and granted (CR 606; granted ones
             // sit past the printed indices — `effective_loyalty_abilities`).
             // A −X ability is offered at every X the loyalty can pay.
-            let loyalty = crate::game::effective_loyalty_abilities(c, &state.battlefield);
+            let loyalty = crate::game::effective_loyalty_abilities(state, c);
             let max_x = c.counter_count(crate::card::CounterType::Loyalty).min(8);
             for idx in 0..loyalty.len() {
                 let xs: Vec<Option<u32>> =
