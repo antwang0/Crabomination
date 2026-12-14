@@ -7532,7 +7532,8 @@ impl GameState {
             let sacrifice_when: Vec<(CardId, usize)> = self
                 .battlefield
                 .iter()
-                .filter(|c| c.definition.sacrifice_when.is_some())
+                // CR 113.10b — a state trigger is an ability: none on a stripped permanent.
+                .filter(|c| c.definition.sacrifice_when.is_some() && !self.lost_all_abilities(c.id))
                 .map(|c| (c.id, c.controller))
                 .collect();
             for (id, ctrl) in sacrifice_when {
@@ -7554,7 +7555,7 @@ impl GameState {
         let state_triggers: Vec<(CardId, usize)> = if scan.state_trigger {
             self.battlefield
                 .iter()
-                .filter(|c| c.definition.state_trigger.is_some())
+                .filter(|c| c.definition.state_trigger.is_some() && !self.lost_all_abilities(c.id))
                 .map(|c| (c.id, c.controller))
                 .collect()
         } else {
@@ -7608,7 +7609,7 @@ impl GameState {
                 .iter()
                 .filter_map(|c| {
                     let dmg = c.definition.sacrifice_and_burn_when_stolen?;
-                    (c.controller != c.owner).then_some((c.id, c.controller, dmg))
+                    (c.controller != c.owner && !self.lost_all_abilities(c.id)).then_some((c.id, c.controller, dmg))
                 })
                 .collect()
         } else {
@@ -7890,7 +7891,7 @@ impl GameState {
                 .iter()
                 .filter_map(|c| {
                     let f = c.definition.sacrifice_when_you_control_no_other.clone()?;
-                    Some((c.id, c.controller, f))
+                    (!self.lost_all_abilities(c.id)).then_some((c.id, c.controller, f))
                 })
                 .collect()
         } else {

@@ -370,3 +370,25 @@ fn cr_113_10b_a_stripped_kumanos_pupils_exiles_nothing() {
         assert_eq!(g.players[1].graveyard.iter().any(|c| c.id == bear), stripped, "stripped: {stripped}");
     }
 }
+
+/// CR 113.10b / 603.8 — a state trigger is an ability: a frogged Dandân
+/// (no Islands) and a frogged, lonely Emperor Crocodile stay.
+#[test]
+fn cr_113_10b_a_stripped_permanent_has_no_state_trigger() {
+    for (name, def) in [("dandan", catalog::dandan as fn() -> crabomination::card::CardDefinition), ("crocodile", catalog::emperor_crocodile)] {
+        for stripped in [false, true] {
+            let mut g = two_player_game();
+            let it = g.add_card_to_battlefield(0, def());
+            if stripped {
+                frog(&mut g, it);
+            }
+            g.check_state_based_actions();
+            for _ in 0..4 {
+                if matches!(g.stack.last(), Some(StackItem::Trigger { .. })) {
+                    let _ = g.resolve_top_of_stack();
+                }
+            }
+            assert_eq!(g.battlefield_find(it).is_some(), stripped, "{name} stripped: {stripped}");
+        }
+    }
+}
