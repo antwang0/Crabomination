@@ -35,24 +35,44 @@ pub(super) fn accept_offer_answer(state: &GameState, seat: usize, source: CardId
                 Some((&**card.definition, *caster))
             }
             _ => None,
-        })?;
+        })
+        // A dies / leaves trigger's source (Ruin Grinder): its owner offers.
+        .or_else(|| {
+            state.players.iter().enumerate().find_map(|(owner, p)| {
+                p.graveyard.iter().find(|c| c.id == source).map(|c| (&**c.definition, owner))
+            })
+        })
+        .or_else(|| state.exile.iter().find(|c| c.id == source).map(|c| (&**c.definition, c.owner)))?;
     let on_accept = std::iter::once(&def.effect)
         .chain(def.triggered_abilities.iter().map(|t| &t.effect))
         .find_map(|e| offer_body(e, description))?;
     if seat == offerer {
         return Some(false);
     }
+    // CR 704.5b — a yes that draws past the library decks the accepter.
+    if accepter_draws(on_accept) > state.players[seat].library.len() {
+        return Some(false);
+    }
     let cost = accepter_life_cost(on_accept);
     (cost > 0).then(|| state.effective_life(seat) - cost > ACCEPT_LIFE_BUFFER)
 }
 
-/// The `on_accept` of the offer prompting `desc`, through `Seq` / `If`.
+/// The `on_accept` of the offer prompting `desc`, through every wrapper.
 fn offer_body<'a>(e: &'a Effect, desc: &str) -> Option<&'a Effect> {
-    match e {
-        Effect::PlayersMayAccept { description, on_accept, .. } if description == desc => Some(on_accept),
-        Effect::Seq(v) => v.iter().find_map(|x| offer_body(x, desc)),
-        Effect::If { then, else_, .. } => offer_body(then, desc).or_else(|| offer_body(else_, desc)),
+    e.find_nested(&|x| match x {
+        Effect::PlayersMayAccept { description, on_accept, .. } if description == desc => Some(&**on_accept),
         _ => None,
+    })
+}
+
+/// Cards the accepter (slot 0) draws for a yes.
+fn accepter_draws(e: &Effect) -> usize {
+    match e {
+        Effect::Draw { who: Selector::Target(0) | Selector::Player(PlayerRef::Target(0)), amount: Value::Const(n) } => {
+            (*n).max(0) as usize
+        }
+        Effect::Seq(v) => v.iter().map(accepter_draws).sum(),
+        _ => 0,
     }
 }
 
@@ -79,24 +99,22 @@ fn accepter_life_cost(e: &Effect) -> i32 {
 /// ask (Brazen Bluff) is declined: the seat keeps its spell.
 pub(super) fn stand_down_answer(state: &GameState, seat: usize, source: CardId, description: &str) -> Option<bool> {
     fn stands_down(e: &Effect, desc: &str) -> bool {
-        match e {
+        e.any_nested(&|x| match x {
             Effect::MayDoBy { description, body, .. } if description == desc => {
                 matches!(&**body, Effect::Seq(v) if v.iter().any(|x| matches!(x, Effect::CantAttackThisTurn { .. })))
             }
-            Effect::Seq(v) => v.iter().any(|x| stands_down(x, desc)),
             _ => false,
-        }
+        })
     }
     // "That player may exile [their spell]. If they don't, you may cast …"
     // (Brazen Bluff): the asked seat keeps its spell.
     fn gives_up_spell(e: &Effect, desc: &str) -> bool {
-        match e {
+        e.any_nested(&|x| match x {
             Effect::MayDoBy { description, body, .. } if description == desc => {
                 matches!(&**body, Effect::MoveSpellToZone { .. })
             }
-            Effect::Seq(v) => v.iter().any(|x| gives_up_spell(x, desc)),
             _ => false,
-        }
+        })
     }
     let on_stack = state.stack.iter().find_map(|si| match si {
         crate::game::types::StackItem::Spell { card, .. } if card.id == source => Some(&**card.definition),
@@ -206,6 +224,26 @@ mod tests {
     use super::*;
     use crate::catalog;
     use crate::game::types::{GameAction, Target};
+
+    /// CR 704.5b — an "each player may wheel" offer (Ruin Grinder's death
+    /// trigger) is declined by a seat whose library can't cover the seven
+    /// (bug fix: the source was in the graveyard, so no screen read the offer
+    /// — the Arc of Fortune deck-outs of audit sweep 31577).
+    #[test]
+    fn a_wheel_offer_is_declined_on_a_short_library() {
+        let ask = "Discard your hand and draw seven cards?";
+        let mut g = crate::game::two_player_game();
+        let grinder = g.add_card_to_graveyard(0, catalog::ruin_grinder());
+        g.players[1].library.clear();
+        for _ in 0..3 {
+            g.add_card_to_library(1, catalog::island());
+        }
+        assert_eq!(accept_offer_answer(&g, 1, grinder, ask), Some(false), "3 cards can't fund 7");
+        for _ in 0..4 {
+            g.add_card_to_library(1, catalog::island());
+        }
+        assert_eq!(accept_offer_answer(&g, 1, grinder, ask), None, "seven cover it: the generic screen decides");
+    }
 
     /// CR 702.16j — bug fix (6-seat pod, seed 31095 game 222): Krenko took
     /// Noble Heritage's counters every upkeep and so gave its last opponent

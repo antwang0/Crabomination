@@ -350,6 +350,21 @@ impl Effect {
         hit
     }
 
+    /// The first `Some` `pred` answers for this effect or any effect nested in
+    /// it (depth-first over `for_each_inner`) — `any_nested` that returns.
+    pub fn find_nested<'a, T>(&'a self, pred: &impl Fn(&'a Effect) -> Option<T>) -> Option<T> {
+        if let Some(t) = pred(self) {
+            return Some(t);
+        }
+        let mut hit = None;
+        self.for_each_inner(&mut |e| {
+            if hit.is_none() {
+                hit = e.find_nested(pred);
+            }
+        });
+        hit
+    }
+
     /// Every `Effect` nested directly inside this one, in declaration order:
     /// the one recursion the target walkers used to hand-write.
     /// `requires_target` is exhaustive, but the others end in `_ => …` and

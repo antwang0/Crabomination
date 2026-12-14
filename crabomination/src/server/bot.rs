@@ -8322,9 +8322,7 @@ fn may_draw_would_deck(state: &GameState, seat: usize, source: CardId, descripti
         }
     }
     let Some(def) = optional_trigger_def(state, source) else { return false };
-    let body = find_maydo_body(&def.effect, description)
-        .or_else(|| def.triggered_abilities.iter().find_map(|t| find_maydo_body(&t.effect, description)));
-    body.is_some_and(|b| {
+    optional_trigger_body(def, description).is_some_and(|b| {
         let n = draws(b);
         n > 0 && library < n
     })
@@ -8417,6 +8415,7 @@ fn aura_offer_lifts_it_off_another_seat(state: &GameState, body: &Effect) -> boo
 fn optional_trigger_body<'a>(def: &'a CardDefinition, description: &str) -> Option<&'a Effect> {
     find_maydo_body(&def.effect, description)
         .or_else(|| def.triggered_abilities.iter().find_map(|t| find_maydo_body(&t.effect, description)))
+        .or_else(|| def.activated_abilities.iter().find_map(|a| find_maydo_body(&a.effect, description)))
         .or_else(|| {
             def.static_abilities.iter().find_map(|sa| match &sa.effect {
                 crate::effect::StaticEffect::ExileDyingOpponentCreatures { when_you_do: Some(eff), .. } => {
@@ -8461,6 +8460,14 @@ fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefini
                 _ => None,
             })
         })
+        // A resolving spell is held off-zone in the paused resume (Arc of
+        // Fortune's wheel asked mid-resolution found no body to screen).
+        .or_else(|| match state.pending_decision.as_ref().map(|d| &d.resume) {
+            Some(crate::game::types::ResumeContext::Spell { card, .. }) if card.id == source => {
+                Some(&**card.definition)
+            }
+            _ => None,
+        })
         .or_else(|| state.exile.iter().find(|c| c.id == source).map(|c| &**c.definition))
 }
 
@@ -8470,38 +8477,23 @@ fn optional_trigger_def(state: &GameState, source: CardId) -> Option<&CardDefini
 /// pay {2}: each player loses 3 life" body it shouldn't auto-accept) applies to
 /// both shapes.
 fn find_maydo_body<'a>(eff: &'a Effect, desc: &str) -> Option<&'a Effect> {
-    match eff {
-        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. }
-            if description == desc =>
-        {
-            Some(body)
+    // Through every wrapper (`for_each_inner`): a hand-named list missed
+    // `EachPlayerDoes`, so "each player may wheel" (Arc of Fortune) slipped
+    // past the deck-out screen and two seats drew into empty libraries.
+    eff.find_nested(&|e| match e {
+        Effect::MayDo { description, body } | Effect::MayPay { description, body, .. } if description == desc => {
+            Some(&**body)
         }
         // A reflexive tap-cost (Caparocti Sunborn) or discard-cost (Toph,
         // Hardheaded Teacher) trigger surfaces the same `OptionalTrigger`
         // prompt; its `then` payoff is what the bot screens.
-        Effect::MayTap { description, then, .. }
-        | Effect::MayDiscard { description, then, .. }
+        Effect::MayTap { description, then, .. } | Effect::MayDiscard { description, then, .. }
             if description == desc =>
         {
-            Some(then)
-        }
-        Effect::MayDo { body, .. }
-        | Effect::MayPay { body, .. }
-        | Effect::MayTap { then: body, .. }
-        | Effect::MayDiscard { then: body, .. }
-        | Effect::ForEach { body, .. } => find_maydo_body(body, desc),
-        Effect::Seq(v) => v.iter().find_map(|e| find_maydo_body(e, desc)),
-        Effect::ChooseMode(v)
-        | Effect::ChooseN { modes: v, .. }
-        | Effect::Escalate { modes: v, .. }
-        | Effect::EscalatingThisTurn { modes: v } => {
-            v.iter().find_map(|e| find_maydo_body(e, desc))
-        }
-        Effect::If { then, else_, .. } => {
-            find_maydo_body(then, desc).or_else(|| find_maydo_body(else_, desc))
+            Some(&**then)
         }
         _ => None,
-    }
+    })
 }
 
 /// [`RF_PAYOFF`]: "you may sacrifice ...; when you do, each opponent
@@ -32269,6 +32261,51 @@ mod tests {
         assert!(may_draw_would_deck(&g, 0, src, "Draw a card?"));
         g.add_card_to_library(0, catalog::forest());
         assert!(!may_draw_would_deck(&g, 0, src, "Draw a card?"));
+    }
+
+    /// CR 704.5b — "each player may discard their hand and draw seven" asked
+    /// mid-resolution is declined on a short library (bug fix: the screen
+    /// neither found the resolving spell, held in the paused resume, nor
+    /// walked into `EachPlayerDoes`; two seats of a 7-seat pod took Arc of
+    /// Fortune wheels into empty libraries — CR 104.4a draw, audit sweep
+    /// 31577, seed 3162789).
+    #[test]
+    fn an_each_player_wheel_is_declined_on_a_short_library() {
+        use crate::decision::{Decision, DecisionAnswer};
+        use crate::mana::Color;
+        let w = EvalWeights::default();
+        let mut g = two_player_game();
+        g.players[0].wants_ui = true;
+        for _ in 0..3 {
+            g.add_card_to_library(0, catalog::island());
+        }
+        let wheel = g.add_card_to_hand(0, catalog::raphaels_technique());
+        g.players[0].mana_pool.add(Color::Red, 6);
+        g.priority.player_with_priority = 0;
+        g.perform_action(GameAction::CastSpell {
+            card_id: wheel,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        let mut fuel = 40;
+        let d = loop {
+            fuel -= 1;
+            assert!(fuel > 0, "the wheel ask never came");
+            match g.pending_decision.as_ref().map(|p| p.decision.clone()) {
+                Some(d @ Decision::OptionalTrigger { .. }) => break d,
+                Some(d) => {
+                    let answer = decide_pending_policy(&g, 0, &w, &d, true);
+                    g.perform_action(GameAction::SubmitDecision(answer)).expect("answer");
+                }
+                None => {
+                    g.perform_action(GameAction::PassPriority).expect("pass");
+                }
+            }
+        };
+        assert_eq!(decide_pending_policy(&g, 0, &w, &d, true), DecisionAnswer::Bool(false), "3 cards can't fund 7");
     }
 
     /// CR 702.27 — a buyback cast is a candidate when the extra cost is
