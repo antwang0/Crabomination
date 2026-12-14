@@ -3965,8 +3965,7 @@ impl GameState {
         if !no_regen
             && self
                 .battlefield_find(cid)
-                .map(Self::has_regeneration)
-                .unwrap_or(false)
+                .is_some_and(|c| self.has_regeneration(c))
         {
             self.apply_regeneration(cid, events);
             return false;
@@ -13468,7 +13467,7 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == p)
-                        .flat_map(|c| c.definition.static_abilities.iter())
+                        .flat_map(|c| self.live_statics(c).iter())
                         .map(|sa| match sa.effect {
                             crate::effect::StaticEffect::SurveilLooksExtra { n } => n as usize,
                             _ => 0,
@@ -13482,7 +13481,7 @@ impl GameState {
                         .battlefield
                         .iter()
                         .filter(|c| c.controller == p)
-                        .flat_map(|c| c.definition.static_abilities.iter())
+                        .flat_map(|c| self.live_statics(c).iter())
                         .map(|sa| match sa.effect {
                             crate::effect::StaticEffect::ScryLooksExtra { n } => n as usize,
                             _ => 0,
@@ -13495,8 +13494,7 @@ impl GameState {
                     && matches!(effect, Effect::Scry { .. })
                     && self.battlefield.iter().any(|c| {
                         c.controller == p
-                            && c.definition
-                                .static_abilities
+                            && self.live_statics(c)
                                 .iter()
                                 .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::ScryBecomesDraw))
                     })
@@ -14806,7 +14804,7 @@ impl GameState {
                 let (contaminate, pulse) = if src_is_land && self.board_has_mana_static() {
                     let (mut contaminate, mut pulse) = (None, None);
                     for c in self.battlefield.iter() {
-                        for sa in &c.definition.static_abilities {
+                        for sa in self.live_statics(c) {
                             match sa.effect {
                                 crate::effect::StaticEffect::LandsProduceColorInstead(col)
                                     if contaminate.is_none() =>

@@ -964,11 +964,12 @@ impl GameState {
     /// CR 701.19 — `c` would regenerate instead of being destroyed: a shield,
     /// or Mossbridge Troll's "if this creature would be destroyed, regenerate
     /// it" — unless it can't be regenerated this turn.
-    pub(crate) fn has_regeneration(c: &CardInstance) -> bool {
+    /// The static half reads `live_statics` (CR 113.10b: a stripped Troll has none).
+    pub(crate) fn has_regeneration(&self, c: &CardInstance) -> bool {
         !c.cant_regenerate_this_turn
             && (c.regeneration_shields > 0
-                || c.definition
-                    .static_abilities
+                || self
+                    .live_statics(c)
                     .iter()
                     .any(|sa| matches!(sa.effect, crate::effect::StaticEffect::RegeneratesInsteadOfDestroyed)))
     }

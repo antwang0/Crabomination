@@ -21973,7 +21973,7 @@ impl GameState {
                 .iter()
                 .filter(|c| {
                     c.controller == me.controller
-                        && c.definition.static_abilities.iter().any(|sa| {
+                        && self.live_statics(c).iter().any(|sa| {
                             matches!(
                                 sa.effect,
                                 StaticEffect::CounteredCreaturesHaveAbilitiesOfExiledWithSource

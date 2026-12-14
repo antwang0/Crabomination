@@ -166,3 +166,22 @@ fn cr_704_5j_a_sung_mirror_box_restores_the_legend_rule() {
         assert_eq!(n, if stripped { 1 } else { 2 }, "stripped: {stripped}");
     }
 }
+
+/// CR 701.19 + 113.10b — a frogged Mossbridge Troll is destroyed: its
+/// "regenerate instead" is gone (`has_regeneration` read the printed list).
+#[test]
+fn cr_701_19_a_stripped_mossbridge_troll_doesnt_regenerate() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let troll = g.add_card_to_battlefield(0, catalog::mossbridge_troll());
+        if stripped {
+            frog(&mut g, troll);
+        }
+        g.resolve_effect(
+            &Effect::Destroy { what: Selector::Target(0) },
+            &EffectContext::for_ability(troll, 1, Some(Target::Permanent(troll))),
+        )
+        .expect("destroy");
+        assert_eq!(g.battlefield_find(troll).is_none(), stripped, "stripped: {stripped}");
+    }
+}

@@ -8319,8 +8319,7 @@ impl GameState {
             let has_regen = self
                 .battlefield
                 .find_by_id(id)
-                .map(Self::has_regeneration)
-                .unwrap_or(false);
+                .is_some_and(|c| self.has_regeneration(c));
             if has_regen && !dies_by_lethal_toughness {
                 self.apply_regeneration(id, events);
                 continue;
