@@ -802,11 +802,15 @@ protection walkers (`spell_protection_blocks` / `spell_color_hexproof_blocks` / 
   dispatch (Weaver of Lightning), the movement listener, the defending player's attack trigger, a random mode
   (revival). Left source-blind on purpose: `movement.rs`'s redirect (its avoid entry is the moving card) and the
   Words cycle's draw replacement (an instant's source, no LKI).
+- ✅ **CR 707.10c — "copy it for each other object that spell could target" read targets without the spell's
+  qualities** (Radiate aimed a Bolt copy at a pro-red Wurm; Zevlor, Ivy, Precursor Golem / Beamsplitter Mage and the
+  copy-redirect family likewise): `enumerate_spell_copy_targets` (`spell_target_gate.rs`) at all seven sites.
 - ✅ Bot: `cast_candidates` re-aims a slot-0 pick the spell can't reach (`auto_target_for_spell_effect`, the chosen
   mode's effect) — Flame Slash at a pro-red Wurm was rejected and never re-offered. Bestow's host pick and epic's
   upkeep copy ask the gate.
 - Tests (`core_rules::cr_recent142`, each fails on the old engine): flashback, alternative cost, split half (cast and
-  resolution), Adventure, free cast, trigger slot ask, trigger fill, trigger slot-0 ask and engine pick, attack trigger, cast trigger; `bot::tests::bot_reaims_a_spell_past_a_creature_protected_from_its_colour`.
+  resolution), Adventure, free cast, trigger slot ask, trigger fill, trigger slot-0 ask and engine pick, attack trigger, cast trigger, Radiate; `bot::tests::bot_reaims_a_spell_past_a_creature_protected_from_its_colour`.
+- Gates: suite 30,845 / 0 / 15 strict; workspace clippy (client excluded, `--all-targets`) 0 at `422b783d3`; `--bench`, pools, pods: the PERF hundred-fourth row.
 - 🔎 Read clean, as the hundred-third found (entry above): `finalize_cast`'s stamps, "can't be copied". Also
   `view.rs`'s `untargetable` hint (generic, no source).
 
