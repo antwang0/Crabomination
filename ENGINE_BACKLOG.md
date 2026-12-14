@@ -794,7 +794,8 @@ Claimed: the hundred-first's next census rows — "can't be countered" vs the co
 - ✅ **CR 702.16b — Spellskite's redirect (both legs) asked only `check_target_legality_with_source`,** which doesn't
   read a permanent's protection: a pro-red Spellskite took a Bolt. `a_pro_red_spellskite_cant_take_a_red_spell`.
   `abilities_uncounterable` (Spider-Punk) now reads `live_statics` (strip ratchet 540 -> 539).
-- Gates: see the PERF hundred-second row. Suite 30,822 / 0 / 15 strict at `1acecd328`. Pods 31477 × 300, 31478 ×
+- Gates: see the PERF hundred-second row. Suite 30,822 / 0 / 15 strict at `1acecd328`; clippy (`-p crabomination -p
+  crabomination_tests --all-targets`) 0 and `--bench` byte-identical at `b407d38f1`. Pods 31477 × 300, 31478 ×
   1,000, 31479 × 1,000 CONCEDE=20 (tip `03e1b50a2`), 31480 × 500 (`5b0a9d244`), 31481 × 1,000, 31482 × 1,000 CONCEDE=20
   (`1acecd328`) — 33,600 games, 0 panics, 0 action caps, 19 undecided (0.06 %: 16 CR 104.4a draws, 3 legal-growth
   board caps). Seeds 31483-31486 released; **next seed 31487**.
