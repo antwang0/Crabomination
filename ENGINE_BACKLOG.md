@@ -756,6 +756,10 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fifteenth, `01WRuXc6xq`) — pod seeds 31603-31612
+
+Claimed: audit-build and release pod seeds 31603-31612 with every panic / cap / stall / invariant they find.
+
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fourteenth, `01WRuXc5sM`) — a player's targetless cast on every path; Auras need a target
 
 Claimed: the hundred-eleventh's open lead (a *player* `CastSpell` of a target-requiring spell with `target: None` is
