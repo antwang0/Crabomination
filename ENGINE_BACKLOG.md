@@ -750,6 +750,12 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fifth) — CR 113.10b strip-read residuals, pods 31497-31506
+
+Claimed: the hundred-third's open ratchet rows in `audit_strip_reads.py` — raw printed-static reads of
+rules-modifying statics on permanents that a stripped (lost-all-abilities) creature can carry
+(`accept_offer.rs` `GrantTriggeredAbility`, combat self-reads, `server/` mirrors); pod seeds 31497-31506.
+
 ## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fourth) — protection-walker census, CR 611.3a cast-time stamps, pods 31487-31496
 
 Claimed: the hundred-second's open census rows — callers of `check_target_legality_with_source` that skip the
