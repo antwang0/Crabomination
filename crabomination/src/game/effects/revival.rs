@@ -151,7 +151,10 @@ impl GameState {
                 continue;
             }
             let target = self.auto_target_for_effect_avoiding(&def.effect, me, Some(cid));
-            if let Ok(mut ev) = self.cast_card_for_free(me, cid, Zone::Exile, target, vec![], None, None, false) {
+            // `Ok` with the card still exiled: a lock or the target gate forbade it.
+            if let Ok(mut ev) = self.cast_card_for_free(me, cid, Zone::Exile, target, vec![], None, None, false)
+                && self.find_card_zone(cid) != Some(Zone::Exile)
+            {
                 events.append(&mut ev);
                 if !owners_lose_life {
                     continue;
@@ -205,7 +208,9 @@ impl GameState {
                 continue;
             }
             let (target, more) = self.auto_targets_for_effect_all_slots_sourced(&def.effect, p, None, Some(h));
-            if let Ok(mut ev) = self.cast_card_for_free(p, h, Zone::Exile, target, more, None, None, false) {
+            if let Ok(mut ev) = self.cast_card_for_free(p, h, Zone::Exile, target, more, None, None, false)
+                && self.find_card_zone(h) != Some(Zone::Exile)
+            {
                 events.append(&mut ev);
                 cast = Some(h);
                 break;

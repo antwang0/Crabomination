@@ -7052,6 +7052,11 @@ impl GameState {
             let r = self.cast_card_for_free(
                 p, card_id, crate::card::Zone::Hand, target, additional_targets.clone(), mode, x_value, false,
             );
+            // `Ok` with the card still in hand: a lock or the target gate forbade it.
+            let r = match r {
+                Ok(_) if self.players[p].hand.iter().any(|c| c.id == card_id) => Err(GameError::TargetRequired),
+                r => r,
+            };
             match r {
                 Err(e) => {
                     if let Some(card) = Self::take_card(&mut self.players[p].hand, card_id) {

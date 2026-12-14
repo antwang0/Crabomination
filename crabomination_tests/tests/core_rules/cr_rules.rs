@@ -6787,6 +6787,8 @@ fn cr_608_2_cascade_through_drannith_magistrate_is_a_no_op() {
         !g.battlefield.iter().any(|c| c.id == bears),
         "the Magistrate forbade the cascade cast — the card did not hit the battlefield",
     );
+    // CR 702.85a — a hit not cast goes to the bottom, not left in exile.
+    assert_eq!(g.players[0].library.last().map(|c| c.id), Some(bears), "the forbidden hit is on the bottom");
     assert!(
         g.battlefield.iter().any(|c| c.id == meg),
         "the Sliver itself still resolved — only the cascade cast was forbidden",

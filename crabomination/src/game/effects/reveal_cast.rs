@@ -77,9 +77,10 @@ impl GameState {
         if keep_rest_on_top {
             return Ok(());
         }
-        // CR 401.4 — the rest go to the bottom in a random order.
-        let rest: Vec<CardId> = revealed.into_iter().filter(|&cid| picked.first() != Some(&cid)).collect();
-        self.bottom_in_random_order(p, &rest);
+        // CR 401.4 — the rest go to the bottom in a random order: every
+        // revealed card still in the library, so a pick a lock or an
+        // unreachable target kept from being cast goes too.
+        self.bottom_in_random_order(p, &revealed);
         Ok(())
     }
 
@@ -127,9 +128,10 @@ impl GameState {
             let target = self.auto_target_for_effect_avoiding(&def.effect, p, Some(pick));
             events.extend(self.cast_card_for_free(p, pick, Zone::Library, target, vec![], None, None, false)?);
         }
-        // CR 401.4 — the rest go to the bottom in a random order.
-        let rest: Vec<CardId> = revealed.into_iter().filter(|&cid| cast != Some(cid)).collect();
-        self.bottom_in_random_order(p, &rest);
+        // CR 401.4 — the rest go to the bottom in a random order: every
+        // revealed card still in the library, so a pick a lock or an
+        // unreachable target kept from being cast goes too.
+        self.bottom_in_random_order(p, &revealed);
         Ok(())
     }
 

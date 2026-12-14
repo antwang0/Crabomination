@@ -49,9 +49,10 @@ impl GameState {
             .map(|c| c.definition.effect.clone())
             .and_then(|e| self.auto_target_for_effect_avoiding(&e, p, Some(chosen)));
         match self.cast_card_for_free(p, chosen, crate::card::Zone::Hand, auto_target, vec![], None, None, false) {
+            // Still in hand: a lock or the target gate forbade the cast.
             Ok(evs) => {
                 events.extend(evs);
-                true
+                self.find_card_zone(chosen) != Some(crate::card::Zone::Hand)
             }
             Err(_) => false,
         }

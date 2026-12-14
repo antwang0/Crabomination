@@ -9842,8 +9842,10 @@ pub enum Effect {
     WithRandomPlayer { body: Box<Effect> },
     /// Continuation of a suspended "cast the exiled card free?" offer (Cascade,
     /// Discover) for a prompting seat: on yes `player` casts `card`, target first
-    /// (CR 601.2c). Engine-built only.
-    CastExiledFreeAsking { card: crate::card::CardId, player: usize },
+    /// (CR 601.2c). A card still exiled after the cast (a lock or an unreachable
+    /// target forbade it) goes to its owner's hand if `to_hand` (discover),
+    /// else the library bottom (cascade). Engine-built only.
+    CastExiledFreeAsking { card: crate::card::CardId, player: usize, to_hand: bool },
     /// Hildibrand Manderville: may cast the dead source from your own graveyard
     /// as an Adventure until the end of your next turn.
     GrantAdventureFromGraveyard,

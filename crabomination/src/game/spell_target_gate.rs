@@ -99,9 +99,26 @@ impl GameState {
         additional: &[Target],
     ) -> bool {
         let Some(spell) = self.find_card_anywhere(card_id) else { return false };
-        target.is_some_and(|t| {
-            self.spell_target_legal(spell, caster, t).is_err() && self.auto_target_for_spell(spell, caster).is_none()
+        (match target {
+            Some(t) => {
+                self.spell_target_legal(spell, caster, t).is_err() && self.auto_target_for_spell(spell, caster).is_none()
+            }
+            // No target named for a spell that needs one: a cast only if one
+            // exists (Bloodbraid Elf cascading into Flame Slash on an empty
+            // board cast it targetless, firing its cast triggers).
+            None => additional.is_empty() && self.needs_a_target_none_exists(spell, caster),
         }) || additional.iter().any(|t| self.spell_target_legal(spell, caster, t).is_err())
+    }
+
+    /// A non-modal spell whose first target is required and has no legal
+    /// choice anywhere. A modal root names its target per mode, so it isn't read.
+    fn needs_a_target_none_exists(&self, spell: &CardInstance, caster: usize) -> bool {
+        use crate::effect::Effect;
+        let e = &spell.definition.effect;
+        !matches!(e, Effect::ChooseMode(_) | Effect::ChooseN { .. } | Effect::Escalate { .. })
+            && e.requires_target()
+            && !e.target_slot_optional(0, None)
+            && self.auto_target_for_spell(spell, caster).is_none()
     }
 
     /// Every chosen slot of a spell being cast (`target` then `additional`).

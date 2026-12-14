@@ -533,3 +533,36 @@ fn cr_603_7_a_that_player_payoff_keeps_its_player_on_the_stack() {
     assert!(g.battlefield_find(mine).is_none(), "that player's creature is destroyed");
     assert!(g.battlefield_find(other).is_some());
 }
+
+/// CR 601.2c / 702.85a — a spell that needs a target and has none can't be
+/// cast: Bloodbraid Elf cascading into Flame Slash on a creatureless board
+/// leaves it in the library, never on the stack or in the graveyard.
+#[test]
+fn cr_601_2c_a_cascaded_spell_with_no_legal_target_is_not_cast() {
+    for ui in [false, true] {
+        let mut g = main_phase(2);
+        g.players[0].wants_ui = ui;
+        g.add_card_to_library(0, catalog::island());
+        let slash = g.add_card_to_library(0, catalog::flame_slash());
+        let elf = g.add_card_to_hand(0, catalog::bloodbraid_elf());
+        let spells_before = g.players[0].spells_cast_this_turn;
+        cast(&mut g, elf, None);
+        settle(&mut g, Target::Player(1));
+        assert!(g.players[0].library.iter().any(|c| c.id == slash), "ui {ui}: Flame Slash went back to the library; exile {} gy {}", g.exile.iter().any(|c| c.id == slash), g.players[0].graveyard.iter().any(|c| c.id == slash));
+        assert!(!g.players[0].graveyard.iter().any(|c| c.id == slash), "ui {ui}: not cast and countered");
+        assert_eq!(g.players[0].spells_cast_this_turn, spells_before + 1, "ui {ui}: only the Elf was cast");
+    }
+}
+
+/// CR 601.2c / 701.57a — a discovered spell with no legal target can't be cast,
+/// so it goes to its owner's hand (it sat in exile).
+#[test]
+fn cr_701_57a_a_discovered_spell_with_no_legal_target_goes_to_hand() {
+    let mut g = main_phase(2);
+    g.players[0].wants_ui = false;
+    let sentence = g.add_card_to_library(0, catalog::suspended_sentence());
+    let carno = g.add_card_to_battlefield(0, catalog::trumpeting_carnosaur());
+    g.fire_self_etb_triggers(carno, 0);
+    settle(&mut g, Target::Player(1));
+    assert!(g.players[0].hand.iter().any(|c| c.id == sentence), "no opposing creature: Suspended Sentence to hand");
+}

@@ -187,7 +187,10 @@ impl GameState {
         let auto_target = self.auto_target_for_effect_avoiding(&def.effect, me, Some(id));
         let cast = self.cast_card_for_free(me, id, zone, auto_target, vec![], None, None, false)?;
         events.extend(cast);
-        self.pay_life_cost(me, mv);
+        // A cast a lock or an unreachable target forbade costs nothing.
+        if self.find_card_zone(id) != Some(zone) {
+            self.pay_life_cost(me, mv);
+        }
         Ok(())
     }
 }
@@ -201,6 +204,7 @@ impl GameState {
         &mut self,
         card: CardId,
         player: usize,
+        to_hand: bool,
         effect: &Effect,
         events: &mut Vec<GameEvent>,
     ) -> Result<(), GameError> {
@@ -252,6 +256,11 @@ impl GameState {
         self.clear_answer_log();
         let cast = self.cast_card_for_free(player, card, crate::card::Zone::Exile, target, vec![], None, None, false)?;
         events.extend(cast);
+        // CR 702.85a / 701.57a — a yes the cast couldn't honour is a card not cast.
+        if self.exile.iter().any(|c| c.id == card) {
+            use crate::game::types::MayCastDecline::{ToBottom, ToHand};
+            self.decline_exiled_cast(card, if to_hand { ToHand } else { ToBottom });
+        }
         Ok(())
     }
 

@@ -11288,7 +11288,6 @@ impl GameState {
                 if !take {
                     return Ok(());
                 }
-                self.spend_energy(p, energy);
                 let card_def = self.find_card_anywhere(top_id).map(|c| c.definition.arc());
                 if let Some(card_def) = card_def {
                     let auto_target =
@@ -11304,6 +11303,10 @@ impl GameState {
                         false,
                     )?;
                     events.extend(cast_events);
+                    // A cast a lock or an unreachable target forbade costs no energy.
+                    if !self.exile.iter().any(|c| c.id == top_id) {
+                        self.spend_energy(p, energy);
+                    }
                 }
                 Ok(())
             }
@@ -36785,7 +36788,9 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::CastExiledFreeAsking { card, player } => self.cast_exiled_free_asking(*card, *player, effect, events),
+            Effect::CastExiledFreeAsking { card, player, to_hand } => {
+                self.cast_exiled_free_asking(*card, *player, *to_hand, effect, events)
+            }
 
             Effect::WithRandomPlayer { body } => {
                 let Some(p) = self.resolve_player(&PlayerRef::RandomPlayer, ctx) else { return Ok(()) };
@@ -38843,7 +38848,11 @@ impl GameState {
                             caster, cid, Zone::Exile, auto_target, vec![], None, None, false,
                         )?;
                         events.extend(cast_events);
-                        break;
+                        // A cast a lock or an unreachable target forbade leaves
+                        // the card exiled: the next one is offered.
+                        if !self.exile.iter().any(|c| c.id == cid) {
+                            break;
+                        }
                     }
                 }
                 Ok(())
@@ -38933,7 +38942,7 @@ impl GameState {
                                     decline: crate::game::types::MayCastDecline::ToBottom,
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: caster },
+                                Effect::CastExiledFreeAsking { card: cid, player: caster, to_hand: false },
                             )));
                             return Ok(());
                         }
@@ -45714,7 +45723,7 @@ impl GameState {
                                     decline: crate::game::types::MayCastDecline::ToBottom,
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: p },
+                                Effect::CastExiledFreeAsking { card: cid, player: p, to_hand: false },
                             )));
                             return Ok(());
                         }
@@ -45742,7 +45751,10 @@ impl GameState {
                                 false,
                             )?;
                             events.extend(cast_events);
-                        } else if self.exile.iter().any(|c| c.id == cid) {
+                        }
+                        // CR 702.85a — a hit not cast (declined, or a cast a lock
+                        // or an unreachable target forbids) goes to the bottom.
+                        if self.exile.iter().any(|c| c.id == cid) {
                             self.move_card_to(
                                 cid,
                                 &ZoneDest::Library {
@@ -45866,7 +45878,7 @@ impl GameState {
                         self.players[p].library.push(card);
                     }
                 }
-                for cid in cast {
+                for &cid in &cast {
                     if !self.players[p].library.iter().any(|c| c.id == cid) {
                         continue;
                     }
@@ -45875,6 +45887,13 @@ impl GameState {
                     let cast_events =
                         self.cast_card_for_free(p, cid, Zone::Library, auto_target, vec![], None, None, false)?;
                     events.extend(cast_events);
+                }
+                // CR 702.60a — a pick a lock or an unreachable target kept from
+                // being cast is one of "the rest": to the bottom.
+                for cid in cast {
+                    if let Some(card) = Self::take_card(&mut self.players[p].library, cid) {
+                        self.players[p].library.push(card);
+                    }
                 }
                 Ok(())
             }
@@ -45976,7 +45995,7 @@ impl GameState {
                                     decline: crate::game::types::MayCastDecline::ToHand,
                                     then_cast: true,
                                 },
-                                Effect::CastExiledFreeAsking { card: cid, player: p },
+                                Effect::CastExiledFreeAsking { card: cid, player: p, to_hand: true },
                             )));
                             return Ok(());
                         }
@@ -45997,8 +46016,10 @@ impl GameState {
                                 p, cid, Zone::Exile, auto_target, vec![], None, None, false,
                             )?;
                             events.extend(cast_events);
-                        } else {
-                            // Decline → put the matched card into hand.
+                        }
+                        // CR 701.57a — not cast (declined, or a lock or an
+                        // unreachable target forbade it) → into your hand.
+                        if self.exile.iter().any(|c| c.id == cid) {
                             self.move_card_to(cid, &ZoneDest::Hand(PlayerRef::Seat(p)), ctx, events);
                         }
                     }
@@ -46639,6 +46660,11 @@ impl GameState {
                         )?;
                         events.extend(cast_events);
                         remaining.retain(|c| *c != cid);
+                        // A cast a lock or an unreachable target forbade spends
+                        // none of the budget.
+                        if self.find_card_zone(cid) == Some(*source_zone) {
+                            continue;
+                        }
                         progressed = true;
                         if mv_budget != u32::MAX {
                             mv_budget -= mv;

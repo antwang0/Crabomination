@@ -5281,8 +5281,9 @@ impl GameState {
         }
         let (target, more) = self.auto_targets_for_effect_all_slots_sourced(&back.effect, controller, None, Some(id));
         match self.cast_card_for_free(controller, id, crate::card::Zone::Exile, target, more, None, None, false) {
-            Ok(mut ev) => events.append(&mut ev),
-            Err(_) => {
+            // Still exiled: a lock or the target gate forbade the cast.
+            Ok(mut ev) if self.find_card_zone(id) != Some(crate::card::Zone::Exile) => events.append(&mut ev),
+            _ => {
                 if let Some(c) = self.exile.iter_mut().find(|c| c.id == id) {
                     c.revert_transform();
                 }
@@ -22156,7 +22157,8 @@ impl GameState {
             x_value,
             false,
         ) {
-            Ok(mut ev) => {
+            // Still exiled: a lock or the target gate forbade the cast.
+            Ok(mut ev) if self.find_card_zone(card_id) != Some(crate::card::Zone::Exile) => {
                 events.append(&mut tap_events);
                 events.append(&mut ev);
                 if let Some(crate::game::types::StackItem::Spell { card, .. }) = self
@@ -22169,7 +22171,7 @@ impl GameState {
                 }
                 true
             }
-            Err(_) => {
+            _ => {
                 self.restore_payment_state(p, snapshot);
                 false
             }
@@ -32049,7 +32051,9 @@ impl GameState {
                             true
                         })
                         .unwrap_or(false);
-                if !cast {
+                // A cast a lock or an unreachable target forbids is `Ok` with
+                // nothing cast: the card is still in exile, and declines too.
+                if !cast || self.exile.iter().any(|c| c.id == card) {
                     self.decline_exiled_cast(card, decline);
                 }
                 Ok(events)
@@ -32060,7 +32064,7 @@ impl GameState {
     /// A declined exiled free cast: the card goes where its keyword's
     /// printed decline path says. (No per-move event today — matches the
     /// pre-suspension behavior of these arms' decline branches.)
-    fn decline_exiled_cast(&mut self, card: CardId, decline: crate::game::types::MayCastDecline) {
+    pub(crate) fn decline_exiled_cast(&mut self, card: CardId, decline: crate::game::types::MayCastDecline) {
         match decline {
             crate::game::types::MayCastDecline::LeaveInExile => {}
             crate::game::types::MayCastDecline::ToHand => {

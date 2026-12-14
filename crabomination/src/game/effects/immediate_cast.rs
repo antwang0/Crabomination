@@ -316,6 +316,11 @@ impl GameState {
         let auto = self.auto_target_for_effect_avoiding(&effect, ctx.controller, Some(copy));
         let cast = self.cast_card_for_free(ctx.controller, copy, zone, auto, vec![], None, None, false);
         match cast {
+            // Still staged: a lock or the target gate forbade the cast.
+            Ok(_) if self.find_card_zone(copy) == Some(zone) => {
+                drop_copy(self);
+                false
+            }
             Ok(mut evs) => {
                 events.append(&mut evs);
                 true
