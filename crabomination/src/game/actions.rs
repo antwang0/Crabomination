@@ -20872,7 +20872,7 @@ impl GameState {
         let Some(computed) = self.computed_permanent(card_id) else {
             return vec![];
         };
-        Self::intrinsic_land_mana_abilities_with(card, &computed.subtypes().land_types)
+        Self::intrinsic_land_mana_abilities_with(card, &computed.subtypes().land_types, computed.lost_all_abilities)
     }
 
     /// [`intrinsic_land_mana_abilities`](Self::intrinsic_land_mana_abilities)
@@ -20883,19 +20883,24 @@ impl GameState {
     pub(crate) fn intrinsic_land_mana_abilities_with(
         card: &crate::card::CardInstance,
         computed_land_types: &[crate::card::LandType],
+        statics_stripped: bool,
     ) -> Vec<crate::effect::ActivatedAbility> {
         use crate::card::LandType;
         let printed: &[LandType] = &card.definition.subtypes.land_types;
-        // Thran Portal — its mana abilities cost extra life.
-        let life_cost = card
-            .definition
-            .static_abilities
-            .iter()
-            .find_map(|sa| match sa.effect {
-                crate::effect::StaticEffect::SelfManaAbilitiesCostLife(n) => Some(n),
-                _ => None,
-            })
-            .unwrap_or(0);
+        // Thran Portal — its mana abilities cost extra life, unless a strip
+        // took that static (CR 113.10b: a Blood-Mooned Portal taps for {R} free).
+        let life_cost = if statics_stripped {
+            0
+        } else {
+            card.definition
+                .static_abilities
+                .iter()
+                .find_map(|sa| match sa.effect {
+                    crate::effect::StaticEffect::SelfManaAbilitiesCostLife(n) => Some(n),
+                    _ => None,
+                })
+                .unwrap_or(0)
+        };
         let mut out = Vec::new();
         for lt in computed_land_types {
             if printed.contains(lt) {
@@ -21120,7 +21125,8 @@ impl GameState {
                 out.push((printed_count + j, AbilityRef::Printed(a)));
             }
         }
-        for (k, a) in Self::intrinsic_land_mana_abilities_with(card, computed_land_types)
+        let statics_stripped = computed.as_ref().is_some_and(|cp| cp.lost_all_abilities);
+        for (k, a) in Self::intrinsic_land_mana_abilities_with(card, computed_land_types, statics_stripped)
             .into_iter()
             .enumerate()
         {

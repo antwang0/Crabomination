@@ -183,6 +183,27 @@ fn thran_portal_taps_for_life() {
     assert_eq!(g.players[0].mana_pool.total(), 1);
 }
 
+/// CR 113.10b / 613.1f — a Blood-Mooned Thran Portal is a Mountain with no
+/// abilities, so its {R} costs no life.
+#[test]
+fn cr_113_10b_blood_mooned_thran_portal_taps_free() {
+    let mut g = pod(2);
+    ready(&mut g, 1, catalog::blood_moon());
+    let tp = ready(&mut g, 0, catalog::thran_portal());
+    let life = g.players[0].life;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: tp,
+        ability_index: 0,
+        target: None,
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("tap");
+    assert_eq!(g.players[0].mana_pool.amount(Color::Red), 1);
+    assert_eq!(g.players[0].life, life, "the life-cost static was stripped");
+}
+
 /// Glaive of the Guildpact scales with Gates.
 #[test]
 fn glaive_counts_gates() {
