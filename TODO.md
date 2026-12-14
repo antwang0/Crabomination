@@ -940,7 +940,6 @@ Phases A–N shipped (FEATURE_ROADMAP's "Commander status" is the map). Open:
 - **2HG, CR 810.5 shared-turn priority** ("active team's primary player first,
   may yield to a teammate") — rotation is per-seat; both teammates already get
   priority inside the passes-to-advance loop, so this is cosmetic.
-- CLI / deck-loader entry points should accept a format.
 
 ### Draft
 - 8-player booster draft simulation

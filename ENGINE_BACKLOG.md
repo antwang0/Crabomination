@@ -755,6 +755,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 Claimed: pod seeds 31558-31567 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
 they find; a census of resolver loops that `?`-return after a partial mutation (the hundred-tenth's Etali shape).
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-tenth, second half) — `--a dflt` audit sweeps at 6 seats, seeds 31568-31570
+
+Claimed: pod seeds 31568-31570 — audit-build `--a dflt` (production pilot) sweeps at 6 seats (the earlier dflt
+passes ran 4 seats) and their finds.
+
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — a free cast raised mid-resolution; commander damage didn't serialize
 
 Claimed: pod seeds 31548-31557 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
