@@ -756,9 +756,44 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fifteenth, `01WRuXc6xq`) — pod seeds 31603-31612
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fifteenth, `01WRuXc6xq`) — the strip's non-static abilities; Gravestorm's replaced deaths
 
-Claimed: audit-build and release pod seeds 31603-31612 with every panic / cap / stall / invariant they find.
+Claimed: audit-build and release pod seeds 31603-31612 with every panic / cap / stall / invariant they find. Used
+31603-31605; 31606-31612 released. Method: the hundred-thirteenth's CR 113.10b fix read sideways — its
+`own_statics_live` is `statics_live(c)`, which is **true for an empty static list**, so every ability that is a
+`CardDefinition` *field* rather than a `StaticAbility` was never asked.
+
+- ✅ **CR 113.10b / 614 — printed self-replacement flags survived a strip.** A frogged Darksteel / Blightsteel
+  Colossus, Progenitus or Legacy Weapon still shuffled back (`shuffles_into_library_instead`), Nissa's Chosen still
+  went to the bottom (`dies_to_library_bottom`), Gloomshrieker / Ugin's Nexus still exiled (`dies_to_exile`, and the
+  Nexus's extra turn), Kumano's Pupils / Incendiary Oracle still exiled what they damaged
+  (`damage_exiles_if_dies`), Brothers Yamazaki kept its legend-rule pair exemption. The death funnel asks
+  `lost_all_abilities` (`own_flags_live`); the placer takes it (`place_card_at_resolved_zone_from`).
+- ✅ **CR 113.10b / 603.8 — state triggers survived a strip.** `sacrifice_when` (Dandân, Phylactery Lich),
+  `state_trigger` (Dark Depths, Squee, Hidden Predators…), `sacrifice_when_you_control_no_other` (Emperor Crocodile,
+  Covetous Dragon) and Bronze Bombshell's steal penalty are fields; the SBA pass now skips a stripped carrier (Dark
+  Depths under Blood Moon sacrificed itself).
+- ✅ **CR 702.69a — Gravestorm (and the turn's graveyard-from-battlefield set / land-died seats) counted a death the
+  placer replaced**: Rest in Peace / Leyline exile, a Disturb back face, a Colossus shuffle. Dies triggers were
+  already right (`death_was_replaced`); the tally now asks the same redirects.
+- 🔎 Left: `max_counters_of_kind` (one card, a static read under `iter_mut`) still caps a stripped permanent.
+- Tests (each fails on the old engine): `core_rules::cr_recent141::cr_113_10b_a_stripped_permanent_keeps_no_self_replacement_flag`,
+  `cr_113_10b_a_stripped_kumanos_pupils_exiles_nothing`, `cr_113_10b_a_stripped_permanent_has_no_state_trigger`,
+  `cr_702_69a_a_replaced_graveyard_trip_is_not_counted`, `cr_305_7_dark_depths_under_blood_moon_has_no_state_trigger`.
+- Gates: full suite 30,907 / 0 / 15 strict (490 s run; precon long pole excluded).
+- 🔎 Sweeps (audit build, strict): 31603 4+6 seats every deck 2,657 games, 1 draw (Solemnity stops Benevolent Hydra's
+  counters *and* Luminous Broodmoth's flying counter: a 0/0 dies and returns forever, CR 104.4b); 31604 3+5+7
+  `CRAB_POD_FUZZ=100 CRAB_POD_CONCEDE=20` 4,311 games, 1 Descent into Avernus draw. Release `--pod-random` 31605
+  2..8 seats × 300: 2,100 games, 0 panics, 1 draw at 7 seats (Zellix + Altar of the Brood re-milling a Serra
+  Avatar whose own mandatory trigger shuffles it back — the trigger twin of the 926094 Blightsteel case).
+- Gates (re-taken at the final engine tip `24afe4bec`): `--bench` 194,086 / 27.74 / 606.5 / 0 stalls, counters identical,
+  `determinism ok`, 221k dec/s; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical.
+
+### The Commander NEXT's lines 3 and 5 as the hundred-thirteenth wrote them (moved verbatim by the hundred-fifteenth, 2026-12-14)
+
+3. **State (2026-12-14, `modern_decks` hundred-thirteenth `01WRuXc66W`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 113.10b — a stripped planeswalker kept its loyalty abilities** (`effective_loyalty_abilities` took a bare battlefield slice: Gideon Blackblade under Humility activated, a frogged Kasmina shared, Nicol Bolas, Dragon-God borrowed from a stripped walker) — it now takes the `GameState`; **a dying permanent's own death replacement survived its strip** (frogged Firestorm Phoenix went to hand: the snapshot's statics were read without the strip) — read before it leaves; `audit_strip_reads` floor 116 (the rest is the layer gather, pregame, presence gates, bot scoring). Sweeps 31581-31588 (audit, strict, every deck; 21,529 games incl. 1,262 `--a dflt`): no engine class — every undecided is a CR 104.4 draw (Descent into Avernus; Exquisite Blood + Sanguine Bond; Ganax + Draconic Visitor's Treasure→Dragon mandatory loop ×3; Scute Swarm). 🔎 31551 slow game = PERF ninety-fourth's bot shape. 💡 Open: a production-pilot 6-seat game at 433 s (`--seed 3160280 --a dflt`, PERF ninety-fourth's third block): engine-side, a token loop rebuilding the gather per mint; `live_statics_any` refuted — the lever is not rebuilding per mint. Concurrent: hundred-eleventh/twelfth/fourteenth (CR 601.2c player casts, CR 609.7b colour shields, blind may screens) — ENGINE_BACKLOG. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fourteenth.
+
+5. **Gates (hundred-thirteenth, tip `0aea197aa` + trackers; suite at `234b39a8f`):** full suite 30,897 / 0 / 15 strict (470 s run; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 (98 min cold, contended); `--bench` 194,086 / 27.74 / 606.5 byte-identical, `determinism ok` (dec/s 143k-206k on this box: noise); pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fourteenth, `01WRuXc5sM`) — a player's targetless cast on every path; Auras need a target
 
