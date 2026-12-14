@@ -778,13 +778,32 @@ qualities (prompt lists, Grip of Chaos's reroll, Mirrorwing Dragon's copies); po
 
 5. **Gates (hundred-fourth, tip `9f06f6443` + the mutate / state-trigger and Radiate commits):** full suite **30,845 / 0 / 15** strict (precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (client excluded, `--all-targets`) **0** (80 min); `--bench` 194,086 / 606.5 byte-identical, `determinism ok`, `bench_ab` 16 pairs median +1.48 % (noise); pools 499,324 / 747,986 / 463,898 / 1,066,484 (cube +174, intended); release pods 31487 / 31491 / 31492 / 31493 (the last at the merged tip `d4fad095e`): 18,900 games, 0 panics, 0 action caps, undecided 0.07 % (PERF hundred-fourth row); `release-fast` typecheck clean. **Next seed 31517** (31494-31496 free; the hundred-fifth holds 31497-31506, the hundred-sixth 31507-31516). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite). ⚠ A new counterspell arm asks `counter_proof(card, caster, flag, x, ctx)`, never the `uncounterable` field alone. ⚠ **A new cast path asks `spell_targets_legal(&card, p, target, &additional)`** (the ratchet gates `fn cast_*`); a new trigger push with a source picks through `auto_target_for_trigger_xc`.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fifth) — CR 113.10b strip-read residuals, pods 31497-31506
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fifth, `01WRuXc5ym7J`) — CR 113.10b strip-read residuals
 
-Claimed: the hundred-third's open ratchet rows in `audit_strip_reads.py` — raw printed-static reads of
-rules-modifying statics on permanents that a stripped (lost-all-abilities) creature can carry
-(`accept_offer.rs` `GrantTriggeredAbility`, combat self-reads, `server/` mirrors); pod seeds 31497-31506.
+Claimed: the hundred-third's open ratchet rows in `audit_strip_reads.py`; pod seeds 31497-31506.
 
-### The Commander NEXT's lines 3 and 5 as the hundred-fourth found them (moved verbatim, 2026-12-14)
+- ✅ **Class: CR 113.10b / 613.1f — 369 more raw board-walk static reads** (`c.definition.static_abilities` with a
+  `StaticEffect::` match) now read `GameState::live_statics` — replacements, draw / loss / damage funnels, cost
+  statics, combat legality, cleanup, untap, legend rule. Found by joining each site's variants against catalog
+  creatures, then widened: **Song of the Dryads / Imprisoned in the Moon strip any nonland permanent (133 seats)**,
+  so enchantment / artifact funnels are reachable too. Failing before: frogged Containment Priest, Laboratory
+  Maniac, Notion Thief, Tekuthal; Humility'd Ancient Adamantoise kept its damage; sung Grafdigger's Cage and Mirror
+  Box. `&mut` walks ask `stripped_permanents()` (empty, no allocation, on a strip-free board). Ratchet 498 -> 123.
+- 📐 Left printed by design (the 123): the layer gather (`gather_continuous_effects_inner`) and `land_type_granters`
+  (mid-gather reads take the printed view regardless), off-battlefield CDA reads (`off_battlefield_pt`,
+  `zoned_cda_pt`), deck validation / seating (`format.rs`, `pod/`, avatar seating, opening hands), LKI snapshots
+  (Darigaaz's own death), `zone.rs` presence lanes (cache builders — must stay supersets), `server/` bot scoring,
+  `loyalty_abilities_for` (free fn over a slice). Hand-converted after the sweep: Kenessos's scry extra, the surveil extra, `ScryBecomesDraw`,
+  `LandsProduceColorInstead`, Agatha's Soul Cauldron check (123). `has_regeneration` is a `&self` method now (a frogged
+  Mossbridge Troll regenerated). 💡 Left small: `actions.rs` Thran Portal's mana-ability life cost (20870).
+- ⚡ **The strip check was a per-read layer pass.** `lost_all_abilities` asked `computed_permanent` whenever the
+  presence gate said "maybe" — 14 % of a 4-seat pod's Ir at the session base, and this run's sites cost pods 15 %
+  wall clock. Now `stripped_now` scans the (memoized, tiny) gathered set for a strip and pays one card's layer
+  pass only on a board that has one, cached per thread on (`gather_key`, the set's `Arc`), debug-checked against
+  `computed_permanent`; plus a member-list battlefield gate: +0.70 % Ir vs base, pods within noise (PERF hundred-fifth).
+- Tests: `core_rules::cr_recent143` (8; each fails on the old engine).
+
+## The Commander NEXT's lines 3 and 5 as the hundred-fourth found them (moved verbatim, 2026-12-14)
 
 3. **State (2026-12-13, `modern_decks` hundred-third `01WRuXc66eMZ`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **class: CR 113.10b / 613.1f — a stripped permanent kept its funnel-read statics** (frogged Corpsejack / Pestseed doubled counters, Melira stopped poison, Platinum Angel saved its controller, Kalitas exiled, Grand Abolisher / Linvala locked) — `active_static` asks `lost_all_abilities`; `live_statics` / `statics_live` for raw walks; ~60 funnels converted in three batches; ratchet `audit_strip_reads.py` (floor 499, in the suite); **CR 115.7 retargets judged legality from the chooser's seat** (Misdirection / Redirect could aim an opponent's Bolt at your hexproof creature) — fixed concurrently by the hundred-second's `Retarget` (kept at merge). Read clean: `finalize_cast`'s battlefield stamps; "can't be copied" (two unguarded copy paths, unreachable — ENGINE_BACKLOG hundred-third). 💡 Open: the 499 raw static reads, ranked by catalog creatures carrying the variant (scratch census in the hundred-third's entry; next rows `accept_offer.rs` `GrantTriggeredAbility`, server-side mirrors); (`abilities_uncounterable` now reads `live_statics` — hundred-second, floor 539 before the hundred-third's batches); the parallel protection walkers — `check_target_legality_with_source` ignores a permanent's protection, so a caller that asks only it misses CR 702.16b (the hundred-second fixed retargets + Spellskite); next hit, unfixed: `trigger_slots.rs`'s slot-1+ fill offers a creature with protection from the trigger's source (resolution then fizzles the slot) — add `ability_target_has_protection(t, pending.source)` with a two-slot red-source test; Bolt Bend / Deflection on multi-target slots now share the fixed helper. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-second. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 

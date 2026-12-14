@@ -3223,6 +3223,32 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             --pod-random x 2..8: 31507 x 300 (B), 31508 x 1,000 (C), 31509 x 500 CONCEDE=20 (C) — 12,600
                  games, 0 panics, 0 action caps, 5 undecided (0.04 %: 4 CR 104.4a draws, 1 legal-growth board cap).
                  Turns/game (31508) 19.01 / 28.84 / 38.96 / 49.15 / 58.91 / 69.86 / 80.34; next seed 31510
+
+### 2026-12-14 (Commander run, `modern_decks` hundred-fifth `01WRuXc5ym7J`) — strip residuals; the strip check memoized
+
+`release`, 4-core Xeon, A = `f299f06a9` (session base) vs B = `469074f68` (375 reads ask `live_statics`) vs C = final
+(a strip check off the gathered set + a per-thread per-card memo on `gather_key`, member-list strip gate):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok, thread_determinism ok —
+                 byte-identical A, B, C
+bench_ab         16 pairs A/B: median -0.28 %, mean -0.56 %, sd 3.25 (noise) — `fixed` holds no strip source
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,986 / 463,898 /
+                 1,066,484 decisions (B and C) — identical to the hundred-fourth
+pod rate         4 seats x 1,000, seed 31499, 3 threads, interleaved: A 43.3 / 45.5 vs B 36.1 / 37.3 games/s
+                 (-15 %); C pairs +0.9 / -1.4 / -15 % (median -1.4 %, noise; the
+                 same box swung a base-vs-base run 12 %). actions/game 1952.3 -> 1951.6 (strips
+                 now bite in pods)
+pod Ir           callgrind, 4 seats x 40, seed 31499, 1 thread: A 15.19 G (lost_all_abilities 2.18 G = 14 %
+                 already: the hundred-third's funnels paid a per-read layer pass) / B 16.83 G (+10.8 %) / C 15.29 G
+                 (+0.70 %; without the per-card memo 16.22 G, +6.8 %; a `GameState` field for it broke the 1,680-byte
+                 cap). C: lost_all_abilities 3.10 G incl., ability_strip_possible 1.05 G (6.9 %, 4.2 M calls) —
+                 Perf candidates, hundred-fifth
+pods             release B --pod-random x 2..8: 31497 x 500, 31498 x 500 CONCEDE=20; C: 31500 x 500 (an earlier C), 31501 x
+                 500 CONCEDE=20 — 14,000 games, 0 panics, 0 action caps, 7 undecided (0.05 %: 4 CR 104.4a draws, 3
+                 legal-growth board caps).
+                 Turns/game (31497) 19.14 / 28.89 / 39.25 / 48.56 / 59.55 / 69.76 / 80.14. 31499 = rate seed;
+                 31502-31506 released; next seed 31507
 ```
 
 ### 2026-12-14 (Commander run, `modern_decks` hundred-fourth) — guardrail; one spell target gate, triggers ask protection
@@ -22946,6 +22972,15 @@ were re-read on a quiet box; the serial cells reproduce to ~2 %. Nothing here
 is a `--bench` reading and none of it belongs in the Baseline.
 
 ## Perf candidates
+
+### 2026-12-14 (`modern_decks` hundred-fifth) — `ability_strip_possible` is 8 % of a Commander pod's Ir (Commander only)
+
+callgrind, `bot_ladder --commander --pod-random --seats 4 --games 40 --seed 31499 --threads 1` at the hundred-fifth's
+final tip: 4.2 M calls, 1.05 G Ir of 15.30 G. Every
+`live_statics` read asks it before the variant is matched. Levers: ask it after the predicate matches at the hot
+funnels (`etb_trigger_multiplier` 359 k calls, `attack_left_right_defender` 235 k, `apply_enters_tapped_replacement`
+220 k, `active_static` 105 k), or memo it on `gather_key` (per thread, as `stripped_now` does). `--bench` can't see it (`fixed` has
+no strip source): measure with interleaved 4-seat pods.
 
 ### 2026-12-13 (`modern_decks` ninety-fourth) — the main-phase sink sweep settles a deep trigger stack per candidate, 152 s (Commander only)
 
