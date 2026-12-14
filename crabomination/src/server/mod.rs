@@ -172,6 +172,7 @@ pub mod puzzle_fra;
 pub mod lobby;
 mod remote_bot;
 mod decision_log;
+pub mod game_record;
 mod replay;
 pub mod undo;
 pub mod hint;
@@ -598,6 +599,7 @@ fn run_match_inner(
         &state.players.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
         &human_seats,
     );
+    let record_seats = human_seats.clone();
 
     // Only run the pre-game mulligan when the state is genuinely at game
     // start (Untap of turn 1). Tests/fixtures that hand-craft a state mid-game
@@ -697,6 +699,10 @@ fn run_match_inner(
         }
     }
     let mut connected_humans = human_seats;
+    // Optional replayable record (`game_record`): from here, once the seats
+    // are set up, since manual mana and bot seat flags change what an
+    // action does.
+    let _record = game_record::GameRecord::begin(&state, &record_seats);
 
     // Reattach drain: forwards reconnecting `SeatChannel`s into the actor as
     // `Inbox::Attach`. Holding a `merged_tx` clone keeps the merged channel
@@ -865,7 +871,9 @@ fn run_match_inner(
                     *left = left.saturating_sub(now - since);
                     if left.is_zero() {
                         report_error(seat, "chess clock expired — you concede", &seat_tx);
+                        let rng = state.rng.position();
                         let events = state.concede(seat);
+                        game_record::concede(&state, seat, rng);
                         let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
                         broadcast_update(&state, &wire, &seat_tx, &spectator_tx);
                         if state.is_game_over() {
@@ -1127,6 +1135,9 @@ fn run_match_inner(
                     && !(tap && paying[seat]);
                 let point =
                     keeps_point.then(|| history.record(seat, undo::action_label(&state, &action), state.clone()));
+                if let Some(id) = point {
+                    game_record::undo_point(id);
+                }
                 // Marked in every client's stream, ahead of what the action
                 // sends: a take-back cuts each log and its stats back to here.
                 let applied = handle_action(&mut state, seat, action, point, &seat_tx, &spectator_tx);
@@ -1239,6 +1250,7 @@ fn run_match_inner(
             }
             ClientMsg::Debug(debug) => {
                 if apply_debug(&mut state, seat, debug, &seat_tx, &spectator_tx) {
+                    game_record::checkpoint(&state, "debug");
                     last_progress_at = Instant::now();
                     publish_snapshot(&state, &snapshot_sink);
                 }
@@ -1512,7 +1524,9 @@ fn concede_dropped_seat(
         return false;
     }
     broadcast_notice(&format!("{} {why}", state.players[seat].name), seat_tx, spectator_tx);
+    let rng = state.rng.position();
     let events = state.concede(seat);
+    game_record::concede(state, seat, rng);
     let wire: Vec<GameEventWire> = crate::net::wire_events(&events);
     broadcast_update(state, &wire, seat_tx, spectator_tx);
     state.is_game_over()
@@ -1585,7 +1599,10 @@ fn handle_action(
     // seat (so a client can't concede on another's behalf) instead of through
     // the priority-gated `perform_action` path.
     if matches!(action, GameAction::Concede) {
+        let rec = game_record::before_action(state, &action);
         let events = state.concede(seat);
+        let outcome = if events.is_empty() { game_record::Outcome::Rejected } else { game_record::Outcome::Accepted };
+        game_record::after_action(state, seat, rec, outcome);
         if events.is_empty() {
             return Applied::Rejected; // already eliminated / game already over
         }
@@ -1606,7 +1623,10 @@ fn handle_action(
     // position the human decided in), committed only if the action
     // applies — a rejected action was never a decision.
     let shadow_line = decision_log::prepare(state, seat, &action);
-    match state.perform_action(action) {
+    let rec = game_record::before_action(state, &action);
+    let result = state.perform_action(action);
+    game_record::after_action(state, seat, rec, game_record::Outcome::of(&result));
+    match result {
         Ok(events) => {
             decision_log::commit(shadow_line);
             let wire_events: Vec<GameEventWire> = crate::net::wire_events(&events);
@@ -1716,6 +1736,7 @@ fn broadcast_rewind(
     spectator_tx: &[mpsc::Sender<ServerMsg>],
 ) {
     replay::log_rewind(point.seat, &point.label, &saw);
+    game_record::rewound(state, point.id);
     let rewound = ServerMsg::Rewound { by: point.seat, label: point.label.clone(), to: point.id, saw };
     for (i, maybe_tx) in seat_tx.iter().enumerate() {
         if let Some(tx) = maybe_tx {
@@ -2087,6 +2108,58 @@ mod tests {
         }
         drop(c0);
         handle.join().unwrap();
+    }
+
+    /// A human's take-back is in the game record as a rewind to the line
+    /// of the action it took back, and the record replays through it: the
+    /// Forest played and taken back is in hand, the Mountain played after
+    /// is on the battlefield.
+    #[test]
+    fn a_take_back_replays_from_the_game_record() {
+        let mut state = two_player_game();
+        let forest = state.add_card_to_hand(0, catalog::forest());
+        let mountain = state.add_card_to_hand(0, catalog::mountain());
+        let dir = std::env::temp_dir().join(format!("crab-record-undo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let d2 = dir.clone();
+        let (s0, c0) = seat_pair();
+        let handle = thread::spawn(move || {
+            game_record::record_this_thread_in(d2);
+            run_match(state, vec![SeatOccupant::Human(s0), SeatOccupant::Bot(Box::new(HeuristicBot::new()))])
+        });
+        drain_initial(&c0);
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::PlayLand(forest))).unwrap();
+        assert_eq!(undo_labels(&c0), ["played Forest"]);
+        c0.tx.send(ClientMsg::RequestUndo { to: None }).unwrap();
+        rewound_view(&c0);
+        c0.tx.send(ClientMsg::SubmitAction(GameAction::PlayLand(mountain))).unwrap();
+        next_where(&c0, |m| matches!(m, ServerMsg::Update { .. }));
+        drop(c0);
+        handle.join().unwrap();
+
+        let file = std::fs::read_dir(&dir).unwrap().next().expect("a record").unwrap().path();
+        let rec = game_record::load(&file).unwrap();
+        assert_eq!(rec.human_seats, [0]);
+        let played = |id| {
+            rec.lines.iter().position(|l| {
+                matches!(l, game_record::Line::Action { action: GameAction::PlayLand(c), .. } if *c == id)
+            })
+        };
+        let at = played(forest).expect("the Forest is recorded");
+        let rewinds: Vec<usize> = rec
+            .lines
+            .iter()
+            .filter_map(|l| match l {
+                game_record::Line::Rewind { to, .. } => Some(*to),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rewinds, [at], "the take-back goes back to the Forest's line");
+        assert!(played(mountain).is_some_and(|m| m > at));
+        let end = game_record::replay(&rec, rec.lines.len(), |_, _, _| {}).unwrap();
+        assert!(end.players[0].hand.iter().any(|c| c.id == forest), "the Forest is back in hand");
+        assert!(end.battlefield.iter().any(|c| c.id == mountain), "the Mountain is in play");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// A cast stopped for the player to tap mana (`ManualTapRequired`) has
