@@ -392,3 +392,26 @@ fn cr_113_10b_a_stripped_permanent_has_no_state_trigger() {
         }
     }
 }
+
+/// CR 305.7 / 603.8 — under Blood Moon Dark Depths is a Mountain with no
+/// abilities: emptied of ice counters, it makes no Marit Lage.
+#[test]
+fn cr_305_7_dark_depths_under_blood_moon_has_no_state_trigger() {
+    for moon in [false, true] {
+        let mut g = two_player_game();
+        if moon {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+        }
+        let depths = g.add_card_to_battlefield(0, catalog::dark_depths());
+        if let Some(c) = g.battlefield_find_mut(depths) {
+            c.counters.clear();
+        }
+        g.check_state_based_actions();
+        for _ in 0..4 {
+            if matches!(g.stack.last(), Some(StackItem::Trigger { .. })) {
+                let _ = g.resolve_top_of_stack();
+            }
+        }
+        assert_eq!(g.battlefield_find(depths).is_some(), moon, "moon: {moon}");
+    }
+}
