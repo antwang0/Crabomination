@@ -6257,7 +6257,9 @@ impl GameState {
                     && entities.len() > 1
                     && body.any_nested(&|e| matches!(e, Effect::CreateToken { .. } | Effect::CreateTokenCopyOf { .. }));
                 if freeze {
-                    let frozen = (0..self.players.len()).map(|p| self.token_doublers_for(p)).collect();
+                    let frozen = (0..self.players.len())
+                        .map(|p| (self.token_doublers_for(p), self.creature_token_triplers_for(p)))
+                        .collect();
                     self.scratch.token_doubler_freeze = Some(frozen);
                 }
                 let r = (|| -> Result<(), crate::game::GameError> {

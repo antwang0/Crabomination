@@ -2739,12 +2739,12 @@ pub struct ResolutionScratch {
     /// `Effect::WithTriggerBatch` bound; restored as its body ends.
     #[serde(skip)]
     pub(crate) bound_trigger_batch: Vec<CardId>,
-    /// CR 614.13 / 111.1 — each seat's token doublings, frozen while a
-    /// "for each …, create a token" resolves: its tokens are made in one
-    /// event, so a doubler it makes (Second Harvest copying an Exalted
-    /// Sunborn token) doesn't double its siblings. `None` outside one.
+    /// CR 614.13 / 111.1 — each seat's token (doublings, creature triplers),
+    /// frozen while a "for each …, create a token" resolves: its tokens are
+    /// made in one event, so a doubler or Ojer Taq it makes (Second Harvest
+    /// copying an Exalted Sunborn token) doesn't scale its siblings.
     #[serde(skip)]
-    pub(crate) token_doubler_freeze: Option<Vec<u32>>,
+    pub(crate) token_doubler_freeze: Option<Vec<(u32, u32)>>,
     /// Transient: creatures and players that actually took damage in the current
     /// resolution (prevented hits don't count), recorded in `deal_damage_to_from`.
     /// Powers `Selector::DamagedThisResolution` (Aurelia's Fury). Reset between
@@ -7938,7 +7938,7 @@ impl GameState {
     pub fn token_doublers_for(&self, seat: usize) -> u32 {
         use crate::effect::StaticEffect;
         if let Some(frozen) = self.scratch.token_doubler_freeze.as_ref().and_then(|f| f.get(seat)) {
-            return *frozen;
+            return frozen.0;
         }
         token_scale_memo::cached(self, seat, 0, || {
             self.battlefield
@@ -8039,6 +8039,9 @@ impl GameState {
     /// controls (Ojer Taq).
     pub fn creature_token_triplers_for(&self, seat: usize) -> u32 {
         use crate::effect::StaticEffect;
+        if let Some(frozen) = self.scratch.token_doubler_freeze.as_ref().and_then(|f| f.get(seat)) {
+            return frozen.1;
+        }
         token_scale_memo::cached(self, seat, 1, || {
             self.battlefield
                 .iter()

@@ -458,6 +458,24 @@ fn cr_614_16_myriad_copies_of_a_doubler_are_sized_once() {
     }
 }
 
+/// CR 614.16 / 111.1 — "for each token, create a copy" is one creation event:
+/// an Ojer Taq it copies first doesn't triple the later copies (the
+/// hundred-eighth froze doublers only; the bear made 81 copies here).
+#[test]
+fn cr_614_16_a_copied_tripler_does_not_scale_its_siblings() {
+    let mut g = a_main_phase();
+    let ojer = g.add_card_to_battlefield(0, catalog::ojer_taq_deepest_foundation());
+    g.battlefield_find_mut(ojer).unwrap().is_token = true;
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(bear).unwrap().is_token = true;
+    let harvest = g.add_card_to_hand(0, catalog::second_harvest());
+    a_flood(&mut g, 0);
+    g.perform_action(GameAction::CastSpell { card_id: harvest, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast Second Harvest");
+    drain_stack(&mut g);
+    assert_eq!(a_tokens_named(&g, "Grizzly Bears").len(), 4, "the bear plus three copies, tripled once");
+}
+
 /// Mirror Box: the legend rule is off for *your* permanents only; each
 /// legendary creature you control gets +1/+1; each nontoken creature you
 /// control gets +1/+1 per other creature you control with its name (tokens
