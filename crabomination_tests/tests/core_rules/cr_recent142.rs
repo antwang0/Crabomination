@@ -220,3 +220,25 @@ fn a_triggers_engine_pick_skips_a_permanent_protected_from_its_source() {
     assert!(g.battlefield_find(wurm).is_some());
     assert!(g.battlefield_find(bears).is_none(), "the ETB aimed at the pro-red Wurm");
 }
+
+/// CR 702.16b — a directly-pushed trigger's pick (`trigger_mode_and_target`):
+/// Hellkite Whelp's attack trigger passes over a pro-red Craw Wurm for the
+/// Llanowar Elves beside it.
+#[test]
+fn an_attack_triggers_pick_skips_a_permanent_protected_from_its_source() {
+    use crabomination::game::types::{Attack, AttackTarget};
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    let whelp = g.add_card_to_battlefield(0, catalog::hellkite_whelp());
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Red));
+    let wurm = g.add_card_to_battlefield(1, wurm);
+    let elves = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    g.clear_sickness(whelp);
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: whelp, target: AttackTarget::Player(1) }]))
+        .expect("attack");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(wurm).map(|c| c.damage), Some(0));
+    assert!(g.battlefield_find(elves).is_none(), "the trigger aimed at the pro-red Wurm");
+}

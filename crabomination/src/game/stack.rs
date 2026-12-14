@@ -397,6 +397,9 @@ impl GameState {
         let view = effect.targeting_view(mode);
         let target = if !std::ptr::eq(view, effect) && !view.requires_target() {
             None
+        } else if let Some(src) = source {
+            // CR 702.16b — a pick protected from the source is passed over.
+            self.auto_target_for_trigger_xc(view, controller, &[src], 0, 0, src)
         } else {
             self.auto_target_for_effect_avoiding(view, controller, source)
         };
