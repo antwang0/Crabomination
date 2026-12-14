@@ -1,0 +1,125 @@
+//! The hundred-fourth Commander run: CR 601.2c / 702.16b / 702.11e — every
+//! cast path asks one target gate (`spell_target_legal`). The alternative
+//! zones (flashback, alternative costs, split halves, adventures …) asked only
+//! `check_target_legality`, which can't see the spell's colour or type.
+
+use crabomination::card::{CardId, Keyword};
+use crabomination::catalog;
+use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::game::*;
+use crabomination::mana::Color;
+
+/// Seat 0's main phase; seat 1 controls a Grizzly Bears with protection from `c`.
+fn protected_bear(c: Color) -> (GameState, CardId) {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let mut def = catalog::grizzly_bears();
+    def.keywords.push(Keyword::Protection(c));
+    let bear = g.add_card_to_battlefield(1, def);
+    (g, bear)
+}
+
+/// CR 702.34a + 702.16b — a flashback cast is a cast: Firebolt can't target a
+/// pro-red creature from the graveyard any more than from the hand.
+#[test]
+fn a_flashback_spell_cant_target_a_creature_protected_from_its_colour() {
+    let (mut g, bear) = protected_bear(Color::Red);
+    let bolt = g.add_card_to_graveyard(0, catalog::firebolt());
+    g.players[0].mana_pool.add(Color::Red, 5);
+    let r = g.perform_action(GameAction::CastFlashback {
+        card_id: bolt, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    });
+    assert!(r.is_err(), "Firebolt flashed back at a pro-red bear");
+    assert!(g.stack.is_empty());
+    assert_eq!(g.players[0].life, 20);
+}
+
+/// CR 118.9 + 702.16b — Snuff Out for its alternative cost still targets as a
+/// black spell (no 4 life paid for a cast that can't happen).
+#[test]
+fn an_alternative_cost_spell_cant_target_a_creature_protected_from_its_colour() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    let mut def = catalog::grizzly_bears();
+    def.keywords.push(Keyword::Protection(Color::Black));
+    let bear = g.add_card_to_battlefield(1, def);
+    g.add_card_to_battlefield(0, catalog::swamp());
+    let snuff = g.add_card_to_hand(0, catalog::snuff_out());
+    let r = g.perform_action(GameAction::CastSpellAlternative {
+        card_id: snuff, pitch_card: None, target: Some(Target::Permanent(bear)), additional_targets: vec![],
+        mode: None, x_value: None,
+    });
+    assert!(r.is_err(), "Snuff Out's alternative cost aimed at a pro-black bear");
+    assert_eq!(g.players[0].life, 20);
+    assert!(g.battlefield_find(bear).is_some());
+}
+
+/// CR 709.3b + 702.16b — a split half is cast with that half's colour only:
+/// Ice (blue) can't target a pro-blue permanent, and can target a pro-red one
+/// (the card's other half, Fire, is red).
+#[test]
+fn a_split_half_targets_by_its_own_colour() {
+    let (mut g, bear) = protected_bear(Color::Blue);
+    stock_libraries(&mut g, 3);
+    let ice = g.add_card_to_hand(0, catalog::fire_ice());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    let r = g.perform_action(GameAction::CastSplitRight {
+        card_id: ice, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    });
+    assert!(r.is_err(), "Ice tapped a pro-blue bear");
+
+    let (mut g, bear) = protected_bear(Color::Red);
+    stock_libraries(&mut g, 3);
+    let ice = g.add_card_to_hand(0, catalog::fire_ice());
+    g.players[0].mana_pool.add(Color::Blue, 2);
+    g.perform_action(GameAction::CastSplitRight {
+        card_id: ice, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Ice is blue; the bear is protected from red only");
+    // CR 608.2b — nor does the resolution re-check read Fire's red.
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).unwrap().tapped, "Ice fizzled on the red half's colour");
+}
+
+/// CR 716.3b + 702.16b — Stomp (Bonecrusher Giant's red Adventure) can't target
+/// a pro-red creature.
+#[test]
+fn an_adventure_cant_target_a_creature_protected_from_its_colour() {
+    let (mut g, bear) = protected_bear(Color::Red);
+    let giant = g.add_card_to_hand(0, catalog::bonecrusher_giant());
+    g.players[0].mana_pool.add(Color::Red, 2);
+    let r = g.perform_action(GameAction::CastAdventure {
+        card_id: giant, target: Some(Target::Permanent(bear)), additional_targets: vec![], mode: None, x_value: None,
+    });
+    assert!(r.is_err(), "Stomp aimed at a pro-red bear");
+    assert!(g.stack.is_empty());
+}
+
+/// CR 601.2c + 702.85a — a cascaded spell is cast, so the engine's target pick
+/// passes the spell's own gate: Flame Slash passes over a pro-red Craw Wurm
+/// for the Grizzly Bears beside it, instead of fizzling on the Wurm.
+#[test]
+fn a_free_cast_repicks_a_target_its_colour_cant_reach() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Red));
+    let wurm = g.add_card_to_battlefield(1, wurm);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.add_card_to_library(0, catalog::flame_slash());
+    let vo = g.add_card_to_hand(0, catalog::violent_outburst());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add(Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: vo, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Violent Outburst");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(wurm).is_some());
+    assert!(g.battlefield_find(bear).is_none(), "Flame Slash aimed at the pro-red Wurm");
+}

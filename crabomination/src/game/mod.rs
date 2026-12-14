@@ -182,6 +182,7 @@ mod opponent_controls;
 mod creature_type;
 mod cast_cost;
 mod cast_locks;
+mod spell_target_gate;
 mod own_creature_target;
 // CR 601.2c — a required target nothing could fill makes the cast illegal.
 mod required_target;
@@ -32205,27 +32206,14 @@ impl GameState {
             {
                 self.battlefield_find(*tid).is_none()
                     || filter_fails(self)
-                    || self.check_target_legality_with_source(t, caster, Some(card.id)).is_err()
                     // CR 702.16b — protection gained since the cast (Mother
                     // of Runes in response) makes it an illegal target too.
-                    || self.spell_protection_blocks(&card, caster, *tid)
-                    || self.spell_color_hexproof_blocks(&card, caster, t)
+                    || self.spell_target_legal(&card, caster, t).is_err()
             } else if let Target::Player(p) = t
                 && (self.players.get(*p).is_some_and(|pl| !pl.is_alive())
-                    || self.spell_color_hexproof_blocks(&card, caster, t)
-                    || self.check_target_legality(t, caster).is_err()
-                    || card
-                        .definition
-                        .printed_colors()
-                        .iter()
-                        .any(|c| self.players[*p].protection_colors_eot.contains(c))
-                    // CR 702.16j — protection from a card type (Serra's
-                    // Emissary naming the spell's type in response).
-                    || (*p != caster
-                        && self
-                            .player_protection_card_types(*p)
-                            .iter()
-                            .any(|ty| card.definition.card_types.contains(ty))))
+                    // CR 702.16j — Serra's Emissary naming the spell's type
+                    // in response; Seht's Tiger; Veil of Summer.
+                    || self.spell_target_legal(&card, caster, t).is_err())
             {
                 // CR 800.4a — its target player has left; CR 702.11e — or gained hexproof
                 // from its colour (Veil of Summer); CR 702.18 / 702.11 / 702.16b — or
@@ -32280,18 +32268,7 @@ impl GameState {
                     });
                 gone
                     || filter_fail
-                    || g.check_target_legality_with_source(t, caster, Some(card.id)).is_err()
-                    || matches!(t, Target::Permanent(tid) if g.spell_protection_blocks(&card, caster, *tid))
-                    || g.spell_color_hexproof_blocks(&card, caster, t)
-                    || matches!(t, Target::Player(tp) if card
-                        .definition
-                        .printed_colors()
-                        .iter()
-                        .any(|c| g.players[*tp].protection_colors_eot.contains(c))
-                        || (*tp != caster
-                            && g.player_protection_card_types(*tp)
-                                .iter()
-                                .any(|ty| card.definition.card_types.contains(ty))))
+                    || g.spell_target_legal(&card, caster, t).is_err()
             };
             // CR 608.2b — "the spell doesn't perform any actions on" an
             // illegal target: a battlefield slot (or a player) that is now

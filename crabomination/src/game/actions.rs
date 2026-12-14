@@ -9417,9 +9417,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality(tgt, p)?;
-        }
+        self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         let mut cost = if foretell_cost.has_x() {
             foretell_cost.with_x_value(x_value.unwrap_or(0))
         } else {
@@ -9538,9 +9536,6 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality_with_source(tgt, p, Some(card_id))?;
-        }
         if self.half_targets_violate(&adv.effect, target.as_ref(), &additional_targets, mode, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
@@ -9580,8 +9575,9 @@ impl GameState {
         // CR 601.2f / 716.3 — the Adventure spell's taxes and discounts.
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(adv.name), &adv.cost, &adv.card_types);
-            // CR 101.2 — the locks read the face being cast.
+            // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
+            self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
@@ -9651,9 +9647,6 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality_with_source(tgt, p, Some(card_id))?;
-        }
         if self.half_targets_violate(&omen.effect, target.as_ref(), &additional_targets, mode, p, card_id) {
             return Err(GameError::SelectionRequirementViolated);
         }
@@ -9664,8 +9657,9 @@ impl GameState {
         };
         if let Some(card) = self.players[p].hand.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, Some(omen.name), &omen.cost, &omen.card_types);
-            // CR 101.2 — the locks read the face being cast.
+            // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
+            self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
@@ -9736,9 +9730,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality_with_source(tgt, p, Some(card_id))?;
-        }
+        self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         let base = self.exile[pos].definition.cost.clone();
         let mut cost = if base.has_x() {
             base.with_x_value(x_value.unwrap_or(0))
@@ -9843,12 +9835,6 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality_with_source(tgt, p, Some(card_id))?;
-        }
-        for tgt in &additional_targets {
-            self.check_target_legality_with_source(tgt, p, Some(card_id))?;
-        }
         // Build the cost: the right half's cost, plus the left half's cost
         // when fused (CR 702.102 — pay both costs).
         let mut cost = split.right.cost.clone();
@@ -9873,8 +9859,10 @@ impl GameState {
             }
             let printed = cost.clone();
             let probe = super::cast_cost::half_spell_probe(card, None, &printed, &types);
-            // CR 101.2 — the locks read the face being cast.
+            // CR 101.2 / 601.2c — the locks and the target gate read the face
+            // being cast (fused: both halves' colours, CR 702.102c).
             self.face_cast_lock(p, &probe)?;
+            self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
@@ -9942,9 +9930,6 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality_with_source(tgt, p, Some(card_id))?;
-        }
         let mut cost = if split.right.cost.has_x() {
             split.right.cost.with_x_value(x_value.unwrap_or(0))
         } else {
@@ -9952,8 +9937,9 @@ impl GameState {
         };
         if let Some(card) = self.players[p].graveyard.iter().find(|c| c.id == card_id) {
             let probe = super::cast_cost::half_spell_probe(card, None, &split.right.cost, &split.right.card_types);
-            // CR 101.2 — the locks read the face being cast.
+            // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
+            self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, true, &mut cost);
         }
         apply_spell_cost_floor(self, &mut cost);
@@ -10167,9 +10153,7 @@ impl GameState {
         if self.cast_from_zone_blocked(p, &self.exile[pos].definition, crate::card::Zone::Exile) {
             return Err(GameError::CardNotInHand(card_id));
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality_with_source(tgt, p, Some(card_id))?;
-        }
+        self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         // Re-locate by id at removal time (target checks ran in between).
         let mut card = self.take_from_exile(card_id)
             .ok_or(GameError::CardNotInHand(card_id))?;
@@ -11234,39 +11218,13 @@ impl GameState {
             );
         }
 
-        // Validate that the chosen target is legally targetable. Also
-        // enforces CR 115.5 — the spell being cast cannot target itself —
-        // by threading the cast card's id as `source`.
-        if let Some(ref tgt) = target
-            && let Err(e) = self.check_target_legality_with_source(tgt, p, Some(card_id))
-        {
+        // CR 601.2c — every slot through the one spell target gate: shroud,
+        // hexproof, CR 115.5 (the cast card is the source), and protection /
+        // hexproof from the spell's own colour or type (`spell_target_gate.rs`).
+        if let Err(e) = self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets) {
             cast_census::rollback(line!());
             self.players[p].hand.push(card);
             return Err(e);
-        }
-        // Same legality check for each additional target slot (hexproof,
-        // shroud, protection, Leyline-of-Sanctity, CR 115.5 self-target).
-        for tgt in &additional_targets {
-            if let Err(e) = self.check_target_legality_with_source(tgt, p, Some(card_id)) {
-                cast_census::rollback(line!());
-                self.players[p].hand.push(card);
-                return Err(e);
-            }
-        }
-        // CR 702.16b — a player's protection from a color (Seht's Tiger) or
-        // a "you have protection from [quality]" static (Absolute Virtue):
-        // the card is out of every zone here, so the legality check above
-        // could not read it.
-        let colors = card.definition.printed_colors();
-        let statics = self.battlefield.has_prevent_static();
-        if target.iter().chain(additional_targets.iter()).any(|t| {
-            matches!(t, Target::Player(tp)
-                if colors.iter().any(|c| self.players[*tp].protection_colors_eot.contains(c))
-                    || (statics && self.player_protected_from_card(*tp, &card)))
-        }) {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::InvalidTarget);
         }
 
         // CR 601.2c — an opponent's Flagbearer must be chosen if any declared
@@ -11379,45 +11337,6 @@ impl GameState {
                 }
                 seen.push(k);
             }
-        }
-
-        // CR 702.16b: Protection from [color] prevents targeting by spells
-        // of that color (`spell_protection_blocks`) — anyone's, the caster's
-        // own included; only hexproof has an opponents-only clause.
-        // Every slot, not only the first: "two target creatures" can't name
-        // a protected one second either.
-        if let Some(cid) = target.iter().chain(additional_targets.iter()).find_map(|t| match *t {
-            Target::Permanent(cid) if self.spell_protection_blocks(&card, p, cid) => Some(cid),
-            _ => None,
-        }) {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::TargetHasProtection(cid));
-        }
-
-        // CR 702.11e — hexproof from [color] (`spell_color_hexproof_blocks`).
-        let hexproof_violation = target
-            .iter()
-            .chain(additional_targets.iter())
-            .any(|t| self.spell_color_hexproof_blocks(&card, p, t));
-        if hexproof_violation {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::TargetHasHexproof(crate::card::CardId(0)));
-        }
-
-        // CR 702.16j — a player with protection from a card type (Serra's
-        // Emissary) can't be targeted by a spell of that type.
-        if let Some(Target::Player(tp)) = target
-            && tp != p
-            && self
-                .player_protection_card_types(tp)
-                .iter()
-                .any(|t| card.definition.card_types.contains(t))
-        {
-            cast_census::rollback(line!());
-            self.players[p].hand.push(card);
-            return Err(GameError::TargetHasProtection(crate::card::CardId(0)));
         }
 
         // Enforce the spell's target requirements (Terror's "non-black,
@@ -14636,15 +14555,10 @@ impl GameState {
                             && (named_controllers.is_empty()
                                 || s.target_controller_key(t).is_none_or(|k| !named_controllers.contains(&k)))
                             && s.evaluate_requirement_static(&filter, t, p, Some(card_id))
-                            && s.check_target_legality(t, p).is_ok()
-                            && spell.as_ref().is_none_or(|sp| {
-                                !(matches!(*t, Target::Permanent(cid) if s.spell_protection_blocks(sp, p, cid))
-                                    || s.spell_color_hexproof_blocks(sp, p, t)
-                                    || matches!(*t, Target::Player(tp) if tp != p
-                                        && s.player_protection_card_types(tp)
-                                            .iter()
-                                            .any(|ty| sp.definition.card_types.contains(ty))))
-                            })
+                            && match spell.as_ref() {
+                                Some(sp) => s.spell_target_legal(sp, p, t).is_ok(),
+                                None => s.check_target_legality(t, p).is_ok(),
+                            }
                     })
                     .collect()
             });
@@ -14926,12 +14840,9 @@ impl GameState {
             return Ok(vec![]);
         }
         // Validate target.
-        if let Some(ref tgt) = target {
-            self.check_target_legality(tgt, p)?;
-            // Ward enforcement happens via push_ward_triggers_for_targets
-            // after finalize_cast, not as a synchronous cost payment.
-            let _ = tgt; let _ = p;
-        }
+        // CR 601.2c — the spell target gate (Ward is a trigger, CR 702.21a,
+        // pushed after `finalize_cast`).
+        self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
 
         // Pay the flashback cost.
         let mut cost = if flashback_cost.has_x() {
@@ -15112,9 +15023,7 @@ impl GameState {
         })? {
             return Ok(vec![]);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality(tgt, p)?;
-        }
+        self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
 
         // Build the total cost: harmonize cost (with X), reduced by the tapped
         // creature's power plus any target-aware cost reductions.
@@ -15262,9 +15171,7 @@ impl GameState {
         })? {
             return Ok(vec![]);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality(tgt, p)?;
-        }
+        self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         // Pay the printed mana cost (Retrace doesn't change it).
         let mut cost = if card.definition.cost.has_x() {
             card.definition.cost.with_x_value(x_value.unwrap_or(0))
@@ -15388,9 +15295,7 @@ impl GameState {
         })? {
             return Ok(vec![]);
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality(tgt, p)?;
-        }
+        self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         // Pay the escape mana cost (with X substitution + reductions).
         let mut cost = if escape_cost.has_x() {
             escape_cost.with_x_value(x_value.unwrap_or(0))
@@ -15509,9 +15414,7 @@ impl GameState {
                 return Err(GameError::FlashbackTapInvalid);
             }
         }
-        if let Some(ref tgt) = target {
-            self.check_target_legality(tgt, p)?;
-        }
+        self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         // Pay the tap cost: tap every nominated creature.
         for cid in tap_creatures {
             if let Some(c) = self.battlefield.find_by_id_mut(*cid) {
@@ -15632,6 +15535,22 @@ impl GameState {
         }
         // CR 101.2 — the cast locks bind a cast off a grant or an effect too.
         self.zone_cast_lock(p, card_id)?;
+        // CR 601.2c — a free cast is a cast: its targets pass the spell target
+        // gate. An engine pick the spell's colour or type can't reach (a
+        // cascaded red spell at a pro-red creature) is re-picked.
+        let mut target = target;
+        if (target.is_some() || !additional_targets.is_empty())
+            && let Some(spell) = self.find_card_anywhere(card_id)
+        {
+            if let Some(t) = &target
+                && let Err(e) = self.spell_target_legal(spell, p, t)
+            {
+                target = Some(self.auto_target_for_spell(spell, p).ok_or(e)?);
+            }
+            if let Some(e) = additional_targets.iter().find_map(|t| self.spell_target_legal(spell, p, t).err()) {
+                return Err(e);
+            }
+        }
         // Lift the card out of the named zone. Owner-based zones
         // (graveyard, hand, library) walk all players to locate it.
         let mut card = match source_zone {
@@ -16092,21 +16011,12 @@ impl GameState {
             return Err(GameError::SorcerySpeedOnly);
         }
 
-        // Target legality (the rare commander with a targeted ETB
-        // wants the same hexproof / shroud / Leyline checks).
-        if let Some(ref tgt) = target
-            && let Err(e) = self.check_target_legality_with_source(tgt, p, Some(card_id))
-        {
+        // CR 601.2c — the spell target gate (an Aura commander, a targeted
+        // instant or sorcery planeswalker-commander's spell).
+        if let Err(e) = self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets) {
             self.players[p].command.push(card);
             self.offboard_keyword_grants = true;
             return Err(e);
-        }
-        for tgt in &additional_targets {
-            if let Err(e) = self.check_target_legality_with_source(tgt, p, Some(card_id)) {
-                self.players[p].command.push(card);
-                self.offboard_keyword_grants = true;
-                return Err(e);
-            }
         }
 
         // Build the cost: printed + commander tax. The tax is
@@ -16612,15 +16522,8 @@ impl GameState {
             return Err(GameError::SorcerySpeedOnly);
         }
 
-        // Validate target legality. A commander cast names its own source so
-        // protection/ward read the spell, matching `cast_from_command_zone`.
-        if let Some(ref tgt) = target
-            && let Err(e) = if from_hand {
-                self.check_target_legality(tgt, p)
-            } else {
-                self.check_target_legality_with_source(tgt, p, Some(card_id))
-            }
-        {
+        // CR 601.2c — the spell target gate, every slot.
+        if let Err(e) = self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets) {
             self.return_from_alt_cast(p, zone, card);
             return Err(e);
         }

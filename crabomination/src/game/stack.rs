@@ -2803,14 +2803,9 @@ impl GameState {
                             let f = f.without_cast_only();
                             !self.evaluate_requirement_static(f, t, caster, Some(card.id))
                         });
-                    let untargetable = self
-                        .check_target_legality_with_source(t, caster, Some(card.id))
-                        .is_err()
-                        // CR 702.16b — protection from the Aura's colour gained
-                        // in response (Gods Willing against a Pacifism).
-                        || matches!(t, Target::Permanent(tid)
-                            if self.spell_protection_blocks(&card, caster, *tid))
-                        || self.spell_color_hexproof_blocks(&card, caster, t);
+                    // CR 702.16b — protection from the Aura's colour gained
+                    // in response (Gods Willing against a Pacifism).
+                    let untargetable = self.spell_target_legal(&card, caster, t).is_err();
                     if gone || filter_fail || untargetable {
                         if !card.is_token {
                             self.route_to_graveyard(card, &mut events);

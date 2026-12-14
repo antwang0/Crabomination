@@ -51248,10 +51248,7 @@ impl GameState {
             _ => None,
         });
         match spell {
-            Some(card) => {
-                matches!(t, Target::Permanent(c) if self.spell_protection_blocks(card, owner.controller, *c))
-                    || self.spell_color_hexproof_blocks(card, owner.controller, t)
-            }
+            Some(card) => self.spell_quality_rejection(card, owner.controller, t).is_some(),
             None => self.ability_target_has_protection(t, owner.source),
         }
     }

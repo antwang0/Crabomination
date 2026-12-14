@@ -1,0 +1,78 @@
+//! CR 601.2c — the one target gate every cast path asks. `check_target_legality`
+//! answers range, shroud, hexproof and CR 115.5; only the spell can answer
+//! protection from its colour or type (CR 702.16b / 702.16j) and hexproof from
+//! a quality (CR 702.11e). The CR 608.2b resolution re-checks ask the same half.
+
+use super::GameState;
+use crate::card::{CardId, CardInstance};
+use crate::game::GameError;
+use crate::game::types::Target;
+
+impl GameState {
+    /// Why `spell`, cast by `caster`, can't target `t` for its own qualities.
+    /// The spell's stack face is what's read (CR 709.3b / 716.3b: a split
+    /// half or an Adventure has only that half's colours and types).
+    pub(crate) fn spell_quality_rejection(&self, spell: &CardInstance, caster: usize, t: &Target) -> Option<GameError> {
+        let face = if spell.has_face_view() { spell.face_view(true) } else { None };
+        let spell = face.as_ref().unwrap_or(spell);
+        match *t {
+            Target::Permanent(cid) if self.spell_protection_blocks(spell, caster, cid) => {
+                return Some(GameError::TargetHasProtection(cid));
+            }
+            Target::Player(tp) => {
+                let pl = self.players.get(tp)?;
+                // Seht's Tiger's colour; "you have protection from [quality]" (Absolute Virtue).
+                if spell.definition.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c))
+                    || (self.battlefield.has_prevent_static() && self.player_protected_from_card(tp, spell))
+                {
+                    return Some(GameError::InvalidTarget);
+                }
+                // Serra's Emissary's card type.
+                if tp != caster
+                    && self.player_protection_card_types(tp).iter().any(|ty| spell.definition.card_types.contains(ty))
+                {
+                    return Some(GameError::TargetHasProtection(CardId(0)));
+                }
+            }
+            Target::Permanent(_) => {}
+        }
+        self.spell_color_hexproof_blocks(spell, caster, t).then_some(GameError::TargetHasHexproof(CardId(0)))
+    }
+
+    /// `check_target_legality_with_source` + `spell_quality_rejection` for one slot.
+    pub(crate) fn spell_target_legal(&self, spell: &CardInstance, caster: usize, t: &Target) -> Result<(), GameError> {
+        self.check_target_legality_with_source(t, caster, Some(spell.id))?;
+        self.spell_quality_rejection(spell, caster, t).map_or(Ok(()), Err)
+    }
+
+    /// The auto-picked target for `spell`'s slot 0 that its own qualities can
+    /// reach: a protected pick is passed over for the next (the spell's
+    /// analogue of `auto_target_for_ability`). `None` when none is left.
+    pub(crate) fn auto_target_for_spell(&self, spell: &CardInstance, controller: usize) -> Option<Target> {
+        let eff = &spell.definition.effect;
+        let mut avoid = vec![spell.id];
+        let mut t = self.auto_target_for_effect_avoiding_set(eff, controller, &avoid)?;
+        loop {
+            if self.spell_quality_rejection(spell, controller, &t).is_none() {
+                return Some(t);
+            }
+            let Target::Permanent(id) = t else { return None };
+            if avoid.contains(&id) || avoid.len() > 8 {
+                return None;
+            }
+            avoid.push(id);
+            t = self.auto_target_for_effect_avoiding_set(eff, controller, &avoid)?;
+        }
+    }
+
+    /// Every chosen slot of a spell being cast (`target` then `additional`).
+    pub(crate) fn spell_targets_legal(
+        &self,
+        spell: &CardInstance,
+        caster: usize,
+        target: Option<&Target>,
+        additional: &[Target],
+    ) -> Result<(), GameError> {
+        target.into_iter().chain(additional).try_for_each(|t| self.spell_target_legal(spell, caster, t))
+    }
+}

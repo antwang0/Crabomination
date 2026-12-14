@@ -210,11 +210,12 @@ impl GameState {
             self.clear_answer_log();
             return Ok(());
         }
-        let Some(def) = self.find_card_anywhere(card).map(|c| c.definition.arc()) else {
+        let Some(spell) = self.find_card_anywhere(card).cloned() else {
             self.clear_answer_log();
             return Ok(());
         };
-        let auto = self.auto_target_for_effect_avoiding(&def.effect, player, Some(card));
+        let def = spell.definition.arc();
+        let auto = self.auto_target_for_spell(&spell, player);
         let target = if def.effect.requires_target() {
             let filter = def.effect.target_filter_for_slot_in_mode(0, None).cloned();
             let mut legal: Vec<Target> = match &filter {
@@ -225,7 +226,7 @@ impl GameState {
                         .chain((0..s.players.len()).map(Target::Player))
                         .filter(|t| {
                             s.evaluate_requirement_static(f, t, player, Some(card))
-                                && s.check_target_legality(t, player).is_ok()
+                                && s.spell_target_legal(&spell, player, t).is_ok()
                         })
                         .collect()
                 }),
