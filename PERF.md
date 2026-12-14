@@ -3210,6 +3210,26 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-14 (Commander run, `modern_decks` hundred-twelfth) — guardrail; blind "may" screens, optional-target loop probe
+
+`release`, 4-core Xeon, A = `0a2eb07a6` (session base) vs B = `3ec002f8f` (may screens) vs C = `85a01d585` (+ loop probe):
+
+```
+--bench          A = B = C 194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — identical; rates A
+                 191,302-198,541, B 190,657-201,801, C 201,951 dec/s (noise)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710, A = B: 499,324 / 747,986 / 463,198 /
+                 1,065,450 — identical (sos / sealed moved at the hundred-eleventh's ed67c73ea, intended)
+pods A vs C      --pod-random seed 31574 x 400, --threads 3, alone: 4 seats 7.7 / 8.1 s, 6 seats 19.0 / 20.5 s,
+                 8 seats 39.2, 40.0, 43.3 / 42.0, 42.0, 42.7 s — noise (+-8 % run to run)
+pods             release A 31574 2..8 x 1,000 fuzz 100: 7,000 games, 0 panics, 8 undecided (5 CR 104.4a draws, 1
+                 CR 104.4b loop draw fixed by C, 3 legal-growth board caps). B 31576 fuzz 100 + concede 20: 7,000,
+                 1 draw. C 31579 fuzz 100: 7,000, 0 panics, 0 caps, 2 draws. Turns/game (31574) 18.93 / 28.99 /
+                 39.09 / 48.96 / 59.55 / 69.54 / 80.72. Slowest: 31574 6 seats game 436, 110.3 s / 9,544 actions
+audit            31571 3+5 fuzz 50 (3,400 games), 31572 4+7 fuzz 100 + concede 20 (2,505), 31573 2+6 fuzz 100
+                 (4,250), 31575 5+8 fuzz 50 + concede 20 (2,072), 31577 3+7 fuzz 100 + concede 20 (3,036; the Arc of
+                 Fortune deck-out draw, fixed by B), C 31578 4+6 fuzz 100 + concede 20 (2,657): 17,920 games, 0
+                 aborts, 7 draws (6 CR 104.4a, 1 fixed)
+build            overflow audit cold 12m44s, warm 3m35s; release bot_ladder 19m15s (contended), 12m58s, 9m21s
 ### 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — guardrail; CR 601.2c free-cast gate
 
 `release`, 4-core Xeon, A = session base `6cbfad08c` vs B = `ed67c73ea` (+ targetless free-cast gate and callers):
