@@ -2607,6 +2607,111 @@ fn report_honest() {
     }
 }
 
+/// `--replay FILE`: a game record (`server::game_record`; the client keeps
+/// one per game under `<config dir>/crabomination/games`) replayed and
+/// listed line by line. `--at N` stops before line N and prints the board
+/// instead; there `--dump OUT.json` writes the full state (a test fixture)
+/// and `--ask PROFILE` asks a ladder profile what it would play for the
+/// seat that acted at line N (`--seat S` when line N isn't an action).
+/// Nets as for a ladder run: `CRAB_NET` (default the champion) for a `net`
+/// profile, `CRAB_POLICY_NET` for a `-menu-` one.
+fn replay_record(argv: &[String], i: usize) -> Result<(), String> {
+    use crabomination::server::game_record::{self, Line, Outcome};
+    let path = argv.get(i + 1).ok_or("--replay needs a record file")?;
+    let flag = |f: &str| argv.iter().position(|a| a == f).and_then(|j| argv.get(j + 1));
+    let rec = game_record::load(std::path::Path::new(path))?;
+    let at = flag("--at").map(|n| n.parse::<usize>().map_err(|e| format!("--at: {e}"))).transpose()?;
+    let upto = at.unwrap_or(rec.lines.len()).min(rec.lines.len());
+    println!("{path}: {} lines; players {:?}, human seats {:?}", rec.lines.len(), rec.players, rec.human_seats);
+    let list = at.is_none();
+    let state = game_record::replay(&rec, upto, |k, st, line| {
+        if !list {
+            return;
+        }
+        match line {
+            Line::Action { seat, action, outcome, .. } => {
+                let o = if *outcome == Outcome::Accepted { String::new() } else { format!("  [{outcome:?}]") };
+                println!("{k:5}  T{} {:?}  seat {seat}: {}{o}", st.turn_number, st.step, game_record::describe(st, action));
+            }
+            Line::Concede { seat, .. } => println!("{k:5}  seat {seat} conceded"),
+            Line::Rewind { to, .. } => println!("{k:5}  -- taken back to before line {to}"),
+            Line::Checkpoint { why, .. } => println!("{k:5}  -- checkpoint ({why})"),
+            Line::Turn(p) => println!(
+                "{k:5}  == turn {}, seat {} active; life {:?}, hands {:?}, libraries {:?}",
+                p.turn, p.active, p.life, p.hand, p.library
+            ),
+        }
+    })
+    .map_err(|e| format!("replay failed: {e}"))?;
+    if list {
+        println!("replayed all {} lines; game over: {}", rec.lines.len(), state.is_game_over());
+        return Ok(());
+    }
+    println!("before line {upto}: turn {} {:?}, seat {} active", state.turn_number, state.step, state.active_player_idx);
+    for (seat, p) in state.players.iter().enumerate() {
+        let hand: Vec<&str> = p.hand.iter().map(|c| c.definition.name).collect();
+        println!("  seat {seat} {}: life {}, library {}, graveyard {}, hand {hand:?}", p.name, p.life, p.library.len(), p.graveyard.len());
+        let board: Vec<String> = state
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == seat)
+            .map(|c| {
+                let pt = if c.definition.is_creature() { format!(" {}/{}", c.power(), c.toughness()) } else { String::new() };
+                format!("{}{pt}{}", c.definition.name, if c.tapped { " (T)" } else { "" })
+            })
+            .collect();
+        println!("    battlefield: {}", board.join(", "));
+    }
+    for item in state.stack.iter() {
+        let mut t = format!("{item:?}");
+        t.truncate(200);
+        println!("  stack: {t}");
+    }
+    if let Some(d) = &state.pending_decision {
+        let mut t = format!("{d:?}");
+        t.truncate(300);
+        println!("  pending: {t}");
+    }
+    let next = rec.lines.get(upto);
+    if let Some(Line::Action { seat, action, outcome, .. }) = next {
+        println!("line {upto}: seat {seat} played {} [{outcome:?}]", game_record::describe(&state, action));
+    }
+    if let Some(out) = flag("--dump") {
+        let json = serde_json::to_string(&state).map_err(|e| e.to_string())?;
+        std::fs::write(out, json).map_err(|e| format!("{out}: {e}"))?;
+        println!("state written to {out}");
+    }
+    if let Some(profile) = flag("--ask") {
+        let seat = match (flag("--seat"), next) {
+            (Some(s), _) => s.parse().map_err(|e| format!("--seat: {e}"))?,
+            (None, Some(Line::Action { seat, .. })) => *seat,
+            _ => return Err("--ask: line --at is not an action; name the seat with --seat".into()),
+        };
+        let pilot = parse_profile(profile).ok_or_else(|| format!("unknown profile {profile}"))?;
+        if profile.contains("net") {
+            use crabomination::server::net_eval::{SLOT_BEST, SLOT_CANDIDATE, load_slot};
+            let net = std::env::var("CRAB_NET").unwrap_or_else(|_| "nets/champion.safetensors".into());
+            load_slot(SLOT_BEST, std::path::Path::new(&net))?;
+            if let Ok(pp) = std::env::var("CRAB_POLICY_NET") {
+                load_slot(SLOT_CANDIDATE, std::path::Path::new(&pp))?;
+            } else if profile.contains("-menu-") {
+                return Err("a `-menu-` profile needs CRAB_POLICY_NET".into());
+            }
+        }
+        let mut bot = pilot.build();
+        let t0 = std::time::Instant::now();
+        match bot.next_action(&state, seat) {
+            Some(a) => println!(
+                "{profile} for seat {seat}: {}  ({:.1} s)",
+                game_record::describe(&state, &a),
+                t0.elapsed().as_secs_f64()
+            ),
+            None => println!("{profile} for seat {seat}: nothing to do"),
+        }
+    }
+    Ok(())
+}
+
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
     // `--belief-census <sos|fra|cube|pod4|...> [games] [samples]`: how close
@@ -2647,6 +2752,14 @@ fn main() {
             .join()
             .expect("the census panicked");
         print!("{report}");
+        return;
+    }
+    if let Some(i) = argv.iter().position(|a| a == "--replay") {
+        crabomination::game::set_prompt_text(false);
+        if let Err(e) = replay_record(&argv, i) {
+            eprintln!("error: {e}");
+            std::process::exit(2);
+        }
         return;
     }
     if let Some(i) = argv.iter().position(|a| a == "--bench-net") {

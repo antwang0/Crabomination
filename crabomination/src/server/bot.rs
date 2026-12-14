@@ -478,7 +478,8 @@ pub const RF_EVADER_AIM: u32 = 1 << 28;
 /// self-damage is lethal; [`A46_SELF_MILL`] a self-mill (or a mill trigger
 /// it sets off) that empties the library; [`A46_TRAMPLE_COVER`] lethal-block
 /// cover that counts trample; [`A46_CYCLER_DEMAND`] a landcycler's own pips
-/// left out of the colour it fetches.
+/// left out of the colour it fetches; [`A46_FIGHT_HOLD`] a fight mode counts
+/// as removal for [`RF_MODE_HOLD`] (2026-12-14, after the x47 gate).
 pub(crate) fn audit46_on(bit: u32) -> bool {
     static OFF: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *OFF.get_or_init(|| std::env::var("CRAB_AUDIT46_OFF").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) & bit == 0
@@ -487,6 +488,7 @@ pub(crate) const A46_SELF_KILL: u32 = 1;
 pub(crate) const A46_SELF_MILL: u32 = 2;
 pub(crate) const A46_TRAMPLE_COVER: u32 = 4;
 pub(crate) const A46_CYCLER_DEMAND: u32 = 8;
+pub(crate) const A46_FIGHT_HOLD: u32 = 16;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
 /// game (2026-11-29: 15 bits vs 11 FRA 52.5-53.2; `gang`, `payoffs` on the
@@ -7468,10 +7470,10 @@ fn holds_for_removal_mode(
     mode_effect: &Effect,
 ) -> bool {
     let Effect::ChooseMode(modes) = &card.definition.effect else { return false };
-    if mode_effect.requires_target() || removal_leaf(mode_effect).is_some() {
+    if mode_effect.requires_target() || removal_mode(mode_effect) {
         return false;
     }
-    if !modes.iter().any(|m| m.requires_target() && removal_leaf(m).is_some()) {
+    if !modes.iter().any(|m| m.requires_target() && removal_mode(m)) {
         return false;
     }
     let hand = &state.players[seat].hand;
@@ -7480,6 +7482,25 @@ fn holds_for_removal_mode(
         state.battlefield.iter().filter(|c| c.controller == seat && c.definition.is_land()).count();
     let land_ok = lands_in_play >= 5 || hand.iter().any(|c| c.definition.is_land());
     spells >= 2 && land_ok
+}
+
+/// A mode [`holds_for_removal_mode`] keeps: a [`removal_leaf`], or with
+/// [`A46_FIGHT_HOLD`] a fight behind any counters or pumps it puts on our
+/// fighter first (Vigorbloom Charm's "+1/+1 counter, then fight": x46's v2
+/// deck drew with it 64 times in 171 casts, 23 with a winning fight on).
+fn removal_mode(m: &Effect) -> bool {
+    if removal_leaf(m).is_some() {
+        return true;
+    }
+    let steps = match m {
+        Effect::Seq(v) => v.as_slice(),
+        e => std::slice::from_ref(e),
+    };
+    audit46_on(A46_FIGHT_HOLD)
+        && steps
+            .iter()
+            .find(|e| !matches!(e, Effect::AddCounter { .. } | Effect::PumpPT { .. }))
+            .is_some_and(|e| matches!(e, Effect::Fight { .. }))
 }
 
 /// [`RF_WHIFF`]: `eff` opens with "target player sacrifices a [filter]", the
@@ -36117,6 +36138,42 @@ mod tests {
         assert!(!cast(&g, sp, &on), "flag on: held with a full hand");
         let (g, sp) = board(false);
         assert!(cast(&g, sp, &on), "flag on: cashed in as the last card");
+    }
+
+    /// x46 audit: Vigorbloom Charm's "draw a card, gain 3" is held like
+    /// Surgical Precision's draw mode — its "+1/+1 counter, then fight" mode
+    /// is removal (`A46_FIGHT_HOLD`); as the last card it is cashed in.
+    #[test]
+    fn audit46_vigorbloom_charm_holds_its_fight_mode() {
+        use crate::mana::Color;
+        let board = |full: bool| {
+            let mut g = two_player_game();
+            g.step = TurnStep::PostCombatMain;
+            g.players[0].hand.clear();
+            g.add_card_to_battlefield(0, catalog::forest());
+            g.add_card_to_battlefield(0, catalog::plains());
+            let charm = g.add_card_to_hand(0, catalog::vigorbloom_charm());
+            if full {
+                g.add_card_to_hand(0, catalog::apex_witchstalker());
+                g.add_card_to_hand(0, catalog::apex_witchstalker());
+                g.add_card_to_hand(0, catalog::plains());
+            }
+            g.players[0].lands_played_this_turn = 1;
+            g.players[0].mana_pool.add(Color::Green, 1);
+            g.players[0].mana_pool.add(Color::White, 1);
+            g.priority.player_with_priority = 0;
+            (g, charm)
+        };
+        let w = EvalWeights { rating_fixes: RF_MODE_HOLD, ..EvalWeights::fra_fixes_pre_rf() };
+        let cast = |g: &GameState, charm: CardId| {
+            matches!(main_phase_action_with(g, 0, true, &w).action, GameAction::CastSpell { card_id, .. } if card_id == charm)
+        };
+        let (g, charm) = board(true);
+        assert!(!cast(&g, charm), "held with a full hand");
+        let draw = GameAction::CastSpell { card_id: charm, target: None, additional_targets: vec![], mode: Some(1), x_value: None };
+        assert!(candidate_filter_rejects(&g, 0, &draw, &w), "the search's filter holds it too");
+        let (g, charm) = board(false);
+        assert!(cast(&g, charm), "cashed in as the last card");
     }
 
     /// `RF_WHIFF`: Break Under Pressure ("target opponent sacrifices a
