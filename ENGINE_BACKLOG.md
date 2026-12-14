@@ -756,11 +756,54 @@ Claimed: the hundred-third's open ratchet rows in `audit_strip_reads.py` — raw
 rules-modifying statics on permanents that a stripped (lost-all-abilities) creature can carry
 (`accept_offer.rs` `GrantTriggeredAbility`, combat self-reads, `server/` mirrors); pod seeds 31497-31506.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fourth) — protection-walker census, CR 611.3a cast-time stamps, pods 31487-31496
+### The Commander NEXT's lines 3 and 5 as the hundred-fourth found them (moved verbatim, 2026-12-14)
+
+3. **State (2026-12-13, `modern_decks` hundred-third `01WRuXc66eMZ`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **class: CR 113.10b / 613.1f — a stripped permanent kept its funnel-read statics** (frogged Corpsejack / Pestseed doubled counters, Melira stopped poison, Platinum Angel saved its controller, Kalitas exiled, Grand Abolisher / Linvala locked) — `active_static` asks `lost_all_abilities`; `live_statics` / `statics_live` for raw walks; ~60 funnels converted in three batches; ratchet `audit_strip_reads.py` (floor 499, in the suite); **CR 115.7 retargets judged legality from the chooser's seat** (Misdirection / Redirect could aim an opponent's Bolt at your hexproof creature) — fixed concurrently by the hundred-second's `Retarget` (kept at merge). Read clean: `finalize_cast`'s battlefield stamps; "can't be copied" (two unguarded copy paths, unreachable — ENGINE_BACKLOG hundred-third). 💡 Open: the 499 raw static reads, ranked by catalog creatures carrying the variant (scratch census in the hundred-third's entry; next rows `accept_offer.rs` `GrantTriggeredAbility`, server-side mirrors); (`abilities_uncounterable` now reads `live_statics` — hundred-second, floor 539 before the hundred-third's batches); the parallel protection walkers — `check_target_legality_with_source` ignores a permanent's protection, so a caller that asks only it misses CR 702.16b (the hundred-second fixed retargets + Spellskite); next hit, unfixed: `trigger_slots.rs`'s slot-1+ fill offers a creature with protection from the trigger's source (resolution then fizzles the slot) — add `ability_target_has_protection(t, pending.source)` with a two-slot red-source test; Bolt Bend / Deflection on multi-target slots now share the fixed helper. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-second. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
+
+5. **Gates (hundred-third, tip `37c4a71fe`):** full suite **30,830 / 0 / 15** strict (precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); `--bench` 194,086 / 606.5 dec/game byte-identical, `determinism ok`; `bench_ab` 16 pairs vs session base: median −0.39 % (noise); pools 499,324 / 747,812 / 463,898 / 1,066,484 identical; release pods 31489-31490: 7,000 games, 0 panics, 0 action caps, undecided 0.01 % (PERF hundred-third row). **Next seed 31491.** ⚠ A direct test-binary run needs `RUST_MIN_STACK=33554432` (cargo sets it; debug frames overflow 8 MiB). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite). ⚠ A new counterspell arm asks `counter_proof(card, caster, flag, x, ctx)`, never the `uncounterable` field alone. ⚠ A new non-layer static read asks `active_static` or `live_statics`, never `c.definition.static_abilities` bare (`audit_strip_reads.py`).
+
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fourth) — one spell target gate; trigger slots ask protection
 
 Claimed: the hundred-second's open census rows — callers of `check_target_legality_with_source` that skip the
 protection walkers (`spell_protection_blocks` / `spell_color_hexproof_blocks` / `ability_target_has_protection`), and
 `StackItem::Spell` fields stamped at cast from battlefield statics (the CR 611.3a shape); pod seeds 31487-31496.
+
+- ✅ **Class: CR 601.2c — the alternative cast paths asked `check_target_legality` only**, which can't read the
+  spell's colour or type: flashback / mayhem / harmonize / retrace / escape / flashback-tap, foretell, plotted, the
+  command zone, alternative costs (Snuff Out at a pro-black creature) and the Adventure / Omen / split / aftermath
+  halves (Stomp at a pro-red one) cast at protected or hexproof-from-colour targets and fizzled at resolution; most
+  skipped slots 1+ entirely. One gate, `game/spell_target_gate.rs::spell_target_legal` (legality + the spell-quality
+  half `spell_quality_rejection`: permanent protection, hexproof from a quality, a player's protection colours /
+  "you have protection from" statics / card types), now asked by every cast body, the extra-slot walker, both CR
+  608.2b re-checks, the Aura re-check and the retarget gate (four parallel copies before). Ratchet
+  `scripts/audit_spell_target_gate.py` (`fn cast_*` bodies asking `check_target_legality*` directly: 0; in the suite).
+- ✅ **CR 709.3b / 716.3b — the gate reads the spell's stack face** (`face_view(true)`): Ice (blue) fizzled against a
+  pro-red creature at resolution, reading Fire's red cost off the card.
+- ✅ **Free casts took the engine's pick unchecked** (cascade, "cast it without paying"): Flame Slash cascaded into a
+  pro-red Craw Wurm beside a legal Bears. `cast_card_from_zone_spending` gates the targets and re-picks a failing
+  slot 0 (`auto_target_for_spell`); the exiled free-cast ballot asks the gate.
+- ✅ **CR 702.16b — a trigger's slots 1+ skipped protection from its source** (the hundred-third's lead):
+  `auto_extra_targets_for` (fill loop + player branch), `auto_extra_distinct_slot_targets` and `trigger_slots.rs`'s
+  slot ask now ask `ability_target_has_protection` (Capricious Efreet named a pro-red Hill Giant).
+- ✅ **Class: CR 702.16b — a trigger's slot 0 never asked protection from its source.** The engine's pick
+  (`drain_trigger_queue_from`'s chooser pick and both empty-list fallbacks) took the shared picker, which reads no
+  source: Flametongue Kavu's ETB aimed at a pro-red Craw Wurm beside a Bears and fizzled. And the list every
+  prompting seat answers from (`legal_targets_for_filter*`, which already took the source) never asked it — pod bots
+  picked protected targets for triggers and activations. `auto_target_for_trigger_xc` (re-pick loop) and the walker's
+  `ability_target_has_protection` / `ability_protection_on` (presence-gated by `ability_protection_keyword`, shared
+  with `ability_target_newly_untargetable`). A spell-card source has no battlefield / LKI object, so the walker asks
+  it nothing (spell UI lists stay as they were). The same re-pick at every push site that picks for itself:
+  `trigger_mode_and_target` (attack / cast / delayed / dispatcher triggers — Hellkite Whelp), the cast-trigger
+  dispatch (Weaver of Lightning), the movement listener, the defending player's attack trigger, a random mode
+  (revival). Left source-blind on purpose: `movement.rs`'s redirect (its avoid entry is the moving card) and the
+  Words cycle's draw replacement (an instant's source, no LKI).
+- ✅ Bot: `cast_candidates` re-aims a slot-0 pick the spell can't reach (`auto_target_for_spell_effect`, the chosen
+  mode's effect) — Flame Slash at a pro-red Wurm was rejected and never re-offered. Bestow's host pick and epic's
+  upkeep copy ask the gate.
+- Tests (`core_rules::cr_recent142`, each fails on the old engine): flashback, alternative cost, split half (cast and
+  resolution), Adventure, free cast, trigger slot ask, trigger fill, trigger slot-0 ask and engine pick, attack trigger, cast trigger; `bot::tests::bot_reaims_a_spell_past_a_creature_protected_from_its_colour`.
+- 🔎 Read clean, as the hundred-third found (entry above): `finalize_cast`'s stamps, "can't be copied". Also
+  `view.rs`'s `untargetable` hint (generic, no source).
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3HeZj`) — "can't be countered" is asked as the counter resolves; retargets ask the object's legality
 

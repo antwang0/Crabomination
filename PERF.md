@@ -3210,6 +3210,24 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-14 (Commander run, `modern_decks` hundred-fourth) — guardrail; one spell target gate, triggers ask protection
+
+`release`, 4-core Xeon, A = `58c34a124` (session base) vs B = `9f06f6443` (gate + trigger fixes; the final two-site
+commit `stack.rs` mutate / state triggers is suite-checked only):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — byte-identical A vs B
+bench_ab         16 pairs A/B: median +1.48 %, mean +0.85 %, sd 5.06 (noise); A median 340.4 / B 344.8 games/s
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 747,812 / 463,898 /
+                 1,066,484; B cube 747,986 (+174, intended: cube spells / triggers re-aim past protection), the
+                 other three identical
+pods             release B --pod-random x 2..8: 31487 x 200 (an earlier B, `1e2e6d695`), 31491 x 1,000, 31492 x
+                 1,000 CONCEDE=20 — 15,400 games, 0 panics, 0 action caps, 9 undecided (0.06 %: 5 CR 104.4a draws, 4
+                 legal-growth board caps — 921 Citizens, 911 Koma's Coils under Adrix and Nev). Turns/game (31491)
+                 18.81 / 29.21 / 39.42 / 49.65 / 60.50 / 70.64 / 81.09. ⚠ 31487-31490 were also used by the
+                 hundred-third; 31493-31496 released, the hundred-fifth holds 31497-31506; next seed 31507
+```
+
 ### 2026-12-13 (Commander run, `modern_decks` hundred-third `01WRuXc66eMZ`) — guardrail; CR 113.10b strip asked by the static funnels
 
 `release`, 4-core Xeon, A = `3c2238605` (session base) vs B = `c54498cff` (strip batches 1-3); final tip `37c4a71fe`:
