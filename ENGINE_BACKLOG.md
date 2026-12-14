@@ -779,11 +779,21 @@ spelling.)
   SBA shed it (Retether's Rancor onto a pro-green Wurm beside a Bears). `attach_hosts_for` asks
   `protection_bars_attaching` — the SBA's shed test with the card's printed qualities passed to
   `protection_prevents_src` — and a Curse skips a seat the SBA would shed it from.
+- ✅ **CR 701.3b — `Effect::Attach` moved an attachment onto a host it couldn't legally be attached to**, and the
+  SBA then binned the Aura / unattached the Equipment: Crown of the Ages put Rancor on a pro-green creature and
+  lost it. `attach_is_illegal` (the SBA's shed tests asked before the move — itself, protection, the enchant
+  filter, an Equipment onto a noncreature, a Curse's player protection) leaves it where it is. Equip and other
+  targeted attaches were already refused by the target check; this is the untargeted / second-target half.
+- ✅ **CR 113.10b — `bot::available_mana`'s fused relax scan read printed statics**; the two engine walks it fuses
+  ask `live_statics`, so a sung Chromatic Orrery tripped the debug drift assert — **the every-deck audit sweep
+  (seed 31520) aborted on it twice** (`--pod-decks 792,235,2368,2550` and `1865,5516,4763,3796,5094,1480`; both
+  finish now). Ratchet `audit_strip_reads.py` 123 → 121.
 - 🔎 Read clean: the bot's damage reads — block math (`bot.rs` ~22137) and the view's lethal check
   (`view.rs:291`) both ask `damage_is_unpreventable_now_for`; no other server site reads protection.
   Free-cast picks (`cast_card_for_free` re-picks through the spell gate), Zada / Radiate copies.
 - Tests (`core_rules::cr_recent145`, each fails on the old engine): Words of War, the modal trigger, Phyrexian
-  Vindicator, the Reverberated Bolt, Retether, the Curse onto a pro-red seat.
+  Vindicator, the Reverberated Bolt, Retether, the Curse onto a pro-red seat, Crown of the Ages; `server::bot::tests::
+  available_mana_reads_a_stripped_permanents_statics_as_gone`.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — the target walker asks a spell source and a player's protection
 
@@ -814,6 +824,10 @@ qualities (prompt lists, Grip of Chaos's reroll, Mirrorwing Dragon's copies); po
   sites are taken; the bot damage pickers' CR 615.12 read is still open.
 - Tests (`core_rules::cr_recent144`, each fails on the old engine): the spell-in-hand list, Grip of Chaos over 24
   seeds, the pro-red player (walker and activation), the reanimated Kavu, the Grapeshot copy.
+
+### The Commander NEXT's line 5 as the hundred-sixth's close found it (moved verbatim, 2026-12-14)
+
+5. **Gates (hundred-fifth, see PERF hundred-fifth row):** full suite **30,852 / 0 / 15** strict at the final tip; clippy `-p crabomination -p crabomination_tests --all-targets` **0** (80 min cold); `release-fast` typecheck clean (precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); `--bench` 194,086 / 606.5 byte-identical, `determinism ok`, `thread_determinism ok`; pools 499,324 / 747,986 / 463,898 / 1,066,484 identical to the hundred-fourth; release pods 31497 / 31498 / 31500 / 31501: 14,000 games, 0 panics, 0 action caps, undecided 0.05 %. **Next seed 31517** (the hundred-sixth holds 31507-31516; 31502-31506 released). ⚠ **Measure Commander pods too, not only `--bench`**: `--bench` plays `fixed` decks with no strip source, so it was flat while pods lost 15 % — interleave `--commander --pod-random --seats 4 --games 1000 --seed 31499` A/B. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite). ⚠ A new counterspell arm asks `counter_proof(card, caster, flag, x, ctx)`, never the `uncounterable` field alone. ⚠ A new cast path asks `spell_targets_legal(&card, p, target, &additional)`; a new trigger push with a source picks through `auto_target_for_trigger_xc`. ⚠ **A new battlefield static read asks `live_statics(c)` / `stripped_permanents()`** (the ratchet is in the suite).
 
 ### The Commander NEXT's lines 3 and 5 as the hundred-sixth found them (moved verbatim, 2026-12-14)
 
