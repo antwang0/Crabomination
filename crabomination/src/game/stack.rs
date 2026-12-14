@@ -9442,8 +9442,13 @@ impl GameState {
             // CR 702.69 — bump the turn's "permanents put into a graveyard
             // from the battlefield" tally for Gravestorm. Only when the
             // card actually landed in a graveyard (Finality / dies-to-exile
-            // redirects don't count).
-            if resolved == crate::card::Zone::Graveyard {
+            // redirects don't count; CR 614.6 — nor does a graveyard arrival the
+            // placer replaces: Rest in Peace, Darksteel Colossus's shuffle).
+            let lands_in_graveyard = resolved == crate::card::Zone::Graveyard
+                && !(own_flags_live && card.definition.shuffles_into_library_instead)
+                && !self.graveyard_exiled_for(&card)
+                && !card.disturb_back_exiles();
+            if lands_in_graveyard {
                 self.permanents_to_graveyard_this_turn =
                     self.permanents_to_graveyard_this_turn.saturating_add(1);
                 self.deaths.graveyard_from_battlefield_this_turn.insert(id);

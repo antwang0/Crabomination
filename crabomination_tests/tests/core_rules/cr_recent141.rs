@@ -316,6 +316,38 @@ fn cr_113_10b_a_stripped_permanent_keeps_no_self_replacement_flag() {
     }
 }
 
+/// CR 702.69a / 614.6 — Gravestorm counts permanents *put into* a graveyard
+/// from the battlefield: not a Legacy Weapon its own replacement shuffles
+/// back, nor a Sol Ring Rest in Peace exiles. (Disciple of the Vault's
+/// `PermanentDied` already skipped both; the turn's tally did not.)
+#[test]
+fn cr_702_69a_a_replaced_graveyard_trip_is_not_counted() {
+    use crabomination::card::SelectionRequirement;
+    for (name, def, rip, counted) in [
+        ("sol ring", catalog::sol_ring as fn() -> crabomination::card::CardDefinition, false, true),
+        ("sol ring under rest in peace", catalog::sol_ring, true, false),
+        ("legacy weapon", catalog::legacy_weapon, false, false),
+    ] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::disciple_of_the_vault());
+        if rip {
+            g.add_card_to_battlefield(1, catalog::rest_in_peace());
+        }
+        g.add_card_to_battlefield(0, def());
+        let ctx = EffectContext::for_ability(CardId(0), 0, None);
+        let evs = g
+            .resolve_effect(
+                &Effect::Sacrifice { who: Selector::You, count: Value::Const(1), filter: SelectionRequirement::Artifact },
+                &ctx,
+            )
+            .unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        let triggered = g.stack.iter().any(|s| matches!(s, StackItem::Trigger { .. }));
+        assert_eq!(triggered, counted, "{name}: Disciple");
+        assert_eq!(g.permanents_to_graveyard_this_turn, u32::from(counted), "{name}: gravestorm");
+    }
+}
+
 /// CR 113.10b / 614 — Kumano's Pupils' "a creature dealt damage this turn by
 /// it would die, exile it instead" goes with its abilities: a frogged Pupils'
 /// victim dies.
