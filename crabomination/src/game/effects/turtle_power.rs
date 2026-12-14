@@ -43,10 +43,11 @@ impl GameState {
         // A seat that has left the game is no opponent (CR 800.4a).
         let mut opps = self.opponents_of(ctrl);
         opps.retain(|&q| q != defending);
-        // CR 111.1 — each opponent's copy takes the token multipliers; every
-        // copy attacks that opponent.
+        // CR 111.1 — each opponent's copy takes the token multipliers, sized
+        // once (`mint_tokens_exact`); every copy attacks that opponent.
+        let n = self.scaled_token_count(ctrl, 1, def.is_creature());
         for opp in opps {
-            for id in self.mint_tokens_scaled(def.clone(), ctrl, 1, true, events) {
+            for id in self.mint_tokens_exact(def.clone(), ctrl, n, true, events) {
                 if self.put_into_combat_attacking(id, AttackTarget::Player(opp)) && cleanup != AttackingTokenCleanup::None {
                     self.attacking_token_cleanup.push((id, cleanup));
                 }

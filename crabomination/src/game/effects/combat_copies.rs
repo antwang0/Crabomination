@@ -28,11 +28,14 @@ impl GameState {
             })
             .map(|a| a.attacker)
             .collect();
+        // CR 111.1 — the multipliers apply, sized once (`mint_tokens_exact`).
+        let (n_creature, n_other) = (self.scaled_token_count(me, 1, true), self.scaled_token_count(me, 1, false));
         for attacker in attackers {
             // CR 707.2 — the copiable values: no baked grant, no sticker.
             let Some(def) = self.battlefield_find(attacker).map(|c| c.copiable_definition()) else { continue };
-            // CR 111.1 — the multipliers apply; every copy blocks.
-            for token in self.mint_tokens_scaled(def, me, 1, false, events) {
+            let n = if def.is_creature() { n_creature } else { n_other };
+            // Every copy blocks.
+            for token in self.mint_tokens_exact(def, me, n, false, events) {
                 self.add_block(token, attacker);
                 if !self.blocked_attackers.contains(&attacker) {
                     self.blocked_attackers.push(attacker);

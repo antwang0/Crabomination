@@ -27843,10 +27843,12 @@ impl GameState {
                     .filter_map(|e| e.as_permanent_id())
                     .filter(|id| self.battlefield_find(*id).is_some())
                     .collect();
+                // CR 111.1 — the multipliers apply, sized once (`mint_tokens_exact`).
+                let n = self.scaled_token_count(ctx.controller, 1, token_card_arc(definition).is_creature());
                 for host in hosts {
                     let def = token_card_arc(definition);
-                    // CR 111.1 — the multipliers apply; each copy attaches.
-                    for minted in self.mint_tokens_scaled(def, ctx.controller, 1, false, events) {
+                    // Each copy attaches.
+                    for minted in self.mint_tokens_exact(def, ctx.controller, n, false, events) {
                         if let Some(c) = self.battlefield_find_mut(minted) {
                             c.attached_to = Some(host);
                         }
@@ -42875,9 +42877,11 @@ impl GameState {
                     .filter_map(|e| e.as_permanent_id())
                     .filter(|id| self.battlefield_find(*id).is_some())
                     .collect();
+                // CR 111.1 — the multipliers apply, sized once (`mint_tokens_exact`).
+                let n = self.scaled_token_count(ctx.controller, 1, def.is_creature());
                 for host in targets {
-                    // CR 111.1 — the multipliers apply; each copy attaches.
-                    for minted in self.mint_tokens_scaled(def.clone(), ctx.controller, 1, false, events) {
+                    // Each copy attaches.
+                    for minted in self.mint_tokens_exact(def.clone(), ctx.controller, n, false, events) {
                         if let Some(c) = self.battlefield_find_mut(minted) {
                             c.attached_to = Some(host);
                         }
@@ -44838,9 +44842,11 @@ impl GameState {
                     .filter(|&q| self.players[q].is_alive() && !self.same_team(q, p))
                     .collect();
                 // CR 702.141a / 111.1 — each opponent's token batch takes the
-                // multipliers; every copy must attack that opponent.
+                // multipliers, sized once (`mint_tokens_exact`); every copy
+                // must attack that opponent.
+                let n = self.scaled_token_count(p, 1, def.is_creature());
                 for q in opps {
-                    for tid in self.mint_tokens_scaled(def.clone(), p, 1, false, events) {
+                    for tid in self.mint_tokens_exact(def.clone(), p, n, false, events) {
                         self.grant_keyword_eot(tid, Keyword::Haste);
                         // CR 702.141a — each token "attacks that opponent this
                         // turn if able": the CR 508.1d requirement Raving Dead

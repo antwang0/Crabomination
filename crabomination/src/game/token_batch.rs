@@ -22,9 +22,22 @@ impl GameState {
         events: &mut Vec<GameEvent>,
     ) -> Vec<CardId> {
         let n = self.scaled_token_count(controller, base, def.is_creature());
-        (0..n)
-            .map(|_| self.mint_token_onto_battlefield(def.clone(), controller, tapped, events))
-            .collect()
+        self.mint_tokens_exact(def, controller, n, tapped, events)
+    }
+
+    /// Mint exactly `n` copies of `def` (already scaled). CR 614.16 / 111.1 —
+    /// an effect that creates tokens in several groups ("for each opponent",
+    /// "for each attacker") is one creation event: size every group *before*
+    /// minting any, or a copied doubler (a myriad Mondrak) scales its own event.
+    pub(crate) fn mint_tokens_exact(
+        &mut self,
+        def: std::sync::Arc<CardDefinition>,
+        controller: usize,
+        n: u32,
+        tapped: bool,
+        events: &mut Vec<GameEvent>,
+    ) -> Vec<CardId> {
+        (0..n).map(|_| self.mint_token_onto_battlefield(def.clone(), controller, tapped, events)).collect()
     }
 
     /// CR 614.13 — a printed one-token mint a doubler made several of: record

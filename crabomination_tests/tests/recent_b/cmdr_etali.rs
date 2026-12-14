@@ -434,6 +434,30 @@ fn blade_of_selves_grants_myriad() {
     );
 }
 
+/// CR 614.16 / 111.1 — myriad's copies are one creation event: a myriad
+/// Exalted Sunborn doubles each opponent's copy once, and the copies made for
+/// the first opponent don't double the second's (two each, not 2 then 8).
+#[test]
+fn cr_614_16_myriad_copies_of_a_doubler_are_sized_once() {
+    let mut g = multi_player_game(4);
+    let sun = g.add_card_to_battlefield(0, catalog::exalted_sunborn());
+    let blade = g.add_card_to_battlefield(0, catalog::blade_of_selves());
+    g.battlefield_find_mut(blade).unwrap().attached_to = Some(sun);
+    g.clear_sickness(sun);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::DeclareAttackers;
+    g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: sun, target: AttackTarget::Player(1) }]))
+        .expect("attack seat 1");
+    drain_stack(&mut g);
+    let copies = a_tokens_named(&g, "Exalted Sunborn");
+    assert_eq!(copies.len(), 4, "two copies for each of the two other opponents");
+    for seat in [2, 3] {
+        let n = g.attacking().iter().filter(|a| copies.contains(&a.attacker) && a.target == AttackTarget::Player(seat)).count();
+        assert_eq!(n, 2, "seat {seat} faces two copies");
+    }
+}
+
 /// Mirror Box: the legend rule is off for *your* permanents only; each
 /// legendary creature you control gets +1/+1; each nontoken creature you
 /// control gets +1/+1 per other creature you control with its name (tokens
