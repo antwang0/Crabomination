@@ -807,6 +807,27 @@ fn etali_primal_conqueror_casts_each_players_first_nonland_then_transforms() {
     assert!(cp.keywords().contains(&Keyword::Indestructible));
 }
 
+/// CR 601.2c / 609.3 — a free cast whose target the spell can't reach is a cast
+/// that can't happen, not an error: Etali casts the bear and leaves a red Flame
+/// Slash (only a pro-red Wurm to aim at) in exile. It raised mid-resolution
+/// after the bear had moved (audit pod sweep 31548, seed 3159606).
+#[test]
+fn etali_skips_a_free_cast_whose_target_it_cant_reach() {
+    let mut g = b_main_phase();
+    let bear = g.add_card_to_library(0, catalog::grizzly_bears());
+    let slash = g.add_card_to_library(1, catalog::flame_slash());
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Red));
+    let wurm = g.add_card_to_battlefield(1, wurm);
+    let etb = catalog::etali_primal_conqueror().triggered_abilities[0].effect.clone();
+    g.resolve_effect(&etb, &EffectContext::for_spell(0, None, 0, 0)).expect("no mid-resolution error");
+    use crabomination::game::types::StackItem;
+    let on_stack = |id| g.stack.iter().any(|i| matches!(i, StackItem::Spell { card, .. } if card.id == id));
+    assert!(on_stack(bear), "the bear was still cast");
+    assert!(g.exile.iter().any(|c| c.id == slash), "Flame Slash stays exiled");
+    assert!(g.battlefield_find(wurm).is_some());
+}
+
 /// Nalfeshnee copies a spell cast from exile. A permanent spell's copy becomes
 /// a token.
 #[test]

@@ -15483,6 +15483,12 @@ impl GameState {
         {
             return Ok(Vec::new());
         }
+        // And for a target the spell can't reach: Etali's second free cast, a
+        // red Flame Slash with only a pro-red creature to aim at, raised after
+        // the first cast had moved (audit pod sweep 31548, seed 3159606).
+        if self.cast_target_unreachable(card_id, p, target.as_ref(), &additional_targets) {
+            return Ok(Vec::new());
+        }
         self.cast_card_from_zone_spending(
             p, card_id, source_zone, target, additional_targets, mode, x_value, exile_after, 0,
         )

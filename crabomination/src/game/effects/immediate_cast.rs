@@ -150,6 +150,11 @@ impl GameState {
         } else {
             None
         };
+        // CR 601.2c — a target the spell can't reach is a cast that can't
+        // happen: decline before the copy is minted or the cost paid.
+        if self.cast_target_unreachable(card_id, ctx.controller, auto_target.as_ref(), &[]) {
+            return Ok(());
+        }
         // CR 707.12 — `copy` casts a materialized copy (the original
         // stays put); the copy ceases to exist off the stack.
         let cast_id = if *copy {

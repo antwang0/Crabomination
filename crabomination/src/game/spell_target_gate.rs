@@ -88,6 +88,22 @@ impl GameState {
         out
     }
 
+    /// CR 601.2c / 609.3 — an effect's "cast it" whose chosen target `card_id`
+    /// can't reach (and no re-pick can replace) is a cast that can't happen: the
+    /// effect skips it instead of raising mid-resolution, before anything is paid.
+    pub(crate) fn cast_target_unreachable(
+        &self,
+        card_id: CardId,
+        caster: usize,
+        target: Option<&Target>,
+        additional: &[Target],
+    ) -> bool {
+        let Some(spell) = self.find_card_anywhere(card_id) else { return false };
+        target.is_some_and(|t| {
+            self.spell_target_legal(spell, caster, t).is_err() && self.auto_target_for_spell(spell, caster).is_none()
+        }) || additional.iter().any(|t| self.spell_target_legal(spell, caster, t).is_err())
+    }
+
     /// Every chosen slot of a spell being cast (`target` then `additional`).
     pub(crate) fn spell_targets_legal(
         &self,
