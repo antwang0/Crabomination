@@ -750,6 +750,12 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-seventh) — source-blind redirect / Words picks, pods 31517-31526
+
+Claimed: the hundred-sixth's open leads — `movement.rs`'s redirect pick and the Words cycle's draw replacement
+stay source-blind; the bot's damage pickers read `is_protected_from` without the CR 615.12 gate; pod seeds
+31517-31526.
+
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — the target walker asks a spell source and a player's protection
 
 Claimed: the hundred-fourth's open lead — `legal_targets_for_filter` with a spell-card source asks no spell
