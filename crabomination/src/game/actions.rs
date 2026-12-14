@@ -13811,7 +13811,7 @@ impl GameState {
             let mut last = card_id;
             for _ in 0..n {
                 let copy_target = if target.is_some() {
-                    let default = self.storm_copy_default(&def, p, &target, &aimed, x_value);
+                    let default = self.storm_copy_default(&def, card_id, p, &target, &aimed, x_value);
                     let t = self.repoint_copy_target(&def, p, &default);
                     Self::note_copy_aim(&def, x_value, &t, &mut aimed);
                     t

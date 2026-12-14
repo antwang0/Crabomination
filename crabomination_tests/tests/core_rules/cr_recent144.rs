@@ -119,3 +119,31 @@ fn a_reanimated_etb_pick_passes_over_a_creature_protected_from_its_source() {
     assert!(g.battlefield_find(wurm).is_some());
     assert!(g.battlefield_find(bears).is_none(), "the ETB aimed at the pro-red Wurm");
 }
+
+/// CR 702.40a + 702.16b — a storm copy's default new target (once the first
+/// target is covered) is never one protected from the spell: Grapeshot's copy
+/// didn't re-aim at a pro-red Llanowar Elves.
+#[test]
+fn a_storm_copys_new_target_skips_a_creature_protected_from_the_spell() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g.spells_cast_this_turn = 1;
+    let first = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    let mut def = catalog::llanowar_elves();
+    def.keywords.push(Keyword::Protection(Color::Red));
+    let warded = g.add_card_to_battlefield(1, def);
+    // Seat 1's face is hexproof, so the re-aim looks at creatures.
+    g.add_card_to_battlefield(1, catalog::leyline_of_sanctity());
+    let shot = g.add_card_to_hand(0, catalog::grapeshot());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: shot, target: Some(Target::Permanent(first)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Grapeshot");
+    let aimed_at_warded = g.stack.iter().any(|si| matches!(si,
+        StackItem::Spell { target: Some(Target::Permanent(t)), .. } if *t == warded));
+    assert!(!aimed_at_warded, "a storm copy re-aimed at the pro-red elf");
+}

@@ -117,10 +117,12 @@ impl crate::game::GameState {
     /// new targets for the copies"): once the shots already `aimed` at the
     /// original's opposing permanent cover it — any removal, or damage summing
     /// to lethal (CR 120.6) — default to another opposing permanent so the
-    /// rest don't fizzle on a dead target (CR 608.2b).
+    /// rest don't fizzle on a dead target (CR 608.2b), and not one protected
+    /// from the original `spell` (CR 702.16b).
     pub(crate) fn storm_copy_default(
         &self,
         def: &crate::card::CardDefinition,
+        spell: crate::card::CardId,
         caster: usize,
         original: &Option<crate::game::types::Target>,
         aimed: &[(crate::card::CardId, u32)],
@@ -140,7 +142,7 @@ impl crate::game::GameState {
         if covered(self, *first, aimed) {
             let mut avoid = vec![crate::card::CardId(u32::MAX)];
             avoid.extend(aimed.iter().map(|(a, _)| *a).filter(|a| covered(self, *a, aimed)));
-            match self.auto_target_for_effect_avoiding_set_x(&def.effect, caster, &avoid, x) {
+            match self.auto_target_for_trigger_xc(&def.effect, caster, &avoid, x, 0, spell) {
                 Some(Target::Permanent(other))
                     if self.battlefield_find(other).is_some_and(|c| !self.same_team(c.controller, caster)) =>
                 {
