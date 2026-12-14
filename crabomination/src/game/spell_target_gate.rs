@@ -49,7 +49,16 @@ impl GameState {
     /// reach: a protected pick is passed over for the next (the spell's
     /// analogue of `auto_target_for_ability`). `None` when none is left.
     pub(crate) fn auto_target_for_spell(&self, spell: &CardInstance, controller: usize) -> Option<Target> {
-        let eff = &spell.definition.effect;
+        self.auto_target_for_spell_effect(spell, &spell.definition.effect, controller)
+    }
+
+    /// [`auto_target_for_spell`](Self::auto_target_for_spell) for one mode's `eff`.
+    pub(crate) fn auto_target_for_spell_effect(
+        &self,
+        spell: &CardInstance,
+        eff: &crate::effect::Effect,
+        controller: usize,
+    ) -> Option<Target> {
         let mut avoid = vec![spell.id];
         let mut t = self.auto_target_for_effect_avoiding_set(eff, controller, &avoid)?;
         loop {

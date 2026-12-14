@@ -11520,6 +11520,18 @@ fn cast_candidates_all<'a>(
             } else {
                 target
             };
+            // CR 702.16b / 702.11e — a slot-0 pick the spell's own colour or
+            // type can't reach (a pro-red creature under a Bolt) is re-picked,
+            // not offered as a cast the engine rejects.
+            let target = match target {
+                Some(t) if state.spell_target_legal(c, seat, &t).is_err() => {
+                    match state.auto_target_for_spell_effect(c, mode_effect, seat) {
+                        Some(t) => Some(t),
+                        None => continue,
+                    }
+                }
+                t => t,
+            };
             // SOS Repartee: with a controlled payoff that wants an
             // instant/sorcery to target a CREATURE, an "any target"
             // spell the auto-targeter aimed at a player also gets a
@@ -32186,6 +32198,30 @@ mod tests {
             let _ = g.perform_action(action);
         }
         panic!("bot never replicated");
+    }
+
+    /// CR 702.16b — a removal spell whose auto-pick is protected from its
+    /// colour is re-aimed (bug fix: the bot offered Flame Slash at a pro-red
+    /// Craw Wurm, the engine rejected it, and the Bears beside it lived).
+    #[test]
+    fn bot_reaims_a_spell_past_a_creature_protected_from_its_colour() {
+        let mut g = two_player_game();
+        let mut wurm = catalog::craw_wurm();
+        wurm.keywords.push(crate::card::Keyword::Protection(crate::mana::Color::Red));
+        let wurm = g.add_card_to_battlefield(1, wurm);
+        let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let slash = g.add_card_to_hand(0, catalog::flame_slash());
+        g.players[0].mana_pool.add(crate::mana::Color::Red, 1);
+        g.step = crate::game::types::TurnStep::PreCombatMain;
+        let aims: Vec<Option<Target>> = cast_candidates(&g, 0, &EvalWeights::default(), None)
+            .into_iter()
+            .filter_map(|(a, _)| match a {
+                GameAction::CastSpell { card_id, target, .. } if card_id == slash => Some(target),
+                _ => None,
+            })
+            .collect();
+        assert!(aims.contains(&Some(Target::Permanent(bears))), "{aims:?}");
+        assert!(!aims.contains(&Some(Target::Permanent(wurm))));
     }
 
     /// CR 702.190 — Ninja Teen's granted graveyard sneak is offered only in
