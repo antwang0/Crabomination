@@ -3224,8 +3224,10 @@ pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710:
 pods             release B --pod-random x 2..8: 31487 x 200 (an earlier B, `1e2e6d695`), 31491 x 1,000, 31492 x
                  1,000 CONCEDE=20 — 15,400 games, 0 panics, 0 action caps, 9 undecided (0.06 %: 5 CR 104.4a draws, 4
                  legal-growth board caps — 921 Citizens, 911 Koma's Coils under Adrix and Nev). Turns/game (31491)
-                 18.81 / 29.21 / 39.42 / 49.65 / 60.50 / 70.64 / 81.09. ⚠ 31487-31490 were also used by the
-                 hundred-third; 31493-31496 released, the hundred-fifth holds 31497-31506; next seed 31507
+                 18.81 / 29.21 / 39.42 / 49.65 / 60.50 / 70.64 / 81.09. Final merged tip `d4fad095e` (+ the
+                 hundred-fifth's strip residuals): `--bench` 194,086 byte-identical; 31493 x 500 — 3,500 games, 0
+                 panics, 4 undecided (3 draws, 1 board cap). ⚠ 31487-31490 were also used by the
+                 hundred-third; 31493 used at the final tip, 31494-31496 released (the hundred-fifth holds 31497-31506, the hundred-sixth 31507-31516); next seed 31517
 ```
 
 ### 2026-12-13 (Commander run, `modern_decks` hundred-third `01WRuXc66eMZ`) — guardrail; CR 113.10b strip asked by the static funnels
