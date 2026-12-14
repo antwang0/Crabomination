@@ -323,9 +323,19 @@ impl GameState {
         let Some(&pick) = picked.iter().find(|id| candidates.iter().any(|(c, ..)| c == *id)) else {
             return Ok(());
         };
-        let Some(cost) = self.players[me].hand.iter().find(|c| c.id == pick).and_then(suspend_cost) else {
+        let Some((cost, def)) =
+            self.players[me].hand.iter().find(|c| c.id == pick).and_then(|c| Some((suspend_cost(c)?, c.definition.arc())))
+        else {
             return Ok(());
         };
+        // CR 601.2c — the cast below declines a spell with no target it can
+        // reach; ask before paying the suspend cost, not after.
+        if def.effect.requires_target() {
+            let t = self.auto_target_for_effect_avoiding(&def.effect, me, Some(pick));
+            if t.is_none() || self.cast_target_unreachable(pick, me, t.as_ref(), &[]) {
+                return Ok(());
+            }
+        }
         if !self.pay_mana_cost_with_picks(me, &cost, None, events) {
             return Ok(());
         }

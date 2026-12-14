@@ -216,6 +216,21 @@ fn cr_702_62_the_face_of_boe_pays_the_suspend_cost() {
     assert!(g.battlefield_find(whale).is_some(), "Star Whale for {{1}}{{U}}");
 }
 
+/// CR 601.2c — a suspend card whose spell has no target it can reach is a cast
+/// that can't happen: Boe declines it before paying the suspend cost (it paid,
+/// then the cast declined — the hundred-tenth's "left small").
+#[test]
+fn cr_601_2c_the_face_of_boe_pays_nothing_for_a_cast_with_no_target() {
+    let mut g = main_phase(2);
+    let boe = g.add_card_to_battlefield(0, catalog::the_face_of_boe());
+    let sentence = g.add_card_to_hand(0, catalog::suspended_sentence());
+    g.players[0].mana_pool.add(Color::Black, 1);
+    g.players[0].mana_pool.add_colorless(1);
+    run(&mut g, Effect::CastFromHandPayingSuspendCost, boe);
+    assert!(g.players[0].hand.iter().any(|c| c.id == sentence), "no opposing creature: nothing to cast");
+    assert_eq!(g.players[0].mana_pool.total(), 2, "and nothing paid");
+}
+
 /// CR 702.62a — The Eleventh Doctor's damage exiles a card from hand with its
 /// mana value in time counters and suspend.
 #[test]
