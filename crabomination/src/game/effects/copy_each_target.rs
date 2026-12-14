@@ -34,7 +34,7 @@ impl GameState {
         let (def, caster, current, mode, x_value) = (card.definition.arc(), *caster, current.clone(), *mode, *x_value);
         let choices = crate::game::spell_copy::CastChoices::of(card);
         let others: Vec<Target> = self
-            .enumerate_legal_targets(&def.effect, caster)
+            .enumerate_spell_copy_targets(card, &def.effect, caster)
             .into_iter()
             .filter(|t| {
                 *t != current
@@ -103,7 +103,7 @@ impl GameState {
         let (mode, x_value, choices) = (*mode, *x_value, crate::game::spell_copy::CastChoices::of(card));
         let me = ctx.controller;
         let others: Vec<Target> = self
-            .enumerate_legal_targets(&def.effect, me)
+            .enumerate_spell_copy_targets(card, &def.effect, me)
             .into_iter()
             .filter(|t| *t != current && matches!(t, Target::Permanent(_) | Target::Player(_)))
             .collect();

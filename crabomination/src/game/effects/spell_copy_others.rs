@@ -60,7 +60,7 @@ impl GameState {
             .filter(|c| self.computed_is_creature(c))
             .map(|c| c.id)
             .collect();
-        let legal = self.enumerate_legal_targets(&def.effect, caster);
+        let legal = self.enumerate_spell_copy_targets(card, &def.effect, caster);
         let mut others: Vec<CardId> =
             others.into_iter().filter(|id| legal.contains(&Target::Permanent(*id))).collect();
         // Beamsplitter Mage: one copy, aimed at a creature its caster chooses.

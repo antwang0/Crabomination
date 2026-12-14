@@ -266,3 +266,44 @@ fn a_cast_triggers_pick_skips_a_permanent_protected_from_its_source() {
     assert_eq!(g.battlefield_find(wurm).map(|c| c.damage), Some(0));
     assert!(g.battlefield_find(elves).is_none(), "the cast trigger aimed at the pro-red Wurm");
 }
+
+/// CR 707.10c + 702.16b — "copy that spell for each other permanent or player
+/// the spell could target" (Radiate) makes no copy for a creature protected
+/// from the spell's colour: a red Lightning Bolt isn't copied at a pro-red Wurm.
+#[test]
+fn radiate_makes_no_copy_for_a_target_the_spell_couldnt_reach() {
+    use crabomination::game::types::StackItem;
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Red));
+    let wurm = g.add_card_to_battlefield(1, wurm);
+    let elves = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    let radiate = g.add_card_to_hand(0, catalog::radiate());
+    g.players[0].mana_pool.add(Color::Red, 3);
+    g.players[0].mana_pool.add_colorless(3);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Permanent(bears)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Bolt");
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::CastSpell {
+        card_id: radiate, target: Some(Target::Permanent(bolt)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("Radiate");
+    g.resolve_top_of_stack().expect("Radiate resolves");
+    let aims: Vec<Option<Target>> = g
+        .stack
+        .iter()
+        .filter_map(|s| match s {
+            StackItem::Spell { card, target, .. } if card.is_token => Some(target.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(aims.contains(&Some(Target::Permanent(elves))), "{aims:?}");
+    assert!(!aims.contains(&Some(Target::Permanent(wurm))), "a copy was aimed at the pro-red Wurm");
+}

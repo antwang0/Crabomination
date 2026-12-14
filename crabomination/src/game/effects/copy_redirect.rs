@@ -27,18 +27,19 @@ impl GameState {
         let Some(spell_id) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id()) else {
             return Ok(());
         };
-        let Some((def, aimed)) = self.stack.iter().rev().find_map(|s| match s {
+        let Some((spell, aimed)) = self.stack.iter().rev().find_map(|s| match s {
             StackItem::Spell { card, target: Some(Target::Permanent(t)), .. } if card.id == spell_id => {
-                Some((card.definition.arc(), *t))
+                Some(((**card).clone(), *t))
             }
             _ => None,
         }) else {
             return Ok(());
         };
+        let def = spell.definition.arc();
         let Some(first_opp) = self.battlefield_find(aimed).map(|c| c.controller) else { return Ok(()) };
         let opponents = self.opponents_of(me);
         let candidates: Vec<(CardId, String)> = self
-            .enumerate_legal_targets(&def.effect, me)
+            .enumerate_spell_copy_targets(&spell, &def.effect, me)
             .into_iter()
             .filter_map(|t| match t {
                 Target::Permanent(id) => self.battlefield_find(id),
@@ -96,18 +97,19 @@ impl GameState {
     ) -> Result<(), GameError> {
         let Some(me) = ctx.source else { return Ok(()) };
         let Some(spell_id) = ctx.trigger_source.and_then(|e| e.as_card_id()) else { return Ok(()) };
-        let Some((def, caster)) = self.stack.iter().rev().find_map(|s| match s {
+        let Some((spell, caster)) = self.stack.iter().rev().find_map(|s| match s {
             StackItem::Spell { card, caster, target: Some(Target::Permanent(t)), additional_targets, .. }
                 if card.id == spell_id && *t == me && additional_targets.is_empty() =>
             {
-                Some((card.definition.arc(), *caster))
+                Some(((**card).clone(), *caster))
             }
             _ => None,
         }) else {
             return Ok(());
         };
+        let def = spell.definition.arc();
         let candidates: Vec<(CardId, String)> = self
-            .enumerate_legal_targets(&def.effect, caster)
+            .enumerate_spell_copy_targets(&spell, &def.effect, caster)
             .into_iter()
             .filter_map(|t| match t {
                 Target::Permanent(id) if id != me => self.battlefield_find(id),
@@ -177,18 +179,19 @@ impl GameState {
         let Some(spell_id) = self.resolve_selector(what, ctx).into_iter().find_map(|e| e.as_card_id()) else {
             return Ok(());
         };
-        let Some((def, aimed)) = self.stack.iter().rev().find_map(|s| match s {
-            StackItem::Spell { card, target: Some(t), .. } if card.id == spell_id => Some((card.definition.arc(), t.clone())),
+        let Some((spell, aimed)) = self.stack.iter().rev().find_map(|s| match s {
+            StackItem::Spell { card, target: Some(t), .. } if card.id == spell_id => Some(((**card).clone(), t.clone())),
             _ => None,
         }) else {
             return Ok(());
         };
+        let def = spell.definition.arc();
         let first = match &aimed {
             Target::Player(p) => Some(*p),
             Target::Permanent(id) => self.battlefield_find(*id).map(|c| c.controller),
         };
         let at_player = matches!(aimed, Target::Player(_));
-        let legal = self.enumerate_legal_targets(&def.effect, me);
+        let legal = self.enumerate_spell_copy_targets(&spell, &def.effect, me);
         let source = ctx.source.unwrap_or(CardId(0));
         let mut cursor = 0;
         let mut aims: Vec<Target> = Vec::new();

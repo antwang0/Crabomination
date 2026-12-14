@@ -34650,7 +34650,7 @@ impl GameState {
                 // CR 707.10 — decisions copied; no mana spent (converge 0).
                 let (mode, x_value, choices) = (*mode, *x_value, crate::game::spell_copy::CastChoices::of(card));
                 let others: Vec<Target> = self
-                    .enumerate_legal_targets(&def.effect, caster)
+                    .enumerate_spell_copy_targets(card, &def.effect, caster)
                     .into_iter()
                     .filter(|t| *t != original)
                     .collect();

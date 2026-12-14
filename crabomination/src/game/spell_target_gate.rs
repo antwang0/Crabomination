@@ -74,6 +74,20 @@ impl GameState {
         }
     }
 
+    /// CR 707.10c — "for each other object that spell could target": the
+    /// targets `enumerate_legal_targets` lists that `spell`'s own qualities
+    /// can reach (a pro-red creature gets no copy of a red spell).
+    pub(crate) fn enumerate_spell_copy_targets(
+        &self,
+        spell: &CardInstance,
+        eff: &crate::effect::Effect,
+        controller: usize,
+    ) -> Vec<Target> {
+        let mut out = self.enumerate_legal_targets(eff, controller);
+        out.retain(|t| self.spell_quality_rejection(spell, controller, t).is_none());
+        out
+    }
+
     /// Every chosen slot of a spell being cast (`target` then `additional`).
     pub(crate) fn spell_targets_legal(
         &self,
