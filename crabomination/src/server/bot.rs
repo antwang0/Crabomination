@@ -4905,7 +4905,18 @@ pub(crate) fn decide_pending_policy(
     // The in-sim convention covers the loop probe too, itself a clone and
     // resolve: an attack sim's gain pick probed every candidate and held a
     // 6-seat strict sweep block past 20 minutes (seed 2943032).
-    if eval_modes { decide() } else { super::loop_hazard::in_lookahead(decide) }
+    if !eval_modes {
+        return super::loop_hazard::in_lookahead(decide);
+    }
+    let answer = decide();
+    // CR 104.4b — an optional target that starts a mandatory loop stays empty.
+    if let crate::decision::Decision::ChooseTarget { optional: true, .. } = decision
+        && matches!(answer, crate::decision::DecisionAnswer::Target(_))
+        && super::loop_hazard::answer_starts_loop(state, seat, &answer, w)
+    {
+        return crate::decision::DecisionAnswer::DeclineTarget;
+    }
+    answer
 }
 
 fn decide_pending_policy_inner(
