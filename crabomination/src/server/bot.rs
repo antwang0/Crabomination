@@ -22768,7 +22768,9 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
         if !fused_relax && relax_reachable {
             use crate::effect::StaticEffect;
             let mine = p.controller == seat;
-            fused_relax |= p.definition.static_abilities.iter().any(|sa| match sa.effect {
+            // CR 113.10b — a stripped permanent's statics don't function; the
+            // two walks this fuses ask `live_statics` too.
+            fused_relax |= state.live_statics(p).iter().any(|sa| match sa.effect {
                 StaticEffect::PlayersMaySpendManaAsAnyColor => true,
                 StaticEffect::YouMaySpendManaAsAnyColor => mine,
                 StaticEffect::MaySpendManaAsAnyColorForNamedSpells
@@ -22892,7 +22894,7 @@ fn available_mana(state: &GameState, seat: usize) -> AvailableMana {
             // seat-wide multiplier (it scales per tapped source).
             || state.battlefield.iter().any(|c| {
                 c.controller == seat
-                    && c.definition.static_abilities.iter().any(|sa| {
+                    && state.live_statics(c).iter().any(|sa| {
                         matches!(sa.effect, crate::effect::StaticEffect::BasicLandManaTripled)
                     })
             }),
@@ -33069,6 +33071,33 @@ mod tests {
         assert!(!colors_coverable(&ww, &available_mana(&g, 0)));
         g.add_card_to_battlefield(0, catalog::miraris_wake());
         assert!(colors_coverable(&ww, &available_mana(&g, 0)));
+    }
+
+    /// CR 113.10b — a sung Chromatic Orrery's "spend mana as though any
+    /// colour" doesn't function: the fused scan read its printed statics
+    /// while the walks it fuses ask `live_statics` (the debug audit aborted
+    /// pod sweep 31520, `--pod-decks 792,235,2368,2550`).
+    #[test]
+    fn available_mana_reads_a_stripped_permanents_statics_as_gone() {
+        let mut g = two_player_game();
+        g.step = crate::game::types::TurnStep::PreCombatMain;
+        g.priority.player_with_priority = 0;
+        let orrery = g.add_card_to_battlefield(0, catalog::chromatic_orrery());
+        assert!(g.spend_mana_as_any_color_possible_for(0));
+        let song = g.add_card_to_hand(0, catalog::song_of_the_dryads());
+        g.players[0].mana_pool.add(crate::mana::Color::Green, 1);
+        g.players[0].mana_pool.add_colorless(2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: song,
+            target: Some(Target::Permanent(orrery)),
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("song");
+        crate::game::drain_stack(&mut g);
+        assert!(!g.spend_mana_as_any_color_possible_for(0), "stripped");
+        available_mana(&g, 0);
     }
 
     #[test]
