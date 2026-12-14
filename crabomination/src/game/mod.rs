@@ -19148,6 +19148,39 @@ impl GameState {
         src_cp: Option<&crate::game::layers::ComputedPermanent>,
         tgt: &crate::game::layers::ComputedPermanent,
     ) -> bool {
+        self.protection_prevents_src(source, src_cp, None, tgt)
+    }
+
+    /// CR 702.16c / 303.4f — would `host`'s protection stop `card` (an Aura or
+    /// Equipment card off the battlefield, about to enter under `p`) from
+    /// being attached to it? The SBA's shed test (`is_protected_from` plus
+    /// the CR 702.16k keepers), asked of the card's printed qualities.
+    pub(crate) fn protection_bars_attaching(&self, card: &crate::card::CardInstance, p: usize, host: CardId) -> bool {
+        let Some(tgt) = self.computed_permanent(host) else { return false };
+        if !Self::view_has_protection(&tgt) || !self.protection_prevents_src(card.id, None, Some((&*card.definition, p)), &tgt) {
+            return false;
+        }
+        let bonus = card.definition.equipped_bonus.as_ref();
+        let keeps = card.definition.is_aura()
+            && (bonus.is_some_and(|b| b.protection_keeps_self)
+                || self.battlefield.iter().any(|a| {
+                    a.attached_to == Some(host)
+                        && a.definition.equipped_bonus.as_ref().is_some_and(|b| {
+                            b.protection_keeps_auras || (b.protection_keeps_yours && a.controller == p)
+                        })
+                }));
+        !keeps
+    }
+
+    /// `protection_prevents_views` with the source's printed definition and
+    /// controller supplied when it is in no zone the lookups below can see.
+    fn protection_prevents_src(
+        &self,
+        source: CardId,
+        src_cp: Option<&crate::game::layers::ComputedPermanent>,
+        hint: Option<(&crate::card::CardDefinition, usize)>,
+        tgt: &crate::game::layers::ComputedPermanent,
+    ) -> bool {
         if !Self::view_has_protection(tgt) {
             return false;
         }
@@ -19157,9 +19190,10 @@ impl GameState {
         let src_printed = self.battlefield_find(source);
         // A resolving spell is on no battlefield: its printed definition.
         let src_def: Option<&crate::card::CardDefinition> =
-            src_printed.map(|c| &**c.definition).or_else(|| self.resolving_spell_def(source)).or_else(|| {
+            src_printed.map(|c| &**c.definition).or(hint.map(|h| h.0)).or_else(|| self.resolving_spell_def(source)).or_else(|| {
                 self.resolving_ability_card(source).map(|c| &**c.definition)
             });
+        let src_controller = src_printed.map(|s| s.controller).or(hint.map(|h| h.1));
         let src_colors: crate::mana::ColorSet = src_cp
             .map(|c| c.colors)
             // CR 105.2c / 702.114a — the printed colors (devoid, an indicator),
@@ -19218,8 +19252,8 @@ impl GameState {
             ProtectionKind::ChosenPlayer => self
                 .battlefield_find(tgt.id)
                 .and_then(|c| c.chosen_player)
-                .is_some_and(|q| src_printed.is_some_and(|s| s.controller == q)),
-            ProtectionKind::EachOpponent => src_printed.is_some_and(|s| !self.same_team(s.controller, tgt.controller)),
+                .is_some_and(|q| src_controller == Some(q)),
+            ProtectionKind::EachOpponent => src_controller.is_some_and(|c| !self.same_team(c, tgt.controller)),
         })
     }
 

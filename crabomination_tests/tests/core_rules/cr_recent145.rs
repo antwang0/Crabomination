@@ -134,3 +134,24 @@ fn a_copied_bolt_isnt_reaimed_at_a_player_protected_from_red() {
     assert_eq!(g.players[0].life, 17, "the original still hit seat 0");
 }
 
+/// CR 303.4f + 702.16c — an Aura put onto the battlefield without being cast
+/// can't be attached to a creature protected from it: Retether's Rancor skips
+/// the pro-green Craw Wurm the headless pick prefers (it attached, the SBA
+/// shed it at once, CR 704.5m) and enchants the Bears.
+#[test]
+fn an_aura_entering_uncast_skips_a_host_protected_from_it() {
+    let mut g = main_phase();
+    let rancor = g.add_card_to_graveyard(0, catalog::rancor());
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Green));
+    g.add_card_to_battlefield(0, wurm);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let r = g.add_card_to_hand(0, catalog::retether());
+    g.players[0].mana_pool.add(Color::White, 4);
+    g.perform_action(GameAction::CastSpell {
+        card_id: r, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("retether");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(bear));
+}

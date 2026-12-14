@@ -43,9 +43,15 @@ impl GameState {
     /// power), then living players an "enchant player" Aura can enchant (CR
     /// 303.4f "the object or player"; a Curse prefers opponents, highest life).
     pub(crate) fn attach_hosts_for(&self, card: CardId, host: Option<CardId>, creatures_only: bool, p: usize) -> Vec<Target> {
-        let Some(def) = self.find_card_anywhere(card).map(|c| c.definition.clone()) else { return Vec::new() };
+        let Some(inst) = self.find_card_anywhere(card) else { return Vec::new() };
+        let def = inst.definition.clone();
         let fits = |id: CardId| -> bool {
             let Some(h) = self.battlefield_find(id) else { return false };
+            // CR 702.16c / 702.16d — not onto a host protected from it (the
+            // SBA would shed it at once, CR 704.5m / 704.5n).
+            if self.protection_bars_attaching(inst, p, id) {
+                return false;
+            }
             if def.is_aura() {
                 if def.enchants_a_graveyard_card() || (creatures_only && !self.computed_is_creature(h)) {
                     return false;
@@ -76,6 +82,13 @@ impl GameState {
                 .seats_in_turn_order_from(p)
                 .into_iter()
                 .filter(|&s| self.players[s].is_alive())
+                // CR 702.16c — the SBA's Curse-shedding test (`stack.rs`).
+                .filter(|&s| {
+                    let pl = &self.players[s];
+                    !(pl.protected_from_everything
+                        || pl.protected_from_seat(p)
+                        || def.printed_colors().iter().any(|c| pl.protection_colors_eot.contains(c)))
+                })
                 .filter(|&s| self.evaluate_requirement_static(f, &Target::Player(s), p, Some(card)))
                 .collect();
             seats.sort_by_key(|&s| (curse == self.same_team(s, p), std::cmp::Reverse(self.players[s].life)));
