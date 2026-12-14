@@ -756,11 +756,38 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fourteenth, `01WRuXc5sM`) — a player's targetless cast; Descent draws; seeds 31593-31602
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fourteenth, `01WRuXc5sM`) — a player's targetless cast on every path; Auras need a target
 
 Claimed: the hundred-eleventh's open lead (a *player* `CastSpell` of a target-requiring spell with `target: None` is
 accepted; `GameError::TargetRequired`), the Descent into Avernus CR 104.4a draw lead (bot side), and pod seeds
 31593-31602 with every panic / cap / stall they find.
+
+- ✅ **CR 601.2c — the lead was half stale: the hand cast and `CastFlashback` already asked `required_target_missing`
+  (`36ce64589`); every other player cast path didn't.** Foretold, adventure (both halves), omen, split / fused,
+  aftermath, plotted, harmonize, retrace, escape, flashback-tap, the command-zone cast, the alt-cost path (pitch
+  spells, granted alts, the graveyard / library-top hops) and the may-play grant path (`CastFromZoneWithoutPaying`)
+  put a targetless Stomp / Ice / Victory / Flame Jab / Fruit of Tizerus / impulse-drawn Bolt on the stack to resolve
+  for nobody. New `announced_required_target` (`required_target.rs`; raises `TargetRequired`) is asked after each
+  path's own slot prompts. Method: list every `spell_targets_legal` caller and every `GameAction::Cast*` arm, read
+  which reach `finalize_cast` without the gate.
+- ✅ **`CastDisturb` checked no target at all**: a disturbed Aura (Brinebound Gift) took a land or a hexproof
+  opponent's creature. It asks the back face's enchant filter (`half_targets_violate`) and `spell_targets_legal`.
+- ✅ **CR 303.4a — an Aura spell cast with no target** resolved unattached and died to CR 704.5m; Auras join
+  `required_target_missing` (bestow declares its own slot). Byte-identical everywhere: bots always name the target.
+- 🔎 Closed clean: activation paths (`ActivateAbility` and loyalty ask `slot0_required`; prepare spells ride
+  `cast_spell`; `ActivateDiscardAbility` bodies resolve off the stack). Left: a cast naming slot 1 but not slot 0
+  (`target: None`, `additional` non-empty) passes every gate — unreachable from bots, and the off-board slot-0
+  prompts replay in exactly that shape, so it wants the prompt flows told apart first.
+- 🔎 **Descent into Avernus, read and released:** every draw in this run's sweeps is it (it damages each player,
+  its controller included; the last two seats die together — in 31594's 8-seat game the other five had conceded).
+  Legal CR 104.4a play; the only bot lever is another seat's enchantment removal, threat-assessment work.
+- Tests (each fails on the old engine): `core_rules::cr_recent146::cr_601_2c_every_alternate_cast_path_needs_its_required_target`,
+  `cr_601_2c_a_disturbed_aura_checks_its_enchant_target`, `cr_601_2c_a_granted_cast_needs_its_required_target`,
+  `cr_303_4a_an_aura_spell_needs_its_target`. Arrow Volley Trap and Force of Negation tests cast illegally for
+  brevity and now name a target.
+- Gates: suite 30,903 / 0 / 15 strict; `--bench` 194,086 / 27.74 / 606.5 byte-identical; pools fixed / cube / sos /
+  sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical A/B (⚠ sos read 463,388 at the session base
+  `0c5ab9996` already — it moved before this run, vs the hundred-twelfth's 463,198).
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
 
