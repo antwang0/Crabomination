@@ -750,10 +750,55 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — audit + release pod sweeps, seeds 31558-31567
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — a targetless free cast; two pod invariants
 
 Claimed: pod seeds 31558-31567 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
-they find; a census of resolver loops that `?`-return after a partial mutation (the hundred-tenth's Etali shape).
+they find; the hundred-tenth's uncensused sibling (fallible sub-actions with `?` in an effect loop). Used
+31558-31567.
+
+- ✅ **Class: CR 601.2c — an effect-driven free cast of a spell with no legal target went on the stack targetless.**
+  `cast_target_unreachable` answered only a *named* target; with `None` (the auto-picker found nothing) Bloodbraid
+  Elf cascading into Flame Slash on an empty board cast it — cast triggers fired, the card went to the graveyard.
+  It now also answers "non-modal, slot 0 required, no auto pick" (`needs_a_target_none_exists`). 🔎 Census of the
+  ~27 `cast_card_for_free` callers: a gated cast returns `Ok(empty)`, and many read `Ok` as "cast" — fixed: cascade
+  (headless + `CastExiledFreeAsking`, which now carries `to_hand`) bottoms a hit not cast (CR 702.85a; the Drannith
+  lock stranded it in exile too), discover puts it in hand (701.57a), the `MayCastExiledPending` resume declines a
+  gated yes, ripple and both reveal-and-cast arms bottom it with the rest, Anrakyr bills life / the energy
+  exile-cast spends energy / Revival's owners lose life only for a real cast, Knowledge Pool offers the next card,
+  "cast any number" spends no budget, Revival's pick, Blast from the Past, the staged-copy cast, the transformed
+  exile cast, madness and Bolas's Citadel's library-top cast treat it as not cast. Left by design: suspend's last
+  counter (CR 702.62a keeps it exiled), hand / graveyard casts (the card stays put).
+- ✅ **CR 601.2c — The Face of Boe paid a suspend cost before the target gate** (the hundred-tenth's left-small).
+- 🔎 The hundred-tenth's sibling census (`?` after a mutation in an effect loop): every effect leaf's `Err` is
+  `DecisionAnswerMismatch` (resume only) or the cast gate above; the `battlefield_find(..)?` sites are inside
+  `filter_map` closures — closed. Duration census (an arm honouring only EOT / permanent): clean bar Song of
+  Freyalise's documented upkeep revoke.
+- 🧪 **Two debug pod invariants** (`pod/mod.rs`, every audit sweep from now on): the state serializes at each turn
+  boundary (the hundred-tenth's tuple-key class); **CR 704.3 — a settled board with an empty stack is a
+  state-based-action fixed point** (a fresh sweep on a clone removes nothing, ends no seat, leaves no +1/+1 / -1/-1
+  pair: 704.5c/g/h/j/q/s without re-deriving each exemption). Both held over 8,000+ audit games.
+- 💡 Open lead: a *player* cast (`CastSpell`, flashback, grants) of a target-requiring spell with `target: None` is
+  accepted (`spell_targets_legal` checks only named targets; `GameError::TargetRequired` was raised nowhere). Bots
+  and the client always name one, so unreachable in self-play — the fix needs the prompting-seat paths that ask
+  for the target after the action (CR 601.2c) told apart first.
+- Tests (each fails on the old engine): `core_rules::cr_recent111::cr_601_2c_a_cascaded_spell_with_no_legal_target_is_not_cast`,
+  `cr_701_57a_a_discovered_spell_with_no_legal_target_goes_to_hand`, `recent_b::cmdr_tenth::cr_601_2c_the_face_of_boe_pays_nothing_for_a_cast_with_no_target`;
+  `cr_608_2_cascade_through_drannith_magistrate_is_a_no_op` now asserts the bottom.
+- Sweeps: audit (`overflow` + debug-assertions, strict, one game per shuffled group over every deck): 31559 3+5
+  seats fuzz 50 3,400 games, 31561 4+7 fuzz 100 + concede 20 2,505, 31563 2+6 fuzz 100 4,250, 31564 3+5 fuzz 100
+  3,400 (first with the CR 704.3 invariant), 31566 4+6 fuzz 50 + concede 20 2,657 (first with the free-cast gate) —
+  16,212 games, 0 aborts, 9 CR 104.4a draws (every one Descent into Avernus, or a decked seat beside it). Release
+  (`--pod-random`, 2..8 × 1,000): 31558 fuzz 100 and 31560 fuzz 100 + concede 20 (base), 31565 fuzz 100 and 31567
+  fuzz 100 + concede 20 (gate) — 28,000 games, 0 panics, 0 action caps; 31562 `--a dflt` fuzz 50 at 3/4/6 seats ×
+  150 (450 games, all decided). Every board cap is legal growth: Quantum Misalignment's rebound copying an Ojer Taq
+  token under four Ojers (81 more, then Koma's coils), Mycoloth / Doubling Season Saprolings, Innkeeper's Talent
+  Mutagens, Scute Swarm ×2, Sin, Spira's Punishment re-copying Parallel Lives tokens, Citizens under Anointed
+  Procession. One mandatory loop read as a correct CR 104.4b draw: Repercussion vs Pariah on an indestructible
+  Grakk (31558, 3 seats, `--pod-decks 4702,6288,1140 --first 38`).
+
+### The Commander NEXT's line 3 as the hundred-eleventh found it (moved verbatim, 2026-12-14)
+
+3. **State (2026-12-14, `modern_decks` hundred-tenth): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run (audit + release pod sweeps): **CR 601.2c / 609.3 — a free cast whose target the spell can't reach raised mid-resolution** (Etali's "cast any number" loop took a later cast's target-gate error with `?` after the first cast moved; the paid immediate-cast arm paid, then raised) — `cast_target_unreachable` is asked first by `cast_card_for_free` and the paid arm; **CR 903.10a — `commander_damage` / `per_subject_trigger_uses` were tuple-keyed maps JSON can't write**, so any Commander state with commander damage failed to serialize (undo snapshots; the debug action guard printed "state did not serialize") — `game/serde_pairs.rs`. Fuzzed pods are near-dry: 21,654 audit + 7,000 release games, one engine class; every cap was legal growth (Crusade + Animation Module, Clone Legion under Thousand-Year Storm, Mazirek + Hornbeetle). 💡 Open (carried): `ability_strip_possible` ~7 % of pod Ir (the pod-throughput lever, hundred-fifth); a 3-seat release game at 111 s / 3,731 actions (31551, `--pod-decks 2678,3269,5727 --first 29`) — unprofiled, likely PERF candidate ninety-fourth's shape. 💡 Uncensused sibling of this run's class: other fallible sub-actions taken with `?` inside an effect loop after an earlier iteration mutated. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-ninth. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-tenth, second half) — `--a dflt` audit sweeps at 6 and 8 seats, seeds 31568-31570
 

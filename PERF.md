@@ -3210,6 +3210,24 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — guardrail; CR 601.2c free-cast gate
+
+`release`, 4-core Xeon, A = session base `6cbfad08c` vs B = `ed67c73ea` (+ targetless free-cast gate and callers):
+
+```
+--bench          A 194,086 / 606.5 dec/game, B 194,086 / 606.5 — byte-identical, 0 stalls, determinism ok
+bench_ab         10 pairs B/A: median -3.38 %, mean -5.63 %, sd 11.19 (noise)
+callgrind        --decks fixed --games 6 --seed 1: A 1,089,870,372 Ir, B 1,089,868,600 Ir (-0.0002 %)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: A 499,324 / 747,986 / 463,898 /
+                 1,066,484; B 499,324 / 747,986 / 463,198 / 1,065,450 — sos / sealed move (free-cast cards in those
+                 pools now decline a targetless cast; CR 601.2c, intended)
+pods             --pod-random x 2..8 x 1,000: A 31558 fuzz 100, 31560 fuzz 100 + concede 20; B 31565 fuzz 100, 31567
+                 fuzz 100 + concede 20 — 28,000 games, 0 panics, 0 action caps, 6 board caps (legal growth), 8 draws.
+                 Turns/game (31565) 18.91 / 28.95 / 39.26 / 49.55 / 60.51 / 70.24 / 80.64
+build            release bot_ladder 13m21s cold, 13m38s warm-engine; overflow audit build 16m51s cold, 3m53s (pod/mod.rs
+                 only), 15m30s (engine); test build 12m49s cold (-j 2, contended); full suite 8m16s run
+```
+
 ### 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — guardrail; free-cast target gate, commander-damage serde
 
 `release`, 4-core Xeon, at `d04b034ff` (vs the recorded hundred-seventh numbers; no A build):
