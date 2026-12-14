@@ -1589,6 +1589,26 @@ fn cr_704_3_a_loss_the_golden_throne_leaves_comes_back_in_the_same_sweep() {
     assert!(!g.players[0].is_alive());
 }
 
+/// CR 903.10a — the per-(player, commander) damage tally survives a snapshot.
+/// A tuple-keyed map has no JSON object form, so once a commander dealt combat
+/// damage the whole `GameState` failed to serialize (undo, the debug action
+/// guard: audit pod sweep 31548 printed "state did not serialize").
+#[test]
+fn cr_903_10a_commander_damage_round_trips_through_a_snapshot() {
+    let mut g = multi_player_game(3);
+    let cmdr = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[1].commanders = vec![cmdr];
+    g.record_commander_damage(0, cmdr, 7);
+    g.record_commander_damage(2, cmdr, 3);
+    let json = serde_json::to_string(&g).expect("a commander-damage state serializes");
+    let back: GameState = serde_json::from_str(&json).expect("and loads");
+    assert_eq!(back.commander_damage, g.commander_damage);
+    let old = json.replace(&serde_json::to_string(&serde_json::json!([[[0, cmdr.0], 7], [[2, cmdr.0], 3]])).unwrap(), "{}");
+    assert_ne!(old, json, "the pairs are written as a sorted sequence");
+    let back: GameState = serde_json::from_str(&old).expect("an older snapshot's empty map loads");
+    assert!(back.commander_damage.is_empty());
+}
+
 /// CR 704.3 / 704.5c / 704.5u — the gated sweeps look for every loss a seat
 /// can stand on, not only life and a deck-out: 21 commander damage or ten
 /// poison left standing with no event of its own (a replacement that resets

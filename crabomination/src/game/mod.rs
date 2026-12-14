@@ -109,6 +109,7 @@ macro_rules! clear_opt_scratch {
 #[doc(hidden)]
 pub mod actions;
 mod behold;
+mod serde_pairs;
 mod dynamic_pt;
 #[doc(hidden)]
 pub mod affordances;
@@ -2332,7 +2333,7 @@ pub struct ColdState {
     /// per `(victim_seat, commander_card_id)` over the game (CR 903.10a —
     /// non-combat damage never counts). The SBA eliminates a player when any of
     /// their entries reaches 21. `#[serde(default)]` for snapshot back-compat.
-    #[serde(default)]
+    #[serde(default, with = "serde_pairs")]
     pub commander_damage: HashMap<(usize, CardId), u32>,
     /// CR 903.9a — commanders sitting in a graveyard or exile whose owner
     /// already declined the move to the command zone. The SBA asks once
@@ -2450,7 +2451,7 @@ pub struct ColdState {
     pub triggered_once_per_turn_used: crate::game::types::IdSet<(CardId, usize)>,
     /// `EventSpec::per_subject_cap` tallies: fires of a capped trigger this
     /// turn, keyed by (watcher, event subject). Cleared at cleanup.
-    #[serde(default)]
+    #[serde(default, with = "serde_pairs")]
     pub(crate) per_subject_trigger_uses: crate::fxhash::HashMap<(CardId, CardId), u8>,
     /// CR 123.2a/c — the sticker sheets each seat drew for this game, as
     /// `(seat, sheet ids)`. Drawn lazily by `GameState::sticker_sheets_of`
