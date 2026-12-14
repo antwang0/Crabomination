@@ -761,9 +761,12 @@ Claimed: pod seeds 31581-31590 (audit build + release, fuzz / concede, 2..8 seat
 they find; the hundred-tenth's unprofiled 111 s 3-seat game (31551, `--pod-decks 2678,3269,5727 --first 29`);
 the CR 113.10b strip-read ratchet's next rows (`GrantTriggeredAbility` in `accept_offer.rs`).
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-twelfth, second half) — `--a dflt` audit sweeps, seeds 31591-31592
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-twelfth, second half) — `--a dflt` audit sweeps, seeds 31591-31592
 
 Claimed: pod seeds 31591-31592 — audit-build `--a dflt` (production pilot) sweeps over the optional-target loop probe.
+
+- 🔎 `pod_sweep.py <audit bin at 85a01d585> SEED 4 1 --a dflt --jobs 3` (strict): 31591 over decks 1-3200, 800
+  games, 1 CR 104.4a draw (Descent into Avernus); 31592 over 3201-6374, 794 games, clean. No finds.
 
 ### The Commander NEXT's lines 3 and 5 as `01WRuXc6jp` (hundred-twelfth) found them (moved verbatim, 2026-12-14)
 
