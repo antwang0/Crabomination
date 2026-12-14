@@ -566,3 +566,25 @@ fn cr_701_57a_a_discovered_spell_with_no_legal_target_goes_to_hand() {
     settle(&mut g, Target::Player(1));
     assert!(g.players[0].hand.iter().any(|c| c.id == sentence), "no opposing creature: Suspended Sentence to hand");
 }
+
+/// CR 609.7b / 615 — a resolving spell's damage meets a colour-gated shield with
+/// its own colours: under Luminesce (black and red sources) a blue Psionic Blast
+/// still deals 4; a red Lightning Bolt is prevented. The spell, out of every zone
+/// as it resolves, read as colourless and "unknown", so every colour shield took it.
+#[test]
+fn cr_609_7b_a_resolving_spell_meets_a_colour_shield_with_its_colours() {
+    let mut g = main_phase(2);
+    g.players[0].wants_ui = false;
+    let lum = g.add_card_to_hand(0, catalog::luminesce());
+    cast(&mut g, lum, None);
+    settle(&mut g, Target::Player(1));
+    let life = g.players[1].life;
+    let blast = g.add_card_to_hand(0, catalog::psionic_blast());
+    cast(&mut g, blast, Some(Target::Player(1)));
+    settle(&mut g, Target::Player(1));
+    assert_eq!(g.players[1].life, life - 4, "a blue source is not prevented");
+    let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+    cast(&mut g, bolt, Some(Target::Player(1)));
+    settle(&mut g, Target::Player(1));
+    assert_eq!(g.players[1].life, life - 4, "a red source is");
+}

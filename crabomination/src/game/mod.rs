@@ -33564,9 +33564,13 @@ impl GameState {
         if let Some(cp) = self.computed_permanent(id) {
             return cp.colors.to_vec();
         }
-        self.find_card_anywhere(id)
-            .map(|c| self.off_battlefield_colors(c).iter().collect())
-            .unwrap_or_default()
+        match self.find_card_anywhere(id) {
+            Some(c) => self.off_battlefield_colors(c).iter().collect(),
+            // CR 609.7b — a resolving spell is out of every zone; its
+            // colours are its snapshot's (a blue spell's damage met a red
+            // shield as colourless).
+            None => self.resolving_spell_def(id).map(|d| d.printed_colors()).unwrap_or_default(),
+        }
     }
 
     /// The colour(s) tied for most common among all battlefield permanents,
