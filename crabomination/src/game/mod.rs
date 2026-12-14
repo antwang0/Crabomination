@@ -34313,7 +34313,8 @@ pub(crate) fn effective_loyalty_abilities(
     }) {
         for c in battlefield {
             if c.id != card.id
-                && c.definition.card_types.contains(&crate::card::CardType::Planeswalker)
+                && state.computed_has_card_type(c, crate::card::CardType::Planeswalker)
+                && !state.lost_all_abilities(c.id)
             {
                 abilities.extend(c.definition.loyalty_abilities.iter().cloned());
             }

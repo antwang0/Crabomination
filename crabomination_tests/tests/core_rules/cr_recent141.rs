@@ -273,3 +273,19 @@ fn cr_113_10b_a_stripped_permanent_keeps_no_self_death_replacement() {
         }
     }
 }
+
+/// CR 113.10b — Nicol Bolas, Dragon-God has the loyalty abilities of each
+/// other planeswalker; a frogged Gideon Blackblade has none to lend.
+#[test]
+fn cr_113_10b_dragon_god_borrows_nothing_from_a_stripped_planeswalker() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let bolas = g.add_card_to_battlefield(0, catalog::nicol_bolas_dragon_god());
+        let gideon = g.add_card_to_battlefield(1, catalog::gideon_blackblade());
+        if stripped {
+            frog(&mut g, gideon);
+        }
+        let printed = catalog::nicol_bolas_dragon_god().loyalty_abilities.len();
+        assert_eq!(activate_loyalty(&mut g, bolas, printed), !stripped, "stripped: {stripped}");
+    }
+}
