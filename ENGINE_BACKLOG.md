@@ -750,11 +750,32 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-thirteenth) — audit + release pod sweeps, seeds 31581-31590; the 31551 slow game
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-thirteenth) — loyalty abilities and self death replacements of a stripped permanent; pod seeds 31581-31585
 
 Claimed: pod seeds 31581-31590 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
 they find; the hundred-tenth's unprofiled 111 s 3-seat game (31551, `--pod-decks 2678,3269,5727 --first 29`);
-the CR 113.10b strip-read ratchet's next rows (`GrantTriggeredAbility` in `accept_offer.rs`).
+the CR 113.10b strip-read ratchet's next rows (`GrantTriggeredAbility` in `accept_offer.rs`). Used 31581-31585;
+31586-31590 released.
+
+- ✅ **CR 113.10b / 606 — a stripped planeswalker kept its loyalty abilities.** `effective_loyalty_abilities` took a
+  bare battlefield slice, so it couldn't ask the strip: Gideon Blackblade under Humility still activated, a frogged
+  Kasmina, Enigma Sage still shared hers, a stripped `PlaneswalkersHaveLoyaltyAbilities` / attached granter still
+  granted, and Nicol Bolas, Dragon-God borrowed from a stripped walker (and read the printed type line). It now takes
+  the `GameState` (activation, bot, decision menu, view, affordances, puzzle all call it).
+- ✅ **CR 113.10b / 614 — a dying permanent's own death replacement survived its strip.** The graveyard funnel reads
+  `DiesToOwnersHandInstead` / `DiesToLibraryTopInstead` / `SelfDiesToExileWithCounters` off the leaver's snapshot;
+  a frogged Firestorm Phoenix returned to hand, a frogged Gravebane Zombie went to the library. The strip is read
+  before the card leaves. Also `rootpath_basic` (Rootpath Purifier) asks `live_statics`. `audit_strip_reads`
+  floor 121 → 116; the rest of the list is the layer gather (~55 rows), pregame / format reads, hand / graveyard
+  self-statics, presence gates (over-approximations by design) and bot scoring. `accept_offer.rs`'s row is a bot
+  screen — left.
+- Tests (`core_rules::cr_recent141`, each fails on the old engine): Gideon under Humility, frogged Kasmina,
+  Phoenix / Gravebane Zombie, Dragon-God.
+- 🔎 31551 slow game: no new shape — PERF ninety-fourth's (`settle_to_quiescence` and `loop_hazard::primed` over the
+  layer pass on Tippy-Toe's token board), 5 / 5 gdb samples; PERF records it.
+- 🔎 Sweeps (audit build, strict, every deck): 31581 4+6 seats 2,657 games clean; 31582 3+5 `CRAB_POD_CONCEDE=20`
+  3,400 clean; 31583 7+8 `CRAB_POD_FUZZ=100` 1,708 games, 2 CR 104.4 draws (Descent into Avernus; Exquisite
+  Blood + Sanguine Bond).
 
 ## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-twelfth) — audit + release pod sweeps, seeds 31571-31580
 

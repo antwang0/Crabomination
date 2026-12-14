@@ -23045,6 +23045,11 @@ stack once per decision and score sinks from the settled clone. Second instance 
 `0c521c340`); 34 s of it is p1's turn 44 (325 decisions, ~100 ms each, stack ~28 Honored Dreyleader triggers over a
 Second Harvest / Academy Manufactor token board). 3 / 3 gdb samples: the same `main_phase_sinks` →
 `settle_to_quiescence` → `compute_permanent_*` path.
+Third instance (hundred-thirteenth): `CRAB_POD_FUZZ=100 --seats 3 --pod-decks 2678,3269,5727 --first 29 --games 1
+--seed 31551`, 3,731 actions / 26 turns in **114 s** (audit `overflow` build, contended; the hundred-tenth's 110.9 s
+release). Tippy-Toe's token board again; 5 / 5 gdb samples: `main_phase_action_with` → `pick_by_outcome_with_cut` →
+`evaluate_action_sequence` → `settle_to_quiescence` (3), or `loop_hazard::sets_up_loop` → `primed` →
+`resolve_probe` (2), each bottoming in `compute_permanent_pass` / `affected_includes_gated`. No new shape.
 
 ### 2026-12-13 (`modern_decks` ninety-first) — a 4-seat fuzzed token board at 16 ms an action (Commander only)
 
