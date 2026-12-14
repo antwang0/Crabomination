@@ -147,3 +147,40 @@ fn cr_303_4a_an_aura_spell_needs_its_target() {
     g.perform_action(cast(Some(Target::Permanent(bear)))).expect("aimed at the bear");
     assert_eq!(g.stack.len(), 1);
 }
+
+/// CR 118.3 — a payer that answered "pay" to a "discard a card or lose 3 life"
+/// tax (The Death of Gwen Stacy's chapter II) then picks *which* card: a cost
+/// already agreed to, so the pick is exactly one. It was "up to one", and the
+/// bot's cost picker sheds only the minimum — two seats at 3 and 2 life took
+/// the 3 and a 3-seat pod drew (audit sweep 31596, seed 3163296).
+#[test]
+fn cr_118_3_an_agreed_discard_tax_picks_its_card() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = two_player_game();
+    g.players[1].wants_ui = true;
+    g.players[1].life = 3;
+    let keep = g.add_card_to_hand(1, catalog::island());
+    g.add_card_to_hand(1, catalog::counterspell());
+    let saga = g.add_card_to_battlefield(0, catalog::the_death_of_gwen_stacy());
+    g.battlefield_find_mut(saga).unwrap().add_counters(crabomination::card::CounterType::Lore, 1);
+    let lore = crabomination::effect::Effect::AddCounter {
+        what: crabomination::effect::Selector::ExactObjects(vec![saga]),
+        kind: crabomination::card::CounterType::Lore,
+        amount: crabomination::effect::Value::ONE,
+    };
+    let evs = g.resolve_effect(&lore, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.resolve_top_of_stack().expect("chapter II");
+    }
+    g.submit_decision(DecisionAnswer::Bool(true)).expect("seat 1 pays");
+    let Some(Decision::ChooseCards { min, max, candidates, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone())
+    else {
+        panic!("seat 1 picks the card: {:?}", g.pending_decision.as_ref().map(|p| &p.decision));
+    };
+    assert_eq!((min, max), (1, 1), "the agreed discard is one card, not up to one");
+    assert_eq!(candidates.len(), 2);
+    g.submit_decision(DecisionAnswer::Cards(vec![keep])).expect("discard it");
+    assert_eq!(g.players[1].life, 3, "paid, not 3 life");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == keep));
+}

@@ -26024,6 +26024,7 @@ impl GameState {
                     cost,
                     src,
                     effect,
+                    false,
                 ) {
                     Some(d) => d,
                     None => return Ok(()),
@@ -26163,6 +26164,7 @@ impl GameState {
                         cost,
                         ctx.source.unwrap_or(CardId(0)),
                         effect,
+                        true,
                     ) {
                         Some(d) => d,
                         None => return Ok(()),
@@ -27031,7 +27033,8 @@ impl GameState {
                     }
                     None => None,
                 };
-                let discards = match self.ask_ward_picks(&mut cursor, p, cost, src, effect) {
+                let agreed = self.seat_suspends(p);
+                let discards = match self.ask_ward_picks(&mut cursor, p, cost, src, effect, agreed) {
                     Some(d) => d,
                     None => return Ok(()),
                 };
@@ -50093,6 +50096,9 @@ impl GameState {
     ///
     /// Picking fewer than the cost demands declines the ward, which is the
     /// player's right (paying is optional) — the caller then counters.
+    /// `agreed`: the payer already said "pay" (a rhystic tax, a keep-it
+    /// upkeep), so a discard-only pick is exactly `n` (CR 118.3) — an "up to"
+    /// pick let a bot that agreed shed none and take the penalty.
     fn ask_ward_picks(
         &mut self,
         cursor: &mut usize,
@@ -50100,6 +50106,7 @@ impl GameState {
         cost: &crate::card::WardCost,
         source: CardId,
         effect: &Effect,
+        agreed: bool,
     ) -> Option<Option<Vec<CardId>>> {
         let Some((filter, n)) = Self::ward_discard_choice(cost) else {
             return self.ask_ward_permanent(cursor, payer, cost, source, effect);
@@ -50132,10 +50139,12 @@ impl GameState {
         let plural = if n == 1 { "" } else { "s" };
         let prompt = match &or_mana {
             Some(mana) => format!("Ward — discard {n} card{plural} instead of paying {mana}? (choose none to pay the mana)"),
+            None if agreed => format!("Discard {n} card{plural} to pay the tax."),
             None => format!("Ward — discard {n} card{plural}? (choose fewer to let it be countered)"),
         };
+        let min = if agreed && or_mana.is_none() { n as u32 } else { 0 };
         let picks = self.ask_seat_cards_logged(
-            cursor, payer, prompt, source, eligible, 0, n as u32, PickValue::Cost, effect, auto_default,
+            cursor, payer, prompt, source, eligible, min, n as u32, PickValue::Cost, effect, auto_default,
         )?;
         Some(if or_mana.is_some() && picks.len() < n { None } else { Some(picks) })
     }
