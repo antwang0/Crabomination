@@ -755,10 +755,15 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 Claimed: pod seeds 31558-31567 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
 they find; a census of resolver loops that `?`-return after a partial mutation (the hundred-tenth's Etali shape).
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-tenth, second half) — `--a dflt` audit sweeps at 6 seats, seeds 31568-31570
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-tenth, second half) — `--a dflt` audit sweeps at 6 and 8 seats, seeds 31568-31570
 
 Claimed: pod seeds 31568-31570 — audit-build `--a dflt` (production pilot) sweeps at 6 seats (the earlier dflt
 passes ran 4 seats) and their finds.
+
+- 🔎 `pod_sweep.py <audit bin> SEED SEATS 1 --a dflt --jobs 3` (strict) at tip `d04b034ff`: 31568 6 seats over decks
+  1-3200, 534 games, clean; 31569 6 seats over 3201-6374, 529 games, 1 CR 104.4a draw (Descent into Avernus);
+  31570 8 seats + `CRAB_POD_CONCEDE=20` over every deck, 797 games, clean. Every target deck has now had a 6-seat
+  and an 8-seat production-pilot audit game. No finds.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — a free cast raised mid-resolution; commander damage didn't serialize
 
