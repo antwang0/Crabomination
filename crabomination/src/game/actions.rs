@@ -17527,7 +17527,10 @@ impl GameState {
     /// for battlefield permanent `c`, behind a presence gate: a permanent that
     /// can't carry any keyword it reads (nearly every one) skips the layer read.
     pub(crate) fn ability_protection_on(&self, c: &CardInstance, source: CardId) -> bool {
-        if self.players[c.controller].hexproof_from_colors_this_turn.is_empty()
+        let pl = &self.players[c.controller];
+        // Autumn's Veil is a spell-source shield with no keyword.
+        if pl.hexproof_from_colors_this_turn.is_empty()
+            && pl.creatures_untargetable_by_spell_colors_this_turn.is_empty()
             && !self.layers_memoized()
             && !self.card_keyword_possible_on(c, ability_protection_keyword)
         {
@@ -17538,13 +17541,29 @@ impl GameState {
 
     /// CR 702.16c — a permanent with protection from a quality can't be the
     /// target of an *ability* from a source with that quality. `source` is the
-    /// ability's source permanent. Mirrors the cast-time spell gate but reads
-    /// the source's qualities (color / creature-ness / creature type) rather
-    /// than a spell's colors.
+    /// ability's source permanent (or its LKI); a spell source asks the spell
+    /// gate (`spell_quality_rejection`) of its card.
     pub fn ability_target_has_protection(&self, target: &Target, source: CardId) -> bool {
+        // A spell (on the stack or being cast) or another card with no
+        // battlefield / LKI object answers as the spell gate does.
+        if let Some((card, caster)) = self.card_source_off_board(source) {
+            return self.spell_quality_rejection(card, caster, target).is_some();
+        }
         let Target::Permanent(tid) = target else {
-            // Player target: only the turn-scoped hexproof-from-color grant
-            // (Veil of Summer) applies — and only against opponents' abilities.
+            let Target::Player(tp) = *target else { return false };
+            let Some(pl) = self.players.get(tp) else { return false };
+            // CR 702.16b — "you have protection from [colour / quality]"
+            // (Seht's Tiger, Gor Muldrak's Salamanders) bars abilities too.
+            if !pl.protection_colors_eot.is_empty()
+                && self.source_colors(source).iter().any(|c| pl.protection_colors_eot.contains(c))
+            {
+                return true;
+            }
+            if self.battlefield.has_prevent_static() && self.player_protected_from_source(tp, source) {
+                return true;
+            }
+            // The turn-scoped hexproof-from-color grant (Veil of Summer)
+            // applies only against opponents' abilities.
             // CR 113.7a — a source that left reads its LKI.
             if let Target::Player(tp) = target
                 && !self.players[*tp].hexproof_from_colors_this_turn.is_empty()

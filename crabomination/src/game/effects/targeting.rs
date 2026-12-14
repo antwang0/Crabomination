@@ -978,8 +978,8 @@ impl GameState {
         source: Option<CardId>,
         offboard: bool,
     ) -> Vec<Target> {
-        // CR 702.16b — protection from an ability's source (a spell card
-        // source has no battlefield / LKI object, so this asks nothing of it).
+        // CR 702.16b — protection from the source (a spell source asks its
+        // card: `ability_target_has_protection`'s off-board half).
         let is_legal = |t: &Target| -> bool {
             self.evaluate_requirement_static(req, t, controller, source)
                 && self.check_target_legality(t, controller).is_ok()
@@ -1045,6 +1045,25 @@ impl GameState {
             }
         }
         out
+    }
+
+    /// The card a source with no battlefield object is, and who casts it: a
+    /// spell on the stack (its caster), else — no leaves-battlefield LKI to
+    /// read instead — the card wherever it is (a spell being cast from hand).
+    pub(crate) fn card_source_off_board(&self, s: CardId) -> Option<(&CardInstance, usize)> {
+        if self.battlefield_find(s).is_some() {
+            return None;
+        }
+        let on_stack = self.stack.iter().find_map(|si| match si {
+            crate::game::types::StackItem::Spell { card, caster, .. } if card.id == s => Some((&**card, *caster)),
+            _ => None,
+        });
+        on_stack.or_else(|| {
+            if self.leaves_bf_lki.contains_key(&s) {
+                return None;
+            }
+            self.find_card_anywhere(s).map(|c| (c, c.controller))
+        })
     }
 
     /// CR 702.21 — does `cid` belong to someone other than `actor` and
