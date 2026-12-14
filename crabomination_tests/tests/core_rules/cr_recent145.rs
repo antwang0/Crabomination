@@ -224,3 +224,62 @@ fn enchantment_alteration_wont_move_an_aura_onto_a_host_protected_from_it() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(bear));
 }
+
+/// CR 303.4f + 702.16c — Storm Herald's returned Aura skips a creature
+/// protected from it: Pacifism goes on the plain Bears, not the pro-white one
+/// first in line (attached there, the SBA binned it, CR 704.5m).
+#[test]
+fn storm_heralds_aura_skips_a_creature_protected_from_it() {
+    let mut g = two_player_game();
+    let mut warded = catalog::grizzly_bears();
+    warded.keywords.push(Keyword::Protection(Color::White));
+    g.add_card_to_battlefield(0, warded);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let aura = g.add_card_to_graveyard(0, catalog::pacifism());
+    let herald = g.add_card_to_battlefield(0, catalog::storm_herald());
+    let eff = catalog::storm_herald().triggered_abilities[0].effect.clone();
+    let ctx = crabomination::game::effects::EffectContext::for_trigger(herald, 0, None, 0);
+    g.resolve_effect(&eff, &ctx).unwrap();
+    g.check_state_based_actions();
+    assert_eq!(g.battlefield_find(aura).and_then(|c| c.attached_to), Some(bear));
+}
+
+/// CR 303.4f / 303.4i — Academy Researchers offers only an Aura that can
+/// enchant it: the pricier Fertile Ground ("enchant land") was the headless
+/// pick, came down on the creature and was binned (CR 704.5m); Rancor is
+/// put down instead.
+#[test]
+fn academy_researchers_only_offers_an_aura_that_can_enchant_it() {
+    let mut g = main_phase();
+    let ground = g.add_card_to_hand(0, catalog::fertile_ground());
+    let rancor = g.add_card_to_hand(0, catalog::rancor());
+    let body = g.add_card_to_hand(0, catalog::academy_researchers());
+    g.players[0].mana_pool.add(Color::Blue, 3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: body, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("researchers");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == ground), "Fertile Ground stays in hand");
+    assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(body));
+}
+
+/// CR 303.4f — the "Aura attached to this" fetch (Auratouched Mage, Boonweaver
+/// Giant) takes an Aura that can enchant the source: Fertile Ground ("enchant
+/// land") in hand was taken first and binned (CR 704.5m); the library's
+/// Rancor is found instead.
+#[test]
+fn the_aura_fetch_takes_one_that_can_enchant_the_source() {
+    let mut g = main_phase();
+    let ground = g.add_card_to_hand(0, catalog::fertile_ground());
+    let rancor = g.add_card_to_library(0, catalog::rancor());
+    let mage = g.add_card_to_hand(0, catalog::auratouched_mage());
+    g.players[0].mana_pool.add(Color::White, 6);
+    g.perform_action(GameAction::CastSpell {
+        card_id: mage, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("mage");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.iter().any(|c| c.id == ground), "Fertile Ground stays in hand");
+    assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(mage));
+}

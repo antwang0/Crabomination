@@ -6748,7 +6748,7 @@ impl GameState {
                                 &Target::Permanent(h.id),
                                 p,
                                 None,
-                            )
+                            ) && !self.protection_bars_attaching(&card, p, h.id)
                         })
                         .map(|h| h.id);
                     match host {
@@ -34790,10 +34790,13 @@ impl GameState {
                 else {
                     return Ok(());
                 };
+                // CR 303.4f / 303.4i — only an Aura that could legally enchant
+                // the anchor (its enchant filter, protection) is offered.
                 let candidates: Vec<(CardId, String)> = self.players[ctx.controller]
                     .hand
                     .iter()
                     .filter(|c| c.definition.is_aura())
+                    .filter(|c| !self.attach_hosts_for(c.id, Some(anchor), false, ctx.controller).is_empty())
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
                 if candidates.is_empty() {
@@ -38995,15 +38998,12 @@ impl GameState {
                     .map(|c| c.id)
                     .collect();
                 for aid in aura_ids {
-                    let filter = self.players[p]
-                        .graveyard
-                        .iter()
-                        .find(|c| c.id == aid)
-                        .and_then(|c| c.definition.aura_enchant_filter().cloned());
+                    let Some(aura) = self.players[p].graveyard.iter().find(|c| c.id == aid) else { continue };
+                    let filter = aura.definition.aura_enchant_filter();
+                    // CR 303.4f — not onto a host protected from it (CR 702.16c).
                     let target = creatures.iter().copied().find(|&cid| {
-                        filter
-                            .as_ref()
-                            .is_none_or(|f| self.evaluate_requirement_static(f, &Target::Permanent(cid), p, Some(aid)))
+                        filter.is_none_or(|f| self.evaluate_requirement_static(f, &Target::Permanent(cid), p, Some(aid)))
+                            && !self.protection_bars_attaching(aura, p, cid)
                     });
                     let Some(tgt) = target else { continue };
                     self.move_card_to(
@@ -43288,12 +43288,15 @@ impl GameState {
                 let Some(&picker) = self.resolve_players(chooser, ctx).first() else {
                     return Ok(());
                 };
+                let me = self.find_card_anywhere(src);
                 let candidates: Vec<(CardId, String)> = self
                     .battlefield
                     .iter()
                     .filter(|c| {
                         c.id != src
                             && self.evaluate_requirement_static_on(filter, c, picker, Some(src))
+                            // CR 702.16c — not a host protected from it.
+                            && !me.is_some_and(|a| self.protection_bars_attaching(a, a.controller, c.id))
                     })
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
@@ -43972,18 +43975,25 @@ impl GameState {
                     return Ok(());
                 };
                 let p = ctx.controller;
-                let is_aura = |c: &crate::card::CardInstance| {
+                // CR 303.4f — an Aura that could legally enchant the source
+                // (its enchant filter, protection), not just any Aura.
+                let is_aura = |g: &GameState, c: &crate::card::CardInstance| {
                     c.definition.subtypes.enchantment_subtypes.contains(&crate::card::EnchantmentSubtype::Aura)
+                        && !g.attach_hosts_for(c.id, Some(host), false, p).is_empty()
                 };
-                let mut pick =
-                    self.players[p].graveyard.iter().chain(self.players[p].hand.iter()).find(|c| is_aura(c)).map(|c| c.id);
+                let mut pick = self.players[p]
+                    .graveyard
+                    .iter()
+                    .chain(self.players[p].hand.iter())
+                    .find(|c| is_aura(self, c))
+                    .map(|c| c.id);
                 // "and/or": the library is searched (locks, tax) only when it's needed.
                 let searched_library = pick.is_none()
-                    && self.players[p].library.iter().any(is_aura)
+                    && self.players[p].library.iter().any(|c| is_aura(self, c))
                     && self.begin_library_search(p, ctx, events);
                 if searched_library {
                     let window = self.library_search_window(p);
-                    pick = self.players[p].library.iter().take(window).find(|c| is_aura(c)).map(|c| c.id);
+                    pick = self.players[p].library.iter().take(window).find(|c| is_aura(self, c)).map(|c| c.id);
                 }
                 // Opposition Agent — a library find is exiled for the hijacker.
                 let hijacked_by = if searched_library { self.search_hijacker(p) } else { None };
