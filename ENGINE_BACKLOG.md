@@ -750,6 +750,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — spell-source target walker, pods 31507-31516
+
+Claimed: the hundred-fourth's open lead — `legal_targets_for_filter` with a spell-card source asks no spell
+qualities (prompt lists, Grip of Chaos's reroll, Mirrorwing Dragon's copies); pod seeds 31507-31516.
+
 ## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fifth) — CR 113.10b strip-read residuals, pods 31497-31506
 
 Claimed: the hundred-third's open ratchet rows in `audit_strip_reads.py` — raw printed-static reads of
