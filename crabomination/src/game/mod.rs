@@ -13415,7 +13415,70 @@ impl GameState {
     /// CR 113.10b — `id` is on the battlefield under a layer-6 "loses all
     /// abilities"; a word load on a board with no strip source.
     pub(crate) fn lost_all_abilities(&self, id: CardId) -> bool {
-        self.ability_strip_possible() && self.computed_permanent(id).is_some_and(|c| c.lost_all_abilities)
+        if !self.ability_strip_possible() {
+            return false;
+        }
+        // Mid-gather a computed read is the printed (or partial) view; keep it.
+        if self.in_layer_gather.load(std::sync::atomic::Ordering::Relaxed) {
+            return self.computed_permanent(id).is_some_and(|c| c.lost_all_abilities);
+        }
+        self.stripped_now(id)
+    }
+
+    /// Is `id` stripped. The gathered set (the state-level gather memo: tiny,
+    /// a hit is a key compare) is scanned for a strip; only a board with one
+    /// pays a layer pass, for this card, cached per thread on (`gather_key`,
+    /// the set's `Arc`) — the memo holds the `Arc`, so its address can't be
+    /// reused, and a `GameState` field would break its size cap. Asking
+    /// `computed_permanent` per read cost a Commander pod ~10 % of its Ir.
+    fn stripped_now(&self, id: CardId) -> bool {
+        struct Memo {
+            key: GatherKey,
+            fx: std::sync::Arc<Vec<ContinuousEffect>>,
+            cards: SmallVec<[(CardId, bool); 16]>,
+        }
+        thread_local!(static STRIP: std::cell::RefCell<Option<Memo>> = const { std::cell::RefCell::new(None) });
+        let (fx, gates) = self.gathered_effects_and_gates_shared();
+        if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
+            return false;
+        }
+        let Some(card) = self.battlefield.find_by_id(id) else { return false };
+        let key = self.gather_key();
+        let cached = STRIP.with(|m| match &*m.borrow() {
+            Some(m) if m.key == key && std::sync::Arc::ptr_eq(&m.fx, &fx) => {
+                m.cards.iter().find(|(c, _)| *c == id).map(|&(_, b)| b)
+            }
+            _ => None,
+        });
+        if let Some(b) = cached {
+            return b;
+        }
+        let b = crate::game::layers::apply_layers_one_gated(card, &fx, gates).lost_all_abilities;
+        debug_assert_eq!(
+            b,
+            self.computed_permanent(id).is_some_and(|c| c.lost_all_abilities),
+            "the strip memo disagrees with the layer pass for {id:?}",
+        );
+        STRIP.with(|m| {
+            let mut m = m.borrow_mut();
+            match &mut *m {
+                Some(memo) if memo.key == key && std::sync::Arc::ptr_eq(&memo.fx, &fx) => memo.cards.push((id, b)),
+                slot => *slot = Some(Memo { key, fx, cards: smallvec::smallvec![(id, b)] }),
+            }
+        });
+        b
+    }
+
+    /// The battlefield permanents `fx` strips of every ability.
+    fn stripped_by(&self, fx: &[ContinuousEffect]) -> Vec<CardId> {
+        if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
+            return Vec::new();
+        }
+        crate::game::layers::apply_layers(&self.battlefield, fx)
+            .into_iter()
+            .filter(|c| c.lost_all_abilities)
+            .map(|c| c.id)
+            .collect()
     }
 
     /// CR 113.10b — the permanents whose printed triggered abilities are gone
@@ -13433,20 +13496,13 @@ impl GameState {
     /// function needs no stack frame.
     #[inline(never)]
     fn permanents_with_abilities_removed_cold(&self) -> Vec<CardId> {
-        fn strip(state: &GameState, fx: &[ContinuousEffect]) -> Vec<CardId> {
-            if !fx.iter().any(|e| matches!(e.modification, Modification::RemoveAllAbilities | Modification::RemoveAllAbilitiesButMana)) {
-                return Vec::new();
-            }
-            crate::game::layers::apply_layers(&state.battlefield, fx)
-                .into_iter()
-                .filter(|c| c.lost_all_abilities)
-                .map(|c| c.id)
-                .collect()
-        }
         if let Some(fx) = self.frozen_effects() {
-            return strip(self, &fx);
+            return self.stripped_by(&fx);
         }
-        strip(self, &self.gather_continuous_effects())
+        if self.in_layer_gather.load(std::sync::atomic::Ordering::Relaxed) {
+            return self.stripped_by(&self.gather_continuous_effects());
+        }
+        self.stripped_by(&self.gathered_effects_and_gates_shared().0)
     }
 
     /// The off-battlefield half of a cheap over-approximation of "the gathered
@@ -13485,7 +13541,7 @@ impl GameState {
         self.players.iter().any(|p| {
             p.command
                 .iter()
-                .any(|c| c.command_zone_abilities_active() && card_can_strip_abilities(c))
+                .any(|c| card_can_strip_abilities(c) && c.command_zone_abilities_active())
                 || p.emblems.iter().any(|em| {
                     em.statics.iter().any(|sa| static_effect_strips_abilities(&sa.effect))
                 })
@@ -13710,9 +13766,20 @@ impl GameState {
     /// is authoritative, `true` means the gather has to run. Asked once per
     /// fast land tap (PERF `(-206)`).
     pub(crate) fn ability_strip_possible(&self) -> bool {
-        match self.battlefield.dispatch_lane() {
-            Ok(false) => self.ability_strip_off_battlefield(),
-            _ => self.ability_strip_in_scope(),
+        match self.battlefield.dispatch_members() {
+            // Only the lane's members can carry a strip bit: a member walk, not
+            // a board walk — `live_statics` asks this once per static read.
+            Ok(mut members) => {
+                while members != 0 {
+                    let i = members.trailing_zeros() as usize;
+                    members &= members - 1;
+                    if card_can_strip_abilities(&self.battlefield[i]) {
+                        return true;
+                    }
+                }
+                self.ability_strip_off_battlefield()
+            }
+            Err(_) => self.ability_strip_in_scope(),
         }
     }
 
