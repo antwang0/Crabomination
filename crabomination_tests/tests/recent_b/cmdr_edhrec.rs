@@ -4025,6 +4025,21 @@ fn kona_green_kit() {
     assert!(g.computed_permanent(wurm).unwrap().keywords().contains(&Keyword::Indestructible));
 }
 
+/// CR 726 / 613 — the layer gather memo witnesses the monarch: Dawnglade
+/// Regent's hexproof grant is read, the crown moves with no board write, and
+/// the next read sees it (pod sweep 31537, seed 3156292: a stale memo).
+#[test]
+fn cr_726_the_gather_memo_sees_the_crown_move() {
+    let mut g = pod(3);
+    let regent = g.add_card_to_battlefield(0, catalog::dawnglade_regent());
+    let hexproof = |g: &GameState| g.computed_permanent(regent).unwrap().keywords().contains(&crabomination::card::Keyword::Hexproof);
+    assert!(!hexproof(&g), "no monarch yet");
+    g.monarch = Some(0);
+    assert!(hexproof(&g), "crowned: permanents you control have hexproof");
+    g.monarch = Some(1);
+    assert!(!hexproof(&g), "the crown left");
+}
+
 /// Marrow-Gnawer's Rats: Rat Colony grows per other Rat and Swarm of Rats
 /// counts them all; Thrumming Stone ripples a Gruesome Fate into a second one;
 /// Foul-Tongue Shriek drains per attacker.

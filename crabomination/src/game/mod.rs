@@ -14382,6 +14382,14 @@ impl GameState {
                 | (t.fought_this_turn.len() as u64) << 48,
         );
         lists = mix(lists, t.counter_put_this_turn.len() as u64);
+        // Game-level designations a `WhileCondition` static reads (CR 726 /
+        // 727 / 732: Dawnglade Regent's "as long as you're the monarch" was
+        // served stale after its own ETB crowned it, seed 3156292).
+        let seat = |s: Option<usize>| s.map_or(0xFF, |p| p as u64 & 0xFF);
+        lists = mix(
+            lists,
+            seat(self.monarch) | seat(self.initiative) << 8 | (self.day_night.map_or(0, |d| d as u64 + 1)) << 16 | 1 << 42,
+        );
         GatherKey {
             scalars: [
                 self.battlefield.writes(),
