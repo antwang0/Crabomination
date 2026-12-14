@@ -11694,3 +11694,27 @@ combats each (`simulate_attack_leaf`, ~30 `sim_step`s on a clone,
 rollouts (fewer or cheaper sims, a cache by board). It changes play, so it
 needs a ladder gate (speed bought vs strength lost); up to ~40 % of
 rollout cost is on the table.
+
+## x46-x48: deck recommender rerun, a manual game audit, four bot fixes gated (2026-12-14)
+
+- **x46 recommender rerun.** Gauntlet 4-cell means: won2 66.57, V9 66.35,
+  won 66.24, FC 66.14, x25 G4 65.35, v2 46.98. won2 stays the best build.
+- **Audit (4 agents over x46's traces)** found four bot bugs, fixed in
+  862bc378f behind `CRAB_AUDIT46_OFF` (mask; default all on), each with a
+  regression test that fails with its bit off:
+  1 self-kill veto (Cast Away Doubt at 2 life), 2 self-mill counted by the
+  decking guard (prepare spells, ETB mill triggers), 4 trample counted by the
+  lethal block cover, 8 a landcycler's own pips leave the fetch demand.
+  Not fixed: Vigorbloom Charm's `Seq[AddCounter, Fight]` isn't removal to
+  `removal_leaf` (v2 deck only).
+- **Client stall (d96c8cb6f):** two identical `ChooseTarget` prompts in a row
+  (two Massacre Girl triggers) shared a `DecisionKey`, so the second never
+  showed. The UI now re-shows a look-alike prompt after an answer was sent.
+  Engine and bot resolved both triggers in a repro; the bug was UI-only.
+- **x47 gate (pre-registered; client pilot, fixes on vs off peer, 22 games):**
+  FRA s4701 49.2, FRA s4702 53.4, SOS s4703 **47.0**; pooled 49.87. Fails the
+  bar (cell under 48.0) on SOS only.
+- **x48 (pre-registered follow-up):** each fix alone vs all off on SOS s4703:
+  self-kill 49.6, self-mill 52.7, trample 51.1, cycler 49.6; full bundle on a
+  fresh SOS s4704: 51.5. No fix costs on SOS; x47's 47.0 reads as noise.
+  Verdict: KEEP all four (default on).
