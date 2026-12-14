@@ -184,3 +184,45 @@ fn cr_118_3_an_agreed_discard_tax_picks_its_card() {
     assert_eq!(g.players[1].life, 3, "paid, not 3 life");
     assert!(g.players[1].graveyard.iter().any(|c| c.id == keep));
 }
+
+/// CR 702.21b — a ward paid by picking asks "pay it?" first, then exactly which
+/// card: Murder at Scavenger Regent (Ward—Discard a card). The pick alone was
+/// the consent ("choose fewer to let it be countered"), and a bot seat's cost
+/// picker sheds only the minimum, so every pod spell at it was countered.
+#[test]
+fn cr_702_21b_a_discard_ward_asks_consent_then_the_card() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.players[0].wants_ui = true;
+    let regent = g.add_card_to_battlefield(1, catalog::scavenger_regent());
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    let shed = g.add_card_to_hand(0, catalog::island());
+    g.add_card_to_hand(0, catalog::island());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: murder, target: Some(Target::Permanent(regent)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("murder");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.resolve_top_of_stack().expect("ward");
+    }
+    assert!(
+        matches!(g.pending_decision.as_ref().map(|p| &p.decision), Some(Decision::OptionalTrigger { .. })),
+        "pay it? first: {:?}",
+        g.pending_decision.as_ref().map(|p| &p.decision),
+    );
+    g.submit_decision(DecisionAnswer::Bool(true)).expect("pay");
+    let Some(Decision::ChooseCards { min, max, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else {
+        panic!("then which card");
+    };
+    assert_eq!((min, max), (1, 1));
+    g.submit_decision(DecisionAnswer::Cards(vec![shed])).expect("discard it");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.resolve_top_of_stack().expect("murder resolves");
+    }
+    assert!(g.battlefield_find(regent).is_none(), "paid: Murder resolved");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == shed));
+}
