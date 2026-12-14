@@ -750,6 +750,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
+
+Claimed: the hundred-twelfth's lead — callers of `find_card_anywhere` handed a resolving spell's own id (its asks'
+sources, "this spell" reads) that get `None` while the spell is held off-zone.
+
 ## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-thirteenth) — audit + release pod sweeps, seeds 31581-31590; the 31551 slow game
 
 Claimed: pod seeds 31581-31590 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
