@@ -750,6 +750,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh) — audit + release pod sweeps, seeds 31558-31567
+
+Claimed: pod seeds 31558-31567 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
+they find; a census of resolver loops that `?`-return after a partial mutation (the hundred-tenth's Etali shape).
+
 ## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — audit + release pod sweeps, seeds 31548-31557
 
 Claimed: pod seeds 31548-31557 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
