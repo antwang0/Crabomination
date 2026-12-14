@@ -1623,6 +1623,7 @@ fn handle_action(
     // position the human decided in), committed only if the action
     // applies — a rejected action was never a decision.
     let shadow_line = decision_log::prepare(state, seat, &action);
+    let answering = matches!(action, GameAction::SubmitDecision(_)) && state.pending_decision.is_some();
     let rec = game_record::before_action(state, &action);
     let result = state.perform_action(action);
     game_record::after_action(state, seat, rec, game_record::Outcome::of(&result));
@@ -1640,7 +1641,12 @@ fn handle_action(
             // real state change, so push an updated view (the normal error
             // path sends none) so the client sees the tapped sources.
             let suspended = matches!(e, crate::game::GameError::ManualTapRequired { .. });
-            if suspended {
+            // A refused answer to a replay ask (an activation's exile pick
+            // whose mana then fell short) drops the ask: the engine never
+            // re-poses it. Without a fresh view the client kept the modal
+            // open over nothing, with no way to close it (Gallia, Tragic Host).
+            let dropped = answering && state.pending_decision.is_none();
+            if suspended || dropped {
                 send_mark();
                 for (i, maybe_tx) in seat_tx.iter().enumerate() {
                     if let Some(tx) = maybe_tx {

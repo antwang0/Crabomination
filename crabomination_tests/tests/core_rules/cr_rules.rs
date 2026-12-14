@@ -5374,6 +5374,38 @@ fn cr_702_34a_flashback_with_a_graveyard_target_asks_for_it() {
     assert!(g.pending_decision.is_none());
 }
 
+/// CR 602.2b — an activation is offered only if it can be paid. Gallia,
+/// Tragic Host's graveyard ability ({4}{B}, exile another creature card)
+/// asks a hand-paying seat which card to exile before it checks the mana,
+/// so three Swamps read as "activatable": the client offered it, the pick
+/// was refused for mana, and the stale pick modal could not be closed.
+#[test]
+fn cr_602_2b_graveyard_ability_with_a_cost_pick_is_offered_only_when_payable() {
+    let mut g = two_player_game();
+    g.players[0].wants_ui = true;
+    g.players[0].manual_mana = true;
+    for _ in 0..3 {
+        g.add_card_to_battlefield(0, catalog::swamp());
+    }
+    for c in g.battlefield.iter_mut() {
+        c.tapped = false;
+    }
+    let gallia = g.add_card_to_graveyard(0, catalog::gallia_tragic_host());
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    g.add_card_to_graveyard(0, catalog::grizzly_bears());
+    assert!(crabomination::server::view::project(&g, 0).activatable_graveyard.is_empty(), "{{4}}{{B}} off three Swamps");
+    for _ in 0..2 {
+        g.add_card_to_battlefield(0, catalog::swamp());
+    }
+    for c in g.battlefield.iter_mut() {
+        c.tapped = false;
+    }
+    assert_eq!(
+        crabomination::server::view::project(&g, 0).activatable_graveyard.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+        vec![gallia],
+    );
+}
+
 // ── CR 702.147 — Decayed ──────────────────────────────────────────────────────
 
 /// CR 702.147a — "Decayed" means "this creature can't block". A decayed Zombie

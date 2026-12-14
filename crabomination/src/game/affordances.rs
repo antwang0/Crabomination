@@ -306,6 +306,7 @@ impl GameState {
                 scratch_census::on().then(|| template.resolution_scratch_fingerprint());
             let manual = template.players.get(acting).is_some_and(|p| p.manual_mana);
             let retry = manual.then(|| action.clone());
+            let auto_retry = retry.clone();
             let mut result = probe.perform_action_inner(action);
             // CR 601.2g — a hand-paying seat's cast returns `ManualTapRequired`
             // when several source sets could pay: a suspension, not a refusal.
@@ -336,6 +337,22 @@ impl GameState {
                 ok = probe
                     .perform_action_inner(GameAction::SubmitDecision(crate::decision::DecisionAnswer::DeclineTarget))
                     .is_ok();
+            }
+            // A hand-paying seat's activation asks its cost picks (which
+            // graveyard card to exile) before the mana is checked, so the
+            // ask read as "activatable" with no mana to finish it (Gallia,
+            // Tragic Host offered on three lands). Re-run with the engine
+            // choosing; a refusal there is a refusal.
+            if ok
+                && manual
+                && probe.pending_decision.as_ref().is_some_and(|pd| pd.resume.is_action_replay())
+                && let Some(action) = auto_retry
+            {
+                let mut auto = template.clone();
+                auto.players[acting].manual_mana = false;
+                if auto.perform_action_inner(action).is_err() {
+                    return Probe::Rejected;
+                }
             }
             if let Some((all, coll)) = before {
                 let (a2, c2) = probe.resolution_scratch_fingerprint();
