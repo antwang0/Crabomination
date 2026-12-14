@@ -3210,6 +3210,21 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — guardrail; the target walker asks a spell source
+
+`release`, 4-core Xeon, A = `469074f68` (session base) vs B = A + the spell-source half vs C = `3d67fa1cc` (+ the
+player arm):
+
+```
+--bench          194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — byte-identical A / B / C;
+                 one run each: A 194,832 / B 202,666 / C 199,560 dec/s (noise; no bench_ab — workload identical)
+pools            --bench --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,986 / 463,898 /
+                 1,066,484 — identical A / B / C
+pods             --pod-random x 2..8: 31507 x 300 (B), 31508 x 1,000 (C), 31509 x 500 CONCEDE=20 (C) — 12,600
+                 games, 0 panics, 0 action caps, 5 undecided (0.04 %: 4 CR 104.4a draws, 1 legal-growth board cap).
+                 Turns/game (31508) 19.01 / 28.84 / 38.96 / 49.15 / 58.91 / 69.86 / 80.34; next seed 31510
+```
+
 ### 2026-12-14 (Commander run, `modern_decks` hundred-fourth) — guardrail; one spell target gate, triggers ask protection
 
 `release`, 4-core Xeon, A = `58c34a124` (session base) vs B = `9f06f6443` (gate + trigger fixes; the final two-site
