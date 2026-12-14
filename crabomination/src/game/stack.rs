@@ -2759,7 +2759,8 @@ impl GameState {
                             });
                                 continue;
                             }
-                            let auto_target = self.auto_target_for_effect(&effect, caster);
+                            // CR 702.16b — a pick protected from the host is passed over.
+                            let auto_target = self.auto_target_for_trigger_xc(&effect, caster, &[host_id], 0, 0, host_id);
                             // CR 115.1c — "any number of target …" (Nethroi).
                             let additional =
                                 self.auto_extra_targets_for(&effect, host_id, caster, auto_target.clone());
@@ -7597,7 +7598,7 @@ impl GameState {
                             });
                     continue;
                 }
-                let target = self.auto_target_for_effect(&st.effect, ctrl);
+                let target = self.auto_target_for_trigger_xc(&st.effect, ctrl, &[id], 0, 0, id);
                 self.push_stack(
                     crate::game::types::TriggerPush::new(id, ctrl, st.effect)
                         .target(target)
