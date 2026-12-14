@@ -779,11 +779,21 @@ spelling.)
   SBA shed it (Retether's Rancor onto a pro-green Wurm beside a Bears). `attach_hosts_for` asks
   `protection_bars_attaching` — the SBA's shed test with the card's printed qualities passed to
   `protection_prevents_src` — and a Curse skips a seat the SBA would shed it from.
+- ✅ **CR 701.3b — `Effect::Attach` moved an attachment onto a host it couldn't legally be attached to**, and the
+  SBA then binned the Aura / unattached the Equipment: Crown of the Ages put Rancor on a pro-green creature and
+  lost it. `attach_is_illegal` (the SBA's shed tests asked before the move — itself, protection, the enchant
+  filter, an Equipment onto a noncreature, a Curse's player protection) leaves it where it is. Equip and other
+  targeted attaches were already refused by the target check; this is the untargeted / second-target half.
+- ✅ **CR 113.10b — `bot::available_mana`'s fused relax scan read printed statics**; the two engine walks it fuses
+  ask `live_statics`, so a sung Chromatic Orrery tripped the debug drift assert — **the every-deck audit sweep
+  (seed 31520) aborted on it twice** (`--pod-decks 792,235,2368,2550` and `1865,5516,4763,3796,5094,1480`; both
+  finish now). Ratchet `audit_strip_reads.py` 123 → 121.
 - 🔎 Read clean: the bot's damage reads — block math (`bot.rs` ~22137) and the view's lethal check
   (`view.rs:291`) both ask `damage_is_unpreventable_now_for`; no other server site reads protection.
   Free-cast picks (`cast_card_for_free` re-picks through the spell gate), Zada / Radiate copies.
 - Tests (`core_rules::cr_recent145`, each fails on the old engine): Words of War, the modal trigger, Phyrexian
-  Vindicator, the Reverberated Bolt, Retether, the Curse onto a pro-red seat.
+  Vindicator, the Reverberated Bolt, Retether, the Curse onto a pro-red seat, Crown of the Ages; `server::bot::tests::
+  available_mana_reads_a_stripped_permanents_statics_as_gone`.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — the target walker asks a spell source and a player's protection
 
