@@ -775,8 +775,16 @@ qualities (prompt lists, Grip of Chaos's reroll, Mirrorwing Dragon's copies); po
   Veil of Summer's hexproof only; Seht's Tiger ("you have protection from the color of your choice") and Gor
   Muldrak's quality statics were checked by `check_target_legality_with_source` alone, which the walker and the
   trigger pickers don't call — a red "any target" trigger aimed at a pro-red player and fizzled.
+- ✅ **Class: CR 702.16b — five more push sites took the raw picker for a non-prompting seat:**
+  `fire_self_etb_triggers` (every reanimate / flicker / token / land entry — a reanimated Flametongue Kavu aimed at a
+  pro-red Craw Wurm and fizzled), the combat-damage trigger pick (`combat.rs`, Venerable Warsinger family),
+  `movement.rs`'s prevention reflexive damage (Phyrexian Vindicator, Magma Pummeler), the Words cycle's draw
+  replacement (`mod.rs`, the Words are battlefield enchantments — the source is on the board), and
+  `storm_copy_default`'s re-aim (Grapeshot's copy at a pro-red Elves). All ask `auto_target_for_trigger_xc` now
+  (the storm copy with the original spell as source). ⚠ For the hundred-seventh's claim: the redirect and Words
+  sites are taken; the bot damage pickers' CR 615.12 read is still open.
 - Tests (`core_rules::cr_recent144`, each fails on the old engine): the spell-in-hand list, Grip of Chaos over 24
-  seeds, the pro-red player.
+  seeds, the pro-red player (walker and activation), the reanimated Kavu, the Grapeshot copy.
 
 ### The Commander NEXT's lines 3 and 5 as the hundred-sixth found them (moved verbatim, 2026-12-14)
 
