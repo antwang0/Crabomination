@@ -23011,7 +23011,8 @@ impl GameState {
         if !self.players[p].next_draw_replacements.is_empty() {
             let (src, body, x) = self.players[p].next_draw_replacements.remove(0);
             // The body picks its own target as it applies (Words of War's
-            // "deals 2 damage to any target").
+            // "deals 2 damage to any target"), past one protected from the
+            // Words (CR 702.16b).
             let target = body
                 .requires_target()
                 .then(|| self.auto_target_for_trigger_xc(&body, p, &[src], 0, 0, src))
@@ -28051,7 +28052,7 @@ impl GameState {
         }
         let choosable = modes
             .iter()
-            .filter(|m| !m.requires_target() || self.auto_target_for_effect_avoiding(m, c, Some(pending.source)).is_some())
+            .filter(|m| !m.requires_target() || self.trigger_mode_has_target(m, c, pending.source))
             .count();
         (choosable >= 2).then(|| modes.clone())
     }

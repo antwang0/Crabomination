@@ -253,7 +253,7 @@ impl GameState {
     /// can be (the pick itself when none can).
     pub(crate) fn legal_trigger_mode(&self, modes: &[Effect], idx: usize, source: CardId, controller: usize) -> usize {
         let can = |m: &Effect| {
-            !m.requires_target() || self.auto_target_for_effect_avoiding(m, controller, Some(source)).is_some()
+            !m.requires_target() || self.trigger_mode_has_target(m, controller, source)
         };
         if can(&modes[idx]) {
             return idx;
@@ -309,7 +309,7 @@ impl GameState {
         }
         let can = |m: &Effect| {
             !fruitless(m)
-                && (!m.requires_target() || self.auto_target_for_effect_avoiding(m, controller, Some(source)).is_some())
+                && (!m.requires_target() || self.trigger_mode_has_target(m, controller, source))
         };
         modes.iter().position(can).unwrap_or(idx)
     }
@@ -348,7 +348,7 @@ impl GameState {
             return idx;
         }
         let own = |m: &Effect| {
-            matches!(self.auto_target_for_effect_avoiding(m, controller, Some(source)),
+            matches!(self.auto_target_for_trigger_xc(m, controller, &[source], 0, 0, source),
                 Some(crate::game::types::Target::Permanent(id))
                     if self.battlefield_find(id).is_some_and(|c| c.controller == controller))
         };
@@ -363,7 +363,7 @@ impl GameState {
             let ok = |m: &Effect| {
                 !m.requires_target()
                     || m.prefers_friendly_target()
-                    || (self.auto_target_for_effect_avoiding(m, controller, Some(source)).is_some() && !own(m))
+                    || (self.trigger_mode_has_target(m, controller, source) && !own(m))
             };
             // `RF_PAYOFF`: a targetless mode first (Divining Duelist's loot
             // over its untap, which was the first friendly mode and often

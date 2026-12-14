@@ -5,6 +5,23 @@ use crate::card::{CardId, CardInstance};
 use crate::effect::Effect;
 use crate::game::{GameState, Target};
 
+thread_local! {
+    /// Seats (bit per seat) a source-aware retry found protected from the
+    /// source (CR 702.16b); the auto pick's player walks pass them over.
+    static SKIPPED_PLAYERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Run `f` with `skip` added to the passed-over seats; 0 is the plain call.
+fn with_skipped_players<R>(skip: u64, f: impl FnOnce() -> R) -> R {
+    if skip == 0 {
+        return f();
+    }
+    let old = SKIPPED_PLAYERS.with(|c| c.replace(c.get() | skip));
+    let r = f();
+    SKIPPED_PLAYERS.with(|c| c.set(old));
+    r
+}
+
 impl GameState {
     /// The seat that aims a trigger: its controller, unless the body is "the
     /// active player may … target …" (Curse of Inertia — the attacking
@@ -42,16 +59,17 @@ impl GameState {
         // as the trigger source, and the protected picks ride behind it. Its
         // fallback hands an avoided one back when nothing else is legal.
         let mut avoid = vec![source];
+        let mut skip = 0u64;
         loop {
             if !self.ability_target_has_protection(&t, source) {
                 return Some(t);
             }
-            let Target::Permanent(id) = t else { return None };
-            if avoid.contains(&id) || avoid.len() > 8 {
-                return None;
+            match t {
+                Target::Permanent(id) if !avoid.contains(&id) && avoid.len() <= 8 => avoid.push(id),
+                Target::Player(p) if p < 64 && skip & (1 << p) == 0 => skip |= 1 << p,
+                _ => return None,
             }
-            avoid.push(id);
-            t = self.auto_target_for_effect_avoiding_set(eff, controller, &avoid)?;
+            t = with_skipped_players(skip, || self.auto_target_for_effect_avoiding_set(eff, controller, &avoid))?;
         }
     }
 
@@ -68,17 +86,28 @@ impl GameState {
         source: CardId,
     ) -> Option<Target> {
         let mut avoid: smallvec::SmallVec<[CardId; 8]> = avoid.iter().copied().collect();
+        let mut skip = 0u64;
         loop {
-            let t = self.auto_target_for_effect_avoiding_set_xc(eff, controller, &avoid, x, converge)?;
+            let t = with_skipped_players(skip, || {
+                self.auto_target_for_effect_avoiding_set_xc(eff, controller, &avoid, x, converge)
+            })?;
             if !self.ability_target_has_protection(&t, source) {
                 return Some(t);
             }
-            let Target::Permanent(id) = t else { return None };
-            if avoid.contains(&id) || avoid.len() > 16 {
-                return None;
+            // A protected player is passed over like a protected permanent
+            // (Words of War at a pro-red opponent hits their creature).
+            match t {
+                Target::Permanent(id) if !avoid.contains(&id) && avoid.len() <= 16 => avoid.push(id),
+                Target::Player(p) if p < 64 && skip & (1 << p) == 0 => skip |= 1 << p,
+                _ => return None,
             }
-            avoid.push(id);
         }
+    }
+
+    /// CR 603.3c — can `m`, a mode of `source`'s trigger, find a target the
+    /// source may aim at? The same pick `trigger_mode_and_target` then makes.
+    pub(crate) fn trigger_mode_has_target(&self, m: &Effect, controller: usize, source: CardId) -> bool {
+        self.auto_target_for_trigger_xc(m, controller, &[source], 0, 0, source).is_some()
     }
 
     /// Source-aware auto-target picker: with `avoid_source` set, any *other*
@@ -485,7 +514,12 @@ impl GameState {
             && eff.any_nested(&|e| matches!(e, Effect::AttachAnyNumberTo { .. }));
         // A counter effect on a player wants a player with the right counter.
         let aim = if accepts_player { counter_aim(eff) } else { CounterAim::None };
-        let player_ok = |t: &Target| is_legal(t) && !self.counter_player_skip(aim, t, controller);
+        let skipped = SKIPPED_PLAYERS.with(std::cell::Cell::get);
+        let player_ok = |t: &Target| {
+            !matches!(t, Target::Player(p) if *p < 64 && skipped & (1 << p) != 0)
+                && is_legal(t)
+                && !self.counter_player_skip(aim, t, controller)
+        };
         if accepts_player && !gathers {
             let player_primary = Target::Player(primary_player);
             if player_ok(&player_primary) { return Some(player_primary); }

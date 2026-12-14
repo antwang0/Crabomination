@@ -1,0 +1,106 @@
+//! The hundred-seventh Commander run: CR 702.16b / 603.3c — the engine's
+//! source-blind trigger picks. Words of War's draw replacement, Phyrexian
+//! Vindicator's reflexive damage and the trigger-mode screens picked without
+//! asking the source's protection, so a protected player or creature took
+//! (and fizzled) the pick while another target was legal.
+
+use crabomination::card::{CardId, Keyword, SelectionRequirement, TriggeredAbility};
+use crabomination::catalog;
+use crabomination::effect::{Effect, EventKind, EventScope, EventSpec, Value};
+use crabomination::game::types::{GameAction, TurnStep};
+use crabomination::game::*;
+use crabomination::mana::Color;
+
+fn main_phase() -> GameState {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    g
+}
+
+fn in_graveyard(g: &GameState, seat: usize, id: CardId) -> bool {
+    g.players[seat].graveyard.iter().any(|c| c.id == id)
+}
+
+/// CR 702.16b — Words of War's "deals 2 damage to any target" is a red
+/// source's: with the opponent protected from red it hits their creature, not
+/// their face (prevented) and not nothing.
+#[test]
+fn words_of_war_passes_over_a_player_protected_from_red() {
+    let mut g = main_phase();
+    let words = g.add_card_to_battlefield(0, catalog::words_of_war());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[1].protection_colors_eot.insert(Color::Red);
+    g.add_card_to_library(0, catalog::forest());
+    g.players[0].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: words, ability_index: 0, target: None, additional_targets: vec![], x_value: None, mode: None,
+    })
+    .expect("the charge");
+    drain_stack(&mut g);
+    let mut ev = vec![];
+    g.draw_one(0, &mut ev);
+    drain_stack(&mut g);
+    assert!(in_graveyard(&g, 1, bear), "Words of War's 2 damage went past the bear");
+    assert_eq!(g.players[0].life, 20, "its controller wasn't the fallback");
+}
+
+/// CR 603.3c + 702.16b — a modal trigger whose only target for a mode is
+/// protected from the source can't choose that mode: a red "2 damage to target
+/// creature an opponent controls, or gain 3 life" entering opposite a lone pro-red creature gains
+/// the life (the mode screen saw the creature as a legal target; the pick then
+/// found none and the trigger did nothing).
+#[test]
+fn a_mode_whose_only_target_is_protected_from_the_source_isnt_chosen() {
+    let mut g = main_phase();
+    let mut warded = catalog::grizzly_bears();
+    warded.keywords.push(Keyword::Protection(Color::Red));
+    let warded = g.add_card_to_battlefield(1, warded);
+    let mut def = catalog::grizzly_bears();
+    def.cost = crabomination::mana::cost(&[crabomination::mana::r()]);
+    def.triggered_abilities.push(TriggeredAbility {
+        event: EventSpec::new(EventKind::EntersBattlefield, EventScope::SelfSource),
+        effect: Effect::ChooseMode(vec![
+            Effect::DealDamage {
+                to: crabomination::effect::shortcut::target_filtered(
+                    SelectionRequirement::Creature.and(SelectionRequirement::ControlledByOpponent),
+                ),
+                amount: Value::Const(2),
+            },
+            Effect::GainLife { who: crabomination::effect::Selector::You, amount: Value::Const(3) },
+        ]),
+    });
+    let red = g.add_card_to_hand(0, def);
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: red, target: None, additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("cast");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(warded).is_some());
+    assert_eq!(g.players[0].life, 23, "the life mode was the only choosable one");
+}
+
+/// CR 702.16b — Phyrexian Vindicator's reflexive "that much damage to any
+/// other target" is a white source's: with the opponent protected from white
+/// it goes to their creature, not their face.
+#[test]
+fn phyrexian_vindicator_passes_over_a_player_protected_from_white() {
+    let mut g = two_player_game();
+    g.step = TurnStep::PreCombatMain;
+    let vind = g.add_card_to_battlefield(0, catalog::phyrexian_vindicator());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[1].protection_colors_eot.insert(Color::White);
+    g.priority.player_with_priority = 1;
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(crabomination::game::types::Target::Permanent(vind)),
+        additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("bolt the Vindicator");
+    drain_stack(&mut g);
+    assert!(in_graveyard(&g, 1, bear), "the deflected 3 went past the bear");
+    assert_eq!(g.players[0].life, 20);
+}
