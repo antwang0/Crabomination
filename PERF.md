@@ -3231,6 +3231,8 @@ audit sweeps     overflow + debug-assertions, CRAB_ANSWER_LOG=strict, pod_sweep.
                  both replays finish), 1 draw; 31523 at 3 + 7 seats 3,036 games, 0 bad; 31524 at 5 + 8 seats
                  CONCEDE=20 2,072 games, 0 bad; 31525 --a dflt at 4 seats over decks 1-2400, 600 games, 1 board cap
                  (966 Mondrak copies under Ratadrabik + Drivnod — legal growth). Seeds 31517-31526 used
+E = `2e9d5668c`      (+ the entering-attached picks): --bench 194,086 byte-identical, determinism ok; pools identical;
+                 31526 at 4 + 6 seats x 1,000 identical to D (1 draw)
 ```
 
 ### 2026-12-14 (Commander run, `modern_decks` hundred-sixth) — guardrail; the target walker asks a spell source
