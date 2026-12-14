@@ -750,6 +750,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-ninth) — audit-build pod sweeps, CR 615.12 bot pickers
+
+Claimed: pod seeds 31537-31546 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
+they find; the carried lead "the bot's damage pickers read `is_protected_from` without the CR 615.12 gate".
+
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eighth) — fuzzed pod sweeps: a myriad doubler, two residuals
 
 Claimed: pod seeds 31527-31536 (release, `CRAB_POD_FUZZ` and `CRAB_POD_CONCEDE` sweeps, 2..8 seats) and every
