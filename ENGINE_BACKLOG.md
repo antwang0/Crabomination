@@ -750,10 +750,36 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-ninth) — audit-build pod sweeps, CR 615.12 bot pickers
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-ninth) — a stale gather memo, Ojer Taq's freeze
 
 Claimed: pod seeds 31537-31546 (audit build + release, fuzz / concede, 2..8 seats) and every panic / cap / stall
 they find; the carried lead "the bot's damage pickers read `is_protected_from` without the CR 615.12 gate".
+Used 31537-31541; 31542-31546 released.
+
+- ✅ **class: CR 726 / 727 / 732 — `gather_key` didn't witness game-level designations.** A `WhileCondition`
+  static on `IsMonarch` was served from the state-level gather memo after the crown moved with no board / player /
+  effect write: Dawnglade Regent's "permanents you control have hexproof" (audit 31537, `--pod-decks
+  5574,3608,4179 --seed 3156292`) and Entourage of Trest's extra block (audit 31539, `--pod-decks
+  3474,5975,5021,6365,5520,1032 --seed 3156900`) — debug-assertion panics, silently stale in release. The key now
+  folds `monarch`, `initiative`, `day_night`. 🔎 Census: every `Predicate` a catalog `WhileCondition` names reads
+  player, battlefield, step or active-seat state the key already witnesses — closed.
+- ✅ **CR 614.16 / 111.1 — `Effect::ForEach`'s mint freeze held doublers only** (the hundred-eighth's "unseen,
+  left"): Second Harvest copying an Ojer Taq token, then a bear token, tripled the bear by both Ojers (82 bears;
+  now 4). `token_doubler_freeze` holds (doublings, creature triplers) per seat.
+- 🔎 Closed stale: the CR 615.12 bot-picker lead landed as `5b0a9d244` (block-trade math, the lethal hint);
+  `damage_pick::unhurt` reads only the global `prevention_off()`, but no source-scoped unpreventable card
+  (Excruciator, Malignus) has a damage trigger — unreachable, left.
+- Tests (each fails on the old engine): `recent_b::cmdr_edhrec::cr_726_the_gather_memo_sees_the_crown_move`,
+  `cmdr_etali::cr_614_16_a_copied_tripler_does_not_scale_its_siblings`.
+- Sweeps: audit (`overflow` + debug-assertions, strict, fuzz 50/100, one game per shuffled group over every deck):
+  31537 3+5 seats 3,400 games, 31538 4+7 seats + concede 2,505, 31539 2+6 seats 4,250 — 2 stale-memo panics
+  (fixed), 1 CR 104.4a draw (Descent into Avernus). Release (`--pod-random`, 2..8 seats × 1,000): 31540 fuzz 100,
+  31541 fuzz 100 + concede 20 — 14,000 games, 0 panics, 0 action caps, 2 board caps (Scute Swarm landfall
+  doubling at 7 and 8 seats — the known token-engine bound), 3 draws.
+
+### The Commander NEXT's line 3 as the hundred-ninth found it (moved verbatim, 2026-12-14)
+
+3. **State (2026-12-14, `modern_decks` hundred-eighth): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run (fuzzed pod sweeps): **CR 614.16 / 111.1 — a grouped token creation was sized per group**, so a copied doubler compounded inside one event (a myriad Mondrak: 1 → 2 → 8 → 2,048, a 998-Mondrak board cap at 5 seats); myriad, encore, copy-attackers-as-blockers and the attach-to-each mints now size the batch first (`mint_tokens_exact`); `ForEach` mints were already frozen (`token_doubler_freeze`, doublers only — triplers aren't frozen, unseen). Residuals: a stripped Thran Portal paid life (the hundred-fifth's last left-printed strip read); Right of Vengeance heard noncombat damage (emblems now hear `ControllerDealtCombatDamage`); Martyrs of Korlis's row was stale. 💡 Open (carried): the bot's damage pickers read `is_protected_from` without the CR 615.12 gate (scoring only); `ability_strip_possible` ~7 % of pod Ir (the pod-throughput lever, hundred-fifth). Fuzzed pods are near-dry: 25,200 release + 2,897 audit games found one bug. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-seventh. ⚠ `pod_residuals.py --rank`'s head is UI-only asks, engine bounds or frozen cards.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eighth) — fuzzed pod sweeps: a myriad doubler, two residuals
 
@@ -778,6 +804,10 @@ panic / cap / stall they find.
 - Sweeps (release, `--pod-random`, 2..8 seats): 31527 ×300 fuzz 50, 31528 ×300 concede 20, 31529 ×1,500 fuzz 100,
   31530 ×1,500 fuzz 100 + concede 20 — 25,200 games, 0 panics, 0 action caps, 1 board cap (the Mondrak, fixed),
   16 draws.
+- Gates: full suite 30,870 / 0 / 15 strict; clippy `-p crabomination -p crabomination_catalog -p crabomination_tests
+  --all-targets` 0 (82 min cold; the hundred-seventh's `repoint_copy_slot` allowed `too_many_arguments`); `--bench`
+  606.5 decisions/game byte-identical, `determinism ok`, `thread_determinism ok`; audit sweeps 31531 (every deck, 4
+  and 6 seats, 2,657 games) and 31532 (`--a dflt`, seats 5800-6374, 240 games): 0 aborts, 2 Descent-into-Avernus draws.
 
 ### The Commander NEXT's line 3 as the hundred-eighth found it (moved verbatim, 2026-12-14)
 
