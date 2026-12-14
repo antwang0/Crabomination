@@ -750,10 +750,27 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
+## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
 
-Claimed: the hundred-twelfth's lead — callers of `find_card_anywhere` handed a resolving spell's own id (its asks'
-sources, "this spell" reads) that get `None` while the spell is held off-zone.
+Claimed: the hundred-twelfth's lead — callers of `find_card_anywhere` handed a resolving spell's own id.
+Method: a throwaway debug instrument (`#[track_caller]` + an env-gated print when the lookup misses
+`resolving_spell(id)`), 450 audit-build pod games (diagnostic seeds 7701 / 7702, 4 and 6 seats): 44,697 misses at 16
+call sites.
+
+- ✅ **CR 609.7b — a resolving spell's damage met a colour-gated shield as colourless and "unknown".**
+  `card_colors_anywhere` returned no colours, and the prevention walk (`movement.rs`, `src_known`) then skipped the
+  colour check: Luminesce (black and red sources) prevented a blue Psionic Blast; Shadowbane-style "if that source
+  is black" riders never paid for a black spell. Both read the snapshot now. Test
+  `core_rules::cr_recent111::cr_609_7b_a_resolving_spell_meets_a_colour_shield_with_its_colours` (fails on the old
+  engine).
+- 🔎 Read and left: `offboard_source` (damage funnel; the protection half already asks `resolving_spell_def`), the
+  per-name damage tally (only Blazing Effigy reads it, a permanent), draft notes / `CastOwnNameThisGameAtLeast` (fall
+  back to `ctx.source_name`), the chosen-type / chosen-colour reads (a spell's pick lives in the resolution scratch),
+  `CostTappedPermanentOfSource` (falls back to the snapshot), `names_type_to_protect_from` and the naming feed (bot
+  heuristics), `TriggersThisTurn`'s emblem name (cosmetic: a spell's emblem is unnamed). 💡 Residual:
+  `card_source_off_board` (`targeting.rs`) has no card for a resolving spell, so a resolution-time pick by the spell
+  itself isn't screened for the spell's own protection qualities (CR 702.16b) — needs a `CardInstance` view of the
+  snapshot.
 
 ## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-thirteenth) — audit + release pod sweeps, seeds 31581-31590; the 31551 slow game
 

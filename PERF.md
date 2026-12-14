@@ -3228,6 +3228,9 @@ build            release bot_ladder 13m21s cold, 13m38s warm-engine; overflow au
                  only), 15m30s (engine); test build 12m49s cold (-j 2, contended); full suite 8m16s run
 ```
 
+C = `696d28dcc` (+ CR 609.7b colour shields read a resolving spell's colours): `--bench` 194,086 / 606.5 byte-identical;
+pools 499,324 / 747,986 / 463,388 / 1,065,450 — `sos` moves (colour-gated prevention in that pool), the rest as B.
+
 ### 2026-12-14 (Commander run, `modern_decks` hundred-tenth) — guardrail; free-cast target gate, commander-damage serde
 
 `release`, 4-core Xeon, at `d04b034ff` (vs the recorded hundred-seventh numbers; no A build):
