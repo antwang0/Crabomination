@@ -117,6 +117,10 @@ pub struct DecisionUiState {
     pub type_pair_from: Option<crabomination::card::CreatureType>,
     /// CardId the modal was last spawned for — avoids respawning each frame.
     pub spawned_for: Option<DecisionKey>,
+    /// [`NetOutbox::decisions_sent`] when `spawned_for` was shown. More
+    /// answers since then, and a view that arrived after them, mean the
+    /// prompt on screen now is a new one even when its key is the same.
+    pub spawned_at_answers: u64,
 }
 
 /// Fingerprint of a pending decision. Used to detect when a new decision
@@ -285,6 +289,14 @@ fn casting_keeps_legal_targets(targeting: &crate::game::TargetingState) -> bool 
     targeting.active && !targeting.pending_decision_target
 }
 
+/// Is the prompt keyed `key` the one already on screen? Not when the player
+/// has answered since it was shown (`answers` past `shown_at`) and a view
+/// arrived since (`view_changed`): that is the next of two look-alike
+/// prompts.
+fn already_showing(shown: Option<&DecisionKey>, key: &DecisionKey, shown_at: u64, answers: u64, view_changed: bool) -> bool {
+    shown == Some(key) && !(answers > shown_at && view_changed)
+}
+
 /// Spawn or despawn the decision modal based on the server view. Only shows
 /// for decisions owned by P0 (your_seat).
 pub fn spawn_decision_ui(
@@ -365,9 +377,17 @@ pub fn spawn_decision_ui(
         None => return,
     };
 
-    if state.spawned_for.as_ref() == Some(&key) {
+    // The same key again is the prompt already on screen, unless the player
+    // answered it and the server has since sent a new view: then it is the
+    // next of two look-alike prompts (two copies of one trigger, each
+    // choosing a target), and returning here left the second one with no
+    // modal or targeting cursor, so the game waited on the player forever
+    // (2026-12-14, two Massacre Girl, Most Wanted triggers).
+    let answers = outbox.as_ref().map_or(0, |o| o.decisions_sent());
+    if already_showing(state.spawned_for.as_ref(), &key, state.spawned_at_answers, answers, view.is_changed()) {
         return;
     }
+    state.spawned_at_answers = answers;
 
     for e in &existing {
         commands.entity(e).despawn();
@@ -2315,5 +2335,27 @@ mod legal_target_tests {
         assert!(!casting_keeps_legal_targets(&targeting));
         targeting = crate::game::TargetingState::default();
         assert!(!casting_keeps_legal_targets(&targeting));
+    }
+}
+
+#[cfg(test)]
+mod repeat_prompt_tests {
+    use super::*;
+
+    /// Two copies of one trigger each ask for a target with the same source
+    /// and legal list, so the second prompt's key equals the first's. Once
+    /// the first is answered and a new view arrives, the second must show;
+    /// it used to be taken for the first and the game waited on the player
+    /// forever (2026-12-14, two Massacre Girl, Most Wanted triggers).
+    #[test]
+    fn a_look_alike_prompt_after_an_answer_shows_again() {
+        let key = DecisionKey::ChooseTarget(CardId(41), vec![Target::Player(1)]);
+        let other = DecisionKey::ChooseTarget(CardId(42), vec![Target::Player(1)]);
+        assert!(already_showing(Some(&key), &key, 3, 3, false), "same prompt, nothing answered");
+        assert!(already_showing(Some(&key), &key, 3, 3, true), "a view without an answer changes nothing");
+        assert!(already_showing(Some(&key), &key, 3, 4, false), "answered, the server has not replied yet");
+        assert!(!already_showing(Some(&key), &key, 3, 4, true), "answered and a new view: the next prompt");
+        assert!(!already_showing(Some(&key), &other, 3, 3, false), "a different prompt always shows");
+        assert!(!already_showing(None, &key, 0, 0, false), "nothing shown yet");
     }
 }

@@ -44,6 +44,10 @@ pub struct NetOutbox(
     /// Deliberate actions sent so far (`submit`, not `submit_auto`): the
     /// auto-pass hold after a take-back lasts until the next one.
     std::sync::atomic::AtomicU64,
+    /// Decision answers sent so far (`SubmitDecision`, deliberate or auto):
+    /// how the prompt UI tells a fresh prompt from the one it already
+    /// answered when the two look alike ([`Self::decisions_sent`]).
+    std::sync::atomic::AtomicU64,
 );
 
 /// Inbound chat lines `(seat, name, text)` relayed by the server
@@ -77,7 +81,7 @@ fn is_cast_action(a: &GameAction) -> bool {
 
 impl NetOutbox {
     pub fn new(tx: mpsc::Sender<ClientMsg>) -> Self {
-        Self(tx, Mutex::new(None), std::sync::atomic::AtomicU64::new(0))
+        Self(tx, Mutex::new(None), std::sync::atomic::AtomicU64::new(0), std::sync::atomic::AtomicU64::new(0))
     }
 
     /// The player's own action: the server keeps an undo point before it.
@@ -94,12 +98,24 @@ impl NetOutbox {
     }
 
     fn send(&self, wrap: fn(GameAction) -> ClientMsg, action: GameAction) {
+        if matches!(action, GameAction::SubmitDecision(_)) {
+            self.3.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         if is_cast_action(&action)
             && let Ok(mut last) = self.1.lock()
         {
             *last = Some(action.clone());
         }
         let _ = self.0.send(wrap(action));
+    }
+
+    /// Decision answers sent so far. Two prompts in a row can carry the same
+    /// [`DecisionKey`](crate::systems::decision_ui::DecisionKey) — two copies
+    /// of one trigger each asking for a target (two Massacre Girl, Most
+    /// Wanted triggers, 2026-12-14) — so the key alone cannot tell the second
+    /// from the first, already answered.
+    pub fn decisions_sent(&self) -> u64 {
+        self.3.load(std::sync::atomic::Ordering::Relaxed)
     }
 
     /// Deliberate actions sent so far.
