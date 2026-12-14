@@ -289,3 +289,27 @@ fn cr_113_10b_dragon_god_borrows_nothing_from_a_stripped_planeswalker() {
         assert_eq!(activate_loyalty(&mut g, bolas, printed), !stripped, "stripped: {stripped}");
     }
 }
+
+/// CR 113.10b / 702.79a / 702.93a — persist and undying are abilities of the
+/// dying permanent: a frogged Kitchen Finks / Young Wolf stays dead.
+#[test]
+fn cr_113_10b_a_stripped_persist_or_undying_creature_stays_dead() {
+    for (name, def) in [("finks", catalog::kitchen_finks as fn() -> _), ("wolf", catalog::young_wolf)] {
+        for stripped in [false, true] {
+            let mut g = two_player_game();
+            let it = g.add_card_to_battlefield(0, def());
+            if stripped {
+                frog(&mut g, it);
+            }
+            let src = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+            g.resolve_effect(
+                &Effect::Destroy { what: Selector::Target(0) },
+                &EffectContext::for_ability(src, 1, Some(Target::Permanent(it))),
+            )
+            .expect("destroy");
+            drain_stack(&mut g);
+            let back = g.battlefield.iter().any(|c| c.definition.name == def().name);
+            assert_eq!(back, !stripped, "{name} stripped: {stripped}");
+        }
+    }
+}
