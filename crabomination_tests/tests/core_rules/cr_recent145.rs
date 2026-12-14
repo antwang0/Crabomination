@@ -200,3 +200,27 @@ fn cr_701_3b_an_aura_moved_onto_an_illegal_host_stays_where_it_is() {
     drain_stack(&mut g);
     assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(bear));
 }
+
+/// CR 701.3b + 702.16c — Enchantment Alteration's move asks the one attach
+/// walker: Rancor can't go onto a pro-green creature (its own check read the
+/// enchant filter only), so it stays on the Bears.
+#[test]
+fn enchantment_alteration_wont_move_an_aura_onto_a_host_protected_from_it() {
+    use crabomination::game::types::Target;
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let rancor = g.add_card_to_battlefield(0, catalog::rancor());
+    g.battlefield_find_mut(rancor).unwrap().attached_to = Some(bear);
+    let mut warded = catalog::grizzly_bears();
+    warded.keywords.push(Keyword::Protection(Color::Green));
+    let warded = g.add_card_to_battlefield(0, warded);
+    let alt = g.add_card_to_hand(0, catalog::enchantment_alteration());
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    g.perform_action(GameAction::CastSpell {
+        card_id: alt, target: Some(Target::Permanent(rancor)),
+        additional_targets: vec![Target::Permanent(warded)], mode: None, x_value: None,
+    })
+    .expect("alteration");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(rancor).and_then(|c| c.attached_to), Some(bear));
+}

@@ -2412,6 +2412,7 @@ impl GameState {
     /// Slot-aware form of `repoint_copy_target`: slot 0 walks the effect's own
     /// enumeration, later slots filter that pool by the slot's printed
     /// requirement (CR 115.7d — a copy may re-aim *every* declared slot).
+    #[allow(clippy::too_many_arguments)]
     fn repoint_copy_slot(
         &mut self,
         effect: &crate::effect::Effect,
@@ -13986,18 +13987,9 @@ impl GameState {
                 else {
                     return Ok(());
                 };
-                let enchant = self
-                    .battlefield_find(aura_id)
-                    .and_then(|c| c.definition.aura_enchant_filter().cloned());
-                let legal = enchant.is_none_or(|f| {
-                    self.evaluate_requirement_static(
-                        &f,
-                        &Target::Permanent(host_id),
-                        ctx.controller,
-                        Some(aura_id),
-                    )
-                });
-                if !legal || host_id == aura_id {
+                // The one attach-legality walker (enchant filter read as the
+                // Aura's controller, protection, itself).
+                if self.attach_is_illegal(aura_id, Some(host_id), None) {
                     return Ok(());
                 }
                 if let Some(c) = self.battlefield_find_mut(aura_id) {
@@ -42762,6 +42754,10 @@ impl GameState {
                 else {
                     return Ok(());
                 };
+                // CR 701.3b — onto a host it can't legally attach to, it doesn't move.
+                if self.attach_is_illegal(src, Some(host_id), None) {
+                    return Ok(());
+                }
                 if let Some(c) = self.battlefield_find_mut(src) {
                     c.attached_to = Some(host_id);
                 }
