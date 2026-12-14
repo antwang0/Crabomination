@@ -146,3 +146,70 @@ fn a_hexproof_spellskite_cant_take_an_opponents_ability() {
     assert_eq!(g.battlefield_find(skite).unwrap().damage, 0, "Spellskite untouched");
     assert_eq!(g.battlefield_find(bear).unwrap().damage, 1, "the ping stayed on the bear");
 }
+
+/// CR 115.7 — a changed target must be legal *for the spell*: its
+/// controller's view of hexproof and its source's colour for protection.
+/// Redirect (cast by player 1) can't move player 0's Lightning Bolt onto a
+/// pro-red creature, but can move it onto player 0's own hexproof creature.
+/// The retarget pool was enumerated as the Redirect caster with no source.
+#[test]
+fn redirect_obeys_the_spells_own_controller_and_source() {
+    use crabomination::card::Keyword;
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    use crabomination::game::types::StackItem;
+    for (pick_pro_red, legal) in [(true, false), (false, true)] {
+        let mut g = two_player_game();
+        g.active_player_idx = 0;
+        g.step = TurnStep::PreCombatMain;
+        stock_libraries(&mut g, 5);
+        let theirs = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let mut pro = catalog::grizzly_bears();
+        pro.keywords.push(Keyword::Protection(Color::Red));
+        let pro_red = g.add_card_to_battlefield(1, pro);
+        let mut hex = catalog::grizzly_bears();
+        hex.keywords.push(Keyword::Hexproof);
+        let my_hexproof = g.add_card_to_battlefield(0, hex);
+        let bolt = g.add_card_to_hand(0, catalog::lightning_bolt());
+        g.players[0].mana_pool.add(Color::Red, 1);
+        cast(&mut g, 0, bolt, Some(Target::Permanent(theirs)));
+        let redirect = g.add_card_to_hand(1, catalog::redirect());
+        g.players[1].mana_pool.add(Color::Blue, 2);
+        cast(&mut g, 1, redirect, Some(Target::Permanent(bolt)));
+        let pick = if pick_pro_red { pro_red } else { my_hexproof };
+        g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Target(Target::Permanent(pick))]));
+        g.resolve_top_of_stack().expect("Redirect");
+        let now = g.stack.iter().find_map(|s| match s {
+            StackItem::Spell { card, target, .. } if card.id == bolt => target.clone(),
+            _ => None,
+        });
+        assert_eq!(now == Some(Target::Permanent(pick)), legal, "pick_pro_red {pick_pro_red}: {now:?}");
+    }
+}
+
+/// CR 115.7 + 702.16b — Spellskite with protection from red can't take a
+/// Lightning Bolt (spell leg) or a red source's ping (ability leg). Its
+/// redirect asked only `check_target_legality_with_source`, which doesn't
+/// read a permanent's protection.
+#[test]
+fn a_pro_red_spellskite_cant_take_a_red_spell() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let mut def = catalog::spellskite();
+    def.keywords.push(Keyword::Protection(Color::Red));
+    let skite = g.add_card_to_battlefield(0, def);
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.active_player_idx = 1;
+    g.step = TurnStep::PreCombatMain;
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    cast(&mut g, 1, bolt, Some(Target::Permanent(bear)));
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: skite, ability_index: 0,
+        target: Some(Target::Permanent(bolt)), additional_targets: Vec::new(), x_value: None, mode: None,
+    })
+    .expect("activate Spellskite at the Bolt");
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "the Bolt stayed on the bear");
+    assert_eq!(g.battlefield_find(skite).unwrap().damage, 0);
+}

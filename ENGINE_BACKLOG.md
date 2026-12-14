@@ -716,7 +716,7 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 ## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-third, `01WRuXc66eMZ`) — a stripped permanent's funnel-read statics; retarget legality
 
 Claimed: the hundred-second's census leads — cast-time stamps of a continuous effect, retarget legs beyond
-Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31487-31490 (31491+ free).
+Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31489-31490 (⚠ inside the hundred-fourth's claimed 31487-31496 — raced, results above).
 
 - ✅ **Class: CR 113.10b / 613.1f — a permanent that lost all abilities kept its rules-modifying statics.** The layer
   gather drops a stripped source's layer-6+ effects, but every *funnel* read (`active_static`, ~140 sites;
@@ -739,7 +739,8 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - ✅ **CR 115.7 — retargets judged legality from the chooser's seat.** `retarget_slot*` enumerated and filtered new
   targets as the player changing them: Misdirection / Deflection / Redirect / Bolt Bend could aim an opponent's
   Bolt at the chooser's own hexproof creature, and "you control" / "opponent" slot filters read the wrong seat.
-  The helpers take `(chooser, controller)`; every caller passes the item's caster / controller.
+  ⚠ The hundred-second fixed the same class concurrently (`Retarget { controller, source }`, which also asks the
+  source's protection); the merge kept that version — this run's two tests (Misdirection, Redirect) ride on it.
 - Tests (`core_rules::cr_recent141`, each fails on the old engine): Corpsejack, Pestseed, Melira, Platinum Angel,
   Kalitas, Grand Abolisher, Linvala, Misdirection, Redirect.
 - 🔎 "Can't be copied" census: `copy_stack_spell_controlled` and `copy_resolving_spell_for` guard it; Zada's
@@ -749,7 +750,13 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3HeZj`) — "can't be countered" is asked as the counter resolves; Spellskite's ability leg
+## CLAIMED 2026-12-14 (Commander run, `modern_decks` hundred-fourth) — protection-walker census, CR 611.3a cast-time stamps, pods 31487-31496
+
+Claimed: the hundred-second's open census rows — callers of `check_target_legality_with_source` that skip the
+protection walkers (`spell_protection_blocks` / `spell_color_hexproof_blocks` / `ability_target_has_protection`), and
+`StackItem::Spell` fields stamped at cast from battlefield statics (the CR 611.3a shape); pod seeds 31487-31496.
+
+## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-second, `01WRuXc3HeZj`) — "can't be countered" is asked as the counter resolves; retargets ask the object's legality
 
 Claimed: the hundred-first's next census rows — "can't be countered" vs the copy / redirect / change-target paths,
 "can't be blocked except by" vs forced-block requirements, the bot damage pickers' CR 615.12 gate; pod seeds
@@ -767,7 +774,15 @@ Claimed: the hundred-first's next census rows — "can't be countered" vs the co
   the gate's `printed_uncounterable` reads the copy's text and X (a Reverberated Banefire with X = 5).
 - ✅ **CR 115.7 — Spellskite's ability leg checked the new target for Spellskite's controller**, not the ability's: a
   hexproof Spellskite took an opponent's Prodigal Sorcerer ping. (The spell leg was right.)
-- Tests (`core_rules::cr_recent140`, all five fail on the old engine): `veil_of_summer_in_response_saves_the_spell_on_the_stack`,
+- ✅ **Class: CR 115.7 — every retarget leg asked legality as the *chooser*, with no source.** `retarget_slot_matching`
+  (Redirect, Misdirection / Deflection / Meddle, the reveal-greatest retarget, ability retargets) enumerated and
+  filtered the pool as the redirecting player: Redirect moved an opponent's Lightning Bolt onto a pro-red creature,
+  and couldn't move it onto the Bolt caster's own hexproof creature. Legality now reads the object's controller and
+  source (`Retargeted`), plus the spell / ability protection gates (`retarget_protection_blocks`); the chooser only
+  picks. `redirect_obeys_the_spells_own_controller_and_source`.
+- ✅ **CR 615.12 in the bot's block-trade math and the client's lethal hint** — protection read as "takes no damage"
+  from Excruciator; `bot_doesnt_trust_protection_against_unpreventable_damage` (fails on the old bot).
+- Tests (`core_rules::cr_recent140`, every one fails on the old engine): `veil_of_summer_in_response_saves_the_spell_on_the_stack`,
   `destiny_spinner_killed_in_response_unlocks_the_counter`, `autumns_veil_stops_memory_lapse`,
   `a_copy_of_an_uncounterable_banefire_cant_be_countered`, `a_hexproof_spellskite_cant_take_an_opponents_ability`.
 - 🔎 Clean: forced blocks vs "can't be blocked except by" — every requirement loop in `declare_blockers` (Lure,
@@ -776,11 +791,13 @@ Claimed: the hundred-first's next census rows — "can't be countered" vs the co
   `ctx.controller`: the other two are right (Shell Game / The Abyss target as the ability's controller; free casts).
   Life-total writes all route through `adjust_life` (`set_life` is a test helper). Ward counters ride
   `CounterUnlessPaid`, so the new gate covers them.
-- Left: the bot's damage pickers vs CR 615.12 (scoring only, not located this run — no `is_protected_from` caller in
-  `server/`); `abilities_uncounterable` (Spider-Punk) reads printed statics, not `active_static` (no gated card).
-- Gates: see the PERF hundred-second row. Pods 31477 × 300, 31478 × 1,000, 31479 × 1,000 CONCEDE=20 — 16,100 games, 0
-  panics, 0 action caps, 13 undecided (0.08 %: 10 CR 104.4a draws, 3 legal-growth board caps). Seeds 31480-31486
-  released; **next seed 31487**.
+- ✅ **CR 702.16b — Spellskite's redirect (both legs) asked only `check_target_legality_with_source`,** which doesn't
+  read a permanent's protection: a pro-red Spellskite took a Bolt. `a_pro_red_spellskite_cant_take_a_red_spell`.
+  `abilities_uncounterable` (Spider-Punk) now reads `live_statics` (strip ratchet 540 -> 539).
+- Gates: see the PERF hundred-second row. Suite 30,822 / 0 / 15 strict at `1acecd328`. Pods 31477 × 300, 31478 ×
+  1,000, 31479 × 1,000 CONCEDE=20 (tip `03e1b50a2`), 31480 × 500 (`5b0a9d244`), 31481 × 1,000, 31482 × 1,000 CONCEDE=20
+  (`1acecd328`) — 33,600 games, 0 panics, 0 action caps, 19 undecided (0.06 %: 16 CR 104.4a draws, 3 legal-growth
+  board caps). Seeds 31483-31486 released; **next seed 31487**.
 
 ## LANDED 2026-12-13 (Commander run, `modern_decks` hundred-first, `01WRuXc3BpKq`) — guard-bypass census: "can't transform", "damage can't be prevented"
 
