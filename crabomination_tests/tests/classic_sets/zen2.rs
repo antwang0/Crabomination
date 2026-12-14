@@ -58,11 +58,11 @@ fn zen_trap_gates() {
     // Arrow Volley Trap wants four attackers.
     let volley = |n: usize| {
         let mut g = two_player_game();
-        attackers(&mut g, n);
+        let ids = attackers(&mut g, n);
         let trap = g.add_card_to_hand(0, catalog::arrow_volley_trap());
         g.players[0].mana_pool.add(Color::White, 1);
         g.players[0].mana_pool.add_colorless(1);
-        cast_alt(&mut g, trap, None)
+        cast_alt(&mut g, trap, Some(Target::Permanent(ids[0])))
     };
     assert!(!volley(3), "three attackers isn't enough");
     assert!(volley(4), "four unlocks the cheap white cost");

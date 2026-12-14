@@ -24,6 +24,29 @@ impl GameState {
         let def = &card.definition;
         (def.is_instant() || def.is_sorcery()) && slot0_required(effect, mode, kicked, x)
     }
+
+    /// The gate every player cast path asks after its own slot prompts: a cast
+    /// that announces nothing for a required slot 0 of `effect` (the face being
+    /// cast) is illegal (CR 601.2c). Hand and flashback casts ask it inline.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn announced_required_target(
+        &self,
+        card: &CardInstance,
+        effect: &Effect,
+        target: Option<&crate::game::types::Target>,
+        additional: &[crate::game::types::Target],
+        mode: Option<usize>,
+        kicked: bool,
+        x: Option<u32>,
+    ) -> Result<(), crate::game::GameError> {
+        if target.is_none()
+            && additional.is_empty()
+            && self.required_target_missing(card, effect, mode, kicked, x.unwrap_or(0))
+        {
+            return Err(crate::game::GameError::TargetRequired);
+        }
+        Ok(())
+    }
 }
 
 /// Whether `effect` requires a slot-0 target (CR 601.2c, and CR 602.2b for

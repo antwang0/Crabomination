@@ -3080,8 +3080,16 @@ fn force_of_negation_alt_cost_blocked_on_your_turn() {
 #[test]
 fn force_of_negation_alt_cost_works_on_opponents_turn() {
     let mut g = two_player_game();
-    // Make it P1's turn so P0 can pitch-cast Force of Negation.
+    // Make it P1's turn so P0 can pitch-cast Force of Negation — at P1's
+    // Lightning Bolt (CR 601.2c: its target is announced).
     g.active_player_idx = 1;
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt, target: Some(Target::Player(0)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("bolt");
     g.priority.player_with_priority = 0;
     let fon = g.add_card_to_hand(0, catalog::force_of_negation());
     let pitch = g.add_card_to_hand(0, catalog::counterspell());
@@ -3089,7 +3097,7 @@ fn force_of_negation_alt_cost_works_on_opponents_turn() {
     g.perform_action(GameAction::CastSpellAlternative {
         card_id: fon,
         pitch_card: Some(pitch),
-        target: None,
+        target: Some(Target::Permanent(bolt)),
         additional_targets: vec![],
         mode: None,
         x_value: None,
