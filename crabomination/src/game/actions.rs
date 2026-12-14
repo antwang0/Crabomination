@@ -17515,36 +17515,7 @@ impl GameState {
         // The keywords `ability_target_has_protection` reads, plus the two
         // above: a board with none of them (nearly every one) skips the
         // layer read.
-        let asked = |k: &Keyword| {
-            matches!(
-                k,
-                Keyword::Shroud
-                    | Keyword::Hexproof
-                    | Keyword::HexproofFromAbilities
-                    | Keyword::HexproofFromColor(_)
-                    | Keyword::HexproofFromMonocolored
-                    | Keyword::HexproofFromMulticolored
-                    | Keyword::HexproofFromItsColors
-                    | Keyword::HexproofExceptColors(_)
-                    | Keyword::ShroudExceptColors(_)
-                    | Keyword::HexproofFromArtifactsCreaturesEnchantments
-                    | Keyword::HexproofFromPlaneswalkers
-                    | Keyword::Protection(_)
-                    | Keyword::ProtectionFromCreatures
-                    | Keyword::ProtectionFromCreatureType(_)
-                    | Keyword::ProtectionFromMatching(_)
-                    | Keyword::ProtectionFromChosenPlayer
-                    | Keyword::ProtectionFromEachOpponent
-                    | Keyword::ProtectionFromManaValueExcept(_)
-                    | Keyword::ProtectionFromManaValueParity { .. }
-                    | Keyword::ProtectionFromMulticolored
-                    | Keyword::ProtectionFromMonocolored
-                    | Keyword::ProtectionFromCardType(_)
-                    | Keyword::ProtectionFromOwnColors
-                    | Keyword::ProtectionFromColorsOutsideCommanderIdentity
-                    | Keyword::ProtectionFromEverything
-            )
-        };
+        let asked = |k: &Keyword| matches!(k, Keyword::Shroud | Keyword::Hexproof) || ability_protection_keyword(k);
         if self.players[card.controller].hexproof_from_colors_this_turn.is_empty()
             && !self.layers_memoized()
             && !self.card_keyword_possible_on(card, asked)
@@ -17563,6 +17534,19 @@ impl GameState {
             return true;
         }
         self.ability_target_has_protection(target, source)
+    }
+
+    /// [`ability_target_has_protection`](Self::ability_target_has_protection)
+    /// for battlefield permanent `c`, behind a presence gate: a permanent that
+    /// can't carry any keyword it reads (nearly every one) skips the layer read.
+    pub(crate) fn ability_protection_on(&self, c: &CardInstance, source: CardId) -> bool {
+        if self.players[c.controller].hexproof_from_colors_this_turn.is_empty()
+            && !self.layers_memoized()
+            && !self.card_keyword_possible_on(c, ability_protection_keyword)
+        {
+            return false;
+        }
+        self.ability_target_has_protection(&Target::Permanent(c.id), source)
     }
 
     /// CR 702.16c — a permanent with protection from a quality can't be the
@@ -27249,5 +27233,37 @@ fn is_hand_reveal(p: &crate::card::Predicate) -> bool {
             zone: crate::card::Zone::Hand,
             ..
         })
+    )
+}
+
+/// The keywords [`GameState::ability_target_has_protection`] reads: protection
+/// and hexproof from a quality (CR 702.16b / 702.11d-e), not plain shroud /
+/// hexproof (`check_target_legality`'s).
+pub(crate) fn ability_protection_keyword(k: &Keyword) -> bool {
+    matches!(
+        k,
+        Keyword::HexproofFromAbilities
+            | Keyword::HexproofFromColor(_)
+            | Keyword::HexproofFromMonocolored
+            | Keyword::HexproofFromMulticolored
+            | Keyword::HexproofFromItsColors
+            | Keyword::HexproofExceptColors(_)
+            | Keyword::ShroudExceptColors(_)
+            | Keyword::HexproofFromArtifactsCreaturesEnchantments
+            | Keyword::HexproofFromPlaneswalkers
+            | Keyword::Protection(_)
+            | Keyword::ProtectionFromCreatures
+            | Keyword::ProtectionFromCreatureType(_)
+            | Keyword::ProtectionFromMatching(_)
+            | Keyword::ProtectionFromChosenPlayer
+            | Keyword::ProtectionFromEachOpponent
+            | Keyword::ProtectionFromManaValueExcept(_)
+            | Keyword::ProtectionFromManaValueParity { .. }
+            | Keyword::ProtectionFromMulticolored
+            | Keyword::ProtectionFromMonocolored
+            | Keyword::ProtectionFromCardType(_)
+            | Keyword::ProtectionFromOwnColors
+            | Keyword::ProtectionFromColorsOutsideCommanderIdentity
+            | Keyword::ProtectionFromEverything
     )
 }

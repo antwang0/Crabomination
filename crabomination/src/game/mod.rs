@@ -28130,12 +28130,13 @@ impl GameState {
                 // resolves CR-correctly (targetless = no-op) rather than
                 // blocking the game on an unanswerable picker.
                 if legal.is_empty() {
-                    let auto = self.auto_target_for_effect_avoiding_set_xc(
+                    let auto = self.auto_target_for_trigger_xc(
                         pending.effect.targeting_view(pending.mode),
                         pending.controller,
                         &[pending.source],
                         pending.x_value,
                         pending.converged_value,
+                        pending.source,
                     );
                     self.push_pending_trigger(pending, auto);
                     continue;
@@ -28179,12 +28180,13 @@ impl GameState {
                 // take the same route the empty-enumeration case above does
                 // rather than posing an unanswerable picker.
                 if clickable.is_empty() && offboard.is_empty() {
-                    let auto = self.auto_target_for_effect_avoiding_set_xc(
+                    let auto = self.auto_target_for_trigger_xc(
                         pending.effect.targeting_view(pending.mode),
                         pending.controller,
                         &[pending.source],
                         pending.x_value,
                         pending.converged_value,
+                        pending.source,
                     );
                     self.push_pending_trigger(pending, auto);
                     continue;
@@ -28287,13 +28289,15 @@ impl GameState {
             let auto = needs
                 .then(|| {
                     let view = pending.effect.targeting_view(pending.mode);
+                    // CR 702.16b — a pick protected from the source is passed over.
                     let pick = |seat| {
-                        self.auto_target_for_effect_avoiding_set_xc(
+                        self.auto_target_for_trigger_xc(
                             view,
                             seat,
                             &avoid,
                             pending.x_value,
                             pending.converged_value,
+                            pending.source,
                         )
                     };
                     // CR 115.3 — legality stays the controller's (hexproof);

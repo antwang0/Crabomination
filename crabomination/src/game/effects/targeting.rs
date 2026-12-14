@@ -55,6 +55,32 @@ impl GameState {
         }
     }
 
+    /// [`auto_target_for_effect_avoiding_set_xc`](Self::auto_target_for_effect_avoiding_set_xc)
+    /// for a trigger of `source`: a pick with protection from it (CR 702.16b)
+    /// joins the avoid set and the next is asked. `None` when none is left.
+    pub(crate) fn auto_target_for_trigger_xc(
+        &self,
+        eff: &Effect,
+        controller: usize,
+        avoid: &[CardId],
+        x: u32,
+        converge: u32,
+        source: CardId,
+    ) -> Option<Target> {
+        let mut avoid: smallvec::SmallVec<[CardId; 8]> = avoid.iter().copied().collect();
+        loop {
+            let t = self.auto_target_for_effect_avoiding_set_xc(eff, controller, &avoid, x, converge)?;
+            if !self.ability_target_has_protection(&t, source) {
+                return Some(t);
+            }
+            let Target::Permanent(id) = t else { return None };
+            if avoid.contains(&id) || avoid.len() > 16 {
+                return None;
+            }
+            avoid.push(id);
+        }
+    }
+
     /// Source-aware auto-target picker: with `avoid_source` set, any *other*
     /// legal candidate beats the avoided permanent, which is the fallback only.
     /// For Magecraft/Repartee triggers, where the source (a 1/1 utility
@@ -952,9 +978,12 @@ impl GameState {
         source: Option<CardId>,
         offboard: bool,
     ) -> Vec<Target> {
+        // CR 702.16b — protection from an ability's source (a spell card
+        // source has no battlefield / LKI object, so this asks nothing of it).
         let is_legal = |t: &Target| -> bool {
             self.evaluate_requirement_static(req, t, controller, source)
                 && self.check_target_legality(t, controller).is_ok()
+                && source.is_none_or(|s| !self.ability_target_has_protection(t, s))
         };
         // See `auto_target_for_effect_avoiding_set_xc_inner` — the
         // battlefield walk hands the permanent over rather than making
@@ -963,6 +992,7 @@ impl GameState {
         let is_legal_bf = |c: &CardInstance| -> bool {
             self.requirement_on_permanent(req, c, controller, source, &gates)
                 && self.check_target_legality(&Target::Permanent(c.id), controller).is_ok()
+                && source.is_none_or(|s| !self.ability_protection_on(c, s))
         };
 
         let mut out: Vec<Target> = Vec::new();

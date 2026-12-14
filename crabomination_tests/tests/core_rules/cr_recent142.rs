@@ -171,3 +171,52 @@ fn a_triggers_engine_fill_skips_a_permanent_protected_from_its_source() {
         assert!(!legal.contains(&Target::Permanent(giant)), "the fill led with the pro-red Giant");
     }
 }
+
+/// Seat 0 casts Flametongue Kavu ("deals 4 damage to target creature") with a
+/// pro-red Craw Wurm and a Grizzly Bears across the table.
+fn kavu_vs_pro_red_wurm(wants_ui: bool) -> (GameState, CardId, CardId) {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.priority.player_with_priority = 0;
+    let mut wurm = catalog::craw_wurm();
+    wurm.keywords.push(Keyword::Protection(Color::Red));
+    let wurm = g.add_card_to_battlefield(1, wurm);
+    let bears = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[0].wants_ui = wants_ui;
+    let ftk = g.add_card_to_hand(0, catalog::flametongue_kavu());
+    g.players[0].mana_pool.add(Color::Red, 1);
+    g.players[0].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::CastSpell { card_id: ftk, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("Flametongue Kavu");
+    (g, wurm, bears)
+}
+
+/// CR 702.16b + 603.3d — a prompting seat's slot-0 ask for a trigger lists only
+/// targets its source can reach (`legal_targets_for_filter` with a source).
+#[test]
+fn a_triggers_target_ask_skips_a_permanent_protected_from_its_source() {
+    use crabomination::decision::Decision;
+    let (mut g, wurm, bears) = kavu_vs_pro_red_wurm(true);
+    for _ in 0..4 {
+        if g.pending_decision.is_some() {
+            break;
+        }
+        g.priority.player_with_priority = g.active_player_idx;
+        let _ = g.perform_action(GameAction::PassPriority);
+    }
+    let pd = g.pending_decision.as_ref().expect("the ETB's target ask");
+    let Decision::ChooseTarget { legal, .. } = &pd.decision else { panic!("{:?}", pd.decision) };
+    assert!(legal.contains(&Target::Permanent(bears)));
+    assert!(!legal.contains(&Target::Permanent(wurm)), "the pro-red Wurm was offered");
+}
+
+/// CR 702.16b — the engine's own slot-0 pick for a non-prompting seat passes
+/// over the protected Wurm for the Bears (it used to aim at the Wurm and fizzle).
+#[test]
+fn a_triggers_engine_pick_skips_a_permanent_protected_from_its_source() {
+    let (mut g, wurm, bears) = kavu_vs_pro_red_wurm(false);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(wurm).is_some());
+    assert!(g.battlefield_find(bears).is_none(), "the ETB aimed at the pro-red Wurm");
+}
