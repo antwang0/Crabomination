@@ -772,7 +772,7 @@ Teferi's Response, Pavel Chekov) as a census lead.
 
 Claimed: pod seeds 31670-31679 with every panic / cap / stall they find; the hundred-sixteenth's left leads
 (`growth_loop`'s exponential-cascade misread, `as_enters_effect` / `enters_as_choice` under a strip, Helix
-Pinnacle's invented cap). Used 31670-31676; 31677-31679 released.
+Pinnacle's invented cap). Used 31670-31676 (31677: a closing audit sweep, below); 31678-31679 released.
 
 - ✅ **CR 614.12 / 113.10b — a stripped entrant made its as-enters replacement.** The funnel
   (`as_enters.rs::has_as_enters_replacement`) never asked `lost_all_abilities`: a shockland played under Blood Moon
