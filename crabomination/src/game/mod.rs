@@ -6160,8 +6160,9 @@ impl GameState {
         // during that player's turn. Dosan the Falling Leaf is the symmetric
         // sibling: nobody casts off-turn, whoever controls it.
         // City of Solitude is the broader sibling: it locks activations too,
-        // mana abilities included (they route through the same action).
-        if (is_cast || matches!(action, GameAction::ActivateAbility { .. }))
+        // mana abilities included (they route through the same action), and
+        // every keyword activation (cycling, ninjutsu, crew).
+        if (is_cast || action.is_activation())
             && locks & cast_lock::OWN_TURN_ACT != 0
             && caster != active
             && self.battlefield.iter().any(|c| {
@@ -21250,7 +21251,8 @@ impl GameState {
         // with six `find_card_anywhere` lookups of the cast spell between
         // them, for locks a normal board never has. See `cast_lock_scan`.
         let locks = if action.is_cast()
-            || matches!(action, GameAction::ActivateAbility { .. } | GameAction::PlayLand(_) | GameAction::PlayLandBack(_))
+            || action.is_activation()
+            || matches!(action, GameAction::PlayLand(_) | GameAction::PlayLandBack(_))
         {
             self.cast_lock_scan()
         } else {

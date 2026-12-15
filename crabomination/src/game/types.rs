@@ -2033,6 +2033,27 @@ impl GameAction {
         self.is_cast() || matches!(self, GameAction::ActivateLoyaltyAbility { .. })
     }
 
+    /// True for every action that activates an ability (CR 602): the generic
+    /// activation and the keyword-ability actions beside it.
+    pub(crate) fn is_activation(&self) -> bool {
+        use GameAction as A;
+        matches!(
+            self,
+            A::ActivateAbility { .. }
+                | A::ActivateAbilityWaterbend { .. }
+                | A::ActivateLoyaltyAbility { .. }
+                | A::Cycle { .. }
+                | A::Landcycle { .. }
+                | A::Reinforce { .. }
+                | A::ActivateDiscardAbility { .. }
+                | A::Equip { .. }
+                | A::Reconfigure { .. }
+                | A::Crew { .. }
+                | A::Saddle { .. }
+                | A::Ninjutsu { .. }
+        )
+    }
+
     /// True for every `Cast*` action variant — the CR 601 "cast a spell"
     /// surface, gated by one-spell-per-turn locks (Rule of Law).
     pub(crate) fn is_cast(&self) -> bool {

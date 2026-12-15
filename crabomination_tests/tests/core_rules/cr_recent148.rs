@@ -109,3 +109,20 @@ fn cr_602_5_pithing_needle_stops_a_named_channel_ability_in_hand() {
         assert_eq!(r.is_err(), named, "named {named}: {r:?}");
     }
 }
+
+/// City of Solitude — "players can … activate abilities only during their own
+/// turns": cycling is an activation (CR 702.29a), so it's barred off-turn too.
+#[test]
+fn city_of_solitude_bars_off_turn_cycling() {
+    for city in [false, true] {
+        let mut g = two_player_game();
+        let wraith = g.add_card_to_hand(1, catalog::street_wraith());
+        if city {
+            g.add_card_to_battlefield(0, catalog::city_of_solitude());
+        }
+        main_phase(&mut g, 0);
+        g.priority.player_with_priority = 1;
+        let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
+        assert_eq!(r.is_err(), city, "city {city}: {r:?}");
+    }
+}
