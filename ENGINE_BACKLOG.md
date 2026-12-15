@@ -767,10 +767,59 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 Claimed: pod seeds 31710-31719 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows read
 fresh for cheap fixes.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twentieth, `01WRuXc5Bt`)
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twentieth, `01WRuXc5FB`) — Silver Wyvern; mana-inclusive locks; a description census
 
-Claimed: pod seeds 31700-31709 with every panic / cap / stall they find; Silver Wyvern's ability retarget
-(`ChangeSpellTarget` has no ability arm; "the new target must be a creature" unenforced).
+Claimed: pod seeds 31700-31709 with every panic / cap / stall they find; Silver Wyvern's ability retarget.
+Used 31700-31703; 31704-31709 released.
+
+- Sweeps (release `--pod-random`, 2..8 seats): 31700 × 2,000 (`CRAB_POD_CONCEDE=20`) and 31701 × 2,000 at the
+  Silver Wyvern + Clarion tip, 31703 × 3,000 (`CRAB_POD_CONCEDE=20`) at the final tip: 49,000 games, **0 panics**,
+  16 undecided (0.033 %), every one read — 14 CR 104.4a simultaneous-loss draws, a genuine pillow-fort lock
+  (Island Sanctuary + Ghostly Prison + Static Orb vs a deck with no flyer; the no-progress watch calls it), and one
+  exponential board (Sakashima's legend-rule waiver + ten Bard, King of Dale + Extravagant Replication: ~1,024
+  Arcane Signets a turn). Production pilot (`--a dflt`) 31702 × 150 at 3 / 4 / 6 seats: 450 games, all decided
+  (slowest 27.4 s). No audit (debug-assertions) build this run.
+- Gates: full suite 30,939 / 0 / 15 strict (555 s; precon long pole excluded); clippy `-p crabomination_base -p crabomination
+  -p crabomination_catalog -p crabomination_tests --all-targets` 0 (91 min cold); pools fixed / cube / sos / sealed
+  499,324 / 747,986 / 463,388 / 1,066,286 byte-identical after each commit, `determinism ok`; Ir (release, callgrind
+  `--a gang --b gang --games 6 --threads 1 --seed 1`) at the final tip fixed 1,099,824,379 / cube 4,414,860,882
+  (the third commit: −0.004 % / +0.009 %; no pre-session base binary was built).
+
+- ✅ **CR 115.7a — Silver Wyvern** retargets a spell *or ability* that targets only it, and only to a creature.
+  `ChangeSpellTarget` / `ChangeSpellCreatureTarget` gained a stack-ability arm (the ability by its own id, slot 0
+  via `retarget_slot_matching`); `evaluate_requirement_on_ability` reads `SpellTargetsOnlySource`. **Quicksilver
+  Dragon** ("to another creature") rides `ChangeSpellCreatureTarget` too. Test:
+  `classic_sets::sth::silver_wyvern_redirects_spells_and_abilities_to_creatures_only` (both halves fail on the old
+  encoding).
+- ✅ **Bot: `auto_target_for_ability` read a source-relative filter with no source**, both ways: "a spell that
+  targets only this creature" was never satisfiable (Torchling — seated — / Silver Wyvern / Quicksilver Dragon never
+  found a bot target on that path), and `OtherThanSource` (1,694 catalog uses) evaluates true without a source, so
+  "another target creature" could name the source itself and the engine refused the activation (Hotfoot Gnome with
+  no other creature of its own). A pick that fails the slot filter read *with* the source now falls back to the
+  source-aware picker; a legal sourceless pick is unchanged. The bot's main activation path already passed the
+  source (`auto_targets_for_effect_all_slots_x(.., Some(card.id), ..)`); the exposed callers were the specialised
+  ones (reanimation, draw, X-counter sink, `bot.rs` ~14937 / 15458 / 16090 / 16695). Tests:
+  `classic_sets::lci::hotfoot_gnome_bot_pick_is_another_creature` (fails without the fallback: it named the Gnome),
+  the Wyvern test's `auto_target_for_ability` assert.
+- ✅ **Clarion Conqueror locks mana abilities** (oracle has no exception; Damping Matrix / Pithing Needle /
+  Sharkey do). New `StaticEffect::{Artifact,Creature}ActivatedAbilitiesLockedInclMana`, in
+  `dispatch_bits::MANA_STATIC`, so the mana path asks only when the cached mana-static lane is set (`fixed` / `cube`
+  decisions identical). Test: `classic_sets::tdm::clarion_conqueror_locks_mana_abilities_too`.
+- 🔎 **Census: static `description` qualifiers absent from the oracle** (scratch script: each `description:` string
+  vs the card's Scryfall oracle for "unless they're mana abilities", "you control", "other", "nontoken", …; 41
+  rows, most DFC / fn-name collisions). Real, all **cube-frozen** (INCOMPLETE_CARDS frozen pile): Collector Ouphe,
+  Cursed Totem, Null Rod, Stony Silence, Phyrexian Revoker (no mana exception), Kinsbaile Cavalier ("Knight
+  creatures you control" — itself included; 9 seats), Terror of Kruin Pass (itself menace), Goblin King (every
+  player's Goblins; 20 seats). Closed clean: Aura locks ("its activated abilities can't be activated" vs "unless
+  mana" — only detain cards, handled by `detained_by`), "Other X get/have" lords without a self-exclusion (helpers
+  carry it; Orcish Siegemaster's self-grant is harmless), lords with an invented `ControlledByYou` (Goblin King
+  only).
+
+### The Commander NEXT's lines 3 and 5 as the hundred-twentieth found them (moved verbatim, 2026-12-15)
+
+3. **State (2026-12-15, `modern_decks` hundred-nineteenth `01WRuXc6qp`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **Mad Wizard's Lair casts one of the three drawn cards free** (the last dungeon room off its oracle; `WithTargets { TopOfLibrary }` binds the draws — ⚠ `Selector::AllTargets` reads battlefield objects only, name bound *cards* by slot). The hundred-eighteenth (concurrent) took the `DenyEffect` tax ask (Sandfall Cell). Dry censuses: "drawn this way", whole-hand free casts, `LastCardYouDrew`, `AllTargets` users, the Ring's tempt cap; CARD_BACKLOG's AFR gap rows were stale. 💡 Left: Volrath's Shapeshifter / Vesuva / Clone under a strip (no ruling found — murky); Runestone Caverns' play window (`WhileExiled`; no ruling found). Descent into Avernus stays the top draw cause (legal); the board caps are genuine exponential token engines. **Concurrent hundred-eighteenth `01WRuXc2of`:** **CR 115.1 — the target walkers' stack-spell lists** (the auto picker missed `SpellTargetsMatching` / `SpellNotCastFromHand`: Rebuff the Wicked, Keep Safe, Wash Away never found a bot target; `enumerate_legal_targets` walked no stack spells) — one list, `is_stack_spell_atom`, gated by `structural_audit::every_stack_target_filter_is_walked`; **Teferi's Response** countered no spell, **Diplomatic Escort** no ability; **the counter funnel** (`counter_stack_ability_at`: every arm records a countered activation, Unbound Flourishing's ruling); **bot: a deny tax names its trade** (`OptionalKind::GiveUpToAvoidLifeLoss` — Sandfall Cell no longer costs a land at 40 life); **CR 121.2a — Pavel Chekov / Abundance / Archmage Ascension replace a draw from an empty library** (the rulings: nothing found, nobody decked). 💡 Left: Silver Wyvern's ability half (unseated); `OptionalKind::PayMana { cost: None }` remains for ward and cumulative-upkeep asks (UI seats only). Descent into Avernus is still the top draw cause (legal). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-nineteenth.
+
+5. **Gates (hundred-eighteenth; the hundred-nineteenth at the Lair tip: suite 30,935 / 0 / 15 strict, pools byte-identical, release pods 31690-31692 30,100 games + audit 31693 2,657 games, 0 panics / 0 aborts — ENGINE_BACKLOG; next seed past 31699):** full suite 30,936 / 0 / 15 strict at the hundred-eighteenth's closing tip `53b3eb4b6` (678 s run, contended; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); clippy `-p crabomination_base -p crabomination -p crabomination_tests --all-targets` 0 (121 min cold, contended); `--bench` 499,324 decisions byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,066,286 identical at every commit; Ir (release callgrind `--games 6 --threads 1`) fixed +0.042 % / cube +0.029 % across the run. Release pods 31680-31689 (95,100 games, undecided 0.018 %, all read) + audit 31686 every deck × 4/6 (2,657 games, 0 aborts): 0 panics; every undecided read (ENGINE_BACKLOG hundred-eighteenth). Cold builds on this box: release `bot_ladder` 19-22 min, audit 17 min, suite build ~10 min. **Next seed: claim past the hundred-nineteenth's 31699** (31689 released). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`.** ⚠ An audit-sweep abort replays in seconds in the debug test harness (`pod::run_pod_games`, see the hundred-seventeenth). ⚠ **A new stack-only `SelectionRequirement` atom joins `is_stack_spell_atom`** (or the stack-ability gate) or the structural gate fails. ⚠ `--bench` wall clock swings ±8 % on this box with identical decisions — compare release callgrind Ir instead. Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them"; ⚠ **a new ability stored as a `CardDefinition` field asks `lost_all_abilities(id)`, never `statics_live` / `live_statics`**.
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`) — Mad Wizard's Lair's free cast
 
