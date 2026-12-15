@@ -772,7 +772,7 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-second, `01WRuXc6kS`) — activation cost modifiers and the activation event on every keyword action
 
-Claimed: the hundred-twenty-first's leftovers and pod seeds 31720-31729.
+Claimed: the hundred-twenty-first's leftovers and pod seeds 31720-31729. Used 31720-31722; 31723-31729 released.
 
 - ✅ **CR 602.2b — the tax reaches crew, saddle, loyalty and non-mana cycling costs** (`pay_nonmana_activation_tax`;
   loyalty adds it to Eidolon's tax, paid only after every check — an unaffordable loyalty cost kept no mana before
@@ -796,7 +796,12 @@ Claimed: the hundred-twenty-first's leftovers and pod seeds 31720-31729.
   `ActivatedAbilityTargets*` / `ActivationCostHasX` trigger) carry `EventSpec::on_the_stack()` and skip a stackless
   one — ninjutsu included, which already emitted the event and offered Rings a copy of nothing.
   `nonmana_activations_this_turn` (the pod activation brake) still counts `ActivateAbility` only.
-- Tests: `core_rules::cr_recent149`.
+- ✅ **Tezzeret, Betrayer of Flesh's first-artifact-ability cut** reaches equip / reconfigure / crew, and they spend it
+  (only `activate_ability` read or set `artifact_ability_activated_this_turn`). **Tithe Taker** compared seats, not
+  sides (CR 102.3): a teammate was taxed.
+- Tests: `core_rules::cr_recent149`, `structural_audit::an_activation_trigger_reads_the_stack_iff_it_is_flagged_on_the_stack`.
+- Gates: suite 30,967 / 0 / 15 strict; `--bench` and the four pools byte-identical at every step measured; pods
+  31720 × 300 / 31721 × 1,000 (CONCEDE) / 31722 × 1,000 at 2..8 seats — 16,100 games, 0 panics, 9 CR 104.4a draws.
 - 💡 Left: equip / crew / cycling resolve at once rather than on the stack (CR 602.2), so they can't be copied
   (Rings, Bracers on reconfigure) or responded to.
 
