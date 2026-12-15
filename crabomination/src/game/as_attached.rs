@@ -11,6 +11,20 @@ use crate::effect::{Effect, StaticEffect};
 use crate::game::effects::EffectContext;
 
 impl GameState {
+    /// Does `attachment` make an "as attached" choice ([`apply_as_attached_choices`](Self::apply_as_attached_choices))?
+    pub(crate) fn makes_as_attached_choice(&self, attachment: CardId) -> bool {
+        self.battlefield_find(attachment).is_some_and(|c| {
+            self.live_statics(c).iter().any(|sa| {
+                matches!(
+                    sa.effect,
+                    StaticEffect::AttachedIsCopyOfChosen
+                        | StaticEffect::AttachedTakesChosenNameAndType
+                        | StaticEffect::ChooseColorAsAttached
+                )
+            })
+        })
+    }
+
     pub(crate) fn apply_as_attached_choices(&mut self, events: &[GameEvent]) {
         for ev in events {
             // A cast Aura reports `AuraAttached` instead (the resolution's own

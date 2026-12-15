@@ -3210,6 +3210,23 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-15 (Commander run, `modern_decks` hundred-seventeenth `01WRuXc5Bc`) — guardrail; as-enters strip, dungeons, CR 704.3 pass sweep
+
+`release`, 4-core box, A = `859995053` (session base) vs B = `ac53c9ee5` (as-enters strip, Helix, Tomb, Strands; merged
+over the hundred-sixteenth) vs C = `4ca64486f` (dungeons) vs D = `8c5f69d1c` (CR 704.3 pass sweep, ungated) vs E =
+`e61adf5c1` (gated):
+
+```
+--bench          A = B = C = D = E 194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — identical
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 747,986 / 463,388 / 1,066,286 at
+                 every step — identical
+Ir               callgrind --games 6 --threads 1: A->B fixed -0.0005 % / cube +0.0004 %; C 1,136,309,234 /
+                 3,341,459,279 -> D 1,140,007,660 (+0.33 %) / 3,343,684,152 (+0.07 %) -> E 1,136,698,557 (+0.034 %) /
+                 3,342,142,352 (+0.02 %)
+wall             bench_ab.py A vs B 16 pairs: median -3.48 %, mean -0.53 %, sd 11.38 (noise; Ir is the reading)
+build            release bot_ladder 16m04s cold, 12m48s-15m19s warm; overflow audit 17m48s (contended)
+```
+
 ### 2026-12-15 (Commander run, `modern_decks` hundred-fourteenth) — guardrail; targetless casts, picking wards
 
 `release`, 4-core Xeon, A = `0c5ab9996` (session base) vs B = `75e9bdff4` (cast-path gate) vs C = `0aea197aa` (+ Auras)

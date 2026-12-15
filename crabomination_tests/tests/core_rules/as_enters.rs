@@ -1023,3 +1023,36 @@ fn cr_614_1c_enters_with_your_choice_of_keyword_counters_asks_as_it_enters() {
         assert!(g.stack.is_empty(), "CR 614.1c — {name} leaves no trigger behind");
     }
 }
+
+/// CR 704.3 / 704.5m — Metamorphic Alteration's copy lands as the Aura
+/// attaches (the dispatch, after the resolution's own sweep), and a copy of an
+/// animated Mutavault is a land: the Aura is illegal and goes to the graveyard
+/// before anyone gets priority. Pod seed 3169736 (a crewed TARDIS) left it on
+/// a noncreature until the next action's sweep.
+#[test]
+fn cr_704_3_an_aura_its_own_copy_made_illegal_falls_off_before_priority() {
+    use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+    let mut g = two_player_game();
+    let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let vault_def = catalog::mutavault();
+    let animate = vault_def.activated_abilities[1].effect.clone();
+    let vault = g.add_card_to_battlefield(1, vault_def);
+    g.resolve_effect(&animate, &crabomination::game::effects::EffectContext::for_ability(vault, 1, None)).expect("animate");
+    let aura = g.add_card_to_hand(0, catalog::metamorphic_alteration());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 2);
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Cards(vec![vault])]));
+    g.perform_action(GameAction::CastSpell {
+        card_id: aura,
+        target: Some(Target::Permanent(bears)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("cast");
+    while !g.stack.is_empty() {
+        g.perform_action(GameAction::PassPriority).expect("pass");
+    }
+    assert!(g.battlefield_find(aura).is_none(), "the Aura enchants a land now: it is gone");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == aura));
+    assert_eq!(g.battlefield_find(bears).unwrap().definition.name, "Grizzly Bears", "the copy ended with it");
+}

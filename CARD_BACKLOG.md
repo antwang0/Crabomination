@@ -5001,8 +5001,10 @@ Leng are new in `sets::sos::spg`), `all_sos_cards` includes it, and
 
 ## AFR venture batch (`decks::afr`)
 
-- Rooms resolve inline (no stack round-trip); Tomb's two pay-or-lose rooms are
-  flat life loss; Mad Wizard's Lair free-cast collapsed to the draws.
+- Rooms resolve inline (no stack round-trip); Mad Wizard's Lair free-cast
+  collapsed to the draws (needs a "cards drawn this way" selector). Tomb's
+  pay-or-lose rooms, Throne of the Dead Three and Twisted Caverns: fixed
+  (hundred-seventeenth).
 - Ellywick −2 drops the "if it's legendary, gain 3 life" rider; her emblem
   approximates "+2/+2 per differently named dungeon" as a flat +2/+2 while ≥1
   completed. Emblem `PumpTeamIf` statics now evaluate live (new in this run).
