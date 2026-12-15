@@ -26160,13 +26160,14 @@ impl GameState {
                     {
                         continue;
                     }
+                    let kind = self.deny_tax_kind(cost, then, payer, ctx);
                     let Some(wants_to_pay) = self.ask_seat_bool(
                         &mut cursor,
                         payer,
                         "Pay the tax to prevent the triggered effect?".to_string(),
                         ctx.source.unwrap_or(CardId(0)),
                         effect,
-                        OptionalKind::PayMana { cost: None, purpose: PayFor::DenyEffect },
+                        kind,
                     ) else {
                         return Ok(());
                     };
@@ -50502,6 +50503,31 @@ impl GameState {
         let mut probe = self.clone();
         let mut sink = Vec::new();
         probe.try_pay_ward_cost_from(payer, cost, ctx, &mut sink, None, None)
+    }
+
+    /// The ask an "unless [payer] pays [cost]" tax poses: what yes spends, so a
+    /// seat can price it — a mana or life cost as such, a card or permanent
+    /// given up against the life the payer would otherwise lose (Tomb of
+    /// Annihilation's Sandfall Cell: a land is not worth 2 life at 40).
+    fn deny_tax_kind(
+        &self,
+        cost: &crate::card::WardCost,
+        then: &Effect,
+        payer: usize,
+        ctx: &EffectContext,
+    ) -> crate::decision::OptionalKind {
+        use crate::card::WardCost as W;
+        use crate::decision::{OptionalKind as K, PayFor};
+        match (cost, then) {
+            (W::Mana(mc), _) => K::PayMana { cost: Some(mc.clone()), purpose: PayFor::DenyEffect },
+            (W::Life(n), _) => K::PayLife { life: *n, purpose: PayFor::DenyEffect },
+            (_, Effect::LoseLife { who, amount: crate::effect::Value::Const(n) })
+                if *n > 0 && self.resolve_selector(who, ctx).as_slice() == [EntityRef::Player(payer)] =>
+            {
+                K::GiveUpToAvoidLifeLoss { loss: *n as u32 }
+            }
+            _ => K::PayMana { cost: None, purpose: PayFor::DenyEffect },
+        }
     }
 
     /// An unpaid ward counters the spell or ability at `pos`.

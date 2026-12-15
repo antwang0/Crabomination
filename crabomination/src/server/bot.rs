@@ -7267,6 +7267,8 @@ pub fn decide_optional_trigger(
                 };
             (ok, matches!(purpose, PayFor::Payoff) && affordable(cost))
         }
+        // A card or permanent is worth more than a few life with a cushion left.
+        K::GiveUpToAvoidLifeLoss { loss } => (life_after(*loss) <= 10, false),
         K::PayLife { life, purpose } => {
             let ok = match purpose {
                 // Losing the permanent is the alternative, so the buffer can
@@ -29020,6 +29022,11 @@ mod tests {
         let keep = K::PayLife { life: 10, purpose: PayFor::KeepSource };
         assert!(!ask(&g, &deny), "20 life cannot pay 10 to deny (buffer > 10)");
         assert!(ask(&g, &keep), "but it can pay 10 to keep a permanent (buffer > 5)");
+        // Tomb of Annihilation's Sandfall Cell: no land for 2 life at 20, one at 11.
+        assert!(!ask(&g, &K::GiveUpToAvoidLifeLoss { loss: 2 }), "a land is worth 2 of 20 life");
+        g.players[0].life = 11;
+        assert!(ask(&g, &K::GiveUpToAvoidLifeLoss { loss: 2 }), "at 11 the 2 life is worth a land");
+        g.players[0].life = 20;
         // Mana: unaffordable is declined whatever the purpose.
         let pay3 = |purpose| K::PayMana {
             cost: Some(crate::mana::cost(&[crate::mana::generic(3)])),

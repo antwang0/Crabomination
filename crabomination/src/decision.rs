@@ -204,6 +204,9 @@ pub enum OptionalKind {
     /// Demonstrate (CR 702.144a): yes copies the spell (`source`) and an
     /// opponent of the seat's choice copies it too.
     Demonstrate,
+    /// Yes gives up a card or permanent (an "unless they sacrifice / discard"
+    /// tax) so the seat doesn't lose `loss` life (Tomb of Annihilation).
+    GiveUpToAvoidLifeLoss { loss: u32 },
 }
 
 impl OptionalKind {
@@ -224,7 +227,8 @@ impl OptionalKind {
             | OptionalKind::ExileGraveyard { .. }
             | OptionalKind::SelfCost
             | OptionalKind::RevealTopLoseLife
-            | OptionalKind::DigForLife { .. } => true,
+            | OptionalKind::DigForLife { .. }
+            | OptionalKind::GiveUpToAvoidLifeLoss { .. } => true,
             OptionalKind::MayBody
             | OptionalKind::CastFree
             | OptionalKind::FreeUpside

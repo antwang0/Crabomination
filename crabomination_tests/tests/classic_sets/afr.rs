@@ -178,6 +178,35 @@ fn tomb_of_annihilation_rooms_let_each_player_pay_instead() {
     assert_eq!((g.players[0].life, g.players[1].life), (20, 18));
 }
 
+/// Bot lead (the hundred-seventeenth's): the rooms' tax was posed as a
+/// cost-less mana payment, so every bot paid a card or a land to dodge 2 life
+/// at any life total. The ask now names the trade.
+#[test]
+fn tomb_of_annihilation_taxes_ask_a_card_against_the_life() {
+    use crabomination::decision::{Decider, Decision, OptionalKind};
+    use std::sync::{Arc, Mutex};
+    struct Rec(Arc<Mutex<Vec<OptionalKind>>>);
+    impl Decider for Rec {
+        fn decide(&mut self, d: &Decision) -> DecisionAnswer {
+            match d {
+                Decision::OptionalTrigger { kind, .. } => {
+                    self.0.lock().unwrap().push(kind.clone());
+                    DecisionAnswer::Bool(false)
+                }
+                _ => DecisionAnswer::Mode(0),
+            }
+        }
+    }
+    let mut g = two_player_game();
+    let sword = g.add_card_to_battlefield(0, catalog::shortcut_seeker());
+    g.add_card_to_hand(1, catalog::island());
+    g.players[0].dungeon = Some(("Tomb of Annihilation".into(), 0));
+    let kinds = Arc::new(Mutex::new(Vec::new()));
+    g.decider = Box::new(Rec(kinds.clone()));
+    venture(&mut g, &venture_ctx(sword));
+    assert_eq!(*kinds.lock().unwrap(), vec![OptionalKind::GiveUpToAvoidLifeLoss { loss: 2 }; 2]);
+}
+
 /// Bug fix: Undercity's Throne of the Dead Three put EVERY creature among the
 /// top ten onto the battlefield, with no counters or hexproof. Oracle: one
 /// creature, three +1/+1 counters, hexproof until your next turn, then shuffle.
