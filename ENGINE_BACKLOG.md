@@ -762,10 +762,31 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`)
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`) — Mad Wizard's Lair's free cast
 
-Claimed: pod seeds 31690-31699 with every panic / cap / stall they find; Mad Wizard's Lair's free cast (the
-hundred-seventeenth's left lead — "cards drawn this way").
+Claimed: pod seeds 31690-31699; Mad Wizard's Lair's free cast. Used 31690-31693; 31694-31699 released.
+
+- ✅ **Dungeon of the Mad Mage's Mad Wizard's Lair dropped "You may cast one of them without paying its mana
+  cost"** (drew three only). Now `WithTargets { TopOfLibrary(You, 3) }` binds the three before the `Draw`, and
+  `CastAnyOrderWithoutPaying { cap: 1, source_zone: Hand }` offers exactly those slots — a card already in hand is
+  never offered. ⚠ **`Selector::AllTargets` reads battlefield objects only**; a body over bound *cards* names the
+  slots (`Both(Target(0), Both(Target(1), Target(2)))` — `Target(n)` reads any zone). Census of the catalog's 12
+  `AllTargets` users: all over permanents (dry). The reveal is unmodelled. Test:
+  `classic_sets::afr::mad_wizards_lair_casts_one_drawn_card_free` (fails on the old room).
+- 🔎 Dry censuses: "drawn this way" (8 oracle hits; all ride `CardsDrawnThisEffect`), whole-hand free-cast offers
+  vs "them" (Kuroki, Aetherflux Conduit — both right), `LastCardYouDrew` readers (single-card draws), the Ring's
+  temptation cap at 4 (no card counts past four). CARD_BACKLOG's AFR rows for Ellywick / Find the Path / Thieves'
+  Tools / Midnight Pathlighter / Hama Pashar were stale (all shipped, Ellywick's rider and emblem right).
+- Pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,066,286 byte-identical before and after
+  (no venture card is in a bench pool), `determinism ok`.
+- Sweeps (release `--pod-random`, 2..8 seats): 31690 × 300 at the session base, 31691 × 2,000
+  (`CRAB_POD_CONCEDE=20`) at the base, 31692 × 2,000 at the Lair tip: 30,100 games, 0 panics, 5 undecided, every
+  one read — Descent into Avernus all-dead draws ×2 (CR 104.4a), a simultaneous last-two loss under concessions,
+  and two genuine exponential token boards (Rabble Rousing + Anointed Procession + Parallel Lives with Belladonna
+  Took's per-token triggers; flickered Exalted Sunborns copied by Preston, the Vanisher under Panharmonicon).
+  Audit build (debug assertions + pod invariants, strict) 31693 every deck × 4 / 6: 2,657 games, **0 aborts**,
+  3 undecided (Descent ×2; Leatherhead, Iron Gator + Kami of Whispered Hopes + Iridescent Hornbeetle's
+  counters-to-Insects board).
 
 ## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-eighteenth, `01WRuXc2of`)
 
