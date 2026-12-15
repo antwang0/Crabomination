@@ -762,11 +762,41 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-sixteenth, `01WRuXc6B3`)
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-sixteenth, `01WRuXc6B3`) — slot-0-less casts; a stripped permanent's field abilities
 
 Claimed: the hundred-fourteenth's left lead (a cast naming slot 1 but not slot 0 passes every gate), the
 hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `station` readers vs
 `lost_all_abilities`), and pod seeds 31613-31622 with every panic / cap / stall they find.
+
+- ✅ **CR 601.2c — a cast naming slots 1+ but not a required slot 0 cast.** The hand gate, flashback's and
+  `announced_required_target` fired only on an empty `additional_targets`; the hand path's slot count caught
+  `[None, b]` but not `[None, a, b]` (Reckless Spite cast, its slot-0 destroy aimed at nobody). The gate now asks
+  slot 0 whatever slots 1+ name (`announced_required_target` lost its `additional` parameter); flashback poses
+  its off-board slot-0 pick whatever slots 1+ name, as harmonize / retrace / escape already did. Unreachable from
+  bots (they always name slot 0). ⚠ The splice affordance (`spliceable_hand_cards_on`) probed with no host
+  target and only passed through this hole — it now probes with the bot's own pick.
+- ✅ **CR 113.10b / 722.2a — a stripped station card kept its `{N+}` band triggers** (a frogged D-7 Battle Cruiser
+  made a Warrior each combat): `statics_granted_triggers_inner` asks `lost_all_abilities`. Band keywords / P/T
+  (layer gather) and activated abilities (`activate_ability`'s strip gate) were already right.
+- ✅ **CR 715.3c / 715.4 / 715.2d — a Saga with no chapter abilities** (Urza's Saga under Blood Moon, a sung Saga)
+  got lore counters, fired chapters and was sacrificed; `saga_has_chapters` gates the enter counter, the
+  precombat-main turn-based action, chapter crossing and the SBA — it now stays, a Mountain.
+- ✅ **CR 720.3a — "To solve" is a triggered ability**: a sung Case was solved at its end step.
+- ✅ **CR 614.12 — "enters with N counters" is the entrant's own ability**: a Blood-Mooned Gemstone Mine entered with
+  three mining counters, a Ballista under Humility with X. The three placers (spell resolution, move, land drop)
+  ask `lost_all_abilities`. Token mints' "with N counters" is the creating effect's, left.
+- 🔎 Census closed: `exile_countdown` reads exiled cards (no strip there); `max_counters_of_kind`'s only user is
+  Helix Pinnacle, whose cap is **invented** (oracle has none; it also uses `Charge` for tower counters — no `Tower`
+  `CounterType`; adding one is an enum change, left); `loyalty_twice_each_turn` (melded Urza: stripped walkers have
+  no loyalty abilities anyway); `keyword_once_per_turn` (equip / crew, stripped with the ability);
+  `held_creatures_phase_in_tapped` (the source has usually left); enters-tapped already asked the strip.
+  Left: Volrath's Shapeshifter under a strip (layer-1 copy vs a layer-6 strip, murky), `as_enters_effect` /
+  `enters_as_choice` under a strip.
+- Tests (each fails on the old engine): `core_rules::cr_recent147::*` (8).
+
+### The Commander NEXT's line 3 as the hundred-sixteenth found it (moved verbatim, 2026-12-15)
+
+3. **State (2026-12-15, `modern_decks` hundred-fourteenth `01WRuXc5sM`, beside the hundred-fifteenth): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 601.2c — only the hand cast and flashback refused a targetless cast of a required-target spell**; foretold / adventure / omen / split / aftermath / plot / harmonize / retrace / escape / flashback-tap / command zone / alt-cost / may-play-grant casts now ask `announced_required_target` (`TargetRequired`); `CastDisturb` checked no target at all; **CR 303.4a** Auras join the gate. **CR 118.3 / 702.21b — a bot seat never paid a pick-shaped cost**: an agreed "discard or else" tax (Gwen Stacy drew a pod) and every Ward—Discard / sacrifice / counter ward (every pod spell at one was countered) posed an "up to N" pick the bot's cost picker answers with `min` = 0 — now "pay it?" then exactly N. The hundred-fifteenth (concurrent): CR 113.10b `CardDefinition`-field abilities under a strip, Gravestorm (its census lead is in ENGINE_BACKLOG). 💡 Open: a cast naming slot 1 but not slot 0 passes every gate (the off-board slot-0 prompts replay in that shape — tell them apart first); Descent into Avernus is the standing top draw cause (legal; released). Hundred-thirteenth (concurrent, `01WRuXc66W`): CR 113.10b — a stripped planeswalker's loyalty abilities (and Kasmina / Dragon-God grants), a stripped permanent's own death replacements, a stripped persist / undying; sweeps 31581-31589 dry (every undecided a CR 104.4 draw); 💡 a 433 s production-pilot token loop rebuilding the gather per mint (PERF ninety-fourth block). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifteenth.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fifteenth, `01WRuXc6xq`) — the strip's non-static abilities; Gravestorm's replaced deaths
 
