@@ -762,7 +762,7 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc5Bc`)
+## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`)
 
 Claimed: pod seeds 31690-31699 with every panic / cap / stall they find; Mad Wizard's Lair's free cast (the
 hundred-seventeenth's left lead — "cards drawn this way").
