@@ -142,9 +142,8 @@ pub(super) fn pick_landcycle(state: &GameState, seat: usize, w: &EvalWeights) ->
     cards.sort_by_key(|(cmc, id, _)| (std::cmp::Reverse(*cmc), *id));
     cards
         .into_iter()
-        .map(|(_, id, cost)| (GameAction::Landcycle { card_id: id }, cost))
-        .find(|(a, cost)| landcycle_accepted(state, seat, a, cost))
-        .map(|(a, _)| a)
+        .map(|(_, id, _)| GameAction::Landcycle { card_id: id })
+        .find(|a| state.would_accept(a.clone()))
 }
 
 /// `color_fixing`: a "return target land card from your graveyard to your
@@ -201,25 +200,6 @@ pub(super) fn pick_land_recursion(state: &GameState, seat: usize) -> Option<Game
         }
     }
     None
-}
-
-/// A landcycle the engine takes. `would_accept` refuses every one a promptable
-/// seat makes with two kinds of basic left: the engine suspends it into the
-/// library pick before the cost is paid (`ResumeContext::ActionSearchPick`),
-/// and the bot-side guard reads any replay suspension as a cast it may not be
-/// able to pay. So the probe may end in exactly that pick, with the cost shown
-/// payable up front — the bot answers the search, the replay pays.
-fn landcycle_accepted(state: &GameState, seat: usize, action: &GameAction, cost: &crate::mana::ManaCost) -> bool {
-    if state.would_accept(action.clone()) {
-        return true;
-    }
-    let mut probe = state.clone();
-    probe.perform_action(action.clone()).is_ok()
-        && probe
-            .pending_decision
-            .as_ref()
-            .is_some_and(|pd| matches!(pd.decision, crate::decision::Decision::SearchLibrary { player, .. } if player == seat))
-        && state.could_pay_cost(seat, cost)
 }
 
 /// CR 702.29c — a card that triggers on its own cycling (Decree of Pain's

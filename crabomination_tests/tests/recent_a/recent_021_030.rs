@@ -3461,6 +3461,7 @@ mod recent28 {
         let id = g.add_card_to_hand(0, catalog::shepherding_spirits());
         g.players[0].mana_pool.add_colorless(2);
         g.perform_action(GameAction::Landcycle { card_id: id }).expect("plainscycle");
+        drain_stack(&mut g);
         assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Plains"), "fetched a Plains");
     }
 

@@ -81,6 +81,7 @@ fn cr_702_29a_cycling_obeys_needle_and_abeyance() {
         }
         main_phase(&mut g, 1);
         let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
+        drain_stack(&mut g);
         assert_eq!(r.is_err(), lock != 0, "lock {lock}: {r:?}");
     }
 }
@@ -124,6 +125,7 @@ fn city_of_solitude_bars_off_turn_cycling() {
         main_phase(&mut g, 0);
         g.priority.player_with_priority = 1;
         let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
+        drain_stack(&mut g);
         assert_eq!(r.is_err(), city, "city {city}: {r:?}");
     }
 }
@@ -146,6 +148,7 @@ fn cr_602_2b_suppression_field_taxes_cycling_and_equip() {
         g.players[1].mana_pool.add_colorless(extra);
         let ok = !field || extra == 2;
         let r = g.perform_action(GameAction::Cycle { card_id: cave, x_value: None });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), ok, "cycle field {field} extra {extra}: {r:?}");
         g.players[1].mana_pool.add_colorless(1 + extra);
         let r = g.perform_action(GameAction::Equip { equipment: sword, target: bear });

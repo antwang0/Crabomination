@@ -3570,13 +3570,6 @@ pub struct GameState {
     /// taken at the top of the cast. Never snapshots.
     #[serde(skip, default)]
     pub(crate) pending_cast_spend_float: Option<bool>,
-    /// Transient: the library card a `wants_ui` cycler picked for a
-    /// landcycling / typecycling fetch (CR 702.29e). Set by the
-    /// `ActionSearchPick` resume just before it replays the Landcycle
-    /// action; consumed by `landcycle_card` in lieu of the first-match
-    /// auto-pick. Inner `None` = fail to find. Never snapshots.
-    #[serde(skip, default)]
-    pub(crate) pending_landcycle_pick: Option<Option<crate::card::CardId>>,
     /// Transient: the permanent a `wants_ui` activator picked for a "Sacrifice
     /// another …" cost (`sac_other_filter`). Set by the `ActivateAbilityChoice`
     /// resume before it replays `activate_ability`, consumed there in lieu of the
@@ -4712,7 +4705,6 @@ impl Clone for GameState {
             chosen_creature_type_scratch: self.chosen_creature_type_scratch,
             pending_cast_face: self.pending_cast_face,
             pending_cast_spend_float: self.pending_cast_spend_float,
-            pending_landcycle_pick: self.pending_landcycle_pick,
             pending_ability_sac_other: self.pending_ability_sac_other,
             pending_ability_tap_other: self.pending_ability_tap_other,
             prevent_combat_damage_this_turn: self.prevent_combat_damage_this_turn,
@@ -4934,7 +4926,6 @@ impl GameState {
             chosen_creature_type_scratch: None,
             pending_cast_face: CastFace::Front,
             pending_cast_spend_float: None,
-            pending_landcycle_pick: None,
             pending_ability_sac_other: None,
             pending_ability_tap_other: None,
             decider: Box::new(AutoDecider),
@@ -22347,38 +22338,11 @@ impl GameState {
         {
             paid.extend(self.sacrifice_for_graveyard_cast(seat, card_id, f));
         }
-        // Discard the card from hand via the centralized path (handles the
-        // graveyard move, CardDiscarded, discard-matters counters, and the
-        // Madness replacement, CR 702.35).
+        // CR 602.2a / 702.29a — the ability ("draw a card") goes on the stack
+        // first; the discard is its cost, and the cycle / discard triggers go
+        // above it. Unpredictable Cyclone replaces the draw of another
+        // nonland card's cycling (read as it is activated).
         let mut events = paid;
-        // Only a card that reads its own cycle tally (Yidaro) records one.
-        let cycled_name = self.find_card_anywhere(card_id).filter(|c| {
-            c.definition.triggered_abilities.iter().any(|t| matches!(t.effect, crate::effect::Effect::CycleRecurFromGraveyard { .. }))
-        }).map(|c| c.definition.name);
-        self.players[seat].cycling_card = Some(card_id);
-        let discarded = self.discard_card_not_effect(seat, card_id, &mut events);
-        self.players[seat].cycling_card = None;
-        if discarded {
-            self.players[seat].cards_cycled_this_turn += 1;
-            // CR 702.29c — emit the cycle-specific event in addition to
-            // the discard event, so "When you cycle this card" triggers
-            // distinguish cycle from a regular hand discard.
-            if let Some(name) = cycled_name {
-                *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
-            }
-            self.note_keyword_activation(seat, card_id, sac.is_some() && !free, life_cost, true, &mut events);
-            events.push(GameEvent::CardCycled {
-                player: seat,
-                card_id,
-                x,
-            });
-            // CR 701.9 — cycling *is* a discard, so the "you discarded one or
-            // more cards" batch fires alongside the per-card event.
-            events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
-        }
-        // Unpredictable Cyclone — the draw of another nonland card's cycling
-        // becomes an exile-until-shared-type free cast (a replacement, so the
-        // card is not drawn).
         let cycled_types: Vec<crate::card::CardType> =
             self.find_card_anywhere(card_id).map(|c| c.definition.card_types.clone()).unwrap_or_default();
         let cyclone = (!cycled_types.is_empty() && !cycled_types.contains(&crate::card::CardType::Land))
@@ -22394,37 +22358,64 @@ impl GameState {
                     .map(|c| c.id)
             })
             .flatten();
-        if let Some(cyclone) = cyclone {
-            use crate::card::SelectionRequirement as R;
-            let shares = cycled_types
-                .iter()
-                .map(|t| R::HasCardType(t.clone()))
-                .reduce(|a, b| a.or(b))
-                .unwrap_or(R::Any);
-            let body = Effect::Seq(vec![
-                Effect::ExileTopUntilMatching { filter: shares.clone() },
-                Effect::CastWithoutPayingImmediate {
-                    what: crate::effect::Selector::ExiledThisResolution { filter: shares },
-                    source_zone: crate::card::Zone::Exile,
-                    exile_after: false,
-                    copy: false,
-                    reduce_generic: 0,
-                    pay_own_cost: false,
-                },
-                Effect::BottomInRandomOrder { what: crate::effect::Selector::ExiledThisResolution { filter: R::Any } },
-            ]);
-            let ctx = crate::game::effects::EffectContext::for_ability(cyclone, seat, None);
-            events.extend(self.resolve_effect(&body, &ctx)?);
-            return Ok(events);
+        let ability = match cyclone {
+            Some(_) => {
+                use crate::card::SelectionRequirement as R;
+                let shares = cycled_types
+                    .iter()
+                    .map(|t| R::HasCardType(t.clone()))
+                    .reduce(|a, b| a.or(b))
+                    .unwrap_or(R::Any);
+                Effect::Seq(vec![
+                    Effect::ExileTopUntilMatching { filter: shares.clone() },
+                    Effect::CastWithoutPayingImmediate {
+                        what: crate::effect::Selector::ExiledThisResolution { filter: shares },
+                        source_zone: crate::card::Zone::Exile,
+                        exile_after: false,
+                        copy: false,
+                        reduce_generic: 0,
+                        pay_own_cost: false,
+                    },
+                    Effect::BottomInRandomOrder { what: crate::effect::Selector::ExiledThisResolution { filter: R::Any } },
+                ])
+            }
+            // Dredge can replace this draw (CR 702.52).
+            None => crate::effect::shortcut::draw(1),
+        };
+        self.push_keyword_ability(seat, card_id, ability, None, (sac.is_some() && !free, life_cost), &mut events);
+        // Discard the card from hand via the centralized path (handles the
+        // graveyard move, CardDiscarded, discard-matters counters, and the
+        // Madness replacement, CR 702.35).
+        // Only a card that reads its own cycle tally (Yidaro) records one.
+        let cycled_name = self.find_card_anywhere(card_id).filter(|c| {
+            c.definition.triggered_abilities.iter().any(|t| matches!(t.effect, crate::effect::Effect::CycleRecurFromGraveyard { .. }))
+        }).map(|c| c.definition.name);
+        self.players[seat].cycling_card = Some(card_id);
+        let discarded = self.discard_card_not_effect(seat, card_id, &mut events);
+        self.players[seat].cycling_card = None;
+        if discarded {
+            self.players[seat].cards_cycled_this_turn += 1;
+            // CR 702.29c — emit the cycle-specific event in addition to
+            // the discard event, so "When you cycle this card" triggers
+            // distinguish cycle from a regular hand discard.
+            if let Some(name) = cycled_name {
+                *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
+            }
+            events.push(GameEvent::CardCycled {
+                player: seat,
+                card_id,
+                x,
+            });
+            // CR 701.9 — cycling *is* a discard, so the "you discarded one or
+            // more cards" batch fires alongside the per-card event.
+            events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
         }
-        // Draw a card (Dredge can replace this draw, CR 702.52).
-        self.draw_n(seat, 1, &mut events);
         Ok(events)
     }
 
-    /// CR 702.77 — Activate a Reinforce ability from the hand. Pays the cost,
-    /// discards the card (firing discard triggers), then puts N +1/+1 counters
-    /// on the targeted creature.
+    /// CR 702.77 — Activate a Reinforce ability from the hand: pay the cost,
+    /// discard the card (firing discard triggers); N +1/+1 counters land on
+    /// the targeted creature as the ability resolves.
     fn reinforce_card(
         &mut self,
         card_id: crate::card::CardId,
@@ -22456,10 +22447,15 @@ impl GameState {
         }
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
+        // CR 702.77a / 602.2a — "put N +1/+1 counters on target creature" is
+        // the ability, on the stack; the discard is its cost.
+        let ability = Effect::AddCounter {
+            what: crate::effect::Selector::TargetFiltered { slot: 0, filter: crate::card::SelectionRequirement::Creature },
+            kind: CounterType::PlusOnePlusOne,
+            amount: crate::effect::Value::Const(n as i32),
+        };
+        self.push_keyword_ability(seat, card_id, ability, Some(tid), (false, 0), &mut events);
         self.discard_card_not_effect(seat, card_id, &mut events);
-        self.note_keyword_activation(seat, card_id, false, 0, true, &mut events);
-        // CR 702.77a / 614.16 — reinforce's counters are a placement.
-        self.place_counters(tid, CounterType::PlusOnePlusOne, n);
         Ok(events)
     }
 
@@ -22565,85 +22561,19 @@ impl GameState {
                     .or_else(|| self.granted_typecycling_for(c))
             })
             .ok_or(GameError::CardNotInHand(card_id))?;
-        // Matching library cards, in library order.
-        let matches: Vec<(crate::card::CardId, String)> = {
-            let ids: Vec<(crate::card::CardId, String)> = self.players[seat]
-                .library
-                .iter()
-                .take(self.library_search_window(seat))
-                .map(|c| (c.id, c.definition.name.to_string()))
-                .collect();
-            ids.into_iter()
-                .filter(|(id, _)| {
-                    self.evaluate_requirement_static(
-                        &filter,
-                        &crate::game::types::Target::Permanent(*id),
-                        seat,
-                        None,
-                    )
-                })
-                .collect()
-        };
-        // CR 702.29e — a `wants_ui` cycler with a real choice picks which
-        // card to fetch. Suspend before any cost is paid; the resume replays
-        // this action with the pick stashed.
-        let stashed_pick = self.pending_landcycle_pick.take();
-        // Opposition Agent — a hijacked search is the hijacker's pick
-        // (headless: the first match), and its find is exiled for it.
-        let hijacked_by = self.search_hijacker(seat);
-        if stashed_pick.is_none() && hijacked_by.is_none() && self.seat_prompts(seat) && matches.len() > 1 {
-            let eligible: Vec<crate::card::CardId> = matches.iter().map(|(id, _)| *id).collect();
-            self.pending_decision = Some(Box::new(crate::game::types::PendingDecision {
-                decision: crate::decision::Decision::SearchLibrary {
-                    player: seat,
-                    candidates: matches,
-                    eligible: Some(eligible),
-                },
-                resume: crate::game::types::ResumeContext::ActionSearchPick {
-                    actor: seat,
-                    action: Box::new(GameAction::Landcycle { card_id }),
-                },
-            }));
-            return Ok(vec![]);
-        }
+        // CR 602.2a / 702.29a — the search is the ability, on the stack; the
+        // discard is its cost. `Effect::Search` asks the library locks,
+        // Leonin Arbiter's tax, Opposition Agent and a prompting seat's pick
+        // as it resolves.
         let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
         let mut events = self.pay_action_mana(seat, &cycling_cost)?;
+        let you = crate::effect::PlayerRef::You;
+        let search = Effect::Search { who: you.clone(), filter, to: crate::effect::ZoneDest::Hand(you) };
+        self.push_keyword_ability(seat, card_id, search, None, (false, 0), &mut events);
         if self.discard_card_not_effect(seat, card_id, &mut events) {
-            self.note_keyword_activation(seat, card_id, false, 0, true, &mut events);
             events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
             events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
         }
-        // CR 101.2 — the search meets the library locks and Leonin Arbiter's
-        // tax like every other search; a locked one finds nothing.
-        let searched = self.library_search_allowed(seat) && self.pay_search_tax(seat);
-        if searched {
-            let mut ctx = crate::game::effects::EffectContext::for_spell(seat, None, 0, 0);
-            ctx.source = Some(card_id);
-            self.note_library_searched(seat, &ctx, &mut events);
-        }
-        // Fetch the stashed pick (validated against the match set), else the
-        // first match; reveal + to hand.
-        let chosen = match stashed_pick {
-            _ if !searched => None,
-            Some(pick) if hijacked_by.is_none() => pick.filter(|id| matches.iter().any(|(m, _)| m == id)),
-            _ => matches.first().map(|(id, _)| *id),
-        };
-        if let Some(fetched) =
-            chosen.and_then(|id| Self::take_card(&mut self.players[seat].library, id))
-        {
-            if let Some(h) = hijacked_by {
-                self.exile_found_for_hijacker(fetched, h, &mut events);
-                self.shuffle_library(seat, &mut events);
-                return Ok(events);
-            }
-            self.place_card_in_dest(
-                fetched,
-                seat,
-                &crate::effect::ZoneDest::Hand(crate::effect::PlayerRef::Seat(seat)),
-                &mut events,
-            );
-        }
-        self.shuffle_library(seat, &mut events);
         Ok(events)
     }
 
@@ -29879,7 +29809,6 @@ impl GameState {
             || self.scratch.pending_ability_exile_other.is_some()
             || self.scratch.pending_ability_sac_any.is_some()
             || self.pending_cast_spend_float.is_some()
-            || self.pending_landcycle_pick.is_some()
             || self.pending_ability_sac_other.is_some()
             || self.pending_ability_tap_other.is_some();
         if !any {
@@ -29895,7 +29824,6 @@ impl GameState {
             ("pending_ability_exile_other", self.scratch.pending_ability_exile_other.is_some()),
             ("pending_ability_sac_any", self.scratch.pending_ability_sac_any.is_some()),
             ("pending_cast_spend_float", self.pending_cast_spend_float.is_some()),
-            ("pending_landcycle_pick", self.pending_landcycle_pick.is_some()),
             ("pending_ability_sac_other", self.pending_ability_sac_other.is_some()),
             ("pending_ability_tap_other", self.pending_ability_tap_other.is_some()),
         ]
@@ -30537,18 +30465,6 @@ impl GameState {
                 if self.pending_decision.is_none() && self.scratch.pending_cast_counter_plan.is_some() {
                     self.scratch.pending_cast_counter_plan = None;
                 }
-                return r;
-            }
-            ResumeContext::ActionSearchPick { actor, action } => {
-                // CR 702.29e — the cycler picked which card to fetch. Stash
-                // and replay the originating action.
-                let DecisionAnswer::Search(pick) = answer else {
-                    return Err(GameError::DecisionAnswerMismatch);
-                };
-                let _ = actor;
-                self.pending_landcycle_pick = Some(pick);
-                let r = self.perform_action(*action);
-                self.pending_landcycle_pick = None;
                 return r;
             }
             ResumeContext::ActivateAbilityChoice {

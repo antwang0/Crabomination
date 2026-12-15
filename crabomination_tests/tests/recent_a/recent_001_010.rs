@@ -11297,6 +11297,9 @@ mod recent7 {
         let mut g = two_player_game();
         let id = g.add_card_to_hand(0, catalog::krosan_tusker());
         let plains = g.add_card_to_library(0, catalog::plains());
+        // CR 603.3 — the cycle trigger resolves above the draw; the draw needs
+        // a card of its own.
+        g.add_card_to_library(0, catalog::island());
         g.players[0].mana_pool.add(Color::Green, 1);
         g.players[0].mana_pool.add_colorless(2);
         g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Search(Some(plains))]));

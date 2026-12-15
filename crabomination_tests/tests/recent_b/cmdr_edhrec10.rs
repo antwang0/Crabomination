@@ -1023,6 +1023,7 @@ fn edge_of_autumn_ramps_or_cycles() {
     let hand = g.players[0].hand.len();
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Cycle { card_id: e2, x_value: None }).expect("cycle");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield.iter().filter(|c| c.controller == 0 && c.definition.is_land()).count(), 0, "the land paid");
     assert_eq!(g.players[0].hand.len(), hand, "discarded one, drew one");
 }

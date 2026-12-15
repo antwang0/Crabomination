@@ -793,6 +793,7 @@ fn landcycling_fetches_the_named_basic_land() {
         let id = g.add_card_to_hand(0, cycler());
         g.players[0].mana_pool.add_colorless(2);
         g.perform_action(GameAction::Landcycle { card_id: id }).expect("landcycle");
+        drain_stack(&mut g);
         assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "{land_name}: discarded");
         assert!(g.players[0].hand.iter().any(|c| c.definition.name == land_name),
             "fetched a {land_name}");
@@ -802,7 +803,8 @@ fn landcycling_fetches_the_named_basic_land() {
 }
 
 /// CR 702.29e — a `wants_ui` landcycler with multiple matches picks which
-/// card to fetch; the pick suspends before any cost is paid.
+/// card to fetch. CR 602.2a: the search is the ability, so the pick comes as
+/// it resolves, after the discard cost was paid.
 #[test]
 fn landcycling_ui_picks_among_multiple_matches() {
     let mut g = two_player_game();
@@ -812,14 +814,13 @@ fn landcycling_ui_picks_among_multiple_matches() {
     let id = g.add_card_to_hand(0, catalog::twisted_abomination());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Landcycle { card_id: id }).expect("raise the pick");
+    drain_stack(&mut g);
     let pd = g.pending_decision.as_ref().expect("search pick pending");
     assert_eq!(pd.acting_player(), 0);
-    assert_eq!(g.players[0].hand.iter().filter(|c| c.id == id).count(), 1,
-        "nothing paid or discarded before the pick");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "discarded as the cost, before the pick");
     g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Search(Some(wanted))))
         .expect("submit the pick");
     assert!(g.players[0].hand.iter().any(|c| c.id == wanted), "the chosen Swamp was fetched");
-    assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "cycler discarded");
 }
 
 /// Soul Feast drains the target player for 4 and gains the caster 4 life.

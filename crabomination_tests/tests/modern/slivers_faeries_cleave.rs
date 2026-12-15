@@ -582,6 +582,7 @@ fn homing_sliver_grants_slivercycling_to_hand_slivers() {
     let in_lib = g.add_card_to_library(0, catalog::might_sliver());
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Landcycle { card_id: in_hand }).expect("slivercycle");
+    drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == in_hand), "hand Sliver discarded");
     assert!(g.players[0].hand.iter().any(|c| c.id == in_lib), "library Sliver fetched");
     // A non-Sliver hand card gets no grant.

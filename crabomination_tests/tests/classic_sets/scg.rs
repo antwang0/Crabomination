@@ -308,6 +308,7 @@ fn cycling_taps_lands_for_its_cost() {
     let decree = g.add_card_to_hand(0, catalog::decree_of_pain());
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Cycle { card_id: decree, x_value: None }).expect("five Swamps pay {3}{B}{B}");
+    drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == decree));
     assert_eq!(g.battlefield.iter().filter(|c| c.tapped).count(), 5);
 }

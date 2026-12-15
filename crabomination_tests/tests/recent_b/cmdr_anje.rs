@@ -246,6 +246,7 @@ fn krrik_pays_a_cycling_cost_with_life() {
     let life = g.players[0].life;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Cycle { card_id: decree, x_value: None }).expect("cycle with life");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].life, life - 4);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == decree));
 }

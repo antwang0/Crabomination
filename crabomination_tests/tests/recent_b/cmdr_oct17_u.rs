@@ -166,6 +166,7 @@ fn aim_scientists_connives_and_basic_landcycles() {
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Landcycle { card_id: s2 })
         .expect("basic landcycling {2}");
+    drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == s2));
     assert!(
         g.players[0]

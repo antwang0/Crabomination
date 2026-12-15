@@ -451,6 +451,7 @@ fn creature_cycling_table() {
         g.players[0].mana_pool.add_colorless(4);
         g.perform_action(GameAction::Cycle { card_id: id, x_value: None })
             .unwrap_or_else(|e| panic!("{name} cycling: {e:?}"));
+        drain_stack(&mut g);
         assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "{name} in graveyard");
     }
 }
@@ -924,6 +925,7 @@ fn cycling_discards_and_draws_a_card() {
     let gy_before = g.players[0].graveyard.len();
     g.perform_action(GameAction::Cycle { card_id: id, x_value: None })
         .expect("Cycling activation");
+    drain_stack(&mut g);
     // -1 hand (discarded the glyph) +1 (drew from library) = 0 net
     assert_eq!(g.players[0].hand.len(), hand_before);
     // Glyph in graveyard
@@ -938,6 +940,7 @@ fn cycling_rejects_without_mana_to_pay_the_cost() {
     let id = g.add_card_to_hand(0, catalog::strixhaven_cycle_glyph_b143());
     // No mana floating — cycling cost {1}{U} should fail.
     let result = g.perform_action(GameAction::Cycle { card_id: id, x_value: None });
+    drain_stack(&mut g);
     assert!(result.is_err(), "Cycling rejected without mana");
 }
 

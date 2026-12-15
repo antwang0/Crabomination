@@ -1268,6 +1268,7 @@ fn hieroglyphic_illumination_cycles_for_blue() {
     let hand_before = g.players[0].hand.len();
     g.perform_action(GameAction::Cycle { card_id: id, x_value: None })
         .expect("Cycling {U}");
+    drain_stack(&mut g);
     // Discarded the card (-1) + drew (+1) → net even; card is in graveyard.
     assert_eq!(g.players[0].hand.len(), hand_before);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == id),

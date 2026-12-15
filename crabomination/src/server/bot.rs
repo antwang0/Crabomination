@@ -477,8 +477,8 @@ pub const RF_EVADER_AIM: u32 = 1 << 28;
 /// A/B (all on by default; read once). [`A46_SELF_KILL`] a cast whose fixed
 /// self-damage is lethal; [`A46_SELF_MILL`] a self-mill (or a mill trigger
 /// it sets off) that empties the library; [`A46_TRAMPLE_COVER`] lethal-block
-/// cover that counts trample; [`A46_CYCLER_DEMAND`] a landcycler's own pips
-/// left out of the colour it fetches; [`A46_FIGHT_HOLD`] a fight mode counts
+/// cover that counts trample; bit 8 (a landcycler's own pips) is structural
+/// since its search resolves from the stack; [`A46_FIGHT_HOLD`] a fight mode counts
 /// as removal for [`RF_MODE_HOLD`] (2026-12-14, after the x47 gate).
 pub(crate) fn audit46_on(bit: u32) -> bool {
     static OFF: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
@@ -487,7 +487,6 @@ pub(crate) fn audit46_on(bit: u32) -> bool {
 pub(crate) const A46_SELF_KILL: u32 = 1;
 pub(crate) const A46_SELF_MILL: u32 = 2;
 pub(crate) const A46_TRAMPLE_COVER: u32 = 4;
-pub(crate) const A46_CYCLER_DEMAND: u32 = 8;
 pub(crate) const A46_FIGHT_HOLD: u32 = 16;
 /// The [`EvalWeights::rating_fixes`] bits [`EvalWeights::with_fra_fixes`]
 /// carries — every gated bit but [`RF_TEMPO`], which never changed a ladder
@@ -9315,22 +9314,12 @@ pub(crate) fn rank_library_search(
             }
         }
     }
-    // The landcycler this search pays for is still in hand while it asks
-    // (the engine poses the pick before the discard), but it is about to
-    // leave: its pips are no demand. Apex Witchstalker's {B}{B} sent 22 of
-    // 50 W/B fetches to a Swamp with white cards stuck (x46 audit).
-    let cycler = match state.pending_decision.as_deref().map(|d| &d.resume) {
-        Some(crate::game::types::ResumeContext::ActionSearchPick { action, .. }) if audit46_on(A46_CYCLER_DEMAND) => {
-            match action.as_ref() {
-                GameAction::Landcycle { card_id } => Some(*card_id),
-                _ => None,
-            }
-        }
-        _ => None,
-    };
     // What our hand is actually asking for, by colored pip.
     let mut demand: crate::fxhash::HashMap<Color, usize> = crate::fxhash::HashMap::default();
-    for c in state.players[seat].hand.iter().filter(|c| Some(c.id) != cycler) {
+    // A landcycler is discarded as its search's cost (CR 602.2a), so its own
+    // pips are no demand (Apex Witchstalker's {B}{B} sent 22 of 50 W/B fetches
+    // to a Swamp while it asked from hand — x46 audit).
+    for c in state.players[seat].hand.iter() {
         for sym in c.definition.cost.symbols.iter() {
             if let ManaSymbol::Colored(col) = sym {
                 *demand.entry(*col).or_insert(0) += 1;
@@ -9369,7 +9358,7 @@ pub(crate) fn rank_library_search(
         let stuck = state.players[seat]
             .hand
             .iter()
-            .filter(|c| Some(c.id) != cycler && !c.definition.is_land() && !super::encode::affordable_covered(&c.definition.cost, u32::MAX, &cover))
+            .filter(|c| !c.definition.is_land() && !super::encode::affordable_covered(&c.definition.cost, u32::MAX, &cover))
             .map(|c| &c.definition.cost)
             .collect();
         (ours, stuck)
@@ -36396,6 +36385,10 @@ mod tests {
         let plains = g.add_card_to_library(0, catalog::plains());
         let swamp = g.add_card_to_library(0, catalog::swamp());
         g.perform_action(GameAction::Landcycle { card_id: apex }).expect("cycle");
+        // CR 602.2a — the search asks as the ability resolves.
+        while g.pending_decision.is_none() && !g.stack.is_empty() {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
         let Some(crate::decision::Decision::SearchLibrary { candidates, .. }) = g.pending_decision.as_ref().map(|d| d.decision.clone()) else {
             panic!("the cycle asks for its basic")
         };

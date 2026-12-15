@@ -189,7 +189,6 @@ impl GameState {
         let _ = write!(s, "{:?}|", self.chosen_creature_type_scratch);
         let _ = write!(s, "{:?}|", self.pending_cast_face);
         let _ = write!(s, "{:?}|", self.pending_cast_spend_float);
-        let _ = write!(s, "{:?}|", self.pending_landcycle_pick);
         let _ = write!(s, "{:?}|", self.pending_ability_sac_other);
         let _ = write!(s, "{:?}|", self.pending_ability_tap_other);
         let _ = write!(s, "{:?}|", self.source_name_scratch);

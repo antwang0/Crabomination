@@ -1653,6 +1653,7 @@ fn street_wraith_cycles_for_life() {
     let wraith = g.add_card_to_hand(0, catalog::street_wraith());
     let hand = g.players[0].hand.len() - 1;
     g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None }).expect("cycle");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].life, 18, "paid 2 life");
     assert_eq!(g.players[0].hand.len(), hand + 1, "replaced itself");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == wraith), "discarded");

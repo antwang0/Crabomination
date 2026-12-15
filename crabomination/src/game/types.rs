@@ -1519,7 +1519,6 @@ impl PendingDecision {
             ResumeContext::CombatDamage { player, .. } => *player,
             ResumeContext::CastAdditionalCost { caster, .. } => *caster,
             ResumeContext::ActionFloatConfirm { actor, .. } => *actor,
-            ResumeContext::ActionSearchPick { actor, .. } => *actor,
             ResumeContext::ActionCounterPick { actor, .. } => *actor,
             ResumeContext::ActivateAbilityChoice { activator, .. } => *activator,
             ResumeContext::CastExtraTargetPick { caster, .. } => *caster,
@@ -1740,7 +1739,6 @@ impl ResumeContext {
             self,
             ResumeContext::CastAdditionalCost { .. }
                 | ResumeContext::ActionFloatConfirm { .. }
-                | ResumeContext::ActionSearchPick { .. }
                 | ResumeContext::ActionCounterPick { .. }
                 | ResumeContext::ActivateAbilityChoice { .. }
                 | ResumeContext::CastExtraTargetPick { .. }
@@ -1907,14 +1905,6 @@ pub enum ResumeContext {
         card_id: CardId,
         in_progress: PendingEffectState,
         remaining: Effect,
-    },
-    /// CR 702.29e — a `wants_ui` cycler is picking which matching library
-    /// card a landcycle / typecycle fetches. The action suspended before any
-    /// cost was paid and is replayed verbatim with the pick stashed in
-    /// `pending_landcycle_pick`.
-    ActionSearchPick {
-        actor: usize,
-        action: Box<GameAction>,
     },
     /// CR 602.5 — a `wants_ui` activator picks for one of an activated
     /// ability's cost choices; `kind` names which transient field gets the

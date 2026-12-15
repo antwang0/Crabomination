@@ -1,10 +1,11 @@
-//! The hundred-twenty-third Commander run: CR 602.2 — equip, fortify and
-//! reconfigure are activated abilities that use the stack; they attach as
-//! they resolve, and an illegal target by then does nothing (CR 608.2b).
+//! The hundred-twenty-third Commander run: CR 602.2 — equip, fortify,
+//! reconfigure and cycling are activated abilities that use the stack; they
+//! attach / draw as they resolve, and an illegal target by then does nothing
+//! (CR 608.2b).
 
 use crabomination::card::{CardId, CounterType};
 use crabomination::catalog;
-use crabomination::game::types::{GameAction, StackItem, TurnStep};
+use crabomination::game::types::{GameAction, StackItem, Target, TurnStep};
 use crabomination::game::*;
 
 fn main_phase(g: &mut GameState, seat: usize) {
@@ -160,3 +161,123 @@ fn cr_702_6e_a_second_equip_waits_for_an_empty_stack() {
     ));
 }
 
+
+fn cycle(g: &mut GameState, card: CardId) {
+    g.perform_action(GameAction::Cycle { card_id: card, x_value: None }).expect("cycle");
+}
+
+/// CR 702.29a / 602.2a — cycling's draw is an activated ability on the stack;
+/// the discard is its cost, paid at activation.
+#[test]
+fn cr_702_29a_cycling_draws_as_its_ability_resolves() {
+    let mut g = two_player_game();
+    let sandbar = g.add_card_to_hand(0, catalog::lonely_sandbar());
+    g.add_card_to_library(0, catalog::island());
+    main_phase(&mut g, 0);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    cycle(&mut g, sandbar);
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == sandbar), "discarded as the cost");
+    assert!(g.players[0].hand.is_empty(), "no draw yet");
+    assert_eq!(activated_on_stack(&g, sandbar), 1);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 1);
+}
+
+/// CR 702.29a / 701.6a — Stifle counters the cycling ability: the card stays
+/// discarded and nothing is drawn.
+#[test]
+fn cr_702_29a_a_countered_cycling_draws_nothing() {
+    let mut g = two_player_game();
+    let sandbar = g.add_card_to_hand(0, catalog::lonely_sandbar());
+    g.add_card_to_library(0, catalog::island());
+    let stifle = g.add_card_to_hand(1, catalog::stifle());
+    main_phase(&mut g, 0);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    cycle(&mut g, sandbar);
+    g.perform_action(GameAction::PassPriority).expect("pass");
+    g.players[1].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    let ability = g.top_ability_of(sandbar).expect("the cycling ability");
+    g.perform_action(GameAction::CastSpell {
+        card_id: stifle,
+        target: Some(Target::Permanent(ability)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("Stifle");
+    drain_stack(&mut g);
+    assert!(g.players[0].hand.is_empty());
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == sandbar));
+}
+
+/// CR 707.10 — a copied cycling ability draws again: Rings of Brighthearth.
+#[test]
+fn rings_of_brighthearth_copies_a_cycling_draw() {
+    let mut g = two_player_game();
+    g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
+    g.add_card_to_battlefield(0, catalog::rings_of_brighthearth());
+    let sandbar = g.add_card_to_hand(0, catalog::lonely_sandbar());
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    main_phase(&mut g, 0);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    cycle(&mut g, sandbar);
+    drain_stack(&mut g);
+    assert_eq!(g.players[0].hand.len(), 2);
+}
+
+/// CR 702.29a / 602.2a — landcycling's search is the ability: the card is
+/// discarded as its cost, and the Mountain reaches the hand only as it
+/// resolves. A countered one finds nothing.
+#[test]
+fn cr_702_29a_landcycling_searches_as_its_ability_resolves() {
+    for countered in [false, true] {
+        let mut g = two_player_game();
+        let cougar = g.add_card_to_hand(0, catalog::chartooth_cougar());
+        let mountain = g.add_card_to_library(0, catalog::mountain());
+        let stifle = g.add_card_to_hand(1, catalog::stifle());
+        main_phase(&mut g, 0);
+        g.players[0].mana_pool.add_colorless(2);
+        g.perform_action(GameAction::Landcycle { card_id: cougar }).expect("landcycle");
+        assert!(g.players[0].graveyard.iter().any(|c| c.id == cougar));
+        assert!(g.players[0].hand.is_empty(), "no search yet");
+        if countered {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+            g.players[1].mana_pool.add(crabomination::mana::Color::Blue, 1);
+            let ability = g.top_ability_of(cougar).expect("the landcycling ability");
+            g.perform_action(GameAction::CastSpell {
+                card_id: stifle,
+                target: Some(Target::Permanent(ability)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("Stifle");
+        }
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].hand.iter().any(|c| c.id == mountain), !countered);
+    }
+}
+
+/// CR 702.77a / 602.2a — reinforce's counters land as its ability resolves;
+/// a target that died in response gets none (CR 608.2b).
+#[test]
+fn cr_702_77a_reinforce_uses_the_stack() {
+    for dies in [false, true] {
+        let mut g = two_player_game();
+        let banneret = g.add_card_to_hand(0, catalog::brighthearth_banneret());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        main_phase(&mut g, 0);
+        g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.players[0].mana_pool.add_colorless(1);
+        g.perform_action(GameAction::Reinforce { card_id: banneret, target: Target::Permanent(bear) }).expect("reinforce");
+        assert_eq!(g.battlefield_find(bear).unwrap().counter_count(CounterType::PlusOnePlusOne), 0);
+        if dies {
+            g.remove_to_graveyard_with_triggers(bear);
+        }
+        drain_stack(&mut g);
+        assert_eq!(g.battlefield_find(bear).map(|c| c.counter_count(CounterType::PlusOnePlusOne)), (!dies).then_some(1));
+    }
+}

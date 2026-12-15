@@ -106,6 +106,7 @@ fn cr_602_2b_suppression_field_taxes_life_cycling() {
         g.players[1].mana_pool.add_colorless(mana);
         let life = g.players[1].life;
         let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
+        drain_stack(&mut g);
         let ok = !field || mana == 2;
         assert_eq!(r.is_ok(), ok, "field {field} mana {mana}: {r:?}");
         assert_eq!(g.players[1].life, if ok { life - 2 } else { life });
@@ -409,6 +410,7 @@ fn cr_102_3_tithe_taker_taxes_opponents_not_teammates() {
         main_phase(&mut g, 0);
         g.priority.player_with_priority = seat;
         let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
+        drain_stack(&mut g);
         assert_eq!(r.is_err(), taxed, "seat {seat}: {r:?}");
     }
 }

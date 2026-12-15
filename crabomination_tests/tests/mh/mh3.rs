@@ -356,6 +356,7 @@ fn cr_702_77_fowl_strike_reinforce() {
     g.perform_action(GameAction::Reinforce {
         card_id: id, target: Target::Permanent(target),
     }).expect("reinforce 2");
+    drain_stack(&mut g);
     assert_eq!(
         g.battlefield_find(target).unwrap().counter_count(CounterType::PlusOnePlusOne),
         2,

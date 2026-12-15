@@ -320,6 +320,7 @@ fn reinforce_mosquito_guard_puts_one_counter() {
     g.perform_action(GameAction::Reinforce {
         card_id: id, target: Target::Permanent(target),
     }).expect("reinforce");
+    drain_stack(&mut g);
     assert_eq!((g.battlefield_find(target).unwrap().power(), g.battlefield_find(target).unwrap().toughness()),
         (3, 3), "2/2 + one +1/+1 counter");
 }
@@ -342,6 +343,7 @@ fn burrenton_bombardier_is_a_flyer_with_reinforce() {
     g.perform_action(GameAction::Reinforce {
         card_id: id, target: Target::Permanent(target),
     }).expect("reinforce");
+    drain_stack(&mut g);
     assert_eq!((g.battlefield_find(target).unwrap().power(), g.battlefield_find(target).unwrap().toughness()),
         (4, 4), "2/2 + two +1/+1 counters");
 }
@@ -359,6 +361,7 @@ fn reinforce_bannerhide_krushok_puts_two_counters() {
     g.perform_action(GameAction::Reinforce {
         card_id: id, target: Target::Permanent(target),
     }).expect("reinforce");
+    drain_stack(&mut g);
     let t = g.battlefield_find(target).expect("here");
     assert_eq!((t.power(), t.toughness()), (4, 4), "2/2 + two +1/+1 counters");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == id), "Krushok discarded as cost");

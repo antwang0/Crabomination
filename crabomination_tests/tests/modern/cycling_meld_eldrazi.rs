@@ -200,6 +200,7 @@ fn cycling_dual_enters_tapped_and_cycles() {
     g.players[0].mana_pool.add_colorless(2);
     let hand = g.players[0].hand.len() - 1;
     g.perform_action(GameAction::Cycle { card_id: second, x_value: None }).expect("cycle");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand + 1, "cycled into a card");
 }
 
@@ -230,6 +231,7 @@ fn curator_of_mysteries_scries_on_cycle() {
     let cy = g.add_card_to_hand(0, catalog::fetid_pools());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Cycle { card_id: cy, x_value: None }).expect("cycle");
+    drain_stack(&mut g);
     // The scry trigger is on the stack; resolving it consults the decider.
     drain_stack(&mut g);
     // No assert on ordering — reaching here without panicking means the
@@ -330,6 +332,7 @@ fn architects_of_will_etb_and_hybrid_cycle() {
     let second = g.add_card_to_hand(0, catalog::architects_of_will());
     g.players[0].mana_pool.add(Color::Black, 1);
     g.perform_action(GameAction::Cycle { card_id: second, x_value: None }).expect("hybrid cycle");
+    drain_stack(&mut g);
 }
 
 // ── Ikoria cycling payoffs ──────────────────────────────────────────────────

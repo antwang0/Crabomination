@@ -1756,6 +1756,7 @@ fn troll_of_khazad_dum_swampcycles() {
     g.add_card_to_library(0, catalog::swamp());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Landcycle { card_id: troll }).expect("swampcycle");
+    drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == troll), "discarded");
     assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Swamp"), "fetched a Swamp");
 }
@@ -1770,6 +1771,7 @@ fn ash_barrens_basic_landcycles() {
     g.add_card_to_library(0, catalog::mountain());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Landcycle { card_id: barrens }).expect("basic landcycle");
+    drain_stack(&mut g);
     assert!(g.players[0].hand.iter().any(|c| c.definition.name == "Mountain"),
         "fetched a basic, skipping the nonbasic dual");
     assert!(g.players[0].graveyard.iter().any(|c| c.id == barrens));
