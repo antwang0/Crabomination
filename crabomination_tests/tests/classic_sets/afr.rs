@@ -685,3 +685,32 @@ fn werewolf_pack_leader_pack_tactics() {
     drain_stack(&mut g);
     assert_eq!(g.players[0].hand.len(), hand + 1, "pack tactics drew");
 }
+
+/// Bug fix: Mad Wizard's Lair drew three and dropped the free cast. Oracle:
+/// "Draw three cards and reveal them. You may cast one of them without paying
+/// its mana cost" — one of the drawn cards, never a card already in hand.
+#[test]
+fn mad_wizards_lair_casts_one_drawn_card_free() {
+    let mut g = two_player_game();
+    let sword = g.add_card_to_battlefield(0, catalog::shortcut_seeker());
+    let held = g.add_card_to_hand(0, catalog::grizzly_bears());
+    let drawn = g.add_card_to_library(0, catalog::grizzly_bears());
+    g.add_card_to_library(0, catalog::island());
+    g.add_card_to_library(0, catalog::island());
+    g.players[0].dungeon = Some(("Dungeon of the Mad Mage".into(), 7)); // Deep Mines → Lair
+    venture(&mut g, &venture_ctx(sword));
+    assert!(g.battlefield_find(drawn).is_some(), "the drawn bear was cast free");
+    assert!(g.players[0].hand.iter().any(|c| c.id == held), "the held bear stays in hand");
+    assert_eq!(g.players[0].hand.len(), 3, "held bear + two drawn Islands");
+
+    // Nothing castable among the drawn cards: the held bear is not offered.
+    let mut g = two_player_game();
+    let sword = g.add_card_to_battlefield(0, catalog::shortcut_seeker());
+    let held = g.add_card_to_hand(0, catalog::grizzly_bears());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.players[0].dungeon = Some(("Dungeon of the Mad Mage".into(), 7));
+    venture(&mut g, &venture_ctx(sword));
+    assert!(g.battlefield_find(held).is_none() && g.players[0].hand.len() == 4);
+}
