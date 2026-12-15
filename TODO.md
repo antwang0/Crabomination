@@ -327,11 +327,8 @@ move).
 ## Engine — Approximation Cleanups
 
 Earlier approximations are resolved (`git log -p -- TODO.md` has the per-card
-primitives + tests). Still open:
-
-| Card / Feature | Current Approximation | Correct Behaviour |
-|---|---|---|
-| Spectral Procession | `{2}{W}` (most-permissive collapse of the three `{2/W}` hybrid pips onto the generic side) | Real Oracle `{(2/W)}{(2/W)}{(2/W)}`. Needs an engine-wide `ManaSymbol::HybridGeneric(u32, Color)` variant before the true hybrid cost is faithful. |
+primitives + tests). Spectral Procession's row was stale (real
+`ManaSymbol::MonoHybrid(2, White)` pips; removed at the hundred-twenty-first).
 
 ### Prepare Mechanic (SOS)
 
