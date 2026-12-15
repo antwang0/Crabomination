@@ -798,7 +798,9 @@ hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `
   `held_creatures_phase_in_tapped` (the source has usually left); enters-tapped already asked the strip.
   Left: Volrath's Shapeshifter under a strip (layer-1 copy vs a layer-6 strip, murky), `as_enters_effect` /
   `enters_as_choice` under a strip.
-- Tests (each fails on the old engine): `core_rules::cr_recent147::*` (9).
+- ✅ **CR 602.2b — the activation gate had the same hole**: `activate_ability` asked `slot0_required` only on an
+  empty `additional_targets` (Simic Guildmage activated with `[None, a, b]`); loyalty already asked unconditionally.
+- Tests (each fails on the old engine): `core_rules::cr_recent147::*` (10).
 - ✅ **CR 104.3a / 800.4a — a seat put out by a "you lose the game" effect left with `loss_cause: None`** (31613
   game 262: Lich's Mastery exiled itself paying its own trigger; the pod report and client showed a departed seat
   that never lost). `Effect::LoseGame`, the transform-loss path, Door to Nothingness's kin set `eliminated` bare;
@@ -808,9 +810,10 @@ hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `
   (debug assertions + the pod invariants, strict) 31617 every deck at 4 + 6 seats: 2,657 games, 0 aborts, 5 draws.
   Every undecided read: all-dead CR 104.4a draws (Descent ×2, Flame Rift, Yawgmoth), Divine Intervention ×3, a
   Kate Stewart + Soultether Golem mandatory loop (CR 104.4b, real), board caps from legal growth (Sakashima + 85
-  copied Ojer Taqs + 904 Knights; Scute Swarm), a 2-seat stall to the turn bound (31615 7-seat game 1723: a
-  Laboratory Maniac seat at 36 life with 31 permanents never attacked a 13-permanent seat one draw from decking —
-  bot-side). Seeds 31618-31622 released.
+  copied Ojer Taqs + 904 Knights; Scute Swarm), a 2-seat stall to the turn bound (31615 7-seat game 1723: the
+  last seat's library is one Nexus of Fate — drawn, cast, shuffled back each turn, ~90 extra turns while it never
+  attacks; an optional loop, so not CR 104.4b — bot-side: a turn-locking seat should attack). Release 31618 2..8 × 500 at the final engine tip: 3,500 games, 0 panics,
+  4 undecided. Seeds 31619-31622 released.
 - 💡 **`growth_loop` misreads an exponential finite cascade as a loop** (31615 7-seat game 797): Tergrid stole three
   discarded Plains at cleanup, each landfall fanning over a doubling Scute Swarm army (189 → 375 → ~750 triggers);
   each new cascade returned above the first window's reach, so `note_growth_loop` declared a CR 104.4b draw. The
@@ -820,6 +823,10 @@ hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `
 ### The Commander NEXT's line 3 as the hundred-sixteenth found it (moved verbatim, 2026-12-15)
 
 3. **State (2026-12-15, `modern_decks` hundred-fourteenth `01WRuXc5sM`, beside the hundred-fifteenth): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 601.2c — only the hand cast and flashback refused a targetless cast of a required-target spell**; foretold / adventure / omen / split / aftermath / plot / harmonize / retrace / escape / flashback-tap / command zone / alt-cost / may-play-grant casts now ask `announced_required_target` (`TargetRequired`); `CastDisturb` checked no target at all; **CR 303.4a** Auras join the gate. **CR 118.3 / 702.21b — a bot seat never paid a pick-shaped cost**: an agreed "discard or else" tax (Gwen Stacy drew a pod) and every Ward—Discard / sacrifice / counter ward (every pod spell at one was countered) posed an "up to N" pick the bot's cost picker answers with `min` = 0 — now "pay it?" then exactly N. The hundred-fifteenth (concurrent): CR 113.10b `CardDefinition`-field abilities under a strip, Gravestorm (its census lead is in ENGINE_BACKLOG). 💡 Open: a cast naming slot 1 but not slot 0 passes every gate (the off-board slot-0 prompts replay in that shape — tell them apart first); Descent into Avernus is the standing top draw cause (legal; released). Hundred-thirteenth (concurrent, `01WRuXc66W`): CR 113.10b — a stripped planeswalker's loyalty abilities (and Kasmina / Dragon-God grants), a stripped permanent's own death replacements, a stripped persist / undying; sweeps 31581-31589 dry (every undecided a CR 104.4 draw); 💡 a 433 s production-pilot token loop rebuilding the gather per mint (PERF ninety-fourth block). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifteenth.
+
+### The Commander NEXT's line 5 as the hundred-sixteenth found it (moved verbatim, 2026-12-15)
+
+5. **Gates (hundred-fourteenth, tip `6a9063b6e`: suite 30,905 / 0 / 15 strict, clippy 0, `--bench` 194,086 byte-identical, pools fixed / cube / sos identical, ⚠ **`sealed` 1,065,450 → 1,066,286 at `3fff37269..6a9063b6e`** (bots now pay picking wards — intended); sweeps 31593-31598 (38,400 games): 0 panics; 31599-31602 released. Hundred-fifteenth, tip `24afe4bec`+):** full suite 30,907 / 0 / 15 strict (490 s run; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); `--bench` 27.74 / 606.5 / 0 stalls, counters identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. Cold builds on a fresh box: audit 12.5 min, release 19 min, suite build ~25 min. **Next seed: 31606** (31606-31612 released). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game. ⚠ `pod_sweep.py` prints only BAD blocks and a closing `SWEEP DONE` line — an empty log mid-run is normal. ⚠ clippy holds the cargo lock for its whole run. Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them"; add: ⚠ **a new ability stored as a `CardDefinition` field asks `lost_all_abilities(id)`, never `statics_live` / `live_statics`** (those are about the static list).
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fifteenth, `01WRuXc6xq`) — the strip's non-static abilities; Gravestorm's replaced deaths
 

@@ -246,3 +246,32 @@ fn cr_104_3a_a_lose_the_game_effect_records_its_cause() {
     assert_eq!(g.players[1].loss_cause, Some(crabomination::player::LossCause::Other));
     assert_eq!(g.players[0].loss_cause, None);
 }
+
+/// CR 602.2b / 601.2c — an activation naming slots 1+ but not a required slot
+/// 0 is refused, as the cast is: Simic Guildmage's counter move announcing
+/// `[None, a, b]` used to activate with its "from" creature unnamed.
+#[test]
+fn cr_602_2b_an_activation_needs_its_slot_0_whatever_slots_1_name() {
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    let mage = g.add_card_to_battlefield(0, catalog::simic_guildmage());
+    let a = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.battlefield_find_mut(a).unwrap().add_counters(CounterType::PlusOnePlusOne, 1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 2);
+    g.players[0].mana_pool.add_colorless(2);
+    let act = |target, additional_targets| GameAction::ActivateAbility {
+        card_id: mage,
+        ability_index: 0,
+        target,
+        additional_targets,
+        x_value: None,
+        mode: None,
+    };
+    let err = g.perform_action(act(None, vec![Target::Permanent(a), Target::Permanent(b)]));
+    assert!(err.is_err() && g.stack.is_empty(), "slot 0 unnamed: {err:?}");
+    g.perform_action(act(Some(Target::Permanent(a)), vec![Target::Permanent(b)])).expect("both slots");
+    assert_eq!(g.stack.len(), 1);
+}
