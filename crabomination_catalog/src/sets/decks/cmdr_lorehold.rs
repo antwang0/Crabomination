@@ -227,7 +227,7 @@ pub fn battlemages_bracers() -> CardDefinition {
         equipped_bonus: Some(EquipBonus {
             keywords: vec![Keyword::Haste],
             triggered_abilities: vec![TriggeredAbility {
-                event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource),
+                event: EventSpec::new(EventKind::AbilityActivated, EventScope::SelfSource).on_the_stack(),
                 effect: Effect::MayPay {
                     description: "Pay {1} to copy that ability?".into(),
                     mana_cost: cost(&[generic(1)]),

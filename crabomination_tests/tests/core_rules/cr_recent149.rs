@@ -272,3 +272,55 @@ fn cr_601_2f_zirda_cuts_after_suppression_fields_tax() {
         assert_eq!(g.players[1].mana_pool.total(), mana - 1, "paid {{1}}");
     }
 }
+
+/// CR 602.1 / 702.6a — equip and crew are activated abilities: Harsh Mentor
+/// ("whenever an opponent activates an ability of an artifact, creature, or
+/// land …, 2 damage to that player") hears both.
+#[test]
+fn cr_602_1_harsh_mentor_hears_equip_and_crew() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::harsh_mentor());
+    let sword = g.add_card_to_battlefield(1, catalog::bonesplitter());
+    let copter = g.add_card_to_battlefield(1, catalog::smugglers_copter());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let bear2 = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    main_phase(&mut g, 1);
+    g.players[1].mana_pool.add_colorless(1);
+    g.perform_action(GameAction::Equip { equipment: sword, target: bear }).expect("equip");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 18, "equip");
+    g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear2] }).expect("crew");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 16, "crew");
+}
+
+/// CR 702.29a — cycling is an activated ability: Burning-Tree Shaman deals 1
+/// damage to the cycler (Street Wraith also paid 2 life).
+#[test]
+fn cr_702_29a_burning_tree_shaman_hears_cycling() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::burning_tree_shaman());
+    let wraith = g.add_card_to_hand(1, catalog::street_wraith());
+    g.add_card_to_library(1, catalog::island());
+    main_phase(&mut g, 1);
+    g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None }).expect("cycle");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 17);
+}
+
+/// Rings of Brighthearth copies an ability on the stack; equip resolves at
+/// once here, so the "pay {2} to copy" trigger doesn't fire on it (no mana
+/// spent on a copy of nothing).
+#[test]
+fn rings_of_brighthearth_skips_a_stackless_equip() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(1, catalog::rings_of_brighthearth());
+    let sword = g.add_card_to_battlefield(1, catalog::bonesplitter());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    main_phase(&mut g, 1);
+    g.players[1].mana_pool.add_colorless(3);
+    g.perform_action(GameAction::Equip { equipment: sword, target: bear }).expect("equip");
+    assert!(g.stack.is_empty() && g.pending_decision.is_none());
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].mana_pool.total(), 2);
+}

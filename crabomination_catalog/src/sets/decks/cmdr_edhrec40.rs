@@ -564,7 +564,7 @@ pub fn the_enigma_jewel() -> CardDefinition {
             effect: StaticEffect::HasActivatedAbilitiesOfExiledWithSelfOnceEachTurn,
         }],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl),
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).on_the_stack(),
             effect: Effect::CopyActivatedAbilityMayChooseTargets,
         }],
         ..Default::default()

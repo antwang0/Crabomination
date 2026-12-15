@@ -22365,6 +22365,7 @@ impl GameState {
             if let Some(name) = cycled_name {
                 *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
             }
+            Self::note_keyword_activation(card_id, sac.is_some() && !free, life_cost, &mut events);
             events.push(GameEvent::CardCycled {
                 player: seat,
                 card_id,
@@ -22455,6 +22456,7 @@ impl GameState {
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
+        Self::note_keyword_activation(card_id, false, 0, &mut events);
         // CR 702.77a / 614.16 — reinforce's counters are a placement.
         self.place_counters(tid, CounterType::PlusOnePlusOne, n);
         Ok(events)
@@ -22481,6 +22483,7 @@ impl GameState {
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
+        Self::note_keyword_activation(card_id, false, 0, &mut events);
         self.continue_ability_resolution_x_into(card_id, seat, &effect, None, 0, false, &mut events)?;
         Ok(events)
     }
@@ -22605,6 +22608,7 @@ impl GameState {
         let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
         let mut events = self.pay_action_mana(seat, &cycling_cost)?;
         if self.discard_card_not_effect(seat, card_id, &mut events) {
+            Self::note_keyword_activation(card_id, false, 0, &mut events);
             events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
             events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
         }
@@ -24388,6 +24392,7 @@ impl GameState {
         }
         self.spend_energy(p, energy_cost);
         self.pay_life_cost(p, life_cost);
+        Self::note_keyword_activation(equipment, sac_victim.is_some(), life_cost, &mut events);
         if let Some(victim) = sac_victim {
             let mut evs = vec![];
             self.sacrifice_one(victim, p, &mut evs);
@@ -24461,6 +24466,7 @@ impl GameState {
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
+                Self::note_keyword_activation(equipment, false, 0, &mut events);
                 let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
                 self.battlefield[pos].attached_to = Some(t);
                 events.push(GameEvent::AttachmentMoved { attachment: equipment, attached_to: Some(t) });
@@ -24473,6 +24479,7 @@ impl GameState {
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
+                Self::note_keyword_activation(equipment, false, 0, &mut events);
                 let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
                 self.battlefield[pos].attached_to = None;
                 events.push(GameEvent::AttachmentMoved { attachment: equipment, attached_to: None });
@@ -24718,6 +24725,7 @@ impl GameState {
                 }
             }
         }
+        Self::note_keyword_activation(vehicle, false, 0, &mut events);
         events.push(GameEvent::VehicleCrewed { vehicle, crew: crew_creatures.to_vec() });
         Ok(events)
     }
@@ -24789,6 +24797,7 @@ impl GameState {
                 }
             }
         }
+        Self::note_keyword_activation(mount, false, 0, &mut events);
         events.push(GameEvent::MountSaddled { mount, riders: creatures.to_vec() });
         Ok(events)
     }
@@ -24898,6 +24907,7 @@ impl GameState {
             embalm: false,
             treasure: ninjutsu_treasure,
             boast: false,
+            stackless: true,
         });
         // Return the unblocked attacker to its owner's hand (this prunes it
         // from `attacking` via `remove_from_combat` inside `move_card_to`).
@@ -29576,6 +29586,7 @@ impl GameState {
                 embalm: false,
                 treasure: false,
                 boast: false,
+                stackless: false,
             },
             GameEvent::LoyaltyChanged {
                 card_id,

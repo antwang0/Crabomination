@@ -544,7 +544,7 @@ pub fn ertha_jo_frontier_mentor() -> CardDefinition {
                 },
             },
             TriggeredAbility {
-                event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).with_filter(
+                event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).on_the_stack().with_filter(
                     Predicate::EntityMatches {
                         what: Selector::TriggerSource,
                         filter: R::ActivatedAbilityTargetsMatching(Box::new(R::Creature.or(R::Player))),

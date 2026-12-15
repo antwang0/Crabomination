@@ -25678,6 +25678,7 @@ impl GameState {
                 embalm: ability.is_embalm_like(),
                 treasure: activation_treasure_mana > 0,
                 boast: ability.is_boast(),
+                stackless: false,
             });
         }
 

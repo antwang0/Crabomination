@@ -2744,3 +2744,59 @@ fn every_stack_target_filter_is_walked() {
     bad.dedup();
     assert!(bad.is_empty(), "stack target filters no walker walks:\n{}", bad.join("\n"));
 }
+
+/// CR 602.1 — equip, crew, cycling and the other keyword actions emit
+/// `AbilityActivated` flagged `stackless` (they resolve at once). A trigger
+/// that reads the activation off the stack (a copy, "X is 5", its targets or
+/// its X) must carry `EventSpec::on_the_stack()`, and only those: Rings of
+/// Brighthearth offered a paid copy of nothing on every ninjutsu.
+#[test]
+fn an_activation_trigger_reads_the_stack_iff_it_is_flagged_on_the_stack() {
+    use serde_json::Value;
+    const READS_STACK: &[&str] =
+        &["CopyActivatedAbility", "CopyActivatedAbilityMayChooseTargets", "SetXOfTriggering", "ActivatedAbilityTargets", "ActivationCostHasX"];
+    fn mentions(v: &Value) -> bool {
+        match v {
+            Value::Object(m) => m.iter().any(|(k, x)| READS_STACK.iter().any(|r| k.starts_with(r)) || mentions(x)),
+            Value::Array(a) => a.iter().any(mentions),
+            Value::String(s) => READS_STACK.iter().any(|r| s.starts_with(r)),
+            _ => false,
+        }
+    }
+    fn walk(v: &Value, bad: &mut usize, seen: &mut usize) {
+        match v {
+            Value::Object(m) => {
+                if let Some(Value::Object(ev)) = m.get("event")
+                    && ev.get("kind").is_some_and(|k| k == "AbilityActivated")
+                {
+                    *seen += 1;
+                    let reads = m.get("effect").is_some_and(mentions) || ev.get("filter").is_some_and(mentions);
+                    let flagged = ev.get("stack_activations_only").is_some_and(|f| f == true);
+                    if reads != flagged {
+                        *bad += 1;
+                    }
+                }
+                m.values().for_each(|x| walk(x, bad, seen));
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, bad, seen)),
+            _ => {}
+        }
+    }
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut flagged: Vec<&'static str> = Vec::new();
+    let mut triggers = 0;
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut bad = 0;
+        walk(&serde_json::to_value(&def).expect("CardDefinition serializes"), &mut bad, &mut triggers);
+        if bad > 0 {
+            flagged.push(def.name);
+        }
+    }
+    assert!(triggers >= 20, "the walker found {triggers} AbilityActivated triggers — has the JSON shape changed?");
+    flagged.sort();
+    assert!(flagged.is_empty(), "AbilityActivated trigger whose on_the_stack flag disagrees with its stack read: {flagged:#?}");
+}

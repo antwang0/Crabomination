@@ -217,4 +217,33 @@ impl GameState {
             })
             .sum()
     }
+
+    /// CR 602.1 — a keyword activation the engine resolves at once (equip,
+    /// reconfigure, crew, saddle, cycling, landcycling, reinforce, a discard
+    /// ability) was still activated: "whenever a player activates an ability"
+    /// hears it (Harsh Mentor, Burning-Tree Shaman). The actor is the event's
+    /// source's controller (or owner, off the battlefield).
+    pub(crate) fn note_keyword_activation(
+        source: CardId,
+        sacrificed: bool,
+        paid: u32,
+        events: &mut Vec<super::GameEvent>,
+    ) {
+        events.push(super::GameEvent::AbilityActivated {
+            source,
+            exhaust: false,
+            adapt: false,
+            tap_cost: false,
+            sacrificed,
+            paid,
+            ninjutsu: false,
+            mana: false,
+            loyalty: false,
+            power_up: false,
+            embalm: false,
+            treasure: false,
+            boast: false,
+            stackless: true,
+        });
+    }
 }

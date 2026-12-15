@@ -4007,6 +4007,11 @@ pub struct EventSpec {
     /// `AbilityActivated` only; tap-cost activations go to the `Tapped` trigger.
     #[serde(default)]
     pub exclude_tap_cost_abilities: bool,
+    /// A trigger that reads the activation off the stack ("copy that ability",
+    /// "X is 5" — Rings of Brighthearth, Glava): a keyword action the engine
+    /// resolves at once (equip, crew, cycling, ninjutsu) has none to read.
+    #[serde(default)]
+    pub stack_activations_only: bool,
     /// Restricts a damage event by its dealer (Cabal Slaver's Goblin), which
     /// `filter` can't reach since `TriggerSource` is the damaged player. Damage
     /// kinds only.
@@ -4106,6 +4111,7 @@ impl EventSpec {
             actor_is_opponent: false,
             exclude_attacker_taps: false,
             exclude_tap_cost_abilities: false,
+            stack_activations_only: false,
             dealer_filter: None,
             causer_filter: None,
             or_copy: false,
@@ -4143,6 +4149,11 @@ impl EventSpec {
     /// "…activates an ability without {T} in its activation cost" (Haunting Wind).
     pub fn without_tap_cost(mut self) -> Self {
         self.exclude_tap_cost_abilities = true;
+        self
+    }
+    /// [`stack_activations_only`](Self::stack_activations_only).
+    pub fn on_the_stack(mut self) -> Self {
+        self.stack_activations_only = true;
         self
     }
     pub fn with_filter(mut self, p: Predicate) -> Self {
