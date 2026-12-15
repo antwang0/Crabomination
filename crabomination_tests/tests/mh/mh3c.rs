@@ -525,6 +525,7 @@ fn inventors_axe_etb_energy_attach_and_energy_equip() {
     g.clear_sickness(ox);
     g.perform_action(GameAction::Equip { equipment: axe, target: ox })
         .expect("equip paying {E}{E}");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].energy, 0, "spent two energy to re-equip");
     assert_eq!(g.battlefield_find(axe).unwrap().attached_to, Some(ox), "moved to the ox");
 }

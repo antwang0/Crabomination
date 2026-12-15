@@ -749,6 +749,7 @@ fn stormbeacon_blade_pumps_and_draws_on_mass_attack() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(2); // Equip {2}
     g.perform_action(GameAction::Equip { equipment: blade, target: a }).expect("equip");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(a).unwrap().power, 5, "+3/+0 → 5 power");
     g.add_card_to_library(0, catalog::grizzly_bears()); // something to draw
     advance_to(&mut g, TurnStep::DeclareAttackers);

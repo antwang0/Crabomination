@@ -907,6 +907,7 @@ fn lion_sash_exiles_permanent_card_grows_and_scales_equipped() {
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: sash, target: bear })
         .expect("Reconfigure attaches via the equip path");
+    drain_stack(&mut g);
     let cp = g.compute_battlefield();
     let b = cp.iter().find(|c| c.id == bear).unwrap();
     assert_eq!((b.power, b.toughness), (3, 3), "equipped scales by Lion Sash's counter");
@@ -930,11 +931,13 @@ fn reconfigure_unattach_restores_creatureness() {
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Reconfigure { equipment: sash, target: Some(bear) })
         .expect("reconfigure attach");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(sash).unwrap().attached_to, Some(bear));
     // Unattach: it becomes a creature again.
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Reconfigure { equipment: sash, target: None })
         .expect("reconfigure unattach");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(sash).unwrap().attached_to, None);
     let s = g.computed_permanent(sash).unwrap();
     assert!(s.card_types().contains(&crabomination::card::CardType::Creature),

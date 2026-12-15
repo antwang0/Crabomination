@@ -221,6 +221,7 @@ fn zirda_cuts_equip_floored_at_one_mana() {
         main_phase(&mut g, 1);
         g.players[1].mana_pool.add_colorless(mana);
         let r = g.perform_action(GameAction::Equip { equipment: hammer, target: bear });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), ok, "owner {owner} mana {mana}: {r:?}");
         if owner == 1 {
             // {1} can't go below one mana.
@@ -308,21 +309,23 @@ fn cr_702_29a_burning_tree_shaman_hears_cycling() {
     assert_eq!(g.players[1].life, 17);
 }
 
-/// Rings of Brighthearth copies an ability on the stack; equip resolves at
-/// once here, so the "pay {2} to copy" trigger doesn't fire on it (no mana
-/// spent on a copy of nothing).
+/// Rings of Brighthearth copies an ability on the stack. CR 602.2a: equip is
+/// one (the hundred-twenty-third run put it there), so "pay {2} to copy"
+/// fires on it and the copy resolves too — the sword still lands on the bear.
 #[test]
-fn rings_of_brighthearth_skips_a_stackless_equip() {
+fn rings_of_brighthearth_copies_an_equip() {
     let mut g = two_player_game();
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
     g.add_card_to_battlefield(1, catalog::rings_of_brighthearth());
     let sword = g.add_card_to_battlefield(1, catalog::bonesplitter());
     let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     main_phase(&mut g, 1);
     g.players[1].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: sword, target: bear }).expect("equip");
-    assert!(g.stack.is_empty() && g.pending_decision.is_none());
     drain_stack(&mut g);
-    assert_eq!(g.players[1].mana_pool.total(), 2);
+    assert!(g.stack.is_empty() && g.pending_decision.is_none());
+    assert_eq!(g.players[1].mana_pool.total(), 0, "{{1}} for equip, {{2}} for the copy");
+    assert_eq!(g.battlefield_find(sword).unwrap().attached_to, Some(bear));
 }
 
 /// Forensic Gadgeteer ("activated abilities of artifacts you control cost {1}
@@ -343,6 +346,7 @@ fn gadgeteer_and_power_artifact_cut_equip() {
         main_phase(&mut g, 1);
         g.players[1].mana_pool.add_colorless(mana);
         let r = g.perform_action(GameAction::Equip { equipment: hammer, target: bear });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), ok, "power artifact {power_artifact} mana {mana}: {r:?}");
     }
 }
@@ -360,6 +364,7 @@ fn training_grounds_cuts_a_creatures_reconfigure() {
         main_phase(&mut g, 1);
         g.players[1].mana_pool.add_colorless(mana);
         let r = g.perform_action(GameAction::Reconfigure { equipment: blades, target: Some(bear) });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), mana == 1, "mana {mana}: {r:?}");
     }
 }
@@ -382,6 +387,7 @@ fn tezzeret_cuts_the_first_artifact_activation_equip_or_crew() {
         }
         g.players[1].mana_pool.add_colorless(1);
         let r = g.perform_action(GameAction::Equip { equipment: hammer, target: bear });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), !crew_first, "crew first {crew_first}: {r:?}");
     }
 }

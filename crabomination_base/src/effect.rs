@@ -9151,6 +9151,10 @@ pub enum Effect {
     TargetPlayerThen { filter: crate::card::SelectionRequirement, then: Box<Effect> },
     /// Attach `what` (Aura/Equipment) to `to`.
     Attach { what: Selector, to: Selector },
+    /// CR 702.6a / 702.71a / 702.151a — an equip, fortify or reconfigure
+    /// ability resolving: attach its source to `to` (slot 0). Pushed by the
+    /// keyword actions, never printed.
+    KeywordAttach { to: Selector },
     /// Licid: becomes an Aura with enchant creature attached to `host`; pay
     /// `end_cost` to end it. The creature definition is stashed and the live one
     /// is an Aura with one `LicidDetach` ability; the riders sit on the printed

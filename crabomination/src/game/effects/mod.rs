@@ -34950,6 +34950,11 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::KeywordAttach { to } => {
+                self.resolve_keyword_attach(to, ctx, events);
+                Ok(())
+            }
+
             Effect::LicidAttach { host, .. } => {
                 let Some(src) = ctx.source else { return Ok(()) };
                 let Some(anchor) =
@@ -44660,6 +44665,7 @@ impl GameState {
                     {
                         let (def, ctrl) = (std::sync::Arc::clone(&c.definition), c.controller);
                         self.note_unattached(id, &def, ctrl, host);
+                        events.push(GameEvent::AttachmentMoved { attachment: id, attached_to: None });
                     }
                 }
                 Ok(())

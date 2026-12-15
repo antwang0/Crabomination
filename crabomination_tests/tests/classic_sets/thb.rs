@@ -2843,6 +2843,7 @@ fn mirror_shield_grants_toughness_and_hexproof() {
     let shield = g.add_card_to_battlefield(0, catalog::mirror_shield());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: shield, target: bear }).expect("equip {2}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!(cp.toughness, 4, "2/2 + 0/2");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Hexproof), "gains hexproof");
@@ -3275,6 +3276,7 @@ fn dalakos_equips_grant_flying_haste() {
     let boots = g.add_card_to_battlefield(0, catalog::lavaspur_boots());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: boots, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Flying), "equipped creature flies");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Haste), "equipped creature has haste");

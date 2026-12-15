@@ -93,6 +93,7 @@ fn chainsaw_revs_on_every_death() {
     flood(&mut g);
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: saw, target: wielder }).expect("equip");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(wielder).unwrap().power, 3, "+1/+0 per rev counter");
 }
 

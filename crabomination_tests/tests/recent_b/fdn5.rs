@@ -827,6 +827,7 @@ fn raksha_golden_cub_needs_equipment() {
     let blade = g.add_card_to_battlefield(0, catalog::banshees_blade());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: blade, target: raksha }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(raksha).unwrap();
     assert_eq!(cp.power, 5, "+2/+2 from its own static");
     assert!(cp.keywords().contains(&Keyword::DoubleStrike));
@@ -907,6 +908,7 @@ fn opaline_bracers_scale_with_charge_counters() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: bracers, target: bear }).expect("equip");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 5, "2 base + 3 counters");
 }
 

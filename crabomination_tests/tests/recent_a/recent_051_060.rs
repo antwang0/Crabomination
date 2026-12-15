@@ -2292,6 +2292,7 @@ mod recent57 {
         g.priority.player_with_priority = 0;
         g.players[0].mana_pool.add_colorless(1);
         g.perform_action(GameAction::Equip { equipment: claws, target: bear }).expect("equip");
+        drain_stack(&mut g);
         g.battlefield.iter_mut().find(|c| c.id == bear).unwrap().summoning_sick = false;
         g.step = TurnStep::DeclareAttackers;
         g.declare_attackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }])

@@ -227,6 +227,7 @@ mod draw_batch;
 mod library_arrivals;
 mod crew_loyalty;
 mod activation_locks;
+mod keyword_stack;
 mod exile_return;
 mod answer_log;
 pub(crate) mod spell_copy;
@@ -360,14 +361,14 @@ pub fn game_with_format(format: crate::format::Format, n: usize) -> GameState {
     g
 }
 
-/// Pass priority for both players until the stack is empty, returning all
-/// events produced during resolution. Callers that don't care about events
-/// can simply discard the return value.
+/// Pass priority one seat at a time until the stack is empty, returning all
+/// events produced during resolution. It stops right after the resolution
+/// that empties the stack, so priority is back with the active player at
+/// any seat count (passing in pairs left it mid-round in a pod).
 #[doc(hidden)]
 pub fn drain_stack(g: &mut GameState) -> Vec<GameEvent> {
     let mut all_events = Vec::new();
     while !g.stack.is_empty() {
-        all_events.extend(g.perform_action(GameAction::PassPriority).unwrap());
         all_events.extend(g.perform_action(GameAction::PassPriority).unwrap());
     }
     all_events
@@ -22365,7 +22366,7 @@ impl GameState {
             if let Some(name) = cycled_name {
                 *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
             }
-            self.note_keyword_activation(seat, card_id, sac.is_some() && !free, life_cost, &mut events);
+            self.note_keyword_activation(seat, card_id, sac.is_some() && !free, life_cost, true, &mut events);
             events.push(GameEvent::CardCycled {
                 player: seat,
                 card_id,
@@ -22456,7 +22457,7 @@ impl GameState {
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
-        self.note_keyword_activation(seat, card_id, false, 0, &mut events);
+        self.note_keyword_activation(seat, card_id, false, 0, true, &mut events);
         // CR 702.77a / 614.16 — reinforce's counters are a placement.
         self.place_counters(tid, CounterType::PlusOnePlusOne, n);
         Ok(events)
@@ -22483,7 +22484,7 @@ impl GameState {
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
-        self.note_keyword_activation(seat, card_id, false, 0, &mut events);
+        self.note_keyword_activation(seat, card_id, false, 0, true, &mut events);
         self.continue_ability_resolution_x_into(card_id, seat, &effect, None, 0, false, &mut events)?;
         Ok(events)
     }
@@ -22608,7 +22609,7 @@ impl GameState {
         let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
         let mut events = self.pay_action_mana(seat, &cycling_cost)?;
         if self.discard_card_not_effect(seat, card_id, &mut events) {
-            self.note_keyword_activation(seat, card_id, false, 0, &mut events);
+            self.note_keyword_activation(seat, card_id, false, 0, true, &mut events);
             events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
             events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
         }
@@ -24118,6 +24119,9 @@ impl GameState {
         {
             return Err(GameError::NotEquipment(equipment));
         }
+        // The filter a printed "Equip [quality]" cost puts on its target, when
+        // that is the ability activated (CR 702.6a: each is its own ability).
+        let mut used_filter: Option<crate::card::SelectionRequirement> = None;
         let mut equip_cost = match (&fortify, brawl) {
             (Some(c), _) => c.clone(),
             (None, Some(granted)) => granted,
@@ -24129,6 +24133,7 @@ impl GameState {
                     Some((filter, c))
                         if self.evaluate_requirement_static(&filter, &Target::Permanent(target), p, None) =>
                     {
+                        used_filter = Some(filter);
                         c
                     }
                     Some(_) => return Err(GameError::SelectionRequirementViolated),
@@ -24156,6 +24161,7 @@ impl GameState {
             && self.evaluate_requirement_static(&filter, &Target::Permanent(target), p, None)
         {
             equip_cost = alt;
+            used_filter = Some(filter);
         }
         // Astor — "Equipment you control have equip {1}": a second equip
         // ability; the cheaper of the two is the one activated.
@@ -24164,6 +24170,7 @@ impl GameState {
             && granted.cmc() < equip_cost.cmc()
         {
             equip_cost = granted;
+            used_filter = None;
         }
         // CR 702.6 — "Equip costs you pay cost {N} less" (Auriok Steelshaper),
         // and Belt of Giant Strength's own "{X} less, where X is the power of
@@ -24269,29 +24276,10 @@ impl GameState {
         if !target_ok {
             return Err(GameError::InvalidTarget);
         }
-        // CR 702.6c — "this creature can't be equipped" (Goblin Brawler).
-        if fortify.is_none()
-            && self
-                .computed_permanent(target)
-                .is_some_and(|c| c.keywords().has_kw(&crate::card::Keyword::CantBeEquipped))
-        {
-            return Err(GameError::InvalidTarget);
-        }
-        // CR 301.5c — "can be attached only to a [filter]" (Konda's Banner).
-        if let Some(f) = &self.battlefield[equip_pos].definition.attach_only_filter
-            && !self.evaluate_requirement_static(
-                f,
-                &crate::game::types::Target::Permanent(target),
-                p,
-                Some(equipment),
-            )
-        {
-            return Err(GameError::InvalidTarget);
-        }
-        // CR 702.16f — a creature can't be equipped by an Equipment whose
-        // color it has protection from.
-        if self.is_protected_from(equipment, target) {
-            return Err(GameError::TargetHasProtection(target));
+        // CR 702.6c / 301.5c / 702.16f — "can't be equipped", "can be attached
+        // only to", protection.
+        if let Some(e) = self.keyword_attach_barred(equipment, target, fortify.is_some()) {
+            return Err(e);
         }
         // "Equip—Pay {E}" (Inventor's Axe): an energy surcharge on top of the
         // mana cost. Gate before spending any mana so a failed pay is atomic.
@@ -24392,41 +24380,44 @@ impl GameState {
         }
         self.spend_energy(p, energy_cost);
         self.pay_life_cost(p, life_cost);
-        self.note_keyword_activation(p, equipment, sac_victim.is_some(), life_cost, &mut events);
+        // CR 602.2a — the ability goes on the stack as it is activated, before
+        // the sacrifice's own triggers; it attaches as it resolves.
+        let wanted_filter = {
+            use crate::card::SelectionRequirement as R;
+            let host = match (&fortify, used_filter) {
+                (Some(_), _) => R::Land,
+                (None, Some(f)) => f,
+                (None, None) => R::Creature,
+            };
+            host.and(R::ControlledByYou)
+        };
+        if capped
+            && let Some(c) = self.battlefield.find_by_id_mut(equipment)
+        {
+            c.once_per_turn_used.push(crate::card::KEYWORD_ACTIVATION_SLOT);
+        }
+        self.players[p].equips_activated_this_turn = self.players[p].equips_activated_this_turn.saturating_add(1);
+        self.push_keyword_ability(
+            p,
+            equipment,
+            crate::effect::Effect::KeywordAttach { to: crate::effect::Selector::TargetFiltered { slot: 0, filter: wanted_filter } },
+            Some(target),
+            (sac_victim.is_some(), life_cost),
+            &mut events,
+        );
         if let Some(victim) = sac_victim {
             let mut evs = vec![];
             self.sacrifice_one(victim, p, &mut evs);
             self.dispatch_triggers_for_events(&evs);
         }
-        // Attach. The sacrifice above may have shifted the battlefield, so
-        // re-find the Equipment rather than reusing the stale index.
-        let Some(c) = self.battlefield.find_by_id_mut(equipment) else {
-            return Err(GameError::CardNotOnBattlefield(equipment));
-        };
-        if capped {
-            c.once_per_turn_used.push(crate::card::KEYWORD_ACTIVATION_SLOT);
-        }
-        let old = c.attached_to.replace(target);
-        self.players[p].equips_activated_this_turn = self.players[p].equips_activated_this_turn.saturating_add(1);
-        if let Some(host) = old.filter(|&h| h != target) {
-            let (def, ctrl) = (std::sync::Arc::clone(&c.definition), c.controller);
-            self.note_unattached(equipment, &def, ctrl, host);
-        }
-        events.push(GameEvent::AttachmentMoved {
-            attachment: equipment,
-            attached_to: Some(target),
-        });
-        // CR 117.5 — the attach resolves inline; `perform_action_inner`
-        // sweeps before the player acts again (a Skullclamped 1/1 dies).
         Ok(events)
     }
 
-    /// CR 702.151 — Reconfigure. Pay the reconfigure cost to attach the
-    /// Equipment-creature to a creature you control (`Some`), or to unattach
-    /// it (`None`). Attach reuses the equip-legality checks; unattach simply
-    /// clears the link, restoring its creature-ness (the layer-4
-    /// "not a creature while attached" strip keys on `attached_to`).
-    /// Sorcery-speed only (CR 702.151c).
+    /// CR 702.151 — Reconfigure. Pay the reconfigure cost to put an ability
+    /// on the stack that attaches the Equipment-creature to a creature you
+    /// control (`Some`) or unattaches it (`None`) as it resolves (CR 602.2a).
+    /// Unattached, it is a creature again (the layer-4 strip keys on
+    /// `attached_to`). Sorcery-speed only (CR 702.151c).
     fn reconfigure(
         &mut self,
         equipment: crate::card::CardId,
@@ -24466,10 +24457,11 @@ impl GameState {
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
-                self.note_keyword_activation(p, equipment, false, 0, &mut events);
-                let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
-                self.battlefield[pos].attached_to = Some(t);
-                events.push(GameEvent::AttachmentMoved { attachment: equipment, attached_to: Some(t) });
+                // CR 602.2a — attaches as the ability resolves.
+                use crate::card::SelectionRequirement as R;
+                let to = crate::effect::Selector::TargetFiltered { slot: 0, filter: R::Creature.and(R::ControlledByYou) };
+                let effect = crate::effect::Effect::KeywordAttach { to };
+                self.push_keyword_ability(p, equipment, effect, Some(t), (false, 0), &mut events);
                 Ok(events)
             }
             None => {
@@ -24479,10 +24471,8 @@ impl GameState {
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
-                self.note_keyword_activation(p, equipment, false, 0, &mut events);
-                let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
-                self.battlefield[pos].attached_to = None;
-                events.push(GameEvent::AttachmentMoved { attachment: equipment, attached_to: None });
+                let effect = crate::effect::Effect::Unattach { what: crate::effect::Selector::This };
+                self.push_keyword_ability(p, equipment, effect, None, (false, 0), &mut events);
                 Ok(events)
             }
         }
@@ -24725,7 +24715,7 @@ impl GameState {
                 }
             }
         }
-        self.note_keyword_activation(p, vehicle, false, 0, &mut events);
+        self.note_keyword_activation(p, vehicle, false, 0, true, &mut events);
         events.push(GameEvent::VehicleCrewed { vehicle, crew: crew_creatures.to_vec() });
         Ok(events)
     }
@@ -24797,7 +24787,7 @@ impl GameState {
                 }
             }
         }
-        self.note_keyword_activation(p, mount, false, 0, &mut events);
+        self.note_keyword_activation(p, mount, false, 0, true, &mut events);
         events.push(GameEvent::MountSaddled { mount, riders: creatures.to_vec() });
         Ok(events)
     }

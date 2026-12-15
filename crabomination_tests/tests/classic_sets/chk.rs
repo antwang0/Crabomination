@@ -723,10 +723,12 @@ mod gaps1 {
         let plain = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.players[0].mana_pool.add_colorless(1);
         g.perform_action(GameAction::Equip { equipment: tenza, target: plain }).expect("equip");
+        drain_stack(&mut g);
         assert_eq!(g.computed_permanent(plain).unwrap().power, 3, "+1/+1 on a plain green bear");
         let legend = g.add_card_to_battlefield(0, catalog::azami_lady_of_scrolls());
         g.players[0].mana_pool.add_colorless(1);
         g.perform_action(GameAction::Equip { equipment: tenza, target: legend }).expect("re-equip");
+        drain_stack(&mut g);
         assert_eq!(g.computed_permanent(legend).unwrap().power, 3, "0/2 + 1 + 2 legendary");
     }
 

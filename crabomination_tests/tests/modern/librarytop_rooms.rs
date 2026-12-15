@@ -1262,6 +1262,7 @@ fn colossus_hammer_equips_for_eight() {
     }).is_err(), "no mana → can't equip");
     g.players[0].mana_pool.add_colorless(8);
     g.perform_action(GameAction::Equip { equipment: hammer, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (12, 12), "+10/+10");
 }

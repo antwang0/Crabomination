@@ -265,6 +265,7 @@ fn kondas_banner_only_equips_legends_and_shares_traits() {
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: banner, target: konda })
         .expect("attaches to a legend");
+    drain_stack(&mut g);
     let human = g.add_card_to_battlefield(0, catalog::devoted_retainer()); // white Human Samurai
     let bear = g.computed_permanent(plain).unwrap();
     assert_eq!((bear.power, bear.toughness), (2, 2), "green Bear shares nothing");
@@ -285,6 +286,7 @@ fn hankyu_banks_aim_counters_on_the_equipment() {
     g.battlefield_find_mut(shooter).unwrap().summoning_sick = false;
     g.players[0].mana_pool.add_colorless(4);
     g.perform_action(GameAction::Equip { equipment: bow, target: shooter }).expect("equip");
+    drain_stack(&mut g);
     let printed = catalog::grizzly_bears().activated_abilities.len();
     act!(g, shooter, printed, None); // granted "{T}: aim counter"
     assert_eq!(
@@ -309,6 +311,7 @@ fn generals_kabuto_prevents_combat_damage_to_the_host() {
     let host = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: hat, target: host }).expect("equip");
+    drain_stack(&mut g);
     assert!(
         g.combat_damage_prevented_to_self(host),
         "host is fogged"
@@ -483,6 +486,7 @@ fn kusari_gama_splashes_onto_the_other_defenders() {
     g.clear_sickness(host);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: gama, target: host }).expect("equip");
+    drain_stack(&mut g);
     advance_to(&mut g, TurnStep::DeclareAttackers);
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {
         attacker: host,
@@ -512,6 +516,7 @@ fn kusari_gama_splashes_onto_a_second_blocker() {
     g.clear_sickness(host);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: gama, target: host }).expect("equip");
+    drain_stack(&mut g);
     advance_to(&mut g, TurnStep::DeclareAttackers);
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {
         attacker: host,
@@ -542,6 +547,7 @@ fn oathkeeper_reanimates_a_samurai_and_exiles_on_its_own_death() {
     let host = g.add_card_to_battlefield(0, catalog::devoted_retainer()); // Samurai
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: sword, target: host }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(host).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 2), "+3/+1");
     let events = g.remove_to_graveyard_with_triggers(host);

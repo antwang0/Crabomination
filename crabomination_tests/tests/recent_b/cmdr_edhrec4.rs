@@ -361,6 +361,7 @@ fn mjolnir_doubles_the_worthy() {
     g.priority.player_with_priority = 0;
     assert!(g.perform_action(GameAction::Equip { equipment: hammer, target: bear }).is_err(), "not legendary");
     g.perform_action(GameAction::Equip { equipment: hammer, target: sarkhan }).expect("equip the worthy");
+    drain_stack(&mut g);
     let maw = ready(&mut g, 1, catalog::colossal_dreadmaw());
     let ctx = EffectContext::for_ability(sarkhan, 0, None);
     let evs = g
@@ -602,6 +603,7 @@ fn magdas_dwarves_and_vehicles() {
     g.players[0].mana_pool.add_colorless(1);
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: sword, target: mauler }).expect("equip {1} for free");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(sword).unwrap().attached_to, Some(mauler));
     let robber = ready(&mut g, 0, catalog::vault_robber());
     g.add_card_to_graveyard(0, catalog::grizzly_bears());
@@ -2112,8 +2114,10 @@ fn bruenor_and_bureau_equip_cheaply() {
     let ring = ready(&mut g, 0, catalog::ring_of_kalonia());
     g.players[0].mana_pool = Default::default();
     g.perform_action(GameAction::Equip { equipment: shield, target: bear }).expect("the first equip is free");
+    drain_stack(&mut g);
     g.players[0].mana_pool.add_colorless(0);
     assert!(g.perform_action(GameAction::Equip { equipment: ring, target: bear }).is_ok(), "{{1}} - {{1}} = {{0}}");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 2 + 4);
 }
 

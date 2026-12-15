@@ -574,7 +574,10 @@ const POD_DIGESTS: &[PodDigest] = &[
     // alone: reverting it restores the 2026-11-22 rows).
     // 2026-12-04: 1708 -> 1709 actions, 237 -> 238 plays — Chandra, Torch of
     // Defiance's +1 casts during resolution (Krark's list; moved by it alone).
-    (3, 0x903_0001, Some(0), 1709, 238, 50),
+    // 2026-12-15: 1709 -> 1716 actions — equip / reconfigure use the stack
+    // (CR 602.2a): a round of priority passes per equip; plays, turns, winner
+    // unchanged.
+    (3, 0x903_0001, Some(0), 1716, 238, 50),
     // 2026-11-23: 3392 -> 3911 actions, 363 -> 455 plays, 67 -> 77 turns, seat
     // 0 -> seat 2 — the same sacrifice-baseline change.
     // 2026-12-03: 3911 -> 3845 actions (plays, turns, winner unchanged) — a

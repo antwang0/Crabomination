@@ -515,6 +515,7 @@ fn wand_of_orcus_makes_zombies() {
     g.clear_sickness(giant);
     flood(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: wand, target: giant }).expect("equip");
+    drain_stack(&mut g);
     attack(&mut g, &[giant]);
     assert!(g.computed_permanent(giant).unwrap().keywords().contains(&Keyword::Deathtouch));
     combat_damage(&mut g);

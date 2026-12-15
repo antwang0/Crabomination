@@ -165,6 +165,7 @@ fn loxodon_punisher_scales_per_equipment() {
     let armor = g.add_card_to_battlefield(0, catalog::slagwurm_armor());
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: armor, target: punisher }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(punisher).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 10), "+2/+2 from the rider, +0/+6 from the Armor");
 }
@@ -180,6 +181,7 @@ fn leonin_den_guard_needs_equipment() {
     let gear = g.add_card_to_battlefield(0, catalog::vulshok_battlegear());
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: gear, target: guard }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(guard).unwrap();
     assert_eq!((cp.power, cp.toughness), (5, 7), "+1/+1 self, +3/+3 gear");
     assert!(cp.keywords().contains(&Keyword::Vigilance));
@@ -194,6 +196,7 @@ fn empyrial_plate_scales_with_hand_size() {
     g.players[0].hand.clear();
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: plate, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (2, 2), "empty hand, no bonus");
     for _ in 0..3 {
@@ -211,6 +214,7 @@ fn vulshok_gauntlets_lock_untap() {
     let gauntlets = g.add_card_to_battlefield(0, catalog::vulshok_gauntlets());
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: gauntlets, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (6, 4));
     g.battlefield_find_mut(bear).unwrap().tapped = true;
@@ -231,6 +235,7 @@ fn viridian_longbow_grants_a_ping() {
     g.clear_sickness(bear);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: bow, target: bear }).expect("equip");
+    drain_stack(&mut g);
     g.perform_action(GameAction::ActivateAbility {
         card_id: bear, ability_index: 0, target: Some(Target::Player(1)),
         additional_targets: vec![], x_value: None, mode: None,
@@ -539,6 +544,7 @@ fn myr_adapter_scales_per_equipment() {
     let gear = g.add_card_to_battlefield(0, catalog::vulshok_battlegear());
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: gear, target: myr }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(myr).unwrap();
     assert_eq!((cp.power, cp.toughness), (5, 5), "+1/+1 rider, +3/+3 gear");
 }
@@ -1253,6 +1259,7 @@ fn banshees_blade_charges_on_combat_damage() {
     let blade = g.add_card_to_battlefield(0, catalog::banshees_blade());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip");
+    drain_stack(&mut g);
     swing(&mut g, bear);
     assert_eq!(g.battlefield_find(blade).unwrap().counter_count(CounterType::Charge), 1);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 3, "+1/+1 per charge counter");
@@ -1267,6 +1274,7 @@ fn nightmare_lash_equips_for_life() {
     g.add_card_to_battlefield(0, catalog::swamp());
     g.add_card_to_battlefield(0, catalog::swamp());
     g.perform_action(GameAction::Equip { equipment: lash, target: bear }).expect("equip");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].life, 17);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 4, "+1/+1 per Swamp");
 }
@@ -1280,6 +1288,7 @@ fn cr_119_4_nightmare_lash_pays_its_last_three_life() {
     let lash = g.add_card_to_battlefield(0, catalog::nightmare_lash());
     g.players[0].life = 3;
     g.perform_action(GameAction::Equip { equipment: lash, target: bear }).expect("equip for the last 3 life");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].life, 0);
 }
 
@@ -1292,6 +1301,7 @@ fn worldslayer_wipes_the_board() {
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(5);
     g.perform_action(GameAction::Equip { equipment: slayer, target: bear }).expect("equip");
+    drain_stack(&mut g);
     swing(&mut g, bear);
     assert!(g.battlefield_find(victim).is_none());
     assert!(g.battlefield_find(bear).is_none());
@@ -1306,6 +1316,7 @@ fn disarm_unattaches_equipment() {
     let blade = g.add_card_to_battlefield(0, catalog::banshees_blade());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let spell = g.add_card_to_hand(1, catalog::disarm());
     g.priority.player_with_priority = 1;
     g.players[1].mana_pool.add(Color::Blue, 1);
@@ -1706,8 +1717,10 @@ fn golem_skin_gauntlets_scale_with_attachments() {
     let blade = g.add_card_to_battlefield(0, catalog::banshees_blade());
     g.players[0].mana_pool.add_colorless(4);
     g.perform_action(GameAction::Equip { equipment: gauntlets, target: bear }).expect("equip 1");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 3, "just itself");
     g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip 2");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 4);
 }
 
@@ -2168,6 +2181,7 @@ fn scythe_of_the_wretched_reclaims_its_victim() {
     let victim = g.add_card_to_battlefield(1, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(4);
     g.perform_action(GameAction::Equip { equipment: scythe, target: host }).expect("equip");
+    drain_stack(&mut g);
     let mut evs = Vec::new();
     g.deal_damage_to_from(EntityRef::Permanent(victim), 4, Some(host), &mut evs);
     g.dispatch_triggers_for_events(&evs);

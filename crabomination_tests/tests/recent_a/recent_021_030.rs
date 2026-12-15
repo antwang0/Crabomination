@@ -60,6 +60,7 @@ mod recent21 {
         g.step = TurnStep::PreCombatMain;
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Equip { equipment: boots, target: bear }).expect("equip");
+        drain_stack(&mut g);
         let cp = g.computed_permanent(bear).unwrap();
         assert_eq!(cp.power, 3, "+1/+0");
         assert!(cp.keywords().contains(&Keyword::Haste));

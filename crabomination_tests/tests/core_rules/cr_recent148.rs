@@ -61,6 +61,7 @@ fn cr_602_5_equip_obeys_needle_and_karn() {
         main_phase(&mut g, 1);
         g.players[1].mana_pool.add_colorless(1);
         let r = g.perform_action(GameAction::Equip { equipment: sword, target: bear });
+        drain_stack(&mut g);
         assert_eq!(r.is_err(), lock != 0, "lock {lock}: {r:?}");
     }
 }
@@ -148,6 +149,7 @@ fn cr_602_2b_suppression_field_taxes_cycling_and_equip() {
         assert_eq!(r.is_ok(), ok, "cycle field {field} extra {extra}: {r:?}");
         g.players[1].mana_pool.add_colorless(1 + extra);
         let r = g.perform_action(GameAction::Equip { equipment: sword, target: bear });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), ok, "equip field {field} extra {extra}: {r:?}");
     }
 }

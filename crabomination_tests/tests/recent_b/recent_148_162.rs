@@ -690,6 +690,7 @@ mod recent153 {
         g.step = TurnStep::PreCombatMain;
         g.perform_action(GameAction::Equip { equipment: pan, target: bear })
             .expect("equip Gold Pan");
+        drain_stack(&mut g);
         let c = g.computed_permanent(bear).unwrap();
         assert_eq!((c.power, c.toughness), (3, 3), "equipped creature +1/+1");
     }

@@ -2404,6 +2404,7 @@ impl Effect {
             Effect::Attach { what, to }
             | Effect::AttachAnyNumberTo { what, to }
             | Effect::AttachDistinctToEach { what, to } => sel_has_target(what) || sel_has_target(to),
+            Effect::KeywordAttach { to } => sel_has_target(to),
             Effect::AttachEachToCreatureYouControl { what } => sel_has_target(what),
             Effect::TargetPlayerThen { .. } => true,
             Effect::CopySpell { what, count }
@@ -3153,6 +3154,7 @@ impl Effect {
             Effect::Attach { what, to }
             | Effect::AttachAnyNumberTo { what, to }
             | Effect::AttachDistinctToEach { what, to } => sel_filter(what).or_else(|| sel_filter(to)),
+            Effect::KeywordAttach { to } => sel_filter(to),
             Effect::TargetPlayerThen { filter, .. } => Some(filter),
             // "Tap all lands target player controls" surfaces the implicit
             // Player filter (Mistbind Clique); plain selectors keep theirs.
@@ -5035,6 +5037,7 @@ impl Effect {
             | Effect::GainLandType { .. }
             | Effect::GainChosenBasicLandType { .. }
             | Effect::Attach { .. }
+            | Effect::KeywordAttach { .. }
             | Effect::ExchangeControl { .. }
             | Effect::ExchangeControlChoosing { .. }
             | Effect::DealDamageEqualToPowerToEach { .. }
@@ -6133,6 +6136,7 @@ impl Effect {
                 Effect::Attach { what, to }
                 | Effect::AttachAnyNumberTo { what, to }
                 | Effect::AttachDistinctToEach { what, to } => sel_find(what, slot).or_else(|| sel_find(to, slot)),
+                Effect::KeywordAttach { to } => sel_find(to, slot),
                 Effect::AttachEachToCreatureYouControl { what } => sel_find(what, slot),
                 Effect::TargetPlayerThen { filter, then } => (slot == 0)
                     .then_some(filter)

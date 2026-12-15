@@ -1479,6 +1479,7 @@ mod recent110 {
         g.priority.player_with_priority = 0;
         g.players[0].mana_pool.add_colorless(3);
         g.perform_action(GameAction::Equip { equipment: garrison, target: forest }).expect("fortify");
+        drain_stack(&mut g);
         assert_eq!(g.battlefield_find(garrison).unwrap().attached_to, Some(forest));
         let cp = g.computed_permanent(forest).unwrap();
         assert!(cp.keywords().contains(&crabomination::card::Keyword::Indestructible));

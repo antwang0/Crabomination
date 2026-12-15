@@ -1087,6 +1087,7 @@ fn equipment_grants() {
     let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: boots, target: bears }).expect("equip {1}");
+    drain_stack(&mut g);
     assert!(has_keyword(&g, bears, Keyword::Flying));
 
     let regalia = g.add_card_to_battlefield(0, catalog::brotherhood_regalia());
@@ -1094,6 +1095,7 @@ fn equipment_grants() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: regalia, target: konrad })
         .expect("equip legendary {1}");
+    drain_stack(&mut g);
     assert!(has_keyword(&g, konrad, Keyword::Unblockable));
     assert!(g.computed_permanent(konrad).unwrap().subtypes().creature_types.contains(&CreatureType::Assassin));
 }

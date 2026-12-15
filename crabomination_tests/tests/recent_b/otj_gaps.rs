@@ -931,6 +931,7 @@ fn the_key_to_the_vault_digs_on_combat_damage() {
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: key, target: bear }).expect("equip");
+    drain_stack(&mut g);
     for _ in 0..4 {
         g.add_card_to_library(0, catalog::lightning_bolt());
     }

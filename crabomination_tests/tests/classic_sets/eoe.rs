@@ -3443,6 +3443,7 @@ fn atomic_microsizer_shrinks_and_unblocks_target() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: equip, target: bear }).expect("equip the bear");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 3, "+1/+0 from the equipment");
     g.step = TurnStep::DeclareAttackers;
     g.decider = Box::new(crabomination::decision::ScriptedDecider::new(

@@ -123,6 +123,7 @@ fn trepanation_blade_pumps_per_revealed_card() {
     let blade = ready(&mut g, 0, catalog::trepanation_blade());
     flood(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip");
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
         .expect("attack");

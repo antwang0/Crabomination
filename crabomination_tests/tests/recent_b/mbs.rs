@@ -380,6 +380,7 @@ fn piston_sledge_equips_by_sacrificing_an_artifact() {
     assert_eq!(g.computed_permanent(host).unwrap().power, 7, "4 + 3");
     mana(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: sledge_id, target: other }).expect("equip");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(fodder).is_none(), "the equip cost ate an artifact");
     assert_eq!(g.battlefield_find(sledge_id).unwrap().attached_to, Some(other));
 }
@@ -394,6 +395,7 @@ fn copper_carapace_pumps_but_blocks_nothing() {
     let id = g.battlefield.iter().find(|c| c.definition.name == "Copper Carapace").unwrap().id;
     mana(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: id, target: host }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(host).expect("computed");
     assert_eq!((cp.power, cp.toughness), (6, 5));
     assert!(cp.keywords().contains(&Keyword::CantBlock));
@@ -417,6 +419,7 @@ fn training_drone_needs_equipment_to_fight() {
     let claw_id = g.battlefield.iter().find(|c| c.definition.name == "Viridian Claw").unwrap().id;
     mana(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: claw_id, target: drone }).expect("equip");
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.declare_attackers(vec![Attack { attacker: drone, target: AttackTarget::Player(1) }])
         .expect("equipped, it can");

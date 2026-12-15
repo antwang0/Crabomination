@@ -7624,9 +7624,11 @@ fn cr_301_5c_reequip_moves_the_equipment() {
     g.step = TurnStep::PreCombatMain;
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: axe, target: bear1 }).expect("equip bear1");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear1).unwrap().power, 4, "bear1 buffed");
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: axe, target: bear2 }).expect("re-equip bear2");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear1).unwrap().power, 2, "bear1 no longer equipped");
     assert_eq!(g.computed_permanent(bear2).unwrap().power, 4, "bear2 now equipped");
     assert_eq!(g.battlefield_find(axe).unwrap().attached_to, Some(bear2));

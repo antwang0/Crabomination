@@ -1710,6 +1710,7 @@ fn bladehold_war_whip_equip_discount() {
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: star, target: bear })
         .expect("equip {2} reduced to {1}");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(star).unwrap().attached_to, Some(bear));
 }
 
@@ -1726,6 +1727,7 @@ fn infested_fleshcutter_attack_mite() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: cutter, target: bear }).unwrap();
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {
         attacker: bear, target: AttackTarget::Player(1),
@@ -1746,6 +1748,7 @@ fn prosthetic_injector_grants_toxic() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: inj, target: bear }).unwrap();
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {
         attacker: bear, target: AttackTarget::Player(1),
@@ -1809,6 +1812,7 @@ fn jor_kadeen_attack_pump_and_draw() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: star, target: bear }).unwrap();
+    drain_stack(&mut g);
     let hand0 = g.players[0].hand.len();
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {
@@ -1850,6 +1854,7 @@ fn sword_of_forge_and_frontier_impulse() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: sword, target: bear }).unwrap();
+    drain_stack(&mut g);
     let lands0 = g.players[0].extra_land_plays;
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {

@@ -377,6 +377,7 @@ fn sanctuary_blade_equips_with_a_chosen_color() {
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Black)]));
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip");
+    drain_stack(&mut g);
     g.resolve_top_of_stack().expect("attach");
     assert!(g.stack.is_empty(), "the colour is chosen as it attaches, not by a trigger");
     let cp = g.computed_permanent(bear).unwrap();

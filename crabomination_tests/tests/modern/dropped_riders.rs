@@ -34,6 +34,7 @@ fn puresteel_paladin_metalcraft_equips_for_zero() {
     assert!(g.perform_action(GameAction::Equip { equipment: hammer, target: bear }).is_err(), "two artifacts");
     g.add_card_to_battlefield(0, catalog::sol_ring());
     g.perform_action(GameAction::Equip { equipment: hammer, target: bear }).expect("equip {0}");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(hammer).unwrap().attached_to, Some(bear));
 }
 
@@ -45,6 +46,7 @@ fn colossus_hammer_takes_flying_away() {
     let hammer = g.add_card_to_battlefield(0, catalog::colossus_hammer());
     g.players[0].mana_pool.add_colorless(8);
     g.perform_action(GameAction::Equip { equipment: hammer, target: angel }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(angel).unwrap();
     assert_eq!((cp.power, cp.toughness), (14, 14));
     assert!(!cp.keywords().contains(&Keyword::Flying));
@@ -1754,6 +1756,7 @@ fn fervent_champion_discounts_equips_onto_it() {
     let champ = g.add_card_to_battlefield(0, catalog::fervent_champion());
     let hammer = g.add_card_to_battlefield(0, catalog::loxodon_warhammer());
     g.perform_action(GameAction::Equip { equipment: hammer, target: champ }).expect("equip {3} for {0}");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(hammer).unwrap().attached_to, Some(champ));
 }
 
@@ -2640,6 +2643,7 @@ fn zurgo_and_o_naginata_power_thresholds() {
     g.players[0].mana_pool.add_colorless(4);
     assert!(g.perform_action(GameAction::Equip { equipment: nag, target: elf }).is_err(), "power 1");
     g.perform_action(GameAction::Equip { equipment: nag, target: bear }).expect("power 4");
+    drain_stack(&mut g);
 }
 
 /// Self-restriction scan: Brazen Borrower "can block only creatures with

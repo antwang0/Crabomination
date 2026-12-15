@@ -1,0 +1,82 @@
+//! CR 602.2 — keyword activations that use the stack: equip, fortify and
+//! reconfigure put their ability on the stack once paid, and it attaches as
+//! it resolves (`Effect::KeywordAttach`), so it can be responded to or copied.
+
+use super::effects::EffectContext;
+use super::{GameError, GameEvent, GameState, Target, TriggerPush};
+use crate::card::{CardId, Keyword, KeywordSlice};
+use crate::effect::{Effect, Selector};
+
+impl GameState {
+    /// CR 602.2a / 602.2e — put a paid keyword activation's ability on the
+    /// stack, then announce it: `AbilityActivated` (queued in `events`),
+    /// `BecameTarget` (valiant, heroic-style listeners) and `ChoseTargets`.
+    pub(crate) fn push_keyword_ability(
+        &mut self,
+        p: usize,
+        source: CardId,
+        effect: Effect,
+        target: Option<CardId>,
+        (sacrificed, life_paid): (bool, u32),
+        events: &mut Vec<GameEvent>,
+    ) {
+        self.push_stack(
+            TriggerPush::new(source, p, effect).target(target.map(Target::Permanent)).activated(true).build(),
+        );
+        self.note_keyword_activation(p, source, sacrificed, life_paid, false, events);
+        if let Some(t) = target {
+            self.dispatch_triggers_for_events(&[GameEvent::BecameTarget { target: t, caster: p, by: Some(source) }]);
+            events.push(GameEvent::ChoseTargets { chooser: p, object: source });
+        }
+        self.give_priority_to_active();
+    }
+
+    /// The host checks an equip / fortify / reconfigure shares at activation
+    /// and resolution that its target filter doesn't carry: not itself, no
+    /// creature Equipment without reconfigure (CR 301.5c), "can't be
+    /// equipped" (CR 702.6c), "can be attached only to" and protection
+    /// (CR 702.16f).
+    pub(crate) fn keyword_attach_barred(&self, equipment: CardId, host: CardId, fortify: bool) -> Option<GameError> {
+        let eq = self.battlefield.find_by_id(equipment)?;
+        if host == equipment {
+            return Some(GameError::InvalidTarget);
+        }
+        if !fortify && eq.definition.has_reconfigure().is_none() && self.permanent_is_creature(equipment) {
+            return Some(GameError::NotEquipment(equipment));
+        }
+        if !fortify
+            && self.computed_permanent(host).is_some_and(|c| c.keywords().has_kw(&Keyword::CantBeEquipped))
+        {
+            return Some(GameError::InvalidTarget);
+        }
+        if let Some(f) = &eq.definition.attach_only_filter
+            && !self.evaluate_requirement_static(f, &Target::Permanent(host), eq.controller, Some(equipment))
+        {
+            return Some(GameError::InvalidTarget);
+        }
+        if self.is_protected_from(equipment, host) {
+            return Some(GameError::TargetHasProtection(host));
+        }
+        None
+    }
+
+    /// `Effect::KeywordAttach` — the ability's target already passed its
+    /// filter (CR 608.2b); a host it can't legally go onto leaves the source
+    /// where it is (CR 701.3b), as does a source that left the battlefield.
+    pub(crate) fn resolve_keyword_attach(&mut self, to: &Selector, ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        let Some(src) = ctx.source else { return };
+        let Some(host) = self.resolve_selector(to, ctx).iter().find_map(|e| e.as_permanent_id()) else { return };
+        let Some(c) = self.battlefield.find_by_id(src) else { return };
+        let fortify = c.definition.has_fortify().is_some();
+        if c.attached_to == Some(host) || self.keyword_attach_barred(src, host, fortify).is_some() {
+            return;
+        }
+        let Some(c) = self.battlefield.find_by_id_mut(src) else { return };
+        let old = c.attached_to.replace(host);
+        if let Some(prev) = old {
+            let (def, ctrl) = (std::sync::Arc::clone(&c.definition), c.controller);
+            self.note_unattached(src, &def, ctrl, prev);
+        }
+        events.push(GameEvent::AttachmentMoved { attachment: src, attached_to: Some(host) });
+    }
+}

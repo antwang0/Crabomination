@@ -1131,6 +1131,7 @@ fn paradise_mantle_grants_mana_ability() {
     let mantle = g.add_card_to_battlefield(0, catalog::paradise_mantle());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: mantle, target: bear }).expect("equip");
+    drain_stack(&mut g);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Color(Color::Blue)]));
     g.perform_action(GameAction::ActivateAbility {
         card_id: bear, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,

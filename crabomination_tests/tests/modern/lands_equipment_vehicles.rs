@@ -361,6 +361,7 @@ fn bonesplitter_equips_and_grants_plus_two_zero() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: boner, target: bear })
         .expect("equip {1} should succeed");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).expect("bear alive");
     assert_eq!(cp.power, 4, "2/2 + 2/0 = 4 power");
     assert_eq!(cp.toughness, 2, "toughness unchanged");
@@ -378,6 +379,7 @@ fn shuko_equips_for_free_and_grants_plus_one_zero() {
     // No mana floated — equip {0} should still succeed.
     g.perform_action(GameAction::Equip { equipment: shuko, target: bear })
         .expect("equip {0} should succeed with no mana");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!(cp.power, 3, "2/2 + 1/0 = 3 power");
     assert_eq!(cp.toughness, 2);
@@ -393,6 +395,7 @@ fn lavaspur_boots_grants_haste_ward_and_plus_one_zero() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: boots, target: bear })
         .expect("equip {1} should succeed");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (3, 2));
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Haste), "boots grant haste");
@@ -431,6 +434,7 @@ fn skullclamp_draws_two_when_equipped_creature_dies() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: clamp, target: bear })
         .expect("equip {1}");
+    drain_stack(&mut g);
     // 2/2 + 1/-1 = 3/1. One damage is lethal.
     let hand_before = g.players[0].hand.len();
     g.battlefield_find_mut(bear).unwrap().damage = 1;
@@ -451,6 +455,7 @@ fn skullclamp_draws_two_when_equipped_creature_destroyed() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: clamp, target: bear })
         .expect("equip {1}");
+    drain_stack(&mut g);
     let hand_before = g.players[0].hand.len();
     g.remove_to_graveyard_with_triggers(bear);
     drain_stack(&mut g);
@@ -473,6 +478,7 @@ fn skullclamp_draws_for_its_controller_after_the_creature_is_stolen() {
         let clamp = g.add_card_to_battlefield(0, catalog::skullclamp());
         g.players[0].mana_pool.add_colorless(1);
         g.perform_action(GameAction::Equip { equipment: clamp, target: bear }).expect("equip {1}");
+        drain_stack(&mut g);
         g.battlefield_find_mut(bear).unwrap().controller = 1;
         let hands = (g.players[0].hand.len(), g.players[1].hand.len());
         if sba {
@@ -523,6 +529,7 @@ fn equip_bonus_falls_off_when_creature_dies() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: boner, target: bear })
         .expect("equip ok");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 4);
     // Kill the bear (move to graveyard) and run SBAs.
     g.remove_from_battlefield_to_graveyard_raw(bear);
@@ -1836,6 +1843,7 @@ fn blackblade_reforged_scales_with_lands_and_equips_a_legend_for_three() {
     g.add_card_to_battlefield(0, catalog::plains());
     g.perform_action(GameAction::Equip { equipment: eq, target: legend })
         .expect("Equip legendary creature {3}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(legend).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 4), "2/2 plus one per land, two lands");
 
@@ -1854,6 +1862,7 @@ fn champions_helm_pumps_anything_and_shields_only_a_legend() {
     let plain = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: helm, target: plain }).expect("Equip {1}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(plain).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 4), "+2/+2 with no legendary gate");
     assert!(
@@ -1864,6 +1873,7 @@ fn champions_helm_pumps_anything_and_shields_only_a_legend() {
     let legend = g.add_card_to_battlefield(0, legendary_bear());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: helm, target: legend }).expect("re-equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(legend).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 4), "the pump is the same");
     assert!(
@@ -1945,6 +1955,7 @@ fn the_reaver_cleaver_mints_one_treasure_per_point_of_combat_damage() {
     g.clear_sickness(bear);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: eq, target: bear }).expect("Equip {3}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (3, 3), "2/2 plus +1/+1");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Trample));

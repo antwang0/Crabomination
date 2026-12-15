@@ -326,6 +326,7 @@ fn drossclaw_attack_drains() {
     // Equip onto the bear.
     fill_mana(&mut g);
     g.perform_action(GameAction::Equip { equipment: axe, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let life = g.players[1].life;
     g.step = crabomination::game::TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 0;

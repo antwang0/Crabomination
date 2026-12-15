@@ -944,6 +944,7 @@ fn godsend_exiles_a_blocker_with_the_equipment() {
     g.clear_sickness(bearer);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: godsend, target: bearer }).expect("equip");
+    drain_stack(&mut g);
     while g.step != TurnStep::DeclareAttackers {
         g.perform_action(GameAction::PassPriority).expect("pass");
     }

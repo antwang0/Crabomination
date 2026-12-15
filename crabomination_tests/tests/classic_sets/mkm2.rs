@@ -827,6 +827,7 @@ fn thinking_cap_equips_detectives_cheaply() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: cap, target: sleuth }).expect("equip for {1}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(sleuth).unwrap();
     assert_eq!((cp.power, cp.toughness), (2, 4), "+1/+2 from the Cap");
 
@@ -855,6 +856,7 @@ fn thinking_cap_equips_a_detective_for_one() {
     );
     let sleuth = g.add_card_to_battlefield(0, catalog::novice_inspector());
     g.perform_action(GameAction::Equip { equipment: cap, target: sleuth }).expect("equip for {1}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(sleuth).unwrap();
     assert_eq!((cp.power, cp.toughness), (2, 4), "+1/+2 from the Cap");
 }

@@ -1949,6 +1949,7 @@ fn bladehold_war_whip_discounts_only_other_equipment() {
     let whip = g.add_card_to_battlefield(0, catalog::bladehold_war_whip());
     let saw = g.add_card_to_battlefield(0, catalog::bonesplitter());
     g.perform_action(GameAction::Equip { equipment: saw, target: bear }).expect("Bonesplitter's {1} is free");
+    drain_stack(&mut g);
     g.players[0].mana_pool.add(Color::Red, 1);
     g.players[0].mana_pool.add(Color::White, 1);
     g.players[0].mana_pool.add_colorless(2);
@@ -1965,6 +1966,7 @@ fn bladegraft_aspirant_discounts_equips_onto_itself() {
     let saw = g.add_card_to_battlefield(0, catalog::bonesplitter());
     assert!(g.perform_action(GameAction::Equip { equipment: saw, target: bear }).is_err());
     g.perform_action(GameAction::Equip { equipment: saw, target: asp }).expect("free onto the Aspirant");
+    drain_stack(&mut g);
 }
 
 /// Daybreak Coronet: "Enchant creature with another Aura attached to it" —

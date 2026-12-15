@@ -69,6 +69,7 @@ mod recent12 {
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Equip { equipment: boner, target: bear })
             .expect("Leonin Shikari permits equip at instant speed");
+        drain_stack(&mut g);
         assert_eq!(g.battlefield_find(boner).unwrap().attached_to, Some(bear));
     }
 
@@ -84,6 +85,7 @@ mod recent12 {
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Equip { equipment: star, target: bear })
             .expect("equip {2} reduced to {1}");
+        drain_stack(&mut g);
         assert_eq!(g.battlefield_find(star).unwrap().attached_to, Some(bear));
     }
 

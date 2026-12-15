@@ -7718,6 +7718,7 @@ fn cr_702_6_equip_attaches_at_sorcery_speed_to_your_creature() {
     g.step = crabomination::game::TurnStep::PreCombatMain;
     g.perform_action(crabomination::game::GameAction::Equip { equipment: boner, target: bear })
         .expect("equip in main phase");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 4);
 }
 

@@ -16476,6 +16476,11 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         if eq.attached_to == Some(target) || eq.id == target {
             continue;
         }
+        // Its equip is already on the stack (an instant-speed equip, Leonin
+        // Shikari): a second one only pays again.
+        if state.stack.iter().any(|it| matches!(it, crate::game::types::StackItem::Trigger { source, activated: true, .. } if *source == eq.id)) {
+            continue;
+        }
         // CR 301.5c — an Equipment that is also a creature (an animated
         // Dancing Sword) can't equip unless it has reconfigure.
         if eq.definition.has_reconfigure().is_none() && state.computed_is_creature(eq) {
@@ -16518,7 +16523,16 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
                 continue;
             }
             let before = *before.get_or_init(|| side_power(state));
-            let gains = state.accept(action.clone()).is_some_and(|after| side_power(&after) > before);
+            // CR 602.2a — the equip is on the stack; resolve it before reading.
+            let gains = state.accept(action.clone()).is_some_and(|mut after| {
+                for _ in 0..8 {
+                    if after.stack.is_empty() || after.pending_decision.is_some() {
+                        break;
+                    }
+                    let _ = after.resolve_top_of_stack();
+                }
+                side_power(&after) > before
+            });
             if !gains {
                 refused.extend(key);
                 continue;

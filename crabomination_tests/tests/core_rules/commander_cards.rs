@@ -408,6 +408,7 @@ fn cr_903_4_commanders_plate_grants_the_pump_and_the_off_identity_protection() {
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: plate, target: cmd })
         .expect("Equip commander {3}");
+    drain_stack(&mut g);
 
     assert_eq!(pt(&g, cmd), (5, 5), "2/2 under +3/+3");
     let red = g.add_card_to_battlefield(1, creature_costing("Test Red", cost(&[r()])));
@@ -434,10 +435,12 @@ fn cr_903_3_commanders_plate_equips_a_commander_for_three_and_anything_else_for_
     );
     g.perform_action(GameAction::Equip { equipment: plate, target: cmd })
         .expect("Equip commander {3}");
+    drain_stack(&mut g);
 
     g.players[0].mana_pool.add_colorless(5);
     g.perform_action(GameAction::Equip { equipment: plate, target: bears })
         .expect("and five moves it to anything");
+    drain_stack(&mut g);
     assert_eq!(pt(&g, bears), (5, 5), "the Plate pumps whatever wears it");
 }
 

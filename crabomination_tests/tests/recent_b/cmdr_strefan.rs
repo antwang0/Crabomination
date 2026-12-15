@@ -99,6 +99,7 @@ fn arterial_alchemy_turns_blood_into_equipment() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     flood(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: bloods[0], target: bear }).expect("equip {2}");
+    drain_stack(&mut g);
     assert_eq!(pt(&g, bear), (4, 2));
 }
 

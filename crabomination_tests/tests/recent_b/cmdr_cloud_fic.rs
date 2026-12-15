@@ -327,7 +327,11 @@ fn hojo_discounts_the_first_own_creature_activation() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let other = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let hammer = g.add_card_to_battlefield(0, catalog::loxodon_warhammer());
+    let lib = g.players[0].library.len();
+    g.add_card_to_library(0, catalog::forest());
     equip(&mut g, hammer, bear, 1).expect("first equip costs {1}");
+    // CR 602.2a — the equip targets the Bears: Hojo draws, once a turn.
+    assert_eq!(g.players[0].library.len(), lib);
     assert!(equip(&mut g, hammer, other, 1).is_err(), "the second is full price");
     equip(&mut g, hammer, other, 3).expect("{3} pays it");
 }

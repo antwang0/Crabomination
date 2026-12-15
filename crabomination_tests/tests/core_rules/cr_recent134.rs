@@ -85,6 +85,7 @@ fn demonmail_hauberk_sacrifices_the_creature_its_controller_picks() {
     let bears = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.decider = Box::new(ScriptedDecider::new([A::Cards(vec![bears])]));
     g.perform_action(GameAction::Equip { equipment: hauberk, target: host }).expect("equips");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(bears).is_none(), "the chosen Bears paid");
     assert!(g.battlefield_find(lions).is_some(), "the auto-pick's Lions stay");
     assert_eq!(g.battlefield_find(hauberk).unwrap().attached_to, Some(host));

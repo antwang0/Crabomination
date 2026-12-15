@@ -612,6 +612,7 @@ fn dunedain_blade_equips() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.compute_battlefield();
     let b = cp.iter().find(|c| c.id == bear).unwrap();
     assert_eq!((b.power, b.toughness), (4, 3), "bear got +2/+1");
@@ -628,6 +629,7 @@ fn dunedain_blade_equips_a_human_for_one() {
     g.players[0].mana_pool.add_colorless(1);
     assert!(g.perform_action(GameAction::Equip { equipment: blade, target: bear }).is_err(), "{{3}} for a Bear");
     g.perform_action(GameAction::Equip { equipment: blade, target: human }).expect("{1} for a Human");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(blade).unwrap().attached_to, Some(human));
 }
 
@@ -719,6 +721,7 @@ fn anduril_equips_and_spawns_spirits() {
     g.clear_sickness(bear);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.compute_battlefield();
     let b = cp.iter().find(|c| c.id == bear).unwrap();
     assert_eq!((b.power, b.toughness), (5, 3), "bear got +3/+1");

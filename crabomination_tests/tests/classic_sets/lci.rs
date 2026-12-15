@@ -1220,6 +1220,7 @@ fn bloodthorn_flail_equips() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: flail, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 3), "+2/+1");
 }
@@ -1238,6 +1239,7 @@ fn bloodthorn_flail_equips_by_discarding_without_mana() {
     assert!(g.perform_action(GameAction::Equip { equipment: flail, target: bear }).is_err(), "nothing to pay with");
     let card = g.add_card_to_hand(0, catalog::island());
     g.perform_action(GameAction::Equip { equipment: flail, target: bear }).expect("equip by discard");
+    drain_stack(&mut g);
     assert!(g.players[0].graveyard.iter().any(|c| c.id == card), "the discard paid");
     assert_eq!(g.computed_permanent(bear).unwrap().power, 4);
 }
@@ -1255,6 +1257,7 @@ fn diamond_pick_axe_treasure_on_attack() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: axe, target: bear }).expect("equip");
+    drain_stack(&mut g);
     to_step(&mut g, TurnStep::DeclareAttackers);
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
         .expect("attack");
@@ -1276,6 +1279,7 @@ fn pirate_hat_loots_on_attack() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: hat, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let hand_before = g.players[0].hand.len();
     to_step(&mut g, TurnStep::DeclareAttackers);
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bear, target: AttackTarget::Player(1) }]))
@@ -2041,6 +2045,7 @@ fn deconstruction_hammer_equips() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: hammer, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (3, 3), "+1/+1 from the Hammer");
 }
@@ -2061,6 +2066,7 @@ fn deconstruction_hammer_grants_a_sacrifice_this_destroy() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: hammer, target: bear }).expect("equip");
+    drain_stack(&mut g);
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::ActivateAbility {
         card_id: bear, ability_index: 0,
@@ -2826,6 +2832,7 @@ fn sunfire_torch_buffs_equipped() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(1); // Equip {1}
     g.perform_action(GameAction::Equip { equipment: torch, target: bear }).expect("equip");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (3, 2), "+1/+0 from Sunfire Torch");
 }

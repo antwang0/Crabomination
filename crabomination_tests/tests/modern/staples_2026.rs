@@ -276,6 +276,7 @@ fn kor_duelist_double_strike_while_equipped() {
     let boner = g.add_card_to_battlefield(0, catalog::bonesplitter());
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: boner, target: kor }).unwrap();
+    drain_stack(&mut g);
     let computed = g.computed_permanent(kor).unwrap();
     assert!(computed.keywords().contains(&Keyword::DoubleStrike));
 }

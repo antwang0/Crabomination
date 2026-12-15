@@ -299,6 +299,7 @@ fn per_attachment_growth() {
         let sword = ready(&mut g, 0, catalog::bonesplitter());
         flood(&mut g, 0);
         g.perform_action(GameAction::Equip { equipment: sword, target: id }).expect("equip");
+        drain_stack(&mut g);
         let rancor = g.add_card_to_hand(0, catalog::rancor());
         cast(&mut g, rancor, &[perm(id)]).expect("rancor");
         let n = 1 + i32::from(rancor_counts);
@@ -346,6 +347,7 @@ fn koll_returns_a_creature_that_died_equipped() {
     let sword = ready(&mut g, 0, catalog::bonesplitter());
     flood(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: sword, target: geared }).expect("equip");
+    drain_stack(&mut g);
     for id in [geared, bare] {
         let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
         cast_as(&mut g, 1, bolt, &[perm(id)]).expect("bolt");

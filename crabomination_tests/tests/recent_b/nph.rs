@@ -912,6 +912,7 @@ fn bludgeon_brawl_arms_every_artifact() {
     );
     mana(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: ring, target: bear }).expect("equip {1}");
+    drain_stack(&mut g);
     assert_eq!(g.computed_permanent(bear).unwrap().power, 3, "2 + Sol Ring's mana value");
     assert_eq!(g.computed_permanent(bear).unwrap().toughness, 2);
 }

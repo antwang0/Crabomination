@@ -134,6 +134,7 @@ fn trusty_machete_grants_plus_two_plus_one() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: eq, target: bear })
         .expect("equip for two generic");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (4, 3), "2/2 + 2/1");
 }
@@ -148,6 +149,7 @@ fn cranial_plating_scales_with_artifacts() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: plating, target: bear })
         .expect("equip for {1}");
+    drain_stack(&mut g);
     // Artifacts: Plating, Sol Ring, Mind Stone = 3 → +3/+0.
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (5, 2), "2/2 + 3/0");
@@ -1062,6 +1064,7 @@ fn basilisk_collar_grants_deathtouch_and_lifelink() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: collar, target: bear }).expect("equip {2}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Deathtouch), "deathtouch granted");
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Lifelink), "lifelink granted");

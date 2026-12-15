@@ -2507,6 +2507,7 @@ fn forge_anew_free_first_equip() {
     g.step = TurnStep::BeginCombat;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: sting, target: bear }).expect("first equip: free, at instant speed");
+    drain_stack(&mut g);
     assert!(g.perform_action(GameAction::Equip { equipment: sting, target: bear2 }).is_err(), "the second costs {{2}}");
 }
 

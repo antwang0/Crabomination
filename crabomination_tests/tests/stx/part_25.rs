@@ -1073,6 +1073,7 @@ fn diviners_wand_grows_the_equipped_creature_on_each_draw() {
     g.players[0].mana_pool.add_colorless(3);
     g.perform_action(GameAction::Equip { equipment: wand, target: bear })
         .expect("Diviner's Wand equips for {3}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(bear).unwrap();
     assert_eq!((cp.power, cp.toughness), (2, 2), "blank until a card is drawn");
     assert!(!cp.keywords().contains(&Keyword::Flying));

@@ -778,6 +778,7 @@ fn astor_equips_for_one() {
     g.players[0].mana_pool.add(Color::Red, 1);
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: hammer, target: a }).expect("equip {1}");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(hammer).and_then(|c| c.attached_to), Some(a));
 }
 
@@ -1075,6 +1076,7 @@ fn thieves_tools_sneaks_small_creatures() {
     flood(&mut g, 0);
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: t, target: bears }).expect("equip");
+    drain_stack(&mut g);
     assert!(has_kw(&g, bears, Keyword::UnblockableWhilePowerAtMost(3)));
 }
 
@@ -1242,6 +1244,7 @@ fn sword_of_wealth_and_power_copies_the_next_instant() {
     flood(&mut g, 0);
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Equip { equipment: sword, target: bears }).expect("equip");
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: bears, target: AttackTarget::Player(1) }]))
@@ -1556,6 +1559,7 @@ fn cloudsteel_kirin_keeps_its_bearer_alive() {
     let bears = ready(&mut g, 0, catalog::grizzly_bears());
     flood(&mut g, 0);
     g.perform_action(GameAction::Reconfigure { equipment: kirin, target: Some(bears) }).expect("reconfigure");
+    drain_stack(&mut g);
     assert!(has_kw(&g, bears, Keyword::Flying));
     g.players[0].life = 0;
     g.check_state_based_actions();

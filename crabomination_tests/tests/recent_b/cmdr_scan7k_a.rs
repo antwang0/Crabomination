@@ -152,6 +152,7 @@ fn greatsword_of_tyr_counters_and_taps_a_defender() {
     let sword = ready(&mut g, 0, catalog::greatsword_of_tyr());
     flood(&mut g);
     g.perform_action(GameAction::Equip { equipment: sword, target: bear }).expect("equip {W}");
+    drain_stack(&mut g);
     let blocker = ready(&mut g, 2, catalog::grizzly_bears());
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Target(Target::Permanent(blocker))]));
     declare(&mut g, vec![(bear, 2)]);
@@ -4103,6 +4104,7 @@ fn bearded_axe_counts_dwarves_equipment_and_vehicles() {
     ready(&mut g, 1, catalog::bearded_axe());
     flood(&mut g);
     g.perform_action(GameAction::Equip { equipment: axe, target: bear }).expect("equip {2}");
+    drain_stack(&mut g);
     assert_eq!(pt(&g, bear), (4, 4), "the Axe and one Dwarf; the opponent's Axe doesn't count");
 }
 

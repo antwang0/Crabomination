@@ -247,6 +247,7 @@ fn bespoke_bo_and_ironheart() {
     g.priority.player_with_priority = 0;
     flood(&mut g, 0);
     g.perform_action(GameAction::Equip { equipment: bo, target: bear }).expect("equip");
+    drain_stack(&mut g);
     assert_eq!(pt(&g, bear), (4, 3));
     assert!(g.computed_permanent(bear).unwrap().keywords().contains(&Keyword::Vigilance));
     let ironheart = ready(&mut g, 0, catalog::ironheart_clever_champion());

@@ -1962,6 +1962,7 @@ mod recent {
         g.step = TurnStep::PreCombatMain;
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Equip { equipment: pick, target: bear }).expect("equip");
+        drain_stack(&mut g);
         let c = g.computed_permanent(bear).unwrap();
         assert_eq!((c.power, c.toughness), (3, 3), "equipped creature gets +1/+1");
         g.active_player_idx = 0;
@@ -4548,6 +4549,7 @@ mod recent {
         let mask = g.add_card_to_battlefield(0, catalog::mask_of_avacyn());
         g.players[0].mana_pool.add_colorless(3);
         g.perform_action(GameAction::Equip { equipment: mask, target: bear }).expect("equip");
+        drain_stack(&mut g);
         let cp = g.computed_permanent(bear).unwrap();
         assert_eq!((cp.power, cp.toughness), (3, 4), "+1/+2");
         assert!(cp.keywords().contains(&Keyword::Hexproof));
@@ -7254,6 +7256,7 @@ mod recent {
         let sword = g.add_card_to_battlefield(0, catalog::short_sword());
         g.players[0].mana_pool.add_colorless(1);
         g.perform_action(GameAction::Equip { equipment: sword, target: bear }).expect("equip");
+        drain_stack(&mut g);
         let cp = g.computed_permanent(bear).unwrap();
         assert_eq!((cp.power, cp.toughness), (3, 3), "+1/+1");
     }
@@ -11634,6 +11637,7 @@ mod recent8 {
         g.players[0].mana_pool.add_colorless(2);
         g.step = crabomination::game::TurnStep::PreCombatMain;
         g.perform_action(GameAction::Equip { equipment: staff, target: bear }).expect("equip");
+        drain_stack(&mut g);
         assert!(g.permanent_has_keyword(bear, &Keyword::Flying), "equipped creature flies");
     }
 

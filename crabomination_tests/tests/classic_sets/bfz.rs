@@ -680,6 +680,7 @@ fn hedron_blade_grants_deathtouch_on_a_colorless_blocker() {
         let blade = g.add_card_to_battlefield(0, catalog::hedron_blade());
         g.players[0].mana_pool.add_colorless(2);
         g.perform_action(GameAction::Equip { equipment: blade, target: bear }).expect("equip");
+        drain_stack(&mut g);
         let blocker = g.add_card_to_battlefield(1, blocker_def());
         g.active_player_idx = 0;
         g.step = TurnStep::DeclareAttackers;

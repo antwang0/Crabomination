@@ -281,12 +281,14 @@ fn equip_once_each_turn() {
     let b = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let armor = g.add_card_to_battlefield(0, catalog::leather_armor());
     g.perform_action(GameAction::Equip { equipment: armor, target: a }).expect("first equip");
+    drain_stack(&mut g);
     assert!(g.perform_action(GameAction::Equip { equipment: armor, target: b }).is_err());
     assert_eq!(g.battlefield_find(armor).unwrap().attached_to, Some(a));
 
     let sword = g.add_card_to_battlefield(0, catalog::dark_knights_greatsword());
     let life = g.players[0].life;
     g.perform_action(GameAction::Equip { equipment: sword, target: b }).expect("pay 3 life");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].life, life - 3);
     assert!(g.perform_action(GameAction::Equip { equipment: sword, target: a }).is_err());
 }
@@ -312,6 +314,7 @@ fn cr_602_2b_equip_auto_taps_lands_and_the_bot_equips() {
     let action = HeuristicBot::new().next_action(&g, 0);
     assert_eq!(action, Some(GameAction::Equip { equipment: axe, target: bear }), "the bot equips its only creature");
     g.perform_action(GameAction::Equip { equipment: axe, target: bear }).expect("equip {2} from two untapped lands");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(axe).unwrap().attached_to, Some(bear));
     assert!(g.battlefield_find(f1).unwrap().tapped && g.battlefield_find(f2).unwrap().tapped);
     // Nothing left to pay with: a second equip is refused and changes nothing.

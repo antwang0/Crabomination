@@ -2059,6 +2059,7 @@ fn nahiri_discounts_equip_on_your_turn() {
     g.priority.player_with_priority = 0;
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: hammer, target: bear }).expect("equip {3} for {2}");
+    drain_stack(&mut g);
     assert_eq!(g.players[0].mana_pool.total(), 0);
 }
 

@@ -501,6 +501,7 @@ fn equipment_grants_stats_and_keywords() {
         g.players[0].mana_pool.add_colorless(colorless);
         g.perform_action(GameAction::Equip { equipment: eq, target: bear })
             .unwrap_or_else(|e| panic!("equip {name}: {e:?}"));
+        drain_stack(&mut g);
         let cp = g.computed_permanent(bear).unwrap();
         if let Some((p, t)) = pt {
             assert_eq!((cp.power, cp.toughness), (p, t), "{name} stat boost");
@@ -707,6 +708,7 @@ fn team_pennant_token_equip_costs_one() {
     g.players[0].mana_pool.add_colorless(1);
     g.perform_action(GameAction::Equip { equipment: eq, target: bear })
         .expect("token equip for {1}");
+    drain_stack(&mut g);
 
     // A nontoken target still needs {3} — {1} floated is rejected.
     let mut g = two_player_game();

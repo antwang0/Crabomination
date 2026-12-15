@@ -1118,6 +1118,7 @@ fn lightning_greaves_grants_haste_and_shroud_when_equipped() {
 
     g.perform_action(GameAction::Equip { equipment: greaves, target: bear })
         .expect("Greaves equips for {0}");
+    drain_stack(&mut g);
 
     let cp = g.computed_permanent(bear).unwrap();
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Haste), "haste granted");

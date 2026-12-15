@@ -1538,9 +1538,11 @@ fn mabel_anthems_mice_and_mints_cragflame() {
     g.players[0].mana_pool.add_colorless(2);
     g.perform_action(GameAction::Equip { equipment: cragflame, target: hero })
         .expect("equip {2}");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(hero).unwrap();
-    // 1/1 base + anthem (+1/+1) + Cragflame (+1/+1) = 3/3 with haste.
-    assert_eq!((cp.power, cp.toughness), (3, 3));
+    // 1/1 base + anthem (+1/+1) + Cragflame (+1/+1) + the Hero's own valiant
+    // counter (the equip targeted it, CR 602.2a) = 4/4 with haste.
+    assert_eq!((cp.power, cp.toughness), (4, 4));
     assert!(cp.keywords().contains(&Keyword::Haste) && cp.keywords().contains(&Keyword::Trample));
 }
 
