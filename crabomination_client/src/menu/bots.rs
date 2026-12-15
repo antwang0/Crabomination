@@ -50,7 +50,8 @@ use super::*;
 /// CPU per game (`.ladder/x20`, `x21`, `x22`; ML_NOTES "x22 part 1").
 ///
 /// Since 2026-12-06 [`FRA_NET`] is one net distilled from that ensemble
-/// (`nets/fra-distill.safetensors`: the F recipe fitting the four nets'
+/// (`fra-distill.safetensors`, removed from `nets/` 2026-12-15, in git at
+/// 611891024: the F recipe fitting the four nets'
 /// mean, `selfplay_train --teacher .. --teacher-alpha 1`, seed 43). Against
 /// this search on the four-net ensemble, FRA sealed 120 x 12 paired: 50.5 /
 /// 50.1 (seeds 1511 / 1409), blunders 70.8 / 75 vs 71.0, at one leaf
@@ -58,7 +59,8 @@ use super::*;
 /// files stay in `nets/` for `CRAB_FRA_NET`.
 ///
 /// Since 2026-12-08 [`FRA_NET`] is an ensemble again: four hard-row nets
-/// (`nets/fra-hard-s*.safetensors`: the F recipe on the round-88 ensemble's
+/// (`fra-hard-s*.safetensors`, removed from `nets/` 2026-12-15, in git at
+/// ed8bb9a41: the F recipe on the round-88 ensemble's
 /// labels, rows sampled by its disagreement, `--teacher-alpha 0
 /// --hard-beta 2`). Against this search on fra-distill, FRA sealed 120 x 12
 /// paired: 51.7 / 51.2 (seeds 2003 / 2111, pooled 51.45), blunders 71.2 /
@@ -248,8 +250,8 @@ pub(crate) fn load_champion_once() {
 }
 
 /// The FRA leaf's nets (a comma list loads as an ensemble,
-/// `net_eval::load_slot`). The previous leaf, one net:
-/// `nets/fra-hard-s*.safetensors` (encoder v8).
+/// `net_eval::load_slot`). The previous leaf, the four hard-row nets
+/// `fra-hard-s*.safetensors` (encoder v8), is in git at ed8bb9a41.
 const FRA_NET: &str = "nets/fra-v9-s43.safetensors,nets/fra-v9-s97.safetensors,\
 nets/fra-v9-s151.safetensors,nets/fra-v9-s199.safetensors";
 
