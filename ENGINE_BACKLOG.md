@@ -762,10 +762,33 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`)
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`) — Mad Wizard's Lair's free cast
 
-Claimed: pod seeds 31690-31699 with every panic / cap / stall they find; Mad Wizard's Lair's free cast (the
-hundred-seventeenth's left lead — "cards drawn this way").
+Claimed: pod seeds 31690-31699; Mad Wizard's Lair's free cast. Used 31690-31694; 31695-31699 released.
+
+- ✅ **Dungeon of the Mad Mage's Mad Wizard's Lair dropped "You may cast one of them without paying its mana
+  cost"** (drew three only). Now `WithTargets { TopOfLibrary(You, 3) }` binds the three before the `Draw`, and
+  `CastAnyOrderWithoutPaying { cap: 1, source_zone: Hand }` offers exactly those slots — a card already in hand is
+  never offered. ⚠ **`Selector::AllTargets` reads battlefield objects only**; a body over bound *cards* names the
+  slots (`Both(Target(0), Both(Target(1), Target(2)))` — `Target(n)` reads any zone). Census of the catalog's 12
+  `AllTargets` users: all over permanents (dry). The reveal is unmodelled. Test:
+  `classic_sets::afr::mad_wizards_lair_casts_one_drawn_card_free` (fails on the old room).
+- 🔎 Dry censuses: "drawn this way" (8 oracle hits; all ride `CardsDrawnThisEffect`), whole-hand free-cast offers
+  vs "them" (Kuroki, Aetherflux Conduit — both right), `LastCardYouDrew` readers (single-card draws), the Ring's
+  temptation cap at 4 (no card counts past four). CARD_BACKLOG's AFR rows for Ellywick / Find the Path / Thieves'
+  Tools / Midnight Pathlighter / Hama Pashar were stale (all shipped, Ellywick's rider and emblem right).
+- Pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,066,286 byte-identical before and after
+  (no venture card is in a bench pool), `determinism ok`.
+- Sweeps (release `--pod-random`, 2..8 seats): 31690 × 300 at the session base, 31691 × 2,000
+  (`CRAB_POD_CONCEDE=20`) at the base, 31692 × 2,000 at the Lair tip: 30,100 games, 0 panics, 5 undecided, every
+  one read — Descent into Avernus all-dead draws ×2 (CR 104.4a), a simultaneous last-two loss under concessions,
+  and two genuine exponential token boards (Rabble Rousing + Anointed Procession + Parallel Lives with Belladonna
+  Took's per-token triggers; flickered Exalted Sunborns copied by Preston, the Vanisher under Panharmonicon).
+  Audit build (debug assertions + pod invariants, strict) 31693 every deck × 4 / 6: 2,657 games, **0 aborts**,
+  3 undecided (Descent ×2; Leatherhead, Iron Gator + Kami of Whispered Hopes + Iridescent Hornbeetle's
+  counters-to-Insects board). Production pilot (`--a dflt`) 31694 × 150 at 3 / 4 / 6 seats: 450 games, all
+  decided (slowest 6-seat game 32.8 s). Clippy `-p crabomination_base --all-targets` and
+  `-p crabomination_tests --test classic_sets` 0.
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-eighteenth, `01WRuXc2of`) — stack-target walkers, the counter funnel, a priced deny tax
 
@@ -21045,8 +21068,8 @@ recover from `git log -p -- TODO.md`. A few rows carry a residual ⏳ gap inline
   picks; room abilities resolve inline), `Player.{dungeon,dungeons_completed}`,
   `EventKind::DungeonCompleted` (battlefield + graveyard dispatch — Dungeon
   Crawler), `Value::DungeonsCompleted` (Cloister Gargoyle). Tests `tests/afr.rs`.
-  Remaining ⏳: room abilities don't use the stack; Tomb's two pay-or-lose
-  rooms are flat life loss; Mad Wizard's Lair free-cast collapsed to the draws.
+  Remaining ⏳: room abilities don't use the stack. (Tomb's pay-or-lose rooms and
+  Mad Wizard's Lair's free cast: fixed, hundred-seventeenth / hundred-nineteenth.)
 - 🟡 **CR 122 — Counters** — defense counters / Battle type (122.1g) ✅ (`CounterType::Defense`, CR 310). Counter-clear on zone change (122.2) ✅ strict — cleared at every zone-change funnel; dies-with-counters triggers read the `died_card_snapshots` / `leaves_bf_lki` LKI caches (Felisa, Ambitious Augmenter). `-0/-1` / `-1/-0` counter types ✅. Counter-removal as an activation gate ✅ — `CounterType::Fuse` + an `ActivatedAbility.condition` on `Value::CountersOn` ≥ N (Goblin Bomb's "remove five fuse counters: deal 20"). "Choose a kind of counter at random it doesn't have" ✅ via `Effect::AddRandomMissingCounter` (keyword counters + +1/+1, never duplicating a present kind; respects Solemnity — Crystalline Giant). Return-a-died-creature-with-a-keyword-counter ✅ — a `CreatureDied`/`AnotherOfYours` trigger `Move`s `Selector::TriggerSource` (its gy card) back to the battlefield, then `AddKeywordCounter` on `Selector::LastMoved` (Luminous Broodmoth's flying counter; `luminous_broodmoth_returns_with_flying`). CR 614.16 additive replacement for *every* counter kind ✅ — `StaticEffect::ExtraCounterAllKinds` (Winding Constrictor) adds one to any counter placed on your creatures, via `GameState::scaled_counter_count`; composes with Hardened Scales (+1/+1-only) and Doubling Season. The player-counter "counters you'd get" half now covers energy **and** experience (`AddExperience` honors `extra_any_kind_adders_for`; `cr_614_16_winding_constrictor_boosts_experience`). Poison now scales too ✅ — `GameState::scaled_player_counter_count` (adder + doublers) routes every poison site (AddPoison, AddCounter(Player), Infect/Toxic combat); `cr_614_16_winding_constrictor_boosts_poison`. Keyword counters granting the keyword via layers ✅; test `cr_122_1_keyword_counter_grants_keyword` (Gift of the Viper). "Enters with N counters" ✅ (`CardDefinition.enters_with_counters` — Argent Dais's two oil; `cr_122_1_permanent_enters_with_printed_counters`). CR 122.5 relocation now moves **keyword counters** too — `Effect::MoveAllCounters` drains the separate `keyword_counters` map alongside `counters` (Reluctant Role Model; `cr_122_5_move_all_counters_relocates_keyword_counters`). CR 122.6 "remove up to N counters" ✅ — `Effect::RemoveCountersUpTo { what, amount }` drains any kinds from a permanent (greedy) or poison from a player (Price of Betrayal; `price_of_betrayal_strips_permanent_counters`, `_strips_player_poison`).
 - 🟡 **CR 401 — Library** — play-with-top-revealed + play/cast-from-top ✅
   (401.5/401.6 — `StaticEffect::{TopOfLibraryRevealed,PlayFromLibraryTop}` plus
