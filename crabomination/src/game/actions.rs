@@ -23081,8 +23081,9 @@ impl GameState {
         // artifacts can't be activated while a `ArtifactActivatedAbilitiesLocked`
         // static is in play (global — affects every player). A source on the
         // battlefield is checked for its artifact type; gy/hand sources of an
-        // artifact (rare) are caught the same way.
-        if !ability_is_mana && !ability.emblem_ability {
+        // artifact (rare) are caught the same way. Clarion Conqueror's lock
+        // takes mana abilities too; it rides the mana-static lane.
+        if !ability.emblem_ability && (!ability_is_mana || self.board_has_mana_static()) {
             let src_is_artifact = if source_in_gy {
                 self.players[source_owner].graveyard.iter()
                     .find(|c| c.id == card_id)
@@ -23095,8 +23096,10 @@ impl GameState {
                 bf_src!().is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact))
             };
             if src_is_artifact
-                && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::ArtifactActivatedAbilitiesLocked)
+                && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| match sa.effect {
+                    crate::effect::StaticEffect::ArtifactActivatedAbilitiesLocked => !ability_is_mana,
+                    crate::effect::StaticEffect::ArtifactActivatedAbilitiesLockedInclMana => true,
+                    _ => false,
                 })
             {
                 return Err(GameError::AbilitySuppressedByNamedCard);
@@ -23214,8 +23217,9 @@ impl GameState {
 
         // Cursed Totem / Damping Matrix lock: non-mana activated abilities of
         // creatures can't be activated while a
-        // `CreatureActivatedAbilitiesLocked` static is in play (global).
-        if !ability_is_mana {
+        // `CreatureActivatedAbilitiesLocked` static is in play (global); the
+        // `InclMana` sibling (Clarion Conqueror) takes mana abilities too.
+        if !ability_is_mana || self.board_has_mana_static() {
             let src_is_creature = if source_in_gy {
                 self.players[source_owner].graveyard.iter()
                     .find(|c| c.id == card_id)
@@ -23228,8 +23232,10 @@ impl GameState {
                 bf_src!().is_some_and(|c| self.computed_is_creature(c))
             };
             if src_is_creature
-                && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| {
-                    matches!(sa.effect, crate::effect::StaticEffect::CreatureActivatedAbilitiesLocked)
+                && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| match sa.effect {
+                    crate::effect::StaticEffect::CreatureActivatedAbilitiesLocked => !ability_is_mana,
+                    crate::effect::StaticEffect::CreatureActivatedAbilitiesLockedInclMana => true,
+                    _ => false,
                 })
             {
                 return Err(GameError::AbilitySuppressedByNamedCard);

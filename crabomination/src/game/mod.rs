@@ -35679,6 +35679,7 @@ fn static_effect_to_effects(
             // ArtifactActivatedAbilitiesLocked — consulted in
             // `activate_ability` (Collector Ouphe); no layer effect.
             | StaticEffect::ArtifactActivatedAbilitiesLocked
+            | StaticEffect::ArtifactActivatedAbilitiesLockedInclMana
             // City of Solitude — consulted at cast/activation time.
             | StaticEffect::PlayersActOnlyOnTheirOwnTurn
             // Teferi statics — handled at cast time via dedicated checks
@@ -36426,6 +36427,7 @@ fn static_effect_to_effects(
             // CreatureActivatedAbilitiesLocked — consulted in
             // `activate_ability` (Cursed Totem); no layer effect.
             | StaticEffect::CreatureActivatedAbilitiesLocked
+            | StaticEffect::CreatureActivatedAbilitiesLockedInclMana
             | StaticEffect::OpponentsCreatureAbilitiesLocked
             | StaticEffect::OpponentsLandNonmanaAbilitiesLocked
             // CountersCantBePlaced (Solemnity) — consulted at every

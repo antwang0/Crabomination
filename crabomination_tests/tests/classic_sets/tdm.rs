@@ -2370,3 +2370,48 @@ fn kishla_trawlers_returns_a_spell_only_after_exiling_a_creature_card() {
         assert_eq!(g.players[0].hand.iter().any(|c| c.id == bolt), creature, "creature card: {creature}");
     }
 }
+
+/// Bug fix: Clarion Conqueror prints no mana-ability exception (unlike Damping
+/// Matrix) — a Llanowar Elves or Sol Ring can't tap for mana, so a spell they
+/// alone would pay for can't be cast. A land still taps.
+#[test]
+fn clarion_conqueror_locks_mana_abilities_too() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::clarion_conqueror());
+    let elves = g.add_card_to_battlefield(1, catalog::llanowar_elves());
+    g.clear_sickness(elves);
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    let forest = g.add_card_to_battlefield(1, catalog::forest());
+    g.step = TurnStep::PreCombatMain;
+    g.active_player_idx = 1;
+    g.priority.player_with_priority = 1;
+    for src in [elves, ring] {
+        let r = g.perform_action(GameAction::ActivateAbility {
+            card_id: src,
+            ability_index: 0,
+            target: None,
+            additional_targets: Vec::new(),
+            x_value: None,
+            mode: None,
+        });
+        assert!(r.is_err(), "mana ability locked: {r:?}");
+    }
+    let bear = g.add_card_to_hand(1, catalog::grizzly_bears());
+    let r = g.perform_action(GameAction::CastSpell {
+        card_id: bear,
+        target: None,
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    });
+    assert!(r.is_err(), "only the Forest's {{G}} is reachable: {r:?}");
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: forest,
+        ability_index: 0,
+        target: None,
+        additional_targets: Vec::new(),
+        x_value: None,
+        mode: None,
+    })
+    .expect("a land isn't an artifact or creature");
+}

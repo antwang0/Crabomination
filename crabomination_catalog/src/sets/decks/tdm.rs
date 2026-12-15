@@ -931,11 +931,11 @@ pub fn clarion_conqueror() -> CardDefinition {
         static_abilities: vec![
             StaticAbility {
                 description: "Activated abilities of artifacts can't be activated.",
-                effect: StaticEffect::ArtifactActivatedAbilitiesLocked,
+                effect: StaticEffect::ArtifactActivatedAbilitiesLockedInclMana,
             },
             StaticAbility {
                 description: "Activated abilities of creatures can't be activated.",
-                effect: StaticEffect::CreatureActivatedAbilitiesLocked,
+                effect: StaticEffect::CreatureActivatedAbilitiesLockedInclMana,
             },
             // "… and planeswalkers": their loyalty abilities (The Immortal Sun's lock).
             StaticAbility {

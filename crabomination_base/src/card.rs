@@ -8661,6 +8661,8 @@ impl CardDefinition {
                     | StaticEffect::BasicLandManaTripled
                     | StaticEffect::ExtraManaOnLandTap { .. }
                     | StaticEffect::NamedSourcesActivationTax { .. }
+                    | StaticEffect::ArtifactActivatedAbilitiesLockedInclMana
+                    | StaticEffect::CreatureActivatedAbilitiesLockedInclMana
             ) {
                 m |= b::MANA_STATIC;
             }

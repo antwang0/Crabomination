@@ -1598,6 +1598,10 @@ pub enum StaticEffect {
     /// can't be activated unless they're mana abilities." Checked globally
     /// in `activate_ability` (affects every player). Mana abilities pass.
     ArtifactActivatedAbilitiesLocked,
+    /// `ArtifactActivatedAbilitiesLocked` without the mana-ability exception:
+    /// "Activated abilities of artifacts can't be activated" (Clarion
+    /// Conqueror). In `dispatch_bits::MANA_STATIC`, so the mana path's lane sees it.
+    ArtifactActivatedAbilitiesLockedInclMana,
     /// Teferi, Time Raveler-style: each opponent can cast spells only any
     /// time they could cast a sorcery. Checked at cast time on the
     /// opponent's side.
@@ -4132,6 +4136,9 @@ pub enum StaticEffect {
     /// checked in `activate_ability` (sibling of
     /// `ArtifactActivatedAbilitiesLocked`).
     CreatureActivatedAbilitiesLocked,
+    /// `CreatureActivatedAbilitiesLocked` without the mana-ability exception
+    /// (Clarion Conqueror). In `dispatch_bits::MANA_STATIC`.
+    CreatureActivatedAbilitiesLockedInclMana,
     /// Drana and Linvala — "activated abilities of creatures your opponents
     /// control can't be activated" (mana abilities included). The one-sided
     /// sibling of `CreatureActivatedAbilitiesLocked`, checked in
