@@ -1,6 +1,6 @@
 //! CR 601.2c + 601.2 — a spell announces a target for each target it requires,
 //! and a cast that can't complete a step is illegal. A cast arriving with no
-//! target at all is rejected when slot 0 is required: nothing aims an empty
+//! slot-0 target is rejected when slot 0 is required: nothing aims an empty
 //! slot later, so such a spell used to resolve for nobody.
 
 use super::GameState;
@@ -27,21 +27,18 @@ impl GameState {
 
     /// The gate every player cast path asks after its own slot prompts: a cast
     /// that announces nothing for a required slot 0 of `effect` (the face being
-    /// cast) is illegal (CR 601.2c). Hand and flashback casts ask it inline.
-    #[allow(clippy::too_many_arguments)]
+    /// cast) is illegal (CR 601.2c), whatever slots 1+ name. Hand and flashback
+    /// casts ask it inline.
     pub(crate) fn announced_required_target(
         &self,
         card: &CardInstance,
         effect: &Effect,
         target: Option<&crate::game::types::Target>,
-        additional: &[crate::game::types::Target],
         mode: Option<usize>,
         kicked: bool,
         x: Option<u32>,
     ) -> Result<(), crate::game::GameError> {
-        if target.is_none()
-            && additional.is_empty()
-            && self.required_target_missing(card, effect, mode, kicked, x.unwrap_or(0))
+        if target.is_none() && self.required_target_missing(card, effect, mode, kicked, x.unwrap_or(0))
         {
             return Err(crate::game::GameError::TargetRequired);
         }

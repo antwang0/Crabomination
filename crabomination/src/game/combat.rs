@@ -5476,7 +5476,7 @@ impl GameState {
             if self.damage_exiles_victim_eot.contains(&source)
                 || self
                     .battlefield_find(source)
-                    .is_some_and(|c| c.definition.damage_exiles_if_dies)
+                    .is_some_and(|c| c.definition.damage_exiles_if_dies && !self.lost_all_abilities(source))
             {
                 self.turn.dies_to_exile_eot.insert(damaged);
             }

@@ -2096,6 +2096,16 @@ impl GameState {
         hosts
             .into_iter()
             .filter_map(|(host, subtypes, instant_or_sorcery)| {
+                // CR 601.2c — the host names its own slot 0; probe with the pick
+                // the bot's spliced cast makes (a targetless probe is refused).
+                let (target, additional_targets) = match self.players[seat].hand.iter().find(|c| c.id == host) {
+                    Some(c) if c.definition.effect.requires_target() => {
+                        let picked = template.auto_targets_for_effect_all_slots(&c.definition.effect, seat, None);
+                        picked.0.as_ref()?;
+                        picked
+                    }
+                    _ => (None, vec![]),
+                };
                 let usable: Vec<CardId> = splicers
                     .iter()
                     .filter(|(sid, quality)| {
@@ -2104,8 +2114,8 @@ impl GameState {
                             && Self::would_accept_on(template, GameAction::CastSpellSpliced {
                                 card_id: host,
                                 splice_cards: vec![*sid],
-                                target: None,
-                                additional_targets: vec![],
+                                target: target.clone(),
+                                additional_targets: additional_targets.clone(),
                                 mode: None,
                                 x_value: None,
                             })

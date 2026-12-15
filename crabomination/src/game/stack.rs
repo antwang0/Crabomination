@@ -1109,10 +1109,7 @@ impl GameState {
                 let sagas: Vec<CardId> = self
                     .battlefield
                     .iter()
-                    .filter(|c| {
-                        c.controller == self.active_player_idx
-                            && !c.definition.saga_chapters.is_empty()
-                    })
+                    .filter(|c| c.controller == self.active_player_idx && self.saga_has_chapters(c))
                     .map(|c| c.id)
                     .collect();
                 for id in sagas {
@@ -1392,7 +1389,11 @@ impl GameState {
         let candidates: Vec<CardId> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == active && !c.case_solved && c.definition.case.is_some())
+            // CR 720.3a / 113.10b — "To solve" is a triggered ability; a Case
+            // that lost all abilities has none.
+            .filter(|c| {
+                c.controller == active && !c.case_solved && c.definition.case.is_some() && !self.lost_all_abilities(c.id)
+            })
             .map(|c| c.id)
             .collect();
         let mut solved_events = Vec::new();
@@ -1866,11 +1867,18 @@ impl GameState {
     /// counter. CR 702.155 (Read Ahead): a read-ahead Saga instead enters with
     /// a chosen number of lore counters (1..final chapter), firing only the
     /// chosen chapter. Non-read-ahead Sagas defer to [`saga_advance`].
+    /// CR 715.2d / 715.3c / 715.4 — a Saga "with one or more chapter
+    /// abilities": one that lost all abilities (Urza's Saga under Blood Moon)
+    /// has none, so it gets no lore counter, fires no chapter, isn't sacrificed.
+    pub(crate) fn saga_has_chapters(&self, c: &CardInstance) -> bool {
+        !c.definition.saga_chapters.is_empty() && !self.lost_all_abilities(c.id)
+    }
+
     pub(crate) fn saga_enter_advance(&mut self, card_id: CardId) {
         let Some(card) = self.battlefield.find_by_id(card_id) else {
             return;
         };
-        if card.definition.saga_chapters.is_empty() {
+        if !self.saga_has_chapters(card) {
             return;
         }
         // Barbara Wright — "Sagas you control have read ahead".
@@ -1954,7 +1962,7 @@ impl GameState {
         let Some(card) = self.battlefield.find_by_id(card_id) else {
             return;
         };
-        if card.definition.saga_chapters.is_empty() || self.counters_locked_on(card_id) {
+        if !self.saga_has_chapters(card) || self.counters_locked_on(card_id) {
             return;
         }
         let before = card.counter_count(Lore);
@@ -2280,7 +2288,7 @@ impl GameState {
             return;
         }
         self.wake_lore_counter_grants(card_id);
-        let Some(card) = self.battlefield.find_by_id(card_id) else {
+        let Some(card) = self.battlefield.find_by_id(card_id).filter(|c| self.saga_has_chapters(c)) else {
             return;
         };
         let controller = card.controller;
@@ -3050,7 +3058,9 @@ impl GameState {
                         .unwrap_or(false);
                     let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                         Vec::new();
-                    if let Some(spec) = enters_spec {
+                    // CR 614.12 / 113.10b — "enters with" is the entrant's own
+                    // ability: one stripped as it enters (Humility) has none.
+                    if let Some(spec) = enters_spec.filter(|_| !self.lost_all_abilities(card_id)) {
                         counter_specs.push(spec);
                     }
                     if is_creature_resolve && self.battlefield.has_etb_counter_static() {
@@ -7532,7 +7542,8 @@ impl GameState {
             let sacrifice_when: Vec<(CardId, usize)> = self
                 .battlefield
                 .iter()
-                .filter(|c| c.definition.sacrifice_when.is_some())
+                // CR 113.10b — a state trigger is an ability: none on a stripped permanent.
+                .filter(|c| c.definition.sacrifice_when.is_some() && !self.lost_all_abilities(c.id))
                 .map(|c| (c.id, c.controller))
                 .collect();
             for (id, ctrl) in sacrifice_when {
@@ -7554,7 +7565,7 @@ impl GameState {
         let state_triggers: Vec<(CardId, usize)> = if scan.state_trigger {
             self.battlefield
                 .iter()
-                .filter(|c| c.definition.state_trigger.is_some())
+                .filter(|c| c.definition.state_trigger.is_some() && !self.lost_all_abilities(c.id))
                 .map(|c| (c.id, c.controller))
                 .collect()
         } else {
@@ -7608,7 +7619,7 @@ impl GameState {
                 .iter()
                 .filter_map(|c| {
                     let dmg = c.definition.sacrifice_and_burn_when_stolen?;
-                    (c.controller != c.owner).then_some((c.id, c.controller, dmg))
+                    (c.controller != c.owner && !self.lost_all_abilities(c.id)).then_some((c.id, c.controller, dmg))
                 })
                 .collect()
         } else {
@@ -7890,7 +7901,7 @@ impl GameState {
                 .iter()
                 .filter_map(|c| {
                     let f = c.definition.sacrifice_when_you_control_no_other.clone()?;
-                    Some((c.id, c.controller, f))
+                    (!self.lost_all_abilities(c.id)).then_some((c.id, c.controller, f))
                 })
                 .collect()
         } else {
@@ -8097,7 +8108,7 @@ impl GameState {
                     dups.len() == 2
                         && dups.iter().all(|id| {
                             self.battlefield_find(*id)
-                                .is_some_and(|c| c.definition.legend_pair_exempt)
+                                .is_some_and(|c| c.definition.legend_pair_exempt && !self.lost_all_abilities(*id))
                         })
                 };
                 for (player, name, dups) in groups {
@@ -8200,6 +8211,10 @@ impl GameState {
                 let Some(final_ch) = c.definition.saga_chapters.iter().map(|(n, _)| *n).max() else {
                     return false;
                 };
+                // CR 715.4 — only a Saga "with one or more chapter abilities".
+                if !self.saga_has_chapters(c) {
+                    return false;
+                }
                 if c.counter_count(crate::card::CounterType::Lore) < final_ch {
                     return false;
                 }
@@ -9241,6 +9256,9 @@ impl GameState {
         // CR 113.10b — its own death replacements, read off the snapshot below,
         // are gone if it had lost all abilities (a frogged Firestorm Phoenix).
         let own_statics_live = self.battlefield.find_by_id(id).is_some_and(|c| self.statics_live(c));
+        // The printed self-replacement flags (Darksteel Colossus, Nissa's
+        // Chosen) are abilities too, on a card that may have no statics.
+        let own_flags_live = !self.lost_all_abilities(id);
         self.note_target_lki(id);
         if let Some(mut card) = self.battlefield.take_by_id(id) {
             self.remove_effects_from_source(id);
@@ -9403,7 +9421,7 @@ impl GameState {
             let initial_to = if card.counter_count(crate::card::CounterType::Finality) > 0
                 || exile_instead_by.is_some()
                 || self.turn.dies_to_exile_eot.contains(&id)
-                || card.definition.dies_to_exile
+                || (own_flags_live && card.definition.dies_to_exile)
                 || valentin_redirect.is_some()
                 || slime_redirect.is_some()
                 || exile_instead
@@ -9411,7 +9429,7 @@ impl GameState {
                 || self_exile_counters.is_some()
             {
                 crate::card::Zone::Exile
-            } else if library_top_redirect || card.definition.dies_to_library_bottom {
+            } else if library_top_redirect || (own_flags_live && card.definition.dies_to_library_bottom) {
                 crate::card::Zone::Library
             } else if hand_redirect {
                 crate::card::Zone::Hand
@@ -9430,7 +9448,7 @@ impl GameState {
             }
             // CR 614.6 — Ugin's Nexus: its own replacement exiles it and the
             // same replacement grants the extra turn (no trigger, no stack).
-            if card.definition.dies_to_exile_extra_turn && resolved == crate::card::Zone::Exile {
+            if own_flags_live && card.definition.dies_to_exile_extra_turn && resolved == crate::card::Zone::Exile {
                 let p = card.controller;
                 if let Some(pl) = self.players.get_mut(p) {
                     pl.extra_turns = pl.extra_turns.saturating_add(1);
@@ -9439,8 +9457,13 @@ impl GameState {
             // CR 702.69 — bump the turn's "permanents put into a graveyard
             // from the battlefield" tally for Gravestorm. Only when the
             // card actually landed in a graveyard (Finality / dies-to-exile
-            // redirects don't count).
-            if resolved == crate::card::Zone::Graveyard {
+            // redirects don't count; CR 614.6 — nor does a graveyard arrival the
+            // placer replaces: Rest in Peace, Darksteel Colossus's shuffle).
+            let lands_in_graveyard = resolved == crate::card::Zone::Graveyard
+                && !(own_flags_live && card.definition.shuffles_into_library_instead)
+                && !self.graveyard_exiled_for(&card)
+                && !card.disturb_back_exiles();
+            if lands_in_graveyard {
                 self.permanents_to_graveyard_this_turn =
                     self.permanents_to_graveyard_this_turn.saturating_add(1);
                 self.deaths.graveyard_from_battlefield_this_turn.insert(id);
@@ -9488,7 +9511,7 @@ impl GameState {
             if card.is_token && resolved != crate::card::Zone::Graveyard {
                 self.token_deaths_replaced.insert(id);
             }
-            self.place_card_at_resolved_zone(card, resolved);
+            self.place_card_at_resolved_zone_from(card, resolved, own_flags_live);
             // Rayami's blood counter goes on the exiled card, after the zone
             // change has dropped its battlefield counters (CR 122.2).
             if let (Some((kind, holder)), crate::card::Zone::Exile) = (rayami_counter, resolved)
@@ -9697,6 +9720,18 @@ impl GameState {
         card: CardInstance,
         zone: crate::card::Zone,
     ) {
+        self.place_card_at_resolved_zone_from(card, zone, true);
+    }
+
+    /// `place_card_at_resolved_zone`; `own_live` false drops the card's own
+    /// printed self-replacements (CR 113.10b: it left having lost all
+    /// abilities — a frogged Darksteel Colossus stays in the graveyard).
+    pub(crate) fn place_card_at_resolved_zone_from(
+        &mut self,
+        card: CardInstance,
+        zone: crate::card::Zone,
+        own_live: bool,
+    ) {
         use crate::card::Zone;
         let owner = card.owner;
         // CR 713.8/712.14 — a melded permanent leaves the battlefield as
@@ -9704,14 +9739,14 @@ impl GameState {
         let mut card = card;
         if !card.meld_parts.is_empty() && zone != Zone::Battlefield {
             for part in std::mem::take(&mut card.meld_parts) {
-                self.place_card_at_resolved_zone(part, zone);
+                self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
         }
         // CR 702.140e — a merged (mutated) permanent leaves as its components.
         if !card.mutate_stack.is_empty() && zone != Zone::Battlefield {
             for part in std::mem::take(&mut card.mutate_stack) {
-                self.place_card_at_resolved_zone(part, zone);
+                self.place_card_at_resolved_zone_from(part, zone, own_live);
             }
             return;
         }
@@ -9787,15 +9822,14 @@ impl GameState {
             return;
         }
         // CR 123.5 — stickers are not retained into a hidden zone.
-        if matches!(zone, Zone::Hand | Zone::Library)
-            || (zone == Zone::Graveyard && card.definition.shuffles_into_library_instead)
-        {
+        let shuffles_instead = own_live && card.definition.shuffles_into_library_instead;
+        if matches!(zone, Zone::Hand | Zone::Library) || (zone == Zone::Graveyard && shuffles_instead) {
             card.strip_name_stickers();
         }
         match zone {
             // CR 614.6 — "shuffle into its owner's library instead"
             // (Darksteel Colossus); the card never touches the graveyard.
-            Zone::Graveyard if card.definition.shuffles_into_library_instead => {
+            Zone::Graveyard if shuffles_instead => {
                 self.shuffle_into_library_instead(card);
             }
             // CR 614.6 — Rest in Peace / Leyline of the Void redirect the
@@ -9816,7 +9850,7 @@ impl GameState {
             Zone::Hand => self.players[owner].hand.push(card),
             // CR 614.6 — "put it on the bottom of its owner's library
             // instead" (Nissa's Chosen).
-            Zone::Library if card.definition.dies_to_library_bottom => {
+            Zone::Library if own_live && card.definition.dies_to_library_bottom => {
                 let owner = card.owner;
                 self.players[owner].library.push(card);
             }

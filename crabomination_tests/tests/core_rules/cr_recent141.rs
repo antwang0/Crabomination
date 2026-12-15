@@ -290,6 +290,132 @@ fn cr_113_10b_dragon_god_borrows_nothing_from_a_stripped_planeswalker() {
     }
 }
 
+/// CR 113.10b / 614 — the printed self-replacement *flags* go with the
+/// abilities: a frogged Darksteel Colossus stays in the graveyard, a frogged
+/// Gloomshrieker isn't exiled, a frogged Nissa's Chosen isn't bottomed.
+#[test]
+fn cr_113_10b_a_stripped_permanent_keeps_no_self_replacement_flag() {
+    let cases: [(&str, fn() -> crabomination::card::CardDefinition, fn(&GameState) -> bool); 3] = [
+        ("colossus", catalog::darksteel_colossus, |g| g.players[0].library.is_empty()),
+        ("gloomshrieker", catalog::gloomshrieker, |g| g.exile.is_empty()),
+        ("nissa's chosen", catalog::nissas_chosen, |g| g.players[0].library.is_empty()),
+    ];
+    for (name, def, replaced_nowhere) in cases {
+        for stripped in [false, true] {
+            let mut g = two_player_game();
+            g.players[0].library.clear();
+            let it = g.add_card_to_battlefield(0, def());
+            if stripped {
+                frog(&mut g, it);
+            }
+            g.remove_from_battlefield_to_graveyard_raw(it);
+            let in_yard = g.players[0].graveyard.iter().any(|c| c.id == it);
+            assert_eq!(in_yard, stripped, "{name} stripped: {stripped}");
+            assert_eq!(replaced_nowhere(&g), stripped, "{name} stripped: {stripped}");
+        }
+    }
+}
+
+/// CR 702.69a / 614.6 — Gravestorm counts permanents *put into* a graveyard
+/// from the battlefield: not a Legacy Weapon its own replacement shuffles
+/// back, nor a Sol Ring Rest in Peace exiles. (Disciple of the Vault's
+/// `PermanentDied` already skipped both; the turn's tally did not.)
+#[test]
+fn cr_702_69a_a_replaced_graveyard_trip_is_not_counted() {
+    use crabomination::card::SelectionRequirement;
+    for (name, def, rip, counted) in [
+        ("sol ring", catalog::sol_ring as fn() -> crabomination::card::CardDefinition, false, true),
+        ("sol ring under rest in peace", catalog::sol_ring, true, false),
+        ("legacy weapon", catalog::legacy_weapon, false, false),
+    ] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::disciple_of_the_vault());
+        if rip {
+            g.add_card_to_battlefield(1, catalog::rest_in_peace());
+        }
+        g.add_card_to_battlefield(0, def());
+        let ctx = EffectContext::for_ability(CardId(0), 0, None);
+        let evs = g
+            .resolve_effect(
+                &Effect::Sacrifice { who: Selector::You, count: Value::Const(1), filter: SelectionRequirement::Artifact },
+                &ctx,
+            )
+            .unwrap();
+        g.dispatch_triggers_for_events(&evs);
+        let triggered = g.stack.iter().any(|s| matches!(s, StackItem::Trigger { .. }));
+        assert_eq!(triggered, counted, "{name}: Disciple");
+        assert_eq!(g.permanents_to_graveyard_this_turn, u32::from(counted), "{name}: gravestorm");
+    }
+}
+
+/// CR 113.10b / 614 — Kumano's Pupils' "a creature dealt damage this turn by
+/// it would die, exile it instead" goes with its abilities: a frogged Pupils'
+/// victim dies.
+#[test]
+fn cr_113_10b_a_stripped_kumanos_pupils_exiles_nothing() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let pupils = g.add_card_to_battlefield(0, catalog::kumanos_pupils());
+        if stripped {
+            frog(&mut g, pupils);
+        }
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        g.resolve_effect(
+            &Effect::DealDamage { to: Selector::Target(0), amount: Value::Const(2) },
+            &EffectContext::for_ability(pupils, 0, Some(Target::Permanent(bear))),
+        )
+        .expect("damage");
+        g.check_state_based_actions();
+        assert!(g.battlefield_find(bear).is_none(), "stripped: {stripped}");
+        assert_eq!(g.players[1].graveyard.iter().any(|c| c.id == bear), stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 113.10b / 603.8 — a state trigger is an ability: a frogged Dandân
+/// (no Islands) and a frogged, lonely Emperor Crocodile stay.
+#[test]
+fn cr_113_10b_a_stripped_permanent_has_no_state_trigger() {
+    for (name, def) in [("dandan", catalog::dandan as fn() -> crabomination::card::CardDefinition), ("crocodile", catalog::emperor_crocodile)] {
+        for stripped in [false, true] {
+            let mut g = two_player_game();
+            let it = g.add_card_to_battlefield(0, def());
+            if stripped {
+                frog(&mut g, it);
+            }
+            g.check_state_based_actions();
+            for _ in 0..4 {
+                if matches!(g.stack.last(), Some(StackItem::Trigger { .. })) {
+                    let _ = g.resolve_top_of_stack();
+                }
+            }
+            assert_eq!(g.battlefield_find(it).is_some(), stripped, "{name} stripped: {stripped}");
+        }
+    }
+}
+
+/// CR 305.7 / 603.8 — under Blood Moon Dark Depths is a Mountain with no
+/// abilities: emptied of ice counters, it makes no Marit Lage.
+#[test]
+fn cr_305_7_dark_depths_under_blood_moon_has_no_state_trigger() {
+    for moon in [false, true] {
+        let mut g = two_player_game();
+        if moon {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+        }
+        let depths = g.add_card_to_battlefield(0, catalog::dark_depths());
+        if let Some(c) = g.battlefield_find_mut(depths) {
+            c.counters.clear();
+        }
+        g.check_state_based_actions();
+        for _ in 0..4 {
+            if matches!(g.stack.last(), Some(StackItem::Trigger { .. })) {
+                let _ = g.resolve_top_of_stack();
+            }
+        }
+        assert_eq!(g.battlefield_find(depths).is_some(), moon, "moon: {moon}");
+    }
+}
+
 /// CR 113.10b / 702.79a / 702.93a — persist and undying are abilities of the
 /// dying permanent: a frogged Kitchen Finks / Young Wolf stays dead.
 #[test]

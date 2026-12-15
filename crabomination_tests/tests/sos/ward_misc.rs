@@ -612,6 +612,8 @@ fn tragedy_feaster_ward_discard_lets_the_payer_pick_the_card() {
     })
     .expect("Bolt castable");
     drain_until_decision(&mut g);
+    // "Pay it?" first (the pick alone read as a decline to a bot seat).
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Bool(true))).unwrap();
 
     let pd = g.pending_decision.as_ref().expect("the Ward discard prompts its payer");
     assert!(matches!(pd.decision, Decision::ChooseCards { .. }), "a card pick, not an auto-discard");
@@ -624,8 +626,8 @@ fn tragedy_feaster_ward_discard_lets_the_payer_pick_the_card() {
     assert_eq!(card.damage, 3, "Ward was paid, so the Bolt resolved");
 }
 
-/// Paying is optional (CR 702.21b) — picking nothing declines the Ward and
-/// the spell is countered, with the hand left intact.
+/// Paying is optional (CR 702.21b) — declining the Ward ("pay it?" — no)
+/// counters the spell, with the hand left intact.
 #[test]
 fn declining_the_ward_discard_counters_the_spell() {
     use crabomination::game::types::Target;
@@ -647,7 +649,7 @@ fn declining_the_ward_discard_counters_the_spell() {
     .expect("Bolt castable");
     drain_until_decision(&mut g);
     assert!(g.pending_decision.is_some(), "the Ward discard prompts its payer");
-    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Cards(vec![]))).unwrap();
+    g.perform_action(GameAction::SubmitDecision(DecisionAnswer::Bool(false))).unwrap();
     drain_until_decision(&mut g);
 
     assert_eq!(g.players[1].hand.len(), 2, "declined — nothing was discarded");

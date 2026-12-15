@@ -2262,7 +2262,7 @@ impl GameState {
                 self.damage_exiles_victim_eot.contains(&s)
                     || self
                         .battlefield_find(s)
-                        .is_some_and(|c| c.definition.damage_exiles_if_dies)
+                        .is_some_and(|c| c.definition.damage_exiles_if_dies && !self.lost_all_abilities(s))
             })
             .unwrap_or(false);
         // Runesword — a creature this source damages can't be regenerated
@@ -3758,7 +3758,8 @@ impl GameState {
                 // CR 122.1 — Solemnity drops the enters-with-counters too.
                 let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                     Vec::new();
-                if let Some(spec) = enters_spec {
+                // CR 614.12 / 113.10b — none from a stripped entrant's own ability.
+                if let Some(spec) = enters_spec.filter(|_| !self.lost_all_abilities(cid)) {
                     counter_specs.push(spec);
                 }
                 // Metallic Mimic-style chosen-type ETB counters (any matching
