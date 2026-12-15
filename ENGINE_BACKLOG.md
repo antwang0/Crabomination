@@ -770,6 +770,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 
 3. **State (2026-12-15, `modern_decks` hundred-twentieth `01WRuXc5FB`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 115.7a — Silver Wyvern** retargets a spell *or ability*, only to a creature (`ChangeSpell{,Creature}Target` gained a stack-ability arm; Quicksilver Dragon creature-only); **bot: `auto_target_for_ability` read source-relative filters with no source** — "targets only this creature" never found a target (Torchling), "another target creature" (`OtherThanSource`, 1,694 uses) could name the source; it now re-asks with the source when the sourceless pick fails the slot filter; **Clarion Conqueror locks mana abilities** (`{Artifact,Creature}ActivatedAbilitiesLockedInclMana`, on the `MANA_STATIC` lane). 🔎 **Description census** (static `description` qualifiers vs oracle) found 8 real bugs, every one cube-frozen: Collector Ouphe / Cursed Totem / Null Rod / Stony Silence / Phyrexian Revoker (no mana exception), Kinsbaile Cavalier, Terror of Kruin Pass, Goblin King (INCOMPLETE_CARDS frozen pile). 💡 Left: the frozen pile (land at the retrain); Volrath's Shapeshifter / Vesuva / Clone under a strip (murky); Runestone Caverns' play window. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twentieth.
 
+## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-third, `01WRuXc3ta`) — equip / fortify / reconfigure on the stack
+
+Claimed: the hundred-twenty-second's 💡 "equip / crew / cycling resolve at once" (CR 602.2) — equip, fortify and
+reconfigure first; crew / saddle / cycling if time allows. Pod seeds 31730-31739.
+
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-second, `01WRuXc6kS`) — activation cost modifiers and the activation event on every keyword action
 
 Claimed: the hundred-twenty-first's leftovers and pod seeds 31720-31729. Used 31720-31722; 31723-31729 released.
@@ -814,7 +819,9 @@ Claimed: the hundred-twenty-first's leftovers and pod seeds 31720-31729. Used 31
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first, `01WRuXc3To`) — activation locks and taxes on every activation action
 
 Claimed: pod seeds 31710-31719 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows read
-fresh for cheap fixes. Used 31710-31716; 31717-31719 released.
+fresh for cheap fixes. Used 31710-31717; 31718-31719 released. 31717 × 3,000 (CONCEDE) at the tax tip: 21,000 games, 0
+panics, 5 undecided (4 Descent draws; Star of Extinction into Arcbond on Windborn Muse, 20 to every player — CR 104.4a).
+Clippy `--workspace --exclude crabomination_client --all-targets`: 0 after one lint in `activation_locks.rs`.
 
 - ✅ **A guard in one funnel, bypassed by sibling paths — the activation locks (CR 602.5).** Every lock lived in
   `activate_ability_inner`; loyalty, equip, reconfigure, crew, saddle, cycling, landcycling, ninjutsu, reinforce
@@ -825,6 +832,12 @@ fresh for cheap fixes. Used 31710-31716; 31717-31719 released.
   source's name (channel). `GameAction::is_activation` names the set; City of Solitude and the cast-lock scan read
   it (off-turn cycling / ninjutsu / crew were open). ⚠ Not built: crew / saddle / loyalty pay no activation tax
   (no mana payment on those paths); "Cycling—Pay N life" isn't taxed.
+- 🔎 OPEN (filed, not built): **the keyword activations emit no `GameEvent::AbilityActivated`** — only
+  `activate_ability_inner`, `ninjutsu` and `activate_loyalty_ability_picked` push it, so Harsh Mentor ("an ability
+  of an artifact, creature, or land") misses equip / crew / saddle / reconfigure, and "activated this turn" tallies
+  miss them. ⚠ Equip and reconfigure resolve on activation (no stack object, CR 602.2 wants one), so an event alone
+  invites Rings of Brighthearth / Lithoform Engine to copy an ability that was never on the stack — put equip on
+  the stack first, then emit.
 - ✅ **CR 602.2b — one tax walker** (`nonmana_activation_tax`: Suppression Field, filtered / attached taxes, Tithe
   Taker): `activate_ability` reads it and the keyword actions above now pay it.
 - ✅ **No printed mana exception, so mana abilities lock too:** Sen Triplets (`Effect::PlayerCantActivateAbilitiesThisTurn`,
