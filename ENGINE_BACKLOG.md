@@ -790,6 +790,10 @@ seated, non-frozen cards (Boot Nipper / Wingfold Pteron / Helica Glider, Teferi'
   a life tax was paid at any total). `deny_tax_kind`: mana with its cost, life as `PayLife` (the Rhystic buffer), a
   card / permanent against a constant life loss to the payer as `OptionalKind::GiveUpToAvoidLifeLoss` (paid at ≤ 10
   life after the loss). Pools byte-identical (no 2-player card reaches it).
+- ✅ **CR 121.2a — a dig that replaces a draw needs no library** (Pavel Chekov — seated — and Abundance's hook,
+  Archmage Ascension's tutor): both digs refused an empty library, so the draw went ahead and decked the drawer.
+  Per the rulings (Abundance 2007-07-15, Pavel Chekov 2026-10-07) the replacement applies, finds nothing, and nobody
+  is decked; with an empty library it is taken unasked.
 - 🔎 Stale INCOMPLETE rows: Boot Nipper / Wingfold Pteron / Helica Glider already ask (`AsEntersChooseMode`).
   Censuses closed clean: "counter target activated / triggered ability" bodies vs oracle (Consign to Memory is
   already in the frozen pile), "spell or ability" retargets (`ChooseNewTargetsForSpell` handles abilities), graveyard-
@@ -799,7 +803,8 @@ seated, non-frozen cards (Boot Nipper / Wingfold Pteron / Helica Glider, Teferi'
   31688 × 1,000 (`CRAB_POD_FUZZ=100`), 31685 `--a dflt` 4/6/8 × 200: 81,100 games, 0 panics, 13 undecided (0.016 %),
   every one read — simultaneous-loss draws (CR 104.4a) ×8, Ganax + Lathliss loop (CR 104.4b), Divine Intervention,
   board caps: Sakashima (legend rule off) + 19 Mondrak + Ocelot Pride, Mentor of the Meek + doublers, Prava/Thrasios
-  Doubling Season. Audit build 31686 every deck × 4/6 (2,657 games): 0 aborts, 1 Descent into Avernus draw.
+  Doubling Season. 31689 × 2,000 at the closing tip (14,000 games): 0 panics, 4 simultaneous-loss draws. Audit
+  build 31686 every deck × 4/6 (2,657 games): 0 aborts, 1 Descent into Avernus draw.
 - Ir (release, callgrind `--games 6 --threads 1`): fixed 1,136,317,682 → 1,136,791,710 (+0.042 %), cube
   3,341,472,373 → 3,342,446,922 (+0.029 %); wall-clock `--bench` within its ±8 % box noise.
 
