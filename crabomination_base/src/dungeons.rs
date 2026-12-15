@@ -299,11 +299,29 @@ pub fn dungeon_of_the_mad_mage() -> DungeonDefinition {
                 effect: Effect::Scry { who: PlayerRef::You, amount: Value::Const(3) },
                 next: &[8],
             },
-            // "Draw three cards and reveal them. You may cast one without
-            // paying its cost" — the free cast is approximated to the draws.
+            // "Draw three cards and reveal them. You may cast one of them
+            // without paying its mana cost": the top three are bound before the
+            // draw, so the offer is only the drawn cards (the reveal is unmodelled).
             DungeonRoom {
                 name: "Mad Wizard's Lair",
-                effect: Effect::Draw { who: Selector::You, amount: Value::Const(3) },
+                effect: Effect::WithTargets {
+                    what: Selector::TopOfLibrary { who: PlayerRef::You, count: Value::Const(3) },
+                    body: Box::new(Effect::Seq(vec![
+                        Effect::Draw { who: Selector::You, amount: Value::Const(3) },
+                        Effect::CastAnyOrderWithoutPaying {
+                            // Slots, not `AllTargets` (that reads permanents only).
+                            what: Selector::Both(
+                                Box::new(Selector::Target(0)),
+                                Box::new(Selector::Both(Box::new(Selector::Target(1)), Box::new(Selector::Target(2)))),
+                            ),
+                            source_zone: crate::card::Zone::Hand,
+                            filter: None,
+                            cap: Some(Value::ONE),
+                            total_mana_value: None,
+                            exile_after: false,
+                        },
+                    ])),
+                },
                 next: &[],
             },
         ],
