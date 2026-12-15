@@ -5321,6 +5321,8 @@ impl SelectionRequirement {
                 | Self::SpellTargetsSinglePermanentOrPlayer
                 | Self::SpellTargetsOnlyOneOpponentOrTheirs
                 | Self::SpellWithAnyTarget
+                | Self::SpellNotCastFromHand
+                | Self::SpellNoManaSpent
         )
     }
 

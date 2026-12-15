@@ -1429,6 +1429,8 @@ fn cleave_wash_away_base_needs_non_hand_cast() {
         card_id: dart, target: Some(Target::Player(0)),
         additional_targets: vec![], mode: None, x_value: None,
     }).expect("Lava Dart flashback");
+    // Bug fix: the bot's walker saw no target for a bare `SpellNotCastFromHand`.
+    assert_eq!(g.auto_target_for_effect(&catalog::wash_away().effect, 0), Some(Target::Permanent(dart)));
     let wash = g.add_card_to_hand(0, catalog::wash_away());
     g.players[0].mana_pool.add(Color::Blue, 1);
     g.priority.player_with_priority = 0;

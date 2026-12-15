@@ -2699,3 +2699,48 @@ fn every_live_keyword_grant_filter_has_a_layer_form() {
     }
     assert!(bad.is_empty(), "live keyword grants with no layer form:\n{}", bad.join("\n"));
 }
+
+/// CR 115.1 — a target slot whose filter names a stack object must be one a
+/// target walker walks the stack for: the stack-spell gate
+/// (`is_stack_spell_atom`) or the stack-ability gate. Rebuff the Wicked's
+/// bare `SpellTargetsMatching` and Wash Away's bare `SpellNotCastFromHand`
+/// were outside the walker's hand list, so no bot ever found their targets.
+#[test]
+fn every_stack_target_filter_is_walked() {
+    use crabomination::effect::Effect;
+    let mut seen: HashSet<&'static str> = HashSet::new();
+    let mut bad: Vec<String> = Vec::new();
+    for factory in all_known_factories() {
+        let def = factory();
+        if !seen.insert(def.name) {
+            continue;
+        }
+        let mut roots: Vec<&Effect> = vec![&def.effect];
+        roots.extend(def.triggered_abilities.iter().map(|t| &t.effect));
+        roots.extend(def.activated_abilities.iter().map(|a| &a.effect));
+        roots.extend(def.loyalty_abilities.iter().map(|a| &a.effect));
+        fn walk<'a>(e: &'a Effect, out: &mut Vec<&'a Effect>) {
+            out.push(e);
+            e.for_each_inner(&mut |x| walk(x, out));
+        }
+        let mut all = Vec::new();
+        for r in roots {
+            walk(r, &mut all);
+        }
+        for e in all {
+            for slot in 0..4u8 {
+                if let Some(f) = e.target_filter_for_slot(slot)
+                    && f.mentions_stack_object()
+                    && !f.mentions_offboard_zone()
+                    && !f.mentions_stack_spell()
+                    && !f.mentions_stack_ability()
+                {
+                    bad.push(format!("{} slot {slot}: {f:?}", def.name));
+                }
+            }
+        }
+    }
+    bad.sort();
+    bad.dedup();
+    assert!(bad.is_empty(), "stack target filters no walker walks:\n{}", bad.join("\n"));
+}
