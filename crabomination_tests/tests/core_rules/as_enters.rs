@@ -677,6 +677,48 @@ fn cr_614_12a_a_ui_seat_is_asked_whether_to_pay_the_shockland() {
     assert!(g.pending_decision.is_none(), "the entry finished on the answer");
 }
 
+/// CR 614.12 / 305.7 — an "as enters" replacement is the entrant's own
+/// ability, read as it would exist on the battlefield. Under Blood Moon Steam
+/// Vents is a Mountain with no such ability (Blood Moon ruling): it enters
+/// untapped and no life is paid. Before the fix the bot paid 2 life.
+#[test]
+fn cr_614_12_a_blood_mooned_shockland_asks_for_no_life_and_enters_untapped() {
+    for moon in [false, true] {
+        let mut g = two_player_game();
+        if moon {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+        }
+        let before = g.players[0].life;
+        let id = g.add_card_to_hand(0, catalog::steam_vents());
+        g.perform_action(GameAction::PlayLand(id)).expect("land drop is legal");
+        assert!(!g.battlefield_find(id).expect("entered").tapped, "moon: {moon}");
+        // AutoDecider pays when asked; under the Moon nothing asks.
+        assert_eq!(g.players[0].life, if moon { before } else { before - 2 }, "moon: {moon}");
+    }
+}
+
+/// CR 614.12 — the same for a choice (Blood Moon ruling names Cavern of
+/// Souls) and for a creature under Humility (Metallic Mimic): no type is
+/// chosen for a permanent that enters without the ability.
+#[test]
+fn cr_614_12_a_stripped_entrant_makes_no_as_enters_choice() {
+    for strip in [false, true] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        if strip {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+            g.add_card_to_battlefield(1, catalog::humility());
+        }
+        let cavern = g.add_card_to_hand(0, catalog::cavern_of_souls());
+        g.perform_action(GameAction::PlayLand(cavern)).expect("land drop is legal");
+        let mimic = g.move_card_to_battlefield_for_test(0, catalog::metallic_mimic());
+        for (name, id) in [("Cavern of Souls", cavern), ("Metallic Mimic", mimic)] {
+            let chosen = g.battlefield_find(id).expect("entered").chosen_creature_type;
+            assert_eq!(chosen.is_some(), !strip, "{name}, stripped: {strip}");
+        }
+    }
+}
+
 // ── The "other" bucket's convertible members (CR 614.12) ───────────────────
 
 /// Eight more as-enters clauses that were ETB triggers, each stamping a value

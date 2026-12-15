@@ -173,13 +173,15 @@ impl GameState {
     /// One battlefield lookup answering "does any of the three appliers have
     /// anything to do?". Every entry path calls the funnel and almost no
     /// permanent carries one of these, so the negative is the hot case and it
-    /// costs one lookup rather than three.
+    /// costs one lookup rather than three. CR 614.12 / 113.10b: they are the
+    /// entrant's own abilities, so one entering stripped (a shockland or
+    /// Cavern of Souls under Blood Moon, Metallic Mimic under Humility) has none.
     fn has_as_enters_replacement(&self, card_id: CardId) -> bool {
         self.battlefield.find_by_id(card_id).is_some_and(|c| {
             c.definition.as_enters_effect.is_some()
                 || c.definition.enters_as_choice.is_some()
                 || c.definition.enter_modes.is_some()
-        })
+        }) && !self.lost_all_abilities(card_id)
     }
 
     /// The two mode pickers, which answer through the decider directly and so
