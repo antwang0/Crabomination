@@ -247,3 +247,28 @@ fn zirda_reduces_suppression_fields_crew_tax_to_one() {
         assert_eq!(r.is_ok(), mana == 1, "mana {mana}: {r:?}");
     }
 }
+
+/// CR 601.2f — increases, then reductions: Zirda's own {1} ability under
+/// Suppression Field is {3} cut to {1}, not {1} (floored) then taxed to {3}.
+#[test]
+fn cr_601_2f_zirda_cuts_after_suppression_fields_tax() {
+    for mana in [1, 3] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::suppression_field());
+        let zirda = g.add_card_to_battlefield(1, catalog::zirda_the_dawnwaker());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        g.battlefield_find_mut(zirda).unwrap().summoning_sick = false;
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let r = g.perform_action(GameAction::ActivateAbility {
+            card_id: zirda,
+            ability_index: 0,
+            target: Some(Target::Permanent(bear)),
+            additional_targets: Vec::new(),
+            x_value: None,
+            mode: None,
+        });
+        assert!(r.is_ok(), "mana {mana}: {r:?}");
+        assert_eq!(g.players[1].mana_pool.total(), mana - 1, "paid {{1}}");
+    }
+}

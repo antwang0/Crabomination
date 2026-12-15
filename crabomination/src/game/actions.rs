@@ -24968,6 +24968,46 @@ impl GameState {
         if let Some(n) = state_defined_x {
             effective_mana_cost.add_generic(n);
         }
+        // CR 601.2f — cost increases from other objects land before any
+        // reduction below, so a floored cut (Zirda) sees the taxed total.
+        // Skyseer's Chariot — abilities of sources with the named card name
+        // cost {N} more. A non-mana ability reads it in `nonmana_activation_tax`
+        // below; a mana ability here, behind the mana-static lane.
+        if ability_is_mana
+            && self.board_has_mana_static()
+            && let Some(name) = self.battlefield_find(card_id).map(|c| c.battlefield_name())
+        {
+            let tax: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    crate::effect::StaticEffect::NamedSourcesActivationTax { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if tax > 0 {
+                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+            }
+        }
+
+        // Suppression Field — non-mana activated abilities cost {N} more,
+        // for every player's activations. Tithe Taker adds the same tax but
+        // only to opponents' activations on its controller's turn.
+        if !ability_is_mana {
+            let tax = self.nonmana_activation_tax(p, card_id);
+            if tax > 0 {
+                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+            }
+        }
+
+        // Kopala, Warden of Waves — an opponent's ability aimed at a matching
+        // permanent of the static's controller costs {N} more.
+        let tax = self.targeted_ability_tax(p, target.iter().chain(additional_targets.iter()));
+        if tax > 0 {
+            effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+        }
         let activated_x = if let Some(n) = state_defined_x {
             n
         } else if ability.mana_cost.has_x()
@@ -25330,45 +25370,6 @@ impl GameState {
                 effective_mana_cost.reduce_generic(total.min(max_cut));
             }
         }
-        // Skyseer's Chariot — abilities of sources with the named card name
-        // cost {N} more. A non-mana ability reads it in `nonmana_activation_tax`
-        // below; a mana ability here, behind the mana-static lane.
-        if ability_is_mana
-            && self.board_has_mana_static()
-            && let Some(name) = self.battlefield_find(card_id).map(|c| c.battlefield_name())
-        {
-            let tax: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::NamedSourcesActivationTax { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
-        }
-
-        // Suppression Field — non-mana activated abilities cost {N} more,
-        // for every player's activations. Tithe Taker adds the same tax but
-        // only to opponents' activations on its controller's turn.
-        if !ability_is_mana {
-            let tax = self.nonmana_activation_tax(p, card_id);
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
-        }
-
-        // Kopala, Warden of Waves — an opponent's ability aimed at a matching
-        // permanent of the static's controller costs {N} more.
-        let tax = self.targeted_ability_tax(p, target.iter().chain(additional_targets.iter()));
-        if tax > 0 {
-            effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-        }
-
         // CR 106.6 — "spend only mana of the chosen color": last, so taxes and
         // reductions land first and every remaining generic pip is recoloured.
         if ability.spend_only_chosen_color
