@@ -23572,9 +23572,12 @@ impl GameState {
             }
             // Archmage Ascension — "you may instead search your library for a
             // card, put that card into your hand, then shuffle."
+            // An empty library is no bar to either dig (CR 121.2a): it finds
+            // nothing, and the draw it replaced can't deck anyone (Abundance,
+            // 2007-07-15; Pavel Chekov, 2026-10-07) — taken unasked, it only saves.
             DrawDig::Tutor => {
-                if self.players[p].library.is_empty()
-                    || !ask(self, "Search your library for a card instead of drawing?")
+                if !self.players[p].library.is_empty()
+                    && !ask(self, "Search your library for a card instead of drawing?")
                 {
                     return false;
                 }
@@ -23593,8 +23596,8 @@ impl GameState {
             // Abundance — "choose land or nonland and reveal cards from the top
             // of your library until you reveal a card of the chosen kind."
             DrawDig::RevealUntilKind => {
-                if self.players[p].library.is_empty()
-                    || !ask(self, "Reveal until a land/nonland instead of drawing?")
+                if !self.players[p].library.is_empty()
+                    && !ask(self, "Reveal until a land/nonland instead of drawing?")
                 {
                     return false;
                 }

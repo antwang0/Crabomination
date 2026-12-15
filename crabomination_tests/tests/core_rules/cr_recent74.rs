@@ -209,3 +209,30 @@ fn cr_508_1_attackable_players_drops_a_locked_out_defender() {
         "seat 1 did nothing on their last turn, so no attacker can be declared at them"
     );
 }
+
+// ── CR 121.2a — a dig that replaces a draw needs no library ──────────────────
+
+/// Bug fix (Abundance 2007-07-15, Pavel Chekov 2026-10-07 rulings): with an
+/// empty library the "instead" dig still replaces the draw — nothing reaches
+/// the hand, but no draw was attempted, so nobody is decked. The engine
+/// refused the replacement and the drawer lost.
+#[test]
+fn cr_121_2a_a_draw_dig_saves_an_empty_library() {
+    for live in [live_ascension as fn(&mut GameState), |g: &mut GameState| {
+        g.add_card_to_battlefield(0, catalog::pavel_chekov_first_posting());
+    }] {
+        let mut g = two_player_game();
+        live(&mut g);
+        assert!(g.players[0].library.is_empty());
+        let mut events = Vec::new();
+        g.draw_one_or_deck(0, &mut events);
+        g.check_state_based_actions();
+        assert!(g.players[0].is_alive(), "the replaced draw decked nobody");
+    }
+    // The control: no dig, and the empty-library draw decks the drawer.
+    let mut g = two_player_game();
+    g.draw_one_or_deck(0, &mut Vec::new());
+    g.check_state_based_actions();
+    assert!(!g.players[0].is_alive(), "an unreplaced draw from an empty library loses (CR 704.5b)");
+}
+

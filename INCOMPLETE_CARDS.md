@@ -862,7 +862,7 @@ block). Fixed:
 | Plasmancer | name "Swamp" | Swamp subtype |
 | Reroute | could target a triggered ability | activated only |
 
-OPEN (filed, not built): Pavel Chekov (empty-library replacement refused; land/nonland auto pick — shared with
+OPEN (filed, not built): Pavel Chekov (~~empty-library replacement refused~~ fixed hundred-eighteenth, CR 121.2a; land/nonland auto pick — shared with
 Abundance's hook), Reincarnation (pick in any graveyard; owner vs controller), ~~Oildeep Gearhulk~~ (fixed sixtieth: a may pick, the draw gated on it), ~~Pit Fight~~ (fixed fifty-fifth: `OtherThanTargetSlot(0)`), Reroute's "single
 target", ~~Pack Attack (planeswalker attacks count its controller)~~ (fixed sixty-fourth: players only, also Melee / Custodi Soulcaller / Iron Mastiff …), Orim's Prayer / Oath of Kaya (per-batch shapes),
 Ordeal cycle (sacrificed-another-way payoff), Orca / Serra's Hymn (divided target caps 4 / 4; ~~Scapegoat 6~~ 20, sixty-sixth), Start // Finish
