@@ -226,6 +226,7 @@ mod life_events;
 mod draw_batch;
 mod library_arrivals;
 mod crew_loyalty;
+mod activation_locks;
 mod exile_return;
 mod answer_log;
 pub(crate) mod spell_copy;
@@ -21691,7 +21692,10 @@ impl GameState {
                 ability_index,
                 target,
                 x_value,
-            } => self.activate_loyalty_ability(card_id, ability_index, target, x_value),
+            } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, card_id)?;
+                self.activate_loyalty_ability(card_id, ability_index, target, x_value)
+            }
             GameAction::DeclareAttackers(ids) => self.declare_attackers(ids),
             GameAction::DeclareAttackersBanded { attacks, bands } => {
                 self.declare_attackers_banded(attacks, bands)
@@ -21706,19 +21710,44 @@ impl GameState {
             // `unreachable!()` because the proof is that far away and the
             // caller is bot self-play (`scripts/audit_panics.py`).
             GameAction::SubmitDecision(_) => Err(GameError::NoDecisionPending),
-            GameAction::Cycle { card_id, x_value } => self.cycle_card(card_id, x_value),
-            GameAction::Reinforce { card_id, target } => self.reinforce_card(card_id, target),
+            // CR 602.5 — each arm below is a non-mana activation outside
+            // `activate_ability`; `nonmana_activation_lock` asks its locks.
+            GameAction::Cycle { card_id, x_value } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, card_id)?;
+                self.cycle_card(card_id, x_value)
+            }
+            GameAction::Reinforce { card_id, target } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, card_id)?;
+                self.reinforce_card(card_id, target)
+            }
             GameAction::ActivateDiscardAbility { card_id } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, card_id)?;
                 self.activate_discard_ability(card_id)
             }
-            GameAction::Landcycle { card_id } => self.landcycle_card(card_id),
-            GameAction::Equip { equipment, target } => self.equip(equipment, target),
+            GameAction::Landcycle { card_id } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, card_id)?;
+                self.landcycle_card(card_id)
+            }
+            GameAction::Equip { equipment, target } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, equipment)?;
+                self.equip(equipment, target)
+            }
             GameAction::Reconfigure { equipment, target } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, equipment)?;
                 self.reconfigure(equipment, target)
             }
-            GameAction::Crew { vehicle, crew_creatures } => self.crew(vehicle, &crew_creatures),
-            GameAction::Saddle { mount, creatures } => self.saddle(mount, &creatures),
-            GameAction::Ninjutsu { ninja, returning } => self.ninjutsu(ninja, returning),
+            GameAction::Crew { vehicle, crew_creatures } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, vehicle)?;
+                self.crew(vehicle, &crew_creatures)
+            }
+            GameAction::Saddle { mount, creatures } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, mount)?;
+                self.saddle(mount, &creatures)
+            }
+            GameAction::Ninjutsu { ninja, returning } => {
+                self.nonmana_activation_lock(self.priority.player_with_priority, ninja)?;
+                self.ninjutsu(ninja, returning)
+            }
             // Fallback attribution for direct (non-networked) callers — the
             // server intercepts `Concede` in `handle_action` and routes it to
             // the *sending* seat via `concede`, bypassing this path entirely.

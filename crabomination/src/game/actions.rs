@@ -23042,12 +23042,16 @@ impl GameState {
         // field bare made each one a Pithing Needle. Phyrexian Revoker's
         // sibling takes mana abilities too; it rides the mana-static lane.
         if !ability.emblem_ability && (!ability_is_mana || self.board_has_mana_static()) {
+            // Any zone (Pithing Needle's rulings): a channel ability in hand,
+            // an exile or command-zone ability too.
             let source_name = if source_in_gy {
                 self.players[source_owner].graveyard.iter()
                     .find(|c| c.id == card_id)
                     .map(|c| c.definition.name)
+            } else if let Some(c) = bf_src!() {
+                Some(c.battlefield_name())
             } else {
-                bf_src!().map(|c| c.battlefield_name())
+                self.find_card_anywhere(card_id).map(|c| c.definition.name)
             };
             if let Some(name) = source_name
                 && self.battlefield.iter().any(|c| {
@@ -23116,7 +23120,7 @@ impl GameState {
         }
 
         // Overwhelming Splendor — the enchanted player can't activate
-        // non-mana abilities (loyalty abilities take another action).
+        // non-mana abilities (the other activation actions: `nonmana_activation_lock`).
         if !ability_is_mana
             && self.battlefield.iter().any(|c| {
                 c.attached_to_player == Some(p)
