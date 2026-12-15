@@ -5378,11 +5378,14 @@ fn decide_pending_policy_inner(
         crate::decision::Decision::Scry { player, cards, mode } if *player == seat => {
             decide_scry(state, seat, cards, *mode)
         }
-        // Prismatic Strands names the color hitting the bot hardest.
+        // Prismatic Strands names the color hitting the bot hardest. The ask
+        // comes while it resolves, off every zone: the paused resume holds it
+        // (`optional_trigger_def`), or the inline snapshot.
         crate::decision::Decision::ChooseColor { source, legal }
-            if state.find_card_anywhere(*source).is_some_and(|c| {
-                matches!(c.definition.effect, Effect::PreventAllDamageFromChosenColorGlobally)
-            }) && super::fog::fog_color(state, seat).is_some_and(|c| legal.contains(&c)) =>
+            if optional_trigger_def(state, *source)
+                .or_else(|| state.resolving_spell_def(*source))
+                .is_some_and(|d| matches!(d.effect, Effect::PreventAllDamageFromChosenColorGlobally))
+                && super::fog::fog_color(state, seat).is_some_and(|c| legal.contains(&c)) =>
         {
             crate::decision::DecisionAnswer::Color(super::fog::fog_color(state, seat).unwrap_or(legal[0]))
         }

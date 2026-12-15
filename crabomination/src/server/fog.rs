@@ -203,4 +203,33 @@ mod tests {
         ));
         assert_eq!(fog_color(&g, 1), Some(Color::Green), "Craw Wurm is green");
     }
+
+    /// CR 615.1 — the colour is asked while Prismatic Strands resolves, off
+    /// every zone; the pick read `find_card_anywhere`, missed the spell, and
+    /// named the hand's colour (White on an empty hand) instead of the Wurm's.
+    #[test]
+    fn prismatic_strands_names_the_attackers_color_while_it_resolves() {
+        let (mut g, _) = attacked_pod();
+        g.players[1].wants_ui = true;
+        let strands = g.add_card_to_hand(1, crate::catalog::prismatic_strands());
+        g.players[1].mana_pool.add(Color::White, 3);
+        g.perform_action(GameAction::CastSpell {
+            card_id: strands,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: None,
+        })
+        .expect("cast");
+        for _ in 0..6 {
+            if g.pending_decision.is_some() {
+                break;
+            }
+            g.perform_action(GameAction::PassPriority).expect("pass");
+        }
+        let decision = g.pending_decision.as_ref().map(|p| p.decision.clone()).expect("the colour is asked");
+        assert!(matches!(decision, crate::decision::Decision::ChooseColor { source, .. } if source == strands));
+        let answer = crate::server::bot::decide_pending_policy(&g, 1, &crate::server::bot::EvalWeights::default(), &decision, false);
+        assert_eq!(answer, crate::decision::DecisionAnswer::Color(Color::Green), "Craw Wurm is green");
+    }
 }
