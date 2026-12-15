@@ -40001,18 +40001,32 @@ impl GameState {
                 else {
                     return Ok(());
                 };
-                let found = self.stack.iter().enumerate().find_map(|(i, si)| match si {
-                    StackItem::Spell { card, caster, target, additional_targets, .. }
-                        if card.id == spell_id
-                            && target.is_some()
-                            && additional_targets.is_empty() =>
-                    {
-                        Some((i, card.definition.arc(), target.clone(), *caster))
-                    }
-                    _ => None,
-                });
-                let Some((idx, def, current, caster)) = found else { return Ok(()) };
-                let owner = Retargeted { controller: caster, source: spell_id };
+                // CR 115.7a — "spell or ability": a stack ability by its own id.
+                let found = if crate::game::types::is_stack_ability_id(spell_id) {
+                    self.stack_ability_pos(spell_id, None).and_then(|i| match &self.stack[i] {
+                        StackItem::Trigger { effect, source, controller, target, additional_targets, .. }
+                            if target.is_some() && additional_targets.is_empty() =>
+                        {
+                            let name = self.find_card_anywhere(*source).map_or("ability", |c| c.definition.name);
+                            Some((i, (**effect).clone(), name, target.clone(), *controller, *source))
+                        }
+                        _ => None,
+                    })
+                } else {
+                    self.stack.iter().enumerate().find_map(|(i, si)| match si {
+                        StackItem::Spell { card, caster, target, additional_targets, .. }
+                            if card.id == spell_id
+                                && target.is_some()
+                                && additional_targets.is_empty() =>
+                        {
+                            let def = card.definition.arc();
+                            Some((i, def.effect.clone(), def.name, target.clone(), *caster, spell_id))
+                        }
+                        _ => None,
+                    })
+                };
+                let Some((idx, eff, name, current, caster, src)) = found else { return Ok(()) };
+                let owner = Retargeted { controller: caster, source: src };
                 // Meddle — "and that target is a creature".
                 if only.is_some()
                     && !matches!(&current, Some(Target::Permanent(id))
@@ -40025,9 +40039,10 @@ impl GameState {
                 // excludes the original) rather than the copy repointer
                 // (which offers the original first and so never moved it).
                 let chosen =
-                    self.retarget_slot_matching(&def.effect, def.name, ctx.controller, owner, 0, &current, &[], only.as_ref());
+                    self.retarget_slot_matching(&eff, name, ctx.controller, owner, 0, &current, &[], only.as_ref());
                 if chosen != current
-                    && let Some(StackItem::Spell { target, .. }) = self.stack.get_mut(idx)
+                    && let Some(StackItem::Spell { target, .. } | StackItem::Trigger { target, .. }) =
+                        self.stack.get_mut(idx)
                 {
                     *target = chosen.clone();
                     if let Some(t) = chosen {

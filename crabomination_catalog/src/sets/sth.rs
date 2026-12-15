@@ -1582,14 +1582,20 @@ pub fn shard_phoenix() -> CardDefinition {
     }
 }
 
-/// Silver Wyvern — {3}{U}{U} 4/3 flier that shrugs off anything aimed at it.
+/// Silver Wyvern — {3}{U}{U} 4/3 flier: "{U}: Change the target of target
+/// spell or ability that targets only this creature. The new target must be
+/// a creature."
 pub fn silver_wyvern() -> CardDefinition {
     CardDefinition {
         keywords: vec![Keyword::Flying],
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
-            effect: Effect::ChangeSpellTarget {
-                what: target_filtered(R::IsSpellOnStack.and(R::SpellTargetsOnlySource)),
+            effect: Effect::ChangeSpellCreatureTarget {
+                what: target_filtered(
+                    R::IsSpellOnStack
+                        .and(R::SpellTargetsOnlySource)
+                        .or(R::HasAbilityOnStack.and(R::SpellTargetsOnlySource)),
+                ),
             },
             ..Default::default()
         }],

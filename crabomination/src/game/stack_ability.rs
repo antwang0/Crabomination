@@ -245,6 +245,10 @@ impl GameState {
             R::ControlledByOpponent => !self.same_team(*owner, controller),
             // CR 115.7 — "spell or ability with a single target".
             R::SpellWithSingleTarget => target.is_some() && additional_targets.is_empty(),
+            // "spell or ability that targets only this creature" (Silver Wyvern).
+            R::SpellTargetsOnlySource => {
+                additional_targets.is_empty() && source.is_some_and(|s| *target == Some(Target::Permanent(s)))
+            }
             R::SpellTargetsSinglePermanentOrPlayer => {
                 additional_targets.is_empty()
                     && match target {

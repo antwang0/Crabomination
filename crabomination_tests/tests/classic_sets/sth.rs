@@ -818,3 +818,57 @@ fn reins_of_power_swaps_only_the_two_armies() {
     assert!(g.battlefield_find(bears[1]).unwrap().tapped, "the third seat's creature is untouched");
     assert!(!g.computed_permanent(bears[1]).unwrap().keywords().contains(&Keyword::Haste));
 }
+
+/// CR 115.7a — Silver Wyvern moves a spell *or ability* that targets only it,
+/// and only to a creature: a Bolt with no other creature to hit stays on the
+/// Wyvern (it can't be sent at a player); an Icy Manipulator activation goes
+/// to the other creature.
+#[test]
+fn silver_wyvern_redirects_spells_and_abilities_to_creatures_only() {
+    let mut g = two_player_game();
+    let wyvern = g.add_card_to_battlefield(0, catalog::silver_wyvern());
+    g.clear_sickness(wyvern);
+    let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::CastSpell {
+        card_id: bolt,
+        target: Some(Target::Permanent(wyvern)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("bolt");
+    let eff = g.battlefield_find(wyvern).unwrap().definition.activated_abilities[0].effect.clone();
+    // Bug fix: the bot's picker read "targets only this creature" with no source.
+    assert_eq!(g.auto_target_for_ability(&eff, 0, wyvern), Some(Target::Permanent(bolt)));
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    activate(&mut g, wyvern, 0, Some(Target::Permanent(bolt))).expect("wyvern on the bolt");
+    drain_stack(&mut g);
+    assert_eq!(g.players[1].life, 20, "a player is no new target");
+    assert!(g.battlefield_find(wyvern).is_none(), "no other creature: the Bolt stays");
+
+    let wyvern = g.add_card_to_battlefield(0, catalog::silver_wyvern());
+    g.clear_sickness(wyvern);
+    let wurm = g.add_card_to_battlefield(1, catalog::craw_wurm());
+    let icy = g.add_card_to_battlefield(1, catalog::icy_manipulator());
+    g.clear_sickness(icy);
+    g.players[1].mana_pool.add_colorless(1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: icy,
+        ability_index: 0,
+        target: Some(Target::Permanent(wyvern)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("icy");
+    let eff = g.battlefield_find(wyvern).unwrap().definition.activated_abilities[0].effect.clone();
+    let aim = g.auto_target_for_ability(&eff, 0, wyvern).expect("the ability is a candidate");
+    g.players[0].mana_pool.add(Color::Blue, 1);
+    activate(&mut g, wyvern, 0, Some(aim)).expect("wyvern on the ability");
+    drain_stack(&mut g);
+    assert!(!g.battlefield_find(wyvern).unwrap().tapped, "the tap moved off the Wyvern");
+    assert!(g.battlefield_find(wurm).unwrap().tapped, "onto the other creature");
+}

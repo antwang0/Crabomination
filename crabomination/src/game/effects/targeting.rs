@@ -54,7 +54,12 @@ impl GameState {
     /// 702.16b) is passed over for the next, rather than handed to an
     /// activation the engine then rejects while another target was legal.
     pub fn auto_target_for_ability(&self, eff: &Effect, controller: usize, source: CardId) -> Option<Target> {
-        let mut t = self.auto_target_for_effect(eff, controller)?;
+        // A source-relative filter ("a spell that targets only this creature" —
+        // Torchling, Silver Wyvern) is unsatisfiable without the source: ask
+        // again with it before giving up. A sourceless hit is kept as it was.
+        let mut t = self
+            .auto_target_for_effect(eff, controller)
+            .or_else(|| self.auto_target_for_effect_avoiding(eff, controller, Some(source)))?;
         // A retry's avoid set leads with the source: its first entry is read
         // as the trigger source, and the protected picks ride behind it. Its
         // fallback hands an avoided one back when nothing else is legal.
