@@ -762,6 +762,12 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-eighteenth, `01WRuXc2of`)
+
+Claimed: pod seeds 31680-31689 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows on
+seated, non-frozen cards (Boot Nipper / Wingfold Pteron / Helica Glider's "enters with your choice of" counter,
+Teferi's Response, Pavel Chekov) as a census lead.
+
 ## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-seventeenth, `01WRuXc5Bc`)
 
 Claimed: pod seeds 31670-31679 with every panic / cap / stall they find; the hundred-sixteenth's left leads
