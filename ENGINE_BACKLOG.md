@@ -762,10 +762,49 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first, `01WRuXc3To`)
+## The Commander NEXT's line 5 as `modern_decks` hundred-twentieth found it (moved verbatim, 2026-12-15)
+
+5. **Gates (hundred-twentieth): full suite 30,939 / 0 / 15 strict (555 s run; precon long pole excluded); clippy `-p crabomination_base -p crabomination -p crabomination_catalog -p crabomination_tests --all-targets` 0 (91 min cold, beside a sweep); release pods 31700 / 31701 / 31703 2..8 seats (49,000 games, undecided 0.033 %, every one read: 14 CR 104.4a draws, a pillow-fort lock, a Bard-doubled board) + `--a dflt` 31702 3/4/6 × 150 (all decided): 0 panics; Ir (callgrind `--a gang --b gang --games 6 --threads 1 --seed 1`) at the tip fixed 1,099,824,379 / cube 4,414,860,882.** Pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,066,286 byte-identical (`--games 200 --seed 30710`), `determinism ok`. Cold builds on this box: release `bot_ladder` 21 min, suite build 10 min, `classic_sets` rebuild ~4 min. **Next seed: claim past the hundred-twentieth's 31709** (31703-31709 released). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`** (not run this session). ⚠ `pgrep -f "cargo nextest"` misses the running suite — the process is `cargo-nextest nextest run`. ⚠ **A suite started right after an edit rebuilds first** — finish every `.rs` edit before launching it. Standing ⚠ list unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them"; ⚠ **a new ability stored as a `CardDefinition` field asks `lost_all_abilities(id)`, never `statics_live` / `live_statics`**.
+
+## The Commander NEXT's line 3 as `modern_decks` hundred-twentieth found it (moved verbatim, 2026-12-15)
+
+3. **State (2026-12-15, `modern_decks` hundred-twentieth `01WRuXc5FB`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 115.7a — Silver Wyvern** retargets a spell *or ability*, only to a creature (`ChangeSpell{,Creature}Target` gained a stack-ability arm; Quicksilver Dragon creature-only); **bot: `auto_target_for_ability` read source-relative filters with no source** — "targets only this creature" never found a target (Torchling), "another target creature" (`OtherThanSource`, 1,694 uses) could name the source; it now re-asks with the source when the sourceless pick fails the slot filter; **Clarion Conqueror locks mana abilities** (`{Artifact,Creature}ActivatedAbilitiesLockedInclMana`, on the `MANA_STATIC` lane). 🔎 **Description census** (static `description` qualifiers vs oracle) found 8 real bugs, every one cube-frozen: Collector Ouphe / Cursed Totem / Null Rod / Stony Silence / Phyrexian Revoker (no mana exception), Kinsbaile Cavalier, Terror of Kruin Pass, Goblin King (INCOMPLETE_CARDS frozen pile). 💡 Left: the frozen pile (land at the retrain); Volrath's Shapeshifter / Vesuva / Clone under a strip (murky); Runestone Caverns' play window. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twentieth.
+
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first, `01WRuXc3To`) — activation locks and taxes on every activation action
 
 Claimed: pod seeds 31710-31719 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows read
-fresh for cheap fixes.
+fresh for cheap fixes. Used 31710-31716; 31717-31719 released.
+
+- ✅ **A guard in one funnel, bypassed by sibling paths — the activation locks (CR 602.5).** Every lock lived in
+  `activate_ability_inner`; loyalty, equip, reconfigure, crew, saddle, cycling, landcycling, ninjutsu, reinforce
+  and discard abilities asked none: a Pithing Needle naming a planeswalker or an Equipment did nothing, Abeyance
+  let a seat cycle, Karn let an opponent equip. New `game/activation_locks.rs::nonmana_activation_lock` (seat
+  locks, name locks in any zone, Interdict / Scheming Fence / detain / Arrest, type locks on permanents only —
+  CR 109.2), asked by each dispatcher arm. `activate_ability`'s name lock now reads a hand / exile / command
+  source's name (channel). `GameAction::is_activation` names the set; City of Solitude and the cast-lock scan read
+  it (off-turn cycling / ninjutsu / crew were open). ⚠ Not built: crew / saddle / loyalty pay no activation tax
+  (no mana payment on those paths); "Cycling—Pay N life" isn't taxed.
+- ✅ **CR 602.2b — one tax walker** (`nonmana_activation_tax`: Suppression Field, filtered / attached taxes, Tithe
+  Taker): `activate_ability` reads it and the keyword actions above now pay it.
+- ✅ **No printed mana exception, so mana abilities lock too:** Sen Triplets (`Effect::PlayerCantActivateAbilitiesThisTurn`,
+  a per-turn player flag; the plain land-tap fast path defers), Phyrexian Revoker
+  (`NamedSourcesAbilitiesCantBeActivatedInclMana` + its nonland-name restriction), Koma / Deadlock Trap /
+  Interdict / Trickbind (`abilities_locked_this_turn` lost its mana exemption). 🔎 Census of every oracle "can't be
+  activated" / "can't activate" line without a mana exception (58 rows): the rest were right or cube-frozen
+  (Null Rod, Stony Silence, Collector Ouphe, Cursed Totem).
+- Tests: `core_rules::cr_recent148` (loyalty, equip, cycling, channel, City of Solitude, Suppression Field — each
+  fails with the gate short-circuited), `recent_b::cmdr_edhrec8::sen_triplets_locks_the_opponents_mana_abilities_too`,
+  `modern::singles_and_legends::koma_lock_takes_mana_abilities_too`,
+  `modern::devotion_theros::phyrexian_revoker_locks_mana_abilities_pithing_needle_does_not`.
+- Pools fixed / sos / sealed 499,324 / 463,388 / 1,066,286 byte-identical; **cube 747,986 → 748,564** (467.5 →
+  467.9 dec/game) at the CR 602.5 commit — Needle, Revoker, Null Rod, Stony Silence, Collector Ouphe and Cursed
+  Totem are cube cards; `--bench` 194,086 identical, determinism ok, 218 k vs 219 k dec/s (noise).
+- Sweeps (release `--pod-random`, 2..8 seats): 31710 × 300 / 31711 × 2,000 (CONCEDE) / 31712 × 3,000 at the base,
+  31714 / 31715 / 31716 × 2,000 (CONCEDE) at the three tips: 79,100 games, 0 panics, 19 undecided (0.024 %), every
+  one read — 12 Descent into Avernus CR 104.4a draws, a Guile + The Mindskinner + Syr Konrad mandatory loop
+  (CR 104.4b), six genuine exponential boards (Ojer Taq ×993 under Mirror Box + populate, Scute Swarm ×2, Spawning
+  Kraken ×3, Cadira + Ojer Taq rabbits, seven Cadric-copied Ojer Taqs). Audit build 31713 every deck × 4 / 6: 2,657 games, 0 aborts,
+  0 undecided.
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twentieth, `01WRuXc5FB`) — Silver Wyvern; mana-inclusive locks; a description census
 

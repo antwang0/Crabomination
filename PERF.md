@@ -3210,6 +3210,24 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first `01WRuXc3To`) — guardrail; activation locks and taxes on every activation action
+
+`release`, 4-core box, A = `92edc595a` (session base) vs B = `9553ac600` (Sen Triplets) vs C = `a41f69f5e` (mana-inclusive
+locks) vs D = `d08ae6a12` (CR 602.5 every activation action) vs E = the CR 602.2b tax walker:
+
+```
+--bench          A = E 194,086 decisions, determinism ok; alternating A/E/A/E 164,420 / 214,812 / 219,199 / 218,305 dec/s
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: A = B = C 499,324 / 747,986 / 463,388 / 1,066,286;
+                 D = E 499,324 / 748,564 / 463,388 / 1,066,286 — cube moved 467.5 -> 467.9 dec/game by D (a rules fix:
+                 Needle, Revoker, Null Rod, Stony Silence, Collector Ouphe, Cursed Totem are cube cards); rest identical
+Ir               callgrind --games 6 --threads 1: A -> E fixed 1,136,847,022 -> 1,137,401,038 (+0.049 %), cube
+                 3,341,708,867 -> 3,341,969,912 (+0.008 %)
+pods             --pod-random 2..8 seats: 31710-31712 at A, 31714-31716 at C / D / E — 79,100 games, 0 panics,
+                 19 undecided (0.024 %: 12 CR 104.4a draws, 1 CR 104.4b loop, 6 exponential boards); audit 31713
+                 every deck x 4 / 6: 2,657 games, 0 aborts
+build            release bot_ladder 16m57s cold, 13m27s-18m19s warm; overflow audit 18m53s (beside a sweep)
+```
+
 ### 2026-12-15 (Commander run, `modern_decks` hundred-seventeenth `01WRuXc5Bc`) — guardrail; as-enters strip, dungeons, CR 704.3 pass sweep
 
 `release`, 4-core box, A = `859995053` (session base) vs B = `ac53c9ee5` (as-enters strip, Helix, Tomb, Strands; merged
