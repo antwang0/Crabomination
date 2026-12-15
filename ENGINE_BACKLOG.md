@@ -762,6 +762,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first, `01WRuXc3To`)
+
+Claimed: pod seeds 31710-31719 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows read
+fresh for cheap fixes.
+
 ## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twentieth, `01WRuXc5Bt`)
 
 Claimed: pod seeds 31700-31709 with every panic / cap / stall they find; Silver Wyvern's ability retarget
