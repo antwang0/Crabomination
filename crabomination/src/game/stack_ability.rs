@@ -163,6 +163,27 @@ impl GameState {
         })
     }
 
+    /// Counter the stack ability at `pos` — the one funnel every counter arm
+    /// removes an ability through, so a countered activation stays copyable "as
+    /// it last existed" (Unbound Flourishing, 2019-06-14 ruling).
+    pub(crate) fn counter_stack_ability_at(&mut self, pos: usize) {
+        let gone = self.stack.remove(pos);
+        if matches!(gone, StackItem::Trigger { activated: true, .. }) {
+            self.countered_activations_this_turn.push(gone);
+        }
+    }
+
+    /// `counter_stack_ability_at` for every stack ability `hit` accepts; returns
+    /// how many were countered.
+    pub(crate) fn counter_stack_abilities_where(&mut self, hit: impl Fn(&StackItem) -> bool) -> usize {
+        let pos: Vec<usize> =
+            (0..self.stack.len()).filter(|&i| matches!(self.stack[i], StackItem::Trigger { .. }) && hit(&self.stack[i])).collect();
+        for &i in pos.iter().rev() {
+            self.counter_stack_ability_at(i);
+        }
+        pos.len()
+    }
+
     /// Does the stack hold an *unstamped* ability from `source` (one that can
     /// only be named by its source)? Every engine push stamps, so this is only
     /// true of hand-built fixtures.

@@ -26056,11 +26056,7 @@ impl GameState {
                 };
                 if consent == Some(false) {
                     if let Some(pos) = self.stack_pos_of(cid, is_spell, pos) {
-                        let removed = self.stack.remove(pos);
-                        if is_spell && let StackItem::Spell { card, caster, .. } = removed {
-                            self.countered_spell_controller = Some(caster);
-                            self.countered_spell_off_stack(*card, ctx.controller, events);
-                        }
+                        self.ward_counter_at(pos, is_spell, ctx.controller, events);
                     }
                     self.clear_answer_log();
                     return Ok(());
@@ -26114,13 +26110,7 @@ impl GameState {
                                 self.clear_answer_log();
                                 return Ok(());
                             };
-                            let removed = self.stack.remove(pos);
-                            if is_spell
-                                && let StackItem::Spell { card, caster, .. } = removed
-                            {
-                                self.countered_spell_controller = Some(caster);
-                                self.countered_spell_off_stack(*card, ctx.controller, events);
-                            }
+                            self.ward_counter_at(pos, is_spell, ctx.controller, events);
                             self.clear_answer_log();
                             return Ok(());
                         }
@@ -26140,14 +26130,7 @@ impl GameState {
                 // City of Brass at 1 life), and their spells and abilities
                 // leave the stack with them: find the item again.
                 if !paid && let Some(pos) = self.stack_pos_of(cid, is_spell, pos) {
-                    let removed = self.stack.remove(pos);
-                    if is_spell
-                        && let StackItem::Spell { card, caster, .. } = removed
-                    {
-                        self.countered_spell_controller = Some(caster);
-                        self.countered_spell_off_stack(*card, ctx.controller, events);
-                    }
-                    // Trigger items just drop off — nothing else to clean up.
+                    self.ward_counter_at(pos, is_spell, ctx.controller, events);
                 }
                 Ok(())
             }
@@ -26269,10 +26252,7 @@ impl GameState {
                 // Two targets naming one source find the same trigger.
                 to_remove.dedup();
                 for pos in to_remove {
-                    let gone = self.stack.remove(pos);
-                    if matches!(gone, StackItem::Trigger { activated: true, .. }) {
-                        self.countered_activations_this_turn.push(gone);
-                    }
+                    self.counter_stack_ability_at(pos);
                 }
                 Ok(())
             }
@@ -26366,7 +26346,7 @@ impl GameState {
                     } else if let Some(pos) = self.stack_ability_pos(cid, None)
                         && !self.abilities_uncounterable()
                     {
-                        self.stack.remove(pos);
+                        self.counter_stack_ability_at(pos);
                     }
                 }
                 Ok(())
@@ -50522,6 +50502,16 @@ impl GameState {
         let mut probe = self.clone();
         let mut sink = Vec::new();
         probe.try_pay_ward_cost_from(payer, cost, ctx, &mut sink, None, None)
+    }
+
+    /// An unpaid ward counters the spell or ability at `pos`.
+    fn ward_counter_at(&mut self, pos: usize, is_spell: bool, countered_by: usize, events: &mut Vec<GameEvent>) {
+        if !is_spell {
+            self.counter_stack_ability_at(pos);
+        } else if let StackItem::Spell { card, caster, .. } = self.stack.remove(pos) {
+            self.countered_spell_controller = Some(caster);
+            self.countered_spell_off_stack(*card, countered_by, events);
+        }
     }
 
     /// Where the spell (`is_spell`) or ability from `cid` an "unless [they]

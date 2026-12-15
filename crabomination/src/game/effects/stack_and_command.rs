@@ -35,7 +35,7 @@ impl GameState {
             return Ok(());
         }
         let seats = self.resolve_players(who, ctx);
-        self.stack.retain(|si| !matches!(si, StackItem::Trigger { controller, .. } if seats.contains(controller)));
+        self.counter_stack_abilities_where(|si| matches!(si, StackItem::Trigger { controller, .. } if seats.contains(controller)));
         Ok(())
     }
 
@@ -55,9 +55,8 @@ impl GameState {
         }
         let me = ctx.controller;
         let opponent = |seat: usize| seat != me;
-        let abilities_before = self.stack.len();
-        self.stack.retain(|si| !matches!(si, StackItem::Trigger { controller, .. } if opponent(*controller)));
-        let mut countered = (abilities_before - self.stack.len()) as i32;
+        let mut countered =
+            self.counter_stack_abilities_where(|si| matches!(si, StackItem::Trigger { controller, .. } if opponent(*controller))) as i32;
         let spells: Vec<usize> = self
             .stack
             .iter()
