@@ -146,6 +146,38 @@ fn tomb_of_annihilation_mints_the_atropal() {
     assert!(atropal.definition.keywords.contains(&crabomination::card::Keyword::Deathtouch));
 }
 
+/// Bug fix (pod seed 31671, 8 seats, game 1318): Veils of Fear and Sandfall
+/// Cell lost their "unless they discard / sacrifice" outs, so two seats at 1-2
+/// life with permanents both died to Sandfall Cell (a draw). Each player is
+/// asked; one who pays keeps the life, one who can't pay loses 2.
+#[test]
+fn tomb_of_annihilation_rooms_let_each_player_pay_instead() {
+    // Veils of Fear: seat 1 discards its card; seat 0 has none and loses 2.
+    let mut g = two_player_game();
+    let sword = g.add_card_to_battlefield(0, catalog::shortcut_seeker());
+    let card = g.add_card_to_hand(1, catalog::island());
+    g.players[0].dungeon = Some(("Tomb of Annihilation".into(), 0));
+    g.decider = Box::new(ScriptedDecider::new([
+        DecisionAnswer::Mode(0), // Trapped Entry → Veils of Fear
+        DecisionAnswer::Bool(true),
+        DecisionAnswer::Bool(true),
+    ]));
+    venture(&mut g, &venture_ctx(sword));
+    assert_eq!(g.players[0].dungeon, Some(("Tomb of Annihilation".to_string(), 1)));
+    assert_eq!((g.players[0].life, g.players[1].life), (18, 20), "only the seat that couldn't pay lost 2");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == card), "seat 1 discarded");
+    // Sandfall Cell: seat 0 sacrifices a land; seat 1 controls nothing and loses 2.
+    let mut g = two_player_game();
+    let sword = g.add_card_to_battlefield(0, catalog::shortcut_seeker());
+    let land = g.add_card_to_battlefield(0, catalog::forest());
+    g.players[0].dungeon = Some(("Tomb of Annihilation".into(), 1));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true), DecisionAnswer::Bool(true)]));
+    venture(&mut g, &venture_ctx(sword));
+    assert_eq!(g.players[0].dungeon, Some(("Tomb of Annihilation".to_string(), 2)));
+    assert!(g.battlefield_find(land).is_none() || g.battlefield_find(sword).is_none(), "seat 0 sacrificed");
+    assert_eq!((g.players[0].life, g.players[1].life), (20, 18));
+}
+
 /// CR 509.4 — Flash Foliage mints a Saproling already blocking the targeted
 /// attacker (and is castable only after blockers are declared).
 #[test]

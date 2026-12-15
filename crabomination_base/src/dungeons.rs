@@ -4,8 +4,7 @@
 //!
 //! Room abilities resolve inline (the printed rooms are triggered abilities —
 //! the stack round-trip is elided) with auto-pick selectors standing in for
-//! their targets. Tomb of Annihilation's two "lose 2 life unless you
-//! discard/sacrifice" rooms are modeled as the flat life loss.
+//! their targets.
 
 use crate::card::{CardType, CounterType, CreatureType, MayPlayDuration, Subtypes, Supertype, TokenDefinition};
 use crate::card::SelectionRequirement as R;
@@ -286,6 +285,17 @@ pub fn dungeon_of_the_mad_mage() -> DungeonDefinition {
 
 pub fn tomb_of_annihilation() -> DungeonDefinition {
     let each = || Selector::Player(PlayerRef::EachPlayer);
+    // "Each player loses 2 life unless they [cost]": each player is asked in
+    // turn (CR 101.4), and only a player who doesn't pay loses the life.
+    let lose_two_unless = |cost: crate::card::WardCost| Effect::ForEach {
+        selector: each(),
+        body: Box::new(Effect::UnlessPlayerPays {
+            who: PlayerRef::Triggerer,
+            cost,
+            then: Box::new(Effect::LoseLife { who: Selector::Player(PlayerRef::Triggerer), amount: Value::Const(2) }),
+            if_paid: None,
+        }),
+    };
     DungeonDefinition {
         name: "Tomb of Annihilation",
         rooms: vec![
@@ -296,12 +306,14 @@ pub fn tomb_of_annihilation() -> DungeonDefinition {
             },
             DungeonRoom {
                 name: "Veils of Fear",
-                effect: Effect::LoseLife { who: each(), amount: Value::Const(2) },
+                effect: lose_two_unless(crate::card::WardCost::Discard(1)),
                 next: &[2],
             },
             DungeonRoom {
                 name: "Sandfall Cell",
-                effect: Effect::LoseLife { who: each(), amount: Value::Const(2) },
+                effect: lose_two_unless(crate::card::WardCost::SacrificeMatching(Box::new(
+                    R::Creature.or(R::Artifact).or(R::Land),
+                ))),
                 next: &[4],
             },
             DungeonRoom {
