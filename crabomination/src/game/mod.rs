@@ -21169,8 +21169,10 @@ impl GameState {
         // of an uncrewed TARDIS isn't a creature; pod seed 3169736).
         if let Ok(events) = result.as_mut()
             && (!passes
-                || events.iter().any(|e| {
-                    matches!(e, GameEvent::AuraAttached { .. } | GameEvent::AttachmentMoved { attached_to: Some(_), .. })
+                || events.iter().any(|e| match *e {
+                    GameEvent::AuraAttached { aura: a, .. }
+                    | GameEvent::AttachmentMoved { attachment: a, attached_to: Some(_) } => self.makes_as_attached_choice(a),
+                    _ => false,
                 }))
             && self.pending_decision.is_none()
             && self.suspend_signal.is_none()
