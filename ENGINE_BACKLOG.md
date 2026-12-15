@@ -798,7 +798,9 @@ hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `
   `held_creatures_phase_in_tapped` (the source has usually left); enters-tapped already asked the strip.
   Left: Volrath's Shapeshifter under a strip (layer-1 copy vs a layer-6 strip, murky), `as_enters_effect` /
   `enters_as_choice` under a strip.
-- Tests (each fails on the old engine): `core_rules::cr_recent147::*` (9).
+- ✅ **CR 602.2b — the activation gate had the same hole**: `activate_ability` asked `slot0_required` only on an
+  empty `additional_targets` (Simic Guildmage activated with `[None, a, b]`); loyalty already asked unconditionally.
+- Tests (each fails on the old engine): `core_rules::cr_recent147::*` (10).
 - ✅ **CR 104.3a / 800.4a — a seat put out by a "you lose the game" effect left with `loss_cause: None`** (31613
   game 262: Lich's Mastery exiled itself paying its own trigger; the pod report and client showed a departed seat
   that never lost). `Effect::LoseGame`, the transform-loss path, Door to Nothingness's kin set `eliminated` bare;
@@ -810,7 +812,8 @@ hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `
   Kate Stewart + Soultether Golem mandatory loop (CR 104.4b, real), board caps from legal growth (Sakashima + 85
   copied Ojer Taqs + 904 Knights; Scute Swarm), a 2-seat stall to the turn bound (31615 7-seat game 1723: the
   last seat's library is one Nexus of Fate — drawn, cast, shuffled back each turn, ~90 extra turns while it never
-  attacks; an optional loop, so not CR 104.4b — bot-side: a turn-locking seat should attack). Seeds 31618-31622 released.
+  attacks; an optional loop, so not CR 104.4b — bot-side: a turn-locking seat should attack). Release 31618 2..8 × 500 at the final engine tip: 3,500 games, 0 panics,
+  4 undecided. Seeds 31619-31622 released.
 - 💡 **`growth_loop` misreads an exponential finite cascade as a loop** (31615 7-seat game 797): Tergrid stole three
   discarded Plains at cleanup, each landfall fanning over a doubling Scute Swarm army (189 → 375 → ~750 triggers);
   each new cascade returned above the first window's reach, so `note_growth_loop` declared a CR 104.4b draw. The
