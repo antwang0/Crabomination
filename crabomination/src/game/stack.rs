@@ -1109,10 +1109,7 @@ impl GameState {
                 let sagas: Vec<CardId> = self
                     .battlefield
                     .iter()
-                    .filter(|c| {
-                        c.controller == self.active_player_idx
-                            && !c.definition.saga_chapters.is_empty()
-                    })
+                    .filter(|c| c.controller == self.active_player_idx && self.saga_has_chapters(c))
                     .map(|c| c.id)
                     .collect();
                 for id in sagas {
@@ -1392,7 +1389,11 @@ impl GameState {
         let candidates: Vec<CardId> = self
             .battlefield
             .iter()
-            .filter(|c| c.controller == active && !c.case_solved && c.definition.case.is_some())
+            // CR 720.3a / 113.10b — "To solve" is a triggered ability; a Case
+            // that lost all abilities has none.
+            .filter(|c| {
+                c.controller == active && !c.case_solved && c.definition.case.is_some() && !self.lost_all_abilities(c.id)
+            })
             .map(|c| c.id)
             .collect();
         let mut solved_events = Vec::new();
@@ -1866,11 +1867,18 @@ impl GameState {
     /// counter. CR 702.155 (Read Ahead): a read-ahead Saga instead enters with
     /// a chosen number of lore counters (1..final chapter), firing only the
     /// chosen chapter. Non-read-ahead Sagas defer to [`saga_advance`].
+    /// CR 715.2d / 715.3c / 715.4 — a Saga "with one or more chapter
+    /// abilities": one that lost all abilities (Urza's Saga under Blood Moon)
+    /// has none, so it gets no lore counter, fires no chapter, isn't sacrificed.
+    pub(crate) fn saga_has_chapters(&self, c: &CardInstance) -> bool {
+        !c.definition.saga_chapters.is_empty() && !self.lost_all_abilities(c.id)
+    }
+
     pub(crate) fn saga_enter_advance(&mut self, card_id: CardId) {
         let Some(card) = self.battlefield.find_by_id(card_id) else {
             return;
         };
-        if card.definition.saga_chapters.is_empty() {
+        if !self.saga_has_chapters(card) {
             return;
         }
         // Barbara Wright — "Sagas you control have read ahead".
@@ -1954,7 +1962,7 @@ impl GameState {
         let Some(card) = self.battlefield.find_by_id(card_id) else {
             return;
         };
-        if card.definition.saga_chapters.is_empty() || self.counters_locked_on(card_id) {
+        if !self.saga_has_chapters(card) || self.counters_locked_on(card_id) {
             return;
         }
         let before = card.counter_count(Lore);
@@ -2280,7 +2288,7 @@ impl GameState {
             return;
         }
         self.wake_lore_counter_grants(card_id);
-        let Some(card) = self.battlefield.find_by_id(card_id) else {
+        let Some(card) = self.battlefield.find_by_id(card_id).filter(|c| self.saga_has_chapters(c)) else {
             return;
         };
         let controller = card.controller;
@@ -3050,7 +3058,9 @@ impl GameState {
                         .unwrap_or(false);
                     let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                         Vec::new();
-                    if let Some(spec) = enters_spec {
+                    // CR 614.12 / 113.10b — "enters with" is the entrant's own
+                    // ability: one stripped as it enters (Humility) has none.
+                    if let Some(spec) = enters_spec.filter(|_| !self.lost_all_abilities(card_id)) {
                         counter_specs.push(spec);
                     }
                     if is_creature_resolve && self.battlefield.has_etb_counter_static() {
@@ -8201,6 +8211,10 @@ impl GameState {
                 let Some(final_ch) = c.definition.saga_chapters.iter().map(|(n, _)| *n).max() else {
                     return false;
                 };
+                // CR 715.4 — only a Saga "with one or more chapter abilities".
+                if !self.saga_has_chapters(c) {
+                    return false;
+                }
                 if c.counter_count(crate::card::CounterType::Lore) < final_ch {
                     return false;
                 }

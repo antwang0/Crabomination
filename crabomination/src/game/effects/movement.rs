@@ -3758,7 +3758,8 @@ impl GameState {
                 // CR 122.1 — Solemnity drops the enters-with-counters too.
                 let mut counter_specs: Vec<(crate::card::CounterType, crate::effect::Value)> =
                     Vec::new();
-                if let Some(spec) = enters_spec {
+                // CR 614.12 / 113.10b — none from a stripped entrant's own ability.
+                if let Some(spec) = enters_spec.filter(|_| !self.lost_all_abilities(cid)) {
                     counter_specs.push(spec);
                 }
                 // Metallic Mimic-style chosen-type ETB counters (any matching

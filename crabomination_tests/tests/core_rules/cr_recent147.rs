@@ -101,3 +101,132 @@ fn cr_601_2c_a_slot_1_target_does_not_stand_in_for_slot_0() {
     g.perform_action(cast(Some(Target::Permanent(a)), vec![Target::Permanent(b)])).expect("both slots");
     assert_eq!(g.stack.len(), 1);
 }
+
+fn lore(g: &GameState, id: CardId) -> u32 {
+    g.battlefield_find(id).map_or(0, |c| c.counter_count(CounterType::Lore))
+}
+
+/// CR 715.4 / 305.7 — a Saga with no chapter abilities isn't sacrificed:
+/// Urza's Saga at three lore counters stays under Blood Moon (a Mountain with
+/// no abilities), and goes without it.
+#[test]
+fn cr_715_4_a_saga_with_no_chapter_abilities_is_not_sacrificed() {
+    for moon in [false, true] {
+        let mut g = two_player_game();
+        if moon {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+        }
+        let saga = g.add_card_to_battlefield(0, catalog::urzas_saga());
+        g.battlefield_find_mut(saga).unwrap().add_counters(CounterType::Lore, 3);
+        g.check_state_based_actions();
+        assert_eq!(g.battlefield_find(saga).is_some(), moon, "moon: {moon}");
+    }
+}
+
+/// CR 715.3a / 715.3c — under Blood Moon Urza's Saga enters with no lore
+/// counter and gets none as its controller's precombat main phase begins.
+#[test]
+fn cr_715_3c_a_saga_with_no_chapter_abilities_gets_no_lore_counters() {
+    for moon in [false, true] {
+        let mut g = two_player_game();
+        if moon {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+        }
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::PreCombatMain;
+        let saga = g.add_card_to_hand(0, catalog::urzas_saga());
+        g.perform_action(GameAction::PlayLand(saga)).expect("land drop");
+        drain_stack(&mut g);
+        assert_eq!(lore(&g, saga), u32::from(!moon), "entering, moon: {moon}");
+        g.saga_advance(saga);
+        drain_stack(&mut g);
+        assert_eq!(lore(&g, saga), if moon { 0 } else { 2 }, "main phase, moon: {moon}");
+        assert!(g.battlefield_find(saga).is_some());
+    }
+}
+
+/// Seat 0 casts Song of the Dryads on `victim`: a Forest with no abilities.
+fn sing(g: &mut GameState, victim: CardId) {
+    let aura = g.add_card_to_hand(0, catalog::song_of_the_dryads());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Green, 1);
+    g.players[0].mana_pool.add_colorless(2);
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.perform_action(GameAction::CastSpell {
+        card_id: aura,
+        target: Some(Target::Permanent(victim)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("song");
+    drain_stack(g);
+}
+
+/// CR 720.3a / 113.10b — "To solve" is a triggered ability: a sung Case of
+/// the Stashed Skeleton (no suspected Skeleton, so its condition holds) stays
+/// unsolved at its controller's end step.
+#[test]
+fn cr_720_3a_a_stripped_case_is_not_solved() {
+    for stripped in [false, true] {
+        let mut g = two_player_game();
+        let case = g.add_card_to_battlefield(0, catalog::case_of_the_stashed_skeleton());
+        if stripped {
+            sing(&mut g, case);
+        }
+        g.active_player_idx = 0;
+        let mut evs = Vec::new();
+        g.process_case_solves(&mut evs);
+        assert_eq!(g.battlefield_find(case).unwrap().case_solved, !stripped, "stripped: {stripped}");
+    }
+}
+
+/// CR 614.12 / 305.7 — "enters with" counters are the entrant's own ability,
+/// read as it would exist on the battlefield: under Blood Moon Gemstone Mine
+/// is a Mountain and enters with no mining counters.
+#[test]
+fn cr_614_12_a_blood_mooned_gemstone_mine_enters_with_no_counters() {
+    for moon in [false, true] {
+        let mut g = two_player_game();
+        if moon {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+        }
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::PreCombatMain;
+        let mine = g.add_card_to_hand(0, catalog::gemstone_mine());
+        g.perform_action(GameAction::PlayLand(mine)).expect("land drop");
+        let n = g.battlefield_find(mine).unwrap().counter_count(CounterType::Charge);
+        assert_eq!(n, if moon { 0 } else { 3 }, "moon: {moon}");
+    }
+}
+
+/// CR 614.12 / 113.10b — under Humility a Walking Ballista resolves as a
+/// 1/1 with no "enters with X +1/+1 counters".
+#[test]
+fn cr_614_12_a_humbled_walking_ballista_enters_with_no_counters() {
+    for humility in [false, true] {
+        let mut g = two_player_game();
+        if humility {
+            g.add_card_to_battlefield(1, catalog::humility());
+        }
+        g.active_player_idx = 0;
+        g.priority.player_with_priority = 0;
+        g.step = TurnStep::PreCombatMain;
+        let ballista = g.add_card_to_hand(0, catalog::walking_ballista());
+        g.players[0].mana_pool.add_colorless(4);
+        g.perform_action(GameAction::CastSpell {
+            card_id: ballista,
+            target: None,
+            additional_targets: vec![],
+            mode: None,
+            x_value: Some(2),
+        })
+        .expect("cast");
+        drain_stack(&mut g);
+        let n = g.battlefield_find(ballista).map_or(0, |c| c.counter_count(CounterType::PlusOnePlusOne));
+        assert_eq!(n, if humility { 0 } else { 2 }, "humility: {humility}");
+    }
+}

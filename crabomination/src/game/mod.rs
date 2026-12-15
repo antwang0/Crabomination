@@ -8998,7 +8998,8 @@ impl GameState {
         let Some(card) = self.battlefield_find(cid) else { return };
         let Some((kind, value)) = card.definition.enters_with_counters.clone() else { return };
         let controller = card.controller;
-        if self.counters_locked_on(cid) {
+        // CR 614.12 / 305.7 — a Blood-Mooned Gemstone Mine has no "enters with".
+        if self.counters_locked_on(cid) || self.lost_all_abilities(cid) {
             return;
         }
         let ctx = crate::game::effects::EffectContext::for_ability(cid, controller, None);
