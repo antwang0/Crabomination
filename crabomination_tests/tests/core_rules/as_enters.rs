@@ -697,6 +697,27 @@ fn cr_614_12_a_blood_mooned_shockland_asks_for_no_life_and_enters_untapped() {
     }
 }
 
+/// CR 614.12 / 603.6a — Blood Moon's rulings: a nonbasic land loses its
+/// "enters tapped" and its "when it enters" trigger before either applies.
+/// Azorius Chancery enters untapped and bounces nothing.
+#[test]
+fn cr_614_12_a_blood_mooned_karoo_enters_untapped_and_returns_nothing() {
+    for moon in [false, true] {
+        let mut g = two_player_game();
+        if moon {
+            g.add_card_to_battlefield(1, catalog::blood_moon());
+        }
+        let plains = g.add_card_to_battlefield(0, catalog::plains());
+        let id = g.add_card_to_hand(0, catalog::azorius_chancery());
+        g.perform_action(GameAction::PlayLand(id)).expect("land drop is legal");
+        drain_stack(&mut g);
+        let chancery = g.battlefield_find(id).map(|c| c.tapped);
+        let bounced = g.battlefield_find(plains).is_none() || chancery.is_none();
+        assert_eq!(chancery == Some(false), moon, "untapped, moon: {moon}");
+        assert_eq!(bounced, !moon, "the karoo returned a land, moon: {moon}");
+    }
+}
+
 /// CR 614.12 — the same for a choice (Blood Moon ruling names Cavern of
 /// Souls) and for a creature under Humility (Metallic Mimic): no type is
 /// chosen for a permanent that enters without the ability.
