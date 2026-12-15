@@ -715,6 +715,33 @@ fn phyrexian_revoker_is_a_two_one_construct_that_names_and_suppresses() {
     assert!(matches!(err, GameError::AbilitySuppressedByNamedCard));
 }
 
+/// Bug fix: Phyrexian Revoker prints no mana-ability exception (Pithing Needle
+/// does) — naming Sol Ring shuts off its mana ability; a Needle naming it
+/// doesn't.
+#[test]
+fn phyrexian_revoker_locks_mana_abilities_pithing_needle_does_not() {
+    for (revoker, locked) in [(true, true), (false, false)] {
+        let mut g = two_player_game();
+        let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::NamedCard("Sol Ring".into())]));
+        let lock = g.add_card_to_hand(
+            0,
+            if revoker { catalog::phyrexian_revoker() } else { catalog::pithing_needle() },
+        );
+        g.players[0].mana_pool.add_colorless(2);
+        g.perform_action(GameAction::CastSpell {
+            card_id: lock, target: None, additional_targets: vec![], mode: None, x_value: None,
+        })
+        .expect("castable");
+        drain_stack(&mut g);
+        g.priority.player_with_priority = 1;
+        let r = g.perform_action(GameAction::ActivateAbility {
+            card_id: ring, ability_index: 0, target: None, additional_targets: Vec::new(), x_value: None, mode: None,
+        });
+        assert_eq!(r.is_err(), locked, "revoker {revoker}: {r:?}");
+    }
+}
+
 // ── Juggernaut / "attacks each combat if able" (CR 508.1d) ───────────────────
 
 #[test]

@@ -2795,6 +2795,9 @@ pub enum StaticEffect {
     /// card silently suppressed the named card's abilities too. A named effect
     /// keeps them apart.
     NamedSourcesAbilitiesCantBeActivated,
+    /// `NamedSourcesAbilitiesCantBeActivated` without the mana-ability
+    /// exception (Phyrexian Revoker). In `dispatch_bits::MANA_STATIC`.
+    NamedSourcesAbilitiesCantBeActivatedInclMana,
     /// CR 602.5 / 614 — "Activated abilities of enchanted/equipped creature
     /// cost {N} more to activate" (Oppressive Rays). Applies only to
     /// activations whose source is the permanent this Aura is attached to.

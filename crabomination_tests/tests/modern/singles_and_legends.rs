@@ -205,6 +205,30 @@ fn koma_sacrifices_a_serpent_to_tap_and_lock() {
     assert!(g.abilities_locked_this_turn.contains(&port));
 }
 
+/// Bug fix: "its activated abilities can't be activated this turn" prints no
+/// mana-ability exception (Koma, Deadlock Trap, Interdict, Trickbind share the
+/// lock) — a Sol Ring untapped after Koma's tap still can't make mana.
+#[test]
+fn koma_lock_takes_mana_abilities_too() {
+    let mut g = two_player_game();
+    let koma = g.add_card_to_battlefield(0, catalog::koma_cosmos_serpent());
+    g.add_card_to_battlefield(0, catalog::floodtide_serpent());
+    let ring = g.add_card_to_battlefield(1, catalog::sol_ring());
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: koma, ability_index: 0, target: Some(Target::Permanent(ring)),
+        additional_targets: Vec::new(), x_value: None, mode: Some(0),
+    })
+    .expect("sacrifice the Serpent");
+    drain_stack(&mut g);
+    g.battlefield_find_mut(ring).unwrap().tapped = false;
+    g.priority.player_with_priority = 1;
+    let r = g.perform_action(GameAction::ActivateAbility {
+        card_id: ring, ability_index: 0, target: None,
+        additional_targets: Vec::new(), x_value: None, mode: None,
+    });
+    assert!(r.is_err(), "the lock holds for mana abilities: {r:?}");
+}
+
 // ── Mesmeric Orb ────────────────────────────────────────────────────────────
 
 // ── Chalice of the Void ─────────────────────────────────────────────────────

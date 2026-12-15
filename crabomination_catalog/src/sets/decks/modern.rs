@@ -22926,8 +22926,8 @@ pub fn robber_of_the_rich() -> CardDefinition {
 
 /// Phyrexian Revoker — {2} Artifact Creature — Phyrexian Construct 2/1.
 /// "As ~ enters, choose a nonland card name. Activated abilities of sources
-/// with the chosen name can't be activated unless they're mana abilities."
-/// Shares Pithing Needle's `Effect::NameCard` + `activate_ability` suppression.
+/// with the chosen name can't be activated." — mana abilities too (Pithing
+/// Needle exempts them; this prints no exception).
 pub fn phyrexian_revoker() -> CardDefinition {
     CardDefinition {
         name: "Phyrexian Revoker",
@@ -22940,13 +22940,12 @@ pub fn phyrexian_revoker() -> CardDefinition {
         power: 2,
         toughness: 1,
         static_abilities: vec![StaticAbility {
-            description: "Activated abilities of sources with the chosen name can't be \
-                          activated unless they're mana abilities.",
-            effect: StaticEffect::NamedSourcesAbilitiesCantBeActivated,
+            description: "Activated abilities of sources with the chosen name can't be activated.",
+            effect: StaticEffect::NamedSourcesAbilitiesCantBeActivatedInclMana,
         }],
         as_enters_effect: Some(Effect::NameCard {
             what: Selector::This,
-            restrict_to: None,
+            restrict_to: Some(SelectionRequirement::Not(Box::new(SelectionRequirement::Land))),
         }),
         ..Default::default()
     }

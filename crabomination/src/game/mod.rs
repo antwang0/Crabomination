@@ -36468,6 +36468,7 @@ fn static_effect_to_effects(
             // Pithing Needle's lock — consulted in `activate_ability`
             // against the source's `named_card`; no layer effect.
             | StaticEffect::NamedSourcesAbilitiesCantBeActivated
+            | StaticEffect::NamedSourcesAbilitiesCantBeActivatedInclMana
             // AttachedActivationTax (Oppressive Rays) — same funnel, scoped
             // to the Aura's host.
             | StaticEffect::AttachedActivationTax { .. }

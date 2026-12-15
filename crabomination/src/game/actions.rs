@@ -22243,6 +22243,7 @@ impl GameState {
             || src.bestowed
             || src.detained_by.is_some()
             || self.players[p].cant_activate_mana_abilities_this_turn
+            || self.abilities_locked_this_turn.contains(&card_id)
         {
             return None;
         }
@@ -23038,8 +23039,9 @@ impl GameState {
         // activated abilities, for every player. Only the static that means
         // it counts: thirteen cards stamp `named_card` for other things
         // (Skyseer's Chariot, Meddling Mage, Alpine Moon, ...) and reading the
-        // field bare made each one a Pithing Needle.
-        if !ability_is_mana && !ability.emblem_ability {
+        // field bare made each one a Pithing Needle. Phyrexian Revoker's
+        // sibling takes mana abilities too; it rides the mana-static lane.
+        if !ability.emblem_ability && (!ability_is_mana || self.board_has_mana_static()) {
             let source_name = if source_in_gy {
                 self.players[source_owner].graveyard.iter()
                     .find(|c| c.id == card_id)
@@ -23050,11 +23052,10 @@ impl GameState {
             if let Some(name) = source_name
                 && self.battlefield.iter().any(|c| {
                     c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n)))
-                        && self.live_statics(c).iter().any(|sa| {
-                            matches!(
-                                sa.effect,
-                                crate::effect::StaticEffect::NamedSourcesAbilitiesCantBeActivated
-                            )
+                        && self.live_statics(c).iter().any(|sa| match sa.effect {
+                            crate::effect::StaticEffect::NamedSourcesAbilitiesCantBeActivated => !ability_is_mana,
+                            crate::effect::StaticEffect::NamedSourcesAbilitiesCantBeActivatedInclMana => true,
+                            _ => false,
                         })
                 })
             {
@@ -23078,9 +23079,10 @@ impl GameState {
             return Err(GameError::AbilitySuppressedByNamedCard);
         }
 
-        // Interdict — "that permanent's activated abilities can't be
-        // activated this turn". Mana abilities are unaffected.
-        if !ability_is_mana && self.abilities_locked_this_turn.contains(&card_id) {
+        // Interdict / Trickbind / Koma / Deadlock Trap — "its activated
+        // abilities can't be activated this turn": no mana-ability exception
+        // is printed, so mana abilities are locked too.
+        if self.abilities_locked_this_turn.contains(&card_id) {
             return Err(GameError::AbilitySuppressedByNamedCard);
         }
 
