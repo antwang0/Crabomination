@@ -25345,10 +25345,10 @@ impl GameState {
             }
         }
         // Skyseer's Chariot — abilities of sources with the named card name
-        // cost {N} more. Unlike the taxes below this one covers mana abilities,
-        // so it is behind the mana-static lane: no permanent's definition
-        // carries the tax, no walk.
-        if self.board_has_mana_static()
+        // cost {N} more. A non-mana ability reads it in `nonmana_activation_tax`
+        // below; a mana ability here, behind the mana-static lane.
+        if ability_is_mana
+            && self.board_has_mana_static()
             && let Some(name) = self.battlefield_find(card_id).map(|c| c.battlefield_name())
         {
             let tax: u32 = self
@@ -25378,27 +25378,9 @@ impl GameState {
 
         // Kopala, Warden of Waves — an opponent's ability aimed at a matching
         // permanent of the static's controller costs {N} more.
-        if let Some(Target::Permanent(pid)) = target.as_ref()
-            && let Some(tc) = self.battlefield_find(*pid)
-            && tc.controller != p
-        {
-            let tax: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == tc.controller)
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match &sa.effect {
-                    crate::effect::StaticEffect::TaxOpponentAbilitiesTargeting { target_filter, amount }
-                        if self.evaluate_requirement_on_card(target_filter, tc, tc.controller) =>
-                    {
-                        *amount
-                    }
-                    _ => 0,
-                })
-                .sum();
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
+        let tax = self.targeted_ability_tax(p, target.iter().chain(additional_targets.iter()));
+        if tax > 0 {
+            effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
         }
 
         // CR 106.6 — "spend only mana of the chosen color": last, so taxes and

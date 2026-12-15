@@ -1,0 +1,223 @@
+//! The hundred-twenty-second Commander run: CR 602.2b — the activation tax
+//! reaches loyalty, crew, saddle and non-mana cycling costs; CR 109.2 — type
+//! locks read permanents, not cards in hand.
+
+use crabomination::card::{CardId, CounterType};
+use crabomination::catalog;
+use crabomination::decision::{DecisionAnswer, ScriptedDecider};
+use crabomination::game::types::{GameAction, Target, TurnStep};
+use crabomination::game::*;
+
+fn main_phase(g: &mut GameState, seat: usize) {
+    g.step = TurnStep::PreCombatMain;
+    g.active_player_idx = seat;
+    g.priority.player_with_priority = seat;
+}
+
+fn loyalty(g: &mut GameState, pw: CardId, index: usize) -> Result<Vec<GameEvent>, GameError> {
+    g.perform_action(GameAction::ActivateLoyaltyAbility { card_id: pw, ability_index: index, target: None, x_value: None })
+}
+
+/// CR 602.2b / 606 — a loyalty ability is an activated ability: Suppression
+/// Field makes it cost {2} more. With no mana it can't be activated and no
+/// loyalty moves.
+#[test]
+fn cr_602_2b_suppression_field_taxes_loyalty_abilities() {
+    for (field, mana) in [(false, 0), (true, 0), (true, 2)] {
+        let mut g = two_player_game();
+        if field {
+            g.add_card_to_battlefield(0, catalog::suppression_field());
+        }
+        let jace = g.add_card_to_battlefield(1, catalog::jace_beleren());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let before = g.battlefield_find(jace).unwrap().counter_count(CounterType::Loyalty);
+        let r = loyalty(&mut g, jace, 0);
+        let ok = !field || mana == 2;
+        assert_eq!(r.is_ok(), ok, "field {field} mana {mana}: {r:?}");
+        let after = g.battlefield_find(jace).unwrap().counter_count(CounterType::Loyalty);
+        assert_eq!(after, if ok { before + 2 } else { before });
+        assert_eq!(g.players[1].mana_pool.total(), 0, "the tax is spent");
+    }
+}
+
+/// CR 602.2b — the tax is paid only once every check has passed: a loyalty
+/// ability that can't be paid (Jace's −10 at 3 loyalty) keeps the mana.
+#[test]
+fn cr_602_2b_an_unaffordable_loyalty_cost_keeps_the_tax_mana() {
+    let mut g = two_player_game();
+    g.add_card_to_battlefield(0, catalog::suppression_field());
+    let jace = g.add_card_to_battlefield(1, catalog::jace_beleren());
+    main_phase(&mut g, 1);
+    g.players[1].mana_pool.add_colorless(2);
+    assert!(loyalty(&mut g, jace, 2).is_err());
+    assert_eq!(g.players[1].mana_pool.total(), 2);
+}
+
+/// CR 602.2b / 702.122a — crew is an activated ability: Suppression Field
+/// taxes it; unpaid, no crew taps.
+#[test]
+fn cr_602_2b_suppression_field_taxes_crew() {
+    for (field, mana) in [(false, 0), (true, 0), (true, 2)] {
+        let mut g = two_player_game();
+        if field {
+            g.add_card_to_battlefield(0, catalog::suppression_field());
+        }
+        let copter = g.add_card_to_battlefield(1, catalog::smugglers_copter());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let r = g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] });
+        let ok = !field || mana == 2;
+        assert_eq!(r.is_ok(), ok, "field {field} mana {mana}: {r:?}");
+        assert_eq!(g.battlefield_find(bear).unwrap().tapped, ok);
+    }
+}
+
+/// CR 602.2b / 702.171a — saddle is an activated ability: taxed like crew.
+#[test]
+fn cr_602_2b_suppression_field_taxes_saddle() {
+    for (field, mana) in [(false, 0), (true, 0), (true, 2)] {
+        let mut g = two_player_game();
+        if field {
+            g.add_card_to_battlefield(0, catalog::suppression_field());
+        }
+        let charger = g.add_card_to_battlefield(1, catalog::quilled_charger());
+        let rider = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let r = g.perform_action(GameAction::Saddle { mount: charger, creatures: vec![rider] });
+        assert_eq!(r.is_ok(), !field || mana == 2, "field {field} mana {mana}: {r:?}");
+    }
+}
+
+/// CR 602.2b / 118.8 — "Cycling—Pay 2 life" is still an activated ability:
+/// Suppression Field adds {2} to it.
+#[test]
+fn cr_602_2b_suppression_field_taxes_life_cycling() {
+    for (field, mana) in [(false, 0), (true, 0), (true, 2)] {
+        let mut g = two_player_game();
+        if field {
+            g.add_card_to_battlefield(0, catalog::suppression_field());
+        }
+        let wraith = g.add_card_to_hand(1, catalog::street_wraith());
+        g.add_card_to_library(1, catalog::island());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let life = g.players[1].life;
+        let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
+        let ok = !field || mana == 2;
+        assert_eq!(r.is_ok(), ok, "field {field} mana {mana}: {r:?}");
+        assert_eq!(g.players[1].life, if ok { life - 2 } else { life });
+    }
+}
+
+/// Skyseer's Chariot — "activated abilities of sources with the chosen name
+/// cost {2} more": a named planeswalker's loyalty abilities and a named
+/// card's channel ability in hand (any source, CR 113.7) are taxed.
+#[test]
+fn skyseers_chariot_taxes_loyalty_and_hand_abilities_of_the_named_source() {
+    for name in ["Jace Beleren", "Twinshot Sniper"] {
+        let mut g = two_player_game();
+        g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::NamedCard(name.into())]));
+        let chariot = g.add_card_to_hand(0, catalog::skyseers_chariot());
+        g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+        g.players[0].mana_pool.add_colorless(1);
+        g.perform_action(GameAction::CastSpell { card_id: chariot, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("Chariot");
+        drain_stack(&mut g);
+        main_phase(&mut g, 1);
+        if name == "Jace Beleren" {
+            let jace = g.add_card_to_battlefield(1, catalog::jace_beleren());
+            assert!(loyalty(&mut g, jace, 0).is_err(), "untaxed");
+            g.players[1].mana_pool.add_colorless(2);
+            assert!(loyalty(&mut g, jace, 0).is_ok());
+        } else {
+            let sniper = g.add_card_to_hand(1, catalog::twinshot_sniper());
+            g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+            g.players[1].mana_pool.add_colorless(1);
+            let act = |g: &mut GameState| {
+                g.perform_action(GameAction::ActivateAbility {
+                    card_id: sniper,
+                    ability_index: 0,
+                    target: Some(Target::Player(0)),
+                    additional_targets: Vec::new(),
+                    x_value: None,
+                    mode: None,
+                })
+            };
+            assert!(act(&mut g).is_err(), "untaxed");
+            g.players[1].mana_pool.add_colorless(2);
+            assert!(act(&mut g).is_ok());
+        }
+    }
+}
+
+/// Kopala, Warden of Waves — "abilities your opponents activate that target a
+/// Merfolk you control cost {2} more" reaches loyalty abilities (Tamiyo, the
+/// Moon Sage's +1); a non-Merfolk target pays nothing.
+#[test]
+fn kopala_taxes_a_loyalty_ability_aimed_at_a_merfolk() {
+    for merfolk in [false, true] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::kopala_warden_of_waves());
+        let aim = g.add_card_to_battlefield(0, if merfolk { catalog::silvergill_adept() } else { catalog::grizzly_bears() });
+        let tamiyo = g.add_card_to_battlefield(1, catalog::tamiyo_the_moon_sage());
+        main_phase(&mut g, 1);
+        let act = |g: &mut GameState| {
+            g.perform_action(GameAction::ActivateLoyaltyAbility {
+                card_id: tamiyo,
+                ability_index: 0,
+                target: Some(Target::Permanent(aim)),
+                x_value: None,
+            })
+        };
+        assert_eq!(act(&mut g).is_ok(), !merfolk, "merfolk {merfolk}");
+        if merfolk {
+            g.players[1].mana_pool.add_colorless(2);
+            assert!(act(&mut g).is_ok());
+        }
+    }
+}
+
+/// Zirda, the Dawnwaker — "abilities you activate that aren't mana abilities
+/// cost {2} less … can't reduce the mana in that cost to less than one mana"
+/// reaches equip (Loxodon Warhammer's {3} → {1}; Bonesplitter's {1} stays);
+/// an opponent's Zirda doesn't.
+#[test]
+fn zirda_cuts_equip_floored_at_one_mana() {
+    for (owner, mana, ok) in [(1, 1, true), (1, 0, false), (0, 1, false)] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(owner, catalog::zirda_the_dawnwaker());
+        let hammer = g.add_card_to_battlefield(1, catalog::loxodon_warhammer());
+        let splitter = g.add_card_to_battlefield(1, catalog::bonesplitter());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let r = g.perform_action(GameAction::Equip { equipment: hammer, target: bear });
+        assert_eq!(r.is_ok(), ok, "owner {owner} mana {mana}: {r:?}");
+        if owner == 1 {
+            // {1} can't go below one mana.
+            assert!(g.perform_action(GameAction::Equip { equipment: splitter, target: bear }).is_err());
+            g.players[1].mana_pool.add_colorless(1);
+            assert!(g.perform_action(GameAction::Equip { equipment: splitter, target: bear }).is_ok());
+        }
+    }
+}
+
+/// Zirda after Suppression Field (CR 601.2f: increases, then reductions):
+/// crew taxed {2} costs {1}.
+#[test]
+fn zirda_reduces_suppression_fields_crew_tax_to_one() {
+    for mana in [0, 1] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, catalog::suppression_field());
+        g.add_card_to_battlefield(1, catalog::zirda_the_dawnwaker());
+        let copter = g.add_card_to_battlefield(1, catalog::smugglers_copter());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let r = g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] });
+        assert_eq!(r.is_ok(), mana == 1, "mana {mana}: {r:?}");
+    }
+}

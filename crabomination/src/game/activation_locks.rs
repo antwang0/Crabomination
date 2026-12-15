@@ -95,10 +95,19 @@ impl GameState {
 
     /// CR 602.2b — the generic {N} a non-mana activation of `source` by `p`
     /// costs more: Suppression Field, a filtered or attached tax, Tithe Taker
-    /// on its controller's turn. One walker for `activate_ability` and the
-    /// keyword actions (equip, cycling, ninjutsu, ...).
+    /// on its controller's turn, Skyseer's Chariot's chosen name. One walker
+    /// for `activate_ability` and the keyword actions (equip, crew, loyalty,
+    /// cycling, ninjutsu, ...).
     pub(crate) fn nonmana_activation_tax(&self, p: usize, source: CardId) -> u32 {
         let active = self.active_player_idx;
+        let name = std::cell::OnceCell::new();
+        let named = |n: &str| {
+            name.get_or_init(|| match self.battlefield.find_by_id(source) {
+                Some(c) => Some(c.battlefield_name()),
+                None => self.find_card_anywhere(source).map(|c| c.definition.name),
+            })
+            .is_some_and(|name| crate::card::name_has(name, n))
+        };
         self.battlefield
             .iter()
             .filter(|c| !c.definition.static_abilities.is_empty())
@@ -118,6 +127,11 @@ impl GameState {
                         *amount
                     }
                     StaticEffect::AttachedActivationTax { amount } if attached_here => *amount,
+                    StaticEffect::NamedSourcesActivationTax { amount }
+                        if c.cold_any(|k| k.named_card.as_deref().is_some_and(&named)) =>
+                    {
+                        *amount
+                    }
                     StaticEffect::OpponentActivityCostsMoreOnYourTurn { amount } if opp_your_turn => *amount,
                     _ => 0,
                 })
@@ -125,7 +139,9 @@ impl GameState {
             .sum()
     }
 
-    /// `cost` plus [`nonmana_activation_tax`](Self::nonmana_activation_tax).
+    /// `cost` plus [`nonmana_activation_tax`](Self::nonmana_activation_tax),
+    /// then (CR 601.2f: increases before reductions) Zirda's "cost {N} less",
+    /// floored at one mana — its ruling: cycling {2} becomes {1}.
     pub(crate) fn with_nonmana_activation_tax(
         &self,
         p: usize,
@@ -137,6 +153,68 @@ impl GameState {
         if tax > 0 {
             cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
         }
+        let cut: u32 = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller == p && !c.definition.static_abilities.is_empty())
+            .flat_map(|c| self.live_statics(c).iter())
+            .map(|sa| match sa.effect {
+                StaticEffect::ActivationCostReduction { amount } => amount,
+                _ => 0,
+            })
+            .sum();
+        if cut > 0 {
+            let max_cut = cost.cmc().saturating_sub(1);
+            cost.reduce_generic(cut.min(max_cut));
+        }
         cost
+    }
+
+    /// Pays [`with_nonmana_activation_tax`](Self::with_nonmana_activation_tax)
+    /// of an empty cost for an action whose own cost isn't mana (crew, saddle,
+    /// life cycling); no tax, no payment.
+    pub(crate) fn pay_nonmana_activation_tax(
+        &mut self,
+        p: usize,
+        source: CardId,
+    ) -> Result<Vec<super::GameEvent>, GameError> {
+        let cost = self.with_nonmana_activation_tax(p, source, &crate::mana::ManaCost::default());
+        if cost.symbols.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.pay_action_mana(p, &cost)
+    }
+
+    /// Kopala, Warden of Waves — "abilities your opponents activate that
+    /// target a Merfolk you control cost {2} more": `p`'s ability with these
+    /// targets pays each such static once, however many it names (ruling).
+    pub(crate) fn targeted_ability_tax<'a>(
+        &self,
+        p: usize,
+        targets: impl Iterator<Item = &'a super::Target> + Clone,
+    ) -> u32 {
+        let aimed = |ctrl: usize, filter: &crate::card::SelectionRequirement| {
+            targets.clone().any(|t| match t {
+                super::Target::Permanent(id) => self
+                    .battlefield
+                    .find_by_id(*id)
+                    .is_some_and(|tc| tc.controller == ctrl && self.evaluate_requirement_on_card(filter, tc, ctrl)),
+                _ => false,
+            })
+        };
+        if !targets.clone().any(|t| matches!(t, super::Target::Permanent(_))) {
+            return 0;
+        }
+        self.battlefield
+            .iter()
+            .filter(|c| !c.definition.static_abilities.is_empty() && !self.same_team(c.controller, p))
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.controller, sa)))
+            .map(|(ctrl, sa)| match &sa.effect {
+                StaticEffect::TaxOpponentAbilitiesTargeting { target_filter, amount } if aimed(ctrl, target_filter) => {
+                    *amount
+                }
+                _ => 0,
+            })
+            .sum()
     }
 }
