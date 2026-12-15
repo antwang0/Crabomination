@@ -3210,6 +3210,23 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-15 (Commander run, `modern_decks` hundred-fourteenth) — guardrail; targetless casts, picking wards
+
+`release`, 4-core Xeon, A = `0c5ab9996` (session base) vs B = `75e9bdff4` (cast-path gate) vs C = `0aea197aa` (+ Auras)
+vs D = `6a9063b6e` (+ agreed taxes, picking wards; rebased over the hundred-fifteenth):
+
+```
+--bench          A = B = C = D 194,086 / 27.74 turns / 606.5 dec/game, 0 stalls, determinism ok — identical
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: A = B = C 499,324 / 747,986 / 463,388 /
+                 1,065,450; D sealed 1,066,286 (+836, intended: ladder bots prompt, so they now pay picking wards
+                 and agreed discard taxes instead of being countered), the other three identical
+pods             release 2..8 x 1,000: 31593 fuzz 100 (B), 31594 fuzz 100 + concede 20 (B), 31595 fuzz 100 (C),
+                 31597 fuzz 100 + concede 20 (C) — 28,000 games, 0 panics, 0 action caps, 16 undecided (0.06 %:
+                 13 draws, 11 Descent into Avernus; 3 legal-growth board caps)
+audit            31596 3+5 fuzz 100 (C): 3,400 games, 1 BAD (Gwen Stacy draw, fixed by D)
+build            release bot_ladder 16m50s cold, 13-14m warm; overflow audit 16m46s (contended)
+```
+
 ### 2026-12-14 (Commander run, `modern_decks` hundred-twelfth) — guardrail; blind "may" screens, optional-target loop probe
 
 `release`, 4-core Xeon, A = `0a2eb07a6` (session base) vs B = `3ec002f8f` (may screens) vs C = `85a01d585` (+ loop probe):

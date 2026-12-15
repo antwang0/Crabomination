@@ -777,6 +777,8 @@ Claimed: audit-build and release pod seeds 31603-31612 with every panic / cap / 
   placer replaced**: Rest in Peace / Leyline exile, a Disturb back face, a Colossus shuffle. Dies triggers were
   already right (`death_was_replaced`); the tally now asks the same redirects.
 - 🔎 Left: `max_counters_of_kind` (one card, a static read under `iter_mut`) still caps a stripped permanent.
+  Census closed clean: `soulbond_bonus` / `equipped_bonus` / `level_bands` feed the layer gather, which drops a
+  stripped source (a frogged Wolfir Silverheart probed: partner 2/2). Unread: `exile_countdown`, `station`.
 - Tests (each fails on the old engine): `core_rules::cr_recent141::cr_113_10b_a_stripped_permanent_keeps_no_self_replacement_flag`,
   `cr_113_10b_a_stripped_kumanos_pupils_exiles_nothing`, `cr_113_10b_a_stripped_permanent_has_no_state_trigger`,
   `cr_702_69a_a_replaced_graveyard_trip_is_not_counted`, `cr_305_7_dark_depths_under_blood_moon_has_no_state_trigger`.
@@ -794,6 +796,10 @@ Claimed: audit-build and release pod seeds 31603-31612 with every panic / cap / 
 3. **State (2026-12-14, `modern_decks` hundred-thirteenth `01WRuXc66W`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 113.10b — a stripped planeswalker kept its loyalty abilities** (`effective_loyalty_abilities` took a bare battlefield slice: Gideon Blackblade under Humility activated, a frogged Kasmina shared, Nicol Bolas, Dragon-God borrowed from a stripped walker) — it now takes the `GameState`; **a dying permanent's own death replacement survived its strip** (frogged Firestorm Phoenix went to hand: the snapshot's statics were read without the strip) — read before it leaves; `audit_strip_reads` floor 116 (the rest is the layer gather, pregame, presence gates, bot scoring). Sweeps 31581-31588 (audit, strict, every deck; 21,529 games incl. 1,262 `--a dflt`): no engine class — every undecided is a CR 104.4 draw (Descent into Avernus; Exquisite Blood + Sanguine Bond; Ganax + Draconic Visitor's Treasure→Dragon mandatory loop ×3; Scute Swarm). 🔎 31551 slow game = PERF ninety-fourth's bot shape. 💡 Open: a production-pilot 6-seat game at 433 s (`--seed 3160280 --a dflt`, PERF ninety-fourth's third block): engine-side, a token loop rebuilding the gather per mint; `live_statics_any` refuted — the lever is not rebuilding per mint. Concurrent: hundred-eleventh/twelfth/fourteenth (CR 601.2c player casts, CR 609.7b colour shields, blind may screens) — ENGINE_BACKLOG. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-fourteenth.
 
 5. **Gates (hundred-thirteenth, tip `0aea197aa` + trackers; suite at `234b39a8f`):** full suite 30,897 / 0 / 15 strict (470 s run; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); workspace clippy (`--exclude crabomination_client --all-targets`) 0 (98 min cold, contended); `--bench` 194,086 / 27.74 / 606.5 byte-identical, `determinism ok` (dec/s 143k-206k on this box: noise); pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical. **Next seed: claim past the hundred-fourteenth's 31602** (31589-31590 released). ⚠ A 1,200 s `pod_sweep.py` HUNG on an `--a dflt` 6-seat block can be a 433 s release game — replay it in release before calling it a hang. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ clippy holds the cargo lock for its whole run: a test build started beside it waits (and a 30-min background command dies waiting). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them".
+
+### The Commander NEXT's line 3 as the hundred-fourteenth found it (moved verbatim, 2026-12-15)
+
+3. **State (2026-12-14, `modern_decks` hundred-fifteenth `01WRuXc6xq`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 113.10b — `statics_live(c)` is true for an empty static list, so abilities that are `CardDefinition` *fields* never asked the strip**: self-replacement flags (a frogged Darksteel Colossus / Progenitus / Legacy Weapon shuffled back, Nissa's Chosen bottomed, Gloomshrieker / Ugin's Nexus exiled, Kumano's Pupils exiled its victims, Brothers Yamazaki's legend exemption) and CR 603.8 state triggers (`sacrifice_when` / `state_trigger` / `sacrifice_when_you_control_no_other` / the steal penalty: Dark Depths under Blood Moon made Marit Lage) — now ask `lost_all_abilities`; **CR 702.69a — Gravestorm counted a graveyard trip Rest in Peace / a self-shuffle replaced.** 💡 Census left: other `CardDefinition` fields read off a battlefield permanent (`max_counters_of_kind` known; `level_bands`, `station`, `equipped_bonus`, `soulbond_bonus`, `exile_countdown` unread) — ask whether each reader gates on `lost_all_abilities`. Sweeps 31603-31605 (8,968 audit + 2,100 release games): no engine class — every undecided is a CR 104.4 draw (Descent; Solemnity + Benevolent Hydra + Luminous Broodmoth; Zellix + Altar of the Brood + Serra Avatar). Concurrent / earlier: ENGINE_BACKLOG sixty-ninth..hundred-fifteenth.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-fourteenth, `01WRuXc5sM`) — a player's targetless cast on every path; Auras need a target
 
@@ -834,9 +840,19 @@ accepted; `GameError::TargetRequired`), the Descent into Avernus CR 104.4a draw 
   `cr_601_2c_a_disturbed_aura_checks_its_enchant_target`, `cr_601_2c_a_granted_cast_needs_its_required_target`,
   `cr_303_4a_an_aura_spell_needs_its_target`. Arrow Volley Trap and Force of Negation tests cast illegally for
   brevity and now name a target.
-- Gates: suite 30,903 / 0 / 15 strict; `--bench` 194,086 / 27.74 / 606.5 byte-identical; pools fixed / cube / sos /
-  sealed 499,324 / 747,986 / 463,388 / 1,065,450 identical A/B (⚠ sos read 463,388 at the session base
-  `0c5ab9996` already — it moved before this run, vs the hundred-twelfth's 463,198).
+- Tests also: `cr_118_3_an_agreed_discard_tax_picks_its_card`, `cr_702_21b_a_discard_ward_asks_consent_then_the_card`
+  (both fail on the old engine); the two Tragedy Feaster ward tests (`sos::ward_misc`) answer the new "pay it?".
+- Gates: suite 30,905 / 0 / 15 strict; clippy `-p crabomination_base -p crabomination --all-targets` 0; `--bench`
+  194,086 / 27.74 / 606.5 byte-identical at every commit; pools fixed / cube / sos 499,324 / 747,986 / 463,388
+  identical. ⚠ **`sealed` moved at `3fff37269..6a9063b6e`: 1,065,450 → 1,066,286** — ladder bots are prompting
+  seats, so sealed decks with picking wards / agreed discard taxes now pay where they were countered (intended; an
+  in-flight sealed comparison straddling it is void). (⚠ sos read 463,388 at the session base `0c5ab9996` already —
+  it moved before this run, vs the hundred-twelfth's 463,198.)
+- Sweeps (release `--pod-random`, 2..8 × 1,000, strict-free): 31593 fuzz 100, 31594 fuzz 100 + concede 20, 31595
+  fuzz 100, 31597 fuzz 100 + concede 20 — 28,000 games, 0 panics, 0 action caps; undecided: 13 draws (11 Descent
+  into Avernus, 1 Polyraptor loop, 1 Icetill Explorer + Hedge Shredder + Scute Swarm hitting `growth_loop`'s
+  `STACK_LOOP_DEPTH` bound — exponential, legal), 3 board caps. Audit (`overflow` + debug-assertions, strict, every
+  deck, `pod_sweep.py` 3+5 seats fuzz 100): 31596 — 3,400 games, 1 BAD (the Gwen Stacy draw above, fixed).
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
 
