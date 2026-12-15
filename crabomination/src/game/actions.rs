@@ -23092,22 +23092,14 @@ impl GameState {
 
         // Collector Ouphe / Karn lock: non-mana activated abilities of
         // artifacts can't be activated while a `ArtifactActivatedAbilitiesLocked`
-        // static is in play (global — affects every player). A source on the
-        // battlefield is checked for its artifact type; gy/hand sources of an
-        // artifact (rare) are caught the same way. Clarion Conqueror's lock
+        // static is in play (global — affects every player). CR 109.2 —
+        // "artifacts" are permanents: an artifact card's graveyard or hand
+        // ability (unearth, channel) is untouched. Clarion Conqueror's lock
         // takes mana abilities too; it rides the mana-static lane.
         if !ability.emblem_ability && (!ability_is_mana || self.board_has_mana_static()) {
-            let src_is_artifact = if source_in_gy {
-                self.players[source_owner].graveyard.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact))
-            } else if source_in_hand {
-                self.players[source_owner].hand.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact))
-            } else {
-                bf_src!().is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact))
-            };
+            let src_is_artifact = !source_in_gy
+                && !source_in_hand
+                && bf_src!().is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact));
             if src_is_artifact
                 && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| match sa.effect {
                     crate::effect::StaticEffect::ArtifactActivatedAbilitiesLocked => !ability_is_mana,
@@ -23232,18 +23224,12 @@ impl GameState {
         // creatures can't be activated while a
         // `CreatureActivatedAbilitiesLocked` static is in play (global); the
         // `InclMana` sibling (Clarion Conqueror) takes mana abilities too.
+        // CR 109.2 — creatures only: Cursed Totem's ruling leaves a creature
+        // card's cycling or unearth alone.
         if !ability_is_mana || self.board_has_mana_static() {
-            let src_is_creature = if source_in_gy {
-                self.players[source_owner].graveyard.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_is_creature(c))
-            } else if source_in_hand {
-                self.players[source_owner].hand.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_is_creature(c))
-            } else {
-                bf_src!().is_some_and(|c| self.computed_is_creature(c))
-            };
+            let src_is_creature = !source_in_gy
+                && !source_in_hand
+                && bf_src!().is_some_and(|c| self.computed_is_creature(c));
             if src_is_creature
                 && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| match sa.effect {
                     crate::effect::StaticEffect::CreatureActivatedAbilitiesLocked => !ability_is_mana,

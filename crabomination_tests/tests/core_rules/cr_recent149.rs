@@ -153,6 +153,32 @@ fn skyseers_chariot_taxes_loyalty_and_hand_abilities_of_the_named_source() {
     }
 }
 
+/// CR 109.2 — "activated abilities of artifacts / creatures" mean permanents:
+/// Cursed Totem's ruling leaves a creature card's channel ability in hand
+/// alone, and Collector Ouphe an artifact card's (Twinshot Sniper).
+#[test]
+fn cr_109_2_type_locks_leave_a_cards_hand_ability_alone() {
+    for lock in 0..2 {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(0, if lock == 0 { catalog::cursed_totem() } else { catalog::collector_ouphe() });
+        let sniper = g.add_card_to_hand(1, catalog::twinshot_sniper());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.players[1].mana_pool.add_colorless(1);
+        let r = g.perform_action(GameAction::ActivateAbility {
+            card_id: sniper,
+            ability_index: 0,
+            target: Some(Target::Player(0)),
+            additional_targets: Vec::new(),
+            x_value: None,
+            mode: None,
+        });
+        assert!(r.is_ok(), "lock {lock}: {r:?}");
+        drain_stack(&mut g);
+        assert_eq!(g.players[0].life, 18, "lock {lock}");
+    }
+}
+
 /// Kopala, Warden of Waves — "abilities your opponents activate that target a
 /// Merfolk you control cost {2} more" reaches loyalty abilities (Tamiyo, the
 /// Moon Sage's +1); a non-Merfolk target pays nothing.
