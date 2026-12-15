@@ -792,7 +792,24 @@ hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `
   `held_creatures_phase_in_tapped` (the source has usually left); enters-tapped already asked the strip.
   Left: Volrath's Shapeshifter under a strip (layer-1 copy vs a layer-6 strip, murky), `as_enters_effect` /
   `enters_as_choice` under a strip.
-- Tests (each fails on the old engine): `core_rules::cr_recent147::*` (8).
+- Tests (each fails on the old engine): `core_rules::cr_recent147::*` (9).
+- ✅ **CR 104.3a / 800.4a — a seat put out by a "you lose the game" effect left with `loss_cause: None`** (31613
+  game 262: Lich's Mastery exiled itself paying its own trigger; the pod report and client showed a departed seat
+  that never lost). `Effect::LoseGame`, the transform-loss path, Door to Nothingness's kin set `eliminated` bare;
+  `objects_leave_with_player` (the one departure funnel) records `Other` when no cause was set.
+- 🔎 Sweeps (release `--pod-random`, 2..8 seats): 31613 × 300, 31614 × 300 (`CRAB_POD_CONCEDE=20`), 31615 × 2,000,
+  31616 × 2,000 (`CRAB_POD_FUZZ=100 CRAB_POD_CONCEDE=20`): 32,200 games, 0 panics, 18 undecided (0.06 %). Audit build
+  (debug assertions + the pod invariants, strict) 31617 every deck at 4 + 6 seats: 2,657 games, 0 aborts, 5 draws.
+  Every undecided read: all-dead CR 104.4a draws (Descent ×2, Flame Rift, Yawgmoth), Divine Intervention ×3, a
+  Kate Stewart + Soultether Golem mandatory loop (CR 104.4b, real), board caps from legal growth (Sakashima + 85
+  copied Ojer Taqs + 904 Knights; Scute Swarm), a 2-seat stall to the turn bound (31615 7-seat game 1723: a
+  Laboratory Maniac seat at 36 life with 31 permanents never attacked a 13-permanent seat one draw from decking —
+  bot-side). Seeds 31618-31622 released.
+- 💡 **`growth_loop` misreads an exponential finite cascade as a loop** (31615 7-seat game 797): Tergrid stole three
+  discarded Plains at cleanup, each landfall fanning over a doubling Scute Swarm army (189 → 375 → ~750 triggers);
+  each new cascade returned above the first window's reach, so `note_growth_loop` declared a CR 104.4b draw. The
+  game was bound for the board cap either way (both undecided), so it is a label, not a result; a fix would key
+  the reach on the *triggering event*, not the step.
 
 ### The Commander NEXT's line 3 as the hundred-sixteenth found it (moved verbatim, 2026-12-15)
 
