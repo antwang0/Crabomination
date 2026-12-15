@@ -9415,7 +9415,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+        self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         let mut cost = if foretell_cost.has_x() {
             foretell_cost.with_x_value(x_value.unwrap_or(0))
@@ -9576,7 +9576,7 @@ impl GameState {
             let probe = super::cast_cost::half_spell_probe(card, Some(adv.name), &adv.cost, &adv.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
-            self.announced_required_target(&probe, &adv.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+            self.announced_required_target(&probe, &adv.effect, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
@@ -9659,7 +9659,7 @@ impl GameState {
             let probe = super::cast_cost::half_spell_probe(card, Some(omen.name), &omen.cost, &omen.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
-            self.announced_required_target(&probe, &omen.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+            self.announced_required_target(&probe, &omen.effect, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
@@ -9731,7 +9731,7 @@ impl GameState {
         if must_be_sorcery_speed && !self.can_cast_sorcery_speed(p) {
             return Err(GameError::SorcerySpeedOnly);
         }
-        self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+        self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         let base = self.exile[pos].definition.cost.clone();
         let mut cost = if base.has_x() {
@@ -9864,7 +9864,7 @@ impl GameState {
             // CR 101.2 / 601.2c — the locks and the target gate read the face
             // being cast (fused: both halves' colours, CR 702.102c).
             self.face_cast_lock(p, &probe)?;
-            self.announced_required_target(&probe, if fused { &card.definition.effect } else { &split.right.effect }, target.as_ref(), &additional_targets, mode, false, x_value)?;
+            self.announced_required_target(&probe, if fused { &card.definition.effect } else { &split.right.effect }, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, false, &mut cost);
         }
@@ -9942,7 +9942,7 @@ impl GameState {
             let probe = super::cast_cost::half_spell_probe(card, None, &split.right.cost, &split.right.card_types);
             // CR 101.2 / 601.2c — the locks and the target gate read the face being cast.
             self.face_cast_lock(p, &probe)?;
-            self.announced_required_target(&probe, &split.right.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+            self.announced_required_target(&probe, &split.right.effect, target.as_ref(), mode, false, x_value)?;
             self.spell_targets_legal(&probe, p, target.as_ref(), &additional_targets)?;
             self.apply_half_cast_cost_modifiers(p, &probe, target.as_ref(), &additional_targets, true, &mut cost);
         }
@@ -10157,7 +10157,7 @@ impl GameState {
         if self.cast_from_zone_blocked(p, &self.exile[pos].definition, crate::card::Zone::Exile) {
             return Err(GameError::CardNotInHand(card_id));
         }
-        self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+        self.announced_required_target(&self.exile[pos], &self.exile[pos].definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&self.exile[pos], p, target.as_ref(), &additional_targets)?;
         // Re-locate by id at removal time (target checks ran in between).
         let mut card = self.take_from_exile(card_id)
@@ -11401,7 +11401,6 @@ impl GameState {
         self.target_slots_scratch.clear();
         let filter_violation = filter_violation
             || (target.is_none()
-                && additional_targets.is_empty()
                 && self.required_target_missing(
                     &card,
                     if card.gift_promised {
@@ -14827,17 +14826,14 @@ impl GameState {
         // A graveyard/exile target the cursor couldn't pick (Generous
         // Revival). Mayhem rides this path too; replaying it as
         // `CastFlashback` lands back here and re-derives the route.
-        if additional_targets.is_empty() {
-            let extra = additional_targets.clone();
-            if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || {
-                GameAction::CastFlashback { card_id, target: None, additional_targets: extra, mode, x_value }
-            })? {
-                return Ok(vec![]);
-            }
+        let extra = additional_targets.clone();
+        if self.pose_offboard_graveyard_cast_target(card_id, &target, mode, x_value, || {
+            GameAction::CastFlashback { card_id, target: None, additional_targets: extra, mode, x_value }
+        })? {
+            return Ok(vec![]);
         }
-        // CR 601.2c — a required target must be announced.
+        // CR 601.2c — a required slot 0 must be announced, whatever slots 1+ name.
         if target.is_none()
-            && additional_targets.is_empty()
             && self.required_target_missing(&card, &card.definition.effect, mode, false, x_value.unwrap_or(0))
         {
             return Err(GameError::SelectionRequirementViolated);
@@ -15034,7 +15030,7 @@ impl GameState {
         })? {
             return Ok(vec![]);
         }
-        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
 
         // Build the total cost: harmonize cost (with X), reduced by the tapped
@@ -15183,7 +15179,7 @@ impl GameState {
         })? {
             return Ok(vec![]);
         }
-        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         // Pay the printed mana cost (Retrace doesn't change it).
         let mut cost = if card.definition.cost.has_x() {
@@ -15308,7 +15304,7 @@ impl GameState {
         })? {
             return Ok(vec![]);
         }
-        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         // Pay the escape mana cost (with X substitution + reductions).
         let mut cost = if escape_cost.has_x() {
@@ -15428,7 +15424,7 @@ impl GameState {
                 return Err(GameError::FlashbackTapInvalid);
             }
         }
-        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)?;
+        self.announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)?;
         self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets)?;
         // Pay the tap cost: tap every nominated creature.
         for cid in tap_creatures {
@@ -15723,7 +15719,7 @@ impl GameState {
             return Err(GameError::CardNotInHand(card_id));
         }
         self.announced_required_target(
-            card_ref, &card_ref.definition.effect, target.as_ref(), &additional_targets, mode, false, x_value,
+            card_ref, &card_ref.definition.effect, target.as_ref(), mode, false, x_value,
         )?;
         let is_instant = card_ref.definition.is_instant_speed();
         // A "miracle {N}"-style grant attaches an alternative cast cost to
@@ -16038,7 +16034,7 @@ impl GameState {
         // CR 601.2c — the spell target gate (an Aura commander, a targeted
         // instant or sorcery planeswalker-commander's spell).
         if let Err(e) = self
-            .announced_required_target(&card, &card.definition.effect, target.as_ref(), &additional_targets, mode, false, x_value)
+            .announced_required_target(&card, &card.definition.effect, target.as_ref(), mode, false, x_value)
             .and_then(|()| self.spell_targets_legal(&card, p, target.as_ref(), &additional_targets))
         {
             self.players[p].command.push(card);
@@ -16563,7 +16559,7 @@ impl GameState {
                 .unwrap_or(&card.definition.effect);
             let kicked = card.kicked_options.contains(&crate::card::ALT_COST_KICK_OPTION);
             if let Err(e) = self.announced_required_target(
-                &card, effect_for_filter, target.as_ref(), &additional_targets, mode, kicked, x_value,
+                &card, effect_for_filter, target.as_ref(), mode, kicked, x_value,
             ) {
                 self.return_from_alt_cast(p, zone, card);
                 return Err(e);
