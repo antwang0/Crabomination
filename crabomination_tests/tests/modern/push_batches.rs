@@ -3718,8 +3718,9 @@ fn helix_pinnacle_x_activation_adds_charge_counters() {
 }
 
 #[test]
-fn helix_pinnacle_counter_cap_at_100() {
-    // Excess counters via X-activation get pruned to 100 by CR 122.4 SBA.
+fn helix_pinnacle_has_no_counter_cap() {
+    // Bug fix: the cap was invented — oracle prints none, so no CR 122.4-style
+    // pruning applies and an X=150 activation leaves 150 tower counters.
     let mut g = two_player_game();
     let hp = g.add_card_to_battlefield(0, catalog::helix_pinnacle());
     g.players[0].mana_pool.add_colorless(150);
@@ -3732,8 +3733,7 @@ fn helix_pinnacle_counter_cap_at_100() {
     }).expect("Helix Pinnacle X=150 activation");
     drain_stack(&mut g);
     let c = g.battlefield_find(hp).expect("on bf");
-    assert_eq!(c.counter_count(CounterType::Charge), 100,
-        "Counter cap of 100 enforced by SBA");
+    assert_eq!(c.counter_count(CounterType::Charge), 150, "no printed cap");
 }
 
 #[test]
@@ -3761,7 +3761,7 @@ fn helix_pinnacle_wins_at_upkeep_with_one_hundred_counters() {
     }
     drain_stack(&mut g);
     assert!(g.game_over.is_some(),
-        "Helix Pinnacle wins at upkeep with 100 storage counters");
+        "Helix Pinnacle wins at upkeep with 100 tower counters");
     assert_eq!(g.game_over, Some(Some(0)),
         "P0 (Helix controller) declared winner");
 }

@@ -18451,22 +18451,10 @@ pub fn tireless_provisioner() -> CardDefinition {
     }
 }
 
-/// Helix Pinnacle — {G} Enchantment. "Helix Pinnacle has shroud as long
-/// as it has fewer than 100 storage counters on it. / {X}: Put X storage
-/// counters on Helix Pinnacle. / At the beginning of your upkeep, if
-/// Helix Pinnacle has 100 or more storage counters on it, you win the
-/// game."
-///
-/// Wires the headline "win at 100 counters" upkeep gate plus the
-/// activation that adds X storage counters. The shroud-while-under-100
-/// rider is engine-wide ⏳ — Helix Pinnacle ships as a non-targetable
-/// enchantment via the standard rules (vanilla 1-mana enchantment).
-/// The new `max_counters_of_kind: Some((Charge, 100))` cap caps the
-/// counter at 100 even if activations would overshoot — so the SBA
-/// prunes back to 100. The {X} activation uses XFromCost; the upkeep
-/// win trigger uses the new CR 603.4 resolve-time intervening-if
-/// re-check via the existing predicate path (the SpellCast +
-/// StepBegins primitives).
+/// Helix Pinnacle — {G} Enchantment. Shroud. "{X}: Put X tower counters on
+/// this enchantment. At the beginning of your upkeep, if there are 100 or more
+/// tower counters on this enchantment, you win the game." No cap (oracle has
+/// none). Tower counters ride `Charge` (no `Tower` `CounterType`).
 pub fn helix_pinnacle() -> CardDefinition {
     use crate::card::EventKind;
     use crate::card::{CounterType, EventScope, EventSpec, Predicate, TriggeredAbility};
@@ -18477,7 +18465,6 @@ pub fn helix_pinnacle() -> CardDefinition {
         cost: cost(&[g()]),
         card_types: vec![CardType::Enchantment],
         keywords: vec![Keyword::Shroud],
-        max_counters_of_kind: Some((CounterType::Charge, 100)),
         activated_abilities: vec![ActivatedAbility {
             energy_cost: 0,
             discard_cost: None,
