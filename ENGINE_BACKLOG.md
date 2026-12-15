@@ -855,10 +855,12 @@ accepted; `GameError::TargetRequired`), the Descent into Avernus CR 104.4a draw 
   in-flight sealed comparison straddling it is void). (⚠ sos read 463,388 at the session base `0c5ab9996` already —
   it moved before this run, vs the hundred-twelfth's 463,198.)
 - Sweeps (release `--pod-random`, 2..8 × 1,000, strict-free): 31593 fuzz 100, 31594 fuzz 100 + concede 20, 31595
-  fuzz 100, 31597 fuzz 100 + concede 20 — 28,000 games, 0 panics, 0 action caps; undecided: 13 draws (11 Descent
+  fuzz 100, 31597 fuzz 100 + concede 20, 31598 fuzz 100 + concede 20 (D) — 35,000 games, 0 panics, 0 action caps;
+  31598 adds a board cap and a Divine Intervention draw (the card's own). Undecided before it: 13 draws (11 Descent
   into Avernus, 1 Polyraptor loop, 1 Icetill Explorer + Hedge Shredder + Scute Swarm hitting `growth_loop`'s
   `STACK_LOOP_DEPTH` bound — exponential, legal), 3 board caps. Audit (`overflow` + debug-assertions, strict, every
   deck, `pod_sweep.py` 3+5 seats fuzz 100): 31596 — 3,400 games, 1 BAD (the Gwen Stacy draw above, fixed).
+- Seeds: used 31593-31598; **31599-31602 released**.
 
 ## LANDED 2026-12-14 (Commander run, `modern_decks` hundred-eleventh, second half) — `find_card_anywhere` vs a resolving spell
 
