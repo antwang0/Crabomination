@@ -5001,18 +5001,11 @@ Leng are new in `sets::sos::spg`), `all_sos_cards` includes it, and
 
 ## AFR venture batch (`decks::afr`)
 
-- Rooms resolve inline (no stack round-trip); Mad Wizard's Lair free-cast
-  collapsed to the draws (needs a "cards drawn this way" selector). Tomb's
-  pay-or-lose rooms, Throne of the Dead Three and Twisted Caverns: fixed
-  (hundred-seventeenth).
-- Ellywick −2 drops the "if it's legendary, gain 3 life" rider; her emblem
-  approximates "+2/+2 per differently named dungeon" as a flat +2/+2 while ≥1
-  completed. Emblem `PumpTeamIf` statics now evaluate live (new in this run).
-- Skipped (need primitives): Find the Path (aura granting the host land a mana
-  ability), Thieves' Tools (host-power-gated unblockable — `ConditionalEquipBonus`
-  covers it; just not implemented), Midnight Pathlighter (once-per-batch
-  "one or more creatures deal combat damage" venture), Hama Pashar (room
-  abilities trigger an additional time).
+- Rooms resolve inline (no stack round-trip); the reveal of Mad Wizard's Lair is
+  unmodelled. Tomb's pay-or-lose rooms, Throne of the Dead Three and Twisted
+  Caverns: fixed (hundred-seventeenth); the Lair's free cast (hundred-nineteenth).
+- Ellywick, Find the Path, Thieves' Tools, Midnight Pathlighter, Hama Pashar:
+  shipped (the rows that listed them as gaps were stale).
 
 ## go-wide white sweep (`decks::recent57`)
 
