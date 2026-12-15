@@ -819,7 +819,9 @@ Pinnacle's invented cap). Used 31670-31676 (31677: a closing audit sweep, below)
   real Altar of the Brood + Zellix + Vigor mill loop — Vigor shuffles itself back each mill; 31676 adds Descent ×2, a
   Rabble Rousing cap, and 8-seat game 152: a Scute Swarm landfall cascade drawn by `growth_loop` with four seats alive —
   the hundred-sixteenth's label lead again, undecided either way). Audit build (debug
-  assertions + pod invariants, strict) 31674 every deck × 4 / 6 seats: 2,657 games, 1 abort (the CR 704.3 fix above).
+  assertions + pod invariants, strict) 31674 every deck × 4 / 6 seats: 2,657 games, 1 abort (the CR 704.3 fix above);
+  31677 at the closing tip, same shape: 2,657 games, 0 aborts, 2 draws (Kate Stewart + Soultether Golem, CR 104.4b;
+  Descent into Avernus). Seed 3169736 completes under it.
 
 ### The Commander NEXT's lines 3 and 5 as the hundred-seventeenth found them (moved verbatim, 2026-12-15)
 
