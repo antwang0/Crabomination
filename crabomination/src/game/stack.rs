@@ -6543,6 +6543,9 @@ impl GameState {
         // `check_state_based_actions` drives it off this for every seat, no
         // matter which rule or effect put them out.
         self.players[p].left_game = true;
+        // CR 104.3a — a "you lose the game" effect (Lich's Mastery leaving,
+        // Door to Nothingness) sets no SBA cause; every way out has one.
+        self.players[p].loss_cause.get_or_insert(crate::player::LossCause::Other);
         self.queue_enchanted_player_left_triggers(p);
         self.queue_contract_copies(p);
         // CR 506.4 / 800.4a — a creature that leaves the battlefield is removed

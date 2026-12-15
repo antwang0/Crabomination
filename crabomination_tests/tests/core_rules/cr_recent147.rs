@@ -230,3 +230,19 @@ fn cr_614_12_a_humbled_walking_ballista_enters_with_no_counters() {
         assert_eq!(n, if humility { 0 } else { 2 }, "humility: {humility}");
     }
 }
+
+/// CR 104.3a / 800.4a — a player put out by a "you lose the game" effect
+/// leaves with a recorded cause (it read `None`: the pod report and the client
+/// showed a departed seat that had never lost).
+#[test]
+fn cr_104_3a_a_lose_the_game_effect_records_its_cause() {
+    use crabomination::effect::{Effect, PlayerRef};
+    let mut g = multi_player_game(3);
+    let src = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    g.resolve_effect(&Effect::LoseGame { who: PlayerRef::You }, &EffectContext::for_ability(src, 1, None))
+        .expect("lose");
+    g.check_state_based_actions();
+    assert!(g.players[1].eliminated && g.game_over.is_none());
+    assert_eq!(g.players[1].loss_cause, Some(crabomination::player::LossCause::Other));
+    assert_eq!(g.players[0].loss_cause, None);
+}
