@@ -99,14 +99,31 @@ pub fn undercity() -> DungeonDefinition {
                 effect: mint(undercity_skeleton_token(), 1),
                 next: &[8],
             },
+            // "Put a creature card from among them onto the battlefield with
+            // three +1/+1 counters on it. It gains hexproof until your next
+            // turn. Then shuffle." One card (it was every creature among the
+            // ten); the rest go to the bottom at random, then the shuffle.
             DungeonRoom {
                 name: "Throne of the Dead Three",
-                effect: Effect::RevealTopNPutMatchingToBattlefield {
-                    who: PlayerRef::You,
-                    count: Value::Const(10),
-                    filter: R::Creature,
-                    all_tapped: false,
-                },
+                effect: Effect::Seq(vec![
+                    Effect::EntryCounterRider { filter: R::Creature, kind: CounterType::PlusOnePlusOne, amount: Value::Const(3) },
+                    Effect::ClearLastMoved,
+                    Effect::LookTopPutMatchingOntoBattlefield {
+                        count: Value::Const(10),
+                        filter: R::Creature,
+                        then: Some(Box::new(Effect::GrantKeyword {
+                            what: Selector::LastMoved,
+                            keyword: crate::card::Keyword::Hexproof,
+                            duration: Duration::UntilYourNextUntap,
+                        })),
+                        max: Some(1),
+                        tapped: false,
+                        exile_rest: false,
+                        rest_to_graveyard: false,
+                        mandatory: true,
+                    },
+                    Effect::ShuffleLibrary { who: PlayerRef::You },
+                ]),
                 next: &[],
             },
         ],
@@ -247,7 +264,17 @@ pub fn dungeon_of_the_mad_mage() -> DungeonDefinition {
                 effect: mint(crate::tokens::treasure_token(), 1),
                 next: &[4],
             },
-            DungeonRoom { name: "Twisted Caverns", effect: Effect::Detain { what: opp_creature() }, next: &[4] },
+            // "Target creature can't attack until your next turn" — not a
+            // detain (that also stops blocking and activations).
+            DungeonRoom {
+                name: "Twisted Caverns",
+                effect: Effect::GrantKeyword {
+                    what: opp_creature(),
+                    keyword: crate::card::Keyword::CantAttack,
+                    duration: Duration::UntilYourNextUntap,
+                },
+                next: &[4],
+            },
             DungeonRoom {
                 name: "Lost Level",
                 effect: Effect::Scry { who: PlayerRef::You, amount: Value::Const(2) },

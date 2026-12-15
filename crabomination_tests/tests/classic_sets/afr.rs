@@ -178,6 +178,45 @@ fn tomb_of_annihilation_rooms_let_each_player_pay_instead() {
     assert_eq!((g.players[0].life, g.players[1].life), (20, 18));
 }
 
+/// Bug fix: Undercity's Throne of the Dead Three put EVERY creature among the
+/// top ten onto the battlefield, with no counters or hexproof. Oracle: one
+/// creature, three +1/+1 counters, hexproof until your next turn, then shuffle.
+#[test]
+fn throne_of_the_dead_three_puts_one_creature_with_three_counters() {
+    use crabomination::card::{CounterType, Keyword};
+    let mut g = two_player_game();
+    let sword = g.add_card_to_battlefield(0, catalog::shortcut_seeker());
+    for _ in 0..3 {
+        g.add_card_to_library(0, catalog::grizzly_bears());
+    }
+    let lib = g.players[0].library.len();
+    g.players[0].dungeon = Some(("Undercity".into(), 6)); // Archives → Throne
+    venture(&mut g, &venture_ctx(sword));
+    let bears: Vec<_> = g.battlefield.iter().filter(|c| c.definition.name == "Grizzly Bears").map(|c| c.id).collect();
+    assert_eq!(bears.len(), 1, "one creature card, not every one");
+    assert_eq!(g.battlefield_find(bears[0]).unwrap().counter_count(CounterType::PlusOnePlusOne), 3);
+    assert!(g.computed_permanent(bears[0]).unwrap().keywords().contains(&Keyword::Hexproof));
+    assert_eq!(g.players[0].library.len(), lib - 1);
+}
+
+/// Bug fix: Dungeon of the Mad Mage's Twisted Caverns was a detain (can't
+/// block, no activations either). Oracle: "Target creature can't attack until
+/// your next turn."
+#[test]
+fn twisted_caverns_stops_attacks_only() {
+    use crabomination::card::Keyword;
+    let mut g = two_player_game();
+    let sword = g.add_card_to_battlefield(0, catalog::shortcut_seeker());
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    g.players[0].dungeon = Some(("Dungeon of the Mad Mage".into(), 1));
+    g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Mode(1)])); // → Twisted Caverns
+    venture(&mut g, &venture_ctx(sword));
+    assert_eq!(g.players[0].dungeon, Some(("Dungeon of the Mad Mage".to_string(), 3)));
+    let kws = g.computed_permanent(bear).unwrap().keywords().to_vec();
+    assert!(kws.contains(&Keyword::CantAttack), "{kws:?}");
+    assert!(g.battlefield_find(bear).unwrap().detained_by.is_none(), "not detained");
+}
+
 /// CR 509.4 — Flash Foliage mints a Saproling already blocking the targeted
 /// attacker (and is castable only after blockers are declared).
 #[test]
