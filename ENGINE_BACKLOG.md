@@ -832,7 +832,9 @@ Clippy `--workspace --exclude crabomination_client --all-targets`: 0 after one l
   source's name (channel). `GameAction::is_activation` names the set; City of Solitude and the cast-lock scan read
   it (off-turn cycling / ninjutsu / crew were open). ⚠ Not built: crew / saddle / loyalty pay no activation tax
   (no mana payment on those paths); "Cycling—Pay N life" isn't taxed.
-- 🔎 OPEN (filed, not built): **the keyword activations emit no `GameEvent::AbilityActivated`** — only
+- ✅ ~~OPEN (filed, not built)~~ fixed by the hundred-twenty-second (`a2ab02899`: `note_keyword_activation` emits it
+  `stackless: true`; copy / X / target-reading listeners carry `EventSpec::on_the_stack()` and skip it — once equip is
+  on the stack, its event drops `stackless` and Rings can copy it): **the keyword activations emit no `GameEvent::AbilityActivated`** — only
   `activate_ability_inner`, `ninjutsu` and `activate_loyalty_ability_picked` push it, so Harsh Mentor ("an ability
   of an artifact, creature, or land") misses equip / crew / saddle / reconfigure, and "activated this turn" tallies
   miss them. ⚠ Equip and reconfigure resolve on activation (no stack object, CR 602.2 wants one), so an event alone
