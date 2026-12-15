@@ -10232,7 +10232,8 @@ impl GameState {
     /// pays for the layered one. (The Persist/Undying return itself is shared
     /// by every death funnel; its `info` is captured before removal.)
     pub(crate) fn has_death_return_keyword(&self, c: &CardInstance, kw: &Keyword) -> bool {
-        c.definition.keywords.has_kw(kw)
+        // CR 113.10b — a printed persist / undying is gone once it lost all abilities.
+        (c.definition.keywords.has_kw(kw) && !self.lost_all_abilities(c.id))
             || self.computed_permanent(c.id).is_some_and(|cp| cp.keywords().contains(kw))
     }
 

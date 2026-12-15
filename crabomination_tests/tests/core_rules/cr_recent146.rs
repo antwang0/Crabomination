@@ -11,12 +11,13 @@ use crabomination::game::*;
 use crabomination::mana::Color;
 
 type Act = fn(CardId, Option<Target>, Vec<CardId>) -> GameAction;
+type Case = (&'static str, fn() -> crabomination::card::CardDefinition, Zone, Act);
 
 /// CR 601.2c — a targetless cast of a required-target face is refused with
 /// `TargetRequired` and leaves the card where it was; naming the target casts.
 #[test]
 fn cr_601_2c_every_alternate_cast_path_needs_its_required_target() {
-    let cases: [(&str, fn() -> crabomination::card::CardDefinition, Zone, Act); 5] = [
+    let cases: [Case; 5] = [
         ("Stomp (adventure)", catalog::bonecrusher_giant, Zone::Hand, |card_id, target, _| GameAction::CastAdventure {
             card_id, target, additional_targets: vec![], mode: None, x_value: None,
         }),
