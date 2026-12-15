@@ -773,7 +773,9 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first, `01WRuXc3To`) — activation locks and taxes on every activation action
 
 Claimed: pod seeds 31710-31719 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows read
-fresh for cheap fixes. Used 31710-31716; 31717-31719 released.
+fresh for cheap fixes. Used 31710-31717; 31718-31719 released. 31717 × 3,000 (CONCEDE) at the tax tip: 21,000 games, 0
+panics, 5 undecided (4 Descent draws; Star of Extinction into Arcbond on Windborn Muse, 20 to every player — CR 104.4a).
+Clippy `--workspace --exclude crabomination_client --all-targets`: 0 after one lint in `activation_locks.rs`.
 
 - ✅ **A guard in one funnel, bypassed by sibling paths — the activation locks (CR 602.5).** Every lock lived in
   `activate_ability_inner`; loyalty, equip, reconfigure, crew, saddle, cycling, landcycling, ninjutsu, reinforce

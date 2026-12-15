@@ -67,7 +67,7 @@ impl GameState {
                     c.controller == active
                         && p != active
                         && !self.same_team(p, active)
-                        && perm.is_some_and(|s| ace(s))
+                        && perm.is_some_and(ace)
                 }
                 _ => false,
             });
