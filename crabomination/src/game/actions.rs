@@ -25198,73 +25198,9 @@ impl GameState {
                 effective_mana_cost.reduce_generic(count);
             }
         }
-        // Zirda — non-mana activated abilities cost {N} less (generic only),
-        // floored at one mana of the printed cost.
-        if !ability_is_mana && !effective_mana_cost.symbols.is_empty() {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p)
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::ActivationCostReduction { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-        }
-        // Biomancer's Familiar / Training Grounds — activated abilities of
-        // creatures you control cost {N} less; Heartstone — of any creature
-        // (generic-only, floored at one mana of the printed cost).
-        let source_is_your_creature = self
-            .battlefield_find(card_id)
-            .is_some_and(|c| c.controller == p && self.computed_is_creature(c));
-        if source_is_your_creature && !effective_mana_cost.symbols.is_empty() {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, c.controller, sa)))
-                .map(|(id, ctl, sa)| match sa.effect {
-                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount } if ctl == p => amount,
-                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower if ctl == p => {
-                        self.computed_permanent(id).map_or(0, |cp| cp.power.max(0) as u32)
-                    }
-                    crate::effect::StaticEffect::CreatureActivatedAbilitiesCostLess { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-        }
-        // Sam, Loyal Attendant — activated abilities of [filter] you control
-        // cost {N} less (generic only, no floor); Forensic Gadgeteer's
-        // floored at one mana.
-        if !effective_mana_cost.symbols.is_empty()
-            && let Some(src) = self.battlefield_find(card_id).filter(|c| c.controller == p)
-        {
-            let (mut total, mut floored) = (0u32, 0u32);
-            for sa in self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| self.live_statics(c).iter()) {
-                match &sa.effect {
-                    crate::effect::StaticEffect::MatchingActivatedAbilitiesCostLess { filter, amount }
-                        if self.evaluate_requirement_on_card(filter, src, p) => total += *amount,
-                    crate::effect::StaticEffect::MatchingActivatedAbilitiesCostLessFloored { filter, amount }
-                        if self.evaluate_requirement_on_card(filter, src, p) => floored += *amount,
-                    _ => {}
-                }
-            }
-            if total > 0 {
-                effective_mana_cost.reduce_generic(total);
-            }
-            if floored > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(floored.min(max_cut));
-            }
-        }
+        // Zirda, Training Grounds / Heartstone, Sam / Forensic Gadgeteer —
+        // shared with the keyword actions (`activation_locks.rs`).
+        self.activation_cost_cuts(p, card_id, !ability_is_mana, &mut effective_mana_cost);
         // Convergence of Dominion — abilities that function from your
         // graveyard (unearth, scavenge, ...) cost {N} less, floored at one
         // mana of the cost.
@@ -25330,26 +25266,8 @@ impl GameState {
                 effective_mana_cost.reduce_generic(total);
             }
         }
-        // Power Artifact — the enchanted permanent's activated abilities cost
-        // {N} less (generic-only, floored at one mana of the printed cost).
-        if !effective_mana_cost.symbols.is_empty() {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.attached_to == Some(card_id))
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::AttachedActivatedAbilitiesCostLess { amount } => {
-                        amount
-                    }
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-        }
+        // Power Artifact (shared with the keyword actions).
+        self.attached_activation_cut(card_id, &mut effective_mana_cost);
         // Boom Scholar — exhaust abilities of your *other* permanents cost {N}
         // less (generic-only, floored at one mana of the printed cost).
         if ability.exhaust && !effective_mana_cost.symbols.is_empty() {

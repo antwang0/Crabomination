@@ -770,11 +770,35 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 
 3. **State (2026-12-15, `modern_decks` hundred-twentieth `01WRuXc5FB`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 115.7a — Silver Wyvern** retargets a spell *or ability*, only to a creature (`ChangeSpell{,Creature}Target` gained a stack-ability arm; Quicksilver Dragon creature-only); **bot: `auto_target_for_ability` read source-relative filters with no source** — "targets only this creature" never found a target (Torchling), "another target creature" (`OtherThanSource`, 1,694 uses) could name the source; it now re-asks with the source when the sourceless pick fails the slot filter; **Clarion Conqueror locks mana abilities** (`{Artifact,Creature}ActivatedAbilitiesLockedInclMana`, on the `MANA_STATIC` lane). 🔎 **Description census** (static `description` qualifiers vs oracle) found 8 real bugs, every one cube-frozen: Collector Ouphe / Cursed Totem / Null Rod / Stony Silence / Phyrexian Revoker (no mana exception), Kinsbaile Cavalier, Terror of Kruin Pass, Goblin King (INCOMPLETE_CARDS frozen pile). 💡 Left: the frozen pile (land at the retrain); Volrath's Shapeshifter / Vesuva / Clone under a strip (murky); Runestone Caverns' play window. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twentieth.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-second, `01WRuXc6kS`) — the activation tax on crew / saddle / loyalty / non-mana cycling; type locks on cards
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-second, `01WRuXc6kS`) — activation cost modifiers and the activation event on every keyword action
 
-Claimed: the hundred-twenty-first's leftovers (crew / saddle / loyalty pay no CR 602.2b tax; life / sacrifice /
-{0} cycling untaxed; `activate_ability`'s artifact / creature locks read hand and graveyard cards, CR 109.2) and
-pod seeds 31720-31729.
+Claimed: the hundred-twenty-first's leftovers and pod seeds 31720-31729.
+
+- ✅ **CR 602.2b — the tax reaches crew, saddle, loyalty and non-mana cycling costs** (`pay_nonmana_activation_tax`;
+  loyalty adds it to Eidolon's tax, paid only after every check — an unaffordable loyalty cost kept no mana before
+  either, but The Chain Veil's banked use was spent before the checks; both now commit together).
+- ✅ **Skyseer's Chariot's chosen-name tax** moved into `nonmana_activation_tax`: loyalty / equip / crew and a named
+  card's hand ability pay it (it read only battlefield `ActivateAbility`). **Kopala** is one helper
+  (`targeted_ability_tax`), every target slot, loyalty abilities too, once per static (ruling).
+- ✅ **Zirda's "cost {2} less, not below one mana"** reached only `ActivateAbility`: equip (the Zirda deck's plan),
+  cycling, ninjutsu, reinforce, reconfigure, landcycling, discard abilities, crew / saddle / loyalty taxes now take it
+  (`with_nonmana_activation_tax`); so do the rest of `activate_ability`'s other-object cuts, now one helper pair
+  (`activation_cost_cuts`, `attached_activation_cut`): Forensic Gadgeteer and Power Artifact on equip, Training
+  Grounds / Heartstone on a creature's reconfigure. **CR 601.2f:** `activate_ability` added Skyseer / Field / Kopala *after* the floored
+  cuts — a taxed {1} stayed {3} under Zirda; increases now land first.
+- ✅ **CR 109.2 — type locks read permanents:** Cursed Totem / Damping Matrix / Collector Ouphe / Null Rod (+ `InclMana`)
+  locked a creature or artifact *card*'s channel / unearth (Cursed Totem's ruling says no).
+- ✅ **CR 602.1 — keyword activations emit `AbilityActivated`** (`note_keyword_activation`, `stackless: true`): equip,
+  reconfigure, crew, saddle, cycling, landcycling, reinforce, discard abilities. Harsh Mentor, Burning-Tree Shaman,
+  Flamescroll Celebrant, Suspension Field, On Wings of Gold, Henrika, The Naked Time … heard none of them. Listeners
+  that read the activation off the stack (Rings of Brighthearth, Illusionist's Bracers, Locus, Unbound Flourishing,
+  Glava, Rowan's emblem, the Golem and Zombie Rogue grants — every copy / `SetXOfTriggering` /
+  `ActivatedAbilityTargets*` / `ActivationCostHasX` trigger) carry `EventSpec::on_the_stack()` and skip a stackless
+  one — ninjutsu included, which already emitted the event and offered Rings a copy of nothing.
+  `nonmana_activations_this_turn` (the pod activation brake) still counts `ActivateAbility` only.
+- Tests: `core_rules::cr_recent149`.
+- 💡 Left: equip / crew / cycling resolve at once rather than on the stack (CR 602.2), so they can't be copied
+  (Rings, Bracers on reconfigure) or responded to.
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first, `01WRuXc3To`) — activation locks and taxes on every activation action
 

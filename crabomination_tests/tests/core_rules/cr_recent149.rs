@@ -324,3 +324,42 @@ fn rings_of_brighthearth_skips_a_stackless_equip() {
     drain_stack(&mut g);
     assert_eq!(g.players[1].mana_pool.total(), 2);
 }
+
+/// Forensic Gadgeteer ("activated abilities of artifacts you control cost {1}
+/// less … not less than one mana") and Power Artifact ("enchanted artifact's
+/// activated abilities cost {2} less") reach equip: Loxodon Warhammer's {3}
+/// becomes {2}, then {1} with both.
+#[test]
+fn gadgeteer_and_power_artifact_cut_equip() {
+    for (power_artifact, mana, ok) in [(false, 1, false), (false, 2, true), (true, 1, true)] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::forensic_gadgeteer());
+        let hammer = g.add_card_to_battlefield(1, catalog::loxodon_warhammer());
+        if power_artifact {
+            let pa = g.add_card_to_battlefield(1, catalog::power_artifact());
+            g.battlefield_find_mut(pa).unwrap().attached_to = Some(hammer);
+        }
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let r = g.perform_action(GameAction::Equip { equipment: hammer, target: bear });
+        assert_eq!(r.is_ok(), ok, "power artifact {power_artifact} mana {mana}: {r:?}");
+    }
+}
+
+/// Training Grounds — "activated abilities of creatures you control cost {2}
+/// less … not less than one mana": Lizard Blades is an Equipment creature, so
+/// its reconfigure {2} costs {1}.
+#[test]
+fn training_grounds_cuts_a_creatures_reconfigure() {
+    for mana in [0, 1] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::training_grounds());
+        let blades = g.add_card_to_battlefield(1, catalog::lizard_blades());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add_colorless(mana);
+        let r = g.perform_action(GameAction::Reconfigure { equipment: blades, target: Some(bear) });
+        assert_eq!(r.is_ok(), mana == 1, "mana {mana}: {r:?}");
+    }
+}

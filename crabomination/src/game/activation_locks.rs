@@ -140,8 +140,10 @@ impl GameState {
     }
 
     /// `cost` plus [`nonmana_activation_tax`](Self::nonmana_activation_tax),
-    /// then (CR 601.2f: increases before reductions) Zirda's "cost {N} less",
-    /// floored at one mana — its ruling: cycling {2} becomes {1}.
+    /// then (CR 601.2f: increases before reductions) the cuts `activate_ability`
+    /// takes from other objects — Zirda (its ruling: cycling {2} becomes {1}),
+    /// Forensic Gadgeteer and Power Artifact on equip, Training Grounds on a
+    /// creature's reconfigure.
     pub(crate) fn with_nonmana_activation_tax(
         &self,
         p: usize,
@@ -153,20 +155,8 @@ impl GameState {
         if tax > 0 {
             cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
         }
-        let cut: u32 = self
-            .battlefield
-            .iter()
-            .filter(|c| c.controller == p && !c.definition.static_abilities.is_empty())
-            .flat_map(|c| self.live_statics(c).iter())
-            .map(|sa| match sa.effect {
-                StaticEffect::ActivationCostReduction { amount } => amount,
-                _ => 0,
-            })
-            .sum();
-        if cut > 0 {
-            let max_cut = cost.cmc().saturating_sub(1);
-            cost.reduce_generic(cut.min(max_cut));
-        }
+        self.activation_cost_cuts(p, source, true, &mut cost);
+        self.attached_activation_cut(source, &mut cost);
         cost
     }
 
@@ -245,5 +235,100 @@ impl GameState {
             boast: false,
             stackless: true,
         });
+    }
+
+    /// Activation cost reductions from other objects, in `activate_ability`'s
+    /// order: Zirda (non-mana abilities only, floored at one mana), Biomancer's
+    /// Familiar / Training Grounds / Heartstone (a creature source), Sam /
+    /// Forensic Gadgeteer (a matching source you control).
+    pub(crate) fn activation_cost_cuts(&self, p: usize, source: CardId, nonmana: bool, cost: &mut crate::mana::ManaCost) {
+        // Zirda — non-mana activated abilities cost {N} less (generic only),
+        // floored at one mana of the printed cost.
+        if nonmana && !cost.symbols.is_empty() {
+            let total: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == p)
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    StaticEffect::ActivationCostReduction { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if total > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(total.min(max_cut));
+            }
+        }
+        // Biomancer's Familiar / Training Grounds — activated abilities of
+        // creatures you control cost {N} less; Heartstone — of any creature
+        // (generic-only, floored at one mana of the printed cost).
+        let source_is_your_creature = self
+            .battlefield_find(source)
+            .is_some_and(|c| c.controller == p && self.computed_is_creature(c));
+        if source_is_your_creature && !cost.symbols.is_empty() {
+            let total: u32 = self
+                .battlefield
+                .iter()
+                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, c.controller, sa)))
+                .map(|(id, ctl, sa)| match sa.effect {
+                    StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount } if ctl == p => amount,
+                    StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower if ctl == p => {
+                        self.computed_permanent(id).map_or(0, |cp| cp.power.max(0) as u32)
+                    }
+                    StaticEffect::CreatureActivatedAbilitiesCostLess { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if total > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(total.min(max_cut));
+            }
+        }
+        // Sam, Loyal Attendant — activated abilities of [filter] you control
+        // cost {N} less (generic only, no floor); Forensic Gadgeteer's
+        // floored at one mana.
+        if !cost.symbols.is_empty()
+            && let Some(src) = self.battlefield_find(source).filter(|c| c.controller == p)
+        {
+            let (mut total, mut floored) = (0u32, 0u32);
+            for sa in self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| self.live_statics(c).iter()) {
+                match &sa.effect {
+                    StaticEffect::MatchingActivatedAbilitiesCostLess { filter, amount }
+                        if self.evaluate_requirement_on_card(filter, src, p) => total += *amount,
+                    StaticEffect::MatchingActivatedAbilitiesCostLessFloored { filter, amount }
+                        if self.evaluate_requirement_on_card(filter, src, p) => floored += *amount,
+                    _ => {}
+                }
+            }
+            if total > 0 {
+                cost.reduce_generic(total);
+            }
+            if floored > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(floored.min(max_cut));
+            }
+        }
+    }
+
+    /// Power Artifact — the enchanted permanent's activated abilities cost
+    /// {N} less, floored at one mana.
+    pub(crate) fn attached_activation_cut(&self, source: CardId, cost: &mut crate::mana::ManaCost) {
+        if !cost.symbols.is_empty() {
+            let total: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.attached_to == Some(source))
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    StaticEffect::AttachedActivatedAbilitiesCostLess { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if total > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(total.min(max_cut));
+            }
+        }
     }
 }

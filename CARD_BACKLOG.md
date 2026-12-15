@@ -2645,10 +2645,6 @@ primitive or a heavier build:**
   team haste; needs a "return-all-matching-from-graveyard" effect plus a
   delayed sacrifice of the moved set (`Selector::LastMoved` doesn't survive to
   the end step).
-- **Skyseer's Chariot** — name-a-card on ETB + "activated abilities of sources
-  with the chosen name cost {2} more" (an activated-ability *tax* keyed on a
-  chosen name; the `OtherExhaustActivationCostReduction` sibling shipped for
-  Boom Scholar, but the named-tax + name-on-enter halves are still open).
 
 See `CUBE_FEATURES.md` (cube-card implementation status),
 `STRIXHAVEN2.md` (Secrets-of-Strixhaven status), and `FEATURE_ROADMAP.md`
@@ -5251,7 +5247,9 @@ Residuals in what shipped:
 - **Skyseer's Chariot's tax also hits mana abilities.** That matches the
   printed wording ("activated abilities of sources with the chosen name"), but
   it is the only `ActivationTax`-family static that isn't gated on
-  `!is_mana_ability`; re-check if a later card wants the narrower scope. ⏳
+  `!is_mana_ability` — by design (oracle). The non-mana half reads
+  `nonmana_activation_tax`, so loyalty / equip / crew / hand abilities pay it
+  too (hundred-twenty-second).
 
 ## Exodus closed
 
