@@ -363,3 +363,46 @@ fn training_grounds_cuts_a_creatures_reconfigure() {
         assert_eq!(r.is_ok(), mana == 1, "mana {mana}: {r:?}");
     }
 }
+
+/// Tezzeret, Betrayer of Flesh — "the first activated ability of an artifact
+/// you activate each turn costs {2} less": equip is one (Loxodon Warhammer's
+/// {3} costs {1}); a crew first spends it, so the equip pays {3}.
+#[test]
+fn tezzeret_cuts_the_first_artifact_activation_equip_or_crew() {
+    for crew_first in [false, true] {
+        let mut g = two_player_game();
+        g.add_card_to_battlefield(1, catalog::tezzeret_betrayer_of_flesh());
+        let hammer = g.add_card_to_battlefield(1, catalog::loxodon_warhammer());
+        let copter = g.add_card_to_battlefield(1, catalog::smugglers_copter());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        let bear2 = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        if crew_first {
+            g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear2] }).expect("crew");
+        }
+        g.players[1].mana_pool.add_colorless(1);
+        let r = g.perform_action(GameAction::Equip { equipment: hammer, target: bear });
+        assert_eq!(r.is_ok(), !crew_first, "crew first {crew_first}: {r:?}");
+    }
+}
+
+/// CR 102.3 / Tithe Taker — "abilities your opponents activate cost {1} more"
+/// on its controller's turn: a teammate's cycling isn't taxed, an opponent's is.
+#[test]
+fn cr_102_3_tithe_taker_taxes_opponents_not_teammates() {
+    use crabomination::team::{Team, TeamId};
+    for (seat, taxed) in [(2, false), (1, true)] {
+        let mut g = multi_player_game(4);
+        g.teams = vec![
+            Team { id: TeamId(0), members: vec![0, 2], shared_life: None },
+            Team { id: TeamId(1), members: vec![1, 3], shared_life: None },
+        ];
+        g.add_card_to_battlefield(0, catalog::tithe_taker());
+        let wraith = g.add_card_to_hand(seat, catalog::street_wraith());
+        g.add_card_to_library(seat, catalog::island());
+        main_phase(&mut g, 0);
+        g.priority.player_with_priority = seat;
+        let r = g.perform_action(GameAction::Cycle { card_id: wraith, x_value: None });
+        assert_eq!(r.is_err(), taxed, "seat {seat}: {r:?}");
+    }
+}

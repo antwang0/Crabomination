@@ -112,7 +112,7 @@ impl GameState {
             .iter()
             .filter(|c| !c.definition.static_abilities.is_empty())
             .flat_map(|c| {
-                let opp_your_turn = c.controller != p && c.controller == active;
+                let opp_your_turn = c.controller == active && !self.same_team(c.controller, p);
                 let attached_here = c.attached_to == Some(source);
                 self.live_statics(c).iter().map(move |sa| match &sa.effect {
                     StaticEffect::ActivationTax { amount } => *amount,
@@ -157,6 +157,25 @@ impl GameState {
         }
         self.activation_cost_cuts(p, source, true, &mut cost);
         self.attached_activation_cut(source, &mut cost);
+        // Tezzeret, Betrayer of Flesh — "the first activated ability of an
+        // artifact you activate each turn costs {2} less" (no floor): equip
+        // and crew are artifacts' abilities.
+        if !cost.symbols.is_empty()
+            && self.players.get(p).is_some_and(|pl| !pl.artifact_ability_activated_this_turn)
+            && self.is_your_artifact(p, source)
+        {
+            let cut: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == p && !c.definition.static_abilities.is_empty())
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    StaticEffect::FirstArtifactAbilityEachTurnCostsLess { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            cost.reduce_generic(cut);
+        }
         cost
     }
 
@@ -212,13 +231,21 @@ impl GameState {
     /// reconfigure, crew, saddle, cycling, landcycling, reinforce, a discard
     /// ability) was still activated: "whenever a player activates an ability"
     /// hears it (Harsh Mentor, Burning-Tree Shaman). The actor is the event's
-    /// source's controller (or owner, off the battlefield).
+    /// source's controller (or owner, off the battlefield). An artifact
+    /// source spends `p`'s first artifact ability of the turn (Tezzeret).
     pub(crate) fn note_keyword_activation(
+        &mut self,
+        p: usize,
         source: CardId,
         sacrificed: bool,
         paid: u32,
         events: &mut Vec<super::GameEvent>,
     ) {
+        if self.players.get(p).is_some_and(|pl| !pl.artifact_ability_activated_this_turn)
+            && self.is_your_artifact(p, source)
+        {
+            self.players[p].artifact_ability_activated_this_turn = true;
+        }
         events.push(super::GameEvent::AbilityActivated {
             source,
             exhaust: false,
@@ -330,5 +357,12 @@ impl GameState {
                 cost.reduce_generic(total.min(max_cut));
             }
         }
+    }
+
+    /// `source` is an artifact permanent `p` controls (computed types).
+    fn is_your_artifact(&self, p: usize, source: CardId) -> bool {
+        self.battlefield
+            .find_by_id(source)
+            .is_some_and(|c| c.controller == p && self.computed_has_card_type(c, CardType::Artifact))
     }
 }
