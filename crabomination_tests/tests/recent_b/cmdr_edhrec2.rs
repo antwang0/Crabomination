@@ -663,6 +663,91 @@ fn rebuff_the_wicked_guards_your_permanents() {
     assert!(g.players[1].graveyard.iter().any(|c| c.id == bolt));
 }
 
+fn cast_at(g: &mut GameState, seat: usize, card_id: CardId, target: Option<Target>) {
+    g.priority.player_with_priority = seat;
+    g.perform_action(GameAction::CastSpell { card_id, target, additional_targets: vec![], mode: None, x_value: None })
+        .expect("cast");
+}
+
+/// Bug fix (CR 115.1 / 601.2c): "counter target spell that targets a permanent
+/// you control" offered the bot no candidate — the auto-target walker's stack-
+/// spell list missed `SpellTargetsMatching`, so Rebuff the Wicked and Keep Safe
+/// were never cast by a bot.
+#[test]
+fn spell_targets_matching_counters_find_the_aimed_spell() {
+    for def in [catalog::rebuff_the_wicked(), catalog::keep_safe()] {
+        let mut g = pod(2);
+        let bear = ready(&mut g, 0, catalog::grizzly_bears());
+        let bolt = g.add_card_to_hand(1, catalog::lightning_bolt());
+        g.players[1].mana_pool.add(Color::Red, 1);
+        cast_at(&mut g, 1, bolt, Some(Target::Permanent(bear)));
+        assert_eq!(g.auto_target_for_effect(&def.effect, 0), Some(Target::Permanent(bolt)), "{}", def.name);
+    }
+}
+
+/// Teferi's Response counters an opponent's spell aimed at your land (it
+/// countered no spell at all before: `CounterAbility` only removes abilities),
+/// never your own, and an ability aimed at your land destroys its source.
+#[test]
+fn teferis_response_counters_spells_and_abilities_aimed_at_your_lands() {
+    let resp = catalog::teferis_response();
+    // An opponent's Stone Rain: countered, the Forest stays, two cards drawn.
+    let mut g = pod(2);
+    let forest = ready(&mut g, 0, catalog::forest());
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    let rain = g.add_card_to_hand(1, catalog::stone_rain());
+    g.players[1].mana_pool.add(Color::Red, 1);
+    g.players[1].mana_pool.add_colorless(2);
+    g.active_player_idx = 1;
+    cast_at(&mut g, 1, rain, Some(Target::Permanent(forest)));
+    assert_eq!(g.auto_target_for_effect(&resp.effect, 0), Some(Target::Permanent(rain)));
+    assert!(g.enumerate_legal_targets(&resp.effect, 0).contains(&Target::Permanent(rain)), "a UI seat is offered it");
+    let tr = g.add_card_to_hand(0, catalog::teferis_response());
+    flood(&mut g);
+    let hand = g.players[0].hand.len();
+    cast_at(&mut g, 0, tr, Some(Target::Permanent(rain)));
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(forest).is_some(), "the land survives");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == rain), "Stone Rain countered");
+    assert_eq!(g.players[0].hand.len(), hand + 1, "-1 cast, +2 drawn");
+
+    // Your own Stone Rain on your own land is no target ("an opponent controls").
+    let mut g = pod(2);
+    let forest = ready(&mut g, 0, catalog::forest());
+    let rain = g.add_card_to_hand(0, catalog::stone_rain());
+    flood(&mut g);
+    cast_at(&mut g, 0, rain, Some(Target::Permanent(forest)));
+    assert_eq!(g.auto_target_for_effect(&resp.effect, 0), None);
+
+    // An opponent's Icy Manipulator aimed at your land: countered, Icy destroyed.
+    let mut g = pod(2);
+    let forest = ready(&mut g, 0, catalog::forest());
+    let icy = ready(&mut g, 1, catalog::icy_manipulator());
+    for _ in 0..2 {
+        g.add_card_to_library(0, catalog::island());
+    }
+    g.players[1].mana_pool.add_colorless(1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: icy,
+        ability_index: 0,
+        target: Some(Target::Permanent(forest)),
+        additional_targets: vec![],
+        x_value: None,
+        mode: None,
+    })
+    .expect("icy");
+    let aim = g.auto_target_for_effect(&resp.effect, 0).expect("the ability is a candidate");
+    let tr = g.add_card_to_hand(0, catalog::teferis_response());
+    flood(&mut g);
+    cast_at(&mut g, 0, tr, Some(aim));
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(icy).is_none(), "the ability's source is destroyed");
+    assert!(!g.battlefield_find(forest).expect("forest").tapped, "the tap was countered");
+}
+
 /// Yurlok: everyone adds {B}{R}{G}; unspent, it burns each player for 3 as
 /// the step ends — except a Horizon Stone controller, whose mana turns
 /// colorless instead (CR 106.4 override) and so isn't lost.
