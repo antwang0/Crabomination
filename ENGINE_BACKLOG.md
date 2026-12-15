@@ -784,6 +784,12 @@ fresh for cheap fixes. Used 31710-31716; 31717-31719 released.
   source's name (channel). `GameAction::is_activation` names the set; City of Solitude and the cast-lock scan read
   it (off-turn cycling / ninjutsu / crew were open). ⚠ Not built: crew / saddle / loyalty pay no activation tax
   (no mana payment on those paths); "Cycling—Pay N life" isn't taxed.
+- 🔎 OPEN (filed, not built): **the keyword activations emit no `GameEvent::AbilityActivated`** — only
+  `activate_ability_inner`, `ninjutsu` and `activate_loyalty_ability_picked` push it, so Harsh Mentor ("an ability
+  of an artifact, creature, or land") misses equip / crew / saddle / reconfigure, and "activated this turn" tallies
+  miss them. ⚠ Equip and reconfigure resolve on activation (no stack object, CR 602.2 wants one), so an event alone
+  invites Rings of Brighthearth / Lithoform Engine to copy an ability that was never on the stack — put equip on
+  the stack first, then emit.
 - ✅ **CR 602.2b — one tax walker** (`nonmana_activation_tax`: Suppression Field, filtered / attached taxes, Tithe
   Taker): `activate_ability` reads it and the keyword actions above now pay it.
 - ✅ **No printed mana exception, so mana abilities lock too:** Sen Triplets (`Effect::PlayerCantActivateAbilitiesThisTurn`,
