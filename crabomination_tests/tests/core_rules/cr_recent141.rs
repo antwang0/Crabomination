@@ -295,7 +295,9 @@ fn cr_113_10b_dragon_god_borrows_nothing_from_a_stripped_planeswalker() {
 /// Gloomshrieker isn't exiled, a frogged Nissa's Chosen isn't bottomed.
 #[test]
 fn cr_113_10b_a_stripped_permanent_keeps_no_self_replacement_flag() {
-    let cases: [(&str, fn() -> crabomination::card::CardDefinition, fn(&GameState) -> bool); 3] = [
+    type Factory = fn() -> crabomination::card::CardDefinition;
+    type Check = fn(&GameState) -> bool;
+    let cases: [(&str, Factory, Check); 3] = [
         ("colossus", catalog::darksteel_colossus, |g| g.players[0].library.is_empty()),
         ("gloomshrieker", catalog::gloomshrieker, |g| g.exile.is_empty()),
         ("nissa's chosen", catalog::nissas_chosen, |g| g.players[0].library.is_empty()),
