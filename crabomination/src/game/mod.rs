@@ -5621,8 +5621,11 @@ impl GameState {
             }
         }
         // CR 722.2a — a station card's own `{N+}` triggered-ability striations,
-        // active only while it has at least `min` charge counters.
-        if !card.definition.station.is_empty() {
+        // active only while it has at least `min` charge counters — and only
+        // while it has abilities at all (CR 113.10b: a frogged ship has none).
+        if !card.definition.station.is_empty()
+            && !(self.ability_strip_in_scope() && self.lost_all_abilities(card.id))
+        {
             let charges = card.counter_count(crate::card::CounterType::Charge);
             for band in card.definition.station.iter().filter(|b| charges >= b.min) {
                 out.extend(band.triggers.iter());
