@@ -764,7 +764,7 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`) — Mad Wizard's Lair's free cast
 
-Claimed: pod seeds 31690-31699; Mad Wizard's Lair's free cast. Used 31690-31693; 31694-31699 released.
+Claimed: pod seeds 31690-31699; Mad Wizard's Lair's free cast. Used 31690-31694; 31695-31699 released.
 
 - ✅ **Dungeon of the Mad Mage's Mad Wizard's Lair dropped "You may cast one of them without paying its mana
   cost"** (drew three only). Now `WithTargets { TopOfLibrary(You, 3) }` binds the three before the `Draw`, and
