@@ -786,7 +786,9 @@ Claimed: pod seeds 31690-31699; Mad Wizard's Lair's free cast. Used 31690-31694;
   Took's per-token triggers; flickered Exalted Sunborns copied by Preston, the Vanisher under Panharmonicon).
   Audit build (debug assertions + pod invariants, strict) 31693 every deck × 4 / 6: 2,657 games, **0 aborts**,
   3 undecided (Descent ×2; Leatherhead, Iron Gator + Kami of Whispered Hopes + Iridescent Hornbeetle's
-  counters-to-Insects board).
+  counters-to-Insects board). Production pilot (`--a dflt`) 31694 × 150 at 3 / 4 / 6 seats: 450 games, all
+  decided (slowest 6-seat game 32.8 s). Clippy `-p crabomination_base --all-targets` and
+  `-p crabomination_tests --test classic_sets` 0.
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-eighteenth, `01WRuXc2of`) — stack-target walkers, the counter funnel, a priced deny tax
 
