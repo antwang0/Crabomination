@@ -762,11 +762,47 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-eighteenth, `01WRuXc2of`)
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-eighteenth, `01WRuXc2of`) — stack-target walkers, the counter funnel, a priced deny tax
 
 Claimed: pod seeds 31680-31689 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows on
-seated, non-frozen cards (Boot Nipper / Wingfold Pteron / Helica Glider's "enters with your choice of" counter,
-Teferi's Response, Pavel Chekov) as a census lead.
+seated, non-frozen cards (Boot Nipper / Wingfold Pteron / Helica Glider, Teferi's Response, Pavel Chekov).
+
+- ✅ **CR 115.1 — the two target walkers had different stack-spell lists.** The auto picker's gate was a local hand
+  list missing `SpellTargetsMatching` (+ four siblings), so Rebuff the Wicked / Keep Safe never found a target for a
+  bot; `enumerate_legal_targets` (UI seats, trigger target lists, copy retargets) walked no stack spells at all. One
+  list now, `SelectionRequirement::is_stack_spell_atom` / `mentions_stack_spell`, read by both. Gate:
+  `structural_audit::every_stack_target_filter_is_walked` (a target slot naming a stack object must reach a stack
+  walk) — it found **Wash Away** (seated; bare `SpellNotCastFromHand`, dead for bots).
+- ✅ **Teferi's Response** countered no spell (`CounterAbility` only removes abilities) and had no opponent check:
+  Siren Stormtamer's spell-or-ability filter + `ControlledByOpponent`, then `CounterSpell`. The dead
+  `TargetsALandYouControl` atom (a printed land read) is gone. **Diplomatic Escort** (a census of every "counter
+  target spell or ability" oracle vs its body; the one hit) countered spells only.
+- ✅ **Counter funnel:** only `CounterAbility` recorded a countered activation for a later copy (Unbound
+  Flourishing's 2019-06-14 ruling); Disallow / Voidslime's arm, an unpaid ward, Glen Elendra's Answer and the
+  counter-all arm dropped it. `counter_stack_ability_at` (+ `counter_stack_abilities_where`) is the one funnel.
+- ✅ **Bot: an "unless they pay" tax names its trade** (the hundred-seventeenth's lead). `UnlessPlayerPays` posed
+  every tax as a cost-less mana payment a bot always accepts (Sandfall Cell at 40 life sacrificed a land to dodge 2;
+  a life tax was paid at any total). `deny_tax_kind`: mana with its cost, life as `PayLife` (the Rhystic buffer), a
+  card / permanent against a constant life loss to the payer as `OptionalKind::GiveUpToAvoidLifeLoss` (paid at ≤ 10
+  life after the loss). Pools byte-identical (no 2-player card reaches it).
+- 🔎 Stale INCOMPLETE rows: Boot Nipper / Wingfold Pteron / Helica Glider already ask (`AsEntersChooseMode`).
+  Censuses closed clean: "counter target activated / triggered ability" bodies vs oracle (Consign to Memory is
+  already in the frozen pile), "spell or ability" retargets (`ChooseNewTargetsForSpell` handles abilities), graveyard-
+  implying target atoms vs `offboard_target_scope` (0 hits). Left: Silver Wyvern (unseated) — `ChangeSpellTarget` has
+  no ability arm and its "new target must be a creature" is unenforced; Pavel Chekov (bot-only land/nonland pick).
+- Sweeps (release `--pod-random`, `CRAB_POD_CONCEDE=20`, 2..8 seats): 31680 × 500, 31681-31684 × 2,000, 31687 × 2,000,
+  31688 × 1,000 (`CRAB_POD_FUZZ=100`), 31685 `--a dflt` 4/6/8 × 200: 81,100 games, 0 panics, 13 undecided (0.016 %),
+  every one read — simultaneous-loss draws (CR 104.4a) ×8, Ganax + Lathliss loop (CR 104.4b), Divine Intervention,
+  board caps: Sakashima (legend rule off) + 19 Mondrak + Ocelot Pride, Mentor of the Meek + doublers, Prava/Thrasios
+  Doubling Season. Audit build 31686 every deck × 4/6 (2,657 games): 0 aborts, 1 Descent into Avernus draw.
+- Ir (release, callgrind `--games 6 --threads 1`): fixed 1,136,317,682 → 1,136,791,710 (+0.042 %), cube
+  3,341,472,373 → 3,342,446,922 (+0.029 %); wall-clock `--bench` within its ±8 % box noise.
+
+### The Commander NEXT's lines 3 and 5 as the hundred-eighteenth found them (moved verbatim, 2026-12-15)
+
+3. **State (2026-12-15, `modern_decks` hundred-seventeenth `01WRuXc5Bc`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 614.12 / 113.10b — a stripped entrant made its as-enters replacement** (a shockland under Blood Moon asked for 2 life, Cavern of Souls named a type, Metallic Mimic under Humility chose one) — `has_as_enters_replacement` asks the strip. **The dungeons read against their oracle** (shared `crabomination_base/src/dungeons.rs`, reached by every venture / initiative card): Tomb of Annihilation's Veils of Fear / Sandfall Cell lost "unless they discard / sacrifice" (a pod drew on it); Undercity's Throne of the Dead Three put *every* creature among the top ten (no counters, no hexproof); Twisted Caverns was a detain. Helix Pinnacle's invented cap dropped; the bot's Prismatic Strands colour pick now finds the resolving spell. 💡 Left: Mad Wizard's Lair's free cast (needs a "cards drawn this way" selector); a `DenyEffect` tax with a non-mana cost is always paid (Sandfall Cell at 40 life sacs a land); Volrath's Shapeshifter / Vesuva / Clone under a strip (no ruling found — murky). Descent into Avernus stays the top draw cause (legal). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-seventeenth.
+
+5. **Gates (hundred-seventeenth, tip `e61adf5c1`):** full suite 30,929 / 0 / 15 strict at the tip (379 s run; 30,928 at `4ca64486f`; precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); clippy `-p crabomination_base -p crabomination -p crabomination_tests --all-targets` 0 (80 min cold, contended); `--bench` 194,086 / 27.74 / 606.5 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,066,286 identical at every commit; Ir (callgrind `--games 6`) fixed +0.034 % / cube +0.02 % across the run (the CR 704.3 pass sweep, gated to as-attached choosers — ungated it was +0.33 %). Release pods 31670-31673 + 31675-31676 2..8 seats (58,100 games, undecided 0.04 %) + audit 31674 / 31677 every deck × 4/6 (2 × 2,657 games; 31674's 1 abort → the CR 704.3 fix, 31677 at the tip 0 aborts): 0 panics; every undecided read (ENGINE_BACKLOG hundred-seventeenth). Cold builds on this box: release `bot_ladder` 16 min (13 warm), audit 18 min contended, engine test build ~3 min. **Next seed: claim past the hundred-eighteenth's 31689** (31677-31679 released). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`.** ⚠ **An audit-sweep abort replays in seconds in the debug test harness** (the pod invariants are `debug_assertions`): a scratch `#[ignore]` test calling `pod::run_pod_games(&[decks], 0, 1, seed, 4000, Pilot::Scored(EvalWeights::baseline()))` reproduces it and A/Bs a fix in a ~3 min rebuild — no 18 min audit rebuild. ⚠ A per-pass check costs Ir on `fixed` (passes dominate): gate on the rare event first, then on the card. Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them"; ⚠ **a new ability stored as a `CardDefinition` field asks `lost_all_abilities(id)`, never `statics_live` / `live_statics`**.
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-seventeenth, `01WRuXc5Bc`) — the as-enters strip; the dungeons read against their oracle
 

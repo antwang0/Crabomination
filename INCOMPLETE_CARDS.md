@@ -3698,3 +3698,10 @@ approximated):
 | Card | Printed | Approximation |
 |---|---|---|
 | 🟡 Blood of the Martyr | "for each creature, the next time damage would be dealt to it this turn, you may have that damage dealt to you instead" | once per creature since 2026-12-01 (`TurnRegistries::martyr_redirects_spent`); the "may" is never asked: taken for its controller's creatures, declined for the rest, and a creature entering after it resolved is covered too |
+
+## Stack-target census residue (2026-12-15, `modern_decks` hundred-eighteenth)
+
+OPEN: **Silver Wyvern** (unseated) — "change the target of target spell or ability that targets only this
+creature": spells only (`Effect::ChangeSpellTarget` has no ability arm), and "the new target must be a creature" is
+not enforced.
+
