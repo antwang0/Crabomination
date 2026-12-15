@@ -808,9 +808,9 @@ hundred-fifteenth's census residue (`max_counters_of_kind`, `exile_countdown`, `
   (debug assertions + the pod invariants, strict) 31617 every deck at 4 + 6 seats: 2,657 games, 0 aborts, 5 draws.
   Every undecided read: all-dead CR 104.4a draws (Descent ×2, Flame Rift, Yawgmoth), Divine Intervention ×3, a
   Kate Stewart + Soultether Golem mandatory loop (CR 104.4b, real), board caps from legal growth (Sakashima + 85
-  copied Ojer Taqs + 904 Knights; Scute Swarm), a 2-seat stall to the turn bound (31615 7-seat game 1723: a
-  Laboratory Maniac seat at 36 life with 31 permanents never attacked a 13-permanent seat one draw from decking —
-  bot-side). Seeds 31618-31622 released.
+  copied Ojer Taqs + 904 Knights; Scute Swarm), a 2-seat stall to the turn bound (31615 7-seat game 1723: the
+  last seat's library is one Nexus of Fate — drawn, cast, shuffled back each turn, ~90 extra turns while it never
+  attacks; an optional loop, so not CR 104.4b — bot-side: a turn-locking seat should attack). Seeds 31618-31622 released.
 - 💡 **`growth_loop` misreads an exponential finite cascade as a loop** (31615 7-seat game 797): Tergrid stole three
   discarded Plains at cleanup, each landfall fanning over a doubling Scute Swarm army (189 → 375 → ~750 triggers);
   each new cascade returned above the first window's reach, so `note_growth_loop` declared a CR 104.4b draw. The
