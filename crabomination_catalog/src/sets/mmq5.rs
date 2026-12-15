@@ -912,15 +912,21 @@ pub fn crag_saurian() -> CardDefinition {
 }
 
 
-/// Diplomatic Escort — {1}{U} 1/1 Spellshaper that swats anything aimed at a
-/// creature.
+/// Diplomatic Escort — {1}{U} 1/1 Spellshaper. {U}, {T}, Discard a card:
+/// counter target spell or ability that targets a creature.
 pub fn diplomatic_escort() -> CardDefinition {
     CardDefinition {
         activated_abilities: vec![ActivatedAbility {
             mana_cost: cost(&[u()]),
             tap_cost: true,
             discard_cost: Some((R::Any, 1)),
-            effect: Effect::CounterSpell { what: target_filtered(R::SpellTargetsCreature) },
+            effect: Effect::CounterSpellOrAbility {
+                what: target_filtered(
+                    R::IsSpellOnStack
+                        .and(R::SpellTargetsCreature)
+                        .or(R::HasAbilityOnStack.and(R::AbilityTargetsMatching(Box::new(R::Creature)))),
+                ),
+            },
             ..Default::default()
         }],
         ..creature(
