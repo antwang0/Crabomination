@@ -21163,8 +21163,15 @@ impl GameState {
         // tapping and hand traffic: sweep on a non-inert event, a toughness reducer
         // in scope (hand-size P/T counts), a living player at 0 life, or an armed
         // empty-library loss (ungated read -7 % wall on `--bench`).
-        if !passes
-            && let Ok(events) = result.as_mut()
+        // CR 704.3 — a pass that resolved an attach is swept too: the dispatch
+        // makes the "as attached" choice (Metamorphic Alteration's copy, after
+        // the resolution's own sweep), which can leave an Aura illegal (a copy
+        // of an uncrewed TARDIS isn't a creature; pod seed 3169736).
+        if let Ok(events) = result.as_mut()
+            && (!passes
+                || events.iter().any(|e| {
+                    matches!(e, GameEvent::AuraAttached { .. } | GameEvent::AttachmentMoved { attached_to: Some(_), .. })
+                }))
             && self.pending_decision.is_none()
             && self.suspend_signal.is_none()
             && !self.is_game_over()
