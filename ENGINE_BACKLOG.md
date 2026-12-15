@@ -770,6 +770,12 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 
 3. **State (2026-12-15, `modern_decks` hundred-twentieth `01WRuXc5FB`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 115.7a — Silver Wyvern** retargets a spell *or ability*, only to a creature (`ChangeSpell{,Creature}Target` gained a stack-ability arm; Quicksilver Dragon creature-only); **bot: `auto_target_for_ability` read source-relative filters with no source** — "targets only this creature" never found a target (Torchling), "another target creature" (`OtherThanSource`, 1,694 uses) could name the source; it now re-asks with the source when the sourceless pick fails the slot filter; **Clarion Conqueror locks mana abilities** (`{Artifact,Creature}ActivatedAbilitiesLockedInclMana`, on the `MANA_STATIC` lane). 🔎 **Description census** (static `description` qualifiers vs oracle) found 8 real bugs, every one cube-frozen: Collector Ouphe / Cursed Totem / Null Rod / Stony Silence / Phyrexian Revoker (no mana exception), Kinsbaile Cavalier, Terror of Kruin Pass, Goblin King (INCOMPLETE_CARDS frozen pile). 💡 Left: the frozen pile (land at the retrain); Volrath's Shapeshifter / Vesuva / Clone under a strip (murky); Runestone Caverns' play window. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twentieth.
 
+## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-second, `01WRuXc6kS`) — the activation tax on crew / saddle / loyalty / non-mana cycling; type locks on cards
+
+Claimed: the hundred-twenty-first's leftovers (crew / saddle / loyalty pay no CR 602.2b tax; life / sacrifice /
+{0} cycling untaxed; `activate_ability`'s artifact / creature locks read hand and graveyard cards, CR 109.2) and
+pod seeds 31720-31729.
+
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-twenty-first, `01WRuXc3To`) — activation locks and taxes on every activation action
 
 Claimed: pod seeds 31710-31719 with every panic / cap / stall they find; the INCOMPLETE_CARDS OPEN rows read
