@@ -128,7 +128,7 @@ impl GameState {
                     }
                     StaticEffect::AttachedActivationTax { amount } if attached_here => *amount,
                     StaticEffect::NamedSourcesActivationTax { amount }
-                        if c.cold_any(|k| k.named_card.as_deref().is_some_and(&named)) =>
+                        if c.cold_any(|k| k.named_card.as_deref().is_some_and(named)) =>
                     {
                         *amount
                     }
