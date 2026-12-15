@@ -290,12 +290,15 @@ fn cr_113_10b_dragon_god_borrows_nothing_from_a_stripped_planeswalker() {
     }
 }
 
+/// A named card with a probe of the board after it died.
+type FlagCase = (&'static str, fn() -> crabomination::card::CardDefinition, fn(&GameState) -> bool);
+
 /// CR 113.10b / 614 — the printed self-replacement *flags* go with the
 /// abilities: a frogged Darksteel Colossus stays in the graveyard, a frogged
 /// Gloomshrieker isn't exiled, a frogged Nissa's Chosen isn't bottomed.
 #[test]
 fn cr_113_10b_a_stripped_permanent_keeps_no_self_replacement_flag() {
-    let cases: [(&str, fn() -> crabomination::card::CardDefinition, fn(&GameState) -> bool); 3] = [
+    let cases: [FlagCase; 3] = [
         ("colossus", catalog::darksteel_colossus, |g| g.players[0].library.is_empty()),
         ("gloomshrieker", catalog::gloomshrieker, |g| g.exile.is_empty()),
         ("nissa's chosen", catalog::nissas_chosen, |g| g.players[0].library.is_empty()),
