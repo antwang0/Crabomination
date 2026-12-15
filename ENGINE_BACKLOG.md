@@ -808,7 +808,7 @@ Used 31700-31703; 31704-31709 released.
 - 🔎 **Census: static `description` qualifiers absent from the oracle** (scratch script: each `description:` string
   vs the card's Scryfall oracle for "unless they're mana abilities", "you control", "other", "nontoken", …; 41
   rows, most DFC / fn-name collisions). Real, all **cube-frozen** (INCOMPLETE_CARDS frozen pile): Collector Ouphe,
-  Cursed Totem, Null Rod, Stony Silence, Phyrexian Revoker (no mana exception), Kinsbaile Cavalier ("Knight
+  Cursed Totem, Null Rod, Stony Silence, ~~Phyrexian Revoker (no mana exception)~~ (hundred-twenty-first), Kinsbaile Cavalier ("Knight
   creatures you control" — itself included; 9 seats), Terror of Kruin Pass (itself menace), Goblin King (every
   player's Goblins; 20 seats). Closed clean: Aura locks ("its activated abilities can't be activated" vs "unless
   mana" — only detain cards, handled by `detained_by`), "Other X get/have" lords without a self-exclusion (helpers

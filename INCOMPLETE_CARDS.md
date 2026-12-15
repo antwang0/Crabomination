@@ -1176,7 +1176,7 @@ OPEN (filed, not built):
   the Clans~~ (fixed fifty-ninth), ~~Rowdy Research~~ (fixed fifty-ninth: `CreaturesAttackedWithThisTurn`), ~~Archghoul of Thraben~~ (fixed fifty-ninth: a
   may-pick + may-mill), ~~Avacyn's Judgment (madness caps at two
   targets — raising the cap lets 2 damage be split over more)~~ (fixed eighty-third: `slot_past_x_cap` caps at 2 or the madness X), ~~Breath of Fury's host (engine pick, from band 10251)~~ (fixed eighty-third: asked among `attach_hosts_for`).
-- Cube-frozen exact fixes: Null Rod + Stony Silence + Collector Ouphe (→ `ArtifactActivatedAbilitiesLockedInclMana`) and Cursed Totem (→ `CreatureActivatedAbilitiesLockedInclMana`; hundred-twentieth: the variants exist, Clarion Conqueror uses both), (hundred-twentieth's description census, cube-frozen and seated:) **Kinsbaile Cavalier** ("Knight creatures you control" — itself included; it is a Knight, so it has double strike; 9 seats), **Terror of Kruin Pass** ("Werewolves you control have menace" — itself included), **Goblin King** ("Other Goblins" — every player's, not yours only; 20 seats): drop `ControlledByYou` / `OtherThanSource` as printed. Phyrexian Revoker (no mana-ability exception either, unlike Pithing Needle — a `NamedSourcesAbilitiesCantBeActivated` sibling without the `!ability_is_mana` guard, in `MANA_STATIC`), Bone Shredder (drop `ControlledByOpponent`),
+- Cube-frozen exact fixes: Null Rod + Stony Silence + Collector Ouphe (→ `ArtifactActivatedAbilitiesLockedInclMana`) and Cursed Totem (→ `CreatureActivatedAbilitiesLockedInclMana`; hundred-twentieth: the variants exist, Clarion Conqueror uses both), (hundred-twentieth's description census, cube-frozen and seated:) **Kinsbaile Cavalier** ("Knight creatures you control" — itself included; it is a Knight, so it has double strike; 9 seats), **Terror of Kruin Pass** ("Werewolves you control have menace" — itself included), **Goblin King** ("Other Goblins" — every player's, not yours only; 20 seats): drop `ControlledByYou` / `OtherThanSource` as printed. ~~Phyrexian Revoker~~ (mana half fixed hundred-twenty-first: `NamedSourcesAbilitiesCantBeActivatedInclMana`, pools identical), Bone Shredder (drop `ControlledByOpponent`),
   Saheeli Rai +1 (no planeswalker damage), Sab-Sunen (`TotalCountersOn`).
 
 ## Rulings pass over pod seat ranks 10251-11050 (2026-12-05, `modern_decks` forty-third)
@@ -1385,8 +1385,8 @@ keyword grant, not a turn rule. **Nissa, Sage Animist** −7 — untargeted, fir
 ~~**Kodama of the Center Tree** — soulshift X misses itself~~ (seventy-ninth: `ManaValueAtMostSourcePower`, LKI power — exact unless pumped). ~~**Oubliette** — phases in untapped~~ (sixty-eighth: `held_creatures_phase_in_tapped`). ~~**Labyrinth Raptor** —
 the Raptor's defender picks for another attack~~ (sixty-eighth: `DefendingPlayer` reads the triggering attacker first). **Opal-Eye** — redirects only damage to you and yours. **Triumph of
 Gerrard** (cube-frozen) — untargeted greatest-power pick. Cube-frozen (apply
-at the next retrain): **Embrace the Paradox** (`choose_one_then` over the hand's lands), **Phyrexian Revoker** (stops
-mana abilities too; abilities in hand), **Nowhere to Run** (prints no shroud; ward doesn't trigger — needs a static),
+at the next retrain): **Embrace the Paradox** (`choose_one_then` over the hand's lands), **Phyrexian Revoker** (~~stops
+mana abilities too~~ fixed hundred-twenty-first; abilities in hand — Pithing Needle's too), **Nowhere to Run** (prints no shroud; ward doesn't trigger — needs a static),
 **Overlord of the Balemurk** (`choose_one_then`), **Metamorphosis Fanatic** (up to one target), **Solemnity**
 (planeswalkers and battles still take counters), **Hellrider** (pings the player Hellrider attacks for every attacker:
 `Selector::AttackedByTriggerSource`), **Goblin Chainwhirler** (misses planeswalkers), **Kinsbaile Cavalier** (excludes
