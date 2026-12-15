@@ -762,6 +762,12 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-seventeenth, `01WRuXc5Bc`)
+
+Claimed: pod seeds 31670-31679 with every panic / cap / stall they find; the hundred-sixteenth's left leads
+(`growth_loop`'s exponential-cascade misread, `as_enters_effect` / `enters_as_choice` under a strip, Helix
+Pinnacle's invented cap).
+
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-sixteenth, `01WRuXc6B3`) — slot-0-less casts; a stripped permanent's field abilities
 
 Claimed: the hundred-fourteenth's left lead (a cast naming slot 1 but not slot 0 passes every gate), the
