@@ -126,3 +126,28 @@ fn city_of_solitude_bars_off_turn_cycling() {
         assert_eq!(r.is_err(), city, "city {city}: {r:?}");
     }
 }
+
+/// CR 602.2b — Suppression Field's "activated abilities cost {2} more" taxes
+/// the keyword activations too: cycling ({R} → {2}{R}) and equip ({1} → {3}).
+#[test]
+fn cr_602_2b_suppression_field_taxes_cycling_and_equip() {
+    for (field, extra) in [(false, 0), (true, 0), (true, 2)] {
+        let mut g = two_player_game();
+        if field {
+            g.add_card_to_battlefield(0, catalog::suppression_field());
+        }
+        let cave = g.add_card_to_hand(1, catalog::forgotten_cave());
+        g.add_card_to_library(1, catalog::island());
+        let sword = g.add_card_to_battlefield(1, catalog::bonesplitter());
+        let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+        main_phase(&mut g, 1);
+        g.players[1].mana_pool.add(crabomination::mana::Color::Red, 1);
+        g.players[1].mana_pool.add_colorless(extra);
+        let ok = !field || extra == 2;
+        let r = g.perform_action(GameAction::Cycle { card_id: cave, x_value: None });
+        assert_eq!(r.is_ok(), ok, "cycle field {field} extra {extra}: {r:?}");
+        g.players[1].mana_pool.add_colorless(1 + extra);
+        let r = g.perform_action(GameAction::Equip { equipment: sword, target: bear });
+        assert_eq!(r.is_ok(), ok, "equip field {field} extra {extra}: {r:?}");
+    }
+}

@@ -92,4 +92,51 @@ impl GameState {
         }
         Ok(())
     }
+
+    /// CR 602.2b — the generic {N} a non-mana activation of `source` by `p`
+    /// costs more: Suppression Field, a filtered or attached tax, Tithe Taker
+    /// on its controller's turn. One walker for `activate_ability` and the
+    /// keyword actions (equip, cycling, ninjutsu, ...).
+    pub(crate) fn nonmana_activation_tax(&self, p: usize, source: CardId) -> u32 {
+        let active = self.active_player_idx;
+        self.battlefield
+            .iter()
+            .filter(|c| !c.definition.static_abilities.is_empty())
+            .flat_map(|c| {
+                let opp_your_turn = c.controller != p && c.controller == active;
+                let attached_here = c.attached_to == Some(source);
+                self.live_statics(c).iter().map(move |sa| match &sa.effect {
+                    StaticEffect::ActivationTax { amount } => *amount,
+                    StaticEffect::FilteredActivationTax { filter, amount }
+                        if self.evaluate_requirement_static(
+                            filter,
+                            &crate::game::Target::Permanent(source),
+                            c.controller,
+                            Some(c.id),
+                        ) =>
+                    {
+                        *amount
+                    }
+                    StaticEffect::AttachedActivationTax { amount } if attached_here => *amount,
+                    StaticEffect::OpponentActivityCostsMoreOnYourTurn { amount } if opp_your_turn => *amount,
+                    _ => 0,
+                })
+            })
+            .sum()
+    }
+
+    /// `cost` plus [`nonmana_activation_tax`](Self::nonmana_activation_tax).
+    pub(crate) fn with_nonmana_activation_tax(
+        &self,
+        p: usize,
+        source: CardId,
+        cost: &crate::mana::ManaCost,
+    ) -> crate::mana::ManaCost {
+        let mut cost = cost.clone();
+        let tax = self.nonmana_activation_tax(p, source);
+        if tax > 0 {
+            cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+        }
+        cost
+    }
 }

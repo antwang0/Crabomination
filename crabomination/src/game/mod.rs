@@ -22332,6 +22332,7 @@ impl GameState {
             if discount > 0 {
                 mc.reduce_generic(discount);
             }
+            let mc = self.with_nonmana_activation_tax(seat, card_id, &mc);
             paid = self.pay_action_mana(seat, &mc)?;
         }
         if life_cost > 0 {
@@ -22448,6 +22449,7 @@ impl GameState {
         {
             return Err(GameError::InvalidTarget);
         }
+        let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
         // CR 702.77a / 614.16 — reinforce's counters are a placement.
@@ -22473,6 +22475,7 @@ impl GameState {
                     .map(|d| (d.cost.clone(), d.effect.clone()))
             })
             .ok_or(GameError::CardNotInHand(card_id))?;
+        let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
         self.continue_ability_resolution_x_into(card_id, seat, &effect, None, 0, false, &mut events)?;
@@ -22596,6 +22599,7 @@ impl GameState {
             }));
             return Ok(vec![]);
         }
+        let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
         let mut events = self.pay_action_mana(seat, &cycling_cost)?;
         if self.discard_card_not_effect(seat, card_id, &mut events) {
             events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
@@ -24361,6 +24365,7 @@ impl GameState {
         // pool alone, bots (which don't pre-tap) cast Equipment and almost never
         // equipped it (FRA census, 2026-11-22).
         let or_discard = fortify.is_none() && self.battlefield[equip_pos].definition.equip_or_discard;
+        let equip_cost = self.with_nonmana_activation_tax(p, equipment, &equip_cost);
         let mut events = match self.pay_action_mana(p, &equip_cost) {
             Ok(evs) => evs,
             // CR 118.3 / 602.2b — "Pay {3} or discard a card": the payment
@@ -24451,6 +24456,7 @@ impl GameState {
                 if self.is_protected_from(equipment, t) {
                     return Err(GameError::TargetHasProtection(t));
                 }
+                let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
                 let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
                 self.battlefield[pos].attached_to = Some(t);
@@ -24462,6 +24468,7 @@ impl GameState {
                 if self.battlefield[pos].attached_to.is_none() {
                     return Err(GameError::InvalidTarget);
                 }
+                let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
                 let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
                 self.battlefield[pos].attached_to = None;
@@ -24858,7 +24865,7 @@ impl GameState {
                 _ => None,
             })
             .sum();
-        let mut cost = cost;
+        let mut cost = self.with_nonmana_activation_tax(p, ninja, &cost);
         if reduction > 0 {
             cost.reduce_generic(reduction);
         }
