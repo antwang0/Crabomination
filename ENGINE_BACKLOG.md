@@ -762,6 +762,11 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
+## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-twentieth, `01WRuXc5Bt`)
+
+Claimed: pod seeds 31700-31709 with every panic / cap / stall they find; Silver Wyvern's ability retarget
+(`ChangeSpellTarget` has no ability arm; "the new target must be a creature" unenforced).
+
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-nineteenth, `01WRuXc6qp`) — Mad Wizard's Lair's free cast
 
 Claimed: pod seeds 31690-31699; Mad Wizard's Lair's free cast. Used 31690-31694; 31695-31699 released.
