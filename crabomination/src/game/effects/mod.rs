@@ -26017,6 +26017,54 @@ impl GameState {
                     }
                     None => None,
                 };
+                // CR 702.21b — a ward paid by picking (discard, sacrifice,
+                // remove a counter) asks "pay it?" first, then which ones. The
+                // pick alone was the consent ("choose fewer to let it be
+                // countered"), and a bot seat's cost picker sheds only the
+                // minimum: every pod spell at such a ward was countered.
+                use crate::card::WardCost as W;
+                let consent = if picks.is_none()
+                    && matches!(
+                        cost,
+                        W::Discard(_)
+                            | W::DiscardMatching(..)
+                            | W::SacrificeCreature
+                            | W::SacrificeMatching(_)
+                            | W::RemoveCounterFromPermanent
+                    )
+                    && self.seat_prompts(affected_controller)
+                    && self.ward_cost_is_payable(affected_controller, cost, ctx)
+                {
+                    let prompt = format!(
+                        "{}: pay it? (otherwise {} is countered)",
+                        cost.label(),
+                        if is_spell { "the spell" } else { "the ability" },
+                    );
+                    match self.ask_seat_bool(
+                        &mut cursor,
+                        affected_controller,
+                        prompt,
+                        src,
+                        effect,
+                        OptionalKind::PayMana { cost: None, purpose: PayFor::SaveSpell },
+                    ) {
+                        None => return Ok(()),
+                        Some(yes) => Some(yes),
+                    }
+                } else {
+                    None
+                };
+                if consent == Some(false) {
+                    if let Some(pos) = self.stack_pos_of(cid, is_spell, pos) {
+                        let removed = self.stack.remove(pos);
+                        if is_spell && let StackItem::Spell { card, caster, .. } = removed {
+                            self.countered_spell_controller = Some(caster);
+                            self.countered_spell_off_stack(*card, ctx.controller, events);
+                        }
+                    }
+                    self.clear_answer_log();
+                    return Ok(());
+                }
                 // …and which cards a "Ward—Discard a card" throws away.
                 let discards = match self.ask_ward_picks(
                     &mut cursor,
@@ -26024,6 +26072,7 @@ impl GameState {
                     cost,
                     src,
                     effect,
+                    consent == Some(true),
                 ) {
                     Some(d) => d,
                     None => return Ok(()),
@@ -26038,6 +26087,7 @@ impl GameState {
                 // decline every ward and get all their removal countered.
                 if picks.is_none()
                     && discards.is_none()
+                    && consent.is_none()
                     && self.seat_prompts(affected_controller)
                     && self.ward_cost_is_payable(affected_controller, cost, ctx)
                 {
@@ -26163,6 +26213,7 @@ impl GameState {
                         cost,
                         ctx.source.unwrap_or(CardId(0)),
                         effect,
+                        true,
                     ) {
                         Some(d) => d,
                         None => return Ok(()),
@@ -27031,7 +27082,8 @@ impl GameState {
                     }
                     None => None,
                 };
-                let discards = match self.ask_ward_picks(&mut cursor, p, cost, src, effect) {
+                let agreed = self.seat_suspends(p);
+                let discards = match self.ask_ward_picks(&mut cursor, p, cost, src, effect, agreed) {
                     Some(d) => d,
                     None => return Ok(()),
                 };
@@ -50093,6 +50145,9 @@ impl GameState {
     ///
     /// Picking fewer than the cost demands declines the ward, which is the
     /// player's right (paying is optional) — the caller then counters.
+    /// `agreed`: the payer already said "pay" (a rhystic tax, a keep-it
+    /// upkeep), so a discard-only pick is exactly `n` (CR 118.3) — an "up to"
+    /// pick let a bot that agreed shed none and take the penalty.
     fn ask_ward_picks(
         &mut self,
         cursor: &mut usize,
@@ -50100,9 +50155,10 @@ impl GameState {
         cost: &crate::card::WardCost,
         source: CardId,
         effect: &Effect,
+        agreed: bool,
     ) -> Option<Option<Vec<CardId>>> {
         let Some((filter, n)) = Self::ward_discard_choice(cost) else {
-            return self.ask_ward_permanent(cursor, payer, cost, source, effect);
+            return self.ask_ward_permanent(cursor, payer, cost, source, effect, agreed);
         };
         if n == 0 || !self.seat_prompts(payer) {
             return Some(None);
@@ -50132,10 +50188,12 @@ impl GameState {
         let plural = if n == 1 { "" } else { "s" };
         let prompt = match &or_mana {
             Some(mana) => format!("Ward — discard {n} card{plural} instead of paying {mana}? (choose none to pay the mana)"),
+            None if agreed => format!("Discard {n} card{plural} to pay the tax."),
             None => format!("Ward — discard {n} card{plural}? (choose fewer to let it be countered)"),
         };
+        let min = if agreed && or_mana.is_none() { n as u32 } else { 0 };
         let picks = self.ask_seat_cards_logged(
-            cursor, payer, prompt, source, eligible, 0, n as u32, PickValue::Cost, effect, auto_default,
+            cursor, payer, prompt, source, eligible, min, n as u32, PickValue::Cost, effect, auto_default,
         )?;
         Some(if or_mana.is_some() && picks.len() < n { None } else { Some(picks) })
     }
@@ -50151,13 +50209,15 @@ impl GameState {
         cost: &crate::card::WardCost,
         source: CardId,
         effect: &Effect,
+        agreed: bool,
     ) -> Option<Option<Vec<CardId>>> {
         use crate::card::WardCost;
         let prompt = match cost {
-            WardCost::SacrificeCreature | WardCost::SacrificeMatching(_) => "Sacrifice which permanent to pay? (choose none to decline)",
-            WardCost::RemoveCounterFromPermanent => "Remove a counter from which permanent? (choose none to decline)",
+            WardCost::SacrificeCreature | WardCost::SacrificeMatching(_) => "Sacrifice which permanent to pay?",
+            WardCost::RemoveCounterFromPermanent => "Remove a counter from which permanent?",
             _ => return Some(None),
         };
+        let prompt = if agreed { prompt.to_string() } else { format!("{prompt} (choose none to decline)") };
         if !self.seat_prompts(payer) {
             return Some(None);
         }
@@ -50171,7 +50231,7 @@ impl GameState {
         }
         let auto_default = vec![eligible[0].0];
         let picks = self.ask_seat_cards_logged(
-            cursor, payer, prompt.to_string(), source, eligible, 0, 1, PickValue::Cost, effect, auto_default,
+            cursor, payer, prompt, source, eligible, u32::from(agreed), 1, PickValue::Cost, effect, auto_default,
         )?;
         Some(Some(picks))
     }

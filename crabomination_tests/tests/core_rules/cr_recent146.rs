@@ -147,3 +147,82 @@ fn cr_303_4a_an_aura_spell_needs_its_target() {
     g.perform_action(cast(Some(Target::Permanent(bear)))).expect("aimed at the bear");
     assert_eq!(g.stack.len(), 1);
 }
+
+/// CR 118.3 — a payer that answered "pay" to a "discard a card or lose 3 life"
+/// tax (The Death of Gwen Stacy's chapter II) then picks *which* card: a cost
+/// already agreed to, so the pick is exactly one. It was "up to one", and the
+/// bot's cost picker sheds only the minimum — two seats at 3 and 2 life took
+/// the 3 and a 3-seat pod drew (audit sweep 31596, seed 3163296).
+#[test]
+fn cr_118_3_an_agreed_discard_tax_picks_its_card() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = two_player_game();
+    g.players[1].wants_ui = true;
+    g.players[1].life = 3;
+    let keep = g.add_card_to_hand(1, catalog::island());
+    g.add_card_to_hand(1, catalog::counterspell());
+    let saga = g.add_card_to_battlefield(0, catalog::the_death_of_gwen_stacy());
+    g.battlefield_find_mut(saga).unwrap().add_counters(crabomination::card::CounterType::Lore, 1);
+    let lore = crabomination::effect::Effect::AddCounter {
+        what: crabomination::effect::Selector::ExactObjects(vec![saga]),
+        kind: crabomination::card::CounterType::Lore,
+        amount: crabomination::effect::Value::ONE,
+    };
+    let evs = g.resolve_effect(&lore, &EffectContext::for_spell(0, None, 0, 0)).unwrap();
+    g.dispatch_triggers_for_events(&evs);
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.resolve_top_of_stack().expect("chapter II");
+    }
+    g.submit_decision(DecisionAnswer::Bool(true)).expect("seat 1 pays");
+    let Some(Decision::ChooseCards { min, max, candidates, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone())
+    else {
+        panic!("seat 1 picks the card: {:?}", g.pending_decision.as_ref().map(|p| &p.decision));
+    };
+    assert_eq!((min, max), (1, 1), "the agreed discard is one card, not up to one");
+    assert_eq!(candidates.len(), 2);
+    g.submit_decision(DecisionAnswer::Cards(vec![keep])).expect("discard it");
+    assert_eq!(g.players[1].life, 3, "paid, not 3 life");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == keep));
+}
+
+/// CR 702.21b — a ward paid by picking asks "pay it?" first, then exactly which
+/// card: Murder at Scavenger Regent (Ward—Discard a card). The pick alone was
+/// the consent ("choose fewer to let it be countered"), and a bot seat's cost
+/// picker sheds only the minimum, so every pod spell at it was countered.
+#[test]
+fn cr_702_21b_a_discard_ward_asks_consent_then_the_card() {
+    use crabomination::decision::{Decision, DecisionAnswer};
+    let mut g = two_player_game();
+    g.active_player_idx = 0;
+    g.priority.player_with_priority = 0;
+    g.step = TurnStep::PreCombatMain;
+    g.players[0].wants_ui = true;
+    let regent = g.add_card_to_battlefield(1, catalog::scavenger_regent());
+    let murder = g.add_card_to_hand(0, catalog::murder());
+    let shed = g.add_card_to_hand(0, catalog::island());
+    g.add_card_to_hand(0, catalog::island());
+    g.players[0].mana_pool.add(Color::Black, 3);
+    g.perform_action(GameAction::CastSpell {
+        card_id: murder, target: Some(Target::Permanent(regent)), additional_targets: vec![], mode: None, x_value: None,
+    })
+    .expect("murder");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.resolve_top_of_stack().expect("ward");
+    }
+    assert!(
+        matches!(g.pending_decision.as_ref().map(|p| &p.decision), Some(Decision::OptionalTrigger { .. })),
+        "pay it? first: {:?}",
+        g.pending_decision.as_ref().map(|p| &p.decision),
+    );
+    g.submit_decision(DecisionAnswer::Bool(true)).expect("pay");
+    let Some(Decision::ChooseCards { min, max, .. }) = g.pending_decision.as_ref().map(|p| p.decision.clone()) else {
+        panic!("then which card");
+    };
+    assert_eq!((min, max), (1, 1));
+    g.submit_decision(DecisionAnswer::Cards(vec![shed])).expect("discard it");
+    while g.pending_decision.is_none() && !g.stack.is_empty() {
+        g.resolve_top_of_stack().expect("murder resolves");
+    }
+    assert!(g.battlefield_find(regent).is_none(), "paid: Murder resolved");
+    assert!(g.players[0].graveyard.iter().any(|c| c.id == shed));
+}

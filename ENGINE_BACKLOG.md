@@ -817,6 +817,16 @@ accepted; `GameError::TargetRequired`), the Descent into Avernus CR 104.4a draw 
   `cast_spell`; `ActivateDiscardAbility` bodies resolve off the stack). Left: a cast naming slot 1 but not slot 0
   (`target: None`, `additional` non-empty) passes every gate — unreachable from bots, and the off-board slot-0
   prompts replay in exactly that shape, so it wants the prompt flows told apart first.
+- ✅ **CR 118.3 — an agreed "discard or else" tax let the payer discard nothing.** `UnlessPlayerPays` (The Death of
+  Gwen Stacy's chapter II) and `SacrificeSourceUnlessCost` ask "pay?" first, then posed Ward's "up to N — choose
+  fewer to decline" pick; the bot's cost picker (`decide_choose_cards`, hand branch) sheds only `min`, so a seat that
+  agreed took the 3 life: two seats at 3 and 2 died together, a CR 104.4a draw (audit 31596, `--seats 3 --pod-decks
+  4949,4454,3882 --seed 3163296`). `ask_ward_picks(.., agreed)`: an agreed discard-only pick is exactly N.
+- ✅ **CR 702.21b — the same shape on Ward itself: every pod spell at a Ward—Discard / sacrifice / remove-a-counter
+  permanent was countered.** The min-0 pick *was* the consent, and a bot seat answered it with nothing (the bot's
+  `ward_tax_payable` assumes the engine auto-pays — true only for a non-prompting seat). A picking ward now asks
+  "pay it?" (`PayFor::SaveSpell`, which the bot answers yes) and then exactly the cost. Two-player bench bots don't
+  prompt, so `--bench` can't see it; pods can.
 - 🔎 **Descent into Avernus, read and released:** every draw in this run's sweeps is it (it damages each player,
   its controller included; the last two seats die together — in 31594's 8-seat game the other five had conceded).
   Legal CR 104.4a play; the only bot lever is another seat's enchantment removal, threat-assessment work.
