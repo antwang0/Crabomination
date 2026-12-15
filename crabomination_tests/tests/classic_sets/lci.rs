@@ -1125,6 +1125,19 @@ fn hotfoot_gnome_grants_haste() {
     assert!(g.computed_permanent(fresh).unwrap().keywords().contains(&Keyword::Haste), "gained haste");
 }
 
+/// Bug fix: the bot's ability picker read "another target creature" with no
+/// source, so with no other creature of its own it named the Gnome itself and
+/// the activation was refused. Asked with the source, the pick is legal.
+#[test]
+fn hotfoot_gnome_bot_pick_is_another_creature() {
+    let mut g = two_player_game();
+    let gnome = g.add_card_to_battlefield(0, catalog::hotfoot_gnome());
+    g.clear_sickness(gnome);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let eff = g.battlefield_find(gnome).unwrap().definition.activated_abilities[0].effect.clone();
+    assert_eq!(g.auto_target_for_ability(&eff, 0, gnome), Some(Target::Permanent(bear)));
+}
+
 /// Fungal Fortitude gives +2/+0 and returns the creature tapped when it dies.
 #[test]
 fn fungal_fortitude_returns_on_death() {
