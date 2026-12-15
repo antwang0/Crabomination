@@ -762,11 +762,64 @@ Spellskite; the CR 113.10b strip vs non-layer static readers (new); pod seeds 31
 - 🔎 Read clean: `finalize_cast`'s stamps from battlefield statics — storm grant and copy counts are cast-trigger
   time by rule (CR 702.40a), Cavern / Insist riders are the spell's own; no other continuous effect is frozen there.
 
-## CLAIMED 2026-12-15 (Commander run, `modern_decks` hundred-seventeenth, `01WRuXc5Bc`)
+## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-seventeenth, `01WRuXc5Bc`) — the as-enters strip; the dungeons read against their oracle
 
 Claimed: pod seeds 31670-31679 with every panic / cap / stall they find; the hundred-sixteenth's left leads
 (`growth_loop`'s exponential-cascade misread, `as_enters_effect` / `enters_as_choice` under a strip, Helix
-Pinnacle's invented cap).
+Pinnacle's invented cap). Used 31670-31676; 31677-31679 released.
+
+- ✅ **CR 614.12 / 113.10b — a stripped entrant made its as-enters replacement.** The funnel
+  (`as_enters.rs::has_as_enters_replacement`) never asked `lost_all_abilities`: a shockland played under Blood Moon
+  still asked for 2 life (bots paid it for a Mountain), Cavern of Souls named a type, Metallic Mimic under Humility
+  chose one (Blood Moon ruling: abilities that apply "as" a land enters are lost first). The strip is asked only for
+  a definition carrying one (hot negative unchanged; Ir fixed −0.0005 %, cube +0.0004 %). Guard test: a
+  Blood-Mooned karoo enters untapped and bounces nothing (the enters-tapped / ETB-trigger bullets — already right).
+- ✅ **Helix Pinnacle's invented 100-counter cap** dropped (oracle has none); doc to current oracle. Tower counters
+  still ride `Charge` (a `Tower` `CounterType` is an enum change).
+- ✅ **Tomb of Annihilation: Veils of Fear / Sandfall Cell dropped "unless they discard / sacrifice".** A flat "each
+  player loses 2 life": 31671 8-seat game 1318 ended in a draw when the last two seats (1 and 2 life, permanents on
+  board) both died to Sandfall Cell. Now `ForEach EachPlayer { UnlessPlayerPays { Triggerer, .. } }`.
+- ✅ **Undercity's Throne of the Dead Three put every creature among the top ten onto the battlefield** (the "any
+  number" primitive, headless takes all) with no counters, no hexproof, no shuffle — every initiative card in the
+  pods reaches it. Now one creature (`LookTopPutMatchingOntoBattlefield { max: 1, mandatory }`) entering with three
+  +1/+1 counters (`EntryCounterRider`), hexproof until your next turn, then a shuffle. **Twisted Caverns** was a
+  detain (also stops blocking and activations); now a `CantAttack` grant until your next turn. Left: Mad Wizard's
+  Lair's free cast (no "cards drawn this way" selector — documented).
+- ✅ **Bot: Prismatic Strands' colour pick missed the resolving spell** (`find_card_anywhere`; the hundred-twelfth's
+  first-hit lead, never taken): it named the hand's colour (White on an empty hand). Reads `optional_trigger_def`
+  (the paused resume) + `resolving_spell_def` now. Commander seats only.
+- 🔎 31615 7-seat game 1723 (the hundred-sixteenth's "Lab Maniac seat never attacked") is a Nexus of Fate turn
+  lock — the concurrent hundred-sixteenth reached the same read. 31671's other undecided: two Descent into Avernus
+  all-dead draws (CR 104.4a), Scute Swarm / Mondrak board caps; 31670's: Archon of Sun's Grace + Enchanted Evening
+  (a real CR 104.4b loop), Academy Manufactor + Doubling Season and Mondrak + Nesting Dovehawk caps.
+- 🔎 Census, the Tomb's shape (oracle "unless" with no unless construct in the definition): 198 seated hits, the
+  sampled ones all ride `Punisher` / `MayPayBy` / `PlayersMayAccept` — noise, not run to the end. The other users
+  of `RevealTopNPutMatchingToBattlefield` (Gishath, Majestic Genesis, Branching Timeline, Muxus) are "any number /
+  all" — right.
+- ✅ **CR 704.3 — a pass that resolved an attach skipped the post-action sweep.** The "as attached" choices
+  (Metamorphic Alteration's copy, Sanctuary Blade's colour, name-and-type grants) land in the event dispatch, after
+  the resolution's own sweep, and `perform_action_inner` sweeps only non-passes: audit pod seed 3169736 (4 seats)
+  had Junji copy a crewed TARDIS — a noncreature Vehicle — with the Aura still attached at a "settled" state (the
+  CR 704.3 fixed-point invariant). A pass whose events carry `AuraAttached` / `AttachmentMoved` now sweeps.
+- 💡 Bot lead: a `DenyEffect` tax with a non-mana cost is always paid (`decide_optional_trigger`), so Sandfall Cell
+  at 40 life sacrifices a land to dodge 2 life. The ask carries no cost or consequence (`PayMana { cost: None }`).
+- Tests (each fails on the old engine): `core_rules::as_enters` (shockland, stripped choice), `classic_sets::afr`
+  (Tomb rooms, Throne, Twisted Caverns), `modern::push_batches::helix_pinnacle_has_no_counter_cap`,
+  `server::fog::tests::prismatic_strands_names_the_attackers_color_while_it_resolves`.
+- Sweeps (release `--pod-random`, 2..8 seats): 31670 × 300, 31671 × 2,000, 31672 × 1,000 (`CRAB_POD_FUZZ=100
+  CRAB_POD_CONCEDE=20`), 31673 × 2,000 at the dungeon tip, 31675 × 1,000 (`CRAB_POD_CONCEDE=20`) + 31676 × 2,000 at the
+  closing tip: 58,100 games, 0 panics, 21 undecided (0.04 %), every one
+  read (above; 31673 adds Descent ×2, Divine Intervention ×2, Coalhauler Swine reflecting 48 to every seat, and a
+  real Altar of the Brood + Zellix + Vigor mill loop — Vigor shuffles itself back each mill; 31676 adds Descent ×2, a
+  Rabble Rousing cap, and 8-seat game 152: a Scute Swarm landfall cascade drawn by `growth_loop` with four seats alive —
+  the hundred-sixteenth's label lead again, undecided either way). Audit build (debug
+  assertions + pod invariants, strict) 31674 every deck × 4 / 6 seats: 2,657 games, 1 abort (the CR 704.3 fix above).
+
+### The Commander NEXT's lines 3 and 5 as the hundred-seventeenth found them (moved verbatim, 2026-12-15)
+
+3. **State (2026-12-15, `modern_decks` hundred-sixteenth `01WRuXc6B3`): 6,374 seats, no new seats** (no Commander set after Star Trek Commander; Nauctis Feb 2027). Commander rules: every FEATURE_ROADMAP row ✅. This run: **CR 601.2c — a cast naming slots 1+ but not a required slot 0 cast** (`[None, a, b]` passed the slot count: Reckless Spite's slot-0 destroy aimed at nobody) — the cast and activation gates (CR 602.2b: Simic Guildmage) ask slot 0 whatever slots 1+ name; ⚠ the splice affordance probe leaned on the hole (now probes with the bot's host pick). **CR 113.10b — a stripped permanent's field abilities, round two:** station band triggers (frogged D-7 Battle Cruiser), Sagas with no chapter abilities (CR 715.3c / 715.4: Urza's Saga under Blood Moon got lore, fired chapters, was sacrificed), a sung Case solved (CR 720.3a), "enters with N counters" (CR 614.12: Blood-Mooned Gemstone Mine, a Ballista under Humility). 💡 Left: Helix Pinnacle's invented 100-counter cap (+ `Charge` for tower counters; a `Tower` `CounterType` is an enum change); Volrath's Shapeshifter / `as_enters_effect` / `enters_as_choice` under a strip (murky). Descent into Avernus is the standing top draw cause (legal; released). Earlier: ENGINE_BACKLOG sixty-ninth..hundred-sixteenth.
+
+5. **Gates (hundred-sixteenth, tip `7e02076a9`):** full suite 30,921 / 0 / 15 strict (431 s run) (precon long pole excluded — ⚠ forget the `-E` filter and `-p crabomination` alone hangs ~20 min on it); clippy `-p crabomination --all-targets` + `crabomination_tests` core_rules / classic_sets 0; `--bench` 194,086 / 27.74 / 606.5 / 0 stalls byte-identical, `determinism ok`; pools fixed / cube / sos / sealed 499,324 / 747,986 / 463,388 / 1,066,286 identical (the cube holds Urza's Saga / Blood Moon / Ballista: unmoved at 200 games); CR_COVERAGE 147/147. Release pods 31613-31616 + 31618 2..8 seats (35,700 games) + audit 31617 every deck × 4/6 seats (2,657): 0 panics, 0 aborts, undecided 0.06 % — every one read (ENGINE_BACKLOG hundred-sixteenth). Cold builds on this box: engine test build 3 min, release `bot_ladder` 17 min, audit 14 min, clippy engine + tests 45 min. **Next seed: claim past the hundred-seventeenth's 31679** (31619-31622 released). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`.** ⚠ A test probe that casts with `target: None` to ask "castable?" now fails for a required slot 0 whatever slots 1+ name — probe with the auto pick (the splice affordance was one). ⚠ A new departure path need not set `loss_cause` (`objects_leave_with_player` defaults it). Standing ⚠ list (gates, asks, funnels) unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-thirteenth found them"; add: ⚠ **a new ability stored as a `CardDefinition` field asks `lost_all_abilities(id)`, never `statics_live` / `live_statics`** (those are about the static list).
 
 ## LANDED 2026-12-15 (Commander run, `modern_decks` hundred-sixteenth, `01WRuXc6B3`) — slot-0-less casts; a stripped permanent's field abilities
 
