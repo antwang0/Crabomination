@@ -1405,6 +1405,7 @@ impl Effect {
             | Effect::PlayerCantCastMatchingDuringTheirNextTurn { who, .. }
             | Effect::PlayersCantPlayFromHandUntilYourNextTurn { who }
             | Effect::PlayerCantActivateNonManaAbilitiesThisTurn { who }
+            | Effect::PlayerCantActivateAbilitiesThisTurn { who }
             | Effect::ChooseFromHandToTopOfLibrary { who, .. }
             | Effect::GrantCreatureSpellsFlashThisTurn { who }
             | Effect::GrantCreatureSpellsFlashUntilYourNextTurn { who } => player_has_target(who),

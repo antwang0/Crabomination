@@ -3426,7 +3426,6 @@ Ardenn and Elrond were closed 2026-10-11 late (CR 701.3b host legality;
 | 🟡 Chandra, the Firebrand | −6's "each of up to six targets" past the first is the loyalty auto-fill (the Jeska row) | `ActivateLoyaltyAbility` carries one target |
 | ~~Drought~~ ✅ | fixed 2026-10-25 (`01Y6ZRFx`): mana abilities pay too — the auto-tapper fires a costed mana source through `activate_ability_into`, which joins the Swamp sacrifice | — |
 | 🟡 Lightning Storm | deals 3: its "discard a land card: two charge counters, you may retarget" ability — any player, only while it is on the stack — is missing, so no counter lands | no ability activates from the stack (legal actions walk permanents and cards in zones, not stack items) |
-| 🟡 Sen Triplets | the chosen opponent can still activate mana abilities | `PlayerCantActivateNonManaAbilitiesThisTurn` (Abeyance's lock) is the nearest; there is no all-abilities lock |
 | ~~Teferi, Temporal Pilgrim~~ ✅ | fixed 2026-10-24: the −12 runs `EachPlayerDoes { Target(0) }` over a `MoveChosen` to hand before the shuffle — the opponent's pick, not a target | — |
 | ~~Rhys, the Evermore~~ ✅ | fixed 2026-10-28: a count per counter kind (`RemoveAnyNumberOfCounters`, keyword counters too); headless strips what its owner doesn't want | — |
 | ~~Lara Croft, Tomb Raider~~ ✅ | fixed 2026-10-27: the grants form one `OneCastAmongGranted` group — one play, a land drop included | — |

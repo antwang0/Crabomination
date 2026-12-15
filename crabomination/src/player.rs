@@ -983,6 +983,10 @@ pub struct PlayerData {
     /// abilities" this turn. Cleared at the turn boundary.
     #[serde(default)]
     pub cant_activate_nonmana_abilities_this_turn: bool,
+    /// Sen Triplets — "that player can't … activate abilities" this turn,
+    /// mana abilities included. Cleared at the turn boundary.
+    #[serde(default)]
+    pub cant_activate_mana_abilities_this_turn: bool,
     /// Winding Canyons — "you may cast creature spells this turn as though they
     /// had flash". Cleared at the turn boundary.
     #[serde(default)]
@@ -1889,6 +1893,7 @@ impl Player {
             extra_land_plays: 0,
             cant_play_lands_this_turn: false,
             cant_activate_nonmana_abilities_this_turn: false,
+            cant_activate_mana_abilities_this_turn: false,
             creature_spells_as_flash_this_turn: false,
             sorcery_spells_as_flash_this_turn: false,
             creatures_untargetable_by_opponents_this_turn: false,

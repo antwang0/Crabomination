@@ -367,6 +367,32 @@ fn sen_triplets_plays_from_the_opponents_hand() {
     assert_eq!(g.battlefield_find(land).map(|c| c.controller), Some(0));
 }
 
+/// Bug fix: Sen Triplets' "can't … activate abilities" has no mana-ability
+/// exception (Abeyance's does) — the locked opponent can't tap a land for mana
+/// this turn; the controller still can.
+#[test]
+fn sen_triplets_locks_the_opponents_mana_abilities_too() {
+    let mut g = pod(2);
+    ready(&mut g, 0, catalog::sen_triplets());
+    let theirs = g.add_card_to_battlefield(1, catalog::forest());
+    let mine = g.add_card_to_battlefield(0, catalog::forest());
+    g.step = TurnStep::Upkeep;
+    g.fire_step_triggers(TurnStep::Upkeep);
+    drain_stack(&mut g);
+    let tap = |id| GameAction::ActivateAbility {
+        card_id: id,
+        ability_index: 0,
+        target: None,
+        additional_targets: Vec::new(),
+        x_value: None,
+        mode: None,
+    };
+    g.priority.player_with_priority = 1;
+    assert!(g.perform_action(tap(theirs)).is_err(), "their land's mana ability is locked");
+    g.priority.player_with_priority = 0;
+    g.perform_action(tap(mine)).expect("the Triplets' controller is unaffected");
+}
+
 /// Chandra, Acolyte of Flame's −2 casts the graveyard spell as it resolves
 /// (paying its cost) and exiles it after — it isn't left castable later.
 #[test]

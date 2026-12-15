@@ -7741,6 +7741,9 @@ pub enum Effect {
     /// abilities" this turn (Abeyance). Sets
     /// `Player.cant_activate_nonmana_abilities_this_turn`, cleared at cleanup.
     PlayerCantActivateNonManaAbilitiesThisTurn { who: PlayerRef },
+    /// "That player can't activate abilities" this turn, mana abilities
+    /// included (Sen Triplets). Sets both per-turn activation flags.
+    PlayerCantActivateAbilitiesThisTurn { who: PlayerRef },
     /// "Look at `who`'s hand and choose `count` cards from it. Put them on top
     /// of that player's library in any order" (Agonizing Memories). The
     /// resolving controller picks; the auto-picker takes the priciest cards.

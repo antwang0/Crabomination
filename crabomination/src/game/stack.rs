@@ -5405,6 +5405,7 @@ impl GameState {
                 pl.cant_cast_matching_this_turn.clear();
             }
             pl.cant_activate_nonmana_abilities_this_turn = false;
+            pl.cant_activate_mana_abilities_this_turn = false;
             pl.creature_spells_as_flash_this_turn = false;
             pl.sorcery_spells_as_flash_this_turn = false;
             pl.creatures_untargetable_by_opponents_this_turn = false;

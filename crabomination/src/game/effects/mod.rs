@@ -42200,6 +42200,15 @@ impl GameState {
                 Ok(())
             }
 
+            Effect::PlayerCantActivateAbilitiesThisTurn { who } => {
+                if let Some(seat) = self.resolve_player(who, ctx) {
+                    let pl = &mut self.players[seat];
+                    pl.cant_activate_nonmana_abilities_this_turn = true;
+                    pl.cant_activate_mana_abilities_this_turn = true;
+                }
+                Ok(())
+            }
+
             Effect::GrantCreatureSpellsFlashThisTurn { who } => {
                 if let Some(seat) = self.resolve_player(who, ctx) {
                     self.players[seat].creature_spells_as_flash_this_turn = true;

@@ -22237,7 +22237,13 @@ impl GameState {
             return None;
         }
         let src = self.battlefield.find_by_id(card_id)?;
-        if src.controller != p || src.tapped || src.bestowed || src.detained_by.is_some() {
+        // Sen Triplets' lock is answered by the generic path.
+        if src.controller != p
+            || src.tapped
+            || src.bestowed
+            || src.detained_by.is_some()
+            || self.players[p].cant_activate_mana_abilities_this_turn
+        {
             return None;
         }
         let w = src.mana_summary(mana_summary_of)?;
@@ -22587,11 +22593,12 @@ impl GameState {
         // the auto-pick).
         // Abeyance — "that player can't activate abilities that aren't mana
         // abilities" this turn.
+        // Sen Triplets locks mana abilities too.
         if self.players[p].cant_activate_nonmana_abilities_this_turn
             && let Some(a) = self
                 .find_card_anywhere(card_id)
                 .and_then(|c| c.definition.activated_abilities.get(ability_index))
-            && !is_mana_ability(&a.effect)
+            && (!is_mana_ability(&a.effect) || self.players[p].cant_activate_mana_abilities_this_turn)
         {
             return Err(GameError::AbilityConditionNotMet);
         }

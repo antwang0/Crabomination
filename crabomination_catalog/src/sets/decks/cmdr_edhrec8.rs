@@ -903,7 +903,7 @@ pub fn sen_triplets() -> CardDefinition {
                 filter: R::OpponentPlayer,
                 then: Box::new(Effect::Seq(vec![
                     Effect::PlayerCantCastMatchingThisTurn { who: PlayerRef::Target(0), filter: R::Any },
-                    Effect::PlayerCantActivateNonManaAbilitiesThisTurn { who: PlayerRef::Target(0) },
+                    Effect::PlayerCantActivateAbilitiesThisTurn { who: PlayerRef::Target(0) },
                     Effect::MayPlayHandOfThisTurn { who: PlayerRef::Target(0) },
                 ])),
             },
