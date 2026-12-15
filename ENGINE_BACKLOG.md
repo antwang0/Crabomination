@@ -803,8 +803,14 @@ the CR 113.10b strip-read ratchet's next rows (`GrantTriggeredAbility` in `accep
   floor 121 → 116; the rest of the list is the layer gather (~55 rows), pregame / format reads, hand / graveyard
   self-statics, presence gates (over-approximations by design) and bot scoring. `accept_offer.rs`'s row is a bot
   screen — left.
+- ✅ **CR 113.10b / 702.79a / 702.93a — a stripped persist / undying creature came back.**
+  `has_death_return_keyword` ORed the printed keyword with the computed one: a frogged Kitchen Finks persisted, a
+  frogged Young Wolf returned. The printed read asks `lost_all_abilities`. 💡 Same "printed keyword OR …" shape,
+  left (low value, no seat seen): Soulbond's partner candidate (`mod.rs`, printed `Soulbond` on the waiting
+  creature), Umbra armor on a stripped Aura; the persist / undying counter pre-capture (`stack.rs`) is a superset
+  filter, fine.
 - Tests (`core_rules::cr_recent141`, each fails on the old engine): Gideon under Humility, frogged Kasmina,
-  Phoenix / Gravebane Zombie, Dragon-God.
+  Phoenix / Gravebane Zombie, Dragon-God, Kitchen Finks / Young Wolf.
 - 🔎 31551 slow game: no new shape — PERF ninety-fourth's (`settle_to_quiescence` and `loop_hazard::primed` over the
   layer pass on Tippy-Toe's token board), 5 / 5 gdb samples; PERF records it.
 - 🔎 Sweeps (audit build, strict, every deck): 31581 4+6 seats 2,657 games clean; 31582 3+5 `CRAB_POD_CONCEDE=20`
