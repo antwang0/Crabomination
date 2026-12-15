@@ -1055,8 +1055,8 @@ census and the affinity census re-run. Tests in `modern::rulings_pass_b` (the 13
 | Edgewall Inn | color chosen by an ETB trigger | as it enters (CR 614.12) |
 | Experimental Lab // Staff Room | a face-down noncreature got nothing | the counter instead |
 
-Clarion Conqueror now also locks loyalty abilities (`NoLoyaltyAbilities`); OPEN: its printed lock has no
-mana-ability exception, the shared artifact/creature locks do. OPEN (filed, not built): Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
+Clarion Conqueror now also locks loyalty abilities (`NoLoyaltyAbilities`); ~~its printed lock has no
+mana-ability exception~~ (fixed hundred-twentieth: the `InclMana` lock statics). OPEN (filed, not built): Draconic Intervention (`AdditionalCastCost::ExileFromGraveyard` auto-exiles the lowest MV, so X is never the
 caster's pick), ~~Demonmail Hauberk (equip's sacrifice is auto-picked — lowest power; the equip target is excluded, stale half at the eighty-third)~~ (fixed eighty-fourth: a `PickValue::Cost` ask), ~~Deadly Cover-Up (no draw per hand card exiled)~~ (fixed sixty-fifth: `ExileSameNameAsTarget.draw_for_hand_exiles`), ~~Depose // Deploy (RNA `token()` Thopters lack the artifact type)~~ (fixed sixty-fifth), ~~Djinn of Wishes
 (a revealed land is played without asking)~~ (fixed eighty-third: a may, a land play with `LandPlayed`), ~~Kaya Spirits' Justice (owner vs controller, no batch, no may)~~ (fixed eighty-fourth: `YourControl` on the zone's player; batch and may were already in), ~~Huatli
 Warrior Poet (divided damage capped at 5 targets)~~ (stale: 20 slots), Conductive Machete / Cursed Windbreaker / Killer's Mask (attach to
@@ -1176,7 +1176,7 @@ OPEN (filed, not built):
   the Clans~~ (fixed fifty-ninth), ~~Rowdy Research~~ (fixed fifty-ninth: `CreaturesAttackedWithThisTurn`), ~~Archghoul of Thraben~~ (fixed fifty-ninth: a
   may-pick + may-mill), ~~Avacyn's Judgment (madness caps at two
   targets — raising the cap lets 2 damage be split over more)~~ (fixed eighty-third: `slot_past_x_cap` caps at 2 or the madness X), ~~Breath of Fury's host (engine pick, from band 10251)~~ (fixed eighty-third: asked among `attach_hosts_for`).
-- Cube-frozen exact fixes: Null Rod + Stony Silence (mana abilities too), Bone Shredder (drop `ControlledByOpponent`),
+- Cube-frozen exact fixes: Null Rod + Stony Silence + Collector Ouphe (→ `ArtifactActivatedAbilitiesLockedInclMana`) and Cursed Totem (→ `CreatureActivatedAbilitiesLockedInclMana`; hundred-twentieth: the variants exist, Clarion Conqueror uses both), (hundred-twentieth's description census, cube-frozen and seated:) **Kinsbaile Cavalier** ("Knight creatures you control" — itself included; it is a Knight, so it has double strike; 9 seats), **Terror of Kruin Pass** ("Werewolves you control have menace" — itself included), **Goblin King** ("Other Goblins" — every player's, not yours only; 20 seats): drop `ControlledByYou` / `OtherThanSource` as printed. Phyrexian Revoker (no mana-ability exception either, unlike Pithing Needle — a `NamedSourcesAbilitiesCantBeActivated` sibling without the `!ability_is_mana` guard, in `MANA_STATIC`), Bone Shredder (drop `ControlledByOpponent`),
   Saheeli Rai +1 (no planeswalker damage), Sab-Sunen (`TotalCountersOn`).
 
 ## Rulings pass over pod seat ranks 10251-11050 (2026-12-05, `modern_decks` forty-third)
@@ -3700,7 +3700,7 @@ approximated):
 
 ## Stack-target census residue (2026-12-15, `modern_decks` hundred-eighteenth)
 
-OPEN: **Silver Wyvern** (unseated) — "change the target of target spell or ability that targets only this
-creature": spells only (`Effect::ChangeSpellTarget` has no ability arm), and "the new target must be a creature" is
-not enforced.
+~~**Silver Wyvern**~~ (fixed hundred-twentieth: `ChangeSpellCreatureTarget` with an ability arm; Quicksilver Dragon
+now creature-only too; the bot's `auto_target_for_ability` asks again with the source, so Torchling's redirect finds
+a target).
 
