@@ -865,6 +865,45 @@ fn diplomatic_escort_counters_a_creature_targeting_spell() {
     assert!(g.battlefield_find(bear).is_some(), "bolt countered");
 }
 
+/// Bug fix: "spell or ability" — Diplomatic Escort countered only spells; an
+/// Icy Manipulator activation aimed at a creature is a target too.
+#[test]
+fn diplomatic_escort_counters_a_creature_targeting_ability() {
+    let mut g = two_player_game();
+    let escort = g.add_card_to_battlefield(0, catalog::diplomatic_escort());
+    g.clear_sickness(escort);
+    g.add_card_to_hand(0, catalog::grizzly_bears());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    let icy = g.add_card_to_battlefield(1, catalog::icy_manipulator());
+    g.clear_sickness(icy);
+    mana(&mut g, 1);
+    g.priority.player_with_priority = 1;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: icy,
+        ability_index: 0,
+        target: Some(Target::Permanent(bear)),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("icy");
+    let eff = g.battlefield_find(escort).unwrap().definition.activated_abilities[0].effect.clone();
+    let aim = g.auto_target_for_ability(&eff, 0, escort).expect("the ability is a candidate");
+    mana(&mut g, 0);
+    g.priority.player_with_priority = 0;
+    g.perform_action(GameAction::ActivateAbility {
+        card_id: escort,
+        ability_index: 0,
+        target: Some(aim),
+        additional_targets: vec![],
+        mode: None,
+        x_value: None,
+    })
+    .expect("activate");
+    drain_stack(&mut g);
+    assert!(!g.battlefield_find(bear).unwrap().tapped, "the tap was countered");
+}
+
 /// Jeweled Torque sells 2 life whenever a spell of the named colour resolves.
 #[test]
 fn jeweled_torque_pays_for_the_named_color() {

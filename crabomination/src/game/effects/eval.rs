@@ -7142,30 +7142,6 @@ impl GameState {
                                     }))
                             })
                     }),
-                    // Teferi's Response — a stack item (spell or ability) with
-                    // a land the evaluating player controls among its targets.
-                    R::TargetsALandYouControl => {
-                        let hits_your_land = |t: &crate::game::types::Target| {
-                            matches!(t, crate::game::types::Target::Permanent(pid)
-                                if self.battlefield.iter().any(|o| {
-                                    o.id == *pid
-                                        && o.controller == controller
-                                        && o.definition.is_land()
-                                }))
-                        };
-                        self.stack.iter().any(|si| match si {
-                            StackItem::Spell { card: c, target, additional_targets, .. } => {
-                                c.id == card.id
-                                    && target
-                                        .iter()
-                                        .chain(additional_targets.iter())
-                                        .any(hits_your_land)
-                            }
-                            StackItem::Trigger { source: sid, target, .. } => {
-                                *sid == card.id && target.iter().any(hits_your_land)
-                            }
-                        })
-                    }
                     R::TargetsAPermanentYouControlMatching(inner) => {
                         let hits = |t: &crate::game::types::Target| {
                             matches!(t, crate::game::types::Target::Permanent(pid)
@@ -8627,7 +8603,7 @@ impl GameState {
             R::IsSourceChosenCreatureType => self
                 .chosen_creature_type_scratch
                 .is_some_and(|ct| self.card_off_battlefield_has_creature_type(card, ct)),
-            R::SameNameAsTarget | R::SharesCardTypeWithTarget | R::TargetsALandYouControl | R::TargetsAPermanentYouControlMatching(_) => false,
+            R::SameNameAsTarget | R::SharesCardTypeWithTarget | R::TargetsAPermanentYouControlMatching(_) => false,
             // Count walks the battlefield for the evaluating controller's
             // matching permanents; the candidate's own zone is irrelevant.
             R::ManaValueAtMostControllerHand => {

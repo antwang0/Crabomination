@@ -860,13 +860,20 @@ pub fn travelers_cloak() -> CardDefinition {
 /// Teferi's Response — counter an opponent's land-targeting spell or ability
 /// (killing a permanent source) and draw two.
 pub fn teferis_response() -> CardDefinition {
+    let your_land = || Box::new(R::Land.and(R::ControlledByYou));
     instant(
         "Teferi's Response",
         cost(&[generic(1), u()]),
         Effect::Seq(vec![
             Effect::CounterAbilityAndDestroySource {
-                what: target_filtered(R::TargetsALandYouControl),
+                what: target_filtered(
+                    R::IsSpellOnStack
+                        .and(R::SpellTargetsMatching(your_land()))
+                        .or(R::HasAbilityOnStack.and(R::AbilityTargetsMatching(your_land())))
+                        .and(R::ControlledByOpponent),
+                ),
             },
+            Effect::CounterSpell { what: Selector::Target(0) },
             draw(2),
         ]),
     )

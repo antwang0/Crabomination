@@ -792,8 +792,9 @@ The forty-sixth's "Ardent Soldier / the Volver cycle" row is ✅ (`8228b9450`: k
 "enters with" cards moved to `enters_with_counters` / `as_enters_effect`).
 
 Also fixed: Ayesha Tanaka (triggered abilities and idle artifacts were targetable — `CounterUnless` now reads a
-stamped ability id). OPEN (filed, not built): Boot Nipper / Wingfold Pteron / Helica Glider ("enters with your choice of" counter is an ETB
-trigger: an as-enters `ChooseMode` reads the push-time mode, so it needs an asking as-enters mode pick); ~~Break the Spell~~
+stamped ability id). OPEN (filed, not built): ~~Boot Nipper / Wingfold Pteron / Helica Glider ("enters with your choice of" counter is an ETB
+trigger: an as-enters `ChooseMode` reads the push-time mode, so it needs an asking as-enters mode pick)~~ (stale, checked
+hundred-eighteenth: `Effect::AsEntersChooseMode` asks inside the battlefield hop); ~~Break the Spell~~
 (fixed sixtieth: `PermanentsDestroyedThisResolutionControlledByOrToken`); ~~Chained Throatseeker (attack gate
 sums every opponent's poison — needs a per-defender restriction)~~ (stale, checked sixty-fifth: fixed per defender, row 665); Decorated Griffin (combat-only prevent-next shield for
 players); Codie, Vociferous Codex (`Discover` where the card grants an end-of-turn free cast).
@@ -824,7 +825,8 @@ block) and beside each card. Fixed:
 | Tezzeret, Agent of Bolas; The Mana Rig | mandatory picks | "may" / "up to two" |
 | Summoner's Egg | imprint mandatory | "you may" |
 
-OPEN (filed, not built): Teferi's Response (`CounterAbility` can't counter a spell; no opponent check), Aura Graft (auto
+OPEN (filed, not built): ~~Teferi's Response (`CounterAbility` can't counter a spell; no opponent check)~~ (fixed
+hundred-eighteenth: Siren Stormtamer's spell-or-ability filter + `ControlledByOpponent`, then `CounterSpell`), Aura Graft (auto
 host), Aphetto Dredging (auto picks, type named on resolution), Allure of the Unknown (auto opponent/pick; grant not an
 immediate cast), ~~Wave of Rats~~ (fixed sixty-first: `R::CombatDamagedAPlayerThisTurn`), ~~Urban Burgeoning (other
 player's untap step read off the Aura's controller)~~ (fixed sixty-fifth: the land's controller), ~~Usher of the Fallen~~ (fixed fifty-fifth: a Human Warrior), ~~Trickbind

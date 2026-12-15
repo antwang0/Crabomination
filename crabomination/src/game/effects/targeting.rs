@@ -547,40 +547,16 @@ impl GameState {
         // filter (a magecraft "exile a card from your graveyard" with
         // `Any`) can't grab the just-cast spell; `is_legal` still applies
         // the full filter.
-        fn mentions_spell_on_stack(r: &crate::card::SelectionRequirement) -> bool {
-            use crate::card::SelectionRequirement as R;
-            match r {
-                R::IsSpellOnStack
-                | R::SpellTargetsControllerOrControlled
-                | R::SpellTargetsCreature
-                // Radiant Performer's "target spell that targets only a
-                // single permanent or player" — its entry trigger found no
-                // target at all without the stack walk.
-                | R::SpellWithSingleTarget
-                | R::SpellTargetsSinglePermanentOrPlayer
-                | R::SpellWithAnyTarget => true,
-                R::And(a, b) | R::Or(a, b) => {
-                    mentions_spell_on_stack(a) || mentions_spell_on_stack(b)
-                }
-                _ => false,
-            }
-        }
         /// Whether `r` admits some object that isn't a spell on the stack.
         fn admits_off_stack(r: &crate::card::SelectionRequirement) -> bool {
             use crate::card::SelectionRequirement as R;
             match r {
-                R::IsSpellOnStack
-                | R::SpellTargetsControllerOrControlled
-                | R::SpellTargetsCreature
-                | R::SpellWithSingleTarget
-                | R::SpellTargetsSinglePermanentOrPlayer
-                | R::SpellWithAnyTarget => false,
                 R::Or(a, b) => admits_off_stack(a) || admits_off_stack(b),
                 R::And(a, b) => admits_off_stack(a) && admits_off_stack(b),
-                _ => true,
+                _ => !r.is_stack_spell_atom(),
             }
         }
-        if mentions_spell_on_stack(req) {
+        if req.mentions_stack_spell() {
             use crate::game::types::StackItem;
             // Topmost first: iterate the stack in reverse.
             let mut hostile: Option<Target> = None;
@@ -1044,6 +1020,20 @@ impl GameState {
         for c in &self.battlefield {
             if is_legal_bf(c) {
                 out.push(Target::Permanent(c.id));
+            }
+        }
+        // Stack spells, topmost first, under the auto picker's gate; never the
+        // source itself (CR 115.5).
+        if req.mentions_stack_spell() {
+            for si in self.stack.iter().rev() {
+                if let crate::game::types::StackItem::Spell { card, .. } = si
+                    && source != Some(card.id)
+                {
+                    let t = Target::Permanent(card.id);
+                    if is_legal(&t) {
+                        out.push(t);
+                    }
+                }
             }
         }
         // CR 115.1 — each stack ability is a candidate of its own.

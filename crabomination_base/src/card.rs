@@ -4084,9 +4084,6 @@ pub enum SelectionRequirement {
     SpellWouldDestroyALandYouControl,
     /// A *player* who cast one or more sorcery spells this turn (Backdraft).
     CastSorceryThisTurn,
-    /// A spell *or ability* on the stack that targets a land the evaluating
-    /// player controls (Teferi's Response).
-    TargetsALandYouControl,
     /// A spell *or ability* on the stack with a permanent the evaluating
     /// player controls matching the inner filter among its targets (Not of
     /// This World).
@@ -5305,6 +5302,35 @@ impl SelectionRequirement {
             Self::HasAbilityOnStack | Self::HasTriggeredAbilityOnStack | Self::AbilityTargetsMatching(_) => true,
             Self::And(a, b) | Self::Or(a, b) => a.mentions_stack_ability() || b.mentions_stack_ability(),
             _ => false,
+        }
+    }
+
+    /// An atom only a spell on the stack satisfies as a target — the auto-target
+    /// walker's stack-spell gate. One list, so a new `Spell*` atom can't be seen
+    /// by the filter and missed by the walk (Rebuff the Wicked's `SpellTargetsMatching`).
+    pub fn is_stack_spell_atom(&self) -> bool {
+        matches!(
+            self,
+            Self::IsSpellOnStack
+                | Self::SpellTargetsControllerOrControlled
+                | Self::SpellTargetsCreature
+                | Self::SpellTargetsMatching(_)
+                | Self::SpellWouldDestroyALandYouControl
+                | Self::SpellTargetsOnlySource
+                | Self::SpellWithSingleTarget
+                | Self::SpellTargetsSinglePermanentOrPlayer
+                | Self::SpellTargetsOnlyOneOpponentOrTheirs
+                | Self::SpellWithAnyTarget
+        )
+    }
+
+    /// Whether an And/Or of the filter names an `is_stack_spell_atom` — the gate
+    /// both target walkers (auto picker and UI enumeration) ask before walking
+    /// stack spells.
+    pub fn mentions_stack_spell(&self) -> bool {
+        match self {
+            Self::And(a, b) | Self::Or(a, b) => a.mentions_stack_spell() || b.mentions_stack_spell(),
+            _ => self.is_stack_spell_atom(),
         }
     }
 
