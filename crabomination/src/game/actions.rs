@@ -23092,22 +23092,14 @@ impl GameState {
 
         // Collector Ouphe / Karn lock: non-mana activated abilities of
         // artifacts can't be activated while a `ArtifactActivatedAbilitiesLocked`
-        // static is in play (global — affects every player). A source on the
-        // battlefield is checked for its artifact type; gy/hand sources of an
-        // artifact (rare) are caught the same way. Clarion Conqueror's lock
+        // static is in play (global — affects every player). CR 109.2 —
+        // "artifacts" are permanents: an artifact card's graveyard or hand
+        // ability (unearth, channel) is untouched. Clarion Conqueror's lock
         // takes mana abilities too; it rides the mana-static lane.
         if !ability.emblem_ability && (!ability_is_mana || self.board_has_mana_static()) {
-            let src_is_artifact = if source_in_gy {
-                self.players[source_owner].graveyard.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact))
-            } else if source_in_hand {
-                self.players[source_owner].hand.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact))
-            } else {
-                bf_src!().is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact))
-            };
+            let src_is_artifact = !source_in_gy
+                && !source_in_hand
+                && bf_src!().is_some_and(|c| self.computed_has_card_type(c, crate::card::CardType::Artifact));
             if src_is_artifact
                 && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| match sa.effect {
                     crate::effect::StaticEffect::ArtifactActivatedAbilitiesLocked => !ability_is_mana,
@@ -23232,18 +23224,12 @@ impl GameState {
         // creatures can't be activated while a
         // `CreatureActivatedAbilitiesLocked` static is in play (global); the
         // `InclMana` sibling (Clarion Conqueror) takes mana abilities too.
+        // CR 109.2 — creatures only: Cursed Totem's ruling leaves a creature
+        // card's cycling or unearth alone.
         if !ability_is_mana || self.board_has_mana_static() {
-            let src_is_creature = if source_in_gy {
-                self.players[source_owner].graveyard.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_is_creature(c))
-            } else if source_in_hand {
-                self.players[source_owner].hand.iter()
-                    .find(|c| c.id == card_id)
-                    .is_some_and(|c| self.computed_is_creature(c))
-            } else {
-                bf_src!().is_some_and(|c| self.computed_is_creature(c))
-            };
+            let src_is_creature = !source_in_gy
+                && !source_in_hand
+                && bf_src!().is_some_and(|c| self.computed_is_creature(c));
             if src_is_creature
                 && self.battlefield.iter().flat_map(|c| self.live_statics(c)).any(|sa| match sa.effect {
                     crate::effect::StaticEffect::CreatureActivatedAbilitiesLocked => !ability_is_mana,
@@ -24982,6 +24968,46 @@ impl GameState {
         if let Some(n) = state_defined_x {
             effective_mana_cost.add_generic(n);
         }
+        // CR 601.2f — cost increases from other objects land before any
+        // reduction below, so a floored cut (Zirda) sees the taxed total.
+        // Skyseer's Chariot — abilities of sources with the named card name
+        // cost {N} more. A non-mana ability reads it in `nonmana_activation_tax`
+        // below; a mana ability here, behind the mana-static lane.
+        if ability_is_mana
+            && self.board_has_mana_static()
+            && let Some(name) = self.battlefield_find(card_id).map(|c| c.battlefield_name())
+        {
+            let tax: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    crate::effect::StaticEffect::NamedSourcesActivationTax { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if tax > 0 {
+                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+            }
+        }
+
+        // Suppression Field — non-mana activated abilities cost {N} more,
+        // for every player's activations. Tithe Taker adds the same tax but
+        // only to opponents' activations on its controller's turn.
+        if !ability_is_mana {
+            let tax = self.nonmana_activation_tax(p, card_id);
+            if tax > 0 {
+                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+            }
+        }
+
+        // Kopala, Warden of Waves — an opponent's ability aimed at a matching
+        // permanent of the static's controller costs {N} more.
+        let tax = self.targeted_ability_tax(p, target.iter().chain(additional_targets.iter()));
+        if tax > 0 {
+            effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
+        }
         let activated_x = if let Some(n) = state_defined_x {
             n
         } else if ability.mana_cost.has_x()
@@ -25172,73 +25198,9 @@ impl GameState {
                 effective_mana_cost.reduce_generic(count);
             }
         }
-        // Zirda — non-mana activated abilities cost {N} less (generic only),
-        // floored at one mana of the printed cost.
-        if !ability_is_mana && !effective_mana_cost.symbols.is_empty() {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == p)
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::ActivationCostReduction { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-        }
-        // Biomancer's Familiar / Training Grounds — activated abilities of
-        // creatures you control cost {N} less; Heartstone — of any creature
-        // (generic-only, floored at one mana of the printed cost).
-        let source_is_your_creature = self
-            .battlefield_find(card_id)
-            .is_some_and(|c| c.controller == p && self.computed_is_creature(c));
-        if source_is_your_creature && !effective_mana_cost.symbols.is_empty() {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, c.controller, sa)))
-                .map(|(id, ctl, sa)| match sa.effect {
-                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount } if ctl == p => amount,
-                    crate::effect::StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower if ctl == p => {
-                        self.computed_permanent(id).map_or(0, |cp| cp.power.max(0) as u32)
-                    }
-                    crate::effect::StaticEffect::CreatureActivatedAbilitiesCostLess { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-        }
-        // Sam, Loyal Attendant — activated abilities of [filter] you control
-        // cost {N} less (generic only, no floor); Forensic Gadgeteer's
-        // floored at one mana.
-        if !effective_mana_cost.symbols.is_empty()
-            && let Some(src) = self.battlefield_find(card_id).filter(|c| c.controller == p)
-        {
-            let (mut total, mut floored) = (0u32, 0u32);
-            for sa in self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| self.live_statics(c).iter()) {
-                match &sa.effect {
-                    crate::effect::StaticEffect::MatchingActivatedAbilitiesCostLess { filter, amount }
-                        if self.evaluate_requirement_on_card(filter, src, p) => total += *amount,
-                    crate::effect::StaticEffect::MatchingActivatedAbilitiesCostLessFloored { filter, amount }
-                        if self.evaluate_requirement_on_card(filter, src, p) => floored += *amount,
-                    _ => {}
-                }
-            }
-            if total > 0 {
-                effective_mana_cost.reduce_generic(total);
-            }
-            if floored > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(floored.min(max_cut));
-            }
-        }
+        // Zirda, Training Grounds / Heartstone, Sam / Forensic Gadgeteer —
+        // shared with the keyword actions (`activation_locks.rs`).
+        self.activation_cost_cuts(p, card_id, !ability_is_mana, &mut effective_mana_cost);
         // Convergence of Dominion — abilities that function from your
         // graveyard (unearth, scavenge, ...) cost {N} less, floored at one
         // mana of the cost.
@@ -25304,26 +25266,8 @@ impl GameState {
                 effective_mana_cost.reduce_generic(total);
             }
         }
-        // Power Artifact — the enchanted permanent's activated abilities cost
-        // {N} less (generic-only, floored at one mana of the printed cost).
-        if !effective_mana_cost.symbols.is_empty() {
-            let total: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.attached_to == Some(card_id))
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::AttachedActivatedAbilitiesCostLess { amount } => {
-                        amount
-                    }
-                    _ => 0,
-                })
-                .sum();
-            if total > 0 {
-                let max_cut = effective_mana_cost.cmc().saturating_sub(1);
-                effective_mana_cost.reduce_generic(total.min(max_cut));
-            }
-        }
+        // Power Artifact (shared with the keyword actions).
+        self.attached_activation_cut(card_id, &mut effective_mana_cost);
         // Boom Scholar — exhaust abilities of your *other* permanents cost {N}
         // less (generic-only, floored at one mana of the printed cost).
         if ability.exhaust && !effective_mana_cost.symbols.is_empty() {
@@ -25344,63 +25288,6 @@ impl GameState {
                 effective_mana_cost.reduce_generic(total.min(max_cut));
             }
         }
-        // Skyseer's Chariot — abilities of sources with the named card name
-        // cost {N} more. Unlike the taxes below this one covers mana abilities,
-        // so it is behind the mana-static lane: no permanent's definition
-        // carries the tax, no walk.
-        if self.board_has_mana_static()
-            && let Some(name) = self.battlefield_find(card_id).map(|c| c.battlefield_name())
-        {
-            let tax: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.cold_any(|k| k.named_card.as_deref().is_some_and(|n| crate::card::name_has(name, n))))
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match sa.effect {
-                    crate::effect::StaticEffect::NamedSourcesActivationTax { amount } => amount,
-                    _ => 0,
-                })
-                .sum();
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
-        }
-
-        // Suppression Field — non-mana activated abilities cost {N} more,
-        // for every player's activations. Tithe Taker adds the same tax but
-        // only to opponents' activations on its controller's turn.
-        if !ability_is_mana {
-            let tax = self.nonmana_activation_tax(p, card_id);
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
-        }
-
-        // Kopala, Warden of Waves — an opponent's ability aimed at a matching
-        // permanent of the static's controller costs {N} more.
-        if let Some(Target::Permanent(pid)) = target.as_ref()
-            && let Some(tc) = self.battlefield_find(*pid)
-            && tc.controller != p
-        {
-            let tax: u32 = self
-                .battlefield
-                .iter()
-                .filter(|c| c.controller == tc.controller)
-                .flat_map(|c| self.live_statics(c).iter())
-                .map(|sa| match &sa.effect {
-                    crate::effect::StaticEffect::TaxOpponentAbilitiesTargeting { target_filter, amount }
-                        if self.evaluate_requirement_on_card(target_filter, tc, tc.controller) =>
-                    {
-                        *amount
-                    }
-                    _ => 0,
-                })
-                .sum();
-            if tax > 0 {
-                effective_mana_cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
-            }
-        }
-
         // CR 106.6 — "spend only mana of the chosen color": last, so taxes and
         // reductions land first and every remaining generic pip is recoloured.
         if ability.spend_only_chosen_color
@@ -25709,6 +25596,7 @@ impl GameState {
                 embalm: ability.is_embalm_like(),
                 treasure: activation_treasure_mana > 0,
                 boast: ability.is_boast(),
+                stackless: false,
             });
         }
 

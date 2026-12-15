@@ -95,15 +95,24 @@ impl GameState {
 
     /// CR 602.2b — the generic {N} a non-mana activation of `source` by `p`
     /// costs more: Suppression Field, a filtered or attached tax, Tithe Taker
-    /// on its controller's turn. One walker for `activate_ability` and the
-    /// keyword actions (equip, cycling, ninjutsu, ...).
+    /// on its controller's turn, Skyseer's Chariot's chosen name. One walker
+    /// for `activate_ability` and the keyword actions (equip, crew, loyalty,
+    /// cycling, ninjutsu, ...).
     pub(crate) fn nonmana_activation_tax(&self, p: usize, source: CardId) -> u32 {
         let active = self.active_player_idx;
+        let name = std::cell::OnceCell::new();
+        let named = |n: &str| {
+            name.get_or_init(|| match self.battlefield.find_by_id(source) {
+                Some(c) => Some(c.battlefield_name()),
+                None => self.find_card_anywhere(source).map(|c| c.definition.name),
+            })
+            .is_some_and(|name| crate::card::name_has(name, n))
+        };
         self.battlefield
             .iter()
             .filter(|c| !c.definition.static_abilities.is_empty())
             .flat_map(|c| {
-                let opp_your_turn = c.controller != p && c.controller == active;
+                let opp_your_turn = c.controller == active && !self.same_team(c.controller, p);
                 let attached_here = c.attached_to == Some(source);
                 self.live_statics(c).iter().map(move |sa| match &sa.effect {
                     StaticEffect::ActivationTax { amount } => *amount,
@@ -118,6 +127,11 @@ impl GameState {
                         *amount
                     }
                     StaticEffect::AttachedActivationTax { amount } if attached_here => *amount,
+                    StaticEffect::NamedSourcesActivationTax { amount }
+                        if c.cold_any(|k| k.named_card.as_deref().is_some_and(&named)) =>
+                    {
+                        *amount
+                    }
                     StaticEffect::OpponentActivityCostsMoreOnYourTurn { amount } if opp_your_turn => *amount,
                     _ => 0,
                 })
@@ -125,7 +139,11 @@ impl GameState {
             .sum()
     }
 
-    /// `cost` plus [`nonmana_activation_tax`](Self::nonmana_activation_tax).
+    /// `cost` plus [`nonmana_activation_tax`](Self::nonmana_activation_tax),
+    /// then (CR 601.2f: increases before reductions) the cuts `activate_ability`
+    /// takes from other objects — Zirda (its ruling: cycling {2} becomes {1}),
+    /// Forensic Gadgeteer and Power Artifact on equip, Training Grounds on a
+    /// creature's reconfigure.
     pub(crate) fn with_nonmana_activation_tax(
         &self,
         p: usize,
@@ -137,6 +155,214 @@ impl GameState {
         if tax > 0 {
             cost.symbols.push(crate::mana::ManaSymbol::Generic(tax));
         }
+        self.activation_cost_cuts(p, source, true, &mut cost);
+        self.attached_activation_cut(source, &mut cost);
+        // Tezzeret, Betrayer of Flesh — "the first activated ability of an
+        // artifact you activate each turn costs {2} less" (no floor): equip
+        // and crew are artifacts' abilities.
+        if !cost.symbols.is_empty()
+            && self.players.get(p).is_some_and(|pl| !pl.artifact_ability_activated_this_turn)
+            && self.is_your_artifact(p, source)
+        {
+            let cut: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == p && !c.definition.static_abilities.is_empty())
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    StaticEffect::FirstArtifactAbilityEachTurnCostsLess { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            cost.reduce_generic(cut);
+        }
         cost
+    }
+
+    /// Pays [`with_nonmana_activation_tax`](Self::with_nonmana_activation_tax)
+    /// of an empty cost for an action whose own cost isn't mana (crew, saddle,
+    /// life cycling); no tax, no payment.
+    pub(crate) fn pay_nonmana_activation_tax(
+        &mut self,
+        p: usize,
+        source: CardId,
+    ) -> Result<Vec<super::GameEvent>, GameError> {
+        let cost = self.with_nonmana_activation_tax(p, source, &crate::mana::ManaCost::default());
+        if cost.symbols.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.pay_action_mana(p, &cost)
+    }
+
+    /// Kopala, Warden of Waves — "abilities your opponents activate that
+    /// target a Merfolk you control cost {2} more": `p`'s ability with these
+    /// targets pays each such static once, however many it names (ruling).
+    pub(crate) fn targeted_ability_tax<'a>(
+        &self,
+        p: usize,
+        targets: impl Iterator<Item = &'a super::Target> + Clone,
+    ) -> u32 {
+        let aimed = |ctrl: usize, filter: &crate::card::SelectionRequirement| {
+            targets.clone().any(|t| match t {
+                super::Target::Permanent(id) => self
+                    .battlefield
+                    .find_by_id(*id)
+                    .is_some_and(|tc| tc.controller == ctrl && self.evaluate_requirement_on_card(filter, tc, ctrl)),
+                _ => false,
+            })
+        };
+        if !targets.clone().any(|t| matches!(t, super::Target::Permanent(_))) {
+            return 0;
+        }
+        self.battlefield
+            .iter()
+            .filter(|c| !c.definition.static_abilities.is_empty() && !self.same_team(c.controller, p))
+            .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.controller, sa)))
+            .map(|(ctrl, sa)| match &sa.effect {
+                StaticEffect::TaxOpponentAbilitiesTargeting { target_filter, amount } if aimed(ctrl, target_filter) => {
+                    *amount
+                }
+                _ => 0,
+            })
+            .sum()
+    }
+
+    /// CR 602.1 — a keyword activation the engine resolves at once (equip,
+    /// reconfigure, crew, saddle, cycling, landcycling, reinforce, a discard
+    /// ability) was still activated: "whenever a player activates an ability"
+    /// hears it (Harsh Mentor, Burning-Tree Shaman). The actor is the event's
+    /// source's controller (or owner, off the battlefield). An artifact
+    /// source spends `p`'s first artifact ability of the turn (Tezzeret).
+    pub(crate) fn note_keyword_activation(
+        &mut self,
+        p: usize,
+        source: CardId,
+        sacrificed: bool,
+        paid: u32,
+        events: &mut Vec<super::GameEvent>,
+    ) {
+        if self.players.get(p).is_some_and(|pl| !pl.artifact_ability_activated_this_turn)
+            && self.is_your_artifact(p, source)
+        {
+            self.players[p].artifact_ability_activated_this_turn = true;
+        }
+        events.push(super::GameEvent::AbilityActivated {
+            source,
+            exhaust: false,
+            adapt: false,
+            tap_cost: false,
+            sacrificed,
+            paid,
+            ninjutsu: false,
+            mana: false,
+            loyalty: false,
+            power_up: false,
+            embalm: false,
+            treasure: false,
+            boast: false,
+            stackless: true,
+        });
+    }
+
+    /// Activation cost reductions from other objects, in `activate_ability`'s
+    /// order: Zirda (non-mana abilities only, floored at one mana), Biomancer's
+    /// Familiar / Training Grounds / Heartstone (a creature source), Sam /
+    /// Forensic Gadgeteer (a matching source you control).
+    pub(crate) fn activation_cost_cuts(&self, p: usize, source: CardId, nonmana: bool, cost: &mut crate::mana::ManaCost) {
+        // Zirda — non-mana activated abilities cost {N} less (generic only),
+        // floored at one mana of the printed cost.
+        if nonmana && !cost.symbols.is_empty() {
+            let total: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.controller == p)
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    StaticEffect::ActivationCostReduction { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if total > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(total.min(max_cut));
+            }
+        }
+        // Biomancer's Familiar / Training Grounds — activated abilities of
+        // creatures you control cost {N} less; Heartstone — of any creature
+        // (generic-only, floored at one mana of the printed cost).
+        let source_is_your_creature = self
+            .battlefield_find(source)
+            .is_some_and(|c| c.controller == p && self.computed_is_creature(c));
+        if source_is_your_creature && !cost.symbols.is_empty() {
+            let total: u32 = self
+                .battlefield
+                .iter()
+                .flat_map(|c| self.live_statics(c).iter().map(move |sa| (c.id, c.controller, sa)))
+                .map(|(id, ctl, sa)| match sa.effect {
+                    StaticEffect::YourCreatureActivatedAbilitiesCostLess { amount } if ctl == p => amount,
+                    StaticEffect::YourCreatureActivatedAbilitiesCostLessBySourcePower if ctl == p => {
+                        self.computed_permanent(id).map_or(0, |cp| cp.power.max(0) as u32)
+                    }
+                    StaticEffect::CreatureActivatedAbilitiesCostLess { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if total > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(total.min(max_cut));
+            }
+        }
+        // Sam, Loyal Attendant — activated abilities of [filter] you control
+        // cost {N} less (generic only, no floor); Forensic Gadgeteer's
+        // floored at one mana.
+        if !cost.symbols.is_empty()
+            && let Some(src) = self.battlefield_find(source).filter(|c| c.controller == p)
+        {
+            let (mut total, mut floored) = (0u32, 0u32);
+            for sa in self.battlefield.iter().filter(|c| c.controller == p).flat_map(|c| self.live_statics(c).iter()) {
+                match &sa.effect {
+                    StaticEffect::MatchingActivatedAbilitiesCostLess { filter, amount }
+                        if self.evaluate_requirement_on_card(filter, src, p) => total += *amount,
+                    StaticEffect::MatchingActivatedAbilitiesCostLessFloored { filter, amount }
+                        if self.evaluate_requirement_on_card(filter, src, p) => floored += *amount,
+                    _ => {}
+                }
+            }
+            if total > 0 {
+                cost.reduce_generic(total);
+            }
+            if floored > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(floored.min(max_cut));
+            }
+        }
+    }
+
+    /// Power Artifact — the enchanted permanent's activated abilities cost
+    /// {N} less, floored at one mana.
+    pub(crate) fn attached_activation_cut(&self, source: CardId, cost: &mut crate::mana::ManaCost) {
+        if !cost.symbols.is_empty() {
+            let total: u32 = self
+                .battlefield
+                .iter()
+                .filter(|c| c.attached_to == Some(source))
+                .flat_map(|c| self.live_statics(c).iter())
+                .map(|sa| match sa.effect {
+                    StaticEffect::AttachedActivatedAbilitiesCostLess { amount } => amount,
+                    _ => 0,
+                })
+                .sum();
+            if total > 0 {
+                let max_cut = cost.cmc().saturating_sub(1);
+                cost.reduce_generic(total.min(max_cut));
+            }
+        }
+    }
+
+    /// `source` is an artifact permanent `p` controls (computed types).
+    fn is_your_artifact(&self, p: usize, source: CardId) -> bool {
+        self.battlefield
+            .find_by_id(source)
+            .is_some_and(|c| c.controller == p && self.computed_has_card_type(c, CardType::Artifact))
     }
 }

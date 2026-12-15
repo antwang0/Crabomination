@@ -22324,8 +22324,7 @@ impl GameState {
         // "you may pay {0} rather than pay the cycling cost".
         let free = self.cycling_is_free(seat);
         let (cycling_cost, life_cost) = if free { (None, 0) } else { (cycling_cost, life_cost) };
-        let mut paid = Vec::new();
-        if let Some(mc) = &cycling_cost {
+        let mut paid = if let Some(mc) = &cycling_cost {
             let mut mc = if mc.has_x() { mc.with_x_value(x) } else { mc.clone() };
             // "Cycling abilities you activate cost {N} less" (Fluctuator).
             let discount = self.cycling_cost_reduction(seat);
@@ -22333,8 +22332,12 @@ impl GameState {
                 mc.reduce_generic(discount);
             }
             let mc = self.with_nonmana_activation_tax(seat, card_id, &mc);
-            paid = self.pay_action_mana(seat, &mc)?;
-        }
+            self.pay_action_mana(seat, &mc)?
+        } else {
+            // CR 602.2b / 118.8 — a life, sacrifice or {0} cycling cost still
+            // pays the activation tax.
+            self.pay_nonmana_activation_tax(seat, card_id)?
+        };
         if life_cost > 0 {
             self.adjust_life_emit(seat, -crate::game::life_amount(life_cost), &mut paid);
         }
@@ -22362,6 +22365,7 @@ impl GameState {
             if let Some(name) = cycled_name {
                 *self.players[seat].cycled_by_name_this_game.entry(name).or_insert(0) += 1;
             }
+            self.note_keyword_activation(seat, card_id, sac.is_some() && !free, life_cost, &mut events);
             events.push(GameEvent::CardCycled {
                 player: seat,
                 card_id,
@@ -22452,6 +22456,7 @@ impl GameState {
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
+        self.note_keyword_activation(seat, card_id, false, 0, &mut events);
         // CR 702.77a / 614.16 — reinforce's counters are a placement.
         self.place_counters(tid, CounterType::PlusOnePlusOne, n);
         Ok(events)
@@ -22478,6 +22483,7 @@ impl GameState {
         let cost = self.with_nonmana_activation_tax(seat, card_id, &cost);
         let mut events = self.pay_action_mana(seat, &cost)?;
         self.discard_card_not_effect(seat, card_id, &mut events);
+        self.note_keyword_activation(seat, card_id, false, 0, &mut events);
         self.continue_ability_resolution_x_into(card_id, seat, &effect, None, 0, false, &mut events)?;
         Ok(events)
     }
@@ -22602,6 +22608,7 @@ impl GameState {
         let cycling_cost = self.with_nonmana_activation_tax(seat, card_id, &cycling_cost);
         let mut events = self.pay_action_mana(seat, &cycling_cost)?;
         if self.discard_card_not_effect(seat, card_id, &mut events) {
+            self.note_keyword_activation(seat, card_id, false, 0, &mut events);
             events.push(GameEvent::CardCycled { player: seat, card_id, x: 0 });
             events.push(GameEvent::DiscardedBatch { player: seat, count: 1 });
         }
@@ -24385,6 +24392,7 @@ impl GameState {
         }
         self.spend_energy(p, energy_cost);
         self.pay_life_cost(p, life_cost);
+        self.note_keyword_activation(p, equipment, sac_victim.is_some(), life_cost, &mut events);
         if let Some(victim) = sac_victim {
             let mut evs = vec![];
             self.sacrifice_one(victim, p, &mut evs);
@@ -24458,6 +24466,7 @@ impl GameState {
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
+                self.note_keyword_activation(p, equipment, false, 0, &mut events);
                 let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
                 self.battlefield[pos].attached_to = Some(t);
                 events.push(GameEvent::AttachmentMoved { attachment: equipment, attached_to: Some(t) });
@@ -24470,6 +24479,7 @@ impl GameState {
                 }
                 let cost = self.with_nonmana_activation_tax(p, equipment, &cost);
                 let mut events = self.pay_action_mana(p, &cost)?;
+                self.note_keyword_activation(p, equipment, false, 0, &mut events);
                 let pos = self.battlefield.iter().position(|c| c.id == equipment).ok_or(GameError::InvalidTarget)?;
                 self.battlefield[pos].attached_to = None;
                 events.push(GameEvent::AttachmentMoved { attachment: equipment, attached_to: None });
@@ -24671,7 +24681,8 @@ impl GameState {
         if loyalty_from.is_none() && (total_power as u32) < crew_n {
             return Err(GameError::SelectionRequirementViolated);
         }
-        let mut events = vec![];
+        // CR 602.2b — crew is an activated ability: Suppression Field taxes it.
+        let mut events = self.pay_nonmana_activation_tax(p, vehicle)?;
         if let Some(pw) = loyalty_from
             && let Some(c) = self.battlefield.find_by_id_mut(pw)
         {
@@ -24714,6 +24725,7 @@ impl GameState {
                 }
             }
         }
+        self.note_keyword_activation(p, vehicle, false, 0, &mut events);
         events.push(GameEvent::VehicleCrewed { vehicle, crew: crew_creatures.to_vec() });
         Ok(events)
     }
@@ -24767,7 +24779,8 @@ impl GameState {
         if (total_power as u32) < saddle_n {
             return Err(GameError::SelectionRequirementViolated);
         }
-        let mut events = vec![];
+        // CR 602.2b — as crew.
+        let mut events = self.pay_nonmana_activation_tax(p, mount)?;
         for &cid in creatures {
             if let Some(c) = self.battlefield.find_by_id_mut(cid) {
                 c.tapped = true;
@@ -24784,6 +24797,7 @@ impl GameState {
                 }
             }
         }
+        self.note_keyword_activation(p, mount, false, 0, &mut events);
         events.push(GameEvent::MountSaddled { mount, riders: creatures.to_vec() });
         Ok(events)
     }
@@ -24893,6 +24907,7 @@ impl GameState {
             embalm: false,
             treasure: ninjutsu_treasure,
             boast: false,
+            stackless: true,
         });
         // Return the unblocked attacker to its owner's hand (this prunes it
         // from `attacking` via `remove_from_combat` inside `move_card_to`).
@@ -29279,12 +29294,10 @@ impl GameState {
         };
         // The Chain Veil banks extra activations for the turn; each one spent
         // buys back a single use past the CR 606.3 cap.
-        let chain_veil = self.players[p].extra_loyalty_activations > 0;
-        if self.battlefield[pos].loyalty_uses_this_turn >= allowed {
-            if !chain_veil {
-                return Err(GameError::LoyaltyAbilityAlreadyUsed(card_id));
-            }
-            self.players[p].extra_loyalty_activations -= 1;
+        // Spent only once the activation commits: a later failed check keeps it.
+        let chain_veil_spent = self.battlefield[pos].loyalty_uses_this_turn >= allowed;
+        if chain_veil_spent && self.players[p].extra_loyalty_activations == 0 {
+            return Err(GameError::LoyaltyAbilityAlreadyUsed(card_id));
         }
 
         // Printed + statics-granted abilities (Kasmina's sharing static,
@@ -29486,8 +29499,8 @@ impl GameState {
         }
 
         // CR 606 — opponents' loyalty-tax statics (Eidolon of Obstruction)
-        // make this activation cost extra generic mana. Pay it before the
-        // loyalty cost so an unpayable tax aborts cleanly.
+        // make this activation cost extra generic mana; CR 602.2b — so do
+        // Kopala and the non-mana activation taxes, then Zirda's cut.
         let opps = self.opponents_of(p);
         let loyalty_tax: u32 = self
             .battlefield
@@ -29498,10 +29511,14 @@ impl GameState {
                 crate::effect::StaticEffect::OpponentLoyaltyActivationTax { amount } => Some(amount),
                 _ => None,
             })
-            .sum();
-        if loyalty_tax > 0 {
-            self.try_pay_with_auto_tap_queued(p, &crate::mana::cost(&[crate::mana::generic(loyalty_tax)]))?;
-        }
+            .sum::<u32>()
+            + self.targeted_ability_tax(p, target.iter().chain(picks.iter()));
+        let loyalty_tax = if loyalty_tax > 0 {
+            crate::mana::cost(&[crate::mana::generic(loyalty_tax)])
+        } else {
+            crate::mana::ManaCost::default()
+        };
+        let loyalty_tax = self.with_nonmana_activation_tax(p, card_id, &loyalty_tax);
 
         // Apply loyalty cost. CR 606.5: a `-X` ability lets the player pick X
         // (0..=current loyalty); the cost paid is X loyalty and the body reads
@@ -29531,6 +29548,17 @@ impl GameState {
         if new_loyalty < 0 {
             return Err(GameError::NotEnoughLoyalty(card_id));
         }
+        // Every check has passed: pay the tax (an unpayable one aborts cleanly).
+        // Auto-tapping may sacrifice a Treasure: re-find the planeswalker.
+        let pos = if !loyalty_tax.symbols.is_empty() {
+            self.try_pay_with_auto_tap_queued(p, &loyalty_tax)?;
+            self.battlefield.iter().position(|c| c.id == card_id).ok_or(GameError::CardNotOnBattlefield(card_id))?
+        } else {
+            pos
+        };
+        if chain_veil_spent {
+            self.players[p].extra_loyalty_activations -= 1;
+        }
         self.battlefield[pos]
             .counters
             .insert(crate::card::CounterType::Loyalty, new_loyalty as u32);
@@ -29558,6 +29586,7 @@ impl GameState {
                 embalm: false,
                 treasure: false,
                 boast: false,
+                stackless: false,
             },
             GameEvent::LoyaltyChanged {
                 card_id,

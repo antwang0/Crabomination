@@ -2855,6 +2855,9 @@ pub enum GameEvent {
         treasure: bool,
         /// CR 702.142 — a boast ability (Frenzied Raider).
         boast: bool,
+        /// A keyword action resolved at once (equip, crew, saddle, cycling,
+        /// ninjutsu): nothing on the stack for a copy trigger to read.
+        stackless: bool,
     },
     /// `source` is the producing permanent when there is one, for client
     /// mana-flow visuals; `None` for rituals and decision-resolved mana.

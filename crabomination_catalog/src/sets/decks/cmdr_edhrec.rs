@@ -3507,7 +3507,7 @@ pub fn rings_of_brighthearth() -> CardDefinition {
         cost: cost(&[generic(3)]),
         card_types: vec![CardType::Artifact],
         triggered_abilities: vec![TriggeredAbility {
-            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl),
+            event: EventSpec::new(EventKind::AbilityActivated, EventScope::YourControl).on_the_stack(),
             effect: Effect::MayPay {
                 description: "Pay {2} to copy that ability?".into(),
                 mana_cost: cost(&[generic(2)]),
