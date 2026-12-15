@@ -1,6 +1,6 @@
-//! CR 602.2 — keyword activations that use the stack: equip, fortify and
-//! reconfigure put their ability on the stack once paid, and it attaches as
-//! it resolves (`Effect::KeywordAttach`), so it can be responded to or copied.
+//! CR 602.2 — keyword activations that use the stack: equip, fortify,
+//! reconfigure, crew, saddle, cycling, landcycling and reinforce put their
+//! ability on the stack once paid, so it can be responded to or copied.
 
 use super::effects::EffectContext;
 use super::{GameError, GameEvent, GameState, Target, TriggerPush};
@@ -34,8 +34,7 @@ impl GameState {
     /// The host checks an equip / fortify / reconfigure shares at activation
     /// and resolution that its target filter doesn't carry: not itself, no
     /// creature Equipment without reconfigure (CR 301.5c), "can't be
-    /// equipped" (CR 702.6c), "can be attached only to" and protection
-    /// (CR 702.16f).
+    /// equipped", "can be attached only to" and protection (CR 702.16d).
     pub(crate) fn keyword_attach_barred(&self, equipment: CardId, host: CardId, fortify: bool) -> Option<GameError> {
         let eq = self.battlefield.find_by_id(equipment)?;
         if host == equipment {
@@ -78,5 +77,39 @@ impl GameState {
             self.note_unattached(src, &def, ctrl, prev);
         }
         events.push(GameEvent::AttachmentMoved { attachment: src, attached_to: Some(host) });
+    }
+
+    /// `Effect::BecomeCrewed` — CR 702.122a / 702.122e: the Vehicle becomes an
+    /// artifact creature until end of turn and becomes crewed. Its crewers'
+    /// "whenever this crews" triggers hear the same event.
+    pub(crate) fn resolve_become_crewed(&mut self, crew: &[CardId], ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        use super::layers::{AffectedPermanents, ContinuousEffect, EffectDuration, Layer, Modification};
+        let Some(vehicle) = ctx.source.filter(|&v| self.battlefield.find_by_id(v).is_some()) else { return };
+        let ts = self.next_timestamp();
+        self.add_continuous_effect(ContinuousEffect {
+            timestamp: ts,
+            source: vehicle,
+            affected: AffectedPermanents::Source,
+            layer: Layer::L4Type,
+            sublayer: None,
+            duration: EffectDuration::UntilEndOfTurn,
+            modification: Modification::AddCardType(crate::card::CardType::Creature),
+        });
+        events.push(GameEvent::VehicleCrewed { vehicle, crew: crew.to_vec() });
+    }
+
+    /// `Effect::BecomeSaddled` — CR 702.171a: the Mount becomes saddled until
+    /// end of turn.
+    pub(crate) fn resolve_become_saddled(&mut self, riders: &[CardId], ctx: &EffectContext, events: &mut Vec<GameEvent>) {
+        let Some(mount) = ctx.source else { return };
+        let Some(m) = self.battlefield.find_by_id_mut(mount) else { return };
+        m.saddled = true;
+        events.push(GameEvent::MountSaddled { mount, riders: riders.to_vec() });
+    }
+
+    /// An activated ability of `source` is waiting on the stack — a bot's
+    /// keyword action whose effect hasn't landed yet needn't be repeated.
+    pub(crate) fn keyword_ability_pending(&self, source: CardId) -> bool {
+        self.stack.iter().any(|it| matches!(it, super::StackItem::Trigger { source: s, activated: true, .. } if *s == source))
     }
 }

@@ -891,6 +891,7 @@ mod recent288 {
         g.clear_sickness(rider);
         ready(&mut g);
         g.perform_action(GameAction::Saddle { mount: fortune, creatures: vec![rider] }).expect("saddle");
+        drain_stack(&mut g);
         let m = g.battlefield_find(fortune).unwrap();
         assert!(m.saddled, "Fortune is saddled");
         assert_eq!(m.saddled_by, vec![rider], "the rider is remembered");
@@ -907,6 +908,7 @@ mod recent288 {
         g.clear_sickness(rider);
         ready(&mut g);
         g.perform_action(GameAction::Saddle { mount: fortune, creatures: vec![rider] }).expect("saddle");
+        drain_stack(&mut g);
         g.step = TurnStep::DeclareAttackers;
         g.priority.player_with_priority = 0;
         g.declare_attackers(vec![Attack { attacker: fortune, target: AttackTarget::Player(1) }])
@@ -955,6 +957,7 @@ mod recent289 {
         g.clear_sickness(c2);
         ready(&mut g);
         g.perform_action(GameAction::Crew { vehicle: loco, crew_creatures: vec![c1, c2] }).expect("crew");
+        drain_stack(&mut g);
         attack_with(&mut g, loco);
         let treasures = g.battlefield.iter().filter(|c| c.definition.name == "Treasure").count();
         assert_eq!(treasures, 2, "one Treasure per crewer");
@@ -984,6 +987,7 @@ mod recent289 {
         let crew = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.clear_sickness(crew);
         g.perform_action(GameAction::Crew { vehicle: home, crew_creatures: vec![crew] }).expect("crew");
+        drain_stack(&mut g);
         // "you may put it onto the battlefield tapped" — accept.
         g.decider = Box::new(crabomination::decision::ScriptedDecider::new([crabomination::decision::DecisionAnswer::Bool(true)]));
         attack_with(&mut g, home);

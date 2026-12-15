@@ -609,6 +609,7 @@ fn crew_animates_vehicle_until_end_of_turn() {
     let b2 = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: chariot, crew_creatures: vec![b1, b2] })
         .expect("crew 4 satisfied by two 2/2s");
+    drain_stack(&mut g);
     let post = g.computed_permanent(chariot).unwrap();
     assert!(post.card_types().contains(&CardType::Creature), "crewed = creature");
     assert_eq!(post.power, 4);
@@ -663,6 +664,7 @@ fn smugglers_copter_crews_and_loots_on_attack() {
 
     g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] })
         .expect("crew 1 satisfied by a 2/2");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(copter).unwrap();
     assert!(cp.card_types().contains(&CardType::Creature));
     assert!(cp.keywords().contains(&crabomination::card::Keyword::Flying));
@@ -695,6 +697,7 @@ fn smugglers_copter_loots_on_block() {
     g.active_player_idx = 1;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] }).expect("crew");
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 1;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: raider, target: AttackTarget::Player(0) }]))

@@ -837,6 +837,7 @@ fn reckoner_bankbuster_draws_then_pays_out_when_empty() {
     let pilot = g.battlefield.iter().find(|c| c.definition.name == "Pilot").unwrap().id;
     g.clear_sickness(pilot);
     g.perform_action(GameAction::Crew { vehicle: id, crew_creatures: vec![pilot] }).expect("the Pilot crews alone");
+    drain_stack(&mut g);
 }
 
 /// Mizzium Mortars: targeted for {1}{R}, overloaded for {3}{R}{R}{R} it hits

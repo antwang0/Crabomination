@@ -9151,10 +9151,17 @@ pub enum Effect {
     TargetPlayerThen { filter: crate::card::SelectionRequirement, then: Box<Effect> },
     /// Attach `what` (Aura/Equipment) to `to`.
     Attach { what: Selector, to: Selector },
-    /// CR 702.6a / 702.71a / 702.151a — an equip, fortify or reconfigure
+    /// CR 702.6a / 702.67a / 702.151a — an equip, fortify or reconfigure
     /// ability resolving: attach its source to `to` (slot 0). Pushed by the
     /// keyword actions, never printed.
     KeywordAttach { to: Selector },
+    /// CR 702.122a / 702.122e — a crew ability resolving: its Vehicle becomes
+    /// an artifact creature until end of turn and "becomes crewed" by `crew`
+    /// (tapped as the cost). Pushed by the keyword action, never printed.
+    BecomeCrewed { crew: Vec<crate::card::CardId> },
+    /// CR 702.171a — a saddle ability resolving: its Mount becomes saddled
+    /// until end of turn by `riders`. Pushed, never printed.
+    BecomeSaddled { riders: Vec<crate::card::CardId> },
     /// Licid: becomes an Aura with enchant creature attached to `host`; pay
     /// `end_cost` to end it. The creature definition is stashed and the live one
     /// is an Aura with one `LicidDetach` ability; the riders sit on the printed

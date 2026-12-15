@@ -7763,6 +7763,7 @@ fn cr_702_122_crew_requires_total_power_at_least_n() {
     g.perform_action(crabomination::game::GameAction::Crew {
         vehicle: coach, crew_creatures: vec![one_power],
     }).expect("2 power satisfies crew 2");
+    drain_stack(&mut g);
     assert!(g.computed_permanent(coach).unwrap()
         .card_types().contains(&crabomination::card::CardType::Creature));
 }

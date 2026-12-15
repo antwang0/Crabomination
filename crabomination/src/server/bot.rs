@@ -15167,8 +15167,9 @@ fn pick_crew_vehicle(state: &GameState, seat: usize) -> Option<GameAction> {
             continue;
         }
         let Some(cp) = state.computed_permanent_on(v) else { continue };
-        // Already a creature (crewed/animated this turn) → nothing to do.
-        if cp.card_types().contains(&CardType::Creature) {
+        // Already a creature (crewed/animated this turn), or its crew is on
+        // the stack (CR 602.2a) → nothing to do.
+        if cp.card_types().contains(&CardType::Creature) || state.keyword_ability_pending(v.id) {
             continue;
         }
         if let Some(action) = super::loyalty_crew::loyalty_crew(state, v.id) {
@@ -16261,10 +16262,12 @@ fn pick_crew(state: &GameState, seat: usize) -> Option<GameAction> {
         if vehicle_cant_attack_yet(vehicle) {
             continue;
         }
-        // Already a creature this turn (crewed / animated)? Don't re-crew.
+        // Already a creature this turn (crewed / animated), or its crew on the
+        // stack (CR 602.2a)? Don't re-crew.
         if state
             .computed_permanent_on(vehicle)
             .is_some_and(|cp| cp.card_types().contains(&crate::card::CardType::Creature))
+            || state.keyword_ability_pending(vehicle.id)
         {
             continue;
         }
@@ -16336,7 +16339,7 @@ fn pick_saddle(state: &GameState, seat: usize) -> Option<GameAction> {
     }
     let granted = saddle_is_granted(state);
     for mount in &state.battlefield {
-        if mount.controller != seat || mount.saddled || mount.tapped {
+        if mount.controller != seat || mount.saddled || mount.tapped || state.keyword_ability_pending(mount.id) {
             continue;
         }
         let printed = mount.definition.saddle_cost();
@@ -16467,7 +16470,7 @@ fn pick_equip(state: &GameState, seat: usize) -> Option<GameAction> {
         }
         // Its equip is already on the stack (an instant-speed equip, Leonin
         // Shikari): a second one only pays again.
-        if state.stack.iter().any(|it| matches!(it, crate::game::types::StackItem::Trigger { source, activated: true, .. } if *source == eq.id)) {
+        if state.keyword_ability_pending(eq.id) {
             continue;
         }
         // CR 301.5c — an Equipment that is also a creature (an animated

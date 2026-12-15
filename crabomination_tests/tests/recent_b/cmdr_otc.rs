@@ -275,6 +275,7 @@ fn smoldering_stagecoach_arms_cascade_per_spell_type() {
     lib.extend((0..4).map(|_| catalog::forest()));
     library(&mut g, lib);
     g.perform_action(GameAction::Crew { vehicle: coach, crew_creatures: vec![crew] }).expect("crew");
+    drain_stack(&mut g);
     assert_eq!(pt(&g, coach), (3, 5), "power = instants and sorceries in the graveyard");
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {

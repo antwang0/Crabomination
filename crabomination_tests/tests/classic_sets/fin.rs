@@ -849,6 +849,7 @@ fn adventurers_airship_loots_on_attack() {
     g.clear_sickness(crew);
     advance_to(&mut g, TurnStep::PreCombatMain);
     g.perform_action(GameAction::Crew { vehicle: ship, crew_creatures: vec![crew] }).expect("crew the ship");
+    drain_stack(&mut g);
     let hand0 = g.players[0].hand.len();
     advance_to(&mut g, TurnStep::DeclareAttackers);
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {
@@ -2563,6 +2564,7 @@ fn the_regalia_lands_on_attack() {
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Crew { vehicle: regalia, crew_creatures: vec![crewer] })
         .expect("crew The Regalia");
+    drain_stack(&mut g);
     let lands_before = g.battlefield.iter().filter(|c| c.definition.is_land()).count();
     advance_to(&mut g, TurnStep::DeclareAttackers);
     g.perform_action(GameAction::DeclareAttackers(vec![Attack {

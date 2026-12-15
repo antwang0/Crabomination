@@ -2389,6 +2389,7 @@ fn heart_of_kiran_crews_and_attacks() {
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Crew { vehicle: heart, crew_creatures: vec![crew] })
         .expect("crew 3 paid by a 6-power body");
+    drain_stack(&mut g);
     let v = g.computed_permanent(heart).unwrap();
     assert!(v.card_types().contains(&CardType::Creature), "animated by crewing");
     assert_eq!((v.power, v.toughness), (4, 4));

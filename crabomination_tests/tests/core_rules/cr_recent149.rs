@@ -68,6 +68,7 @@ fn cr_602_2b_suppression_field_taxes_crew() {
         main_phase(&mut g, 1);
         g.players[1].mana_pool.add_colorless(mana);
         let r = g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] });
+        drain_stack(&mut g);
         let ok = !field || mana == 2;
         assert_eq!(r.is_ok(), ok, "field {field} mana {mana}: {r:?}");
         assert_eq!(g.battlefield_find(bear).unwrap().tapped, ok);
@@ -87,6 +88,7 @@ fn cr_602_2b_suppression_field_taxes_saddle() {
         main_phase(&mut g, 1);
         g.players[1].mana_pool.add_colorless(mana);
         let r = g.perform_action(GameAction::Saddle { mount: charger, creatures: vec![rider] });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), !field || mana == 2, "field {field} mana {mana}: {r:?}");
     }
 }
@@ -246,6 +248,7 @@ fn zirda_reduces_suppression_fields_crew_tax_to_one() {
         main_phase(&mut g, 1);
         g.players[1].mana_pool.add_colorless(mana);
         let r = g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] });
+        drain_stack(&mut g);
         assert_eq!(r.is_ok(), mana == 1, "mana {mana}: {r:?}");
     }
 }
@@ -385,6 +388,7 @@ fn tezzeret_cuts_the_first_artifact_activation_equip_or_crew() {
         main_phase(&mut g, 1);
         if crew_first {
             g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear2] }).expect("crew");
+            drain_stack(&mut g);
         }
         g.players[1].mana_pool.add_colorless(1);
         let r = g.perform_action(GameAction::Equip { equipment: hammer, target: bear });

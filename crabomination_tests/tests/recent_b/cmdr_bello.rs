@@ -354,6 +354,7 @@ fn rolling_hamsphere_brings_the_hamsters() {
     g.clear_sickness(crew);
     g.clear_sickness(sphere);
     g.perform_action(GameAction::Crew { vehicle: sphere, crew_creatures: vec![crew] }).expect("crew");
+    drain_stack(&mut g);
     attack(&mut g, vec![(sphere, 1)]);
     assert_eq!(count_named(&g, 0, "Hamster"), 3);
     assert_eq!(pt(&g, sphere), (7, 7));

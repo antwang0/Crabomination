@@ -964,6 +964,8 @@ impl Effect {
             | Effect::RemoveCountersOfKindAmongUpTo { .. }
             | Effect::NoteSpentManaTypeOnSource
             | Effect::LicidDetach
+            | Effect::BecomeCrewed { .. }
+            | Effect::BecomeSaddled { .. }
             | Effect::SearchEachBasicLandType { .. }
             | Effect::SearchAnyNumber { .. }
             | Effect::CounterOnMatchingOfEachColor { .. }

@@ -6396,6 +6396,7 @@ fn cr_702_122_crew_animates_vehicle() {
         "uncrewed Vehicle is not a creature");
     g.perform_action(GameAction::Crew { vehicle: veh, crew_creatures: vec![crewer] })
         .expect("crew");
+    drain_stack(&mut g);
     assert!(g.computed_permanent(veh).unwrap().card_types().contains(&CardType::Creature),
         "crewed Vehicle becomes an artifact creature");
 }
@@ -6493,6 +6494,7 @@ fn cr_702_171_saddle_enables_attack_trigger() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Saddle { mount, creatures: vec![helper] }).expect("saddle");
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 0;
     g.declare_attackers(vec![Attack { attacker: mount, target: AttackTarget::Player(1) }])
@@ -6516,6 +6518,7 @@ fn cr_702_171_saddle_records_riders_reset_on_leave() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Saddle { mount, creatures: vec![rider] }).expect("saddle");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(mount).unwrap().saddled_by, vec![rider]);
     // Bounce and replay the Mount → CR 400.7 fresh object, no riders remembered.
     g.move_card_to_battlefield_for_test(0, catalog::alacrian_jaguar());
@@ -6536,6 +6539,7 @@ fn cr_702_9_crew_records_crewers() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Crew { vehicle: veh, crew_creatures: vec![crewer] }).expect("crew");
+    drain_stack(&mut g);
     assert_eq!(g.battlefield_find(veh).unwrap().crewed_by, vec![crewer]);
 }
 
@@ -9690,6 +9694,7 @@ fn cr_702_171_saddle_requires_power_and_clears_at_end_of_turn() {
     g.clear_sickness(bear);
     // One 2/2 (power 2 < 3) can't pay the saddle cost.
     let rejected = g.perform_action(GameAction::Saddle { mount: gryff, creatures: vec![bear] });
+    drain_stack(&mut g);
     assert!(matches!(rejected, Err(GameError::SelectionRequirementViolated)), "power 2 < Saddle 3");
     assert!(!g.battlefield_find(gryff).unwrap().saddled, "not saddled after a rejected attempt");
     // Two 2/2s (total power 4 ≥ 3) can.
@@ -9697,6 +9702,7 @@ fn cr_702_171_saddle_requires_power_and_clears_at_end_of_turn() {
     g.clear_sickness(bear2);
     g.perform_action(GameAction::Saddle { mount: gryff, creatures: vec![bear, bear2] })
         .expect("saddle with total power 4");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(gryff).unwrap().saddled, "Mount saddled");
     assert!(g.battlefield_find(bear).unwrap().tapped, "rider tapped as the cost");
     // Walk into the next turn; cleanup clears the "until end of turn" saddle.
@@ -10483,6 +10489,7 @@ fn cr_702_171_saddle_is_sorcery_speed_and_excludes_the_mount() {
     );
     // A legal 2-power saddler works.
     g.perform_action(GameAction::Saddle { mount, creatures: vec![ox] }).expect("saddle");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(mount).unwrap().saddled, "Mount is saddled");
 }
 
@@ -10633,6 +10640,7 @@ fn cr_702_122_crew_counts_toughness_for_interface_ace() {
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Crew { vehicle, crew_creatures: vec![ace] })
         .expect("toughness 4 ≥ Crew 2 even though power is 0");
+    drain_stack(&mut g);
 }
 
 // ── CR 702.171 — Saddle (Effect::SetSaddled) ─────────────────────────────────

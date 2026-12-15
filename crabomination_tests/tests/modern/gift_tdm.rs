@@ -920,6 +920,7 @@ fn sky_skiff_crews_to_a_creature() {
         "uncrewed Vehicle isn't a creature");
     g.perform_action(GameAction::Crew { vehicle: skiff, crew_creatures: vec![bear] })
         .expect("crew Sky Skiff");
+    drain_stack(&mut g);
     assert!(g.computed_permanent(skiff).unwrap().card_types().contains(&CardType::Creature),
         "crewed Sky Skiff is a creature");
 }

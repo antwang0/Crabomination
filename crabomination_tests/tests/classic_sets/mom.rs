@@ -144,6 +144,7 @@ fn aetherwing_is_an_uncrewed_vehicle_whose_power_counts_artifacts() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: ship, crew_creatures: vec![bear] })
         .expect("crew 1 satisfied by a 2/2");
+    drain_stack(&mut g);
     let post = g.computed_permanent(ship).unwrap();
     assert!(post.card_types().contains(&CardType::Creature), "crewed = creature");
     assert_eq!((post.power, post.toughness), (2, 4));

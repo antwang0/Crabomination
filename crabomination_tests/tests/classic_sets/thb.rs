@@ -2816,6 +2816,7 @@ fn thundering_chariot_crews_into_a_creature() {
     assert!(!g.computed_permanent(chariot).unwrap().card_types().contains(&crabomination::card::CardType::Creature), "vehicle is not a creature uncrewed");
     g.perform_action(GameAction::Crew { vehicle: chariot, crew_creatures: vec![bear] })
         .expect("crew 1 with a 2-power bear");
+    drain_stack(&mut g);
     assert!(g.computed_permanent(chariot).unwrap().card_types().contains(&crabomination::card::CardType::Creature), "crewed vehicle is a creature");
 }
 

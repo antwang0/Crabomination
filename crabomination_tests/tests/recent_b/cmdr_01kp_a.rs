@@ -146,6 +146,7 @@ fn rex_nebula_turns_a_permanent_into_a_crewable_mana_value_vehicle() {
     assert_eq!(cp.subtypes().artifact_subtypes, vec![ArtifactSubtype::Vehicle]);
     assert!(cp.subtypes().creature_types.is_empty(), "loses Giant");
     g.perform_action(GameAction::Crew { vehicle: giant, crew_creatures: vec![rex] }).expect("crew 2");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(giant).unwrap();
     assert!(cp.card_types().contains(&CardType::Creature) && cp.card_types().contains(&CardType::Artifact));
     assert!(cp.subtypes().creature_types.is_empty(), "crewing doesn't bring Giant back");
@@ -165,6 +166,7 @@ fn rex_nebula_crash_land_sacrifices_on_its_mana_value() {
     let bears = ready(&mut g, 0, catalog::grizzly_bears());
     rex_trigger(&mut g, rex, bears);
     g.perform_action(GameAction::Crew { vehicle: bears, crew_creatures: vec![rex] }).expect("crew 2");
+    drain_stack(&mut g);
     g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::DieRoll(2)]));
     let life = g.players[1].life;
     attack(&mut g, 0, &[(bears, 1)]);

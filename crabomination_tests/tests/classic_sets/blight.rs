@@ -74,6 +74,7 @@ fn cr_702_171a_saddle_is_sorcery_speed_only() {
         additional_targets: vec![], mode: None, x_value: None,
     }).expect("cast bolt");
     let res = g.perform_action(GameAction::Saddle { mount: ghoda, creatures: vec![helper] });
+    drain_stack(&mut g);
     assert!(matches!(res, Err(GameError::SorcerySpeedOnly)), "saddle rejected at instant speed");
 }
 

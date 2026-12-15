@@ -961,6 +961,7 @@ fn careening_mine_cart_treasure_on_attack() {
     g.clear_sickness(cart);
     g.clear_sickness(bear);
     g.perform_action(GameAction::Crew { vehicle: cart, crew_creatures: vec![bear] }).expect("crew");
+    drain_stack(&mut g);
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
     to_step(&mut g, TurnStep::DeclareAttackers);
@@ -982,6 +983,7 @@ fn the_belligerent_grants_play_from_top() {
     let top = g.next_id();
     g.players[0].library.insert(0, crabomination::card::CardInstance::new(top, catalog::lightning_bolt(), 0));
     g.perform_action(GameAction::Crew { vehicle: veh, crew_creatures: vec![bear1, bear2] }).expect("crew");
+    drain_stack(&mut g);
     g.active_player_idx = 0;
     g.priority.player_with_priority = 0;
     to_step(&mut g, TurnStep::DeclareAttackers);

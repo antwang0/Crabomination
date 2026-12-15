@@ -446,6 +446,7 @@ fn heart_of_kiran_crews_with_a_loyalty_counter() {
     g.battlefield_find_mut(ajani).unwrap().add_counters(CounterType::Loyalty, 3);
     let mut h = g.clone();
     h.perform_action(crew).expect("loyalty crew");
+    drain_stack(&mut h);
     assert_eq!(h.battlefield_find(ajani).unwrap().counter_count(CounterType::Loyalty), 2);
     assert!(h.computed_permanent(heart).unwrap().card_types().contains(&CardType::Creature));
     let mut bot = HeuristicBot::new();
@@ -526,6 +527,7 @@ fn crew_and_attack(g: &mut GameState, crewer: CardId, vehicle: CardId) {
     use crabomination::game::types::{Attack, AttackTarget};
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Crew { vehicle, crew_creatures: vec![crewer] }).expect("crew");
+    drain_stack(g);
     g.step = TurnStep::DeclareAttackers;
     g.perform_action(GameAction::DeclareAttackers(vec![Attack { attacker: vehicle, target: AttackTarget::Player(1) }]))
         .expect("attack");

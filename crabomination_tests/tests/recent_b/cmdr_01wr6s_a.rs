@@ -60,6 +60,7 @@ fn cr_702_122_sulu_crews_with_tripled_power() {
     assert!(g.perform_action(GameAction::Crew { vehicle: car, crew_creatures: vec![bears] }).is_err());
     let sulu = ready(&mut g, catalog::sulu_heroic_helmsman());
     g.perform_action(GameAction::Crew { vehicle: car, crew_creatures: vec![sulu] }).expect("Sulu crews 5");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(car).unwrap();
     assert!(cp.card_types().contains(&crabomination::card::CardType::Creature));
 }

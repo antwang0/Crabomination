@@ -336,10 +336,12 @@ fn crew_once_each_turn_caps_the_printed_crew_only() {
     let c1 = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     let c2 = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: loco, crew_creatures: vec![c1] }).expect("crew");
+    drain_stack(&mut g);
     assert!(g.perform_action(GameAction::Crew { vehicle: loco, crew_creatures: vec![c2] }).is_err());
     g.add_card_to_battlefield(0, catalog::kotori_pilot_prodigy());
     g.perform_action(GameAction::Crew { vehicle: loco, crew_creatures: vec![c2] })
         .expect("Kotori's crew 2 is a separate ability");
+    drain_stack(&mut g);
 }
 
 /// CR 602.5b — Phyrexian Battleflies' "{B}: +1/+0. Activate no more than
@@ -800,6 +802,7 @@ fn cr_611_2c_a_flickered_crewed_vehicle_is_no_creature() {
     let copter = g.add_card_to_battlefield(0, catalog::smugglers_copter());
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] }).expect("crew 1");
+    drain_stack(&mut g);
     let is_creature = |g: &GameState, id| {
         g.computed_permanent(id).is_some_and(|c| c.card_types().contains(&crabomination::card::CardType::Creature))
     };

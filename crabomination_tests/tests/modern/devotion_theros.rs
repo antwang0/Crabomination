@@ -259,6 +259,7 @@ fn esikas_chariot_attack_copies_a_token() {
     let b2 = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: id, crew_creatures: vec![b1, b2] })
         .expect("crew 4");
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 0;
     g.active_player_idx = 0;

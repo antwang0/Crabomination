@@ -231,6 +231,7 @@ mod recent62 {
         g.clear_sickness(veh);
         g.clear_sickness(bear);
         g.perform_action(GameAction::Crew { vehicle: veh, crew_creatures: vec![bear] }).expect("crew");
+        drain_stack(&mut g);
         g.step = TurnStep::DeclareAttackers;
         g.active_player_idx = 0;
         g.priority.player_with_priority = 0;
@@ -985,6 +986,7 @@ mod recent66 {
         g.step = TurnStep::PreCombatMain;
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Saddle { mount: possum, creatures: vec![rider] }).expect("saddle");
+        drain_stack(&mut g);
         g.decider = Box::new(ScriptedDecider::new([DecisionAnswer::Bool(true)]));
         attack_saddled(&mut g, possum);
         assert!(g.players[0].hand.iter().any(|c| c.id == rider), "the saddler went back to hand");

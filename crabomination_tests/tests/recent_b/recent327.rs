@@ -137,6 +137,7 @@ fn hedge_shredder_deploys_every_land_in_one_mill() {
     let crew = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: shredder, crew_creatures: vec![crew] })
         .expect("crew 1");
+    drain_stack(&mut g);
     g.clear_sickness(shredder);
     g.step = TurnStep::DeclareAttackers;
     g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));
@@ -159,6 +160,7 @@ fn hedge_shredder_deploys_the_lands_it_mills() {
     let crew = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: shredder, crew_creatures: vec![crew] })
         .expect("crew 1");
+    drain_stack(&mut g);
     g.clear_sickness(shredder);
     g.step = TurnStep::DeclareAttackers;
     g.decider = Box::new(ScriptedDecider::new(vec![DecisionAnswer::Bool(true)]));

@@ -24206,8 +24206,8 @@ impl GameState {
         if !target_ok {
             return Err(GameError::InvalidTarget);
         }
-        // CR 702.6c / 301.5c / 702.16f — "can't be equipped", "can be attached
-        // only to", protection.
+        // CR 301.5c / 702.16d — "can't be equipped", "can be attached only
+        // to", protection.
         if let Some(e) = self.keyword_attach_barred(equipment, target, fortify.is_some()) {
             return Err(e);
         }
@@ -24620,21 +24620,9 @@ impl GameState {
                 events.push(GameEvent::PermanentTapped { card_id: cid, actor: None, as_attacker: false });
             }
         }
-        // Animate the Vehicle until end of turn.
-        let ts = self.next_timestamp();
-        self.add_continuous_effect(crate::game::layers::ContinuousEffect {
-            timestamp: ts,
-            source: vehicle,
-            affected: crate::game::layers::AffectedPermanents::Source,
-            layer: crate::game::layers::Layer::L4Type,
-            sublayer: None,
-            duration: crate::game::layers::EffectDuration::UntilEndOfTurn,
-            modification: crate::game::layers::Modification::AddCardType(
-                crate::card::CardType::Creature,
-            ),
-        });
         // Remember the crew for "each creature that crewed it this turn"
-        // payoffs (Luxurious Locomotive).
+        // payoffs (Luxurious Locomotive): they crewed it as the cost was paid
+        // (CR 702.122c).
         if let Some(v) = self.battlefield.find_by_id_mut(vehicle) {
             if spends_printed {
                 v.once_per_turn_used.push(crate::card::KEYWORD_ACTIVATION_SLOT);
@@ -24645,8 +24633,9 @@ impl GameState {
                 }
             }
         }
-        self.note_keyword_activation(p, vehicle, false, 0, true, &mut events);
-        events.push(GameEvent::VehicleCrewed { vehicle, crew: crew_creatures.to_vec() });
+        // CR 602.2a — the Vehicle becomes a creature as the ability resolves.
+        let ability = Effect::BecomeCrewed { crew: crew_creatures.to_vec() };
+        self.push_keyword_ability(p, vehicle, ability, None, (false, 0), &mut events);
         Ok(events)
     }
 
@@ -24708,7 +24697,6 @@ impl GameState {
             }
         }
         if let Some(m) = self.battlefield.find_by_id_mut(mount) {
-            m.saddled = true;
             // CR 702.171 — remember the riders for "a creature that saddled it
             // this turn" payoffs (Fortune, Loyal Steed).
             for &cid in creatures {
@@ -24717,8 +24705,9 @@ impl GameState {
                 }
             }
         }
-        self.note_keyword_activation(p, mount, false, 0, true, &mut events);
-        events.push(GameEvent::MountSaddled { mount, riders: creatures.to_vec() });
+        // CR 602.2a — the Mount becomes saddled as the ability resolves.
+        let ability = Effect::BecomeSaddled { riders: creatures.to_vec() };
+        self.push_keyword_ability(p, mount, ability, None, (false, 0), &mut events);
         Ok(events)
     }
 

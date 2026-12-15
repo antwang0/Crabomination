@@ -8163,6 +8163,7 @@ mod recent2 {
         g.clear_sickness(bear);
         g.add_card_to_library(0, catalog::forest()); // top card is a land → goes to hand
         g.perform_action(GameAction::Crew { vehicle: ship, crew_creatures: vec![bear] }).expect("crew 1");
+        drain_stack(&mut g);
         advance_to(&mut g, TurnStep::DeclareAttackers);
         g.perform_action(GameAction::DeclareAttackers(vec![Attack {
             attacker: ship, target: AttackTarget::Player(1),
@@ -11012,6 +11013,7 @@ mod recent6 {
         g.clear_sickness(fodder);
         // Crew it so it's a creature able to attack.
         g.perform_action(GameAction::Crew { vehicle, crew_creatures: vec![fodder] }).ok();
+        drain_stack(&mut g);
         let attacker = g.add_card_to_battlefield(0, catalog::grizzly_bears());
         g.clear_sickness(attacker);
         advance_to(&mut g, TurnStep::DeclareAttackers);

@@ -547,6 +547,7 @@ fn strixhaven_skycoach_crews_into_a_flier() {
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
     g.perform_action(GameAction::Crew { vehicle: coach, crew_creatures: vec![bear] })
         .expect("crew 2 satisfied by a 2/2");
+    drain_stack(&mut g);
     let cp = g.computed_permanent(coach).unwrap();
     assert!(cp.card_types().contains(&CardType::Creature));
     assert!(cp.keywords().contains(&Keyword::Flying));

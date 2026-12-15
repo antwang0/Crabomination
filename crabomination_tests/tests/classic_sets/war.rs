@@ -1954,6 +1954,7 @@ fn parhelion_ii_makes_two_attacking_angels() {
     g.step = TurnStep::PreCombatMain;
     g.priority.player_with_priority = 0;
     g.perform_action(GameAction::Crew { vehicle: par, crew_creatures: vec![c1, c2] }).expect("crew");
+    drain_stack(&mut g);
     g.step = TurnStep::DeclareAttackers;
     g.priority.player_with_priority = 0;
     g.declare_attackers(vec![Attack { attacker: par, target: AttackTarget::Player(1) }]).expect("attack");

@@ -1025,6 +1025,7 @@ fn shorikai_pilot_crews_as_power_three() {
     drain_stack(&mut g);
     let pilot = g.battlefield.iter().find(|c| c.definition.name == "Pilot").expect("pilot").id;
     g.perform_action(GameAction::Crew { vehicle: ship, crew_creatures: vec![pilot] }).expect("crew 3");
+    drain_stack(&mut g);
 }
 
 /// Powder Ganger — "destroy *up to one* target artifact": the opponent's Sol

@@ -363,6 +363,7 @@ fn necron_monolith_eternity_gate() {
     let mono = g.add_card_to_battlefield(0, catalog::necron_monolith());
     let crew: Vec<_> = (0..2).map(|_| g.add_card_to_battlefield(0, catalog::grizzly_bears())).collect();
     g.perform_action(GameAction::Crew { vehicle: mono, crew_creatures: crew }).expect("crew 4");
+    drain_stack(&mut g);
     attack(&mut g, &[mono], 1);
     assert_eq!(count(&g, 0, "Necron Warrior"), 2);
 }

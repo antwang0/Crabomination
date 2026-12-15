@@ -92,7 +92,7 @@ fn cr_608_2b_equip_from_a_departed_equipment_does_nothing() {
     assert_eq!(g.computed_permanent(bear).unwrap().power, 2);
 }
 
-/// CR 702.188a (valiant) / 115.1 — an equip ability targets: the creature it
+/// Valiant (an ability word, CR 207.2c) / CR 115.1 — an equip ability targets: the creature it
 /// targets became the target of an ability its controller controls, so
 /// Heartfire Hero's valiant counter lands — once, the first time each turn.
 #[test]
@@ -108,9 +108,9 @@ fn valiant_hears_an_equip_targeting_it() {
     assert_eq!(attached(&g, sword), Some(hero));
 }
 
-/// CR 702.71a — fortify is equip's land twin: on the stack, then attached.
+/// CR 702.67a — fortify is equip's land twin: on the stack, then attached.
 #[test]
-fn cr_702_71a_fortify_uses_the_stack() {
+fn cr_702_67a_fortify_uses_the_stack() {
     let mut g = two_player_game();
     let garrison = g.add_card_to_battlefield(0, catalog::darksteel_garrison());
     let land = g.add_card_to_battlefield(0, catalog::plains());
@@ -144,10 +144,10 @@ fn cr_702_151a_reconfigure_attach_and_unattach_use_the_stack() {
     assert_eq!(attached(&g, sash), None);
 }
 
-/// CR 702.6e / 307.5 — equip is sorcery-speed: with its own equip on the
+/// CR 702.6a / 307.5 — equip is sorcery-speed: with its own equip on the
 /// stack, the stack isn't empty, so a second activation is refused.
 #[test]
-fn cr_702_6e_a_second_equip_waits_for_an_empty_stack() {
+fn cr_702_6a_a_second_equip_waits_for_an_empty_stack() {
     let mut g = two_player_game();
     let sword = g.add_card_to_battlefield(0, catalog::bonesplitter());
     let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
@@ -280,4 +280,55 @@ fn cr_702_77a_reinforce_uses_the_stack() {
         drain_stack(&mut g);
         assert_eq!(g.battlefield_find(bear).map(|c| c.counter_count(CounterType::PlusOnePlusOne)), (!dies).then_some(1));
     }
+}
+
+/// CR 702.122a / 602.2a — crew is an activated ability: the crew taps as the
+/// cost, and the Vehicle becomes a creature only as the ability resolves; a
+/// countered crew leaves it an artifact with its crew still tapped.
+#[test]
+fn cr_702_122a_crew_uses_the_stack() {
+    for countered in [false, true] {
+        let mut g = two_player_game();
+        let copter = g.add_card_to_battlefield(0, catalog::smugglers_copter());
+        let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+        let stifle = g.add_card_to_hand(1, catalog::stifle());
+        main_phase(&mut g, 0);
+        g.perform_action(GameAction::Crew { vehicle: copter, crew_creatures: vec![bear] }).expect("crew");
+        assert!(g.battlefield_find(bear).unwrap().tapped, "the crew is the cost");
+        let creature = |g: &GameState| {
+            g.computed_permanent(copter).is_some_and(|c| c.card_types().contains(&crabomination::card::CardType::Creature))
+        };
+        assert!(!creature(&g), "not a creature while its crew is on the stack");
+        if countered {
+            g.perform_action(GameAction::PassPriority).expect("pass");
+            g.players[1].mana_pool.add(crabomination::mana::Color::Blue, 1);
+            let ability = g.top_ability_of(copter).expect("the crew ability");
+            g.perform_action(GameAction::CastSpell {
+                card_id: stifle,
+                target: Some(Target::Permanent(ability)),
+                additional_targets: vec![],
+                mode: None,
+                x_value: None,
+            })
+            .expect("Stifle");
+        }
+        drain_stack(&mut g);
+        assert_eq!(creature(&g), !countered);
+        assert!(g.battlefield_find(bear).unwrap().tapped);
+    }
+}
+
+/// CR 702.171a / 602.2a — saddle uses the stack: the Mount becomes saddled
+/// as the ability resolves, not as the riders tap.
+#[test]
+fn cr_702_171a_saddle_uses_the_stack() {
+    let mut g = two_player_game();
+    let grizzly = g.add_card_to_battlefield(0, catalog::drover_grizzly());
+    let bear = g.add_card_to_battlefield(0, catalog::grizzly_bears());
+    main_phase(&mut g, 0);
+    g.perform_action(GameAction::Saddle { mount: grizzly, creatures: vec![bear] }).expect("saddle");
+    assert!(g.battlefield_find(bear).unwrap().tapped);
+    assert!(!g.battlefield_find(grizzly).unwrap().saddled);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(grizzly).unwrap().saddled);
 }

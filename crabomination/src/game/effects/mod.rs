@@ -34954,6 +34954,14 @@ impl GameState {
                 self.resolve_keyword_attach(to, ctx, events);
                 Ok(())
             }
+            Effect::BecomeCrewed { crew } => {
+                self.resolve_become_crewed(crew, ctx, events);
+                Ok(())
+            }
+            Effect::BecomeSaddled { riders } => {
+                self.resolve_become_saddled(riders, ctx, events);
+                Ok(())
+            }
 
             Effect::LicidAttach { host, .. } => {
                 let Some(src) = ctx.source else { return Ok(()) };

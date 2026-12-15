@@ -440,6 +440,7 @@ fn saddle_attack_trigger_gated_on_saddled() {
     g.perform_action(GameAction::Saddle {
         mount: glider, creatures: vec![b1, b2],
     }).expect("saddle");
+    drain_stack(&mut g);
     assert!(g.battlefield_find(glider).unwrap().saddled, "Mount is saddled");
     assert!(g.battlefield_find(b1).unwrap().tapped && g.battlefield_find(b2).unwrap().tapped,
         "saddlers tapped");

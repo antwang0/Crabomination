@@ -921,6 +921,7 @@ mod recent23 {
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Crew { vehicle: beetle, crew_creatures: vec![diver] })
             .expect("a 1-power Diver crews Crew 2");
+        drain_stack(&mut g);
     }
 
     /// Gas Guzzler starts your engines, enters tapped, and its max-speed ability is
@@ -1877,6 +1878,7 @@ mod recent24 {
         g.priority.player_with_priority = 0;
         g.perform_action(GameAction::Crew { vehicle: chariot, crew_creatures: vec![pilot] })
             .expect("2-power pilot crews Crew 4 via the +2 rider");
+        drain_stack(&mut g);
         assert!(
             g.computed_permanent(chariot).unwrap().card_types().contains(&crabomination::card::CardType::Creature),
             "Vehicle is crewed (an artifact creature)",
@@ -4074,6 +4076,7 @@ mod recent30 {
         g.clear_sickness(helper);
         ready(&mut g);
         g.perform_action(GameAction::Saddle { mount: jag, creatures: vec![helper] }).expect("saddle");
+        drain_stack(&mut g);
         g.step = TurnStep::DeclareAttackers;
         g.priority.player_with_priority = 0;
         g.declare_attackers(vec![Attack { attacker: jag, target: AttackTarget::Player(1) }])
@@ -4277,6 +4280,7 @@ mod recent30 {
         ready(&mut g);
         g.perform_action(GameAction::Saddle { mount: drac, creatures: vec![helper1, helper2] })
             .expect("saddle 3 via two 2-power bears");
+        drain_stack(&mut g);
         g.step = TurnStep::DeclareAttackers;
         g.priority.player_with_priority = 0;
         let life = g.players[1].life;
