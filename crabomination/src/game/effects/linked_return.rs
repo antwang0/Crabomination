@@ -72,3 +72,18 @@ pub(super) fn graveyard_card_only(body: Effect) -> Effect {
         else_: Box::new(Effect::Noop),
     }
 }
+
+impl GameState {
+    /// CR 400.7 — a delayed body that moves `Target(0)` = `cid`, a card now in
+    /// exile or a graveyard, finds it only while it is still in that zone
+    /// (Flickerwisp, Lifeline). The caller checks the body's shape.
+    pub(super) fn zone_bound_move(&self, cid: crate::card::CardId, body: Effect) -> Effect {
+        if self.exile.iter().any(|c| c.id == cid) {
+            exiled_card_only(body)
+        } else if self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == cid)) {
+            graveyard_card_only(body)
+        } else {
+            body
+        }
+    }
+}

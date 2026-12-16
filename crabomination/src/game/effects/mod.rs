@@ -37121,13 +37121,7 @@ impl GameState {
                     (_, Some(Target::Permanent(cid)))
                         if matches!(&**body, Effect::Move { what: Selector::Target(0), .. }) =>
                     {
-                        if self.exile.iter().any(|c| c.id == *cid) {
-                            linked_return::exiled_card_only((**body).clone())
-                        } else if self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *cid)) {
-                            linked_return::graveyard_card_only((**body).clone())
-                        } else {
-                            (**body).clone()
-                        }
+                        self.zone_bound_move(*cid, (**body).clone())
                     }
                     _ => (**body).clone(),
                 };
@@ -37244,7 +37238,12 @@ impl GameState {
                                         c.battlefield_timestamp
                                     },
                                 },
-                                then: Box::new(inner),
+                                // CR 400.7 — and only while still in that zone (Lifeline).
+                                then: Box::new(if matches!(**body, Effect::Move { what: Selector::Target(0), .. }) {
+                                    self.zone_bound_move(cid, inner)
+                                } else {
+                                    inner
+                                }),
                                 else_: Box::new(Effect::Noop),
                             },
                             None => {
