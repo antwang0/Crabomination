@@ -40936,11 +40936,14 @@ impl GameState {
                 let first = |sel: &Selector, g: &Self| g.resolve_selector(sel, ctx).into_iter().find_map(|e| e.as_permanent_id());
                 let (Some(a), Some(b)) = (first(a, self), first(b, self)) else { return Ok(()) };
                 for (watched, victim) in [(a, b), (b, a)] {
+                    // CR 400.7 — "sacrifice that creature" names the object; one
+                    // blinked meanwhile is new.
+                    let effect = self.only_while_captured_object(victim, Effect::SacrificePermanent { what: Selector::Target(0) });
                     self.delayed_triggers.push(DelayedTrigger {
                         controller: ctx.controller,
                         source,
                         kind: crate::game::types::DelayedKind::WhenCardLeavesBattlefieldThisTurn(watched),
-                        effect: Effect::SacrificePermanent { what: Selector::Target(0) },
+                        effect,
                         target: Some(Target::Permanent(victim)),
                         bound_token: None,
                         bound_subject: None,
@@ -44649,12 +44652,20 @@ impl GameState {
                         controller: ctx.controller,
                         source,
                         kind: crate::game::types::DelayedKind::WhenTokenDies(token),
-                        effect: Effect::Move {
-                            what: Selector::This,
-                            to: crate::effect::ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
-                                tapped: false,
+                        // CR 400.7 — only the card still in exile comes back.
+                        effect: Effect::If {
+                            cond: crate::effect::Predicate::EntityMatches {
+                                what: Selector::This,
+                                filter: crate::card::SelectionRequirement::InExile,
                             },
+                            then: Box::new(Effect::Move {
+                                what: Selector::This,
+                                to: crate::effect::ZoneDest::Battlefield {
+                                    controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                                    tapped: false,
+                                },
+                            }),
+                            else_: Box::new(Effect::Noop),
                         },
                         target: None,
                         bound_token: None,

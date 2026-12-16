@@ -694,6 +694,26 @@ fn tatsumasa_returns_when_its_dragon_dies() {
     assert!(g.battlefield_find(blade).is_some(), "Tatsumasa came back");
 }
 
+/// CR 400.7 — "return Tatsu-Masa" finds it only in exile: one that left exile
+/// before the Dragon died is a new object (bug fix: it came back from the
+/// graveyard).
+#[test]
+fn tatsumasa_that_left_exile_stays_put() {
+    use crabomination::effect::{Effect, Selector, ZoneDest};
+    let mut g = two_player_game();
+    let blade = g.add_card_to_battlefield(0, catalog::tatsumasa_the_dragons_fang());
+    g.players[0].mana_pool.add_colorless(6);
+    act!(g, blade, 0, None);
+    let token = g.battlefield.iter().find(|c| c.is_token).map(|c| c.id).expect("the Dragon");
+    let ctx = crabomination::game::effects::EffectContext::for_spell(1, None, 0, 0);
+    let away = Effect::Move { what: Selector::ExactObjects(vec![blade]), to: ZoneDest::Graveyard };
+    g.resolve_effect(&away, &ctx).unwrap();
+    let events = g.remove_to_graveyard_with_triggers(token);
+    g.dispatch_triggers_for_events(&events);
+    drain_stack(&mut g);
+    assert!(g.battlefield_find(blade).is_none());
+}
+
 /// Nezumi Shortfang flips once its victim is empty-handed.
 #[test]
 fn nezumi_shortfang_flips_on_an_empty_hand() {
