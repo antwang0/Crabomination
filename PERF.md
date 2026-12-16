@@ -3219,11 +3219,29 @@ commits already in) vs B = + equip cost's sacrifice swept (`CR 704.5d`) vs C = +
 --bench          C 194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls, determinism ok — identical
 pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: C 499,324 / 751,002 / 463,388 / 1,066,286;
                  cube: hundred-twenty-third 750,416 -> B 751,316 (the hundred-twenty-fourth's commits; no
-                 equip-sacrifice card is in the cube) -> C 751,002 (bot crew / saddle count computed power); rest identical
+                 equip-sacrifice card is in the cube) -> C 751,002 (bot crew / saddle count computed power); rest identical. The hundred-twenty-sixth's 751,316
+                 below predates this fix's merge
 pods             --pod-random 2..8 x 1,000 at C: 31752 plain, 31753 FUZZ=100 + CONCEDE=20 — 14,000 games, 0 panics,
                  13 undecided (11 CR 104.4a draws, 2 board caps). Turns/game (31752) 18.49 / 38.82 / 59.36 / 79.85 at
                  2 / 4 / 6 / 8 seats
 build            release bot_ladder 16m cold (deps cached), 14m18s warm; overflow audit 12m30s cold
+
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-sixth `01WRuXc58F`) — guardrail; CR 117.3c in Commander
+
+`release`, 4-core box, tip = `e8d61b9` (CR 117.3c behind `priority_to_actor`, Commander / Brawl only):
+
+```
+--bench          194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls — identical; determinism ok
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,316 / 463,388 / 1,066,286 —
+                 all identical to the hundred-twenty-fourth (duels don't set the flag)
+pods             --pod-random 2..8 seats: 31760 x 300, 31761 x 2,000, 31762 x 1,500 (CRAB_POD_CONCEDE=20) — 26,600
+                 games, 0 panics, 16 undecided (0.060 %): 11 CR 104.4a draws, 4 board caps, 1 action cap (7 seats,
+                 31761 game 481: the last two seats each control Herald of Eternal Dawn — neither can lose, at -169 /
+                 -114 life with 44+ cards left; a legal game the play budget ends). Turns/game (31761) 18.85 / 28.81 /
+                 39.03 / 48.72 / 59.77 / 70.26 / 80.24
+build            release bot_ladder 19m08s cold
+```
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fourth `01WRuXc3vF`) — guardrail; crews at payment, ninjutsu on the stack
 
 `release`, 4-core box, base = `2c3733c06` (the hundred-twenty-third's tip, its D) vs tip = `1381524b8` (+ crews-at-payment
