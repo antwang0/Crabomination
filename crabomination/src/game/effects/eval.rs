@@ -2770,25 +2770,9 @@ impl GameState {
                         .count() as i32
                 })
                 .unwrap_or(0),
-            Value::PermanentCountControlledByMatching(p, filter) => self
-                .resolve_player(p, ctx)
-                .map(|seat| {
-                    // `evaluate_requirement_static` (not `..._on_card`) so
-                    // battlefield-state filters like `Untapped` are live.
-                    self.battlefield
-                        .iter()
-                        .filter(|c| {
-                            c.controller == seat
-                                && self.evaluate_requirement_static(
-                                    filter,
-                                    &crate::game::types::Target::Permanent(c.id),
-                                    seat,
-                                    None,
-                                )
-                        })
-                        .count() as i32
-                })
-                .unwrap_or(0),
+            Value::PermanentCountControlledByMatching(p, filter) => {
+                self.permanent_count_controlled_by_matching(p, filter, ctx, usize::MAX)
+            }
             Value::PlayerCount => self.alive_count() as i32,
             Value::CreatureCountControlledBy(p) => self
                 .resolve_player(p, ctx)
@@ -3070,6 +3054,19 @@ impl GameState {
                             })
                     })
                 })
+            }
+            // A threshold on a board count stops counting at the threshold: 696
+            // Phoenix Fleet Airships each asking "eight or more named …" in
+            // every layer gather was a full-board count apiece (a 4-seat pod
+            // game spent 1,954 s, nearly all of it here; seed 31798 game 699).
+            Predicate::ValueAtLeast(Value::PermanentCountControlledByMatching(p, filter), b) => {
+                let need = self.evaluate_value(b, ctx);
+                need <= 0 || self.permanent_count_controlled_by_matching(p, filter, ctx, need as usize) >= need
+            }
+            Predicate::ValueAtMost(Value::PermanentCountControlledByMatching(p, filter), b) => {
+                let most = self.evaluate_value(b, ctx);
+                most >= 0
+                    && self.permanent_count_controlled_by_matching(p, filter, ctx, most as usize + 1) <= most
             }
             Predicate::ValueAtLeast(a, b) => self.evaluate_value(a, ctx) >= self.evaluate_value(b, ctx),
             Predicate::ValueAtMost(a, b) => self.evaluate_value(a, ctx) <= self.evaluate_value(b, ctx),
@@ -8956,5 +8953,29 @@ mod tests {
         g.add_card_to_battlefield(0, crate::catalog::ancient_greenwarden());
         let rage = g.add_card_to_hand(0, crate::catalog::worldsouls_rage());
         assert_eq!(g.spell_token_estimate_cast(rage, 0, &[], 4), 4 * 300 * 2);
+    }
+}
+
+impl GameState {
+    /// `Value::PermanentCountControlledByMatching`, counting no further than
+    /// `cap` (a threshold test needs only that many).
+    fn permanent_count_controlled_by_matching(
+        &self,
+        p: &crate::effect::PlayerRef,
+        filter: &crate::card::SelectionRequirement,
+        ctx: &EffectContext,
+        cap: usize,
+    ) -> i32 {
+        let Some(seat) = self.resolve_player(p, ctx) else { return 0 };
+        // `evaluate_requirement_static` (not `..._on_card`) so battlefield-state
+        // filters like `Untapped` are live.
+        self.battlefield
+            .iter()
+            .filter(|c| {
+                c.controller == seat
+                    && self.evaluate_requirement_static(filter, &crate::game::types::Target::Permanent(c.id), seat, None)
+            })
+            .take(cap)
+            .count() as i32
     }
 }
