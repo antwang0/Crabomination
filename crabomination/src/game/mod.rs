@@ -24298,10 +24298,11 @@ impl GameState {
             (sac_victim.is_some(), life_cost),
             &mut events,
         );
+        // The sacrifice's events ride the action's own: its dispatch hears the
+        // death and its gated SBA sweep sees it (a sacrificed token left in the
+        // graveyard, CR 704.5d; audit pod seed 3179098).
         if let Some(victim) = sac_victim {
-            let mut evs = vec![];
-            self.sacrifice_one(victim, p, &mut evs);
-            self.dispatch_triggers_for_events(&evs);
+            self.sacrifice_one(victim, p, &mut events);
         }
         Ok(events)
     }
