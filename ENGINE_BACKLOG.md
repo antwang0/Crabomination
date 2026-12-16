@@ -745,10 +745,43 @@ Claimed: the hundred-twenty-ninth's `retarget_spell` lead; pod seeds 31820-31829
   Lightning, Bolt Bend) are `ChangeSpellTarget` now. `cr_recent150::cr_115_7d_*` (the first fails on the old walk).
   ⚠ Redirect, Deflecting Swat and Fork are in the cube pool.
 
-## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-thirtieth, `01WRuXc678`) — audit sweeps at the tip
+### The Commander NEXT's lines 3 and 5 as hundred-thirtieth (`01WRuXc678`) found them (moved verbatim, 2026-12-16)
 
-Claimed: debug-assertions (`target-audit` `overflow`) `pod_sweep.py` blocks at the tip and the bugs they find; pod
-seeds 31810-31819. (Not the hundred-twenty-eighth's release sweeps, not the hundred-twenty-ninth's entry-time pickers.)
+3. **Hundred-twenty-ninth (`01WRuXc3c9`, beside the hundred-twenty-seventh's devour fix and the growth-watch trough fix): off-stack asks for a prompting seat; release + audit sweeps 31800-31805** — fixed pod seats' entering bodies (CR 614.12, `entering_body_pick`: Primal Plasma, Corrupted Shapeshifter took mode 0), left / right picks (Mystic Barrier, Pramikon, Teyo, Aminatou: `attack_direction_pick`, always "left" before) and **a Wild Ricochet ↔ Reverberate copy cycle that ran to the action cap** (CR 733.2a, `closes_copy_cycle`); `audit_decision_plumbing.py` 60 -> 46 bare. 0 panics over every sweep (ENGINE_BACKLOG). **State: 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar CR 117.3c (🟡, duels wait for a net retrain: flip `priority_to_actor` then). **Hundred-thirty-first (`01WRuXc5Nd`):** CR 115.7d — "choose new targets" may keep the original (`retarget_slot_matching`'s `keep`; seven "change the target" cards moved to `ChangeSpellTarget`). 💡 Open leads: the Siege cycle's `enter_modes` (~330 seats) keep mode 0 for a prompting seat (a static read can't price trigger modes); the CR 613.7e restamp into the attach funnels. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twenty-ninth. **Hundred-twenty-eighth (`01WRuXc5LD`, concurrent):** the CR 104.4b growth watch compares window troughs (finite cascades no longer drawn), Chancellor of the Annex's reveal is the printed counter-unless-{1} trigger, a board-count threshold counts only to the threshold (a 1,954 s Phoenix Fleet Airship game -> 64 s); 💡 its leads: the damage funnel's per-recipient re-gather and `Value::CountOf` thresholds (PERF candidates). Its full lines 3 / 5: ENGINE_BACKLOG "as hundred-twenty-eighth left them".
+
+5. **Gates (hundred-twenty-ninth, `01WRuXc3c9`, at the post-merge tip):** full suite 30,998 / 0 / 15 strict (404 s run; precon long pole excluded); clippy `--workspace --exclude crabomination_client --all-targets` 0 after two fixes in this run's code (`if_same_then_else`, an unused `mut`; 75 min warm-deps); release-fast typecheck clean; `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,390 / 463,388 / 1,066,286 all identical; release pods 31800 × 300, 31801 × 2,000, 31802 × 1,000 FUZZ=100, 31803 × 1,000 CONCEDE=20 at 2..8 seats (30,100 games): 0 panics, 24 undecided (17 CR 104.4a draws — Descent into Avernus the commonest — 6 board caps, 1 action cap = the copy cycle, fixed); at the fix 31805 × 500 FUZZ=100 (3,500 games): 0 panics, 3 undecided (2 board caps, 1 draw); audit `pod_sweep.py` 31804 3+5+7 × 1 FUZZ=100 CONCEDE=20 (4,311 games): 1 debug assertion (the pod hand-size check, fixed), 1 draw. **Next seed: claim past 31809** (31806-31809 released). Cold builds on this box: release `bot_ladder` 16 min, suite build + run ~13 min, overflow audit 25 min beside a sweep. ⚠ **The release pod binary runs 2,000 games a seat count in 13-70 s** — a replay is instant, a debug-build replay of a probe-heavy game is not (10+ min for 4k actions): diagnose on release with `CRAB_POD_TRACE` / `CRAB_CAP_DIAG=1` / `CRAB_LIFE_WATCH`. ⚠ The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`. Standing ⚠ list unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-twenty-ninth found them". ⚠ (hundred-twenty-eighth) **A sweep "draw" is not always CR 104.4a** — count the seats alive in the `CRAB_CAP_DIAG=1` replay. ⚠ **`GameState` is at its 1,680-byte cap** — the growth watch's trough lives in `mandatory_loop_watch.2` bits 4..16. ⚠ **A slow pod game: gdb `thread apply all bt`** names the hot path (no `perf`); `CRAB_CAP_DIAG=<n>` dumps the board at action n.
+
+## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-thirtieth, `01WRuXc678`) — CR 400.7 delayed triggers; audit sweeps
+
+Claimed: debug-assertions `pod_sweep.py` blocks at the tip and the bugs they find; pod seeds 31810-31819. Used
+31810-31817 (31816-31817 the release pods, PERF); 31818-31819 released. The sweeps found no engine class; the bugs came from censuses.
+
+- ✅ **CR 400.7 — a delayed trigger that moves / sacrifices / exiles a named object is bound to that object** (the
+  "sibling arm" shape: bound arms beside unbound ones). Fixed, each with a test failing on the old code:
+  `SacrificeAtNextUpkeep` / `ExileAtYourNextUpkeep` (Rally the Ancestors exiled a creature that died and was
+  reanimated since; Force of Rage, Firion), Aethermage's Touch and Random Encounter (the end-step bounce pulled a dead
+  creature out of the graveyard), Phytotitan (came back out of exile after Bojuka Bog), Obzedat (came back after
+  leaving exile — the command-zone case), Tatsu-Masa (returned from the graveyard), Phantasmal Mount (its link
+  sacrificed a blinked creature), and `DelayUntil`'s "return that card" Move bodies (Flickerwisp and family: a card
+  that left exile or a graveyard is not returned; `linked_return::graveyard_card_only` is the exile guard's twin).
+  `DelayUntilWithCapture`'s off-battlefield branch matched the card's battlefield stamp, which a graveyard -> exile
+  move keeps: Lifeline, Daretti, Scrap Savant, Endless Whispers, Laezel's Acrobatics and The Guardian of Forever
+  returned a card exiled from the graveyard — both delay arms now bind a `Move` of `Target(0)` to the zone it was
+  in (`zone_bound_move`). Gate: `scripts/audit_delayed_object.py` (in `every_audit_gate_holds`; it reads engine-side
+  bodies — card-defined `DelayUntil` bodies are bound in the two arms). 🔎 Open: Sacred Boon's merged end-step
+  counters still reach a creature blinked since (REVIEWED, one seat); a zone check is not an object check — a card
+  that leaves its zone and comes back to it (graveyard -> battlefield -> graveyard) still matches.
+- ✅ **CR 121.6 — Nefarious Lich's replacement draws fire draw triggers** (`adjust_life` dropped the draw events;
+  they now ride `queue_payment_events`). A census of locally dropped event buffers (`let mut ev = Vec::new()` only
+  passed by `&mut`, inline `&mut Vec::new()`) is otherwise clean: the raw graveyard funnel, probe clones, the
+  initial day/night (no trigger reads a non-transition), subgame shuffles.
+- ✅ clippy `items_after_test_module` in `eval.rs` (from `5bab9fe`).
+- 🔎 Audit sweeps (strict, at `75b2124`+claim): 31810 3+5+7 x2 FUZZ=100 CONCEDE=20 (8,622: 1 CR 104.4a draw, 1 legal
+  exponential board — 70 Shaun-made Adrix and Nev copies under Esika's Chariot); 31811 4+6+8 x2 FUZZ=100 (6,908: 4
+  draws); 31812 5 seats `--a dflt` every deck (1,275: 2 draws); 31813 2+8 x2 FUZZ=1000 CONCEDE=50 (7,968, clean);
+  31815 3+6 x2 FUZZ=500 CONCEDE=20 (6,376: 1 draw). Two-player audit ladder 31814, `CRAB_LADDER_FUZZ=100`, every
+  pool x200 (6,200, clean). 0 panics in 37,349 games. **Every draw is Descent into Avernus** (114 seats): its upkeep
+  X damage to each player kills the table at once — rules-correct (CR 104.4a); a bot that removed it would end them.
 
 ## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-ninth, `01WRuXc3c9`) — off-stack asks for a prompting seat; a copy cycle
 
