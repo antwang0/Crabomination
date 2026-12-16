@@ -3227,6 +3227,10 @@ pods             --pod-random 2..8 x 1,000 at C: 31752 plain, 31753 FUZZ=100 + C
                  13 undecided (11 CR 104.4a draws, 2 board caps). Turns/game (31752) 18.49 / 38.82 / 59.36 / 79.85 at
                  2 / 4 / 6 / 8 seats
 build            release bot_ladder 16m cold (deps cached), 14m18s warm; overflow audit 12m30s cold
+second half      D = + CR 613.7e restamp sweep (`perform_action_inner` pass gate), merged over the hundred-twenty-sixth's
+                 CR 117.3c: --bench 194,086 identical; pools 499,324 / 751,002 / 463,388 / 1,066,286 identical to C;
+                 --pod-random 31774 2..8 x 1,000 CONCEDE=20: 0 panics, 2 draws. Release build 13m14s warm
+```
 
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-sixth `01WRuXc58F`) — guardrail; CR 117.3c in Commander
 

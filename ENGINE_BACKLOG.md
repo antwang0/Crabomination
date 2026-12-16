@@ -750,10 +750,27 @@ Claimed: the hundred-twenty-fourth's filed CR 117.3c, gated to Commander / Brawl
   cast an instant" (116.2e) is a from-hand activated ability (`wth2.rs`, `discard_self_cost`), so it uses the
   stack where the rules have none; no seated card needs 116.2c/d. `is_special_action` lists every variant that exists.
 
-## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, second half, `01WRuXc3sF`) — audit sweep of CR 117.3c
+## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, second half, `01WRuXc3sF`) — audit sweep of CR 117.3c; the restamp sweep
 
 Claimed: the debug-assertions sweep at the tip carrying the hundred-twenty-sixth's CR 117.3c (`e4cb969`); pod seeds
-31770-31779.
+31770-31779. Used 31770-31774; 31775-31779 released.
+
+- ✅ **CR 613.7e — a pass whose resolution restamped an object sweeps again** (`perform_action_inner`'s pass gate).
+  The attach / transform / turn-face-up restamp lives in the trigger dispatch, after the resolution's own sweep, so that
+  sweep laid out layer 6 in the old order: Commander's Plate (stamped before a host's Kenrith's Transformation) had its
+  protection stripped and two green Auras stayed on until the next action swept — the fixed-point invariant (audit seed
+  3181444, 7 seats, FUZZ=500). The gate already re-swept an attach that makes an "as attached" choice; now any
+  `AttachmentMoved` / `Transformed` / `TurnedFaceUp` on a pass does. Exposed by equip on the stack (the inline equip
+  was swept by its own action). `commander_cards::cr_613_7e_commanders_plate_restamped_on_attach_sheds_off_identity_auras`,
+  failing on the old code. 🔎 Left: the restamp itself still lands at dispatch — anything that reads layer 6 between a
+  resolution and its dispatch (the resolution's own triggers' filters) sees the old order; moving the restamp into the
+  attach funnels is the full fix (every `attached_to =` site).
+- 🔎 Sweeps at `e4cb969`+: 31770 3+4+5 FUZZ=200 CONCEDE=20 (4,994, clean); 31771 6+8 FUZZ=100 (1,860: 1 board cap — 10
+  Parallel Lives copies, 933 Birds); 31772 5 seats `--a dflt` every deck (1,275, clean); 31773 4+7 FUZZ=500 CONCEDE=20
+  (2,505: the Plate find).
+- 🔎 Filed, not taken (moves the duel pools): ~45 bot heuristics read `CardInstance::power()` (printed + counters +
+  pumps, no statics) — combat sims, tap / block picks (`bot.rs` `decide_choose_cards`, `enforce_block_requirements`,
+  `pick_blocks_inner`, …). Lord-pumped boards are misjudged; crew / saddle (cost payers) are fixed above.
 
 ## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth, `01WRuXc3sF`) — the audit-build pod sweep
 
