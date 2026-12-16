@@ -789,6 +789,27 @@ fn cr_400_7_semesters_end_leaves_a_commander_that_went_home_alone() {
     assert!(g.battlefield_find(cmd).is_none());
 }
 
+/// CR 400.7 — Flickerwisp's end-step "return that card" names the card it
+/// exiled: one that left exile meanwhile (here to a graveyard; a commander
+/// going home is the same move) is a new object and stays put.
+#[test]
+fn cr_400_7_flickerwisp_returns_only_a_card_still_in_exile() {
+    let mut g = main_phase();
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let wisp = g.add_card_to_battlefield(0, catalog::flickerwisp());
+    let etb = catalog::flickerwisp().triggered_abilities[0].effect.clone();
+    resolve(&mut g, wisp, Some(Target::Permanent(bear)), &etb);
+    assert!(g.exile.iter().any(|c| c.id == bear));
+    let away = Effect::Move {
+        what: crabomination::effect::Selector::ExactObjects(vec![bear]),
+        to: crabomination::effect::ZoneDest::Graveyard,
+    };
+    resolve(&mut g, wisp, None, &away);
+    to_end_step(&mut g);
+    assert!(g.battlefield_find(bear).is_none(), "left exile: a new object");
+    assert!(g.players[1].graveyard.iter().any(|c| c.id == bear));
+}
+
 /// Semester's End returns each card "under its owner's control" — a stolen
 /// creature comes back to its owner, with its +1/+1 counter.
 #[test]

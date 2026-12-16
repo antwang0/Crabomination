@@ -37115,6 +37115,20 @@ impl GameState {
                     (Some(false), Some(Target::Permanent(cid))) if self.battlefield_find(*cid).is_some() => {
                         self.only_while_captured_object(*cid, (**body).clone())
                     }
+                    // "Return that card" from exile or a graveyard (Flickerwisp): a
+                    // card that left that zone meanwhile (a commander gone home,
+                    // CR 903.9a) is a new object.
+                    (_, Some(Target::Permanent(cid)))
+                        if matches!(&**body, Effect::Move { what: Selector::Target(0), .. }) =>
+                    {
+                        if self.exile.iter().any(|c| c.id == *cid) {
+                            linked_return::exiled_card_only((**body).clone())
+                        } else if self.players.iter().any(|p| p.graveyard.iter().any(|c| c.id == *cid)) {
+                            linked_return::graveyard_card_only((**body).clone())
+                        } else {
+                            (**body).clone()
+                        }
+                    }
                     _ => (**body).clone(),
                 };
                 self.delayed_triggers.push(DelayedTrigger {
