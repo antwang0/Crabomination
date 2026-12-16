@@ -7048,10 +7048,12 @@ impl GameState {
             return self.adjust_life(seat, -delta);
         }
         // CR 614 — Nefarious Lich: "if you would gain life, draw that many
-        // cards instead." The gain never happens.
+        // cards instead." The gain never happens. The draws are real draws
+        // (CR 121.6): their events wait in the action's out-of-band batch.
         if delta > 0 && self.life_gain_becomes_draw_now(seat) {
             let mut events = Vec::new();
             self.draw_n(seat, delta as usize, &mut events);
+            self.queue_payment_events(events);
             return self.effective_life(seat);
         }
         if delta > 0 && self.player_cannot_gain_life_now(seat) {

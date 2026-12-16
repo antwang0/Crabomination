@@ -1723,6 +1723,23 @@ fn nefarious_lich_swaps_graveyard_for_life() {
     assert_eq!(g.players[0].hand.len(), before + 1);
 }
 
+/// CR 614.1a / 121.6 — the draws Nefarious Lich swaps a gain for are draws:
+/// "whenever you draw" triggers see them (bug fix: their events were dropped).
+#[test]
+fn nefarious_lich_draws_fire_draw_triggers() {
+    let mut g = main_phase();
+    g.add_card_to_battlefield(0, catalog::nefarious_lich());
+    g.add_card_to_battlefield(0, catalog::psychosis_crawler());
+    for _ in 0..5 {
+        g.add_card_to_library(0, catalog::forest());
+    }
+    g.add_card_to_hand(0, catalog::forest()); // the Crawler's toughness
+    let salve = g.add_card_to_hand(0, catalog::rest_for_the_weary());
+    cast(&mut g, 0, salve, Some(Target::Player(0)));
+    assert_eq!(g.players[0].life, 20, "the gain became draws");
+    assert_eq!(g.players[1].life, 16, "Psychosis Crawler heard all four draws");
+}
+
 /// Nefarious Lich kills you when the graveyard runs dry.
 #[test]
 fn nefarious_lich_kills_you_when_the_graveyard_is_short() {
