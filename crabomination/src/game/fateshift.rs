@@ -194,18 +194,37 @@ impl GameState {
         if n < 2 {
             return Ok(());
         }
-        let answer = self.decider.decide(&Decision::ChooseMode {
-            source: ctx.source.unwrap_or(CardId(0)),
-            num_modes: 2,
-            mode_texts: vec!["Left".into(), "Right".into()],
-        });
-        let step: isize = if matches!(answer, DecisionAnswer::Mode(1)) { -1 } else { 1 };
-        // Each seat receives the permanents of the next live seat that way.
-        let next = |s: usize| -> Option<usize> {
+        let next_by = |s: usize, step: isize| -> Option<usize> {
             (1..n as isize)
                 .map(|k| (s as isize + step * k).rem_euclid(n as isize) as usize)
                 .find(|&t| self.players[t].is_alive())
         };
+        // A prompting seat can't be asked mid-resolution here: it takes the
+        // way whose next seat (whose permanents it receives) holds more mana
+        // value; left on a tie.
+        let right = if self.seat_prompts(ctx.controller) {
+            let haul = |step: isize| -> u32 {
+                let Some(from) = next_by(ctx.controller, step) else { return 0 };
+                self.battlefield
+                    .iter()
+                    .filter(|c| c.controller == from && Some(c.id) != ctx.source && !c.definition.is_land())
+                    .map(|c| c.printed_cmc())
+                    .sum()
+            };
+            haul(-1) > haul(1)
+        } else {
+            matches!(
+                self.decider.decide(&Decision::ChooseMode {
+                    source: ctx.source.unwrap_or(CardId(0)),
+                    num_modes: 2,
+                    mode_texts: vec!["Left".into(), "Right".into()],
+                }),
+                DecisionAnswer::Mode(1)
+            )
+        };
+        let step: isize = if right { -1 } else { 1 };
+        // Each seat receives the permanents of the next live seat that way.
+        let next = |s: usize| next_by(s, step);
         let moves: Vec<(CardId, usize)> = self
             .battlefield
             .iter()

@@ -155,15 +155,22 @@ impl GameState {
     }
 
     /// Teyo's −2: pick left (mode 0) or right (mode 1) until `ctx.controller`'s
-    /// next turn.
+    /// next turn; a prompting seat's pick is `attack_direction_pick`.
     pub(crate) fn choose_attack_direction_until_next_turn(&mut self, ctx: &EffectContext) {
         use crate::decision::{Decision, DecisionAnswer};
-        let answer = self.decider.decide(&Decision::ChooseMode {
-            source: ctx.source.unwrap_or(CardId(0)),
-            num_modes: 2,
-            mode_texts: vec!["Left".into(), "Right".into()],
-        });
-        let step = if matches!(answer, DecisionAnswer::Mode(1)) { -1 } else { 1 };
+        let right = if self.seat_prompts(ctx.controller) {
+            self.attack_direction_pick(ctx.controller) == 1
+        } else {
+            matches!(
+                self.decider.decide(&Decision::ChooseMode {
+                    source: ctx.source.unwrap_or(CardId(0)),
+                    num_modes: 2,
+                    mode_texts: vec!["Left".into(), "Right".into()],
+                }),
+                DecisionAnswer::Mode(1)
+            )
+        };
+        let step = if right { -1 } else { 1 };
         self.temporary_attack_direction = Some((step, ctx.controller));
     }
 

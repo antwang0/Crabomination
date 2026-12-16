@@ -101,6 +101,22 @@ fn aminatou_filters_and_blinks() {
     assert!(!back.tapped && back.controller == 0);
 }
 
+/// CR 606 — Aminatou's −6 for a prompting seat rotates the way whose next
+/// seat holds more: right (seat 2's Craw Wurm), not the headless left (seat
+/// 1's Grizzly Bears). Each player keeps the other's nonland permanents.
+#[test]
+fn aminatou_ultimate_prompting_seat_rotates_toward_the_haul() {
+    let mut g = pod();
+    g.players[0].wants_ui = true;
+    let a = g.add_card_to_battlefield(0, catalog::aminatou_the_fateshifter());
+    g.battlefield_find_mut(a).unwrap().add_counters(CounterType::Loyalty, 3);
+    let bear = g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let wurm = g.add_card_to_battlefield(2, catalog::craw_wurm());
+    loyalty(&mut g, a, 2, None);
+    assert_eq!(g.battlefield_find(wurm).map(|c| c.controller), Some(0), "right: seat 0 receives seat 2's");
+    assert_eq!(g.battlefield_find(bear).map(|c| c.controller), Some(2));
+}
+
 /// CR 118.9 — Aminatou's Augury: a land, then this turn one free spell per
 /// nonland card type, picked as they're cast.
 #[test]
