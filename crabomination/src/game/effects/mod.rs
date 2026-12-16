@@ -44638,12 +44638,20 @@ impl GameState {
                         controller: ctx.controller,
                         source,
                         kind: crate::game::types::DelayedKind::WhenTokenDies(token),
-                        effect: Effect::Move {
-                            what: Selector::This,
-                            to: crate::effect::ZoneDest::Battlefield {
-                                controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
-                                tapped: false,
+                        // CR 400.7 — only the card still in exile comes back.
+                        effect: Effect::If {
+                            cond: crate::effect::Predicate::EntityMatches {
+                                what: Selector::This,
+                                filter: crate::card::SelectionRequirement::InExile,
                             },
+                            then: Box::new(Effect::Move {
+                                what: Selector::This,
+                                to: crate::effect::ZoneDest::Battlefield {
+                                    controller: PlayerRef::OwnerOf(Box::new(Selector::This)),
+                                    tapped: false,
+                                },
+                            }),
+                            else_: Box::new(Effect::Noop),
                         },
                         target: None,
                         bound_token: None,
