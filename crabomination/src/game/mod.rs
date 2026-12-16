@@ -3079,7 +3079,8 @@ pub struct GameState {
     /// revisiting the anchor; the game is drawn once `repeats` crosses
     /// `MANDATORY_LOOP_DRAW_REPEATS`. A chain that stays away re-anchors; a spell
     /// or player action resets it. The high 16 bits of `.1` / `.2` hold the
-    /// growing-loop watch's chain count / floor (`growth_loop.rs`).
+    /// growing-loop watch's chain count / floor, and `.2`'s bits 4..16 its
+    /// trough (`growth_loop.rs`); `since` fits the low four.
     #[serde(default)]
     pub mandatory_loop_watch: (u64, u32, u32),
     /// PERF `(-344)` — [`GameState::fingerprint_head`] when

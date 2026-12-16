@@ -2468,10 +2468,12 @@ impl GameState {
             self.drain_trigger_queue(queue);
         }
         // The growing-loop watch rides in the high halves of the exact watch's
-        // two counters (`GameState` has no room for a field of its own).
+        // two counters and its trough in `.2`'s bits 4..16 above `since`
+        // (`GameState` has no room for a field of its own).
+        const _: () = assert!(GameState::MANDATORY_LOOP_MAX_PERIOD < 0xF);
         let (w1, w2) = (self.mandatory_loop_watch.1, self.mandatory_loop_watch.2);
         self.mandatory_loop_watch.1 = w1 & 0xFFFF;
-        self.mandatory_loop_watch.2 = w2 & 0xFFFF;
+        self.mandatory_loop_watch.2 = w2 & 0xF;
         // Counters are growth too (Heliod + lifelinking Shalai + Pariah add
         // one every cycle; pod seed 196001) — read only for a trigger. So is
         // life lost by a seat that can't lose at 0 or less (Platinum Angel;
@@ -2491,7 +2493,13 @@ impl GameState {
                     }
                     _ => false,
                 }));
-        let grow = self.note_growth_loop(was_trigger, depth_before, grew, (w2 >> 16, w1 >> 16), &mut events);
+        let grow = self.note_growth_loop(
+            was_trigger,
+            depth_before,
+            grew,
+            (w2 >> 16, w1 >> 16, (w2 >> 4) & super::growth_loop::TROUGH_MAX),
+            &mut events,
+        );
         let mut long_chain = false;
         if was_trigger && self.game_over.is_none() {
             // The watch holds an *anchor* and counts resolutions returning to
@@ -2540,7 +2548,7 @@ impl GameState {
             self.mandatory_loop_watch = (0, 0, 0);
         }
         self.mandatory_loop_watch.1 |= grow.1 << 16;
-        self.mandatory_loop_watch.2 |= grow.0 << 16;
+        self.mandatory_loop_watch.2 |= grow.0 << 16 | grow.2 << 4;
         self.note_drain_loop(was_trigger, long_chain);
         Ok(events)
     }

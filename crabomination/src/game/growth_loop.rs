@@ -6,7 +6,10 @@
 //! resolutions that put a permanent onto the battlefield (non-growing riders
 //! carried, not counted) while the stack's reach per window never falls.
 //! Holding it for [`GROWTH_LOOP_DRAW_RESOLUTIONS`] means the chain keeps
-//! pushing successors — a loop, not a draining cascade.
+//! pushing successors — a loop, not a draining cascade. A loop also never
+//! resolves below its own trough once it has cycled: one that does is eating
+//! the stack beneath it, a finite base draining (15 Orvar copy triggers, each
+//! minting a Dovehawk that every Nesting Dovehawk counts; audit pod seed 3183910).
 
 use super::{GameEvent, GameState};
 
@@ -34,11 +37,16 @@ pub const GROWTH_LOOP_WINDOW: u32 = 32;
 /// `reach`'s flag: the open window has come back to the chain's reach.
 const REACHED: u32 = 0x8000;
 
+/// The trough is stored in 12 bits; a deeper one saturates (and only ever
+/// misses a restart, never adds a draw).
+pub(crate) const TROUGH_MAX: u32 = 0xFFF;
+
 impl GameState {
     /// Called after each top-of-stack resolution with the watch's previous
-    /// `(reach, tagged)` and returns the next. `reach` is the chain's deepest
-    /// pre-resolution depth over its first window (15 bits; 0 idle) plus a
-    /// [`REACHED`] flag; `tagged` is a count over a 6-bit turn/step tag. A
+    /// `(reach, tagged, trough)` and returns the next. `reach` is the chain's
+    /// deepest pre-resolution depth over its first window (15 bits; 0 idle)
+    /// plus a [`REACHED`] flag; `tagged` is a count over a 6-bit turn/step
+    /// tag; `trough` the shallowest growing resolution's depth (12 bits). A
     /// chain is consecutive trigger resolutions in one step; only those that
     /// grew the battlefield count, a non-growing rider between them is
     /// carried. Every later [`GROWTH_LOOP_WINDOW`] growing resolutions must
@@ -47,20 +55,22 @@ impl GameState {
     /// Nursery's Treefolk beside Sporemound under Life and Limb) — while a
     /// cascade one event fanned out drains below it. A chain that only moves
     /// life totals is the exact watch's, unless the life lost is a seat's that
-    /// is still in at 0 or less (the caller counts that).
+    /// is still in at 0 or less (the caller counts that). After the first
+    /// window a growing resolution below the trough restarts the chain.
     pub(crate) fn note_growth_loop(
         &mut self,
         was_trigger: bool,
         depth_before: usize,
         grew: bool,
-        (reach, tagged): (u32, u32),
+        (reach, tagged, trough): (u32, u32, u32),
         events: &mut Vec<GameEvent>,
-    ) -> (u32, u32) {
+    ) -> (u32, u32, u32) {
         if !was_trigger || self.game_over.is_some() {
-            return (0, 0);
+            return (0, 0, 0);
         }
         let tag = (self.turn_number.wrapping_mul(16).wrapping_add(self.step as u32)) & 0x3F;
         let depth = (depth_before as u32).clamp(1, REACHED - 1);
+        let low = depth.min(TROUGH_MAX);
         let (count, chain_tag) = (tagged >> 6, tagged & 0x3F);
         let floor = reach & !REACHED;
         // Depth growth counts as growth: the loop's depth oscillates (each
@@ -71,22 +81,28 @@ impl GameState {
         // draining back toward it (eight-seat sweep seed 930232: ~1,800 Agate
         // Instigator pings drawn as a loop at depth 1,622, floor 2).
         if deep_only && reach != 0 && (floor as usize) < STACK_LOOP_DEPTH / 2 {
-            return (depth, tag);
+            return (depth, tag, low);
         }
         let grew = grew || deep_only;
         if reach == 0 || chain_tag != tag {
-            return if grew { (depth, tag) } else { (0, 0) };
+            return if grew { (depth, tag, low) } else { (0, 0, 0) };
         }
         // A rider in the cycle that adds nothing (Doomwake Giant's -1/-1
         // beside a Ghostly Dancers token) keeps the chain without counting.
         if !grew {
-            return (reach, tagged);
+            return (reach, tagged, trough);
         }
         let count = count + 1;
+        // Past its first window a loop resolves at or above its trough every
+        // cycle; going under it consumed an item the chain began above.
+        if count > GROWTH_LOOP_WINDOW && low < trough {
+            return (depth, tag, low);
+        }
+        let trough = trough.min(low);
         if count >= GROWTH_LOOP_DRAW_RESOLUTIONS {
             self.game_over = Some(None);
             events.push(GameEvent::GameOver { winner: None });
-            return (0, 0);
+            return (0, 0, 0);
         }
         let reach = if count < GROWTH_LOOP_WINDOW {
             floor.max(depth)
@@ -96,15 +112,15 @@ impl GameState {
             reach
         };
         if count < GROWTH_LOOP_WINDOW || !(count + 1).is_multiple_of(GROWTH_LOOP_WINDOW) {
-            return (reach, count << 6 | tag);
+            return (reach, count << 6 | tag, trough);
         }
         // The window closes. One that never came back is a cascade draining (a
         // Lumra land drop under 160 Scute Swarms is 400 growing resolutions,
         // all above the depth-1 trigger that began them — seed 4100128).
         if reach & REACHED == 0 {
-            return (depth, tag);
+            return (depth, tag, low);
         }
-        (floor, count << 6 | tag)
+        (floor, count << 6 | tag, trough)
     }
 }
 
@@ -113,7 +129,7 @@ mod tests {
     use super::*;
 
     fn run(g: &mut GameState, depths: impl Iterator<Item = usize>) -> bool {
-        let (mut w, mut events) = ((0, 0), Vec::new());
+        let (mut w, mut events) = ((0, 0, 0), Vec::new());
         for d in depths {
             w = g.note_growth_loop(true, d, true, w, &mut events);
         }
@@ -143,7 +159,7 @@ mod tests {
     #[test]
     fn a_climbing_stack_with_no_board_growth_draws() {
         let mut g = crate::game::multi_player_game(2);
-        let (mut w, mut events, mut d) = ((0, 0), Vec::new(), STACK_LOOP_DEPTH);
+        let (mut w, mut events, mut d) = ((0, 0, 0), Vec::new(), STACK_LOOP_DEPTH);
         for i in 0..GROWTH_LOOP_DRAW_RESOLUTIONS as usize * 2 {
             w = g.note_growth_loop(true, d, false, w, &mut events);
             d = if i % 3 == 2 { d + 4 } else { d - 1 };
@@ -157,7 +173,7 @@ mod tests {
     #[test]
     fn a_fan_out_from_a_shallow_chain_drains_without_drawing() {
         let mut g = crate::game::multi_player_game(2);
-        let (mut w, mut events) = ((0, 0), Vec::new());
+        let (mut w, mut events) = ((0, 0, 0), Vec::new());
         w = g.note_growth_loop(true, 2, true, w, &mut events);
         for d in (STACK_LOOP_DEPTH..STACK_LOOP_DEPTH * 2).rev() {
             w = g.note_growth_loop(true, d, false, w, &mut events);
@@ -169,7 +185,7 @@ mod tests {
     #[test]
     fn a_draining_deep_stack_does_not_draw() {
         let mut g = crate::game::multi_player_game(2);
-        let (mut w, mut events) = ((0, 0), Vec::new());
+        let (mut w, mut events) = ((0, 0, 0), Vec::new());
         for d in (STACK_LOOP_DEPTH..STACK_LOOP_DEPTH * 2).rev() {
             w = g.note_growth_loop(true, d, false, w, &mut events);
         }
@@ -182,5 +198,23 @@ mod tests {
     fn a_draining_growing_cascade_does_not_draw() {
         let mut g = crate::game::multi_player_game(2);
         assert!(!run(&mut g, std::iter::once(1).chain((1..=450).rev())));
+    }
+
+    /// CR 104.4b — a finite base under a growing fan-out is no loop: each of
+    /// 42 base triggers pushes a fan-out two wider than the last, so every
+    /// window climbs back to the chain's reach, but each base trigger resolves
+    /// one below the last (Orvar copies minting Dovehawks that every Nesting
+    /// Dovehawk counts; audit pod seed 3183910 was drawn with two seats alive).
+    #[test]
+    fn a_draining_base_under_a_widening_fan_out_does_not_draw() {
+        let mut g = crate::game::multi_player_game(2);
+        let mut depths = Vec::new();
+        for (i, base) in (1..=42usize).rev().enumerate() {
+            depths.push(base);
+            let width = 28 + 2 * i;
+            depths.extend((base..base + width).rev());
+        }
+        assert!(depths.len() > GROWTH_LOOP_DRAW_RESOLUTIONS as usize);
+        assert!(!run(&mut g, depths.into_iter()));
     }
 }
