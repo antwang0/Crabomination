@@ -943,6 +943,9 @@ rule; `git log -p -- FEATURE_ROADMAP.md` is the record. What closed, terse:
 - **Abilities**: CR 113.10b over the non-layer static readers — `active_static`,
   `live_statics` / `statics_live`, the static-source iterators (2026-12-13;
   ratchet `audit_strip_reads.py`). CR 115.7 retargets ask the item's controller.
+- **Abilities**: CR 113.10b over the keyword activations — equip, reconfigure,
+  fortify, crew and saddle read their printed cost through `printed_keyword_cost`
+  (2026-12-16; granted costs still apply).
 
 Open work lives in the tiers above; residual per-set approximations live in
 `docs/CARD_BACKLOG.md`.
