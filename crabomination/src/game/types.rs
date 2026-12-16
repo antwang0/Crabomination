@@ -1365,6 +1365,10 @@ pub enum DelayedKind {
     /// "When you cast [card] this turn" (Havengul Lich): fires on `card`'s
     /// `SpellCast` by `player`; dropped when the card leaves its zone uncast.
     WhenPlayerCastsCard { card: crate::card::CardId, player: usize },
+    /// "When [player] casts their next spell" (Chancellor of the Annex's
+    /// reveal, registered before turn one so "next" is "first of the game"):
+    /// fires on `player`'s next `SpellCast`, the spell as the trigger source.
+    PlayersNextSpell { player: usize },
     /// "When [that permanent] leaves the battlefield **this turn**, …"
     /// (Runesword). Same firing site as `WhenCardLeavesBattlefield` but
     /// expires at cleanup.

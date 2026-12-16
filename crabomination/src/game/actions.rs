@@ -1863,8 +1863,8 @@ pub fn life_tax_for_spell(
 
 /// Total extra generic mana the caster owes for `card`: Damping Sphere's
 /// `AdditionalCostAfterFirstSpell` (after one spell this turn, if `filter`
-/// matches) plus `Player.first_spell_tax_charges` (Chancellor of the Annex,
-/// {1} per charge; only read here, the cast path decrements).
+/// matches) plus the turn's flat spell tax and the per-target / per-card
+/// increases below.
 pub fn extra_cost_for_spell(
     state: &crate::game::GameState,
     caster: usize,
@@ -1899,9 +1899,6 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
 ) -> u32 {
     use crate::effect::StaticEffect;
     let mut tax = 0u32;
-    if state.players[caster].first_spell_tax_charges > 0 {
-        tax += 1;
-    }
     tax += state.players[caster].spell_tax_this_turn;
     // "Costs {N} more if it targets a [filter]" (Vanish into Eternity).
     if let Some((filter, n)) = &card.definition.cost_increase_if_targets
@@ -2107,15 +2104,6 @@ pub(crate) fn extra_cost_for_spell_over<'a>(
     }
 
     tax
-}
-
-/// Consume one Chancellor-of-the-Annex tax charge from `caster`, if any.
-/// Called by every cast path immediately after the spell successfully
-/// resolves payment, so each first-spell-tax charge is single-use.
-pub(crate) fn consume_first_spell_tax(state: &mut crate::game::GameState, caster: usize) {
-    if state.players[caster].first_spell_tax_charges > 0 {
-        state.players[caster].first_spell_tax_charges -= 1;
-    }
 }
 
 /// Sum all generic-mana cost reductions applicable to a spell being cast:
@@ -13480,8 +13468,7 @@ impl GameState {
 
     /// Common post-cost-payment bookkeeping for the three cast paths
     /// (`cast_spell_with_convoke`, `cast_flashback`, `cast_spell_alternative`):
-    /// bump `spells_cast_this_turn` (Storm); consume a Chancellor of the Annex
-    /// charge; stamp `uncounterable` (Cavern of Souls or the card itself);
+    /// bump `spells_cast_this_turn` (Storm); stamp `uncounterable` (Cavern of Souls or the card itself);
     /// push the spell, then its `SpellCast`/`SelfSource` triggers above it;
     /// give priority back (CR 117.3c, `give_priority_after_action`).
     // Wide argument list: each path hands its payment-time scalars
@@ -13667,7 +13654,6 @@ impl GameState {
                 mana_value: fdef.cost.cmc().min(255) as u8,
             });
         }
-        consume_first_spell_tax(self, p);
 
         let on_cast_triggers = if card.casting_alt_half() {
             Vec::new()

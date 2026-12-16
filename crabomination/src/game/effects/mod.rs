@@ -39255,18 +39255,6 @@ impl GameState {
                 Ok(())
             }
 
-            Effect::AddFirstSpellTax { who, count } => {
-                let n = self.evaluate_value(count, ctx).max(0) as u32;
-                if n == 0 {
-                    return Ok(());
-                }
-                for p in self.resolve_players(who, ctx) {
-                    self.players[p].first_spell_tax_charges =
-                        self.players[p].first_spell_tax_charges.saturating_add(n);
-                }
-                Ok(())
-            }
-
             Effect::GrantSorceriesAsFlash { who } => {
                 for p in self.resolve_players(who, ctx) {
                     self.players[p].sorceries_as_flash = true;
@@ -41023,8 +41011,8 @@ impl GameState {
 
             Effect::AsEntersSacrificeForTotalPt => {
                 // Dracoplasm — an as-enters choice, so it goes straight to the
-                // installed decider (it can't suspend). AutoDecider sacrifices
-                // nothing.
+                // installed decider (it can't suspend); the AutoDecider's seat
+                // feeds it small tokens (`devour_fodder`), not nothing.
                 use crate::decision::{Decision, DecisionAnswer};
                 let Some(source) = ctx.source else { return Ok(()) };
                 let cands: Vec<(CardId, String)> = self
@@ -41037,16 +41025,20 @@ impl GameState {
                     })
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
-                let picks = match self.decider.decide(&Decision::ChooseCards {
-                    source,
-                    prompt: "Sacrifice any number of creatures".to_string(),
-                    candidates: cands.clone(),
-                    min: 0,
-                    max: cands.len() as u32, eligible: None, value: PickValue::Cost }) {
-                    DecisionAnswer::Cards(ids) => {
-                        ids.into_iter().filter(|id| cands.iter().any(|(c, _)| c == id)).collect()
+                let picks = if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+                    self.devour_fodder(&cands)
+                } else {
+                    match self.decider.decide(&Decision::ChooseCards {
+                        source,
+                        prompt: "Sacrifice any number of creatures".to_string(),
+                        candidates: cands.clone(),
+                        min: 0,
+                        max: cands.len() as u32, eligible: None, value: PickValue::Cost }) {
+                        DecisionAnswer::Cards(ids) => {
+                            ids.into_iter().filter(|id| cands.iter().any(|(c, _)| c == id)).collect()
+                        }
+                        _ => Vec::new(),
                     }
-                    _ => Vec::new(),
                 };
                 let (mut power, mut toughness) = (0i32, 0i32);
                 for id in &picks {

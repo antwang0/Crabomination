@@ -841,7 +841,6 @@ fn project_player(
             0
         },
         extra_loyalty_activations: player.extra_loyalty_activations,
-        first_spell_tax_charges: player.first_spell_tax_charges,
         life_gained_this_turn: player.life_gained_this_turn,
         cards_drawn_this_turn: player.cards_drawn_this_turn,
         draw_cap,
@@ -3087,7 +3086,6 @@ pub fn ability_effect_label(effect: &Effect) -> &'static str {
         Effect::GrantKeywords { .. } => "Grant keywords",
         Effect::AddPoison { .. } => "Add poison",
         Effect::RevealUntilFind { .. } => "Reveal until find",
-        Effect::AddFirstSpellTax { .. } => "Cost tax",
         Effect::Drain { .. } | Effect::DrainLifeLost { .. } => "Drain",
         Effect::SetNoMaxHandSize { .. } => "No max hand size",
         Effect::FlipCoin { .. } => "Flip coin",

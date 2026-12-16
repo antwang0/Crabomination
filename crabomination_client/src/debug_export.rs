@@ -211,7 +211,6 @@ mod tests {
                 skip_turns: 0,
                 untargetable: false,
                 controlled_by: None,
-                first_spell_tax_charges: 0,
                 life_gained_this_turn: 0,
                 cards_drawn_this_turn: 0,
                 draw_cap: None,

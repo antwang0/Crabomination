@@ -759,6 +759,12 @@ Claimed: release `--pod-random` and audit `pod_sweep.py` blocks at the current t
   sealed identical. `cr_audit_sweep::cr_707_2_an_unanswered_prompting_seat_still_enters_as_a_copy`. Census of the
   shape (an entry-time `decider.decide` for a prompting seat): only `apply_enters_as_choice` (Corrupted Shapeshifter,
   3 cards) is left — it takes mode 0, survivable; its policy probes state, unsafe mid-entry, so left.
+- ✅ **CR 702.82 — devour / Dracoplasm for an unanswered prompting seat** (`devour_fodder`, `47ee235`): the as-enters
+  "sacrifice any number of creatures" asked the AutoDecider for every pod and sim seat — pod devourers (Thromok,
+  Dragon Broodmother, Fell Beast of Mordor, Gluttonous Slime …) never ate and a 0/0 Dracoplasm died on arrival; they
+  now eat the seat's tokens of power ≤ 1 (the existing headless answer). No duel pool holds them.
+  `cr_audit_sweep::cr_702_82_*`. ⚠ This is inside the hundred-twenty-ninth's claimed entry-time census — landed before
+  I read the claim (fetch before coding a lead, not only before pushing).
 - ✅ **CR 113.10b — a stripped permanent activates no printed keyword ability** (`printed_keyword_cost`): equip,
   reconfigure, fortify, crew and saddle read the printed keyword under a layer-6 "loses all abilities" — a Darksteel
   Mutation'd Acquisition Octopus reconfigured (audit seed 3183964, 31780); the bot's equip candidates too. Granted

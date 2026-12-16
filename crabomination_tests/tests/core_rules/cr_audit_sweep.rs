@@ -154,3 +154,27 @@ fn cr_733_2a_a_ricochet_reverberate_cycle_stops() {
     }
     assert!(g.stack.is_empty(), "the cycle ended: {} on the stack", g.stack.len());
 }
+
+/// CR 702.82 / 614.12 — the same off-stack shape as the copier above: a
+/// prompting seat whose as-enters "sacrifice any number of creatures" only the
+/// AutoDecider hears fed nothing, so pod and sim devourers never ate and a 0/0
+/// Dracoplasm died. They now eat the seat's small tokens (`devour_fodder`).
+#[test]
+fn cr_702_82_an_unanswered_prompting_seat_still_devours() {
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    let alarm = g.add_card_to_hand(0, catalog::raise_the_alarm());
+    g.players[0].mana_pool.add_colorless(1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.perform_action(GameAction::CastSpell { card_id: alarm, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("two Soldiers");
+    drain_stack(&mut g);
+    let plasm = g.add_card_to_hand(0, catalog::dracoplasm());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.perform_action(GameAction::CastSpell { card_id: plasm, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("casts");
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(plasm).expect("Dracoplasm survives");
+    assert_eq!((cp.power, cp.toughness), (2, 2), "both 1/1 Soldiers eaten");
+}

@@ -11037,13 +11037,6 @@ pub enum Effect {
         life_cost: u32,
     },
 
-    /// Chancellor of the Annex: `count` first-spell taxes on each player, each
-    /// adding {1} to their next spell (`consume_first_spell_tax`).
-    AddFirstSpellTax {
-        who: PlayerRef,
-        count: Value,
-    },
-
     /// Set `Player.sorceries_as_flash` on each resolved player so they may
     /// cast sorcery spells at instant speed until their next turn.
     /// Cleared in `do_untap`. Used by Teferi, Time Raveler's +1.
@@ -12520,6 +12513,10 @@ pub enum DelayedTriggerKind {
     /// on that card's `SpellCast` by the registering player; lapses at cleanup
     /// or when the card leaves its zone some other way (CR 400.7).
     WhenYouCastTargetThisTurn,
+    /// "When each opponent casts their first spell of the game, …" (Chancellor
+    /// of the Annex's reveal): one watcher per opponent, fired by that
+    /// player's next `SpellCast` with the spell as the trigger source.
+    EachOpponentsFirstSpell,
     /// "Whenever you attack this turn, …" (Jaya, Fiery Negotiator's −2): fires
     /// on each of the controller's attack declarations, not once, with the
     /// captured object still the body's `Target(0)`; lapses at cleanup.

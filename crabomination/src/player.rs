@@ -1336,11 +1336,6 @@ pub struct PlayerData {
     /// historic spell you cast each turn".
     #[serde(default)]
     pub historic_spells_cast_this_turn: u32,
-    /// Pending "first spell costs {1} more" taxes against this player.
-    /// Each spell cast consumes one charge, charging the caster {1} extra
-    /// generic in `extra_cost_for_spell`. Set by Chancellor of the Annex's
-    /// opening-hand reveal (one charge per Annex revealed by an opponent).
-    pub first_spell_tax_charges: u32,
     /// True if this player can cast sorceries at instant speed until their
     /// next turn. Set by Teferi, Time Raveler's +1; cleared in `do_untap`
     /// when this player's own turn begins.
@@ -2078,7 +2073,6 @@ impl Player {
             play_from_graveyard_this_turn: false,
             used_graveyard_this_turn: false,
             graveyard_bound_exiled_this_turn: false,
-            first_spell_tax_charges: 0,
             sorceries_as_flash: false,
             poison_counters: 0,
             tickets: 0,

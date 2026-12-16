@@ -3079,7 +3079,8 @@ pub struct GameState {
     /// revisiting the anchor; the game is drawn once `repeats` crosses
     /// `MANDATORY_LOOP_DRAW_REPEATS`. A chain that stays away re-anchors; a spell
     /// or player action resets it. The high 16 bits of `.1` / `.2` hold the
-    /// growing-loop watch's chain count / floor (`growth_loop.rs`).
+    /// growing-loop watch's chain count / floor, and `.2`'s bits 4..16 its
+    /// trough (`growth_loop.rs`); `since` fits the low four.
     #[serde(default)]
     pub mandatory_loop_watch: (u64, u32, u32),
     /// PERF `(-344)` — [`GameState::fingerprint_head`] when
@@ -30721,27 +30722,37 @@ impl GameState {
                         // Card stays in hand; register a delayed trigger that
                         // fires later (next upkeep / first main / end step).
                         use crate::game::types::DelayedTrigger;
-                        // CR 103.6 — revealed before turn one begins: "the first
-                        // upkeep" is turn one's, so turn one counts as after it.
-                        let dk = crate::game::effects::delayed_kind_from_effect(
-                            kind,
-                            None,
-                            None,
-                            cid,
-                            p,
-                            self.turn_number.saturating_sub(1),
-                        );
-                        self.delayed_triggers.push(DelayedTrigger {
-                            controller: p,
-                            source: cid,
-                            kind: dk,
-                            effect: body,
-                            target: None,
-                            bound_token: None,
-                            bound_subject: None,
-                            fires_once: true,
-                            expires_after_turn: None,
-                        });
+                        // "When each opponent casts their first spell of the
+                        // game": one watcher per opponent, each its own trigger.
+                        let watched: Vec<Option<usize>> =
+                            if matches!(kind, crate::effect::DelayedTriggerKind::EachOpponentsFirstSpell) {
+                                self.opponents_of(p).into_iter().map(Some).collect()
+                            } else {
+                                vec![None]
+                            };
+                        for who in watched {
+                            // CR 103.6 — revealed before turn one begins: "the first
+                            // upkeep" is turn one's, so turn one counts as after it.
+                            let dk = crate::game::effects::delayed_kind_from_effect(
+                                kind,
+                                who,
+                                None,
+                                cid,
+                                p,
+                                self.turn_number.saturating_sub(1),
+                            );
+                            self.delayed_triggers.push(DelayedTrigger {
+                                controller: p,
+                                source: cid,
+                                kind: dk,
+                                effect: body.clone(),
+                                target: None,
+                                bound_token: None,
+                                bound_subject: None,
+                                fires_once: true,
+                                expires_after_turn: None,
+                            });
+                        }
                     }
                     crate::effect::OpeningHandEffect::MulliganHelper => {
                         // Surfaces during mulligan only; nothing to do here.

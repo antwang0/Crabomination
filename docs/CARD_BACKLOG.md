@@ -1292,7 +1292,8 @@ Filed, with the reason:
 bespoke-effect false positive** — the regex cannot see a verb done inside
 `GristPlusOne`, `ManifestFromHand { controller_draws }`,
 `CatchUpBasicLands`, `CounterAbilityAndDestroySource` or the ward-shaped
-tax approximations (Chancellor of the Annex, Diffusion Sliver). Nothing in
+tax approximation (Diffusion Sliver; Chancellor of the Annex's reveal is the
+printed counter since 2026-12-16). Nothing in
 the class is a card fix any more; the next reduction is a primitive
 (Dyadrine's two-creature counter cost, ~~All-Out Assault's delayed untap~~
 — built 2026-09-08 as `Effect::OnYourNextAttackThisTurn` /

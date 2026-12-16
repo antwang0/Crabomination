@@ -2591,9 +2591,6 @@ impl Effect {
             | Effect::ExileLibraryCardsNamedLikeExiledThisResolution { who, .. } => {
                 player_has_target(who)
             }
-            Effect::AddFirstSpellTax { who, count } => {
-                player_has_target(who) || value_has_target(count)
-            }
             Effect::GrantSorceriesAsFlash { who } => player_has_target(who),
             Effect::GrantExtraLandPlay { who, count } => {
                 player_has_target(who) || value_has_target(count)
