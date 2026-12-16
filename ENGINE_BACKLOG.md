@@ -725,15 +725,63 @@ Final message: a compact list, one entry per real finding: card name, file:line,
 
 5. **Gates (ninety-ninth):** full suite **30,811 / 0 / 15** strict at `0c521c340`+Get Lost (precon long pole excluded); clippy `-p crabomination_base -p crabomination_catalog -p crabomination -p crabomination_tests --all-targets` **0**; `--bench` 606.5 dec/game byte-identical, `determinism ok`; pools fixed / sos / sealed decision-identical, cube 747,812 (+80, intended: Get Lost / Sip of Hemlock); release pods 31457-31460: 26,600 games, 0 panics, 0 action caps, undecided 0.10 % (21 draws, 5 legal-growth board caps) (PERF ninety-ninth row). **Next seed 31477** (31461-31466 released; the hundred-first claimed 31467-31476). ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" cargo build --profile overflow`** — the bare `overflow` profile has overflow checks only. ⚠ Compare rates only within one box. ⚠ A pod bug that a cloned state's sweep fixes but the live one didn't is a *gate* or a *silent action*, not a cache — instrument `perform_action_inner`'s gate first. ⚠ `aura_enchant_filter` is `None` for Auras that attach through a trigger (Animate Dead family) — ask `attach_hosts_for` / `enchants_a_graveyard_card`. ⚠ A new resolution-time ask through `ask_seat_cards_logged` must `clear_answer_log()` after its last ask. ⚠ A new hop-into-hand cast must call `unhop_suspended` after its inner cast. ⚠ A new delayed body naming a permanent: wrap it in `only_while_same_object`. ⚠ `growth_loop.rs`'s state lives in 16-bit halves of `mandatory_loop_watch` — no room for a second depth. ⚠ A new counter write on a battlefield permanent goes through `scaled_counter_count_on` / `place_counters` or asks `counters_locked_on` (the gate is in the suite).
 
+## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-ninth, `01WRuXc3c9`) — entry-time mode pickers for a prompting seat
+
+Claimed: `apply_enters_as_choice` / `apply_enters_mode_choice` asking the AutoDecider for a prompting seat (Primal
+Clay, Primal Plasma, Corrupted Shapeshifter; the Siege cycle), the census of any other entry-time `decider.decide`,
+and the bugs pod seeds 31800-31809 find.
+
 ## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-eighth, `01WRuXc5LD`) — release pod sweeps at the tip
 
 Claimed: release `--pod-random` sweeps at the tip and the bugs they find; pod seeds 31790-31799. (Not the CR 613.7e
 restamp-into-funnels lead: the hundred-twenty-seventh chose one mechanism, `0720700`.)
 
-## CLAIMED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-seventh, `01WRuXc6Mb`) — release + audit pod sweeps past CR 117.3c
+### The Commander NEXT's lines 3 and 5 as hundred-twenty-seventh (`01WRuXc6Mb`) found them (moved verbatim, 2026-12-16)
+
+3. **Hundred-twenty-fifth (`01WRuXc3sF`, concurrent with the hundred-twenty-fourth): audit sweeps 31750-31759** — fixed an equip cost's sacrificed token surviving the action (CR 704.5d), the bot crewing at printed power (`crew_power_of`), and (seeds 31770-31774) a resolution's attach / transform restamp landing after its SBA sweep (CR 613.7e: the pass gate re-sweeps; 🔎 the restamp itself still lands at dispatch); 19,188 audit pod + 5,800 audit ladder + 14,000 release pod games, 0 panics after the fixes (ENGINE_BACKLOG); gates: suite 30,990 / 0 / 15 strict at the restamp fix, clippy 0 (workspace 84 min cold; `-p crabomination --lib` again after the fix), release-fast typecheck clean, `--bench` identical, cube 751,316 -> 751,002 (crew fix; PERF). **State (2026-12-16, `modern_decks` hundred-twenty-sixth `01WRuXc58F`): 6,374 seats, no new seats.** Commander rules: every FEATURE_ROADMAP row ✅ bar one 🟡 — **CR 117.3c landed for Commander / Brawl**: the caster / activator (cast, activation, keyword / loyalty / ninjutsu activations) keeps priority (`give_priority_after_action`), and a special action (CR 116.2, `GameAction::is_special_action`) restarts the round of passes; gated by `GameState::priority_to_actor` (set in `apply_format`), so duels, `--bench`, the four pools and the nets are untouched. 💡 **At the next net retrain flip `priority_to_actor` for every format** (moves every pool and trace; re-pin them in that commit). The hundred-twenty-fifth (`01WRuXc3sF`) claimed the debug-assertions audit sweep — check its LANDED block before re-running it. Earlier: ENGINE_BACKLOG sixty-ninth..hundred-twenty-sixth.
+
+5. **Gates (hundred-twenty-sixth, `01WRuXc58F`):** full suite 30,986 / 0 / 15 strict at `e8d61b9` (539 s run; precon long pole excluded — run alone it passes, 2,184 s); clippy `--workspace --exclude crabomination_client --all-targets` 0 (92 min cold); release-fast typecheck clean; `--bench` 194,086 identical, determinism ok; pools fixed / cube / sos / sealed 499,324 / 751,316 / 463,388 / 1,066,286 all identical; release pods 31760 × 300, 31761 × 2,000, 31762 × 1,500 (CONCEDE) at 2..8 seats (26,600 games): 0 panics, 16 undecided (11 CR 104.4a draws, 4 board caps, 1 action cap = two Herald of Eternal Dawn seats that can't lose) (PERF). **Next seed: claim past 31789** (31763-31769 released; 31770-31779 the hundred-twenty-fifth's second half, 31775-31779 released; 31780-31789 the hundred-twenty-seventh's claim). Cold builds on this box: release `bot_ladder` 19 min, suite build ~8 min. ⚠ **The audit build is `RUSTFLAGS="-C debug-assertions=yes" CARGO_TARGET_DIR=target-audit cargo build --profile overflow`.** ⚠ **A sweep driver that `tail`s each block loses its undecided list** — keep the whole output. Standing ⚠ list unchanged — ENGINE_BACKLOG "The Commander NEXT's lines 3 and 5 as hundred-twenty-sixth found them" (the keyword-activation `drain_stack` rule, two sessions landing one claim); ⚠ **a Commander test that casts or activates as a non-active seat now keeps that seat's priority** — pass from the caster, not the active player.
+
+## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-seventh, `01WRuXc6Mb`) — audit sweeps: copies in pods, stripped keyword activations
 
 Claimed: release `--pod-random` and audit `pod_sweep.py` blocks at the current tip, and the bugs they find; pod seeds
-31780-31789.
+31780-31789. Used 31780-31782 (audit) and 31783-31785 (release); 31786-31789 released.
+
+- ✅ **CR 707.2 — a pod seat's "may enter as a copy" is answered by its policy** (`apply_enters_as_copy` →
+  `ask_entering`). Pod seats prompt (`wants_ui`), the pod's decider is the AutoDecider, and the copier's ask was a
+  synchronous `decider.decide` an entry can't suspend: its blanket "none" made **every pod copier enter as itself**
+  (Evil Twin, Clone, Spark Double, Phantasmal Image …). Under Solemnity a 0/0 Evil Twin then looped with Luminous
+  Broodmoth until the CR 104.4b watch drew the game (audit seed 3182952, 31781). Now the bot's `copy_pick`
+  (legend-clash aware) answers. Pod golden outcome 0xC0FFEE re-blessed (bisected). ⚠ **Sim duels too** — every sim
+  game sets `wants_ui` on both seats (`build_match_template`), so the cube's eight copiers (Clone, Phantasmal Image,
+  Phyrexian Metamorph, Spark Double, Vesuva, Mirror Image, Stunt Double, Mockingbird) had been entering as themselves:
+  cube 751,002 -> 751,390 (the commit message's "two-player play is untouched" is wrong); `--bench`, fixed, sos,
+  sealed identical. `cr_audit_sweep::cr_707_2_an_unanswered_prompting_seat_still_enters_as_a_copy`. Census of the
+  shape (an entry-time `decider.decide` for a prompting seat): only `apply_enters_as_choice` (Corrupted Shapeshifter,
+  3 cards) is left — it takes mode 0, survivable; its policy probes state, unsafe mid-entry, so left.
+- ✅ **CR 702.82 — devour / Dracoplasm for an unanswered prompting seat** (`devour_fodder`, `47ee235`): the as-enters
+  "sacrifice any number of creatures" asked the AutoDecider for every pod and sim seat — pod devourers (Thromok,
+  Dragon Broodmother, Fell Beast of Mordor, Gluttonous Slime …) never ate and a 0/0 Dracoplasm died on arrival; they
+  now eat the seat's tokens of power ≤ 1 (the existing headless answer). No duel pool holds them.
+  `cr_audit_sweep::cr_702_82_*`. ⚠ This is inside the hundred-twenty-ninth's claimed entry-time census — landed before
+  I read the claim (fetch before coding a lead, not only before pushing).
+- ✅ **CR 113.10b — a stripped permanent activates no printed keyword ability** (`printed_keyword_cost`): equip,
+  reconfigure, fortify, crew and saddle read the printed keyword under a layer-6 "loses all abilities" — a Darksteel
+  Mutation'd Acquisition Octopus reconfigured (audit seed 3183964, 31780); the bot's equip candidates too. Granted
+  costs (Kotori, Bludgeon Brawl, Astor) still apply. `cr_audit_sweep::cr_113_10b_*`.
+- ↩️ CR 613.7e (audit seed 3181954, Frozen in Ice under a Sword of Fire and Ice): fixed here as a pre-sweep stamp
+  (`cf2946c`) at the same time as the hundred-twenty-fifth's restamp sweep (`1c78a79`); reverted to theirs (`0720700`),
+  keeping the regression test.
+- 🔎 Audit sweeps (`pod_sweep.py`, strict): 31780 3+5+7 x2 FUZZ=100 CONCEDE=20 (8,622: the Frozen in Ice and
+  Darksteel finds); 31781 4+6+8 x2 FUZZ=100 (6,908: the Evil Twin loop; 1 board cap — 896 Mondrak copies, Endless Evil
+  + Mirror Box); at the fixes 31782 3+5+7 x2 FUZZ=100 CONCEDE=20 (8,622: 0 panics; 2 CR 104.4a draws, 2 board caps —
+  998 Ojer Taq copies via Springheart Nantuko; Mondrak + Lazav). Every undecided game read: no rules bug.
+- 🔎 Filed: **the growth-loop watch draws a finite cascade** (`growth_loop.rs`, `GROWTH_LOOP_DRAW_RESOLUTIONS`). Release
+  pod 31783 5 seats game 59 (`--pod-decks 1825,4141,3169,5611,505 --first 59`): earthbent lands die in first-strike
+  combat and return, each landfall triggers every Scute Swarm, so the copies double per landfall — finite, but each
+  resolution grows the board and the watch calls a CR 104.4b draw with two seats alive (56 / 12 life, 429 Scutes).
+  Undecided either way (the board cap would end it); a fix must tell a bounded cascade (no repeated anchor, a finite
+  trigger source) from a loop.
 
 ## LANDED 2026-12-16 (Commander run, `modern_decks` hundred-twenty-sixth, `01WRuXc58F`) — CR 117.3c in Commander
 

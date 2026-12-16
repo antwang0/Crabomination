@@ -69,3 +69,72 @@ fn cr_113_10b_a_stripped_permanent_activates_no_printed_keyword_ability() {
     g.add_card_to_battlefield(1, catalog::humility());
     assert!(g.perform_action(GameAction::Saddle { mount, creatures: vec![rider] }).is_err());
 }
+
+/// CR 707.2 / 704.5j — a pod seat prompts, but an entering copier's ask is
+/// synchronous and the state's decider is the AutoDecider: its "none" made
+/// every pod Evil Twin enter as a 0/0, and under Solemnity Luminous Broodmoth
+/// returned it forever (audit pod seed 3182952). It now copies the best
+/// candidate that isn't a legend its seat holds, and declines only if all are.
+#[test]
+fn cr_707_2_an_unanswered_prompting_seat_still_enters_as_a_copy() {
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    let thalia = g.add_card_to_battlefield(0, catalog::thalia_guardian_of_thraben());
+    g.add_card_to_battlefield(1, catalog::grizzly_bears());
+    let twin = g.add_card_to_hand(0, catalog::evil_twin());
+    g.players[0].mana_pool.add_colorless(2);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Black, 1);
+    g.perform_action(GameAction::CastSpell { card_id: twin, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("casts");
+    drain_stack(&mut g);
+    assert_eq!(g.battlefield_find(twin).map(|c| c.definition.name), Some("Grizzly Bears"), "not a second Thalia");
+    assert!(g.battlefield_find(thalia).is_some());
+}
+
+/// CR 614.12 — a prompting seat's "as this enters, it becomes your choice of"
+/// is its own pick, not the headless mode 0. Pod seats prompt and the ask can't
+/// suspend mid-entry, so every pod Corrupted Shapeshifter entered as the 3/3
+/// flier; facing lethal on board it now walls up as the 0/12 defender.
+#[test]
+fn cr_614_12_a_prompting_seat_picks_its_entering_body() {
+    for (life, defender) in [(20, false), (3, true)] {
+        let mut g = main_phase();
+        g.players[0].wants_ui = true;
+        g.players[0].life = life;
+        g.add_card_to_battlefield(1, catalog::craw_wurm());
+        let shifter = g.add_card_to_hand(0, catalog::corrupted_shapeshifter());
+        g.players[0].mana_pool.add_colorless(3);
+        g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+        g.perform_action(GameAction::CastSpell { card_id: shifter, target: None, additional_targets: vec![], mode: None, x_value: None })
+            .expect("casts");
+        drain_stack(&mut g);
+        let c = g.battlefield_find(shifter).expect("entered");
+        assert_eq!(c.definition.keywords.contains(&crabomination::card::Keyword::Defender), defender, "life {life}");
+        assert_eq!(c.definition.toughness, if defender { 12 } else { 3 }, "life {life}");
+    }
+}
+
+/// CR 702.82 / 614.12 — the same off-stack shape as the copier above: a
+/// prompting seat whose as-enters "sacrifice any number of creatures" only the
+/// AutoDecider hears fed nothing, so pod and sim devourers never ate and a 0/0
+/// Dracoplasm died. They now eat the seat's small tokens (`devour_fodder`).
+#[test]
+fn cr_702_82_an_unanswered_prompting_seat_still_devours() {
+    let mut g = main_phase();
+    g.players[0].wants_ui = true;
+    let alarm = g.add_card_to_hand(0, catalog::raise_the_alarm());
+    g.players[0].mana_pool.add_colorless(1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::White, 1);
+    g.perform_action(GameAction::CastSpell { card_id: alarm, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("two Soldiers");
+    drain_stack(&mut g);
+    let plasm = g.add_card_to_hand(0, catalog::dracoplasm());
+    g.players[0].mana_pool.add(crabomination::mana::Color::Blue, 1);
+    g.players[0].mana_pool.add(crabomination::mana::Color::Red, 1);
+    g.perform_action(GameAction::CastSpell { card_id: plasm, target: None, additional_targets: vec![], mode: None, x_value: None })
+        .expect("casts");
+    drain_stack(&mut g);
+    let cp = g.computed_permanent(plasm).expect("Dracoplasm survives");
+    assert_eq!((cp.power, cp.toughness), (2, 2), "both 1/1 Soldiers eaten");
+}

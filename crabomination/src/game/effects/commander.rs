@@ -890,11 +890,27 @@ impl GameState {
 }
 
 impl GameState {
+    /// The headless answer to an as-enters "sacrifice any number of creatures"
+    /// (devour, Dracoplasm): the candidates that are tokens of power 1 or less.
+    /// The AutoDecider's "none" left pod and sim devourers unfed and a 0/0
+    /// Dracoplasm dead on arrival.
+    pub(crate) fn devour_fodder(&self, candidates: &[(CardId, String)]) -> Vec<CardId> {
+        candidates
+            .iter()
+            .map(|(id, _)| *id)
+            .filter(|id| {
+                self.battlefield_find(*id).is_some_and(|c| c.is_token)
+                    && self.computed_permanent(*id).is_some_and(|c| c.power <= 1)
+            })
+            .collect()
+    }
+
     /// CR 702.82 — Devour `per` as `cid` enters: its controller may sacrifice
     /// any number of other creatures; it enters with `per` +1/+1 counters for
     /// each (`per == 0`: Devour X, X the number devoured — that many squared).
-    /// A prompting seat picks; a headless one feeds it its tokens of power 1
-    /// or less.
+    /// A prompting seat with a real decider picks; otherwise (a headless seat,
+    /// or a pod / sim seat whose off-stack ask only the AutoDecider hears) it
+    /// feeds it its tokens of power 1 or less (`devour_fodder`).
     pub(crate) fn apply_devour_etb(&mut self, cid: CardId, per: u32, events: &mut Vec<crate::game::types::GameEvent>) {
         use crate::card::CounterType;
         let Some(me) = self.battlefield_find(cid) else { return };
@@ -908,7 +924,7 @@ impl GameState {
         if candidates.is_empty() {
             return;
         }
-        let chosen: Vec<CardId> = if self.seat_prompts(ctrl) {
+        let chosen: Vec<CardId> = if self.seat_prompts(ctrl) && !matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
             match self.decider.decide(&Decision::ChooseCards {
                 source: cid,
                 prompt: "Devour: sacrifice any number of creatures".to_string(),
@@ -922,14 +938,7 @@ impl GameState {
                 _ => Vec::new(),
             }
         } else {
-            candidates
-                .iter()
-                .map(|(id, _)| *id)
-                .filter(|id| {
-                    self.battlefield_find(*id).is_some_and(|c| c.is_token)
-                        && self.computed_permanent(*id).is_some_and(|c| c.power <= 1)
-                })
-                .collect()
+            self.devour_fodder(&candidates)
         };
         let mut eaten = Vec::new();
         for id in chosen {

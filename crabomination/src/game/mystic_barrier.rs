@@ -44,21 +44,52 @@ impl GameState {
     }
 
     /// `Effect::ChooseAttackDirection` — the controller picks left (mode 0)
-    /// or right (mode 1); the pick is stamped on the source.
+    /// or right (mode 1); the pick is stamped on the source. A prompting seat
+    /// can't be asked here (it runs as the Barrier enters): its pick is
+    /// [`attack_direction_pick`](Self::attack_direction_pick).
     pub(super) fn choose_attack_direction(&mut self, ctx: &EffectContext) {
         use crate::decision::{Decision, DecisionAnswer};
         let Some(source) = ctx.source else { return };
-        let answer = self.decider.decide(&Decision::ChooseMode {
-            source,
-            num_modes: 2,
-            mode_texts: vec!["Left".into(), "Right".into()],
-        });
-        let pick = match answer {
-            DecisionAnswer::Mode(1) => 1u8,
-            _ => 0u8,
+        let pick = if self.seat_prompts(ctx.controller) {
+            self.attack_direction_pick(ctx.controller)
+        } else {
+            match self.decider.decide(&Decision::ChooseMode {
+                source,
+                num_modes: 2,
+                mode_texts: vec!["Left".into(), "Right".into()],
+            }) {
+                DecisionAnswer::Mode(1) => 1u8,
+                _ => 0u8,
+            }
         };
         if let Some(c) = self.battlefield_find_mut(source) {
             c.modes_chosen = vec![pick];
         }
+    }
+
+    /// A prompting seat's left (0) / right (1) pick: the direction whose
+    /// attacker into `seat` (the nearest opponent the other way) has less
+    /// creature power, then the one whose target has less life; left on a
+    /// tie, so two seats keep the old answer.
+    pub(crate) fn attack_direction_pick(&self, seat: usize) -> u8 {
+        let n = self.players.len() as isize;
+        let nearest = |step: isize| {
+            (1..n).map(|k| (seat as isize + step * k).rem_euclid(n) as usize).find(|&s| {
+                self.players[s].is_alive() && !self.same_team(seat, s)
+            })
+        };
+        let power = |p: Option<usize>| -> i32 {
+            let Some(p) = p else { return 0 };
+            self.battlefield
+                .iter()
+                .filter(|c| c.controller == p)
+                .filter_map(|c| self.computed_permanent_on(c))
+                .filter(|cp| cp.card_types().contains(&crate::card::CardType::Creature))
+                .map(|cp| cp.power.clamp(0, 1_000))
+                .fold(0, i32::saturating_add)
+        };
+        let life = |p: Option<usize>| p.map_or(i32::MAX, |p| self.players[p].life);
+        let score = |step: isize| (power(nearest(-step)), life(nearest(step)));
+        if score(-1) < score(1) { 1 } else { 0 }
     }
 }

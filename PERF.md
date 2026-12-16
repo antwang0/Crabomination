@@ -3212,6 +3212,26 @@ pods             release A --pod-random x 2..8: 31457 x 300, 31458 x 2,000, 3145
                  legal-growth board caps). Turns/game (31458) 18.88 / 29.18 / 39.13 / 49.23 / 59.75 / 69.66 / 80.47
 ```
 
+### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-seventh `01WRuXc6Mb`) — guardrail; copies in sim games, stripped keyword activations
+
+`release`, 4-core box, tip = `c41eef4` (CR 113.10b `printed_keyword_cost`; CR 707.2 copier pick via `ask_entering`):
+
+```
+--bench          194,086 decisions, 27.74 turns, 606.5 dec/game, 0 stalls — identical; determinism ok,
+                 thread_determinism ok (3 vs 1)
+pools            --decks fixed|cube|sos|sealed --games 200 --seed 30710: 499,324 / 751,390 / 463,388 / 1,066,286 —
+                 cube 751,002 -> 751,390 (intended: sim seats prompt, so the cube's eight copiers had always entered
+                 as themselves); fixed / sos / sealed identical. With the strip fix alone (and the pre-sweep stamp
+                 later reverted for 1c78a79) cube was 751,002, so the move is the copier fix
+pods             --pod-random 2..8 seats: 31783 x 300, 31784 x 1,000 (CRAB_POD_FUZZ=100), 31785 x 700
+                 (CRAB_POD_CONCEDE=20) — 14,000 games, 0 panics, 11 undecided (0.079 %): 7 draws (3 Descent into
+                 Avernus killing every live seat, CR 104.4a; 1 growth-watch draw of a finite Scute Swarm cascade,
+                 ENGINE_BACKLOG), 4 board caps. Turns/game (31783) 18.91 / 28.51 / 38.96 / 49.07 / 59.18 / 70.94 /
+                 81.28
+audit            pod_sweep.py 31780-31782 (24,152 games): ENGINE_BACKLOG hundred-twenty-seventh
+build            release bot_ladder 18m17s warm-deps; overflow audit 7m23s after an engine edit
+```
+
 ### 2026-12-16 (Commander run, `modern_decks` hundred-twenty-fifth `01WRuXc3sF`) — guardrail; equip-cost sweep, crew reads computed power
 
 `release`, 4-core box, base = `bfb0cdb6` (session base; the hundred-twenty-fourth's crew-on-cost / ninjutsu / Cyclone

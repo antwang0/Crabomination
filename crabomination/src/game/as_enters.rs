@@ -170,6 +170,42 @@ impl GameState {
             })
     }
 
+    /// A prompting seat's `enters_as_choice` body (Primal Clay, Corrupted
+    /// Shapeshifter), read statically — a probe can't run mid-entry: power
+    /// (none with defender, more with evasion) plus toughness, which counts
+    /// double while the opponents' creatures could kill the seat. Ties keep
+    /// the earlier mode.
+    pub(crate) fn entering_body_pick(&self, seat: usize, modes: &[crate::card::EntersChoiceMode]) -> usize {
+        use crate::card::Keyword;
+        let threat: i32 = self
+            .battlefield
+            .iter()
+            .filter(|c| c.controller != seat && self.players.get(c.controller).is_some_and(|p| p.is_alive()))
+            .filter_map(|c| self.computed_permanent_on(c))
+            .filter(|cp| cp.card_types().contains(&crate::card::CardType::Creature))
+            .map(|cp| cp.power.clamp(0, 1_000))
+            .fold(0, i32::saturating_add);
+        let pressed = self.players.get(seat).is_some_and(|p| threat >= p.life);
+        let score = |m: &crate::card::EntersChoiceMode| {
+            let has = |k: Keyword| m.keywords.contains(&k);
+            let (p, t) = (m.power.max(0), m.toughness.max(0));
+            let offence = if has(Keyword::Defender) {
+                0
+            } else {
+                p * if has(Keyword::Flying) || has(Keyword::Menace) || has(Keyword::Trample) { 3 } else { 2 }
+            };
+            let vigilance = if has(Keyword::Vigilance) { t / 2 } else { 0 };
+            offence + t * if pressed { 2 } else { 1 } + vigilance
+        };
+        let mut best = 0;
+        for (i, m) in modes.iter().enumerate().skip(1) {
+            if score(m) > score(&modes[best]) {
+                best = i;
+            }
+        }
+        best
+    }
+
     /// One battlefield lookup answering "does any of the three appliers have
     /// anything to do?". Every entry path calls the funnel and almost no
     /// permanent carries one of these, so the negative is the hot case and it
@@ -184,8 +220,9 @@ impl GameState {
         }) && !self.lost_all_abilities(card_id)
     }
 
-    /// The two mode pickers, which answer through the decider directly and so
-    /// never suspend. Split out so the land drop can run them *after* its
+    /// The two mode pickers, which never suspend: a prompting seat's body pick
+    /// is [`entering_body_pick`](Self::entering_body_pick); `enter_modes` (the
+    /// Siege cycle) takes the decider's answer, mode 0 for a prompting seat. Split out so the land drop can run them *after* its
     /// `as_enters_effect` resumes.
     pub(crate) fn apply_as_enters_mode_pickers(&mut self, card_id: CardId) {
         self.apply_enters_as_choice(card_id);

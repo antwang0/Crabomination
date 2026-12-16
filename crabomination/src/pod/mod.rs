@@ -47630,11 +47630,11 @@ mod tests {
         // Re-bless history: `git log -L` on `GOLDEN`. ⚠ Three games is a
         // re-bless gate, not a measurement — size a move with a
         // `bot_ladder --commander` aggregate.
-        // Latest: 2026-12-15, CR 602.2a — equip / reconfigure go on the stack,
-        // so each costs a round of priority passes: 43 3608 -> 3627 and 4242
-        // 2900 -> 2909 actions; winners and turns unmoved.
+        // Latest: 2026-12-16, CR 707.2 — a pod seat's "may enter as a copy" is
+        // answered by its policy (`ask_entering`), not the AutoDecider's
+        // "none": 0xC0FFEE (Some(2), 56, 2678) -> (Some(1), 69, 3047).
         const GOLDEN: [(u64, Option<usize>, u32, usize); 3] = [
-            (0xC0FFEE, Some(2), 56, 2678),
+            (0xC0FFEE, Some(1), 69, 3047),
             (43, Some(2), 58, 3627),
             (4242, Some(1), 60, 2909),
         ];

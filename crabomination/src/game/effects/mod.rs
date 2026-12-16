@@ -2701,7 +2701,10 @@ impl GameState {
         // none, and the card enters as itself (Deceptive Frostkite's own 1/1
         // flier). A headless seat always copies its best candidate.
         let optional = self.seat_prompts(controller);
-        let answer = self.decider.decide(&crate::decision::Decision::ChooseCards {
+        // A prompting seat can't park this off-stack ask, so its policy answers
+        // (`ask_entering`): the state's AutoDecider said "none" and every pod
+        // Evil Twin entered as a 0/0 (audit pod seed 3182952).
+        let answer = self.ask_entering(controller, &crate::decision::Decision::ChooseCards {
             source: card_id,
             prompt: "Enter as a copy of which permanent? (none: enter as itself)".to_string(),
             candidates: candidates.iter().map(|(id, n, _)| (*id, n.clone())).collect(),
@@ -3019,7 +3022,8 @@ impl GameState {
     /// the controller picks a mode (`ChooseMode`) whose P/T overwrite the
     /// printed base and whose keywords are granted, before the first SBA sweep
     /// so a printed `*/*` never dies as 0/0. No-op without a spec. Corrupted
-    /// Shapeshifter.
+    /// Shapeshifter. A prompting seat can't be asked mid-entry: its pick is
+    /// [`entering_body_pick`](Self::entering_body_pick).
     pub(crate) fn apply_enters_as_choice(&mut self, card_id: CardId) -> bool {
         let modes = self
             .battlefield
@@ -3030,26 +3034,31 @@ impl GameState {
             return false;
         }
         use crate::decision::{Decision, DecisionAnswer};
-        let answer = self.decider.decide(&Decision::ChooseMode {
-            source: card_id,
-            num_modes: modes.len(),
-            mode_texts: modes
-                .iter()
-                .map(|m| {
-                    let kw = m
-                        .keywords
-                        .iter()
-                        .map(|k| format!("{k:?}").to_lowercase())
-                        .collect::<Vec<_>>()
-                        .join(", ");
-                    if kw.is_empty() {
-                        format!("{}/{}", m.power, m.toughness)
-                    } else {
-                        format!("{}/{} with {kw}", m.power, m.toughness)
-                    }
-                })
-                .collect(),
-        });
+        let ctrl = self.battlefield.find_by_id(card_id).map(|c| c.controller);
+        let answer = if let Some(seat) = ctrl.filter(|&p| self.seat_prompts(p)) {
+            DecisionAnswer::Mode(self.entering_body_pick(seat, &modes))
+        } else {
+            self.decider.decide(&Decision::ChooseMode {
+                source: card_id,
+                num_modes: modes.len(),
+                mode_texts: modes
+                    .iter()
+                    .map(|m| {
+                        let kw = m
+                            .keywords
+                            .iter()
+                            .map(|k| format!("{k:?}").to_lowercase())
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        if kw.is_empty() {
+                            format!("{}/{}", m.power, m.toughness)
+                        } else {
+                            format!("{}/{} with {kw}", m.power, m.toughness)
+                        }
+                    })
+                    .collect(),
+            })
+        };
         let idx = match answer {
             DecisionAnswer::Mode(i) => i.min(modes.len() - 1),
             // Bots/scripts that don't answer: default to the sturdiest mode
@@ -40966,8 +40975,8 @@ impl GameState {
 
             Effect::AsEntersSacrificeForTotalPt => {
                 // Dracoplasm — an as-enters choice, so it goes straight to the
-                // installed decider (it can't suspend). AutoDecider sacrifices
-                // nothing.
+                // installed decider (it can't suspend); the AutoDecider's seat
+                // feeds it small tokens (`devour_fodder`), not nothing.
                 use crate::decision::{Decision, DecisionAnswer};
                 let Some(source) = ctx.source else { return Ok(()) };
                 let cands: Vec<(CardId, String)> = self
@@ -40980,16 +40989,20 @@ impl GameState {
                     })
                     .map(|c| (c.id, c.definition.name.to_string()))
                     .collect();
-                let picks = match self.decider.decide(&Decision::ChooseCards {
-                    source,
-                    prompt: "Sacrifice any number of creatures".to_string(),
-                    candidates: cands.clone(),
-                    min: 0,
-                    max: cands.len() as u32, eligible: None, value: PickValue::Cost }) {
-                    DecisionAnswer::Cards(ids) => {
-                        ids.into_iter().filter(|id| cands.iter().any(|(c, _)| c == id)).collect()
+                let picks = if matches!(self.decider.kind(), crate::decision::DeciderKind::Auto) {
+                    self.devour_fodder(&cands)
+                } else {
+                    match self.decider.decide(&Decision::ChooseCards {
+                        source,
+                        prompt: "Sacrifice any number of creatures".to_string(),
+                        candidates: cands.clone(),
+                        min: 0,
+                        max: cands.len() as u32, eligible: None, value: PickValue::Cost }) {
+                        DecisionAnswer::Cards(ids) => {
+                            ids.into_iter().filter(|id| cands.iter().any(|(c, _)| c == id)).collect()
+                        }
+                        _ => Vec::new(),
                     }
-                    _ => Vec::new(),
                 };
                 let (mut power, mut toughness) = (0i32, 0i32);
                 for id in &picks {
